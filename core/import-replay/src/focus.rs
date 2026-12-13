@@ -49,7 +49,7 @@ const TRANSLATION: f64 = 5e-3;
 const MAX_INSTANCES: usize = 50_000;
 
 /// Whether two rigid placements are the same within the files' rounding.
-fn same_pose(a: &Transform, b: &Transform) -> bool {
+pub(crate) fn same_pose(a: &Transform, b: &Transform) -> bool {
     (0..3).all(|r| {
         (0..3).all(|c| (a.linear[r][c] - b.linear[r][c]).abs() <= ROTATION)
             && (a.translation[r] - b.translation[r]).abs() <= TRANSLATION

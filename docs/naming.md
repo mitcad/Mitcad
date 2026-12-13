@@ -18,3 +18,9 @@ what the user sees (text style, messages and severity, colors), are in
 - [UI names in user-facing text](ui-conventions.md#ui-names-in-user-facing-text)
 
 This page stays because code and documents link to it.
+
+## File formats
+
+Imports and exports are named by their file format (`ipt`, `rvt`, `ifc`,
+`3mf`, …) in crates, folders, commands, documents and issues, never by the
+vendor or program that writes the format.

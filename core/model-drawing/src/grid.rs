@@ -23,8 +23,8 @@ use mitcad_vec3::vec2::{add as add2, dot as dot2, norm as len2, scale as mul2, s
 
 use super::P2;
 use super::annotate::{
-    self, AnnotationType, Frame, LeaderSnap, Seen, ValueText, ViewAnnotation, corner, moved,
-    placing_point, unit2, upright_along,
+    self, AnnotationType, Frame, LeaderSnap, Seen, ValueText, ViewAnnotation, angle_rays, corner,
+    moved, placing_point, unit2, upright_along,
 };
 
 /// The value nearest `v` of a grid of `step` through `origin`.
@@ -175,7 +175,7 @@ pub fn snap_move(
     let mut start = annotation.clone();
     moved(&mut start, seen, frame, value, [0.0, 0.0]);
     if annotation.kind == AnnotationType::Angle {
-        let (_, r1, r2) = corner(seen).ok()?;
+        let (_, r1, r2) = angle_rays(annotation, seen).ok()?;
         let middle = unit2(add2(r1, r2));
         let mut dragged = start;
         moved(&mut dragged, seen, frame, value, delta);

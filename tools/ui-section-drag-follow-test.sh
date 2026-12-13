@@ -4,6 +4,8 @@
 # check-all sources: app/framework/SectionWorker.cpp app/framework/SectionWorker.hpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandSession.hpp
 # check-all sources: app/framework/ManipulatorOverlay.cpp app/commands/InspectCommands.cpp tools/cli
+# check-all sources: app/framework/SectionPreview.cpp app/framework/SectionPreview.hpp
+# check-all sources: app/view/SectionHatch.cpp app/OcctViewer.cpp geometry/include/mitcad/geometry/shape.hpp
 # Section Analysis' cut keeps up with a drag of its handles (mitcad#3662,
 # GitHub mitcad/Mitcad#1255), in the Floating and the Docked layout, on
 # three blocks that the plane x = 15 cuts (600 mm², 180 mm), with each
@@ -24,6 +26,18 @@
 #   - Escape right after a drag, while its last round still runs: the
 #     panel closes, the blocks are whole again and nothing of the drag's
 #     rounds is shown after it.
+#   - The handoff when the handle is let go (mitcad#4530): no frame of a
+#     plane the drag had passed is drawn after the drag ended (its round
+#     gives way to the plane dragged to, or its result is not drawn), and
+#     no frame of a section round makes the view mesh a face itself on the
+#     UI thread ("0 faces meshed on the UI thread").
+#   - Many bodies (48 blocks in 6 columns along X and 8 rows along Y, cut
+#     at x = 7 through a column of 8: 640 mm², 288 mm; Floating; the view
+#     zoomed out until the arrow is clear of the floating rows): three drags of the
+#     Distance arrow back and forth across them each end at the plane
+#     dragged to with its numbers after the view, with the same handoff;
+#     the app's resident memory after the third settled cut is within
+#     100 MB of that after the first, and Escape leaves the blocks whole.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-section-drag-follow-test.sh
@@ -98,6 +112,126 @@ ends_at_dragged_plane() {
   echo "ok   $1: the view ends at $PLANE ($shown frames shown), then $NUMBERS"
 }
 
+# after_release "what": after ends_at_dragged_plane (PLANE), the handoff
+# when the handle was let go (mitcad#4530): once the drag ended, no frame of
+# a plane it had passed is drawn, and no section frame made the view mesh
+# a face on the UI thread.
+after_release() {
+  local ended
+  ended=$(since | grep -nF "Panel Section Analysis: the section's drag ended" | tail -1 | cut -d: -f1)
+  [ -n "$ended" ] || ui_fail "$1: the end of the drag was not logged"
+  if since | tail -n +"$ended" | sed -n 's/^Section view ready at \({"plane":.*}\): .*/\1/p' | grep -vqF "$PLANE"; then
+    ui_fail "$1: a plane the drag had passed was drawn after the drag ended"
+  fi
+  since | grep -qE '^Section round view drawn at .*: [1-9][0-9]* faces meshed on the UI thread$' &&
+    ui_fail "$1: the view meshed faces of a section round on the UI thread"
+  since | grep -qE '^Section round view drawn at .*: 0 faces meshed on the UI thread$' ||
+    ui_fail "$1: no section round's frame drawn"
+  if since | tail -n +"$ended" |
+    grep -qE "^Section round view of a passed plane gives way|not drawn: the drag ended at a newer plane$"; then
+    echo "ok   $1: a passed plane's round gave way to the plane dragged to"
+  else
+    echo "note: $1: no round of a passed plane ran when the drag ended"
+  fi
+}
+
+# rss: the app's resident memory in kB.
+rss() { awk '/^VmRSS:/ {print $2}' "/proc/$(ui_app_pid)/status"; }
+
+# arrow_in_open_view "what": zooms out about the middle of the view, a notch
+# at a time, until the Distance arrow lies at least 40 px below the floating
+# rows (a press above that lands on the rows, and no drag starts).
+arrow_in_open_view() {
+  local ay rows n
+  rows=$(sed -n 's/^Floating cards: .*floating rows bottom \([0-9]*\);.*/\1/p' "$UI_LOG" | tail -1)
+  [ -n "$rows" ] || rows=$(sed -n 's/^View overlay insets [0-9]* \([0-9]*\) .*/\1/p' "$UI_LOG" | tail -1)
+  [ -n "$rows" ] || rows=0
+  for n in 1 2 3 4 5 6 7 8; do
+    ay=$(sed -n 's/^Manipulator Section Analysis offset at [0-9]*,\([0-9]*\)$/\1/p' "$UI_LOG" | tail -1)
+    [ -n "$ay" ] || ui_fail "$1: no place logged for the plane's arrow"
+    if [ "$ay" -ge $((rows + 40)) ]; then
+      echo "ok   $1: the plane's arrow at y $ay, below the floating rows ($rows) after $((n - 1)) zoom notch(es)"
+      return 0
+    fi
+    ui_mark
+    ui_step "zoom out a notch"             xdotool mousemove $(ui_view_at 50 50) click 5
+    ui_sync
+    ui_expect_new "Manipulator Section Analysis offset at" "$1: the arrow followed the camera"
+    ui_wait_idle
+  done
+  ui_fail "$1: the plane's arrow stays under the floating rows after 8 zoom notches"
+}
+
+# many_bodies: 48 blocks 4 x 8 x 10 mm in 6 columns along X (5 mm apart,
+# their faces at x = 0.5, 4.5, 5.5, ...: no whole millimetre the arrow
+# stops at lies on one) and 8 rows along Y (10 mm apart): the same room as
+# the three blocks (30 x 80 x 10 mm), so that the view fitted to them has
+# the plane's arrow in the open view, not under the floating rows; drags
+# of the Distance arrow back and forth across them, then Escape
+# (Floating).
+many_bodies() {
+  local i j k first after
+  echo "=== Section Analysis follows drags across many bodies"
+  {
+    echo "["
+    k=0
+    for i in 0 1 2 3 4 5; do
+      for j in 0 1 2 3 4 5 6 7; do
+        [ "$k" -eq 0 ] || echo ","
+        echo "{\"cmd\": \"sketch.create\"},"
+        echo "{\"cmd\": \"sketch.add_rectangle\", \"sketch\": \"F$((2 * k + 1))\", \"corner\": [$((5 * i)).5, $((10 * j))],"
+        echo "  \"width\": 4, \"height\": 8},"
+        echo "{\"cmd\": \"add_feature\", \"def\": {\"type\": \"extrude\","
+        echo "  \"profiles\": [{\"sketch\": \"F$((2 * k + 1))\", \"region\": \"$R\"}],"
+        echo "  \"extent\": {\"type\": \"distance\", \"distance\": 10}, \"operation\": \"new_body\"}}"
+        k=$((k + 1))
+      done
+    done
+    echo "]"
+  } > "$WORK/many.json"
+  "$CLI" run "$WORK/many.json" --save "$WORK/many.mitcad" > "$WORK/cli-many.log" 2>&1 ||
+    { cat "$WORK/cli-many.log"; ui_fail "mitcad-cli (many bodies)"; }
+  MITCAD_TEST_SECTION_DELAY_MS=400 ui_start_app --chrome=floating --open "$WORK/many.mitcad"
+  ui_step "fit (F6)"                       ui_key F6
+  ui_expect_log "Bodies shown: " "many bodies: the blocks shown"
+  ui_mark
+  ui_step "section analysis (search)"      ui_command "Section Analysis"
+  ui_pick_origin_row YZ
+  ui_expect_new "Section Analysis Faces/Plane: 1 plane [plane yz]" "many bodies: YZ picked"
+  ui_step "7 along X"                      ui_type_in "Panel Section Analysis input offset" "7"
+  ui_expect_new "Inspect Section Analysis: area 640, length 288" "many bodies: the second column cut" 10
+  ui_wait_idle
+  ui_expect_log "Manipulator Section Analysis offset at" "many bodies: the plane has its arrow"
+  arrow_in_open_view "many bodies"
+  for i in 1 2 3; do
+    ui_mark
+    if [ $((i % 2)) -eq 1 ]; then
+      hold_and_move "Manipulator Section Analysis offset" 20 3 0
+    else
+      hold_and_move "Manipulator Section Analysis offset" 20 -3 0
+    fi
+    let_go
+    ui_expect_new "Panel Section Analysis: the section's drag ended" "many bodies: drag $i ended"
+    ends_at_dragged_plane "many bodies, drag $i"
+    after_release "many bodies, drag $i"
+    if [ "$i" -eq 1 ]; then
+      first=$(rss)
+    fi
+  done
+  after=$(rss)
+  echo "     many bodies: resident memory ${first} kB after the first drag, ${after} kB after the third"
+  [ $((after - first)) -le 102400 ] ||
+    ui_fail "many bodies: the resident memory grew by $((after - first)) kB over two more drags"
+  ui_mark
+  ui_key Escape
+  ui_expect_new "Command Section Analysis cancelled" "many bodies: the panel cancelled"
+  ui_expect_new "Section caps: none" "many bodies: the blocks whole again"
+  ui_wait_idle
+  ui_crashed && ui_fail "many bodies: crashed after Escape"
+  echo "ok   many bodies: three drags back and forth, the memory bounded, whole after Escape"
+  ui_stop_app
+}
+
 # follow NAME [app arguments]: the drags in one layout.
 follow() {
   local name=$1 frames distance before
@@ -145,6 +279,7 @@ follow() {
   ui_expect_new "Manipulator Section Analysis offset dragged to" "$name: the arrow let go"
   ui_expect_new "Panel Section Analysis: the section's drag ended" "$name: the drag ended"
   ends_at_dragged_plane "$name, Distance"
+  after_release "$name, Distance"
   local dragged=$PLANE dragged_numbers=$NUMBERS
   distance=$(since | sed -n 's/^Section Analysis Distance: \(.*\) = .*/\1/p' | tail -1)
   [ -n "$distance" ] || ui_fail "$name: no Distance logged for the drag"
@@ -176,6 +311,7 @@ follow() {
   ui_expect_new "Manipulator Section Analysis angle dragged to" "$name: the ring let go"
   if since | grep -q '^Section analysis at '; then
     ends_at_dragged_plane "$name, Angle"
+    after_release "$name, Angle"
   else
     echo "note: $name: the ring's drag left the angle as it was"
   fi
@@ -204,4 +340,5 @@ follow() {
 ui_start_display
 follow "Floating" --chrome=floating
 follow "Docked" --chrome=docked
+many_bodies
 ui_finish "UI Section Analysis follows a drag"

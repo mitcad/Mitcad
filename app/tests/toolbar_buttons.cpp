@@ -62,7 +62,7 @@ const char* const kLayout = R"({
       {"group": "INSPECT", "entries": [{"command": "inspect.measure", "button": true}]},
       {"group": "SELECT", "entries": [{"extra": "solid.selection"}]}]},
     {"tab": "BUILD", "groups": [
-      {"group": "PROFILE", "entries": [{"command": "build.profile", "button": true}]}]}],
+      {"group": "PLACE", "entries": [{"command": "build.profile", "button": true}]}]}],
   "menus": [{"menu": "FILE", "entries": ["file.open"]}]
 })";
 
@@ -312,10 +312,10 @@ void groupOrderTests() {
   LayoutUserLayer tabs;
   tabs.setGroupOrder(QStringLiteral("SOLID"), right, order, QStringLiteral("CREATE"));
   tabs.setButtonShown(base, kModify, kShell, false);
-  tabs.setButtonShown(base, QStringLiteral("BUILD/PROFILE"), QStringLiteral("build.profile"), false);
+  tabs.setButtonShown(base, QStringLiteral("BUILD/PLACE"), QStringLiteral("build.profile"), false);
   tabs.resetTab(QStringLiteral("SOLID"));
   CHECK(tabs.changes.size() == 1);
-  CHECK(tabs.changes.front().place == QStringLiteral("BUILD/PROFILE"));
+  CHECK(tabs.changes.front().place == QStringLiteral("BUILD/PLACE"));
 }
 
 void storeTests(const QTemporaryDir& directory) {

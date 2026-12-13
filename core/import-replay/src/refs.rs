@@ -1994,6 +1994,21 @@ pub(crate) fn compare_bodies<K: Kernel>(
                     if c.a_to_b.samples + c.b_to_a.samples > 0 {
                         report.max_deviation = Some(c.max_deviation);
                     }
+                    // Where each side's farthest sample lies (mitcad#4542: a
+                    // deviation of whole millimetres on bodies whose volumes
+                    // agree within 1e-5 is one place to look at).
+                    if crate::tracing() {
+                        eprintln!(
+                            "import: deviation of {}: the replay's samples {:.4} mm from the file's body at most (at {:?}, {} samples), the file's {:.4} mm from the replay's (at {:?}, {} samples)",
+                            name,
+                            c.a_to_b.max,
+                            c.a_to_b.at,
+                            c.a_to_b.samples,
+                            c.b_to_a.max,
+                            c.b_to_a.at,
+                            c.b_to_a.samples
+                        );
+                    }
                     report.relative_difference = c.relative_difference;
                 }
                 if crate::tracing() {

@@ -99,6 +99,107 @@ QAction* addInsertAction(QMenu* menu, bool enabled) {
 
 } // namespace
 
+QList<PropertyEntry> titleBlockPropertyEntries(const QStringList& own) {
+  // In the order of titleBlockNames() (the model's TITLE_NAMES), each
+  // saying what it shows and what it falls back to, as the user guide's
+  // table does.
+  const QList<PropertyEntry> builtIn{
+      {QStringLiteral("title"), QObject::tr("The sheet's title, else the property Title, else the design's name")},
+      {QStringLiteral("name"), QObject::tr("The design's or the component's name")},
+      {QStringLiteral("drawing"), QObject::tr("The drawing's name")},
+      {QStringLiteral("number"), QObject::tr("The sheet's drawing number, else the part number")},
+      {QStringLiteral("part_number"), QObject::tr("The property Part number")},
+      {QStringLiteral("description"), QObject::tr("The property Description, else the design's comments")},
+      {QStringLiteral("author"), QObject::tr("The sheet's Drawn By, else the property Author")},
+      {QStringLiteral("date"), QObject::tr("The sheet's date, else today's")},
+      {QStringLiteral("scale"), QObject::tr("The sheet's scale")},
+      {QStringLiteral("sheet"), QObject::tr("The sheet and the number of sheets, such as 1/2")},
+      {QStringLiteral("sheet_number"), QObject::tr("The sheet's number")},
+      {QStringLiteral("sheets"), QObject::tr("The number of sheets")},
+      {QStringLiteral("size"), QObject::tr("The sheet's size")},
+      {QStringLiteral("units"), QObject::tr("The unit of the sheet's dimensions")},
+      {QStringLiteral("projection"), QObject::tr("The projection method")},
+      {QStringLiteral("revision"), QObject::tr("The latest revision's letter")},
+      {QStringLiteral("release"), QObject::tr("The release of the version history the design is")},
+      {QStringLiteral("material"), QObject::tr("The property Material, else the bodies' materials")},
+      {QStringLiteral("mass"), QObject::tr("The property Mass, else the bodies' mass")}};
+  QList<PropertyEntry> out = builtIn;
+  for (const QString& name : own) {
+    if (!name.trimmed().isEmpty()) {
+      out.append({name.trimmed(), QObject::tr("The template's own property, filled in per sheet")});
+    }
+  }
+  return out;
+}
+
+std::optional<QString> askProperty(QWidget* parent, const QList<PropertyEntry>& properties) {
+  QDialog dialog(parent);
+  dialog.setWindowTitle(QObject::tr("Insert Property"));
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* filter = new QLineEdit(&dialog);
+  filter->setObjectName(QStringLiteral("insertPropertyFilter"));
+  filter->setPlaceholderText(QObject::tr("Filter by name"));
+  filter->setClearButtonEnabled(true);
+  layout->addWidget(filter);
+  auto* list = new QTreeWidget(&dialog);
+  list->setObjectName(QStringLiteral("insertPropertyList"));
+  list->setRootIsDecorated(false);
+  // Rows without children (docs/ui-conventions.md, lists and trees).
+  panel::setCompactIndentation(list, panel::Indent::Flat);
+  list->setColumnCount(2);
+  list->setHeaderLabels({QObject::tr("Name"), QObject::tr("Shows")});
+  list->header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+  list->setMinimumWidth(420);
+  for (const PropertyEntry& entry : properties) {
+    auto* item = new QTreeWidgetItem(list, {entry.name, entry.shows});
+    item->setData(0, Qt::UserRole, entry.name);
+    item->setToolTip(1, entry.shows);
+  }
+  layout->addWidget(list);
+  auto* other = new QLabel(QObject::tr("Any other name in braces shows the component's property of that name."),
+                           &dialog);
+  other->setWordWrap(true);
+  layout->addWidget(other);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+  layout->addWidget(buttons);
+  QPushButton* ok = buttons->button(QDialogButtonBox::Ok);
+  ok->setText(QObject::tr("Insert"));
+  ok->setDefault(true);
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  QObject::connect(list, &QTreeWidget::itemDoubleClicked, &dialog, &QDialog::accept);
+  const auto update = [list, ok] { ok->setEnabled(list->currentItem() != nullptr && !list->currentItem()->isHidden()); };
+  QObject::connect(list, &QTreeWidget::currentItemChanged, &dialog, update);
+  QObject::connect(filter, &QLineEdit::textChanged, &dialog, [list, update](const QString& typed) {
+    QTreeWidgetItem* first = nullptr;
+    for (int i = 0; i < list->topLevelItemCount(); ++i) {
+      QTreeWidgetItem* item = list->topLevelItem(i);
+      const bool shown = item->text(0).contains(typed.trimmed(), Qt::CaseInsensitive);
+      item->setHidden(!shown);
+      if (shown && first == nullptr) {
+        first = item;
+      }
+    }
+    list->setCurrentItem(first);
+    update();
+  });
+  new ListKeys(filter, list);
+  if (list->topLevelItemCount() > 0) {
+    list->setCurrentItem(list->topLevelItem(0));
+  }
+  update();
+  filter->setFocus();
+  qDebug().noquote() << QStringLiteral("Insert Property dialog opened: %1 names").arg(properties.size());
+  prepareModal(&dialog);
+  if (execDialog(&dialog) != QDialog::Accepted || list->currentItem() == nullptr ||
+      list->currentItem()->isHidden()) {
+    return std::nullopt;
+  }
+  const QString name = list->currentItem()->data(0, Qt::UserRole).toString();
+  qDebug().noquote() << QStringLiteral("Insert Property dialog: %1").arg(name);
+  return name;
+}
+
 std::optional<QString> askParameter(QWidget* parent, const QJsonArray& parameters) {
   const QList<ParameterEntry> entries = parameterEntries(parameters);
   QDialog dialog(parent);
@@ -170,16 +271,43 @@ std::optional<QString> askParameter(QWidget* parent, const QJsonArray& parameter
   return name;
 }
 
-void addInsertParameter(QLineEdit* edit, ParameterList parameters, std::function<void()> inserted) {
+void addInsertParameter(QLineEdit* edit, ParameterList parameters, std::function<void()> inserted,
+                        PropertyList properties) {
   edit->setContextMenuPolicy(Qt::CustomContextMenu);
   QObject::connect(
       edit, &QWidget::customContextMenuRequested, edit,
-      [edit, parameters = std::move(parameters), inserted = std::move(inserted)](const QPoint& at) {
+      [edit, parameters = std::move(parameters), inserted = std::move(inserted),
+       properties = std::move(properties)](const QPoint& at) {
         const std::unique_ptr<QMenu> menu(edit->createStandardContextMenu());
-        QAction* insert = addInsertAction(menu.get(), edit->isEnabled() && !edit->isReadOnly());
+        const bool editable = edit->isEnabled() && !edit->isReadOnly();
+        QAction* insert = addInsertAction(menu.get(), editable);
+        // Insert Property… beside it (mitcad#4505).
+        QAction* property = nullptr;
+        if (properties) {
+          property = menu->addAction(QObject::tr("Insert Pr&operty…"));
+          property->setObjectName(QStringLiteral("insertProperty"));
+          property->setEnabled(editable);
+        }
         qDebug().noquote() << QStringLiteral("Insert Parameter menu: %1").arg(fieldName(edit));
         const QPointer<QLineEdit> alive(edit);
         QAction* chosen = execMenu(menu.get(), edit->mapToGlobal(at));
+        if (alive && chosen != nullptr && chosen == property) {
+          QTimer::singleShot(0, edit, [edit, properties, inserted] {
+            const QPointer<QLineEdit> field(edit);
+            const std::optional<QString> name = askProperty(edit->window(), properties());
+            if (!field || !name) {
+              return;
+            }
+            const QString reference = QLatin1Char('{') + *name + QLatin1Char('}');
+            edit->setFocus(Qt::OtherFocusReason);
+            edit->insert(reference);
+            qDebug().noquote() << QStringLiteral("Property inserted in %1: %2").arg(fieldName(edit), reference);
+            if (inserted) {
+              inserted();
+            }
+          });
+          return;
+        }
         if (!alive || chosen == nullptr || chosen != insert) {
           return;
         }

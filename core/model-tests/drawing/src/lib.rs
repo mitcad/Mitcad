@@ -125,3 +125,7 @@ mod face_dxf_curved_4131_tests;
 // Each sheet text's width as the layout measures it, which the application
 // paints it as (mitcad#4412).
 mod text_width_4412_tests;
+
+// Property values that refer to parameters and other properties, filled
+// in wherever they are read (mitcad#4504).
+mod property_references_4504_tests;

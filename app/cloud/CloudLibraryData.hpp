@@ -85,6 +85,9 @@ struct Placed {
 
 QJsonObject groupsCommand(const QString& service, const QString& q);
 QJsonObject componentsCommand(const QString& service, const QString& q, const QString& category);
+// The catalogue's components of one library (mitcad#4192: the details and
+// pictures of a version of a library got once that is not downloaded yet).
+QJsonObject libraryComponentsCommand(const QString& service, const QString& library);
 QJsonObject infoCommand(const QString& service, const QString& library);
 QJsonObject placementCommand(const QString& service, const QString& library);
 QJsonObject changesCommand(const QString& service, const QString& dir);
@@ -165,5 +168,33 @@ QString versionToSend(const QString& current, const QString& lastSent);
 // The answer of a version sent, in words: "Sent Garden Parts 0.1.0 to
 // MitCad Cloud: in review; it is public once a curator approves it."
 QString sentText(const QString& libraryName, const Review& review);
+
+// --- A Community library on this computer (mitcad#4192)
+
+// The library's id when `url` is a Community library's address in MitCad
+// Cloud (`<service>/libraries/<id>`, as community_library_fetch names it;
+// the scheme, the case and a trailing '/' not counted); "" for any other
+// address.
+QString libraryOfAddress(const QString& service, const QString& url);
+
+// A version of a Community library on this computer as its Version
+// drop-down offers it: a kept one (got before, in the library cache) or
+// one of library_info's not downloaded yet.
+struct OfferedVersion {
+  QString version; // "0.2.0"; "" for a kept commit without a version tag
+  QString rev;     // the kept commit; "" while not downloaded
+  QString text;    // for people: "v0.1.0 (99664a1)", "0.2.0 (not downloaded)"
+  qint64 sizeBytes = 0; // library_info's download size, 0 unknown
+  bool downloaded() const { return !rev.isEmpty(); }
+};
+
+// The kept versions (library_show's `versions`: `rev`, `label` "v0.1.0",
+// `text`) merged with library_info's (readVersions: the hidden ones and
+// those not approved left out already): each version once, the kept one
+// when both have it; newest first, a kept commit without a version last.
+QList<OfferedVersion> offeredVersions(const QJsonArray& kept, const QList<LibraryVersion>& cloud);
+// The newest of library_info's versions that is newer than every kept one
+// ("0.2.0"); "" when none is.
+QString newerVersion(const QJsonArray& kept, const QList<LibraryVersion>& cloud);
 
 } // namespace mitcad::cloudlibrary

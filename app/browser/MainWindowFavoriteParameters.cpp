@@ -363,9 +363,9 @@ void MainWindow::applyFavoriteParametersShown() {
       // drawing): shown again with them.
       showDocksAgain({kPanelName});
     } else {
-      m_startHiddenDocks.removeAll(kPanelName);
-      m_renderHiddenDocks.removeAll(kPanelName);
-      m_drawingHiddenDocks.removeAll(kPanelName);
+      // Nor its design's tab or the active design's floating panels
+      // (mitcad#4494).
+      keepDockHidden(kPanelName);
       dock->hide();
     }
   }

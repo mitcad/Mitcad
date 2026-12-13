@@ -1,0 +1,1137 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: the bevel of a circular edge where a plane meets a torus about
+the axis the plane is perpendicular to is a cone about that axis
+(mitcad#4508).
+
+OCCT had analytic chamfers only between a plane and a plane, a cylinder or
+a cone; between a plane and a torus it walked the bevel into a B-spline
+surface. The .f3d files store the exact cone. On the reported assembly's
+plate (end caps x = +-0.5 meeting the rim's tori R 15 / r 11 and
+R 310 / r 11 about x-parallel axes, distance 1.6 on the cap, 40 degrees)
+this builds the file's four cones exactly (apexes to 1e-7, half-angles
+50 degrees); the rounding after the next chamfer then builds on the
+replay's body in 3.7 s instead of running out of time.
+
+- ChFiKPart_ComputeData_ChCoaxial (new): ChFiKPart_IsCoaxialPlaneTorus,
+  ChFiKPart_MakeChamferCoaxial: the contacts in the meridian half-plane of
+  the spine's start as the walk defines them (BlendFunc_Corde chords,
+  BlendFunc_ChAsym's angle to S1's section), the cone they sweep.
+  On a face of a whole period, a contact on the torus' seam takes the end
+  of the period its p-curve runs away from (as FilPlnCyl does).
+- ChFi3d_KParticular: such a chamfer (classic mode, circular spine) is a
+  particular case, ChFiKPart_ComputeData::Compute dispatches it; not where
+  an edge of the spine is no longer than the blend's tolerance (a rim's
+  sliver between a seam's vertex and a notch beside it), which the walk
+  leaves out of its guide and carries the stripe's end over (patches 3782,
+  3784, 3876): there the walk builds it as before.
+- ChFi3d_ComputeCurves (ChFi3d_JoinedCut, new): where GeomInt gives the
+  cut between two surfaces in pieces, none from the cut's start to its end
+  but the pieces from one to the other end to end, the pieces joined into
+  one curve with its p-curves (each piece's parameters shifted only, the
+  same for the curve and its p-curves, a p-curve on a periodic surface
+  moved by its periods to go on from the one before), taken where it lies
+  on both surfaces within ten times the tolerance asked. A piece goes on
+  from the one before only in its direction (within 0.05 rad): two
+  branches of the intersection meeting at a point are no such joint (a
+  chain up past the end and back down to it made a self-intersecting
+  outline in lab case 3375). Before, such a
+  cut was walked and the walk's line approximated by one smooth curve.
+  GeomInt cuts its line where a surface's parameterization is not smooth:
+  on the plate's R 310 rim the cap's contact leaves the cap 16 mm before
+  the spine's end and the cone is cut there by a side wall extruded from a
+  profile whose parameter speeds up at a knot; the smooth approximation
+  missed the knot by 1.4 mm (the cut's edge 0.87 mm and its corners 1.425
+  mm loose; the next rounding joined its end to that loose corner and the
+  one after it could not end there). Joined, the cut is GeomInt's to 1e-7
+  and the corners 1.4e-6.
+
+A contact that lies on another face than the one along the edge (a
+torus band split at its surface's v seam, the edge above the equator and
+the contact below it) is not taken by the analytic piece; the builder
+walks that edge as before.
+
+Upstream: new code for a case that was walked before; the results agree
+with the walked ones within the walk's approximation. The joined cut is a
+general fix of ChFi3d_ComputeCurves (cuts GeomInt gives in pieces).
+
+The patch's test and its lab checks: third_party/vcpkg-ports/docs/
+opencascade-patch-tests.md, section 4508.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index eeb7fcd1..ddfc8be5 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -40,6 +40,7 @@
+ #include <ChFi3d.hxx>
+ #include <ChFiDS_ChamfSpine.hxx>
+ #include <ChFiDS_FilSpine.hxx>
++#include <ChFiKPart_ComputeData_ChCoaxial.hxx>
+ #include <ChFiKPart_ComputeData_FilCoaxial.hxx>
+ #include <ElCLib.hxx>
+ #include <ElSLib.hxx>
+@@ -85,6 +86,8 @@
+ #include <gp_Pnt.hxx>
+ #include <NCollection_Array1.hxx>
+ #include <NCollection_Array2.hxx>
++#include <NCollection_Sequence.hxx>
++#include <Geom_BSplineCurve.hxx>
+ #include <gp_Ax3.hxx>
+ #include <gp_Trsf.hxx>
+ #include <gp_XYZ.hxx>
+@@ -821,6 +824,31 @@ bool ChFi3d_KParticular(const occ::handle<ChFiDS_Spine>& Spine,
+   aST1                           = aS1.GetType();
+   aST2                           = aS2.GetType();
+   //
++  // A chamfer of a circle where the plane meets a torus about the axis the
++  // plane is perpendicular to: a cone about that axis (mitcad#4508).
++  if (aST2 == GeomAbs_Torus)
++  {
++    const BRepAdaptor_Curve& aC = Spine->CurrentElementarySpine(IE);
++    if (fs.IsNull() && Spine->Mode() == ChFiDS_ClassicChamfer && aC.GetType() == GeomAbs_Circle
++        && ChFiKPart_IsCoaxialPlaneTorus(aS1, aS2, aC.Circle()))
++    {
++      // Not where the spine has a sliver of an edge, no longer than the
++      // blend's tolerance (a rim's piece between a seam's vertex and a
++      // notch beside it): the walk leaves such a sliver out of its guide
++      // and carries the stripe's end over it onto the edge beyond (port
++      // patches 3782, 3784, 3876); an analytic piece of its own there is
++      // cut wrong.
++      for (int i = 1; i <= Spine->NbEdges(); i++)
++      {
++        if (Spine->Length(i) <= Spine->GetTolesp())
++        {
++          return !bRet;
++        }
++      }
++      return bRet;
++    }
++    return !bRet;
++  }
+   if (aST2 != GeomAbs_Plane && aST2 != GeomAbs_Cylinder && aST2 != GeomAbs_Cone)
+   {
+     return !bRet;
+@@ -6597,6 +6625,335 @@ static bool ChFi3d_TracingCuts()
+   return !OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty();
+ }
+ 
++//=======================================================================
++// function : ChFi3d_JoinedPieces
++// purpose  : B-spline pieces of one degree, each starting where the one
++//            before it ends, joined into one curve: each piece's knots
++//            shifted (not scaled) to follow the one before, the joints of
++//            multiplicity the degree, a joint's pole the earlier piece's
++//            last.
++//=======================================================================
++
++template <class TheBSpline, class ThePoint>
++static occ::handle<TheBSpline> ChFi3d_JoinedPieces(
++  const NCollection_Sequence<occ::handle<TheBSpline>>& thePieces,
++  const int                                            theDegree)
++{
++  int aNbKnots = 1, aNbPoles = 1;
++  for (int n = 1; n <= thePieces.Length(); n++)
++  {
++    aNbKnots += thePieces(n)->NbKnots() - 1;
++    aNbPoles += thePieces(n)->NbPoles() - 1;
++  }
++  NCollection_Array1<double>   aKnots(1, aNbKnots);
++  NCollection_Array1<int>      aMults(1, aNbKnots);
++  NCollection_Array1<ThePoint> aPoles(1, aNbPoles);
++  int                          ik = 0, ip = 0;
++  for (int n = 1; n <= thePieces.Length(); n++)
++  {
++    const occ::handle<TheBSpline>& aPiece = thePieces(n);
++    const double aShift = n == 1 ? 0. : aKnots(ik) - aPiece->Knot(1);
++    if (n > 1)
++    {
++      aMults(ik) = theDegree;
++    }
++    for (int i = n == 1 ? 1 : 2; i <= aPiece->NbKnots(); i++)
++    {
++      ++ik;
++      aKnots(ik) = aPiece->Knot(i) + aShift;
++      aMults(ik) = aPiece->Multiplicity(i);
++    }
++    for (int i = n == 1 ? 1 : 2; i <= aPiece->NbPoles(); i++)
++    {
++      aPoles(++ip) = aPiece->Pole(i);
++    }
++  }
++  return new TheBSpline(aPoles, aKnots, aMults, theDegree);
++}
++
++//=======================================================================
++// function : ChFi3d_BSplinePiece
++// purpose  : A copy of a line of GeomInt as a B-spline over the line's
++//            range (null where it is no B-spline, rational or periodic).
++//=======================================================================
++
++template <class TheBSpline, class TheTrimmed, class TheCurve>
++static occ::handle<TheBSpline> ChFi3d_BSplinePiece(const occ::handle<TheCurve>& theCurve)
++{
++  occ::handle<TheCurve>   aBasis   = theCurve;
++  occ::handle<TheTrimmed> aTrimmed = occ::down_cast<TheTrimmed>(theCurve);
++  if (!aTrimmed.IsNull())
++  {
++    aBasis = aTrimmed->BasisCurve();
++  }
++  occ::handle<TheBSpline> aBS = occ::down_cast<TheBSpline>(aBasis);
++  if (aBS.IsNull() || aBS->IsRational() || aBS->IsPeriodic())
++  {
++    return occ::handle<TheBSpline>();
++  }
++  aBS                 = occ::down_cast<TheBSpline>(aBS->Copy());
++  const double aFirst = theCurve->FirstParameter(), aLast = theCurve->LastParameter();
++  if (aLast - aFirst <= Precision::PConfusion())
++  {
++    return occ::handle<TheBSpline>();
++  }
++  if (std::abs(aFirst - aBS->FirstParameter()) > Precision::PConfusion()
++      || std::abs(aLast - aBS->LastParameter()) > Precision::PConfusion())
++  {
++    aBS->Segment(aFirst, aLast);
++  }
++  return aBS;
++}
++
++//=======================================================================
++// function : ChFi3d_JoinedCut
++// purpose  : GeomInt cuts its line of intersection where the
++//            parameterization of a surface is not smooth (a linear extrusion
++//            of a profile whose parameter speeds up at a knot): then no one
++//            line runs from the cut's start to its end, the pieces do, end to
++//            end. Those pieces, from the line with an end at the start
++//            <thePdeb> to the one with an end at the end <thePfin> (within
++//            <theDistRef>), each going on from the end of the one before
++//            (within 1e-4, GeomInt's lines meeting at one point), joined into
++//            one curve with its p-curves (each piece's parameters shifted
++//            only, the same for the curve and its p-curves; a p-curve on a
++//            periodic surface moved by its periods to go on from the one
++//            before). Where the cut is not the whole lines, the first piece
++//            is cut at the start's foot on it and the last one at the end's.
++//            False where the lines are not such a chain or not B-splines:
++//            the cut is walked, as before (mitcad#4508: an analytic chamfer
++//            cone cut by a side wall extruded from a profile in pieces, its
++//            walked cut one smooth curve 1.4 mm off the wall's profile at its
++//            break).
++//=======================================================================
++
++static bool ChFi3d_JoinedCut(const GeomInt_IntSS&                  theInter,
++                             const occ::handle<Adaptor3d_Surface>& S1,
++                             const occ::handle<Adaptor3d_Surface>& S2,
++                             const gp_Pnt&                         thePdeb,
++                             const gp_Pnt&                         thePfin,
++                             const double                          theDistRef,
++                             const bool                            theWhole,
++                             occ::handle<Geom_Curve>&              C3d,
++                             occ::handle<Geom2d_Curve>&            Pc1,
++                             occ::handle<Geom2d_Curve>&            Pc2)
++{
++  const int aNbLines = theInter.NbLines();
++  if (aNbLines < 2)
++  {
++    return false;
++  }
++  // GeomInt's lines as B-splines, their curve and p-curves over one range.
++  NCollection_Array1<occ::handle<Geom_BSplineCurve>>   aC(1, aNbLines);
++  NCollection_Array1<occ::handle<Geom2d_BSplineCurve>> aP1(1, aNbLines), aP2(1, aNbLines);
++  for (int k = 1; k <= aNbLines; k++)
++  {
++    if (!theInter.HasLineOnS1(k) || !theInter.HasLineOnS2(k))
++    {
++      continue;
++    }
++    aC(k)  = ChFi3d_BSplinePiece<Geom_BSplineCurve, Geom_TrimmedCurve, Geom_Curve>(theInter.Line(k));
++    aP1(k) = ChFi3d_BSplinePiece<Geom2d_BSplineCurve, Geom2d_TrimmedCurve, Geom2d_Curve>(
++      theInter.LineOnS1(k));
++    aP2(k) = ChFi3d_BSplinePiece<Geom2d_BSplineCurve, Geom2d_TrimmedCurve, Geom2d_Curve>(
++      theInter.LineOnS2(k));
++    if (aC(k).IsNull() || aP1(k).IsNull() || aP2(k).IsNull()
++        || std::abs(aC(k)->FirstParameter() - aP1(k)->FirstParameter()) > Precision::PConfusion()
++        || std::abs(aC(k)->LastParameter() - aP1(k)->LastParameter()) > Precision::PConfusion()
++        || std::abs(aC(k)->FirstParameter() - aP2(k)->FirstParameter()) > Precision::PConfusion()
++        || std::abs(aC(k)->LastParameter() - aP2(k)->LastParameter()) > Precision::PConfusion())
++    {
++      aC(k).Nullify();
++    }
++  }
++  // The chain from the start, each piece running on from the one before.
++  const double aTolJoint = std::min(theDistRef, 1.e-4);
++  NCollection_Array1<bool> aUsed(1, aNbLines);
++  aUsed.Init(false);
++  NCollection_Sequence<occ::handle<Geom_BSplineCurve>>   aChainC;
++  NCollection_Sequence<occ::handle<Geom2d_BSplineCurve>> aChainP1, aChainP2;
++  gp_Pnt aEnd    = thePdeb;
++  double aTolEnd = theDistRef;
++  // The direction the chain ends in: a piece goes on from it smoothly (the
++  // cut is smooth where only a surface's parameter speeds up; two branches
++  // of the intersection meeting at a point are no such joint).
++  const auto aDirAt = [](const occ::handle<Geom_BSplineCurve>& theC, const double theU, gp_Dir& theD) {
++    gp_Pnt aP;
++    gp_Vec aV;
++    theC->D1(theU, aP, aV);
++    if (aV.Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    theD = gp_Dir(aV);
++    return true;
++  };
++  const double aMaxTurn = 0.05;
++  for (int n = 1; n <= aNbLines; n++)
++  {
++    int    aBest = 0;
++    bool   aRev  = false;
++    double aDist = aTolEnd;
++    gp_Dir aChainDir;
++    if (aChainC.Length() > 0
++        && !aDirAt(aChainC.Last(), aChainC.Last()->LastParameter(), aChainDir))
++    {
++      return false;
++    }
++    for (int k = 1; k <= aNbLines; k++)
++    {
++      if (aUsed(k) || aC(k).IsNull())
++      {
++        continue;
++      }
++      for (int s = 0; s < 2; s++)
++      {
++        const bool   aFromEnd = s == 1;
++        const double d = (aFromEnd ? aC(k)->EndPoint() : aC(k)->StartPoint()).Distance(aEnd);
++        if (d >= aDist)
++        {
++          continue;
++        }
++        if (aChainC.Length() > 0)
++        {
++          gp_Dir aPieceDir;
++          if (!aDirAt(aC(k), aFromEnd ? aC(k)->LastParameter() : aC(k)->FirstParameter(), aPieceDir))
++          {
++            continue;
++          }
++          if (aFromEnd)
++          {
++            aPieceDir.Reverse();
++          }
++          if (aPieceDir.Angle(aChainDir) > aMaxTurn)
++          {
++            continue;
++          }
++        }
++        aBest = k;
++        aRev  = aFromEnd;
++        aDist = d;
++      }
++    }
++    if (aBest == 0)
++    {
++      return false;
++    }
++    aUsed(aBest) = true;
++    if (aRev)
++    {
++      aC(aBest)->Reverse();
++      aP1(aBest)->Reverse();
++      aP2(aBest)->Reverse();
++    }
++    aChainC.Append(aC(aBest));
++    aChainP1.Append(aP1(aBest));
++    aChainP2.Append(aP2(aBest));
++    aEnd    = aC(aBest)->EndPoint();
++    aTolEnd = aTolJoint;
++    if (aChainC.Length() >= 2 && aEnd.Distance(thePfin) < theDistRef)
++    {
++      break;
++    }
++  }
++  if (aChainC.Length() < 2 || aEnd.Distance(thePfin) >= theDistRef)
++  {
++    return false;
++  }
++  // Where the cut is not the whole lines, from the start's foot on the
++  // first piece to the end's on the last.
++  if (!theWhole)
++  {
++    GeomAPI_ProjectPointOnCurve aProj(thePdeb, aChainC.First());
++    if (aProj.NbPoints() == 0)
++    {
++      return false;
++    }
++    const double aU0 = aProj.LowerDistanceParameter();
++    aProj.Init(thePfin, aChainC.Last());
++    if (aProj.NbPoints() == 0)
++    {
++      return false;
++    }
++    const double aU1 = aProj.LowerDistanceParameter();
++    if (aU0 >= aChainC.First()->LastParameter() - Precision::PConfusion()
++        || aU1 <= aChainC.Last()->FirstParameter() + Precision::PConfusion())
++    {
++      return false;
++    }
++    if (aU0 > aChainC.First()->FirstParameter() + Precision::PConfusion())
++    {
++      const double aL = aChainC.First()->LastParameter();
++      aChainC.First()->Segment(aU0, aL);
++      aChainP1.First()->Segment(aU0, aL);
++      aChainP2.First()->Segment(aU0, aL);
++    }
++    if (aU1 < aChainC.Last()->LastParameter() - Precision::PConfusion())
++    {
++      const double aF = aChainC.Last()->FirstParameter();
++      aChainC.Last()->Segment(aF, aU1);
++      aChainP1.Last()->Segment(aF, aU1);
++      aChainP2.Last()->Segment(aF, aU1);
++    }
++  }
++  // Each p-curve going on from the one before (by the periods of its
++  // surface), all pieces raised to one degree.
++  const auto aFollow = [](NCollection_Sequence<occ::handle<Geom2d_BSplineCurve>>& thePc,
++                          const occ::handle<Adaptor3d_Surface>&                    theS) {
++    for (int n = 2; n <= thePc.Length(); n++)
++    {
++      const gp_Pnt2d aPrev = thePc(n - 1)->EndPoint();
++      gp_Vec2d       aMove(thePc(n)->StartPoint(), aPrev);
++      if (theS->IsUPeriodic())
++      {
++        aMove.SetX(theS->UPeriod() * std::round(aMove.X() / theS->UPeriod()));
++      }
++      else
++      {
++        aMove.SetX(0.);
++      }
++      if (theS->IsVPeriodic())
++      {
++        aMove.SetY(theS->VPeriod() * std::round(aMove.Y() / theS->VPeriod()));
++      }
++      else
++      {
++        aMove.SetY(0.);
++      }
++      if (aMove.SquareMagnitude() > 0.)
++      {
++        thePc(n)->Translate(aMove);
++      }
++      if (thePc(n)->StartPoint().Distance(aPrev) > 1.e-5)
++      {
++        return false;
++      }
++    }
++    return true;
++  };
++  if (!aFollow(aChainP1, S1) || !aFollow(aChainP2, S2))
++  {
++    return false;
++  }
++  int aDegree = 0;
++  for (int n = 1; n <= aChainC.Length(); n++)
++  {
++    aDegree = std::max(aDegree, aChainC(n)->Degree());
++    aDegree = std::max(aDegree, aChainP1(n)->Degree());
++    aDegree = std::max(aDegree, aChainP2(n)->Degree());
++  }
++  for (int n = 1; n <= aChainC.Length(); n++)
++  {
++    aChainC(n)->IncreaseDegree(aDegree);
++    aChainP1(n)->IncreaseDegree(aDegree);
++    aChainP2(n)->IncreaseDegree(aDegree);
++  }
++  C3d = ChFi3d_JoinedPieces<Geom_BSplineCurve, gp_Pnt>(aChainC, aDegree);
++  Pc1 = ChFi3d_JoinedPieces<Geom2d_BSplineCurve, gp_Pnt2d>(aChainP1, aDegree);
++  Pc2 = ChFi3d_JoinedPieces<Geom2d_BSplineCurve, gp_Pnt2d>(aChainP2, aDegree);
++  return true;
++}
++
+ //=======================================================================
+ // function : ComputeCurves
+ // purpose  : Calculates intersection between two HSurfaces.
+@@ -7022,6 +7379,34 @@ bool ChFi3d_ComputeCurves(const occ::handle<Adaptor3d_Surface>& S1,
+             }
+           }
+         }
++        // (No one line from the start to the end: its pieces joined,
++        // mitcad#4508.)
++        if (ChFi3d_JoinedCut(inter, S1, S2, pdeb, pfin, distref, wholeCurv, C3d, Pc1, Pc2))
++        {
++          double x, y;
++          Pc1->Value(Pc1->FirstParameter()).Coord(x, y);
++          x = Pardeb(1) - x;
++          y = Pardeb(2) - y;
++          if (std::abs(x) > tol2d || std::abs(y) > tol2d)
++          {
++            Pc1->Translate(gp_Vec2d(x, y));
++          }
++          Pc2->Value(Pc2->FirstParameter()).Coord(x, y);
++          x = Pardeb(3) - x;
++          y = Pardeb(4) - y;
++          if (std::abs(x) > tol2d || std::abs(y) > tol2d)
++          {
++            Pc2->Translate(gp_Vec2d(x, y));
++          }
++          const double aTolJoined = ChFi3d_EvalTolReached(S1, Pc1, S2, Pc2, C3d);
++          // (Taken where it lies on both surfaces as GeomInt's lines do,
++          // within ten times the tolerance asked; the walk otherwise.)
++          if (aTolJoined < std::min(distref, 10. * tol3d))
++          {
++            tolreached = aTolJoined;
++            return true;
++          }
++        }
+       }
+     }
+   }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData.cxx b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData.cxx
+index cd91e6ff..33994502 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData.cxx
+@@ -26,6 +26,7 @@
+ #include <ChFiKPart_ComputeData_ChPlnCon.hxx>
+ #include <ChFiKPart_ComputeData_ChPlnCyl.hxx>
+ #include <ChFiKPart_ComputeData_ChPlnPln.hxx>
++#include <ChFiKPart_ComputeData_ChCoaxial.hxx>
+ #include <ChFiKPart_ComputeData_CS.hxx>
+ #include <ChFiKPart_ComputeData_Fcts.hxx>
+ #include <ChFiKPart_ComputeData_FilCoaxial.hxx>
+@@ -245,7 +246,38 @@ bool ChFiKPart_ComputeData::Compute(TopOpeBRepDS_DataStructure&           DStr,
+ 
+     ChFiDS_ChamfMode aMode = CSpine->Mode();
+ 
+-    if (CSpine->IsChamfer() == ChFiDS_Sym)
++    if (ctyp == GeomAbs_Circle && aMode == ChFiDS_ClassicChamfer
++        && ChFiKPart_IsCoaxialPlaneTorus(*S1, *S2, CSpine->Circle()))
++    {
++      // A plane and a torus about the axis the plane is perpendicular to,
++      // along a circle about it: a cone (mitcad#4508).
++      double aDis1 = 0., aDis2 = 0.;
++      if (CSpine->IsChamfer() == ChFiDS_Sym)
++      {
++        CSpine->GetDist(aDis1);
++      }
++      else if (CSpine->IsChamfer() == ChFiDS_TwoDist)
++      {
++        CSpine->Dists(aDis1, aDis2);
++      }
++      else
++      {
++        CSpine->GetDistAngle(aDis1, aDis2);
++      }
++      surfok = ChFiKPart_MakeChamferCoaxial(DStr,
++                                            Data,
++                                            *S1,
++                                            *S2,
++                                            Or1,
++                                            Or2,
++                                            CSpine->IsChamfer(),
++                                            aDis1,
++                                            aDis2,
++                                            CSpine->Circle(),
++                                            Wref,
++                                            OrFace1);
++    }
++    else if (CSpine->IsChamfer() == ChFiDS_Sym)
+     {
+       double dis;
+       CSpine->GetDist(dis);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_ChCoaxial.cxx b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_ChCoaxial.cxx
+new file mode 100644
+index 00000000..38c0f515
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_ChCoaxial.cxx
+@@ -0,0 +1,526 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++
++#include <ChFiKPart_ComputeData_ChCoaxial.hxx>
++
++#include <ChFiKPart_ComputeData_Fcts.hxx>
++#include <cmath>
++#include <ElCLib.hxx>
++#include <ElSLib.hxx>
++#include <Geom2d_Circle.hxx>
++#include <Geom2d_Line.hxx>
++#include <Geom_Circle.hxx>
++#include <Geom_ConicalSurface.hxx>
++#include <Geom_CylindricalSurface.hxx>
++#include <gp.hxx>
++#include <gp_Ax2.hxx>
++#include <gp_Ax22d.hxx>
++#include <gp_Ax3.hxx>
++#include <gp_Circ2d.hxx>
++#include <gp_Dir2d.hxx>
++#include <gp_Lin.hxx>
++#include <gp_Lin2d.hxx>
++#include <gp_Pln.hxx>
++#include <gp_Pnt2d.hxx>
++#include <gp_Torus.hxx>
++#include <gp_Vec.hxx>
++#include <gp_XY.hxx>
++#include <Precision.hxx>
++
++namespace
++{
++// The parameters of P on a plane or a torus, its natural derivatives there.
++void surfaceD1(const Adaptor3d_Surface& S,
++               const gp_Pnt&            P,
++               double&                  U,
++               double&                  V,
++               gp_Vec&                  DU,
++               gp_Vec&                  DV)
++{
++  gp_Pnt PP;
++  if (S.GetType() == GeomAbs_Plane)
++  {
++    const gp_Pln aPln = S.Plane();
++    ElSLib::Parameters(aPln, P, U, V);
++    ElSLib::D1(U, V, aPln, PP, DU, DV);
++  }
++  else
++  {
++    const gp_Torus aTor = S.Torus();
++    ElSLib::Parameters(aTor, P, U, V);
++    ElSLib::D1(U, V, aTor, PP, DU, DV);
++  }
++}
++
++// The meridian half-plane of the spine's start point about the axis (O, D):
++// a point (rho, z) is O + rho Dx + z D.
++struct Meridian
++{
++  gp_Pnt O;
++  gp_Dir D;
++  gp_Dir Dx;
++
++  gp_Pnt point(const gp_XY& M) const
++  {
++    return O.Translated(gp_Vec(Dx) * M.X() + gp_Vec(D) * M.Y());
++  }
++
++  gp_XY vector(const gp_Vec& V) const { return gp_XY(V.Dot(gp_Vec(Dx)), V.Dot(gp_Vec(D))); }
++};
++
++// The unit normal of S at the meridian's point M, oriented by Or, in the
++// meridian's coordinates; false where it is undefined.
++bool normalAt(const Adaptor3d_Surface& S,
++              const TopAbs_Orientation Or,
++              const Meridian&          Mer,
++              const gp_XY&             M,
++              gp_XY&                   N)
++{
++  double u = 0., v = 0.;
++  gp_Vec du, dv;
++  surfaceD1(S, Mer.point(M), u, v, du, dv);
++  gp_Vec aN = du.Crossed(dv);
++  if (aN.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  if (Or == TopAbs_REVERSED)
++  {
++    aN.Reverse();
++  }
++  N = Mer.vector(aN);
++  const double aMod = N.Modulus();
++  if (aMod <= gp::Resolution())
++  {
++    return false;
++  }
++  N /= aMod;
++  return true;
++}
++
++// The profile of a plane perpendicular to the axis (a line z = Z) or of a
++// torus about it (a circle of centre (R, Z) and radius Rad) in the meridian.
++struct Profile
++{
++  bool   IsPlane = true;
++  double Z       = 0.;
++  double R       = 0.;
++  double Rad     = 0.;
++};
++
++Profile profileOf(const Adaptor3d_Surface& S, const Meridian& Mer)
++{
++  Profile aP;
++  if (S.GetType() == GeomAbs_Plane)
++  {
++    aP.Z = gp_Vec(Mer.O, S.Plane().Location()).Dot(gp_Vec(Mer.D));
++  }
++  else
++  {
++    const gp_Torus aTor = S.Torus();
++    aP.IsPlane          = false;
++    aP.Z                = gp_Vec(Mer.O, aTor.Location()).Dot(gp_Vec(Mer.D));
++    aP.R                = aTor.MajorRadius();
++    aP.Rad              = aTor.MinorRadius();
++  }
++  return aP;
++}
++
++// The point of the profile at the chord Dis from E, on the side of the
++// unit direction T along the profile at E.
++bool atChord(const Profile& P, const gp_XY& E, const gp_XY& T, const double Dis, gp_XY& X)
++{
++  if (P.IsPlane)
++  {
++    X = E + T * Dis;
++    return true;
++  }
++  const gp_XY  C(P.R, P.Z);
++  const gp_XY  EC = C - E;
++  const double a  = EC.Modulus();
++  if (a <= gp::Resolution())
++  {
++    return false;
++  }
++  const gp_XY  ex = EC / a;
++  const gp_XY  ey(-ex.Y(), ex.X());
++  const double x  = (Dis * Dis - P.Rad * P.Rad + a * a) / (2. * a);
++  const double h2 = Dis * Dis - x * x;
++  if (h2 < 0.)
++  {
++    return false;
++  }
++  const double h  = std::sqrt(h2);
++  const gp_XY  X1 = E + ex * x + ey * h;
++  const gp_XY  X2 = E + ex * x - ey * h;
++  X               = (X1 - E).Dot(T) >= (X2 - E).Dot(T) ? X1 : X2;
++  return (X - E).Dot(T) > 0.;
++}
++
++// The point where the ray from A along the unit direction W first meets
++// the profile, the one nearest to E among those ahead of A.
++bool alongRay(const Profile& P, const gp_XY& A, const gp_XY& W, const gp_XY& E, gp_XY& X)
++{
++  if (P.IsPlane)
++  {
++    if (std::abs(W.Y()) <= gp::Resolution())
++    {
++      return false;
++    }
++    const double s = (P.Z - A.Y()) / W.Y();
++    if (s <= Precision::Confusion())
++    {
++      return false;
++    }
++    X = A + W * s;
++    return true;
++  }
++  const gp_XY  C(P.R, P.Z);
++  const gp_XY  CA = A - C;
++  const double b  = W.Dot(CA);
++  const double c  = CA.SquareModulus() - P.Rad * P.Rad;
++  const double d  = b * b - c;
++  if (d < 0.)
++  {
++    return false;
++  }
++  bool         found = false;
++  const double aSq   = std::sqrt(d);
++  for (const double s : {-b - aSq, -b + aSq})
++  {
++    if (s <= Precision::Confusion())
++    {
++      continue;
++    }
++    const gp_XY aX = A + W * s;
++    if (!found || (aX - E).SquareModulus() < (X - E).SquareModulus())
++    {
++      X     = aX;
++      found = true;
++    }
++  }
++  return found;
++}
++
++// The unit tangent of the profile at its point M, pointing towards E.
++gp_XY tangentTowards(const Profile& P, const gp_XY& M, const gp_XY& E, const gp_XY& PlaneT)
++{
++  gp_XY aT = PlaneT;
++  if (!P.IsPlane)
++  {
++    const gp_XY CM = M - gp_XY(P.R, P.Z);
++    aT             = gp_XY(-CM.Y(), CM.X());
++    aT.Normalize();
++  }
++  if (aT.Dot(E - M) < 0.)
++  {
++    aT.Reverse();
++  }
++  return aT;
++}
++
++// A U parameter in the range of a face's surface, as the plane/cylinder
++// fillet takes it (ChFiKPart_ComputeData_FilPlnCyl): on a face of a whole
++// period, a point on its seam takes the end of the period the p-curve runs
++// away from.
++double uInRange(const double U, const double fu, const double lu, const bool Reversed)
++{
++  const double tol           = Precision::PConfusion();
++  const bool   careaboutsens = std::abs(lu - fu - 2 * M_PI) < tol;
++  double       u             = U;
++  if (u >= fu - tol && u < fu)
++  {
++    u = fu;
++  }
++  if (u <= lu + tol && u > lu)
++  {
++    u = lu;
++  }
++  if (u < fu || u > lu)
++  {
++    u = ChFiKPart_InPeriod(u, fu, fu + 2 * M_PI, tol);
++  }
++  if (Reversed)
++  {
++    if (careaboutsens && std::abs(fu - u) < tol)
++    {
++      u = lu;
++    }
++  }
++  else if (careaboutsens && std::abs(lu - u) < tol)
++  {
++    u = fu;
++  }
++  return u;
++}
++
++// A V parameter of a torus in the range of its face.
++double vInRange(const double V, const double fv, const double lv)
++{
++  const double tol = Precision::PConfusion();
++  if (V >= fv - tol && V <= lv + tol)
++  {
++    return V;
++  }
++  return ChFiKPart_InPeriod(V, fv, fv + 2 * M_PI, tol);
++}
++} // namespace
++
++//=================================================================================================
++
++bool ChFiKPart_IsCoaxialPlaneTorus(const Adaptor3d_Surface& S1,
++                                   const Adaptor3d_Surface& S2,
++                                   const gp_Circ&           Spine)
++{
++  const Adaptor3d_Surface* aPlnS = nullptr;
++  const Adaptor3d_Surface* aTorS = nullptr;
++  if (S1.GetType() == GeomAbs_Plane && S2.GetType() == GeomAbs_Torus)
++  {
++    aPlnS = &S1;
++    aTorS = &S2;
++  }
++  else if (S1.GetType() == GeomAbs_Torus && S2.GetType() == GeomAbs_Plane)
++  {
++    aPlnS = &S2;
++    aTorS = &S1;
++  }
++  else
++  {
++    return false;
++  }
++  const gp_Ax1 anAxis = aTorS->Torus().Axis();
++  const gp_Pln aPln   = aPlnS->Plane();
++  const double aTolA  = Precision::Angular();
++  const double aTol   = Precision::Confusion();
++  const gp_Lin aLin(anAxis);
++  return aPln.Axis().IsParallel(anAxis, aTolA) && anAxis.IsParallel(Spine.Axis(), aTolA)
++         && aLin.Distance(Spine.Location()) <= aTol && aPln.Distance(Spine.Location()) <= aTol;
++}
++
++//=======================================================================
++// function : ChFiKPart_MakeChamferCoaxial
++// purpose  : In the meridian half-plane of the spine's start point the
++//            plane is a line across the axis and the torus a circle; the
++//            chamfer's contacts are worked out there as the walk defines
++//            them (BlendFunc_Corde, BlendFunc_ChAsym), and the chamfer is
++//            the cone the segment between them sweeps about the axis.
++//=======================================================================
++
++bool ChFiKPart_MakeChamferCoaxial(TopOpeBRepDS_DataStructure&         DStr,
++                                  const occ::handle<ChFiDS_SurfData>& Data,
++                                  const Adaptor3d_Surface&            S1,
++                                  const Adaptor3d_Surface&            S2,
++                                  const TopAbs_Orientation            Or1,
++                                  const TopAbs_Orientation            Or2,
++                                  const ChFiDS_ChamfMethod            Method,
++                                  const double                        Dis1,
++                                  const double                        Dis2OrAngle,
++                                  const gp_Circ&                      Spine,
++                                  const double                        First,
++                                  const TopAbs_Orientation            OrFace1)
++{
++  if (!ChFiKPart_IsCoaxialPlaneTorus(S1, S2, Spine))
++  {
++    return false;
++  }
++  const gp_Torus aTor = (S1.GetType() == GeomAbs_Torus ? S1 : S2).Torus();
++
++  gp_Pnt PtSp;
++  gp_Vec DSp;
++  ElCLib::D1(First, Spine, PtSp, DSp);
++  if (DSp.Magnitude() <= gp::Resolution())
++  {
++    return false;
++  }
++  Meridian aMer;
++  aMer.O            = aTor.Location();
++  aMer.D            = aTor.Axis().Direction();
++  const gp_Vec OE(aMer.O, PtSp);
++  const double zE   = OE.Dot(gp_Vec(aMer.D));
++  const gp_Vec aRad = OE - gp_Vec(aMer.D) * zE;
++  if (aRad.Magnitude() <= Precision::Confusion())
++  {
++    return false;
++  }
++  aMer.Dx = gp_Dir(aRad);
++  const gp_XY E(aRad.Magnitude(), zE);
++
++  const Adaptor3d_Surface* S[2]  = {&S1, &S2};
++  const TopAbs_Orientation Or[2] = {Or1, Or2};
++  Profile                  aProf[2];
++  gp_XY                    N[2];
++  for (int i = 0; i < 2; i++)
++  {
++    aProf[i] = profileOf(*S[i], aMer);
++    if (!normalAt(*S[i], Or[i], aMer, E, N[i]))
++    {
++      return false;
++    }
++  }
++  // Each face's direction from the edge into the face, in the meridian:
++  // along its profile, towards the side the other face's normal (towards
++  // the blend's side) points to.
++  gp_XY T[2];
++  for (int i = 0; i < 2; i++)
++  {
++    T[i]           = gp_XY(-N[i].Y(), N[i].X());
++    const double s = T[i].Dot(N[1 - i]);
++    if (std::abs(s) <= Precision::Angular())
++    {
++      return false;
++    }
++    if (s < 0.)
++    {
++      T[i].Reverse();
++    }
++  }
++
++  gp_XY P[2];
++  if (!atChord(aProf[0], E, T[0], Dis1, P[0]))
++  {
++    return false;
++  }
++  if (Method == ChFiDS_DistAngle)
++  {
++    // The line from the contact on S1 at the angle to S1's section there,
++    // turned towards the blend's side.
++    gp_XY aN1;
++    if (!normalAt(S1, Or1, aMer, P[0], aN1))
++    {
++      return false;
++    }
++    const gp_XY  aW1 = tangentTowards(aProf[0], P[0], E, T[0].Reversed());
++    const double ca  = std::cos(Dis2OrAngle);
++    const double sa  = std::sin(Dis2OrAngle);
++    gp_XY        aDir(aW1 * ca + aN1 * sa);
++    aDir.Normalize();
++    if (!alongRay(aProf[1], P[0], aDir, E, P[1]))
++    {
++      return false;
++    }
++  }
++  else
++  {
++    const double aDis2 = Method == ChFiDS_Sym ? Dis1 : Dis2OrAngle;
++    if (!atChord(aProf[1], E, T[1], aDis2, P[1]))
++    {
++      return false;
++    }
++  }
++  if (P[0].X() <= Precision::Confusion() || P[1].X() <= Precision::Confusion())
++  {
++    return false;
++  }
++
++  // The chamfer about the axis: v = 0 on S1's contact, rising to S2's;
++  // u along the spine.
++  const double dz = P[1].Y() - P[0].Y();
++  const double dr = P[1].X() - P[0].X();
++  if (std::abs(dz) <= Precision::Confusion())
++  {
++    return false;
++  }
++  const gp_Dir aZc = dz > 0. ? aMer.D : aMer.D.Reversed();
++  gp_Ax3       ChamfAx3(aMer.O.Translated(gp_Vec(aMer.D) * P[0].Y()), aZc, aMer.Dx);
++  if (ChamfAx3.YDirection().Dot(DSp) <= 0.)
++  {
++    ChamfAx3.YReverse();
++  }
++  const double aSemi = std::atan2(dr, std::abs(dz));
++  const double aLen  = std::sqrt(dr * dr + dz * dz);
++  occ::handle<Geom_Surface> aChamf;
++  double                    v[2] = {0., aLen};
++  if (std::abs(aSemi) <= Precision::Angular())
++  {
++    aChamf = new Geom_CylindricalSurface(ChamfAx3, P[0].X());
++    v[1]   = std::abs(dz);
++  }
++  else
++  {
++    aChamf = new Geom_ConicalSurface(ChamfAx3, aSemi, P[0].X());
++  }
++  Data->ChangeSurf(ChFiKPart_IndexSurfaceInDS(aChamf, DStr));
++
++  gp_Ax2 circAx2 = ChamfAx3.Ax2();
++  for (int i = 0; i < 2; i++)
++  {
++    gp_Pnt PP;
++    gp_Vec deru, derv;
++    aChamf->D1(0., v[i], PP, deru, derv);
++    const gp_Vec norChamf = deru.Crossed(derv);
++
++    const gp_Pnt aP3d = aMer.point(P[i]);
++    double       us = 0., vs = 0.;
++    gp_Vec       dus, dvs;
++    surfaceD1(*S[i], aP3d, us, vs, dus, dvs);
++    const gp_Vec norS = dus.Crossed(dvs);
++
++    occ::handle<Geom2d_Curve> aPCurveS;
++    if (S[i]->GetType() == GeomAbs_Plane)
++    {
++      // A circle about the axis's point in the plane.
++      const gp_Pln aPln = S[i]->Plane();
++      double       uc = 0., vc = 0.;
++      ElSLib::Parameters(aPln, aMer.point(gp_XY(0., P[i].Y())), uc, vc);
++      const gp_Pnt2d aC2d(uc, vc);
++      const gp_Pnt2d aP2d(us, vs);
++      if (aC2d.Distance(aP2d) <= gp::Resolution())
++      {
++        return false;
++      }
++      const gp_Ax3   aPos = aPln.Position();
++      const gp_Dir2d d2d(DSp.Dot(gp_Vec(aPos.XDirection())), DSp.Dot(gp_Vec(aPos.YDirection())));
++      const gp_Ax22d ax2d(aC2d, gp_Dir2d(gp_Vec2d(aC2d, aP2d)), d2d);
++      aPCurveS = new Geom2d_Circle(gp_Circ2d(ax2d, P[i].X()));
++    }
++    else
++    {
++      const bool reversed = dus.Dot(DSp) < 0.;
++      us                  = uInRange(us, S[i]->FirstUParameter(), S[i]->LastUParameter(), reversed);
++      vs                  = vInRange(vs, S[i]->FirstVParameter(), S[i]->LastVParameter());
++      gp_Dir2d d2dS       = gp::DX2d();
++      if (reversed)
++      {
++        d2dS.Reverse();
++      }
++      aPCurveS = new Geom2d_Line(gp_Lin2d(gp_Pnt2d(us, vs), d2dS));
++    }
++    occ::handle<Geom2d_Line> GLin2dCh = new Geom2d_Line(gp_Lin2d(gp_Pnt2d(0., v[i]), gp::DX2d()));
++
++    circAx2.SetLocation(aMer.O.Translated(gp_Vec(aMer.D) * P[i].Y()));
++    occ::handle<Geom_Circle> GCirc = new Geom_Circle(gp_Circ(circAx2, P[i].X()));
++
++    if (i == 0)
++    {
++      // The chamfer's orientation: its normal on the side of the face's
++      // outward normal at the contact.
++      gp_Vec Df = norS;
++      if (OrFace1 == TopAbs_REVERSED)
++      {
++        Df.Reverse();
++      }
++      Data->ChangeOrientation() = norChamf.Dot(Df) <= 0. ? TopAbs_REVERSED : TopAbs_FORWARD;
++      const TopAbs_Orientation trans =
++        norChamf.Dot(norS) <= 0. ? TopAbs_FORWARD : TopAbs_REVERSED;
++      Data->ChangeInterferenceOnS1().SetInterference(ChFiKPart_IndexCurveInDS(GCirc, DStr),
++                                                     trans,
++                                                     aPCurveS,
++                                                     GLin2dCh);
++    }
++    else
++    {
++      const TopAbs_Orientation trans =
++        norChamf.Dot(norS) <= 0. ? TopAbs_REVERSED : TopAbs_FORWARD;
++      Data->ChangeInterferenceOnS2().SetInterference(ChFiKPart_IndexCurveInDS(GCirc, DStr),
++                                                     trans,
++                                                     aPCurveS,
++                                                     GLin2dCh);
++    }
++  }
++  return true;
++}
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_ChCoaxial.hxx b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_ChCoaxial.hxx
+new file mode 100644
+index 00000000..a58af47d
+--- /dev/null
++++ b/src/ModelingAlgorithms/TKFillet/ChFiKPart/ChFiKPart_ComputeData_ChCoaxial.hxx
+@@ -0,0 +1,49 @@
++// This file is part of Open CASCADE Technology software library.
++//
++// This library is free software; you can redistribute it and/or modify it under
++// the terms of the GNU Lesser General Public License version 2.1 as published
++// by the Free Software Foundation, with special exception defined in the file
++// OCCT_LGPL_EXCEPTION.txt. Consult the file LICENSE_LGPL_21.txt included in OCCT
++// distribution for complete text of the license and disclaimer of any warranty.
++
++#ifndef ChFiKPart_ComputeData_ChCoaxial_HeaderFile
++#define ChFiKPart_ComputeData_ChCoaxial_HeaderFile
++
++#include <Adaptor3d_Surface.hxx>
++#include <ChFiDS_ChamfMethod.hxx>
++#include <ChFiDS_SurfData.hxx>
++#include <TopAbs_Orientation.hxx>
++#include <gp_Circ.hxx>
++
++class TopOpeBRepDS_DataStructure;
++
++//! Whether one surface is a plane and the other a torus whose axis is
++//! perpendicular to the plane, and the circle lies in the plane about that
++//! axis: the chamfer of their edge along the circle is then a cone (or a
++//! cylinder) about the axis.
++bool ChFiKPart_IsCoaxialPlaneTorus(const Adaptor3d_Surface& S1,
++                                   const Adaptor3d_Surface& S2,
++                                   const gp_Circ&           Spine);
++
++//! The cone of a chamfer between a plane and a torus about the axis the
++//! plane is perpendicular to (ChFiKPart_IsCoaxialPlaneTorus), along a
++//! circle about that axis. Its contacts are those of the walked chamfer:
++//! for equal or two distances, the points of the faces at those distances
++//! (chords) from the edge in the section of the spine's normal plane; for a
++//! distance and an angle, the point of S1 at the distance and the point of
++//! S2 where the line from it at the angle to S1's section meets S2. False
++//! where no such contacts exist or the chamfer would be a plane.
++bool ChFiKPart_MakeChamferCoaxial(TopOpeBRepDS_DataStructure&         DStr,
++                                  const occ::handle<ChFiDS_SurfData>& Data,
++                                  const Adaptor3d_Surface&            S1,
++                                  const Adaptor3d_Surface&            S2,
++                                  const TopAbs_Orientation            Or1,
++                                  const TopAbs_Orientation            Or2,
++                                  const ChFiDS_ChamfMethod            Method,
++                                  const double                        Dis1,
++                                  const double                        Dis2OrAngle,
++                                  const gp_Circ&                      Spine,
++                                  const double                        First,
++                                  const TopAbs_Orientation            OrFace1);
++
++#endif
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiKPart/FILES.cmake b/src/ModelingAlgorithms/TKFillet/ChFiKPart/FILES.cmake
+index 5fe5a060..5657d702 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiKPart/FILES.cmake
++++ b/src/ModelingAlgorithms/TKFillet/ChFiKPart/FILES.cmake
+@@ -18,6 +18,8 @@ set(OCCT_ChFiKPart_FILES
+   ChFiKPart_ComputeData_ChPlnPln.hxx
+   ChFiKPart_ComputeData_CS.cxx
+   ChFiKPart_ComputeData_CS.hxx
++  ChFiKPart_ComputeData_ChCoaxial.cxx
++  ChFiKPart_ComputeData_ChCoaxial.hxx
+   ChFiKPart_ComputeData_Fcts.cxx
+   ChFiKPart_ComputeData_Fcts.hxx
+   ChFiKPart_ComputeData_FilCoaxial.cxx

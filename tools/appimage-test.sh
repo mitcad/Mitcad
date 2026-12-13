@@ -282,7 +282,7 @@ while read -r code _; do
   [ -s "$DIR/usr/share/mitcad/translations/mitcad_$code.qm" ] ||
     ui_fail "the AppImage has no usr/share/mitcad/translations/mitcad_$code.qm"
 done < "$ROOT/app/translations/languages.txt"
-for code in fi it ja zh_CN uk pt_BR es de fr pl hu cs ko pt_PT bg ro hr el nl ga lv mt lt sv sk sl da et; do
+for code in fi it ja zh_CN uk pt_BR es de fr pl hu cs ko pt_PT bg ro hr el nl ga lv mt lt sv sk sl da et tr; do
   [ -s "$DIR/usr/share/mitcad/translations/qtbase_$code.qm" ] ||
     ui_fail "the AppImage has no usr/share/mitcad/translations/qtbase_$code.qm"
 done

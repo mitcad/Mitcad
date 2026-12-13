@@ -1071,4 +1071,7 @@ edges),
 `core.exchange`,
 `cli.import_rvt`, `cli.import_rfa`,
 `rvt.corpus` (its project and its link check in child processes at
-once, mitcad#875) and `tools/ui-rvt-import-test.sh`.
+once, mitcad#875) and `tools/ui-rvt-import-test.sh` (it waits up to
+1200 s for the MIT project's report and prints the time its import took:
+that import is CPU time and took 4.2 times its fastest under a check's
+load, mitcad#4524).

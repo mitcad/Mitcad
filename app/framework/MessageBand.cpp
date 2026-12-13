@@ -9,10 +9,13 @@
 #include <QEvent>
 #include <QFont>
 #include <QFontMetrics>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMouseEvent>
+#include <QScreen>
 #include <QLocale>
 #include <QPixmap>
 #include <QScrollArea>
@@ -24,6 +27,7 @@
 #include <QTextOption>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QWindow>
 #include <QtLogging>
 
 #include "GlassCard.hpp"
@@ -132,6 +136,9 @@ constexpr int kCloseButtonSize = 24;
 
 constexpr int kHistoryRowsLogged = 50;
 constexpr int kHistoryMargin = 12; // from the window's edges
+// How long after the warning history's window lost the activation it
+// closes when no window of MitCad's has it (mitcad#4510).
+constexpr int kHistoryDeactivateMs = 150;
 
 } // namespace
 
@@ -149,7 +156,8 @@ MessageCenter::MessageCenter(QObject* parent) : QObject(parent) {
 }
 
 void MessageCenter::post(const QString& text, NoticeLevel level, const QString& feature, const QString& source,
-                         const QString& subject, const QJsonArray& places, const MessageDetails& details) {
+                         const QString& subject, const QJsonArray& places, const MessageDetails& details,
+                         bool notice, bool refusal) {
   if (text.isEmpty()) {
     const bool full = m_log.shown() == MessageLog::Shown::Full;
     m_log.add(text, level, feature, QDateTime::currentDateTime());
@@ -161,14 +169,25 @@ void MessageCenter::post(const QString& text, NoticeLevel level, const QString& 
     return;
   }
   qDebug().noquote() << QStringLiteral("Message band: %1 %2").arg(noticeLevelName(level), text);
-  const bool full =
-      m_log.add(text, level, feature, QDateTime::currentDateTime(), QString(), source, subject, places, details);
+  const bool full = m_log.add(text, level, feature, QDateTime::currentDateTime(), QString(), source, subject,
+                              places, details, notice, refusal);
   logEntryNumber();
   if (full) {
     qDebug().noquote() << QStringLiteral("Message band full: %1 %2").arg(noticeLevelName(level), text);
     restartTimer();
+  } else if (!m_log.hintsShown() && level == NoticeLevel::Hint && !notice) {
+    // Preferences › Display › Show hints in the message band off
+    // (mitcad#4535): in the history only.
+    qDebug().noquote() << QStringLiteral("Message band kept out: %1 %2").arg(noticeLevelName(level), text);
   }
   emit changed();
+}
+
+void MessageCenter::setHintsShown(bool shown) {
+  if (m_log.setHintsShown(shown)) {
+    qDebug().noquote() << QStringLiteral("Message band hints %1")
+                              .arg(shown ? QStringLiteral("shown") : QStringLiteral("kept out"));
+  }
 }
 
 void MessageCenter::logEntryNumber() const {
@@ -283,6 +302,16 @@ void MessageCenter::withdraw(const QString& text) {
   }
 }
 
+void MessageCenter::shownAtPointer(const QString& text) {
+  // Shown beside the pointer for its own time (mitcad#4510): the band keeps
+  // its stub, the history its entry.
+  if (m_log.withdraw(text)) {
+    m_timer.stop();
+    toStub("at pointer");
+    emit changed();
+  }
+}
+
 void MessageCenter::closeSource(const QString& source) {
   const MessageEntry* full = m_log.full();
   const QString text = full != nullptr ? full->text : QString();
@@ -324,7 +353,8 @@ void MessageCenter::resolve(const QString& subject) {
 }
 
 void MessageCenter::toStub(const char* reason) {
-  const MessageEntry* latest = m_log.latest();
+  // The band's latest message: a hint kept out of it is not (mitcad#4535).
+  const MessageEntry* latest = m_log.banded();
   if (latest == nullptr) {
     return;
   }
@@ -641,8 +671,9 @@ void MessageBand::logPlaces() {
 // ---------------------------------------------------------------------------
 // MessageHistory
 
-MessageHistory::MessageHistory(const MessageCenter& center, QWidget* window) : QFrame(window), m_center(center) {
-  setObjectName(QStringLiteral("messageHistory"));
+MessageHistory::MessageHistory(const MessageCenter& center, QWidget* window, Scope scope)
+    : QFrame(window), m_center(center), m_scope(scope) {
+  setObjectName(scope == Scope::Warnings ? QStringLiteral("warningHistory") : QStringLiteral("messageHistory"));
   setFrameShape(QFrame::StyledPanel);
   setAutoFillBackground(true);
   setBackgroundRole(QPalette::Base);
@@ -650,10 +681,21 @@ MessageHistory::MessageHistory(const MessageCenter& center, QWidget* window) : Q
   auto* column = new QVBoxLayout(this);
   column->setContentsMargins(8, 8, 8, 8);
   column->setSpacing(6);
-  m_title = new QLabel(tr("Messages"));
+  if (scope == Scope::Warnings) {
+    // A small window of its own over the window (mitcad#4510), so that it
+    // opens at the click on any display, a detached Timeline's too, and is
+    // not cut by a low window; not a popup, which would grab the mouse.
+    setWindowFlags(Qt::Tool | Qt::FramelessWindowHint);
+  }
+  m_title = new QLabel(scope == Scope::Warnings ? tr("Warnings") : tr("Messages"));
   QFont bold = m_title->font();
   bold.setBold(true);
   m_title->setFont(bold);
+  if (scope == Scope::Warnings) {
+    // Its header moves it (mitcad#4510).
+    m_title->setCursor(Qt::SizeAllCursor);
+    m_title->setToolTip(tr("Drag to move the list"));
+  }
   column->addWidget(m_title);
   m_scroll = new QScrollArea;
   m_scroll->setObjectName(QStringLiteral("messageHistoryRows"));
@@ -687,9 +729,128 @@ void MessageHistory::open(const QRect& anchor, QWidget* opener) {
   raise();
   setFocus(Qt::PopupFocusReason);
   qApp->installEventFilter(this);
-  qDebug().noquote() << QStringLiteral("Message history: %1 entries").arg(m_center.log().size());
+  qDebug().noquote() << QStringLiteral("%1: %2 entries").arg(logName()).arg(static_cast<int>(listed().size()));
   // The rows' places once they are laid out.
   TestSync::singleShot(0, this, [this] { logRows(); });
+}
+
+void MessageHistory::openNear(const QPoint& global, QWidget* host) {
+  dismiss();
+  m_opener = nullptr;
+  m_dragOffset.reset();
+  // On the display of the click (a detached Timeline's on another one too).
+  QScreen* screen = QGuiApplication::screenAt(global);
+  if (screen == nullptr && host != nullptr) {
+    screen = host->screen();
+  }
+  if (screen == nullptr) {
+    screen = parentWidget()->screen();
+  }
+  m_screenArea = screen != nullptr ? screen->availableGeometry() : QRect();
+  if (isWindow()) {
+    create();
+    if (QWindow* handle = windowHandle(); handle != nullptr && screen != nullptr) {
+      handle->setScreen(screen);
+    }
+  }
+  const QRect area = usableArea();
+  // As wide as Command Search, within the room it has.
+  const int wide = std::max(200, std::min(520, area.width() - 2 * kHistoryMargin));
+  const QPoint at = isWindow() ? global : parentWidget()->mapFromGlobal(global);
+  // Its header just below and right of the pointer, which then rests on it.
+  present(at.x() - 16, at.y() + 4, wide);
+}
+
+QRect MessageHistory::usableArea() const {
+  if (isWindow()) {
+    // A window of its own (the warning history): its display's usable area.
+    return m_screenArea.isValid() ? m_screenArea : QRect(QPoint(0, 0), parentWidget()->size());
+  }
+  QWidget* window = parentWidget();
+  QRect area = window->rect();
+  if (QScreen* screen = window->screen()) {
+    const QRect usable = screen->availableGeometry();
+    area &= QRect(window->mapFromGlobal(usable.topLeft()), usable.size());
+  }
+  return area.isValid() ? area : window->rect();
+}
+
+void MessageHistory::present(int x, int y, int wide) {
+  resize(wide, height());
+  fill();
+  const QRect area = usableArea();
+  // As high as its rows, at most 60 % of its room.
+  const int chrome = m_title->sizeHint().height() + 6 + 16 + 2 * frameWidth();
+  const int most = std::max(120, area.height() * 3 / 5);
+  const int tall = std::min(most, chrome + m_rows->sizeHint().height());
+  const int left = std::clamp(x, area.left() + kHistoryMargin,
+                              std::max(area.left() + kHistoryMargin, area.right() + 1 - wide - kHistoryMargin));
+  const int top = std::clamp(y, area.top() + kHistoryMargin,
+                             std::max(area.top() + kHistoryMargin, area.bottom() + 1 - tall - kHistoryMargin));
+  setGeometry(left, top, wide, tall);
+  show();
+  raise();
+  if (isWindow()) {
+    activateWindow(); // for Esc
+  }
+  setFocus(Qt::PopupFocusReason);
+  qApp->installEventFilter(this);
+  qDebug().noquote() << QStringLiteral("%1: %2 entries at %3,%4 %5x%6")
+                            .arg(logName())
+                            .arg(static_cast<int>(listed().size()))
+                            .arg(left)
+                            .arg(top)
+                            .arg(wide)
+                            .arg(tall);
+  TestSync::singleShot(0, this, [this] { logRows(); });
+}
+
+QString MessageHistory::logName() const {
+  return m_scope == Scope::Warnings ? QStringLiteral("Warning history") : QStringLiteral("Message history");
+}
+
+std::vector<const MessageEntry*> MessageHistory::listed() const {
+  if (m_scope == Scope::Warnings) {
+    return m_center.log().warningHistory();
+  }
+  std::vector<const MessageEntry*> all;
+  for (const MessageEntry& entry : m_center.log().entries()) {
+    all.push_back(&entry);
+  }
+  return all;
+}
+
+void MessageHistory::mousePressEvent(QMouseEvent* event) {
+  // The header of the warning history moves it (mitcad#4510).
+  if (m_scope == Scope::Warnings && event->button() == Qt::LeftButton &&
+      m_title->geometry().adjusted(-8, -8, 8, 4).contains(event->position().toPoint())) {
+    m_dragOffset = event->position().toPoint();
+    event->accept();
+    return;
+  }
+  QFrame::mousePressEvent(event);
+}
+
+void MessageHistory::mouseMoveEvent(QMouseEvent* event) {
+  if (m_dragOffset && (event->buttons() & Qt::LeftButton)) {
+    const QRect area = usableArea();
+    const QPoint wanted = mapToParent(event->position().toPoint()) - *m_dragOffset;
+    move(std::clamp(wanted.x(), area.left(), std::max(area.left(), area.right() + 1 - width())),
+         std::clamp(wanted.y(), area.top(), std::max(area.top(), area.bottom() + 1 - height())));
+    event->accept();
+    return;
+  }
+  QFrame::mouseMoveEvent(event);
+}
+
+void MessageHistory::mouseReleaseEvent(QMouseEvent* event) {
+  if (m_dragOffset) {
+    m_dragOffset.reset();
+    qDebug().noquote() << QStringLiteral("%1 moved to %2,%3").arg(logName()).arg(x()).arg(y());
+    event->accept();
+    return;
+  }
+  QFrame::mouseReleaseEvent(event);
 }
 
 void MessageHistory::dismiss() {
@@ -698,7 +859,7 @@ void MessageHistory::dismiss() {
   }
   qApp->removeEventFilter(this);
   hide();
-  qDebug().noquote() << QStringLiteral("Message history: closed");
+  qDebug().noquote() << QStringLiteral("%1: closed").arg(logName());
 }
 
 void MessageHistory::fill() {
@@ -706,9 +867,10 @@ void MessageHistory::fill() {
     delete item->widget();
     delete item;
   }
-  const std::deque<MessageEntry>& entries = m_center.log().entries();
+  const std::vector<const MessageEntry*> entries = listed();
   if (entries.empty()) {
-    auto* none = new QLabel(tr("No messages yet in this session."));
+    auto* none = new QLabel(m_scope == Scope::Warnings ? tr("No warnings yet in this session.")
+                                                       : tr("No messages yet in this session."));
     none->setEnabled(false);
     m_rowsLayout->addWidget(none);
     m_rowsLayout->addStretch(1);
@@ -718,7 +880,8 @@ void MessageHistory::fill() {
   const int side = fontMetrics().height();
   const int room = width() - 2 * 8 - 2 * frameWidth() - m_scroll->verticalScrollBar()->sizeHint().width() - side - 24;
   int index = 0;
-  for (const MessageEntry& entry : entries) {
+  for (const MessageEntry* listedEntry : entries) {
+    const MessageEntry& entry = *listedEntry;
     ++index;
     // A message with details (mitcad#4397: a send's warnings) opens them.
     const bool details = !entry.details.isEmpty();
@@ -760,7 +923,8 @@ void MessageHistory::fill() {
     if (isProblem(entry.level)) {
       styleForLevel(row, entry.level);
     }
-    row->setProperty("historyLine", QStringLiteral("Message history row %1: %2 %3%4%5")
+    row->setProperty("historyLine", QStringLiteral("%1 row %2: %3 %4%5%6")
+                                        .arg(logName())
                                         .arg(index)
                                         .arg(noticeLevelName(entry.level), oneLine(entry.text),
                                              entry.resolved ? QStringLiteral(" (put right)") : QString(),
@@ -817,6 +981,19 @@ bool MessageHistory::event(QEvent* event) {
   if (event->type() == QEvent::ShortcutOverride && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
     event->accept();
     return true;
+  }
+  // The warning history in a window of its own (mitcad#4510): a click in
+  // another application is a click outside it too. Only when no window of
+  // MitCad's is active a moment later: on Windows the menu that opened it
+  // hands the activation back to the design's window as it closes, through
+  // none for a moment, which closed the list as it opened (0.89.0-rc1); a
+  // click in MitCad's own windows closes it through eventFilter.
+  if (event->type() == QEvent::WindowDeactivate && isWindow() && isVisible() && m_dragOffset == std::nullopt) {
+    TestSync::singleShot(kHistoryDeactivateMs, this, [this] {
+      if (isVisible() && !m_dragOffset && QApplication::activeWindow() == nullptr) {
+        dismiss();
+      }
+    });
   }
   return QFrame::event(event);
 }

@@ -77,8 +77,10 @@ def scenario(work="${MITCAD_TEST_WORK}", mode="full"):
         "document-tab-drag 0 2", "expect-document-frame-order second third first",
         "expect-model-bodies 1 6000",
         "screenshot " + file("document-frames-reordered.png"),
-        "key ctrl+Tab", "expect-model-bodies 1 120",
-        "key ctrl+shift+Tab", "expect-model-bodies 1 6000",
+        # Next Tab and Previous Tab (mitcad#4515) step in tab order,
+        # wrapping; Ctrl+Tab goes in recently used order in a new profile.
+        "key ctrl+pagedown", "expect-model-bodies 1 120",
+        "key ctrl+pageup", "expect-model-bodies 1 6000",
         "document-tab-context 2", "popup 'Move to New Window'",
         "expect-document-windows 3", "expect-document-frame-tabs 1",
         "expect-document-frame-order first", "expect-model-bodies 1 6000",

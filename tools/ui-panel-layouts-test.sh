@@ -28,9 +28,10 @@
 #      tab, each tab showing its own design's (mitcad#3900, GitHub
 #      mitcad/Mitcad#1351).
 #   6. save-as: no panel layout captured, the Browser floated; Save As
-#      renamed.mitcad: the floating Browser's title names renamed at once,
-#      as the tab does; a new design's first save names it too (mitcad#4330,
-#      GitHub mitcad/Mitcad#1489).
+#      renamed.mitcad: the floating Browser's title row names renamed at
+#      once, as the tab does; a new design's first save names it too
+#      (mitcad#4330). The floated Browser, Command and Timeline keep their
+#      panel names as their system titles (mitcad#4502).
 # What one Xvfb screen cannot show (floating panels on a second monitor,
 # a monitor unplugged while MitCad runs, a window manager's tiling) is in
 # docs/floating-panels-checklist.md.
@@ -134,7 +135,7 @@ echo "ok   5. nothing docked in the new design"
 # Nothing kept again: first.mitcad opens with the Docked layout's own
 # arrangement.
 : > "$CONF"
-run "6. Save As: a floating panel's title follows the design's name" save-as --open "$work/first.mitcad" \
+run "6. Save As: a floating panel's title row follows the design's name" save-as --open "$work/first.mitcad" \
   --no-native-dialogs
 [ -f "$work/renamed.mitcad" ] || ui_fail "6. the design saved as renamed.mitcad is not there"
 [ -f "$work/fresh.mitcad" ] || ui_fail "6. the new design saved as fresh.mitcad is not there"

@@ -183,6 +183,35 @@ QString holdPoint(SketchOp& op, const QJsonObject& result, const V2& at, const S
   return point;
 }
 
+// A point of a shape a tool builds from positions (a rectangle's corner or
+// centre, a polygon's centre or corner, a slot's end centre or middle, an
+// ellipse's major end) at `at`: its position, and while Add constraints
+// while drawing is off (mitcad#4465) the existing sketch point one of
+// `clicks` snapped onto there, which the shape then takes as its own, as
+// the line tool's ends do (pointInput: the origin's fixed point gives a
+// free point at (0, 0) instead). On, the position: the shape's point there
+// is held on the snapped point by a Coincident (SketchOp::constrain).
+// `shared` (optional) tells whether an existing point was taken.
+QJsonValue shapePoint(SketchOp& op, const V2& at, const std::vector<Snap>& clicks, bool* shared = nullptr) {
+  if (shared != nullptr) {
+    *shared = false;
+  }
+  if (op.addsDrawingConstraints()) {
+    return xy(at);
+  }
+  for (const Snap& s : clicks) {
+    if (!shares(s) || dist(s.at, at) > 1e-6) {
+      continue;
+    }
+    const QJsonValue input = op.pointInput(s);
+    if (shared != nullptr) {
+      *shared = input.isString();
+    }
+    return input;
+  }
+  return xy(at);
+}
+
 // A snap at a position the tool moved the point to (typed values,
 // inference): no longer on what it snapped to.
 Snap at(const Snap& snap, const V2& position) {
@@ -1468,12 +1497,21 @@ protected:
     QJsonObject cmd = op.command(QStringLiteral("sketch.rectangle"));
     cmd.insert(QStringLiteral("mode"), m_mode);
     const int last = clicked() - 1;
+    // While Add constraints while drawing is off (mitcad#4465), a clicked
+    // corner or centre on an existing sketch point is that point, so the
+    // rectangle joins what it was drawn on. A rounded rectangle's corners
+    // are not on its outline (Sketch Fillet keeps them as points held on
+    // its lines): they stay positions.
+    bool sharedClick[2] = {false, false};
+    const auto input = [&](int i) {
+      return m_rounded ? QJsonValue(xy(click(i))) : shapePoint(op, click(i), {snapOf(i)}, &sharedClick[i]);
+    };
     if (m_mode == QStringLiteral("center")) {
-      cmd.insert(QStringLiteral("center"), xy(click(0)));
-      cmd.insert(QStringLiteral("corner"), xy(click(1)));
+      cmd.insert(QStringLiteral("center"), input(0));
+      cmd.insert(QStringLiteral("corner"), input(1));
     } else {
-      cmd.insert(QStringLiteral("a"), xy(click(0)));
-      cmd.insert(QStringLiteral("b"), xy(click(1)));
+      cmd.insert(QStringLiteral("a"), input(0));
+      cmd.insert(QStringLiteral("b"), input(1));
       if (m_mode == QStringLiteral("three_point")) {
         cmd.insert(QStringLiteral("c"), xy(click(2)));
       }
@@ -1507,7 +1545,7 @@ protected:
     std::vector<std::pair<QString, Snap>> constrained;
     for (int i = 0; i <= last; ++i) {
       const Snap& s = snapOf(i);
-      if (!s.onGeometry() || (m_mode == QStringLiteral("three_point") && i == 2)) {
+      if (!s.onGeometry() || (m_mode == QStringLiteral("three_point") && i == 2) || (i < 2 && sharedClick[i])) {
         continue;
       }
       constrained.emplace_back(pointNear(model, result, s.at), s);
@@ -2502,8 +2540,29 @@ protected:
     }
     SketchOp op(m_c);
     QJsonObject cmd = op.command(QStringLiteral("sketch.polygon"));
-    cmd.insert(QStringLiteral("center"), xy(place->first));
-    cmd.insert(QStringLiteral("vertex"), xy(place->second));
+    const bool byEdge = m_mode == QStringLiteral("edge");
+    // While Add constraints while drawing is off (mitcad#4465), a clicked
+    // centre or corner on an existing sketch point is that point: the
+    // centre of an inscribed or circumscribed polygon, an inscribed one's
+    // first corner, and an edge polygon's first clicked end, or its second
+    // end when only that one is on a point (any corner may be the first one
+    // the model is given). A circumscribed polygon's click is the middle of
+    // a side, not a corner: a position.
+    bool sharedCenter = false;
+    bool sharedVertex = false;
+    V2 vertex = place->second;
+    if (byEdge) {
+      if (!op.addsDrawingConstraints() && !shares(snapOf(0)) && shares(snapOf(1))) {
+        vertex = click(1);
+      }
+      cmd.insert(QStringLiteral("center"), xy(place->first));
+      cmd.insert(QStringLiteral("vertex"), shapePoint(op, vertex, {snapOf(0), snapOf(1)}, &sharedVertex));
+    } else {
+      cmd.insert(QStringLiteral("center"), shapePoint(op, place->first, {snapOf(0)}, &sharedCenter));
+      cmd.insert(QStringLiteral("vertex"), m_mode == QStringLiteral("circumscribed")
+                                               ? QJsonValue(xy(vertex))
+                                               : shapePoint(op, vertex, {snapOf(1)}, &sharedVertex));
+    }
     cmd.insert(QStringLiteral("sides"), sides());
     cmd.insert(QStringLiteral("inscribed"), m_mode != QStringLiteral("circumscribed"));
     cmd.insert(QStringLiteral("construction"), m_c.construction());
@@ -2528,9 +2587,10 @@ protected:
         }
       }
       // The edge's two ends, where the cursor snapped onto geometry
-      // (mitcad#353): the polygon starts at the first click.
-      holdPoint(op, result, click(0), snapOf(0), false);
-      holdPoint(op, result, click(1), snapOf(1), false);
+      // (mitcad#353): the polygon starts at the first click. An end that
+      // is the existing point itself (mitcad#4465) has nothing to hold.
+      holdPoint(op, result, click(0), snapOf(0), sharedVertex && dist(vertex, click(0)) <= 1e-9);
+      holdPoint(op, result, click(1), snapOf(1), sharedVertex && dist(vertex, click(1)) <= 1e-9);
     }
     if (m_mode != QStringLiteral("edge")) {
       // The first construction circle is the one measured by Radius:
@@ -2539,7 +2599,7 @@ protected:
         const CurveData* c = model.curve(id);
         if (c != nullptr && c->isCircle()) {
           sizeCurve = id;
-          if (snapOf(0).onGeometry()) {
+          if (snapOf(0).onGeometry() && !sharedCenter) {
             op.constrain(c->center, snapOf(0));
           }
           break;
@@ -2787,6 +2847,21 @@ protected:
     // Construction (X) makes the whole outline construction (mitcad#3321);
     // the centre line or arc is construction either way.
     cmd.insert(QStringLiteral("construction"), m_c.construction());
+    // While Add constraints while drawing is off (mitcad#4465), a clicked
+    // end centre, middle or arc centre on an existing sketch point is that
+    // point. Not an overall slot's clicks (its ends are not points of the
+    // slot) nor an arc slot's far end centre (the model takes a direction
+    // there).
+    const std::vector<Snap> placing = {snapOf(0), snapOf(1)};
+    std::vector<V2> taken; // where an existing point became the slot's
+    const auto input = [&](const V2& at) {
+      bool shared = false;
+      const QJsonValue value = shapePoint(op, at, placing, &shared);
+      if (shared) {
+        taken.push_back(at);
+      }
+      return value;
+    };
     if (arcSlot()) {
       const auto axis = axisArc(click(2));
       if (!axis) {
@@ -2794,13 +2869,13 @@ protected:
         return;
       }
       cmd.insert(QStringLiteral("mode"), QStringLiteral("arc"));
-      cmd.insert(QStringLiteral("center"), xy(axis->center));
-      cmd.insert(QStringLiteral("start"), xy(axis->startPoint()));
+      cmd.insert(QStringLiteral("center"), input(axis->center));
+      cmd.insert(QStringLiteral("start"), input(axis->startPoint()));
       cmd.insert(QStringLiteral("end"), xy(axis->endPoint()));
     } else if (m_mode == QStringLiteral("center_point")) {
       cmd.insert(QStringLiteral("mode"), QStringLiteral("center_point"));
-      cmd.insert(QStringLiteral("center"), xy(click(0)));
-      cmd.insert(QStringLiteral("end"), xy(click(1)));
+      cmd.insert(QStringLiteral("center"), input(click(0)));
+      cmd.insert(QStringLiteral("end"), input(click(1)));
     } else {
       const auto ends = centers();
       if (!ends) {
@@ -2808,8 +2883,13 @@ protected:
         return;
       }
       cmd.insert(QStringLiteral("mode"), QStringLiteral("center_to_center"));
-      cmd.insert(QStringLiteral("a"), xy(ends->first));
-      cmd.insert(QStringLiteral("b"), xy(ends->second));
+      if (m_mode == QStringLiteral("overall")) {
+        cmd.insert(QStringLiteral("a"), xy(ends->first));
+        cmd.insert(QStringLiteral("b"), xy(ends->second));
+      } else {
+        cmd.insert(QStringLiteral("a"), input(ends->first));
+        cmd.insert(QStringLiteral("b"), input(ends->second));
+      }
     }
     QJsonObject result;
     if (!op.run(cmd, &result)) {
@@ -2818,11 +2898,15 @@ protected:
     }
     // The end centres (and the first centre) clicked where the cursor
     // snapped onto geometry are held there, an existing point by a
-    // coincident, as the slot command takes coordinates only (mitcad#353).
+    // coincident, as the slot command takes coordinates here (mitcad#353);
+    // a click whose existing point the slot took has nothing to hold.
     // An overall slot's ends are not its clicks.
+    const auto wasTaken = [&taken](const V2& at) {
+      return std::any_of(taken.begin(), taken.end(), [&at](const V2& t) { return dist(t, at) <= 1e-6; });
+    };
     if (m_mode != QStringLiteral("overall")) {
-      holdPoint(op, result, click(0), snapOf(0), false);
-      holdPoint(op, result, click(1), snapOf(1), false);
+      holdPoint(op, result, click(0), snapOf(0), wasTaken(click(0)));
+      holdPoint(op, result, click(1), snapOf(1), wasTaken(click(1)));
     }
     // A straight slot's construction centre line.
     QString axis;
@@ -3033,7 +3117,12 @@ protected:
     SketchOp op(m_c);
     QJsonObject cmd = op.command(QStringLiteral("sketch.ellipse"));
     cmd.insert(QStringLiteral("center"), op.pointInput(snapOf(0)));
-    cmd.insert(QStringLiteral("major"), xy(e->center + polar(e->rotation, e->radius)));
+    // The major axis's end: while Add constraints while drawing is off
+    // (mitcad#4465), the existing sketch point the second click snapped
+    // onto when that click is the end (shapePoint).
+    const V2 majorEnd = e->center + polar(e->rotation, e->radius);
+    bool sharedMajor = false;
+    cmd.insert(QStringLiteral("major"), shapePoint(op, majorEnd, {snapOf(1)}, &sharedMajor));
     cmd.insert(QStringLiteral("minor_radius"), e->minor);
     cmd.insert(QStringLiteral("construction"), m_c.construction());
     QJsonObject result;
@@ -3049,7 +3138,7 @@ protected:
     const bool swapped = minor(click(2)) > dist(click(0), click(1));
     holdPoint(op, result, click(0), snapOf(0), true);
     if (!swapped) {
-      holdPoint(op, result, click(1), snapOf(1), false);
+      holdPoint(op, result, click(1), snapOf(1), sharedMajor);
     }
     // A typed radius dimensions the axis it was typed for: the clicked
     // major radius is the ellipse's minor one when the axes turned
@@ -3579,9 +3668,28 @@ class PointTool : public SketchTool {
 public:
   using SketchTool::SketchTool;
 
+  ~PointTool() override {
+    // The preview ends with the tool (mitcad#4539).
+    if (m_preview) {
+      qDebug().noquote() << QStringLiteral("Point preview: none");
+    }
+  }
+
   QString name() const override { return QObject::tr("Point"); }
   void start() override { m_c.hint(QObject::tr("Point: click where it goes.")); }
+
+  // The point a click would place, under the pointer (mitcad#4539): in
+  // the drawing tools' pending-point style, at the snapped place, beside
+  // the snap's marker; none where a click adds nothing and while the
+  // pointer is out of the view.
+  void paint(ToolPreview& preview) const override {
+    if (m_preview && m_c.cursorInView()) {
+      preview.points.push_back(*m_preview);
+    }
+  }
+
   void move(const Snap& snap) override {
+    showPreview(m_c.cursorInView() ? placedAt(snap) : std::nullopt);
     // The hint says what a body snap does; the marker is a point's or a
     // midpoint's.
     const QString onBody =
@@ -3609,6 +3717,35 @@ public:
   }
 
   void press(const Snap& snap) override {
+    // The point is placed where the preview showed it; until the pointer
+    // moves on, it is there and the preview is not (mitcad#4539).
+    showPreview(std::nullopt);
+    // While Add constraints while drawing is off (mitcad#4341, mitcad#4465),
+    // the sketch's fixed origin point is not "a point there already": a
+    // click on it gives a free point at the origin, as a snap to the origin
+    // does, unless the sketch has a free point there (pointInput).
+    const bool atOrigin = snap.kind == Snap::Kind::Origin ||
+                          (snap.sharesPoint() && !snap.point.isEmpty() && snap.point == m_c.model().originPoint());
+    if (atOrigin && !addConstraintsWhileDrawing()) {
+      SketchOp op(m_c);
+      const QJsonValue there = op.pointInput(snap);
+      if (there.isString()) {
+        op.rollback();
+        qDebug().noquote() << QStringLiteral("Point: %1 is at the origin already").arg(there.toString());
+        return;
+      }
+      QJsonObject cmd = op.command(QStringLiteral("sketch.add_point"));
+      cmd.insert(QStringLiteral("at"), there);
+      QJsonObject result;
+      if (!op.run(cmd, &result)) {
+        refuse(m_c, op, name());
+        return;
+      }
+      const QString point = entities(result).value(0);
+      op.commit();
+      qDebug().noquote() << QStringLiteral("Added point %1 at %2").arg(point, text(V2{0.0, 0.0}));
+      return;
+    }
     if (snap.atPoint()) {
       return; // a point is there already
     }
@@ -3686,7 +3823,59 @@ public:
 private:
   static bool body(const Snap& snap) { return snap.onBody(); }
 
-  QString m_onBody; // the body snap the hint is about
+  // Where a click at `snap` places a point, as press() decides it; none
+  // where it adds nothing (a point there already, the origin's point made,
+  // a point on the projected corner already).
+  std::optional<V2> placedAt(const Snap& snap) const {
+    const SketchModel& model = m_c.model();
+    const bool atOrigin = snap.kind == Snap::Kind::Origin ||
+                          (snap.sharesPoint() && !snap.point.isEmpty() && snap.point == model.originPoint());
+    if (atOrigin && !addConstraintsWhileDrawing()) {
+      // A free point at the origin, unless the sketch has one there
+      // (SketchOp::pointInput).
+      for (const PointData& p : model.points) {
+        if (!p.fixed && !p.reference && p.axis.isEmpty() && dist(p.at, V2{0.0, 0.0}) < 1e-9 &&
+            !model.convertible(p.id)) {
+          return std::nullopt;
+        }
+      }
+      return V2{0.0, 0.0};
+    }
+    if (snap.atPoint()) {
+      return std::nullopt;
+    }
+    if (snap.kind == Snap::Kind::Origin && !model.originPoint().isEmpty()) {
+      return std::nullopt; // the origin's point is there already
+    }
+    if (snap.kind == Snap::Kind::BodyVertex) {
+      if (const auto projected = existingProjection(model, snap.bodyItem);
+          projected && !coincidentPoint(model, projected->point).isEmpty()) {
+        return std::nullopt;
+      }
+    }
+    return snap.at;
+  }
+
+  // The preview point shown from now on; logged when it changes, for the
+  // UI tests ("Point preview at (x, y)", "Point preview: none"), also
+  // where the view never paints.
+  void showPreview(const std::optional<V2>& at) {
+    const bool same = at.has_value() == m_preview.has_value() && (!at || dist(*at, *m_preview) == 0.0);
+    m_preview = at;
+    if (same) {
+      return;
+    }
+    const QString logged = at ? QStringLiteral("Point preview at %1").arg(text(*at))
+                              : QStringLiteral("Point preview: none");
+    if (logged != m_loggedPreview) {
+      m_loggedPreview = logged;
+      qDebug().noquote() << logged;
+    }
+  }
+
+  QString m_onBody;           // the body snap the hint is about
+  std::optional<V2> m_preview; // the point a click would place (mitcad#4539)
+  QString m_loggedPreview;
 };
 
 // Text: a click places a text that starts there; a drag draws its

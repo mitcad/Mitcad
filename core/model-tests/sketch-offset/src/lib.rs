@@ -56,3 +56,7 @@ mod sketch_offset_construction_3835_tests;
 // source in the same step and construction results, with every direction,
 // round corners and a derived offset (mitcad#3860).
 mod sketch_offset_kind_3860_tests;
+// Deleting a derived offset's whole result: all of its curves, with or
+// without their points, go with its record in one undo step; a part alone
+// is refused in words, a two-sided offset's other side stays (mitcad#4525).
+mod sketch_offset_delete_whole_4525_tests;

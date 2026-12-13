@@ -2213,6 +2213,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             return;
         }
         self.report.history.states = self.oracle.count();
+        self.report.history.flat_patterns = self.oracle.flat_patterns();
         if self.oracle.enabled {
             // The replay starts with no bodies: the first state without
             // solids, if the history starts that way.
@@ -3115,6 +3116,86 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         let mut bodies = bodies_of(self.doc);
         self.corrected(&mut bodies);
         bodies
+    }
+
+    /// Traces the face counts of a result (`current`) that matched its
+    /// state (`target`, state `state`) where they differ from the state's
+    /// (`MITCAD_IMPORT_TRACE`; mitcad#4125, mitcad#4363: a body whose final
+    /// face count is not the file's although every item matched on the
+    /// way): the first item whose result has other counts, with the faces
+    /// of each body of a count the state lacks and of the state's body
+    /// nearest it, by surface and area.
+    fn trace_face_counts(&mut self, name: &str, current: &[Sig], target: &[Sig], state: usize) {
+        if !tracing() {
+            return;
+        }
+        let counts = |sigs: &[Sig]| {
+            let mut faces: Vec<usize> = sigs.iter().map(|s| s.faces).collect();
+            faces.sort_unstable();
+            faces
+        };
+        let (ours, theirs) = (counts(current), counts(target));
+        // The measures where they are not the state's exactly (mitcad#4545:
+        // a rounding whose volume is 5e-6 off, its faces on the file's
+        // within the tolerance).
+        if let Some((d, _)) = history::bodies_distance(target, current)
+            && d > 1e-9
+        {
+            let precise = |sigs: &[Sig]| -> Vec<String> {
+                sigs.iter()
+                    .map(|s| {
+                        format!(
+                            "{:.4} mm³ {:.4} mm² at {:.5}, {:.5}, {:.5}",
+                            s.volume, s.area, s.center[0], s.center[1], s.center[2]
+                        )
+                    })
+                    .collect()
+            };
+            trace!(
+                "{name}: measures {:?} against its state's {:?}",
+                precise(current),
+                precise(target)
+            );
+        }
+        if ours == theirs {
+            return;
+        }
+        trace!("{name}: face counts {ours:?} against its state's {theirs:?}");
+        let kernel = self.doc.kernel();
+        let listed = |shape: &K::Shape| -> String {
+            let Ok(mut faces) = kernel.faces(shape) else {
+                return "-".to_owned();
+            };
+            faces.sort_by(|a, b| a.surface.cmp(&b.surface).then(a.area.total_cmp(&b.area)));
+            faces
+                .iter()
+                .map(|f| format!("{} {:.3}", f.surface, f.area))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let replay: Vec<(K::Shape, Sig)> = crate::body_scope::bodies(self.doc)
+            .iter()
+            .filter_map(|b| Some((b.shape.clone(), Sig::of(kernel, b.shape)?)))
+            .collect();
+        let Ok(stored) = self.oracle.state(kernel, state).map(<[_]>::to_vec) else {
+            return;
+        };
+        for (shape, sig) in &replay {
+            if theirs.contains(&sig.faces) {
+                continue;
+            }
+            let Some((body, _)) = stored
+                .iter()
+                .min_by(|(_, a), (_, b)| sig.distance(a).total_cmp(&sig.distance(b)))
+            else {
+                continue;
+            };
+            trace!("{name}:   faces of the replay's body: {}", listed(shape));
+            trace!(
+                "{name}:   faces of the state's body: {}",
+                listed(&body.shape)
+            );
+        }
     }
 
     /// The sketches a modelling item can use (those it names, else the last
@@ -5922,6 +6003,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                                     continue;
                                 }
                                 trace!("{name}: {} -> its state {state} ({d:.1e})", summary(c));
+                                self.trace_face_counts(&name, &current, target, state);
                                 self.dump_dressup_taken(index, item, c, Some(states));
                                 if !consumed.is_empty() {
                                     trace!(

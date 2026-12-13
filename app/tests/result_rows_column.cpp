@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: MIT
-// The result rows' name column (mitcad#3723): a group's names share one
-// column, as wide as its widest name where every value fits beside it; where
-// a long name would put another row's long value under its name, the column
-// narrows to the widest name that keeps every row on one line and the long
-// name's value follows it on its own line; where no column keeps a row on
-// one line, the column is the widest name again and only that row's value
-// goes under its name.
+// The result rows' one name column and one decimal axis (mitcad#4540): the
+// pair's values and two groups (0 mm, -5 mm, 770 mm², 21 mm², 180°,
+// 6.843 mm) put their decimal axis (an integer's at its end) at one x and
+// their units at one x, a sign left of its digits; a point (x, y, z) at the
+// values' left edge; the main value in its larger type on the same axis;
+// the axis stays where it is as a group folds; a card too narrow for its
+// names and values has every value under its name, never some rows only.
 #include "UnitTests.hpp"
 #include "framework/Command.hpp"
 #include "framework/ResultRows.hpp"
 
 #include <cstdio>
+#include <optional>
 
 #include <QApplication>
 #include <QLabel>
 #include <QLayout>
 #include <QString>
+#include <QStringList>
+#include <QToolButton>
 #include <QVariant>
 #include <QWidget>
 
@@ -34,50 +37,29 @@ void check(bool condition, const char* expression, int line) {
 
 using namespace mitcad;
 
-constexpr int kGap = 12; // ValueLine's gap between a name and its value
+QString s(const char* text) { return QString::fromUtf8(text); }
 
-// A row's labels as the rows show them: its value found by its logged place.
-struct Shown {
-  QLabel* name = nullptr;
-  QLabel* value = nullptr;
-};
-
-Shown shownRow(const ResultRows& rows, const QString& key) {
-  Shown shown;
+// A row's value label, found by its logged place.
+QLabel* valueLabel(const ResultRows& rows, const QString& key) {
   const QString place = QStringLiteral("Panel Test result %1").arg(key);
   for (QLabel* label : rows.findChildren<QLabel*>(QStringLiteral("commandResultValue"))) {
     if (label->property(kResultPlaceProperty).toString() == place) {
-      shown.value = label;
+      return label;
     }
   }
-  if (shown.value == nullptr || shown.value->parentWidget() == nullptr) {
-    return shown;
-  }
-  for (QLabel* label : shown.value->parentWidget()->findChildren<QLabel*>(QString(), Qt::FindDirectChildrenOnly)) {
-    if (label != shown.value) {
-      shown.name = label;
-    }
-  }
-  return shown;
+  return nullptr;
 }
 
-// A label's one-line width as the rows' labels have it.
-int textWidth(const QString& text) {
-  QLabel label(text);
-  label.setTextFormat(Qt::PlainText);
-  label.setWordWrap(false);
-  return label.sizeHint().width();
-}
-
-Inspection::Value row(const QString& name, const QString& value) {
+Inspection::Value row(const QString& name, const QString& value, bool main = false) {
   Inspection::Value made;
   made.name = name;
   made.value = value;
+  made.main = main;
   return made;
 }
 
 void settle(ResultRows& rows, int width) {
-  rows.resize(width, 400);
+  rows.resize(width, 600);
   for (int i = 0; i < 4; ++i) {
     if (rows.layout() != nullptr) {
       rows.layout()->activate();
@@ -86,99 +68,204 @@ void settle(ResultRows& rows, int width) {
   }
 }
 
-// The rows laid out with their lines `lineWidth` wide; the line's width as
-// it is then.
-int layOut(ResultRows& rows, int lineWidth, const Shown& any) {
-  if (any.value == nullptr || any.value->parentWidget() == nullptr) {
-    return -1;
-  }
-  const QWidget* line = any.value->parentWidget();
-  // The rows' margins and the group's indent around its lines, as laid out.
-  settle(rows, lineWidth + 100);
-  settle(rows, lineWidth + (rows.width() - line->width()));
-  return line->width();
+// The pair's values and two groups, the ticket's numbers and a point.
+Inspection answer() {
+  Inspection result;
+  result.values = {row(s("Distance"), s("0 mm"), true), row(s("\xce\x94y"), s("-5 mm"))};
+  Inspection::Group first;
+  first.title = s("Selection 1: planar face");
+  first.values = {row(s("Area"), s("770 mm\xc2\xb2")), row(s("Angle"), s("180\xc2\xb0")),
+                  row(s("Axis through"), s("(1, 2, 3)"))};
+  Inspection::Group second;
+  second.title = s("Selection 2: planar face");
+  second.values = {row(s("Area"), s("21 mm\xc2\xb2")), row(s("Total boundary length"), s("6.843 mm"))};
+  result.groups = {first, second};
+  return result;
 }
 
-bool oneLine(const Shown& shown) { return shown.value != nullptr && shown.value->y() == 0; }
+const QStringList kNumbers{s("Distance"), s("\xce\x94y"), s("1 Area"), s("1 Angle"), s("2 Area"),
+                           s("2 Total boundary length")};
+const QStringList kUnits{s("Distance"), s("\xce\x94y"), s("1 Area"), s("2 Area"), s("2 Total boundary length")};
 
-void columnTests() {
-  const QString shortName = QStringLiteral("Area");
-  const QString middleName = QStringLiteral("Diameter");
-  const QString longName = QStringLiteral("Total boundary length");
-  const QString shortValue = QStringLiteral("1 mm");
-  // A value long enough that the middle name and it are wider than the
-  // long name and a short value, with room to spare.
-  QString longValue = QStringLiteral("1.5 mm²");
-  const int middle = textWidth(middleName);
-  const int longest = textWidth(longName);
-  while (middle + textWidth(longValue) < longest + textWidth(shortValue) + 8) {
-    longValue.prepend(QLatin1Char('9'));
-  }
-  CHECK(textWidth(shortName) < middle);
-  CHECK(middle + 2 < longest);
-
+void axisTests() {
   ResultRows rows(QStringLiteral("Test"));
-  Inspection result;
-  Inspection::Group group;
-  group.title = QStringLiteral("Selection 1: cylindrical face");
-  group.values = {row(middleName, shortValue), row(shortName, longValue), row(longName, shortValue)};
-  result.groups.push_back(group);
-  rows.set(result);
+  rows.set(answer());
   rows.show();
-  const Shown diameter = shownRow(rows, QStringLiteral("1 Diameter"));
-  const Shown area = shownRow(rows, QStringLiteral("1 Area"));
-  const Shown total = shownRow(rows, QStringLiteral("1 Total boundary length"));
-  CHECK(diameter.name != nullptr && diameter.value != nullptr);
-  CHECK(area.name != nullptr && area.value != nullptr);
-  CHECK(total.name != nullptr && total.value != nullptr);
-  if (diameter.value == nullptr || area.value == nullptr || total.value == nullptr || diameter.name == nullptr ||
-      area.name == nullptr || total.name == nullptr) {
+  settle(rows, 1200);
+
+  std::optional<ResultRows::ValuePlace> first = rows.valuePlace(kNumbers.front());
+  CHECK(first.has_value());
+  if (!first) {
     return;
   }
-  const int middleShown = diameter.name->sizeHint().width();
-  const int longestShown = total.name->sizeHint().width();
-  const int wideShown = area.value->sizeHint().width();
-
-  // Room for every value beside the widest name: one column of it.
-  int width = layOut(rows, longestShown + kGap + wideShown + 20, area);
-  CHECK(width >= longestShown + kGap + wideShown);
-  CHECK(oneLine(diameter) && oneLine(area) && oneLine(total));
-  CHECK(diameter.value->x() == longestShown + kGap);
-  CHECK(area.value->x() == longestShown + kGap);
-  CHECK(total.value->x() == longestShown + kGap);
-
-  // The long value fits beside the middle name but not beside the long
-  // one (mitcad#3723: the Area under its name): the column is the middle
-  // name's, the long name's value after it on its line.
-  width = layOut(rows, middleShown + kGap + wideShown + 2, area);
-  CHECK(width >= middleShown + kGap + wideShown);
-  CHECK(width < longestShown + kGap + wideShown);
-  CHECK(width >= longestShown + kGap + total.value->sizeHint().width());
-  CHECK(oneLine(diameter) && oneLine(area) && oneLine(total));
-  CHECK(diameter.value->x() == middleShown + kGap);
-  CHECK(area.value->x() == middleShown + kGap);
-  CHECK(total.value->x() == longestShown + kGap);
-  CHECK(area.value->x() + wideShown <= width);
-
-  // Too narrow for the long value beside any name: it goes under its name,
-  // the others stay in the widest name's column.
-  const int shortShown = area.name->sizeHint().width();
-  width = layOut(rows, shortShown + kGap + wideShown - 10, area);
-  CHECK(width < shortShown + kGap + wideShown);
-  CHECK(!oneLine(area));
-  CHECK(area.value->y() > 0);
-  if (width >= longestShown + kGap + total.value->sizeHint().width()) {
-    CHECK(oneLine(diameter) && oneLine(total));
-    CHECK(diameter.value->x() == longestShown + kGap);
-    CHECK(total.value->x() == longestShown + kGap);
+  // Every number on one axis, every unit on one line after it, the block's
+  // left edge one for the pair and both groups.
+  for (const QString& key : kNumbers) {
+    const std::optional<ResultRows::ValuePlace> place = rows.valuePlace(key);
+    CHECK(place.has_value());
+    if (!place) {
+      continue;
+    }
+    CHECK(place->axis == first->axis);
+    CHECK(place->left == first->left);
+    CHECK(place->integer >= place->left);
+    CHECK(place->integer < place->axis);
+    if (kUnits.contains(key)) {
+      CHECK(place->unit == first->unit);
+      CHECK(place->unit > place->axis);
+    } else {
+      CHECK(place->unit == -1); // 180°: the degree sign against the number
+    }
   }
+  // An integer ends at the axis: the wider starts further left, a sign left
+  // of its digits.
+  const auto integer = [&rows](const char* key) {
+    const std::optional<ResultRows::ValuePlace> place = rows.valuePlace(s(key));
+    return place ? place->integer : -1;
+  };
+  CHECK(integer("1 Area") < integer("2 Area"));                  // 770 before 21
+  CHECK(integer("2 Total boundary length") > integer("2 Area")); // 6 after 21
+  CHECK(integer("\xce\x94y") < integer("2 Total boundary length")); // -5's sign before 6
+
+  // A point is no number: at the values' left edge.
+  const std::optional<ResultRows::ValuePlace> point = rows.valuePlace(s("1 Axis through"));
+  CHECK(point.has_value());
+  if (point) {
+    CHECK(point->left == first->left);
+    CHECK(point->axis == -1 && point->unit == -1);
+  }
+  // Every value stays a label of its whole text.
+  QLabel* area = valueLabel(rows, s("1 Area"));
+  CHECK(area != nullptr && area->text() == s("770 mm\xc2\xb2"));
+  QLabel* distance = valueLabel(rows, s("Distance"));
+  CHECK(distance != nullptr && distance->y() == 0);
+  CHECK(area != nullptr && area->y() == 0);
+
+  // The logged axis: one x for every number of the pair and both groups.
+  const QStringList places = rows.places();
+  bool logged = false;
+  for (const QString& line : places) {
+    if (line.startsWith(QStringLiteral("Panel Test result decimal axis x "))) {
+      logged = true;
+      const QString xs = line.section(QStringLiteral(" x "), 1, 1).section(QLatin1Char(','), 0, 0);
+      CHECK(!xs.contains(QLatin1Char(' ')));
+      for (const QString& key : kNumbers) {
+        CHECK(line.contains(key));
+      }
+    }
+  }
+  CHECK(logged);
+  CHECK(places.last().endsWith(QStringLiteral("one line each")));
+
+  // A folded group keeps the axis where it was.
+  QToolButton* header = rows.findChild<QToolButton*>(QStringLiteral("commandResultGroup2"));
+  CHECK(header != nullptr);
+  if (header != nullptr) {
+    header->click();
+    settle(rows, 1200);
+    CHECK(!rows.valuePlace(s("2 Area")).has_value()); // out of sight
+    const std::optional<ResultRows::ValuePlace> folded = rows.valuePlace(s("1 Area"));
+    CHECK(folded.has_value() && folded->axis == first->axis && folded->unit == first->unit);
+    header->click();
+    settle(rows, 1200);
+  }
+
+  // Too narrow for the names and the block: every value under its name.
+  settle(rows, 120);
+  for (const QString& key : kNumbers) {
+    CHECK(!rows.valuePlace(key).has_value());
+    QLabel* label = valueLabel(rows, key);
+    CHECK(label != nullptr && label->y() > 0);
+  }
+  QLabel* pointLabel = valueLabel(rows, s("1 Axis through"));
+  CHECK(pointLabel != nullptr && pointLabel->y() > 0);
+  const QStringList narrow = rows.places();
+  CHECK(narrow.last().contains(QStringLiteral("under their names: Distance, ")));
+  CHECK(!narrow.join(QLatin1Char('\n')).contains(QStringLiteral("decimal axis")));
+
+  // Wide again: one line each, on the axis as before.
+  settle(rows, 1200);
+  const std::optional<ResultRows::ValuePlace> again = rows.valuePlace(s("2 Total boundary length"));
+  CHECK(again.has_value() && again->axis == first->axis);
+}
+
+// The name label of the row `name` (not a value).
+QLabel* nameLabel(const ResultRows& rows, const QString& name) {
+  for (QLabel* label : rows.findChildren<QLabel*>()) {
+    if (label->text() == name && label->objectName() != QStringLiteral("commandResultValue")) {
+      return label;
+    }
+  }
+  return nullptr;
+}
+
+// A card narrower than its longest name and its values (the Floating
+// panel's default width with a pick's "Total boundary length", the
+// bundle's Measure UI test): the long name wraps inside the one name
+// column, every value stays beside its name on the one axis, the card is
+// not stacked.
+void wrapTests() {
+  ResultRows rows(QStringLiteral("Test"));
+  rows.set(answer());
+  rows.show();
+  settle(rows, 1200);
+  QLabel* longName = nameLabel(rows, s("Total boundary length"));
+  QLabel* shortName = nameLabel(rows, s("Area"));
+  CHECK(longName != nullptr && shortName != nullptr);
+  if (longName == nullptr || shortName == nullptr) {
+    return;
+  }
+  const int oneLine = longName->height();
+  CHECK(oneLine > 0 && oneLine == shortName->height());
+  // The widest card where the long name wraps and every value is beside its
+  // name.
+  int wrappedAt = -1;
+  for (int width = 600; width >= 120; width -= 2) {
+    settle(rows, width);
+    const bool beside = rows.valuePlace(s("Distance")).has_value();
+    if (beside && longName->height() > oneLine) {
+      wrappedAt = width;
+      break;
+    }
+    if (!beside) {
+      break; // stacked before the name wrapped
+    }
+  }
+  CHECK(wrappedAt > 0);
+  if (wrappedAt < 0) {
+    return;
+  }
+  // One axis and one units' column still, the wrapped name's value beside
+  // its first line.
+  const std::optional<ResultRows::ValuePlace> distance = rows.valuePlace(s("Distance"));
+  for (const QString& key : kNumbers) {
+    const std::optional<ResultRows::ValuePlace> place = rows.valuePlace(key);
+    CHECK(place.has_value() && distance.has_value() && place->axis == distance->axis);
+  }
+  QLabel* value = valueLabel(rows, s("2 Total boundary length"));
+  CHECK(value != nullptr && value->y() == longName->y());
+  CHECK(value != nullptr && value->x() >= longName->x() + longName->width());
+  CHECK(value != nullptr && value->height() < longName->height()); // beside its first line
+  const QStringList places = rows.places();
+  CHECK(places.last().endsWith(QStringLiteral("one line each")));
+  bool logged = false;
+  for (const QString& line : places) {
+    if (line == QStringLiteral("Panel Test result names wrapped in the name column: 2 Total boundary length")) {
+      logged = true;
+    }
+  }
+  CHECK(logged);
+  // Wide again: the name on one line.
+  settle(rows, 1200);
+  CHECK(longName->height() == oneLine);
 }
 
 } // namespace
 
 int resultRowsColumnTests() {
   failures = 0;
-  columnTests();
+  axisTests();
+  wrapTests();
   return failures;
 }
 

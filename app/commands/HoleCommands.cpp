@@ -21,6 +21,7 @@
 #include <QHash>
 #include <QInputDialog>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QKeySequence>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -155,6 +156,11 @@ struct ThreadStandard {
   QStringList internal;
   QString defaultExternal;
   QString defaultInternal;
+  // Custom's bases (mitcad#4503): the standards a custom thread may be
+  // based on (id, title), ISO metric first, and what a suggested
+  // designation starts with on each that suggests one (`M`, `Tr`).
+  QVector<QPair<QString, QString>> bases;
+  QHash<QString, QString> designationPrefixes;
 };
 
 const QVector<ThreadStandard>& threadTable(const CommandContext& context) {
@@ -188,6 +194,13 @@ const QVector<ThreadStandard>& threadTable(const CommandContext& context) {
     entry.internal = strings(standard.value(QStringLiteral("classes_internal")));
     entry.defaultExternal = str(standard, "default_class_external");
     entry.defaultInternal = str(standard, "default_class_internal");
+    for (const QJsonValue& basis : standard.value(QStringLiteral("bases")).toArray()) {
+      const QJsonObject based = basis.toObject();
+      entry.bases.append({str(based, "basis"), str(based, "title")});
+      if (based.value(QStringLiteral("designation_prefix")).isString()) {
+        entry.designationPrefixes.insert(str(based, "basis"), str(based, "designation_prefix"));
+      }
+    }
     table.append(entry);
   }
   return table;
@@ -208,6 +221,142 @@ QVector<QPair<QString, QString>> labelled(const QStringList& values) {
     options.append({value, value});
   }
   return options;
+}
+
+// Thread sizes of one's own (mitcad#4520): the sizes of My library and This
+// project the `thread_sizes` query offers with `library` (neither shadowed
+// nor conflicting), read again each time a panel starts. The Thread and
+// Hole panels offer them under the standard of their basis without Custom:
+// Size gets the further major diameters they need, Designation lists them
+// after the built-in designations, each marked with its place (and its list
+// when the designation is shown twice). Their choice value is
+// `library:<library>:<id>`; the definition then names the size
+// (`custom.library_size`) and the model stores it as a named custom thread
+// with its origin.
+struct LibraryThread {
+  QString key;
+  QString library;
+  QString list;
+  QString id;
+  QString basis;
+  QString designation;
+  double major = 0.0;
+  double pitch = 0.0;
+  QJsonObject majorStored;
+  QJsonObject pitchStored;
+};
+
+struct LibraryThreads {
+  QVector<LibraryThread> sizes;
+  // The project's folder, for This project's sizes.
+  QString project;
+};
+
+LibraryThreads& libraryThreads() {
+  static LibraryThreads library;
+  return library;
+}
+
+const QString kLibraryPrefix = QStringLiteral("library:");
+
+QString projectOf(const CommandContext& context) {
+  const auto* host = dynamic_cast<const DocumentHost*>(&context);
+  return host != nullptr ? host->projectFolder() : QString();
+}
+
+// Reads the library sizes again (a panel's start).
+void readLibraryThreads(const CommandContext& context) {
+  LibraryThreads& library = libraryThreads();
+  library = LibraryThreads();
+  library.project = projectOf(context);
+  QJsonObject request{{QStringLiteral("query"), QStringLiteral("thread_sizes")}, {QStringLiteral("library"), true}};
+  if (!library.project.isEmpty()) {
+    request.insert(QStringLiteral("project"), library.project);
+  }
+  QJsonObject answer;
+  try {
+    answer = context.queryObject(request);
+  } catch (const std::exception&) {
+    return;
+  }
+  const QJsonObject offered = answer.value(QStringLiteral("library")).toObject();
+  for (const QJsonValue& value : offered.value(QStringLiteral("sizes")).toArray()) {
+    const QJsonObject size = value.toObject();
+    if (!size.value(QStringLiteral("choosable")).toBool()) {
+      continue;
+    }
+    LibraryThread entry;
+    entry.library = str(size, "library");
+    entry.list = str(size, "list");
+    entry.id = str(size, "id");
+    entry.key = kLibraryPrefix + entry.library + QLatin1Char(':') + entry.id;
+    entry.basis = str(size, "basis");
+    entry.designation = str(size, "designation");
+    entry.major = size.value(QStringLiteral("major_diameter")).toDouble();
+    entry.pitch = size.value(QStringLiteral("pitch_mm")).toDouble();
+    entry.majorStored = size.value(QStringLiteral("major")).toObject();
+    entry.pitchStored = size.value(QStringLiteral("pitch")).toObject();
+    library.sizes.append(entry);
+  }
+}
+
+// The library size a Designation choice names, if it names one.
+const LibraryThread* libraryThreadOf(const QString& choice) {
+  if (!choice.startsWith(kLibraryPrefix)) {
+    return nullptr;
+  }
+  for (const LibraryThread& size : libraryThreads().sizes) {
+    if (size.key == choice) {
+      return &size;
+    }
+  }
+  return nullptr;
+}
+
+bool sameMajor(double a, double b) { return std::abs(a - b) <= 1e-6; }
+
+// The Size of a major diameter that no built-in size has.
+QString librarySizeKey(double major) { return QStringLiteral("library-major:%1").arg(major, 0, 'f', 6); }
+
+bool inchBasis(const QString& basis) {
+  return basis == QStringLiteral("unified") || basis == QStringLiteral("whitworth");
+}
+
+// The label of such a Size: inches on the Unified and Whitworth bases.
+QString librarySizeLabel(const LibraryThread& size) {
+  if (inchBasis(size.basis)) {
+    const double inches = size.majorStored.contains(QStringLiteral("in"))
+                              ? size.majorStored.value(QStringLiteral("in")).toDouble()
+                              : size.major / 25.4;
+    return QObject::tr("%1 in").arg(QString::number(inches, 'g', 8));
+  }
+  return QObject::tr("%1 mm").arg(QString::number(size.major, 'g', 8));
+}
+
+QString placeTitle(const QString& library) {
+  return library == QStringLiteral("project") ? QObject::tr("This project") : QObject::tr("My library");
+}
+
+// The library sizes of a standard (their basis) at a Size: those of its
+// built-in major diameter, or of a further one.
+QVector<const LibraryThread*> librarySizesAt(const QString& standard, const QString& size, double builtInMajor) {
+  QVector<const LibraryThread*> found;
+  for (const LibraryThread& entry : libraryThreads().sizes) {
+    if (entry.basis != standard) {
+      continue;
+    }
+    if (std::isfinite(builtInMajor) ? sameMajor(entry.major, builtInMajor) : size == librarySizeKey(entry.major)) {
+      found.append(&entry);
+    }
+  }
+  return found;
+}
+
+// The text a description shows for a Designation choice: a library size's
+// designation, else the choice.
+QString designationText(const QString& choice) {
+  const LibraryThread* size = libraryThreadOf(choice);
+  return size != nullptr ? size->designation : choice;
 }
 
 // The size whose designations hold `designation` (a coarse "M10" is the
@@ -248,10 +397,43 @@ bool tapers(const CommandState& state) { return taperStandard(state) && state.ch
 const QString kThreadPitch = QStringLiteral("thread_pitch");
 const QString kStarts = QStringLiteral("starts");
 
-// A custom thread's size in a definition: `{"major", "pitch"}`.
+// A custom thread's basis, designation and class (mitcad#4503): Based On
+// (the standards the `thread_sizes` query's custom entry lists, ISO metric
+// by default) gives the profile; Designation is a name of its own (empty:
+// its numerical one, `10x0.5`), which Suggest fills in once from the
+// values (Use Suggested Designation); Class is one of the basis's of the
+// faces' side, or none. The designation and the class are labels only.
+const QString kThreadBasis = QStringLiteral("thread_basis");
+const QString kCustomDesignation = QStringLiteral("custom_designation");
+const QString kCustomClass = QStringLiteral("custom_class");
+const QString kIsoBasis = QStringLiteral("iso_metric");
+// A library size's origin as the feature was loaded with it (mitcad#4520),
+// a hidden text, and the note that shows it.
+const QString kThreadOrigin = QStringLiteral("thread_origin");
+const QString kThreadLibraryNote = QStringLiteral("thread_library_note");
+
+// A custom thread's size in a definition: `{"major", "pitch"}`, with its
+// basis when it is not ISO metric and its designation when it has one.
 QJsonObject customSize(const CommandState& state) {
-  return {{QStringLiteral("major"), state.expression(kThreadMajor)},
-          {QStringLiteral("pitch"), state.expression(kThreadPitch)}};
+  QJsonObject size{{QStringLiteral("major"), state.expression(kThreadMajor)},
+                   {QStringLiteral("pitch"), state.expression(kThreadPitch)}};
+  const QString basis = state.choice(kThreadBasis);
+  if (!basis.isEmpty() && basis != kIsoBasis) {
+    size.insert(QStringLiteral("basis"), basis);
+  }
+  const QString designation = state.text(kCustomDesignation).trimmed();
+  if (!designation.isEmpty()) {
+    size.insert(QStringLiteral("designation"), designation);
+  }
+  return size;
+}
+
+// A custom thread's class in its definition's `thread`, when it has one.
+void insertCustomClass(const CommandState& state, QJsonObject& thread) {
+  const QString threadClass = state.choice(kCustomClass);
+  if (!threadClass.isEmpty()) {
+    thread.insert(QStringLiteral("class"), threadClass);
+  }
 }
 
 // Fills a custom thread's inputs from its size (`custom`) and starts.
@@ -260,15 +442,175 @@ void loadCustomSize(const QJsonObject& custom, const QJsonValue& starts, const Q
   loadValue(state, kThreadMajor, custom.value(QStringLiteral("major")), feature, context);
   loadValue(state, kThreadPitch, custom.value(QStringLiteral("pitch")), feature, context);
   loadCount(state, kStarts, starts, feature, context);
+  state.setChoice(kThreadBasis, custom.value(QStringLiteral("basis")).toString(kIsoBasis));
+  state.setText(kCustomDesignation, str(custom, "designation"));
+  // A library size's origin and the values saved with it (mitcad#4520):
+  // shown with the thread, and what a change detaches it from.
+  QString origin;
+  if (custom.value(QStringLiteral("origin")).isObject()) {
+    QJsonObject saved = custom.value(QStringLiteral("origin")).toObject();
+    saved.insert(QStringLiteral("saved_basis"), state.choice(kThreadBasis));
+    saved.insert(QStringLiteral("saved_designation"), state.text(kCustomDesignation).trimmed());
+    saved.insert(QStringLiteral("saved_major"), state.value(kThreadMajor));
+    saved.insert(QStringLiteral("saved_pitch"), state.value(kThreadPitch));
+    origin = QString::fromUtf8(QJsonDocument(saved).toJson(QJsonDocument::Compact));
+  }
+  state.setText(kThreadOrigin, origin);
+}
+
+// A library size chosen in Designation (mitcad#4520) as a definition's
+// custom size: `{"library_size": {"library", "id", "project"}}`; empty for
+// a built-in designation.
+QJsonObject librarySizeChoice(const CommandState& state) {
+  const LibraryThread* size = libraryThreadOf(state.choice(QStringLiteral("designation")));
+  if (size == nullptr) {
+    return QJsonObject();
+  }
+  QJsonObject choice{{QStringLiteral("library"), size->library}, {QStringLiteral("id"), size->id}};
+  if (!libraryThreads().project.isEmpty()) {
+    choice.insert(QStringLiteral("project"), libraryThreads().project);
+  }
+  return {{QStringLiteral("library_size"), choice}};
+}
+
+// The origin a custom thread was loaded with (mitcad#4520); empty without.
+QJsonObject threadOrigin(const CommandState& state) {
+  const QString text = state.text(kThreadOrigin);
+  return text.isEmpty() ? QJsonObject() : QJsonDocument::fromJson(text.toUtf8()).object();
+}
+
+// Whether committing the panel's values would detach the thread from its
+// library size: another basis, designation, major diameter or pitch (the
+// same values in other units do not).
+bool detachesFromLibrary(const CommandState& state) {
+  const QJsonObject origin = threadOrigin(state);
+  if (origin.isEmpty() || !customThread(state)) {
+    return false;
+  }
+  const auto differs = [](double now, double saved) {
+    return !(std::abs(now - saved) <= 1e-9 * std::max({1.0, std::abs(now), std::abs(saved)}));
+  };
+  return state.choice(kThreadBasis) != origin.value(QStringLiteral("saved_basis")).toString() ||
+         state.text(kCustomDesignation).trimmed() != origin.value(QStringLiteral("saved_designation")).toString() ||
+         differs(state.value(kThreadMajor), origin.value(QStringLiteral("saved_major")).toDouble()) ||
+         differs(state.value(kThreadPitch), origin.value(QStringLiteral("saved_pitch")).toDouble());
+}
+
+// The note under a custom thread (mitcad#4520): where its size came from
+// and whether a change detaches it; Save as Size… keeps the values as a
+// library size.
+InputNote libraryNote(const CommandState& state) {
+  InputNote note;
+  const QJsonObject origin = threadOrigin(state);
+  if (!origin.isEmpty()) {
+    note.text = QObject::tr("From the thread library of %1, version %2.")
+                    .arg(placeTitle(origin.value(QStringLiteral("library")).toString()))
+                    .arg(origin.value(QStringLiteral("version")).toInt());
+    if (detachesFromLibrary(state)) {
+      note.text += QLatin1Char(' ') + QObject::tr("These values detach the thread from the library size; Undo "
+                                                  "takes it back.");
+    }
+  }
+  note.actions = {QObject::tr("Save as Size…")};
+  return note;
+}
+
+QString suggestedDesignation(const CommandState& state, const CommandContext& context);
+
+// Save as Size… (mitcad#4520, item 9): the custom thread's evaluated major
+// diameter and pitch, its basis and designation as a size of a library and
+// list; asks for a designation first when it has none. The feature does
+// not change.
+void saveAsLibrarySize(const CommandState& state, const CommandContext& context) {
+  auto* host = const_cast<DocumentHost*>(dynamic_cast<const DocumentHost*>(&context));
+  const double major = state.value(kThreadMajor);
+  const double pitch = state.value(kThreadPitch);
+  if (host == nullptr || !std::isfinite(major) || !std::isfinite(pitch)) {
+    return;
+  }
+  QWidget* parent = QApplication::activeWindow();
+  bool ok = false;
+  QString designation = state.text(kCustomDesignation).trimmed();
+  if (designation.isEmpty()) {
+    designation = QInputDialog::getText(parent, QObject::tr("Save as Size"),
+                                        QObject::tr("A library size needs a designation"), QLineEdit::Normal,
+                                        suggestedDesignation(state, context), &ok)
+                      .trimmed();
+    if (!ok || designation.isEmpty()) {
+      return;
+    }
+  }
+  const QString project = projectOf(context);
+  QStringList places{QObject::tr("My library")};
+  if (!project.isEmpty()) {
+    places << QObject::tr("This project");
+  }
+  const QString place =
+      QInputDialog::getItem(parent, QObject::tr("Save as Size"), QObject::tr("Save into"), places, 0, false, &ok);
+  if (!ok) {
+    return;
+  }
+  const QString list = QInputDialog::getText(parent, QObject::tr("Save as Size"), QObject::tr("Into the list"),
+                                             QLineEdit::Normal, QObject::tr("My Threads"), &ok)
+                           .trimmed();
+  if (!ok || list.isEmpty()) {
+    return;
+  }
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("thread_library.save_size")},
+                      {QStringLiteral("library"), places.indexOf(place) == 1 ? QStringLiteral("project")
+                                                                               : QStringLiteral("user")},
+                      {QStringLiteral("list"), list},
+                      {QStringLiteral("designation"), designation},
+                      {QStringLiteral("basis"), state.choice(kThreadBasis).isEmpty() ? kIsoBasis : state.choice(kThreadBasis)},
+                      {QStringLiteral("major"), major},
+                      {QStringLiteral("pitch"), pitch}};
+  if (!project.isEmpty()) {
+    command.insert(QStringLiteral("project"), project);
+  }
+  host->runModelCommand(command);
+}
+
+// The standard a custom thread is based on (its classes); none while not
+// known.
+const ThreadStandard* basisOf(const CommandContext& context, const CommandState& state) {
+  return standardOf(context, state.choice(kThreadBasis));
+}
+
+// Use Suggested Designation (mitcad#4503): the basis's prefix and the
+// values in millimetres with up to four decimals, as the model writes them
+// (ThreadBasis::suggested_designation: `M10x0.5`, `Tr12x3`); empty on a
+// basis that suggests none or while a value is not known.
+QString suggestedDesignation(const CommandState& state, const CommandContext& context) {
+  const ThreadStandard* custom = standardOf(context, kCustom);
+  const QString basis = state.choice(kThreadBasis);
+  const double major = state.value(kThreadMajor);
+  const double pitch = state.value(kThreadPitch);
+  if (custom == nullptr || !custom->designationPrefixes.contains(basis) || !std::isfinite(major) ||
+      !std::isfinite(pitch) || major <= 0.0 || pitch <= 0.0) {
+    return QString();
+  }
+  const auto millimetres = [](double value) {
+    return QString::number(std::round(value * 10000.0) / 10000.0, 'g', 12);
+  };
+  return QStringLiteral("%1%2x%3")
+      .arg(custom->designationPrefixes.value(basis), millimetres(major), millimetres(pitch));
 }
 
 // The size a description names: a designation and its class, or a custom
-// thread's diameter and pitch with its starts.
+// thread's diameter and pitch with its designation, class and starts.
 QString sizeText(const CommandState& state) {
   if (!customThread(state)) {
-    return QStringLiteral("%1 %2").arg(state.choice(QStringLiteral("designation")), state.choice(QStringLiteral("class")));
+    return QStringLiteral("%1 %2").arg(designationText(state.choice(QStringLiteral("designation"))),
+                                       state.choice(QStringLiteral("class")));
   }
   QString text = QStringLiteral("custom %1x%2").arg(number(state.value(kThreadMajor)), number(state.value(kThreadPitch)));
+  const QString designation = state.text(kCustomDesignation).trimmed();
+  if (!designation.isEmpty()) {
+    text += QStringLiteral(" (%1)").arg(designation);
+  }
+  if (!state.choice(kCustomClass).isEmpty()) {
+    text += QStringLiteral(" %1").arg(state.choice(kCustomClass));
+  }
   if (state.checked(QStringLiteral("modeled")) && state.value(kStarts) > 1.0) {
     text += QStringLiteral(", %1 starts").arg(number(state.value(kStarts)));
   }
@@ -329,6 +671,29 @@ QString sideOf(const Selection& faces, const CommandContext& model) {
   }
   return side;
 }
+
+// The classes a custom thread may have on the faces' side (`internalOnly`:
+// a tapped hole's), both sides' while the side is not known (mitcad#4503).
+QStringList customClasses(const CommandContext& context, const CommandState& state, bool internalOnly) {
+  const ThreadStandard* basis = basisOf(context, state);
+  if (basis == nullptr) {
+    return {};
+  }
+  const QString side = internalOnly ? kInternal : state.choice(kSide);
+  return side == kInternal ? basis->internal : side == kExternal ? basis->external : basis->external + basis->internal;
+}
+
+// Keeps a custom thread's class one of its basis's on the faces' side:
+// none otherwise (a custom thread need not have a class).
+void keepCustomClassOnSide(CommandState& state, const CommandContext& context, bool internalOnly) {
+  const QString current = state.choice(kCustomClass);
+  if (!current.isEmpty() && !customClasses(context, state, internalOnly).contains(current)) {
+    state.setChoice(kCustomClass, QString());
+  }
+}
+
+// A custom thread's Class without one (mitcad#4503).
+[[maybe_unused]] constexpr const char* kCustomClassChoiceLabels[] = {QT_TRANSLATE_NOOP("Choice", "None")};
 
 // A hole's Hole Type options, also named by its hover text (mitcad#1235).
 // Static keys use literals so the table is independent of the
@@ -457,17 +822,23 @@ QString threadKey(const CommandState& state, const CommandContext& context, cons
   QString thread;
   if (custom) {
     // The loaded texts (a loaded definition has no evaluated values), in
-    // the document's units: `Custom Ø76 mm × 2 mm`.
-    thread = QObject::tr("Custom %1%2 × %3")
-                 .arg(QChar(0x00D8))
-                 .arg(state.text(kThreadMajor).trimmed(), state.text(kThreadPitch).trimmed());
+    // the document's units: `Custom Ø76 mm × 2 mm`; a designation instead
+    // when it has one, then its class (mitcad#4503): `M10x0.5 6H`.
+    const QString designation = state.text(kCustomDesignation).trimmed();
+    thread = !designation.isEmpty() ? designation
+                                    : QObject::tr("Custom %1%2 × %3")
+                                          .arg(QChar(0x00D8))
+                                          .arg(state.text(kThreadMajor).trimmed(), state.text(kThreadPitch).trimmed());
+    if (!state.choice(kCustomClass).isEmpty()) {
+      thread += QStringLiteral(" %1").arg(state.choice(kCustomClass));
+    }
     const QString starts = state.text(kStarts).trimmed();
     if (state.checked(QStringLiteral("modeled")) && !starts.isEmpty() && starts != QStringLiteral("1")) {
       thread += QObject::tr(" (%1 starts)").arg(starts);
     }
   } else {
     thread = QStringLiteral("%1 %2")
-                 .arg(state.choice(QStringLiteral("designation")), state.choice(QStringLiteral("class")))
+                 .arg(designationText(state.choice(QStringLiteral("designation"))), state.choice(QStringLiteral("class")))
                  .trimmed();
   }
   if (thread.isEmpty()) {
@@ -475,8 +846,10 @@ QString threadKey(const CommandState& state, const CommandContext& context, cons
   }
   parts << thread;
   QString own = side;
-  if (const ThreadStandard* standard = custom ? nullptr : standardOf(context, state.choice(QStringLiteral("standard")))) {
-    const QString cls = state.choice(QStringLiteral("class"));
+  // (A custom thread's class is its basis's, mitcad#4503.)
+  if (const ThreadStandard* standard =
+          custom ? basisOf(context, state) : standardOf(context, state.choice(QStringLiteral("standard")))) {
+    const QString cls = state.choice(custom ? kCustomClass : QStringLiteral("class"));
     const bool inside = standard->internal.contains(cls);
     const bool outside = standard->external.contains(cls);
     if (inside != outside) {
@@ -496,6 +869,11 @@ QString threadKey(const CommandState& state, const CommandContext& context, cons
 // side becomes the standard's default of the faces' side (6g on a hole
 // becomes 6H); `internalOnly`: always the internal side (tapped holes).
 void keepClassOnSide(CommandState& state, const CommandContext& context, bool internalOnly) {
+  // A custom thread's own class (mitcad#4503).
+  if (customThread(state)) {
+    keepCustomClassOnSide(state, context, internalOnly);
+    return;
+  }
   const ThreadStandard* standard = standardOf(context, state.choice(QStringLiteral("standard")));
   if (standard == nullptr) {
     return;
@@ -543,16 +921,38 @@ QVector<InputDef> threadInputs(const CommandContext& context, const ThreadStart&
       sized(state, model);
     }
   };
-  // The designations of the state's size.
+  // The library sizes as this panel starts (mitcad#4520).
+  readLibraryThreads(context);
+  // The designations of the state's size: the built-in ones, then the
+  // library sizes of its major diameter, each marked with its place, and
+  // with its list where the designation is shown twice (mitcad#4520).
   const auto designationsIn = [standardIn](const CommandState& state) {
-    if (const ThreadStandard* standard = standardIn(state)) {
-      for (const auto& [size, designations] : standard->sizes) {
-        if (size == state.choice(QStringLiteral("size"))) {
-          return designations;
-        }
+    QVector<QPair<QString, QString>> options;
+    const ThreadStandard* standard = standardIn(state);
+    if (standard == nullptr) {
+      return options;
+    }
+    const QString size = state.choice(QStringLiteral("size"));
+    QStringList shown;
+    for (const auto& [name, designations] : standard->sizes) {
+      if (name == size) {
+        options += labelled(designations);
+        shown += designations;
       }
     }
-    return QStringList();
+    const double major =
+        standard->majors.contains(size) ? standard->majors.value(size) : std::numeric_limits<double>::quiet_NaN();
+    const QVector<const LibraryThread*> library = librarySizesAt(standard->id, size, major);
+    for (const LibraryThread* entry : library) {
+      shown << entry->designation;
+    }
+    for (const LibraryThread* entry : library) {
+      const QString label = shown.count(entry->designation) > 1
+                                ? QObject::tr("%1 (%2, %3)").arg(entry->designation, placeTitle(entry->library), entry->list)
+                                : QObject::tr("%1 (%2)").arg(entry->designation, placeTitle(entry->library));
+      options.append({entry->key, label});
+    }
+    return options;
   };
   // Another standard starts at the start size (Unified at 1/4, else its
   // first) with its coarse designation and the default class of the same
@@ -605,23 +1005,42 @@ QVector<InputDef> threadInputs(const CommandContext& context, const ThreadStart&
           .withTooltip(QObject::tr("The nominal size"))
           .withChoices([standardIn](const CommandState& state) {
             QVector<QPair<QString, QString>> options;
+            QVector<double> majors;
             if (const ThreadStandard* standard = standardIn(state)) {
               for (const auto& [size, designations] : standard->sizes) {
                 options.append({size, size});
+                majors.append(standard->majors.value(size, std::numeric_limits<double>::quiet_NaN()));
+              }
+              // The further major diameters library sizes of this basis
+              // need, in order of size (mitcad#4520).
+              for (const LibraryThread& entry : libraryThreads().sizes) {
+                const QString key = librarySizeKey(entry.major);
+                const bool builtIn = std::any_of(majors.begin(), majors.end(),
+                                                 [&entry](double major) { return sameMajor(major, entry.major); });
+                if (entry.basis != standard->id || builtIn ||
+                    std::any_of(options.begin(), options.end(), [&key](const auto& o) { return o.first == key; })) {
+                  continue;
+                }
+                int at = 0;
+                while (at < majors.size() && !(majors.at(at) > entry.major)) {
+                  ++at;
+                }
+                options.insert(at, {key, librarySizeLabel(entry)});
+                majors.insert(at, entry.major);
               }
             }
             return options;
           })
           .withOnChange([designationsIn, keepClass](CommandState& state, const CommandContext& model) {
             markSizeChosen(state);
-            state.setChoice(QStringLiteral("designation"), designationsIn(state).value(0));
+            state.setChoice(QStringLiteral("designation"), designationsIn(state).value(0).first);
             keepClass(state, model);
           })
           .withVisible(tabled),
       choiceInput(QStringLiteral("designation"), QObject::tr("Designation"), {}, start.designation)
           // A pitch the table does not list is a custom thread (mitcad#3908).
           .withTooltip(QObject::tr("The size and pitch, such as M10x1.5; for a pitch not listed, set Thread Type to Custom"))
-          .withChoices([designationsIn](const CommandState& state) { return labelled(designationsIn(state)); })
+          .withChoices([designationsIn](const CommandState& state) { return designationsIn(state); })
           .withOnChange([keepClass](CommandState& state, const CommandContext& model) {
             markSizeChosen(state);
             keepClass(state, model);
@@ -643,9 +1062,25 @@ QVector<InputDef> threadInputs(const CommandContext& context, const ThreadStart&
           })
           .withOnChange([](CommandState& state, const CommandContext&) { markSizeChosen(state); })
           .withVisible(tabled),
+      // The standard a custom thread is based on (mitcad#4503).
+      choiceInput(kThreadBasis, QObject::tr("Based On"), {}, kIsoBasis)
+          .withTooltip(QObject::tr("The standard whose profile, flank angle and classes the custom thread takes"))
+          .withChoices([&context](const CommandState&) {
+            const ThreadStandard* customs = standardOf(context, kCustom);
+            if (customs == nullptr || customs->bases.isEmpty()) {
+              return QVector<QPair<QString, QString>>{{kIsoBasis, QStringLiteral("ISO Metric profile")}};
+            }
+            return customs->bases;
+          })
+          .withOnChange([internalOnly](CommandState& state, const CommandContext& model) {
+            markSizeChosen(state);
+            keepCustomClassOnSide(state, model, internalOnly);
+          })
+          .withVisible(custom)
+          .withUnloggedAtStart(),
       valueInput(kThreadMajor, QObject::tr("Major Diameter"), ValueKind::Length, QStringLiteral("10 mm")).withStepMinimum(0.0, true)
           .withExactDefault()
-          .withTooltip(QObject::tr("The custom thread's major diameter, on the 60-degree profile"))
+          .withTooltip(QObject::tr("The custom thread's major diameter, on the profile it is based on"))
           .withOnChange([sized](CommandState& state, const CommandContext& model) {
             markSizeChosen(state);
             // (A tapped hole's countersink follows it, mitcad#903.)
@@ -657,6 +1092,40 @@ QVector<InputDef> threadInputs(const CommandContext& context, const ThreadStart&
       valueInput(kThreadPitch, QObject::tr("Pitch"), ValueKind::Length, QStringLiteral("1.5 mm")).withStepMinimum(0.0, true)
           .withExactDefault()
           .withTooltip(QObject::tr("The distance from one tooth to the next along the axis"))
+          .withVisible(custom),
+      // A custom thread's name and class, labels only (mitcad#4503).
+      textInput(kCustomDesignation, QObject::tr("Designation"))
+          .withPlaceholder(QObject::tr("Diameter x pitch"))
+          .withTooltip(QObject::tr("A name for the size, such as M10x0.5, without class, hand or starts"))
+          .withButtonEdit(QObject::tr("Suggest"),
+                          QObject::tr("Use Suggested Designation: a name from the basis, the major diameter and the pitch"),
+                          [](CommandState& state, const CommandContext& model) {
+                            const QString suggested = suggestedDesignation(state, model);
+                            if (!suggested.isEmpty()) {
+                              state.setText(kCustomDesignation, suggested);
+                              markSizeChosen(state);
+                            }
+                          })
+          .withButtonEnabled([&context](const CommandState& state) {
+            return !suggestedDesignation(state, context).isEmpty();
+          })
+          .withVisible(custom),
+      choiceInput(kCustomClass, QObject::tr("Class"), {}, QString())
+          .withTooltip(internalOnly ? QObject::tr("The tolerance class of the tapped hole, a label only")
+                                    : QObject::tr("The tolerance class, a label only: 6g outside, 6H inside"))
+          .withChoices([&context, internalOnly](const CommandState& state) {
+            QVector<QPair<QString, QString>> options{{QString(), QStringLiteral("None")}};
+            options += labelled(customClasses(context, state, internalOnly));
+            return options;
+          })
+          .withOnChange([](CommandState& state, const CommandContext&) { markSizeChosen(state); })
+          .withVisible(custom)
+          .withUnloggedAtStart(),
+      // A library size's origin (hidden) and the note that shows it, with
+      // Save as Size… (mitcad#4520).
+      textInput(kThreadOrigin, QString()).withVisible([](const CommandState&) { return false; }),
+      noteInput(kThreadLibraryNote, libraryNote,
+                [](int, const CommandState& state, const CommandContext& model) { saveAsLibrarySize(state, model); })
           .withVisible(custom),
   };
   return inputs;
@@ -675,7 +1144,12 @@ void loadThreadInputs(const QJsonObject& thread, CommandState& state, const Comm
       state.setChoice(QStringLiteral("designation"), found->second);
     }
   }
-  state.setChoice(QStringLiteral("class"), str(thread, "class"));
+  // (A custom thread's class is its own input, mitcad#4503.)
+  if (id == kCustom) {
+    state.setChoice(kCustomClass, str(thread, "class"));
+  } else {
+    state.setChoice(QStringLiteral("class"), str(thread, "class"));
+  }
 }
 
 // A modelled thread's Extra clearance (mitcad#195): two lengths, 0 by
@@ -706,18 +1180,21 @@ void insertClearance(const CommandState& state, QJsonObject& def) {
 
 // A modelled Whitworth thread's rounded crests and roots (mitcad#4160,
 // mitcad#4186; the thread's `rounded`): the Thread panel's check, shown
-// with Modeled for a Whitworth size (BSW, BSF, G) only. The model rounds
-// no other standard's; a custom thread is a standard of its own, and a
-// Whitworth size has no starts and no taper in the panel. The model
-// refuses a rounded thread with extra clearance, and a new modelled
+// with Modeled for a Whitworth size (BSW, BSF, G) and a custom thread
+// based on the Whitworth standard (mitcad#4503) only. The model rounds no
+// other standard's; a Whitworth size has no starts and no taper in the
+// panel (a custom thread of several starts is refused by the model). The
+// model refuses a rounded thread with extra clearance, and a new modelled
 // thread's clearances start at the printed fits (0.1 mm, not zero): while
 // the box is checked, the Extra clearance inputs are hidden and left out
 // of the definition (kept in the panel for when it is cleared again).
 const QString kRounded = QStringLiteral("rounded");
 
 bool roundedOffered(const CommandState& state) {
-  return state.checked(QStringLiteral("modeled")) && !customThread(state) &&
-         state.choice(QStringLiteral("standard")) == QStringLiteral("whitworth");
+  const QString whitworth = QStringLiteral("whitworth");
+  return state.checked(QStringLiteral("modeled")) &&
+         (customThread(state) ? state.choice(kThreadBasis) == whitworth
+                              : state.choice(QStringLiteral("standard")) == whitworth);
 }
 
 // Whether the thread is built with rounded crests and roots.
@@ -859,6 +1336,10 @@ QVector<InputDef> chamferInputs(const CommandContext& context) {
     if (customThread(state)) {
       request.insert(QStringLiteral("major"), state.value(kThreadMajor));
       request.insert(QStringLiteral("pitch"), state.value(kThreadPitch));
+      // (On its basis, mitcad#4503.)
+      if (!state.choice(kThreadBasis).isEmpty()) {
+        request.insert(QStringLiteral("basis"), state.choice(kThreadBasis));
+      }
     } else {
       request.insert(QStringLiteral("designation"), state.choice(QStringLiteral("designation")));
     }
@@ -1066,6 +1547,10 @@ QVector<InputDef> undercutInputs(const CommandContext& context, const std::funct
     if (customThread(state)) {
       request.insert(QStringLiteral("major"), state.value(kThreadMajor));
       request.insert(QStringLiteral("pitch"), state.value(kThreadPitch));
+      // (On its basis, mitcad#4503.)
+      if (!state.choice(kThreadBasis).isEmpty()) {
+        request.insert(QStringLiteral("basis"), state.choice(kThreadBasis));
+      }
     } else {
       request.insert(QStringLiteral("designation"), state.choice(QStringLiteral("designation")));
     }
@@ -2058,7 +2543,11 @@ CommandDef holeCommand(const CommandContext& context) {
                         kOffset2,
                         kShaftOffset,
                         QStringLiteral("offset"),
-                        kHoleSheetWalls};
+                        kHoleSheetWalls,
+                        // (A custom thread's basis and class are not kept,
+                        // as before them, mitcad#4503.)
+                        kThreadBasis,
+                        kCustomClass};
   for (const InputDef& input : placeFields) {
     leftOut.insert(input.id);
   }
@@ -2222,9 +2711,15 @@ CommandDef holeCommand(const CommandContext& context) {
       // A size of the table, or a custom thread's own (mitcad#893).
       if (customThread(state)) {
         thread.insert(QStringLiteral("custom"), customSize(state));
+        insertCustomClass(state, thread);
         if (state.checked(QStringLiteral("modeled"))) {
           thread.insert(kStarts, state.expression(kStarts));
         }
+      } else if (const QJsonObject library = librarySizeChoice(state); !library.isEmpty()) {
+        // A library size without Custom (mitcad#4520).
+        thread.insert(QStringLiteral("standard"), kCustom);
+        thread.insert(QStringLiteral("custom"), library);
+        thread.insert(QStringLiteral("class"), state.choice(QStringLiteral("class")));
       } else {
         thread.insert(QStringLiteral("designation"), state.choice(QStringLiteral("designation")));
         thread.insert(QStringLiteral("class"), state.choice(QStringLiteral("class")));
@@ -2757,10 +3252,18 @@ CommandDef threadCommand(const CommandContext& context) {
       faces.append(item.reference());
     }
     QJsonObject thread{{QStringLiteral("standard"), state.choice(QStringLiteral("standard"))}};
+    // A library size without Custom (mitcad#4520).
+    const QJsonObject library = customThread(state) ? QJsonObject() : librarySizeChoice(state);
     // A size of the table, or a custom thread's own (mitcad#893).
-    if (!customThread(state)) {
+    if (!library.isEmpty()) {
+      thread.insert(QStringLiteral("standard"), kCustom);
+      thread.insert(QStringLiteral("class"), state.choice(QStringLiteral("class")));
+    } else if (!customThread(state)) {
       thread.insert(QStringLiteral("designation"), state.choice(QStringLiteral("designation")));
       thread.insert(QStringLiteral("class"), state.choice(QStringLiteral("class")));
+    } else {
+      // (Its class, when it has one, mitcad#4503.)
+      insertCustomClass(state, thread);
     }
     if (state.choice(QStringLiteral("direction")) == QStringLiteral("left")) {
       thread.insert(QStringLiteral("right_handed"), false);
@@ -2769,7 +3272,9 @@ CommandDef threadCommand(const CommandContext& context) {
                   {QStringLiteral("faces"), faces},
                   {QStringLiteral("thread"), thread},
                   {QStringLiteral("modeled"), state.checked(QStringLiteral("modeled"))}};
-    if (customThread(state)) {
+    if (!library.isEmpty()) {
+      result.def.insert(QStringLiteral("custom"), library);
+    } else if (customThread(state)) {
       result.def.insert(QStringLiteral("custom"), customSize(state));
       if (state.checked(QStringLiteral("modeled"))) {
         result.def.insert(kStarts, state.expression(kStarts));

@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-auto-constrain-handles.mitcad-ui (mitcad#4567): Sketch1 on XY holds the Fit Point Spline c5 through the fixed points p1 (5, 5), p2 (15, 15), p3 (25, 5) and p4 (35, 15); the handle after p2 is held level (its length free) and the handle after p3 is 6 mm long (its angle free): 2 degrees of freedom, both tangent freedom."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [5, 5], "fixed": true},
+      {"id": "p2", "type": "point", "at": [15, 15], "fixed": true},
+      {"id": "p3", "type": "point", "at": [25, 5], "fixed": true},
+      {"id": "p4", "type": "point", "at": [35, 15], "fixed": true},
+      {"id": "c5", "type": "fitted_spline", "points": ["p1", "p2", "p3", "p4"]}]}},
+  {"cmd": "sketch.add_constraint", "sketch": "F1",
+   "constraint": {"type": "handle_horizontal", "handle": "c5:p2:after"}},
+  {"cmd": "sketch.add_dimension", "sketch": "F1",
+   "dimension": {"type": "handle_length", "handle": "c5:p3:after"}, "value": 6},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "dof": 2}}}
+]

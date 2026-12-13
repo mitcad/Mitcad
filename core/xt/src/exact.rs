@@ -28,7 +28,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::geom::{Eval, add, cross, dot, scale, sub, unit};
+use crate::geom::{Eval, SurfaceData, add, cross, dot, scale, sub, unit};
 use crate::read::{NodeRef, XtFile};
 use crate::schema::node;
 
@@ -95,6 +95,20 @@ const MAX_PER_SPAN: usize = 16;
 /// curve's two surfaces.
 type LastFoot = ([f64; 3], [Option<[f64; 2]>; 2]);
 
+/// An intersection's refined points ([`Exact::intersection_points`]) with
+/// what they were found from: its points, terminators and closedness.
+struct Refined {
+    points: Vec<[f64; 3]>,
+    terminated: [bool; 2],
+    closed: bool,
+    out: Option<Vec<[f64; 3]>>,
+}
+
+/// What an intersection's continuation ([`Exact::continue_intersection`])
+/// was found from: the curve node, the end, the point before it, the step
+/// and the length.
+type ContinuedFrom = (u32, [u64; 3], [u64; 3], u64, u64);
+
 pub(crate) struct Exact<'a> {
     pub eval: Eval<'a>,
     charts: RefCell<HashMap<u32, Option<Rc<Chart>>>>,
@@ -102,6 +116,17 @@ pub(crate) struct Exact<'a> {
     /// on its two surfaces: where the next foot's search starts when nearer
     /// than the chart's points ([`Exact::curve_foot`]).
     last_foot: RefCell<HashMap<u32, LastFoot>>,
+    /// Per intersection curve node, its refined points: an edge's curve, a
+    /// cliff-edge blend's edge (for each of the blend's faces and each
+    /// blend it supports) and a spine are often one curve, refined once
+    /// (mitcad#4516: three parts refined the same curves again and again,
+    /// most of 14 minutes of reading).
+    refined: RefCell<HashMap<u32, Refined>>,
+    /// Intersections' continuations past their ends, by what they were
+    /// found from.
+    continued: RefCell<HashMap<ContinuedFrom, Vec<[f64; 3]>>>,
+    /// Per surface node, its parameter box ([`Exact::bounds`]).
+    bounds: RefCell<HashMap<u32, Option<Bounds>>>,
 }
 
 fn solve3(rows: [[f64; 3]; 3], rhs: [f64; 3]) -> Option<[f64; 3]> {
@@ -134,6 +159,9 @@ impl<'a> Exact<'a> {
             eval: Eval::new(file),
             charts: RefCell::default(),
             last_foot: RefCell::default(),
+            refined: RefCell::default(),
+            continued: RefCell::default(),
+            bounds: RefCell::default(),
         }
     }
 
@@ -416,8 +444,18 @@ impl<'a> Exact<'a> {
         }
     }
 
-    /// The parameter box of a surface node.
+    /// The parameter box of a surface node (found once: each foot's search
+    /// asks for it).
     fn bounds(&self, surface: u32) -> Option<Bounds> {
+        if let Some(b) = self.bounds.borrow().get(&surface) {
+            return *b;
+        }
+        let b = self.bounds_anew(surface);
+        self.bounds.borrow_mut().insert(surface, b);
+        b
+    }
+
+    fn bounds_anew(&self, surface: u32) -> Option<Bounds> {
         let s = self.node(surface)?;
         let open = Bounds {
             lo: [f64::NEG_INFINITY; 2],
@@ -512,43 +550,60 @@ impl<'a> Exact<'a> {
     fn foot_start(&self, surface: u32, p: [f64; 3], bounds: &Bounds) -> Option<[f64; 2]> {
         let s = self.node(surface)?;
         let angle = |q: [f64; 3], x: [f64; 3], y: [f64; 3]| dot(q, y).atan2(dot(q, x));
+        // The analytic surfaces' frames as their evaluation reads them once
+        // (mitcad#4516: looked up by name for each of millions of feet).
         match s.node_type() {
-            node::PLANE => {
-                let n = s.vector("normal")?;
-                let x = s.vector("x_axis")?;
-                let q = sub(p, s.vector("pvec")?);
-                Some([dot(q, x), dot(q, cross(n, x))])
-            }
-            node::CYLINDER => {
-                let a = s.vector("axis")?;
-                let x = s.vector("x_axis")?;
-                let q = sub(p, s.vector("pvec")?);
-                Some([angle(q, x, cross(a, x)), dot(q, a)])
-            }
-            node::CONE => {
-                let a = s.vector("axis")?;
-                let x = s.vector("x_axis")?;
-                let q = sub(p, s.vector("pvec")?);
-                let tan = s.real("sin_half_angle")? / s.real("cos_half_angle")?;
-                let z = dot(q, a);
-                let rho = dist(q, scale(a, z));
-                let v = (tan * (rho - s.real("radius")?) + z) / (1.0 + tan * tan);
-                Some([angle(q, x, cross(a, x)), v])
-            }
-            node::SPHERE => {
-                let a = s.vector("axis")?;
-                let x = s.vector("x_axis")?;
-                let q = sub(p, s.vector("centre")?);
-                let z = dot(q, a);
-                Some([angle(q, x, cross(a, x)), z.atan2(dist(q, scale(a, z)))])
-            }
-            node::TORUS => {
-                let a = s.vector("axis")?;
-                let x = s.vector("x_axis")?;
-                let q = sub(p, s.vector("centre")?);
-                let radial = unit(sub(q, scale(a, dot(q, a))));
-                let w = sub(q, scale(radial, s.real("major_radius")?));
-                Some([angle(q, x, cross(a, x)), dot(w, a).atan2(dot(w, radial))])
+            node::PLANE | node::CYLINDER | node::CONE | node::SPHERE | node::TORUS => {
+                Some(match &*self.eval.surface_data(surface)? {
+                    SurfaceData::Plane { origin, x, y } => {
+                        let q = sub(p, *origin);
+                        [dot(q, *x), dot(q, *y)]
+                    }
+                    SurfaceData::Cylinder {
+                        origin, axis, x, y, ..
+                    } => {
+                        let q = sub(p, *origin);
+                        [angle(q, *x, *y), dot(q, *axis)]
+                    }
+                    SurfaceData::Cone {
+                        origin,
+                        axis,
+                        x,
+                        y,
+                        radius,
+                        tan,
+                    } => {
+                        let (a, tan) = (*axis, *tan);
+                        let q = sub(p, *origin);
+                        let z = dot(q, a);
+                        let rho = dist(q, scale(a, z));
+                        let v = (tan * (rho - radius) + z) / (1.0 + tan * tan);
+                        [angle(q, *x, *y), v]
+                    }
+                    SurfaceData::Sphere {
+                        centre, axis, x, y, ..
+                    } => {
+                        let a = *axis;
+                        let q = sub(p, *centre);
+                        let z = dot(q, a);
+                        [angle(q, *x, *y), z.atan2(dist(q, scale(a, z)))]
+                    }
+                    SurfaceData::Torus {
+                        centre,
+                        axis,
+                        x,
+                        y,
+                        major,
+                        ..
+                    } => {
+                        let a = *axis;
+                        let q = sub(p, *centre);
+                        let radial = unit(sub(q, scale(a, dot(q, a))));
+                        let w = sub(q, scale(radial, *major));
+                        [angle(q, *x, *y), dot(w, a).atan2(dot(w, radial))]
+                    }
+                    _ => return None,
+                })
             }
             node::B_SURFACE => {
                 let n = 12;
@@ -736,6 +791,31 @@ impl<'a> Exact<'a> {
         step: f64,
         length: f64,
     ) -> Vec<[f64; 3]> {
+        // A cliff-edge blend's edge is continued for each of the blend's
+        // faces, the same way each time: once.
+        let key = (
+            c.index(),
+            p.map(f64::to_bits),
+            prev.map(f64::to_bits),
+            step.to_bits(),
+            length.to_bits(),
+        );
+        if let Some(out) = self.continued.borrow().get(&key) {
+            return out.clone();
+        }
+        let out = self.continue_intersection_anew(c, p, prev, step, length);
+        self.continued.borrow_mut().insert(key, out.clone());
+        out
+    }
+
+    fn continue_intersection_anew(
+        &self,
+        c: NodeRef<'_>,
+        p: [f64; 3],
+        prev: [f64; 3],
+        step: f64,
+        length: f64,
+    ) -> Vec<[f64; 3]> {
         let mut out = Vec::new();
         let Some(surfaces) = self.intersection_surfaces(c) else {
             return out;
@@ -801,6 +881,33 @@ impl<'a> Exact<'a> {
         terminated: [bool; 2],
         closed: bool,
     ) -> Option<Vec<[f64; 3]>> {
+        if let Some(r) = self.refined.borrow().get(&c.index())
+            && r.points == points
+            && r.terminated == terminated
+            && r.closed == closed
+        {
+            return r.out.clone();
+        }
+        let out = self.intersection_points_anew(c, points, terminated, closed);
+        self.refined.borrow_mut().insert(
+            c.index(),
+            Refined {
+                points: points.to_vec(),
+                terminated,
+                closed,
+                out: out.clone(),
+            },
+        );
+        out
+    }
+
+    fn intersection_points_anew(
+        &self,
+        c: NodeRef<'_>,
+        points: &[[f64; 3]],
+        terminated: [bool; 2],
+        closed: bool,
+    ) -> Option<Vec<[f64; 3]>> {
         if let Some(line) = self.contact_line(c) {
             return self.contact_points(&line, points, closed);
         }
@@ -848,14 +955,12 @@ impl<'a> Exact<'a> {
                 (i == 0 && terminated[0]) || (i + 1 == n - 1 && terminated[1] && !closed);
             // From the end of the span on both surfaces (a span may run
             // past a surface's domain from it: its exact points up to there).
-            let Some(start) = on[i].or(on[(i + 1) % n]) else {
-                continue;
-            };
+            let ends = [on[i], on[(i + 1) % n]];
             let chord = sub(b, a);
-            if end_span || dot(chord, chord) <= 0.0 {
+            if ends.iter().all(Option::is_none) || end_span || dot(chord, chord) <= 0.0 {
                 continue;
             }
-            let inside = self.refine_span(surfaces, a, b, start, cap, least);
+            let inside = self.refine_span(surfaces, [a, b], ends, cap, least);
             if !inside.is_empty() {
                 out.extend(inside);
                 refined += 1;
@@ -966,20 +1071,23 @@ impl<'a> Exact<'a> {
         (refined > 0).then_some(out)
     }
 
-    /// The exact points inside the span from a to b, from the feet `start`
-    /// of one of its ends, as many as its bend needs (at most `cap` parts):
-    /// those where the surfaces meet in the span's planes within their
-    /// domains (a span running past a surface's domain keeps the points up
-    /// to there).
+    /// The exact points inside the span from a to b, from the feet of one
+    /// of its ends, as many as its bend needs (at most `cap` parts): those
+    /// where the surfaces meet in the span's planes within their domains (a
+    /// span running past a surface's domain keeps the points up to there).
+    /// `ends`: the feet of a and b on both surfaces where they lie on them
+    /// (found for the chart's points already; one at least).
     fn refine_span(
         &self,
         surfaces: [u32; 2],
-        a: [f64; 3],
-        b: [f64; 3],
-        start: [[f64; 2]; 2],
+        [a, b]: [[f64; 3]; 2],
+        ends: [Option<[[f64; 2]; 2]>; 2],
         cap: usize,
         least: usize,
     ) -> Vec<[f64; 3]> {
+        let Some(start) = ends[0].or(ends[1]) else {
+            return Vec::new();
+        };
         let chord = sub(b, a);
         // In a span between two points within its surfaces' ranges, a point
         // whose foot lies past a range may be a plane meeting a surface's
@@ -1010,12 +1118,11 @@ impl<'a> Exact<'a> {
             }),
             None => uv,
         };
-        let span_within = (0..2).all(|k| {
-            [a, b].iter().all(|&p| {
-                self.foot(surfaces[k], p, Some(start[k]))
-                    .is_some_and(|f| dist(f.point, p) <= 1e-6 && within(k, f.uv))
-            })
-        });
+        // (The ends' feet as the chart's points' were found, not searched
+        // again: four searches a span, mitcad#4516.)
+        let span_within = ends
+            .iter()
+            .all(|e| e.is_some_and(|feet| (0..2).all(|k| within(k, feet[k]))));
         let kept = |feet: &[Option<[f64; 2]>; 2]| {
             !span_within || (0..2).all(|k| feet[k].is_some_and(|uv| within(k, uv)))
         };
@@ -1368,6 +1475,47 @@ mod tests {
             .unwrap();
         assert!(on_ellipse(p), "{p:?}");
         assert!(e.intersection_at(c, ts[3] + 1.0, &mut warm).is_none());
+    }
+
+    /// An intersection is refined once (mitcad#4516: an edge's curve and a
+    /// cliff-edge blend's edge, for each of the blend's faces, were refined
+    /// again each time): asked again with the same points it gives the same
+    /// points from what it found; with other points (another curve's
+    /// conversion, none in the files) it is refined anew. Its continuation
+    /// past an end alike.
+    #[test]
+    fn an_intersection_is_refined_once() {
+        let file = ellipse_file();
+        let e = Exact::new(&file);
+        let c = file.node(2).unwrap();
+        let chart = c.to("chart").unwrap().vectors("hvec");
+        let first = e
+            .intersection_points(c, &chart, [false, false], false)
+            .unwrap();
+        assert_eq!(e.refined.borrow().len(), 1);
+        // The same points, found from the cache (a fresh search on another
+        // evaluator gives them too).
+        let again = e
+            .intersection_points(c, &chart, [false, false], false)
+            .unwrap();
+        assert_eq!(first, again);
+        let fresh = Exact::new(&file)
+            .intersection_points(c, &chart, [false, false], false)
+            .unwrap();
+        assert_eq!(first, fresh);
+        // Three of the four chart points: refined anew.
+        let fewer = e
+            .intersection_points(c, &chart[..3], [false, false], false)
+            .unwrap();
+        assert!(fewer.len() < first.len());
+        assert!(fewer.iter().all(|p| on_ellipse(*p)));
+        let n = first.len();
+        let ahead = e.continue_intersection(c, first[n - 1], first[n - 2], 1e-3, 4e-3);
+        assert!(!ahead.is_empty() && ahead.iter().all(|p| on_ellipse(*p)));
+        assert_eq!(e.continued.borrow().len(), 1);
+        let ahead_again = e.continue_intersection(c, first[n - 1], first[n - 2], 1e-3, 4e-3);
+        assert_eq!(ahead, ahead_again);
+        assert_eq!(e.continued.borrow().len(), 1);
     }
 
     /// The foot on an intersection of a point nearly as far from it as its

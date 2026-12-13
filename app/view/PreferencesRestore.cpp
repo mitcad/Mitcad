@@ -65,14 +65,18 @@
 #include "OriginPlaneNames.hpp"
 #include "SelectionLook.hpp"
 #include "ConstrainedCurveLook.hpp"
+#include "ProfileFillLook.hpp"
+#include "ProjectedCurveWidth.hpp"
 #include "SmallCirclesPreference.hpp"
 #include "TransparencyPreference.hpp"
 #include "PointerPreference.hpp"
+#include "../framework/PointerNotice.hpp"
 #include "HiddenEdgeStylePreference.hpp"
 #include "BodyEdgeLook.hpp"
 #include "ClickSelection.hpp"
 #include "ShadedBrightnessPreference.hpp"
 #include "VersionWatermark.hpp"
+#include "../framework/MessageBandHints.hpp"
 
 namespace mitcad {
 
@@ -231,6 +235,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     saveFontFamily(QString());
     clearLayoutPreference();
     QuickAccessSettings::saveVisible(true);
+    saveMessageBandHints(true); // mitcad#4535: every window's band follows
     BoostSettings::saveVisible(true);
     DiscordSettings::saveVisible(true);
     if (MenuBarSettings::offered()) {
@@ -264,6 +269,8 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
       saveComponentColors(colors);
     }
     drawings::saveCornerDots(drawings::CornerDots());
+    // Warnings at cursor off, 1000 ms, Auto (mitcad#4510).
+    savePointerWarnings(PointerWarnings());
     saveSmallCircles(SmallCircles::Adaptive);
     saveOriginDisplay(OriginDisplay());
     // The origin planes' built-in labels (mitcad#3284).
@@ -360,6 +367,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     sketch::saveFitZoom(sketch::kDefaultFitZoom);
     sketch::saveCircleDimension(sketch::CircleDimension::Auto); // mitcad#3213
     saveConstrainedCurveLook(ConstrainedCurveLook());           // automatic (mitcad#3201)
+    saveProjectedLineWidth(ProjectedLineWidth::Thin);           // mitcad#4536
     sketch::saveFadeBodiesPercent(sketch::kDefaultFadeBodies); // mitcad#3236
     sketch::saveShowViewportSize(false); // mitcad#3234
     sketch::resetHidePlanesWhileSketching(); // mitcad#3315
@@ -367,6 +375,8 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     sketch::saveShowAutoselectAfterSketching(true); // mitcad#3797
     sketch::saveLinkProjectionsByDefault(true);     // mitcad#3836
     sketch::resetAddConstraintsWhileDrawing();      // mitcad#4341
+    saveProfileFillLook(ProfileFillLook());         // the role's colour at 40 % (mitcad#4496)
+    sketch::saveKeepSelectionAfterConstraint(true); // mitcad#4537
   }
 
   if (resets("suppliers")) {

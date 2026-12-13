@@ -80,6 +80,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "set_selectable",
     // A body's own grain direction (mitcad#4366).
     "set_body_grain",
+    // The eye of a joint's row (mitcad#4351).
+    "set_joint_shown",
 ];
 
 /// A selection set's member (mitcad#2192): a body, a feature, or an
@@ -654,10 +656,10 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "set_view_show", "sketches": false}]
         }),
         "set_folder_visible" => json!({
-            "description": "The eye of a component's Bodies, Sketches or Construction folder, of its origin and joint origins (origins), or of the root's Annotations folder: a hidden folder hides all it holds.",
+            "description": "The eye of a component's Bodies, Sketches or Construction folder, of its origin and joint origins (origins), or of the root's Annotations folder: a hidden folder hides all it holds. The Joints folder (joints) is hidden until shown: shown, it draws the frames of every joint of the component.",
             "properties": {
                 "component": id("The component by uid or name; the root's when left out (the only one with annotations)"),
-                "folder": choice(&["bodies", "sketches", "construction", "annotations", "origins"], "The folder"),
+                "folder": choice(&["bodies", "sketches", "construction", "annotations", "origins", "joints"], "The folder"),
                 "visible": {"type": "boolean", "description": "Shown or hidden"}
             },
             "required": ["folder", "visible"],
@@ -1009,6 +1011,15 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "required": ["uid"],
             "examples": [{"cmd": "set_body_grain", "uid": "F2.b0", "along": [0, 1, 0]},
                          {"cmd": "set_body_grain", "uid": "F2.b0"}]
+        }),
+        "set_joint_shown" => json!({
+            "description": "The eye of a joint's or an as-built joint's row (mitcad#4351): its frames drawn in the view, display state the design keeps. Its component's Joints folder shown (set_folder_visible, folder joints) draws every joint of it whatever their own eyes say. One undo step unless nothing changes.",
+            "properties": {
+                "joint": feature_uid("The joint or as-built joint"),
+                "shown": {"type": "boolean", "description": "Drawn or not"}
+            },
+            "required": ["joint", "shown"],
+            "examples": [{"cmd": "set_joint_shown", "joint": "F7", "shown": true}]
         }),
         _ => return None,
     };

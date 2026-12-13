@@ -38,7 +38,7 @@ run_script() {
 }
 
 run_script parameter-grouping first
-ui_expect_log '^Parameters grouping of the design: none user$' 'the default is No grouping'
+ui_expect_log '^Parameters grouping of the design: none user$' 'the default is Standard view'
 ui_expect_log '^Parameters grouped by model location \(user parameters\): \[Datum\] width; ' 'grouped by model location'
 ui_expect_log '^Parameters grouped by parameter name \(user parameters\): width: Datum \| ' 'grouped by parameter name'
 ui_expect_log '^Parameters sorted by name descending$' 'sorted both ways'

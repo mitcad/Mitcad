@@ -404,11 +404,15 @@ bool FinalRender::start(const QString& worker, const QJsonObject& job, const QSt
 }
 
 void FinalRender::cancel() {
-  if (!isRunning() || m_cancelling) {
+  // Also a worker that has written its image and is still ending
+  // (mitcad#4556): none is left behind.
+  if (!hasProcess() || m_cancelling) {
     return;
   }
   m_cancelling = true;
-  m_process->write("{\"cmd\":\"stop\"}\n");
+  if (!m_done) {
+    m_process->write("{\"cmd\":\"stop\"}\n"); // after "done" its stdin is closed already
+  }
   m_process->closeWriteChannel();
   m_killTimer->start(kStopMilliseconds);
 }
@@ -416,6 +420,8 @@ void FinalRender::cancel() {
 bool FinalRender::isRunning() const {
   return m_process != nullptr && m_process->state() != QProcess::NotRunning && !m_done;
 }
+
+bool FinalRender::hasProcess() const { return m_process != nullptr && m_process->state() != QProcess::NotRunning; }
 
 qint64 FinalRender::processId() const { return m_process != nullptr ? m_process->processId() : 0; }
 
@@ -484,6 +490,11 @@ void FinalRender::handle(const QJsonObject& event) {
   } else if (name == QLatin1String("done")) {
     m_done = true;
     m_activity.stop();
+    // The end of stdin lets the worker end (mitcad#4556): its control
+    // reader, disarmed before "done", would otherwise hold the process's
+    // teardown, which waits for stdin's stream while the reader blocks in
+    // it, and exited() would never come.
+    m_process->closeWriteChannel();
     const QJsonArray size = event.value(QStringLiteral("size")).toArray();
     emit finished(event.value(QStringLiteral("path")).toString(), QSize(size.at(0).toInt(), size.at(1).toInt()),
                   event.value(QStringLiteral("samples")).toInt(), event.value(QStringLiteral("seconds")).toDouble());
@@ -503,6 +514,16 @@ void FinalRender::ended(int exitCode, bool crashed) {
     m_process = nullptr;
   }
   if (m_done) {
+    // The image was written; the worker is gone now (mitcad#4556). An end
+    // other than its own clean one after the image still says so, so that
+    // a caller does not go on as if all were well.
+    QString problem;
+    if (!m_cancelling && crashed) {
+      problem = tr("the render process crashed after writing the image");
+    } else if (!m_cancelling && exitCode != 0) {
+      problem = tr("the render process ended with exit code %1 after writing the image").arg(exitCode);
+    }
+    emit exited(problem);
     return;
   }
   if (m_cancelling) {

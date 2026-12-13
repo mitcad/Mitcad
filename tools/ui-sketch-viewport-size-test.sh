@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/sketch/SketchOverlay.cpp app/sketch/SketchOverlay.hpp
+# check-all sources: app/sketch/SketchOverlay.cpp app/sketch/SketchOverlay.hpp app/sketch/SketchReadouts.cpp app/sketch/SketchReadouts.hpp
 # check-all sources: app/sketch/SketchPreferences.cpp app/sketch/SketchPreferences.hpp app/view/ViewController.cpp
 # check-all sources: app/view/PreferencesRestore.cpp app/view/PreferencesTransfer.cpp app/framework/SettingsTransfer.cpp
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp tools/cli
@@ -79,6 +79,16 @@ read -r -a SIZE <<< "$(in_sketch | grep "^Sketch viewport size '" | tail -1 |
 hit=$(covering "${SIZE[0]}" "${SIZE[1]}" "${SIZE[2]}" "${SIZE[3]}")
 [ -z "$hit" ] || ui_fail "the viewport size lies under a card: $hit"
 echo "ok   the viewport size at ${SIZE[0]},${SIZE[1]} ${SIZE[2]}x${SIZE[3]}, under no card"
+# The three rows one width from one left edge, the widest row's
+# (mitcad#4493, GitHub mitcad/Mitcad#1573): the badge's and the pointer's
+# place's as the last badge line in the sketch gives them.
+read -r -a ROWS <<< "$(in_sketch | grep "^Sketch badge '" | tail -1 |
+  sed -n "s/.*' at \(-*[0-9]*\),-*[0-9]* \([0-9]*\)x[0-9]*, pointer place \(-*[0-9]*\),-*[0-9]* \([0-9]*\)x[0-9]*, view .*/\1 \2 \3 \4/p")"
+[ "${#ROWS[@]}" = 4 ] || ui_fail "no badge place logged in the sketch"
+[ "${ROWS[1]}" = "${SIZE[2]}" ] && [ "${ROWS[3]}" = "${SIZE[2]}" ] && [ "${ROWS[0]}" = "${SIZE[0]}" ] &&
+  [ "${ROWS[2]}" = "${SIZE[0]}" ] ||
+  ui_fail "the rows differ: badge x ${ROWS[0]} ${ROWS[1]} px, pointer's place x ${ROWS[2]} ${ROWS[3]} px, viewport size x ${SIZE[0]} ${SIZE[2]} px"
+echo "ok   the badge, the pointer's place and the viewport size ${SIZE[2]} px wide from x ${SIZE[0]}"
 
 echo "=== Second start, Docked, the design in inches"
 run sketch-viewport-size-restart docked "$work/size-inch.mitcad"

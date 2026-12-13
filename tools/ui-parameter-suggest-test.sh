@@ -170,28 +170,35 @@ ui_focus_main
 ui_mark
 ui_step "Edit Parameters (search)"     ui_command "Edit Parameters"
 ui_expect_new "Parameters dialog opened" "the dialog opened"
-ui_expect_new "Parameters d3 expression at" "its cells are logged"
+ui_expect_new "Parameters tab Model Parameters at" "its tabs are logged"
 ui_focus_dialog '^Parameters$'
+# d3 is a model parameter: on Model Parameters (mitcad#4492).
+ui_parameters_tab "Model Parameters"
+ui_expect_new "Parameters d3 expression at" "its cells are logged"
 ui_mark
 ui_step "edit d3's expression"           ui_double_click_logged "Parameters d3 expression"
 ui_sync
 ui_key ctrl+a
-ui_step "type 3 * thi"                   xdotool type --delay 60 "3 * thi"
+ui_step "type 3 * thi"                 xdotool type --delay 60 "3 * thi"
 ui_expect_new 'Parameter suggestions for d3 expression "thi": thickness, thickness2' "the cell's editor lists them"
 ui_step "Enter (the list's)"             ui_key Return
 ui_expect_new "Parameter suggestion inserted thickness into d3 expression: 3 * thickness" "thickness put in"
 ui_step "Enter (the cell's)"             ui_key Return
 ui_expect_new "Parameter d3 expression: 3 * thickness = 12 mm" "d3 is 3 * thickness"
-ui_mark
 ui_focus_dialog '^Parameters$'
+ui_parameters_tab "User Parameters"
+ui_expect_new "Parameters thickness2 name at" "thickness2's cells are logged"
+ui_mark
 ui_step "rename thickness2 to rim"       ui_double_click_logged "Parameters thickness2 name"
 ui_sync
 ui_key ctrl+a
 xdotool type --delay 40 "rim"
 ui_key Return
 ui_expect_new "Parameter thickness2 name: rim = 6 mm" "renamed"
-ui_mark
 ui_focus_dialog '^Parameters$'
+ui_parameters_tab "Model Parameters"
+ui_expect_new "Parameters d3 expression at" "d3's cells are logged again"
+ui_mark
 ui_step "edit d3's expression"           ui_double_click_logged "Parameters d3 expression"
 ui_sync
 ui_key ctrl+a

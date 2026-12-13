@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# A mounting bracket for a rail-mounted module (23 items, mitcad#4549:
+# the row after the twenty-sixth link of the fillet-chamfer chain, which
+# the chain records instead of a ticket of its own): five sketches and
+# extrusions, two chamfers and eleven roundings. In the coverage run of
+# 8.12.2026 its Fillet2 (#13) fell back and the stored bodies replaced the
+# replay; dev (and the release 0.88.0) bring it in with every item
+# parametric, no retry on the file's state and every modelling input read
+# (18). The final body is the file's within 2e-6 in volume and 0.0006 mm
+# (108 faces against the file's 110: the file keeps face splits the replay
+# does not).
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22
+volume tolerance: 1e-5

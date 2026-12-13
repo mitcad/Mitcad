@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: MIT
+# The sketch Point tool shows the point a click would place under the
+# pointer before the click (mitcad#4539), on sketch-point-preview.json's
+# Sketch1 (the line c1 from (-25, 15) to (15, 15), the free points p4 at
+# (15, -15) and p5 at (-25, -20)):
+#   1. Over empty sketch plane the preview point follows the pointer, at
+#      the snapped place (the grid's: the places are multiples of 10 mm,
+#      on the grid whatever step the view picks, 1 or 5 times a power of
+#      ten).
+#   2. Over the line c1 it sits on the line, where the snap put it.
+#   3. Over the existing point p4, where a click adds nothing, there is
+#      none.
+#   4. A click places the point where the preview showed it; the preview
+#      then goes until the pointer moves on, and comes back with the move.
+#   5. Esc ends the tool and its preview; a move after it shows none.
+# Moves are sketch-move (no button held); the tool logs each change of its
+# preview ("Point preview at (x, y)", "Point preview: none").
+# Run by tools/ui-sketch-point-preview-test.sh (Linux),
+# tools/ui-windows-sketch-point-preview-test.ps1 (Windows) and
+# tools/ui-macos-sketch-point-preview-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+capture-undo-depth baseline
+
+# 1. Over empty sketch plane.
+mark
+command sketch.point
+wait-log '^Sketch tool Point$' 10
+wait-idle
+sketch-move -10 -10
+wait-log '^Point preview at \(-10, -10\)$' 10
+sketch-move 10 -10
+wait-log '^Point preview at \(10, -10\)$' 10
+expect-no-log '^Added point '
+
+# 2. Over the line: on it, at the snapped place.
+mark
+sketch-move -5 15.3
+wait-log '^Point preview at \(-[45](\.[0-9]+)?, 15\)$' 10
+
+# 3. Over an existing point: a click adds nothing there, no preview.
+mark
+sketch-move 15 -15
+wait-log '^Point preview: none$' 10
+
+# 4. The click places the point where the preview showed it.
+mark
+sketch-move -20 10
+wait-log '^Point preview at \(-20, 10\)$' 10
+sketch-click -20 10
+wait-log '^Added point p[0-9]+ at \(-20, 10\)$' 10
+expect-log '^Point preview: none$'
+expect-undo-depth ${baseline} 1
+mark
+sketch-move -10 -10
+wait-log '^Point preview at \(-10, -10\)$' 10
+
+# 5. Esc ends the tool and its preview.
+mark
+key Escape
+wait-log '^Sketch tool ended: Point' 10
+wait-log '^Point preview: none$' 10
+wait-idle
+mark
+sketch-move -15 -5
+sleep 600
+expect-no-log '^Point preview'
+expect-no-log '^Added point '
+expect-undo-depth ${baseline} 1
+
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

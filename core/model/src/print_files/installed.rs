@@ -783,22 +783,50 @@ pub fn resolved_preset(folder: &Path, path: &Path) -> Result<Map<String, Value>,
 
 /// [`resolved_preset`] with the chain it followed (mitcad#1053).
 pub fn resolve_preset(folder: &Path, path: &Path) -> Result<ResolvedPreset, String> {
-    let shown = path.display();
-    let own = read_preset_file(path).ok_or_else(|| format!("{shown} is no preset file"))?;
-    let account = path
-        .strip_prefix(folder.join(USER_DIR))
-        .ok()
-        .and_then(|r| r.components().next())
-        .map(|c| folder.join(USER_DIR).join(c.as_os_str()));
-    let name = preset_name(&own, path);
-    resolve_in(
-        folder,
-        own,
-        name,
-        set_of(folder, path),
-        account.as_deref(),
-        vendor_dir(folder, path),
-    )
+    PresetReader::new(folder).resolve(path)
+}
+
+/// A batch of reads from one installed slicer. Reuse each account's
+/// inheritance index while still reading the selected presets' values.
+pub(crate) struct PresetReader<'a> {
+    folder: &'a Path,
+    indexes: BTreeMap<Option<PathBuf>, Option<Bases>>,
+}
+
+impl<'a> PresetReader<'a> {
+    pub(crate) fn new(folder: &'a Path) -> Self {
+        Self {
+            folder,
+            indexes: BTreeMap::new(),
+        }
+    }
+
+    pub(crate) fn resolve(&mut self, path: &Path) -> Result<ResolvedPreset, String> {
+        let shown = path.display();
+        let own = read_preset_file(path).ok_or_else(|| format!("{shown} is no preset file"))?;
+        let account = path
+            .strip_prefix(self.folder.join(USER_DIR))
+            .ok()
+            .and_then(|r| r.components().next())
+            .map(|c| self.folder.join(USER_DIR).join(c.as_os_str()));
+        let name = preset_name(&own, path);
+        let bases = self.indexes.entry(account.clone()).or_default();
+        let mut lookup = Lookup {
+            folder: self.folder,
+            account: account.as_deref(),
+            files: None,
+            bases: bases.take(),
+        };
+        let resolved = resolve_with_lookup(
+            &mut lookup,
+            own,
+            name,
+            set_of(self.folder, path),
+            vendor_dir(self.folder, path),
+        );
+        *bases = lookup.bases;
+        resolved
+    }
 }
 
 /// Fills in what `own` (named `name`, of kind `set` when known) inherits
@@ -1008,6 +1036,16 @@ fn resolve_in_files(
         files,
         bases: None,
     };
+    resolve_with_lookup(&mut lookup, own, name, set, vendor)
+}
+
+fn resolve_with_lookup(
+    lookup: &mut Lookup<'_>,
+    own: Map<String, Value>,
+    name: String,
+    set: Option<PrintSet>,
+    vendor: Option<PathBuf>,
+) -> Result<ResolvedPreset, String> {
     // The chain, each preset with the vendor folder its bases are looked
     // for in first.
     let mut chain = vec![(own, vendor)];
@@ -1044,13 +1082,7 @@ fn resolve_in_files(
     let mut merged = Map::new();
     for (map, vendor) in chain.into_iter().rev() {
         let mut stack = vec![name.clone()];
-        let included = include_layer(
-            &mut lookup,
-            &map,
-            vendor.as_deref(),
-            &mut stack,
-            &mut templates,
-        )?;
+        let included = include_layer(lookup, &map, vendor.as_deref(), &mut stack, &mut templates)?;
         merged.extend(included);
         for (key, value) in map {
             if key == "include" {

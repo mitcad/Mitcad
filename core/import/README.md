@@ -19,6 +19,10 @@ replay as the stored bodies. These imports are described here:
   [mitcad-import-solidcraft](../import-solidcraft/README.md) (mitcad#785),
   re-exported as `mitcad_import::solidcraft`.
 
+An import fixes the real reconstruction of a feature. A fallback (stored
+bodies instead of the feature) is a last resort, and a correctly imported
+body is never replaced by a stored one to make a whole model "succeed".
+
 The other imports are crates of their own (mitcad#775), so that a change
 to one does not rebuild the `.f3d` replay:
 

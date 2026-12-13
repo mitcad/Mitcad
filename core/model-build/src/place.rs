@@ -3859,6 +3859,8 @@ pub(crate) fn make_part(
         edge_banding: None,
         // A mounted component's mount (mitcad#4345): none here.
         mount: None,
+        // A copy a mount made (mitcad#4578): none here.
+        copied: false,
     };
     state.assembly.component_mut(made).expect("made").build = Some(record);
     Ok(Placed {

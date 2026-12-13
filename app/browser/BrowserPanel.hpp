@@ -441,6 +441,13 @@ public:
   // "Browser menu row: Root/Selection Sets/Favourites", "Browser menu row:
   // none".
   void setMenuRow(const BrowserNode& node);
+  // The drawn joint under the 3D view's pointer (mitcad#4351): its Joint
+  // row placed by `occurrence` ("" the root's) painted as the row under the
+  // pointer (HoverFill; the Rows background's box tint), an empty uid for
+  // none. Never selects, scrolls or opens a folded parent: a row out of
+  // sight stays as it is. Logged when it changes: "Browser row pointed
+  // from the view: Root/Joints/Rigid1", "...: none".
+  void pointFromView(const QString& uid, const QString& occurrence);
   // Whether the row at `path` is painted as selected now (for tests): it is
   // selected, or it is the menu's row (setMenuRow).
   bool rowShownSelected(const QString& path) const;
@@ -859,6 +866,8 @@ signals:
   // The pointer came over a sketch curve's row (mitcad#1978), or left them
   // (an invalid node): the view paints the curve.
   void curveHovered(const mitcad::BrowserNode& node);
+  // An origin or construction plane, axis or point (mitcad#4506).
+  void datumHovered(const mitcad::BrowserNode& node);
   // The fx badge of a bound row (mitcad#862): the pointer rests on it
   // (`pinned` false) or it was clicked; `anchor` is the badge in global
   // coordinates. The controller shows the row's bindings card.
@@ -1134,6 +1143,11 @@ private:
   QSet<QString> m_loggedPlaces; // what logLayout logged a place for, and has not logged out of sight
   QString m_loggedSelection;
   QString m_loggedMenuRow; // setMenuRow (mitcad#3262): the path logged, empty for none
+  // pointFromView (mitcad#4351): the joint and occurrence pointed at (kept
+  // over rebuilds) and the row's path logged, empty for none.
+  QString m_viewPointedJoint;
+  QString m_viewPointedOccurrence;
+  QString m_loggedViewPointed;
   bool m_rows = false; // the Rows background (mitcad#419)
   bool m_rowsQueued = false;
   // setControlPlaces (mitcad#2223).
@@ -1192,6 +1206,9 @@ private:
   // when it changes (its key, empty: none).
   void hoverCurve(const BrowserNode& node);
   QString m_hoveredCurve;
+  void hoverDatum(const BrowserNode& node);
+  void updateDatumUnderPointer();
+  QString m_hoveredDatum;
   // setSketchCurves: the curves by sketch uid, their rows under a sketch's
   // row (`sketchRow`), and the count line last logged.
   void addCurveRows(QTreeWidgetItem* sketchRow);

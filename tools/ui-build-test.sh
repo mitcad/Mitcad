@@ -494,7 +494,7 @@ echo "--- 1. The BUILD tab"
 ui_expect_log "Ribbon tab BUILD at" "the BUILD tab beside SOLID"
 ui_mark
 ui_step "the BUILD tab"                    ui_click_tab "BUILD"
-ui_expect_new "Ribbon BUILD/PROFILE at" "its PROFILE group"
+ui_expect_new "Ribbon BUILD/PLACE at" "its PLACE group"
 ui_expect_new "Ribbon BUILD/OUTPUT at" "its OUTPUT group"
 
 echo "--- 2. The first profiles of a new design, Component1 active"

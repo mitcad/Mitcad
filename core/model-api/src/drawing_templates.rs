@@ -30,7 +30,10 @@
 //! `Name` (mitcad#2483, as the sheet's notes show it:
 //! [`DrawingTemplatesOps::parameter_text`], an area or a volume with the
 //! design's decimals of physical quantities, mitcad#3370; the reference
-//! itself when the design has no such parameter); any other name is a property of the
+//! itself when the design has no such parameter); any other name is the
+//! sheet's value of it (Sheet…, the sheet's `title_block.properties`),
+//! else the default of the template's own property of that name
+//! (mitcad#4505, `SheetTemplate::properties`), else a property of the
 //! drawing's component (`Key` or `Set/Key`), empty when it has none (a
 //! mass, area or volume number with the design's decimals, mitcad#3189).
 //! The numbers filled in (a property's number value, a mass, a
@@ -54,7 +57,7 @@ use mitcad_model::{Document, SUMMARY_SET};
 use mitcad_model_drawing::compose::TitleInfo;
 use mitcad_model_drawing::def::{Drawing, DrawingSheet};
 use mitcad_model_drawing::template::{
-    self, BlockLayout, Filled, Revision, SheetTemplate, next_revision_letter,
+    self, BlockLayout, Filled, Revision, SheetTemplate, TemplateProperty, next_revision_letter,
 };
 use mitcad_model_drawing::{DecimalSeparator, Projection, Units, scale_text, today};
 
@@ -111,6 +114,10 @@ pub(super) struct TitleBlockCommand {
     show_frame: Option<bool>,
     #[serde(default)]
     show_title_block: Option<bool>,
+    /// The template's own properties (mitcad#4505), replacing its list;
+    /// as they are when left out.
+    #[serde(default)]
+    properties: Option<Vec<TemplateProperty>>,
 }
 
 /// The `drawing_templates` query.
@@ -518,6 +525,15 @@ impl<K: Kernel> DrawingTemplatesOps<K> for Document<K> {
         if let Some(shown) = c.show_title_block {
             t.show_title_block = shown;
         }
+        if let Some(properties) = c.properties {
+            t.properties = properties
+                .into_iter()
+                .map(|p| TemplateProperty {
+                    name: p.name.trim().to_owned(),
+                    default_value: p.default_value.trim().to_owned(),
+                })
+                .collect();
+        }
         t.check().map_err(ApiError)?;
         let (width, height) = sheet.dimensions();
         t.fits(width, height).map_err(ApiError)?;
@@ -702,7 +718,24 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
                 self.title_parameter_text(name, separator)
                     .unwrap_or_else(|| parameter_text::reference(name))
             }
-            other => property(other).unwrap_or_default(),
+            // The sheet's value (Sheet…), else the template's own
+            // default (mitcad#4505), else the component's property.
+            other => block
+                .properties
+                .iter()
+                .find(|(k, _)| k.trim().eq_ignore_ascii_case(other))
+                .map(|(_, v)| v.clone())
+                .filter(|v| !v.trim().is_empty())
+                .or_else(|| {
+                    sheet
+                        .template
+                        .as_ref()
+                        .and_then(|t| t.property(other))
+                        .map(|p| p.default_value.clone())
+                        .filter(|v| !v.trim().is_empty())
+                })
+                .or_else(|| property(other))
+                .unwrap_or_default(),
         }
     }
 

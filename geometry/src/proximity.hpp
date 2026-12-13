@@ -227,6 +227,19 @@ public:
   // the faces they cross, which all but a point that near an edge is).
   TopAbs_State state(const gp_Pnt& point, double tolerance);
 
+  // Where a ray from `point` along `direction` first enters the body within
+  // `reach` (mitcad#4528): the distance along it to its first crossing of
+  // the boundary, where `point` lies outside the body (the crossing's face
+  // turned against the ray, or a point halfway there outside where the ray
+  // meets the boundary on an edge or at a tangent); none where it crosses
+  // nothing that near, and none where `point` lies inside the body or on
+  // its boundary (the ray leaves the body first). Exact along the ray: a
+  // wall however thin is met. Where the faces cannot be asked along rays
+  // (BoundaryRays not done), points a fortieth of `reach` apart tell, and
+  // between the last outside and the first not, halving down to a
+  // millionth of it (the last outside is the answer).
+  std::optional<double> entry(const gp_Pnt& point, const gp_Dir& direction, double reach);
+
 private:
   TopoDS_Shape body_;
   std::unique_ptr<BoundaryRays> rays_;

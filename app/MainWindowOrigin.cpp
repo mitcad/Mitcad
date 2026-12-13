@@ -108,6 +108,31 @@ TopoDS_Shape MainWindow::originShape(const QJsonObject& datum) const {
   return originDatumShape(datum, m_originDisplay.style, originDrawnSize());
 }
 
+void MainWindow::placeDatumDisplay(DatumDisplay& display, const QString& occurrence, bool origin) const {
+  display.occurrence = occurrence;
+  if (display.shape.IsNull()) {
+    return;
+  }
+  const bool onScreen = origin && m_originDisplay.size == OriginSize::Screen;
+  if (occurrence.isEmpty()) {
+    if (onScreen) {
+      display.screenAnchor = gp::Origin();
+    }
+    return;
+  }
+  const TopLoc_Location placement = placementOf(occurrence);
+  if (onScreen) {
+    // Turn the shape in screen units. The transform persistence anchors
+    // it at the occurrence's origin in model units.
+    gp_Trsf turn = placement.Transformation();
+    display.screenAnchor = gp_Pnt(turn.TranslationPart());
+    turn.SetTranslationPart(gp_Vec(0.0, 0.0, 0.0));
+    display.shape = display.shape.Moved(TopLoc_Location(turn));
+  } else {
+    display.shape = display.shape.Moved(placement);
+  }
+}
+
 double MainWindow::datumDisplaySize(const QJsonObject& datum) {
   const double size = datum.value(QStringLiteral("display_size")).toDouble(0.0);
   return size > 0.0 ? size : kDefaultDatumSize;

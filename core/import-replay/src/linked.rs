@@ -120,6 +120,53 @@ pub(crate) enum FacePoint {
     InFrame([f64; 3]),
 }
 
+/// What the file's record of the face a sketch is drawn on says about
+/// where the face is (mitcad#4318): it picks the face among several of
+/// other components in the sketch's plane that hold all of its points
+/// alike (two sheets placed apart whose back faces lie in one plane), by
+/// what the file says, not by the order of the faces.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct FaceOwner {
+    /// The component in whose history the face was found by its names
+    /// (`_f3d.component`).
+    pub component: Option<ComponentUid>,
+    /// The placement in the design of the occurrence the face was
+    /// selected in (`_f3d.context`, millimetres).
+    pub context: Option<Transform>,
+}
+
+/// Of `candidates`, those of the occurrence placed where `owner`'s face was
+/// selected (`placement_of`: a candidate's occurrence's placement in the
+/// design), where any is; then of those, the ones of the component whose
+/// history holds the face's names (`component_of`), where any is. The
+/// placement comes first: where two components' histories name a face
+/// alike, the names were found in the first of them.
+pub(crate) fn by_owner(
+    candidates: Vec<FaceCandidate>,
+    owner: &FaceOwner,
+    component_of: &dyn Fn(&FaceCandidate) -> Option<ComponentUid>,
+    placement_of: &dyn Fn(&FaceCandidate) -> Transform,
+) -> Vec<FaceCandidate> {
+    fn keep(
+        candidates: Vec<FaceCandidate>,
+        wanted: &dyn Fn(&FaceCandidate) -> bool,
+    ) -> Vec<FaceCandidate> {
+        if candidates.iter().any(wanted) {
+            candidates.into_iter().filter(wanted).collect()
+        } else {
+            candidates
+        }
+    }
+    let mut out = candidates;
+    if let Some(context) = &owner.context {
+        out = keep(out, &|c| crate::focus::same_pose(&placement_of(c), context));
+    }
+    if let Some(component) = owner.component {
+        out = keep(out, &|c| component_of(c) == Some(component));
+    }
+    out
+}
+
 /// A planar face of another component's body, seen through one of its
 /// occurrences, in the sketch's component's coordinates.
 #[derive(Debug, Clone, PartialEq)]
@@ -1923,14 +1970,27 @@ fn held_regions(entities: &[Value], constraints: &[Value]) -> Vec<Region> {
         else {
             continue;
         };
-        if let Some(p) = held
+        let Some(at) = held
             .iter_mut()
             .find(|e| e["id"] == point && e["type"] == "point")
-            && let Some(at) = p["at"]
-                .as_array()
-                .and_then(|a| Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?]))
+            .and_then(|p| {
+                let at = p["at"]
+                    .as_array()
+                    .and_then(|a| Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?]))?;
+                let at = on_carrier(&curve, at);
+                p["at"] = json!(at);
+                Some(at)
+            })
+        else {
+            continue;
+        };
+        // A line's end held on a circle the line touches is the touch.
+        if let Some(touch) = touch_of_end(&held, point, &curve, at)
+            && let Some(p) = held
+                .iter_mut()
+                .find(|e| e["id"] == point && e["type"] == "point")
         {
-            p["at"] = json!(curve.point(curve.closest(at).0));
+            p["at"] = json!(touch);
         }
     }
     let curves: Vec<(u32, Curve2)> = held
@@ -1943,6 +2003,88 @@ fn held_regions(entities: &[Value], constraints: &[Value]) -> Vec<Region> {
         })
         .collect();
     regions_once(curves)
+}
+
+/// Where the line that ends at `point` (at `at`, held on the circle or arc
+/// `round`) touches `round`'s circle, when it does within
+/// [`crate::sketch::touches::TOUCH`] and its end lies within the geometric
+/// tolerance of the touch: a smooth join the file's numbers hold to a double
+/// root, whose end they place only to the square root of their error
+/// (mitcad#4391: a line tangent to a circle of 5 within 7e-12 mm, its end
+/// held on the circle 2.9e-5 mm before the touch, where the regions'
+/// arrangement merges points within 1e-5 mm: the line's end and its touch
+/// two points, the line bounding no region; at the circle's other side the
+/// same join's end lay 4.4e-7 mm from its touch, one point).
+fn touch_of_end(entities: &[Value], point: &str, round: &Curve2, at: [f64; 2]) -> Option<[f64; 2]> {
+    let (Curve2::Circle { center, radius, .. } | Curve2::Arc { center, radius, .. }) = round else {
+        return None;
+    };
+    entities
+        .iter()
+        .filter(|e| e["type"] == "line" && e["construction"] != json!(true))
+        .find_map(|e| {
+            let other = if e["start"] == point {
+                e["end"].as_str()?
+            } else if e["end"] == point {
+                e["start"].as_str()?
+            } else {
+                return None;
+            };
+            let q = point_at(entities, other)?;
+            let d = [at[0] - q[0], at[1] - q[1]];
+            let len = d[0].hypot(d[1]);
+            if len <= 0.0 {
+                return None;
+            }
+            let u = [d[0] / len, d[1] / len];
+            let s = (center[0] - q[0]) * u[0] + (center[1] - q[1]) * u[1];
+            let foot = [q[0] + s * u[0], q[1] + s * u[1]];
+            let off = (center[0] - foot[0]).hypot(center[1] - foot[1]);
+            ((off - radius).abs() <= crate::sketch::touches::TOUCH
+                && (foot[0] - at[0]).hypot(foot[1] - at[1]) <= refs::geometric_tolerance())
+            .then_some(foot)
+        })
+}
+
+/// The point of `curve`'s carrier nearest to `at`: of a line's infinite
+/// extension, an arc's full circle, an elliptical arc's full ellipse, as
+/// the solver holds a point on a curve (`Constraint::PointOnCurve`); a
+/// spline's own range. A centre held on a short construction line's
+/// extension stays where it is (mitcad#4391: the centre of an arc of radius
+/// 8, on a vertical construction line 8 to 10 mm above it, was taken to the
+/// line's end, and the arc bulged across a concentric arc of radius 10:
+/// regions the file's sketch has not).
+fn on_carrier(curve: &Curve2, at: [f64; 2]) -> [f64; 2] {
+    let carrier = match curve {
+        Curve2::Line { a, b } => {
+            let d = [b[0] - a[0], b[1] - a[1]];
+            let len2 = d[0] * d[0] + d[1] * d[1];
+            if len2 > 0.0 {
+                let t = ((at[0] - a[0]) * d[0] + (at[1] - a[1]) * d[1]) / len2;
+                return [a[0] + t * d[0], a[1] + t * d[1]];
+            }
+            return *a;
+        }
+        Curve2::Arc { center, radius, .. } => Curve2::Circle {
+            center: *center,
+            radius: *radius,
+            start: 0.0,
+        },
+        Curve2::EllipticalArc {
+            center,
+            major,
+            minor,
+            rotation,
+            ..
+        } => Curve2::Ellipse {
+            center: *center,
+            major: *major,
+            minor: *minor,
+            rotation: *rotation,
+        },
+        other => other.clone(),
+    };
+    carrier.point(carrier.closest(at).0)
 }
 
 /// The regions the profile curves `curves` (by entity number) bound, a
@@ -2179,6 +2321,31 @@ pub(crate) fn regions_kept_by_curves(
                 area(&file, &only(&a, &b)),
                 area(&solve, &only(&b, &a))
             );
+            // The curves those regions name, the file's and the solve's.
+            let named: std::collections::BTreeSet<u32> = only(&a, &b)
+                .iter()
+                .chain(&only(&b, &a))
+                .flat_map(|k| {
+                    k.split(|ch: char| !ch.is_ascii_alphanumeric())
+                        .filter_map(|w| w.strip_prefix('c')?.parse::<u32>().ok())
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            for e in entities {
+                let Some(n) = e["id"]
+                    .as_str()
+                    .and_then(|id| id.strip_prefix('c')?.parse::<u32>().ok())
+                else {
+                    continue;
+                };
+                if named.contains(&n) {
+                    eprintln!(
+                        "import:     c{n}: file {:?}; solve {:?}",
+                        entity_curve(entities, e),
+                        curves.get(&EntityUid(n))
+                    );
+                }
+            }
         }
     }
     kept
@@ -2635,13 +2802,17 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// decide ([`plane_face`]). Faces seen through several occurrences of
     /// one component (a part placed several times) are first narrowed to
     /// those of the occurrences the file's reference of the face is in
-    /// (`occurrences`, [`in_occurrences`], mitcad#4313).
+    /// (`occurrences`, [`in_occurrences`], mitcad#4313); then to those of
+    /// the placement and the component the file's record of the face names
+    /// (`owner`, [`by_owner`], mitcad#4318: faces of components placed
+    /// apart), each where any are.
     pub(crate) fn linked_face_plane(
         &self,
         frame: &SketchFrame,
         points: &[(u32, [f64; 2])],
         face_point: Option<FacePoint>,
         occurrences: &[Vec<OccurrenceUid>],
+        owner: &FaceOwner,
     ) -> Option<(Value, Value, SketchFrame, String)> {
         let target = self.sketch_target()?;
         let into = inverse(&self.doc.path_transform(&target));
@@ -2726,6 +2897,20 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
             kept
         };
+        let candidates = by_owner(
+            candidates,
+            owner,
+            &|c: &FaceCandidate| self.doc.body_component(c.body),
+            &|c: &FaceCandidate| self.doc.path_transform(&c.path),
+        );
+        if crate::tracing() && *owner != FaceOwner::default() {
+            eprintln!(
+                "import:     the file's record names component {:?} (a placement: {}): {} faces left",
+                owner.component,
+                owner.context.is_some(),
+                candidates.len()
+            );
+        }
         let candidates = match face_point {
             Some(at) => through_point(candidates, &mut |c: &FaceCandidate| {
                 let p = match at {
@@ -3233,6 +3418,9 @@ pub(crate) fn resolve_sketch_curves(
 mod sketch_curve_tests;
 
 #[cfg(test)]
+mod carrier_4391_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -3367,6 +3555,61 @@ mod tests {
         let elsewhere = vec![vec![OccurrenceUid(2)]];
         assert_eq!(in_occurrences(both.clone(), &elsewhere), both);
         assert_eq!(in_occurrences(both.clone(), &[Vec::new()]), both);
+    }
+
+    /// mitcad#4318: a sketch of the root on the back faces of two sheets
+    /// of two components placed apart, whose faces lie in one plane under
+    /// all of its points: the points pick neither; the occurrence the file
+    /// selected the face in picks one, the component whose history holds
+    /// its names where no placement is recorded.
+    #[test]
+    fn the_face_of_the_occurrence_and_component_the_file_names() {
+        let third = candidate(&[3], 1.0, 1.0);
+        let fourth = FaceCandidate {
+            body: body(5),
+            ..candidate(&[4], 1.0, 1.0)
+        };
+        let both = vec![third.clone(), fourth.clone()];
+        let mut all = |_: &FaceCandidate| 40;
+        assert_eq!(plane_face(&at(1.0), both.clone(), &mut all), None);
+        let component_of =
+            |c: &FaceCandidate| Some(ComponentUid(if c.body == body(5) { 4 } else { 3 }));
+        let placement_of = |c: &FaceCandidate| {
+            Transform::translation([0.0, if c.path == fourth.path { 60.0 } else { 0.0 }, 1.0])
+        };
+        let pick = |owner: FaceOwner| by_owner(both.clone(), &owner, &component_of, &placement_of);
+        // Selected in the fourth component's occurrence (within the files'
+        // rounding).
+        let at_fourth = FaceOwner {
+            component: None,
+            context: Some(Transform::translation([0.0, 60.001, 1.0])),
+        };
+        let kept = pick(at_fourth);
+        assert_eq!(kept, vec![fourth.clone()]);
+        assert_eq!(plane_face(&at(1.0), kept, &mut all), Some(fourth.clone()));
+        // Its names found in the third component's history, no placement.
+        let named = FaceOwner {
+            component: Some(ComponentUid(3)),
+            context: None,
+        };
+        assert_eq!(pick(named), vec![third.clone()]);
+        // The placement first: the names may be found in the first of two
+        // histories that name the face alike.
+        assert_eq!(
+            pick(FaceOwner {
+                component: Some(ComponentUid(3)),
+                ..at_fourth
+            }),
+            vec![fourth.clone()]
+        );
+        // What matches no candidate (an occurrence moved since, a
+        // component without faces here) leaves the choice as it was.
+        let elsewhere = FaceOwner {
+            component: Some(ComponentUid(9)),
+            context: Some(Transform::translation([5.0, 5.0, 5.0])),
+        };
+        assert_eq!(pick(elsewhere), both);
+        assert_eq!(pick(FaceOwner::default()), both);
     }
 
     #[test]

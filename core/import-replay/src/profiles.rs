@@ -40,6 +40,15 @@
 //! `reversed` give it) and no join crossing a curve of the profile
 //! ([`curves::joins`]).
 //!
+//! A profile made before a later edit of its sketch can number pieces as
+//! the sketch was cut then (mitcad#4545: a line along another line of the
+//! loop lengthened past it, so that the file counts two pieces of each
+//! where the sketch now cuts one into three and the other not at all).
+//! Its selection is still exact where every reading of the records that
+//! disagree with the cuts (each piece of the curve, or none) that closes
+//! the loops selects the same regions ([`readings`]); pieces lying on
+//! each other count once.
+//!
 //! Where a profile has curves the rule cannot use (a kind it does not follow,
 //! or cuts the file contradicts) or selects nothing, its loops select the regions whose outer
 //! loops share most of their curves (at least half of the two together),
@@ -208,7 +217,20 @@ pub(crate) fn mapped_with(
     // Every profile not complete was closed where its deleted curves were.
     let mut inferred = true;
     for p in &profiles {
-        match by_geometry(p, curves, construction, regions).filter(|(f, ..)| !f.is_empty()) {
+        let geometric =
+            by_geometry(p, curves, construction, regions).filter(|(f, ..)| !f.is_empty());
+        // Records numbered as the sketch was cut before a later edit: exact
+        // where every reading of them that closes the loops selects the
+        // same regions (mitcad#4545; a piece sticking out of the loop can
+        // leave the rule above selecting nothing).
+        let read = (!geometric.as_ref().is_some_and(|(_, complete, _)| *complete))
+            .then(|| readings(p, curves, construction, regions))
+            .flatten();
+        if let Some(read) = read {
+            out.extend(read);
+            continue;
+        }
+        match geometric {
             Some((found, complete, bridged)) => {
                 exact &= complete;
                 inferred &= complete || bridged;
@@ -623,6 +645,189 @@ fn by_geometry(
     ))
 }
 
+/// The most readings [`readings`] tries for one profile.
+const MAX_READINGS: usize = 4096;
+
+/// The regions a profile selects whose records the sketch's curves no
+/// longer cut as the file counts (mitcad#4545: a profile made before a
+/// later edit of its sketch, which lengthened a line along another line of
+/// the loop, so that the file numbers the pieces of the two lines as they
+/// were cut then), where that numbering does not matter: every reading of
+/// the records that closes the profile's loops selects the same regions.
+/// A record whose curve the cuts number as the file counts is that piece
+/// (as [`by_geometry`] numbers it); any other record of a curve the sketch
+/// has is read as each of its curve's pieces among the sketch's curves, or
+/// as nothing; a record of a curve the sketch no longer has is nothing (as
+/// [`by_geometry`] leaves it out where the loop closes without it). Pieces
+/// that lie on each other (a loop along two overlapping lines lists the
+/// stretch they share twice) count once. None where a profile has a curve
+/// the rule cannot follow, too many readings, or where no reading closes
+/// its loops or two select different regions.
+fn readings(
+    p: &Profile,
+    curves: &HashMap<String, Geometry>,
+    construction: &HashSet<String>,
+    regions: &[RegionView],
+) -> Option<Vec<usize>> {
+    // (Its children, the pieces curves inside it split it into, together
+    // are what its own loops enclose: the loops are read, as
+    // [`by_geometry`] reads them.)
+    let of = |id: &str| curves.get(id).and_then(Curve::of);
+    let sketch: Vec<(String, Curve)> = curves
+        .iter()
+        .filter(|(id, _)| !construction.contains(*id))
+        .filter_map(|(id, g)| Some((id.clone(), Curve::of(g)?)))
+        .collect();
+    let profile: Vec<(String, Curve)> = {
+        let mut seen = HashSet::new();
+        p.loops
+            .iter()
+            .flat_map(|l| l.pieces.iter())
+            .filter_map(|r| r.id.as_deref())
+            .filter(|id| seen.insert(*id))
+            .filter_map(|id| Some((id.to_owned(), of(id)?)))
+            .collect()
+    };
+    type Option3 = Option<(Curve, f64, f64)>;
+    // Per loop, per record of a curve the sketch has: its readings.
+    let mut loops: Vec<Vec<Vec<Option3>>> = Vec::new();
+    for l in &p.loops {
+        // A hole whose curves are all gone is no hole (as in
+        // [`by_geometry`]).
+        if !l.outer && !l.pieces.is_empty() && l.pieces.iter().all(|r| r.id.is_none()) {
+            continue;
+        }
+        // (A curve of a kind the rule does not follow refuses the readings;
+        // a record of a curve the sketch no longer has is left out.)
+        let mut known: Vec<(&Piece, Curve)> = Vec::new();
+        for r in &l.pieces {
+            if let Some(g) = r.id.as_deref().and_then(|id| curves.get(id)) {
+                known.push((r, Curve::of(g)?));
+            }
+        }
+        let mut records = Vec::new();
+        for (r, c) in &known {
+            let others: Vec<&Curve> = known
+                .iter()
+                .filter(|(o, _)| o.id != r.id)
+                .map(|(_, c)| c)
+                .collect();
+            fn besides<'a>(set: &'a [(String, Curve)], own: Option<&str>) -> Vec<&'a Curve> {
+                set.iter()
+                    .filter(|(id, _)| Some(id.as_str()) != own)
+                    .map(|(_, c)| c)
+                    .collect()
+            }
+            let own = r.id.as_deref();
+            let (in_profile, in_sketch) = (besides(&profile, own), besides(&sketch, own));
+            let numbered = [&others, &in_profile, &in_sketch]
+                .into_iter()
+                .flat_map(|set| [pieces(c, set), pieces_near_ends(c, set)])
+                .find(|cuts| cuts.len() == r.pieces);
+            let options: Vec<Option3> = match numbered {
+                Some(cuts) => {
+                    let &(t0, t1) = cuts.get(r.piece.checked_sub(1)?)?;
+                    vec![Some((c.clone(), t0, t1))]
+                }
+                None => {
+                    if c.is_numeric() || in_sketch.iter().any(|o| o.is_numeric()) {
+                        return None;
+                    }
+                    pieces(c, &in_sketch)
+                        .into_iter()
+                        .map(|(t0, t1)| Some((c.clone(), t0, t1)))
+                        .chain([None])
+                        .collect()
+                }
+            };
+            records.push(options);
+        }
+        loops.push(records);
+    }
+    let count = loops
+        .iter()
+        .flatten()
+        .try_fold(1usize, |n, o| n.checked_mul(o.len()))?;
+    if count > MAX_READINGS || loops.iter().all(Vec::is_empty) {
+        return None;
+    }
+    let mut chosen: Option<Vec<usize>> = None;
+    let mut choice = vec![0usize; loops.iter().map(Vec::len).sum()];
+    for _ in 0..count {
+        let mut k = 0;
+        let mut all: Vec<(Curve, f64, f64)> = Vec::new();
+        let mut closed = true;
+        for l in &loops {
+            let mut listed: Vec<(Curve, f64, f64)> = Vec::new();
+            for options in l {
+                if let Some(piece) = &options[choice[k]] {
+                    listed.push(piece.clone());
+                }
+                k += 1;
+            }
+            let listed = once(listed);
+            closed &= closes(&listed);
+            all.extend(listed);
+        }
+        if closed {
+            let all = once(all);
+            let found: Vec<usize> = regions
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| {
+                    r.inside
+                        .is_some_and(|q| inside(&all, [q[0] / 10.0, q[1] / 10.0]))
+                })
+                .map(|(i, _)| i)
+                .collect();
+            match &chosen {
+                Some(c) if *c != found => {
+                    if crate::tracing() {
+                        eprintln!(
+                            "import: profile readings select different regions: {c:?} and \
+                             {found:?}"
+                        );
+                    }
+                    return None;
+                }
+                _ => chosen = Some(found),
+            }
+        }
+        // The next reading.
+        let sizes = loops.iter().flatten().map(Vec::len);
+        for (digit, size) in choice.iter_mut().zip(sizes) {
+            *digit += 1;
+            if *digit < size {
+                break;
+            }
+            *digit = 0;
+        }
+    }
+    if crate::tracing() {
+        eprintln!("import: profile readings ({count}) that close its loops select {chosen:?}");
+    }
+    chosen.filter(|c| !c.is_empty())
+}
+
+/// The pieces with each that lies on an earlier one (the same ends, either
+/// way round, and the same middle) left out.
+fn once(pieces: Vec<(Curve, f64, f64)>) -> Vec<(Curve, f64, f64)> {
+    let tol = 5.0 * curves::TOL;
+    let near = |a: curves::P, b: curves::P| (a[0] - b[0]).hypot(a[1] - b[1]) <= tol;
+    let mut out: Vec<(Curve, f64, f64)> = Vec::new();
+    for (c, t0, t1) in pieces {
+        let (s, e, m) = (c.point(t0), c.point(t1), c.point(0.5 * (t0 + t1)));
+        let same = out.iter().any(|(o, u0, u1)| {
+            let (os, oe, om) = (o.point(*u0), o.point(*u1), o.point(0.5 * (u0 + u1)));
+            near(m, om) && ((near(s, os) && near(e, oe)) || (near(s, oe) && near(e, os)))
+        });
+        if !same {
+            out.push((c, t0, t1));
+        }
+    }
+    out
+}
+
 /// The regions whose outer loops share most curves with the profile's
 /// outer loops (its children's, where it has any).
 fn by_curves(p: &Profile, regions: &[RegionView]) -> Vec<usize> {
@@ -874,6 +1079,41 @@ mod tests {
         // deleted curves had cut in two, came in parametric with its inputs
         // unknown).
         assert_eq!(mapped_inferred(&loops, &curves, &regions), Some(true));
+    }
+
+    /// mitcad#4545: a square's profile made before a line along its right
+    /// side (c7) was lengthened past both ends of that side: the file
+    /// numbers c7 as cut into 2 pieces and the right side (c1) as cut into
+    /// 2, where the sketch now cuts c7 into 3 (its two ends stick out of
+    /// the square) and c1 not at all. A line along the top (c8) overlaps
+    /// it, and the loop lists their shared stretch twice. Every reading of
+    /// the two disagreeing records that closes the loop selects the
+    /// square's inside: exact. Without the left side no reading closes,
+    /// and the selection is not exact.
+    #[test]
+    fn records_numbered_before_a_line_was_lengthened_select_exactly() {
+        let curves = HashMap::from([
+            ("c0".to_owned(), line([0.0, 0.0], [4.0, 0.0])),
+            ("c1".to_owned(), line([4.0, 0.0], [4.0, 4.0])),
+            ("c2".to_owned(), line([4.0, 4.0], [0.0, 4.0])),
+            ("c3".to_owned(), line([0.0, 4.0], [0.0, 0.0])),
+            ("c7".to_owned(), line([4.0, 5.0], [4.0, -1.0])),
+            ("c8".to_owned(), line([5.0, 4.0], [1.0, 4.0])),
+        ]);
+        let region = |x: f64, y: f64| RegionView {
+            inside: Some([x * 10.0, y * 10.0]),
+            outer: None,
+        };
+        let regions = vec![region(2.0, 2.0), region(-1.0, 2.0), region(4.5, 2.0)];
+        let loops = json!([{"loops": [{"outer": true, "curves": [
+            rec("c0", 1), rec_n("c7", 1, 2), rec_n("c1", 2, 2), rec_n("c1", 1, 2),
+            rec_n("c2", 1, 2), rec_n("c8", 2, 2), rec_n("c2", 2, 2), rec("c3", 1)]}],
+            "children": []}]);
+        assert_eq!(mapped(&loops, &curves, &regions), Some((vec![0], true)));
+        let open = json!([{"loops": [{"outer": true, "curves": [
+            rec("c0", 1), rec_n("c7", 1, 2), rec_n("c1", 2, 2), rec_n("c1", 1, 2),
+            rec_n("c2", 1, 2), rec_n("c8", 2, 2), rec_n("c2", 2, 2)]}], "children": []}]);
+        assert!(!mapped(&open, &curves, &regions).is_some_and(|(_, exact)| exact));
     }
 
     /// mitcad#4267: a square's profile made before its left side was

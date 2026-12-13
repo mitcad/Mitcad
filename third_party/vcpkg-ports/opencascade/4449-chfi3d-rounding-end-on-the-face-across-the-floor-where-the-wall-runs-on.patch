@@ -1,0 +1,126 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the end of a rounding at a vertex of five edges, where the wall
+runs on tangentially past the end of the floor, is cut on the face across
+the floor's edge alone, which grows over the end up to the wall's tangent
+edge (mitcad#4449).
+
+The case: a lid's pocket whose floor ends at the lid's rim face R (the
+floor's edge with R a line), its walls a U of two concave quarter cylinders
+of 7.5 and a plane. At each end of the U the quarter cylinder runs on
+tangentially into a plane wall W that stands past the rim on a face U
+under it (U in the floor's plane, beyond the wall). The floor's edges with
+the walls are rounded with 2. Five edges meet at each end vertex: the
+spine's arc, the floor's edge with R, the cylinder's tangent edge with W,
+W's edge with U and U's edge with R. The rounding's contacts end on the
+cylinder's tangent edge and on the floor's edge with R, its section at the
+vertex lying in R's plane. With the cylinder as F1, the walk round the
+vertex finds W, U and R as the faces at the end (Face[0..2]); the pro15368
+shortcut (cut on Face[2]'s surface alone, Edge[0] bounding it) was not
+taken, U meeting W at a right angle, and the general cut found the blend
+crossing no edge of U and gave up (PerformMoreThreeCorner: "Failed to find
+edge"). With the floor as F1 (the sides the other way round, as MitCad's
+own extrusions give them) the walk finds R, U and W, and no shortcut
+existed for that order. The stored design ends the rounding in R's plane:
+R grows by a cap at each end up to the wall's tangent edge.
+
+- PerformIntersectionAtEnd, five edges, a rounding, CV1 on Edge[0] and CV2
+  on Edge[3]: where F1 and Face[0] are tangent along Edge[0], Face[0] and
+  Face[1] are not, Edge[0] lies on Face[2]'s surface from the vertex up to
+  CV1 (nine points within CV1's and the edge's tolerances, the tolerances
+  1830 uses for CV1 alone) and the blend's surface crosses neither Edge[1]
+  nor Edge[2], the end is cut on Face[2]'s surface alone, as the pro15368
+  shortcut does (facesau Face[0], edgesau Edge[0], oneintersection1).
+- The same the other way round: F2 and Face[2] tangent along Edge[3],
+  Face[1] and Face[2] not, Edge[3] on Face[0]'s surface from the vertex up
+  to CV2, neither Edge[1] nor Edge[2] crossed: the end is cut on Face[0]'s
+  surface alone (facesau Face[2], edgesau Edge[3], oneintersection2, Edge[1]
+  CV2's edge).
+- Not taken where the cylinder's seam lies on the tangent line (the seam
+  counts as an edge of the vertex: another corner, as before).
+- Elsewhere nothing changes. No catch is added.
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -16247,6 +16247,78 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+                       && aProj.LowerDistance()
+                            <= CV1.Tolerance() + BRep_Tool::Tolerance(TopoDS::Edge(Edge[0]));
+         }
++        // (The same cut where a face of the fillet runs on tangentially past
++        // the vertex across its contact's edge and the face beyond that
++        // edge meets the middle face Face[1] at an angle, mitcad#4449: a
++        // pocket's wall that runs on past the end of the pocket's floor,
++        // the face across the floor's edge at the end at the other end of
++        // the walk, Face[1] the face under the wall past the end. Where the
++        // tangent edge (Edge[0] with CV1, or Edge[3] with CV2) lies on the
++        // surface of the face at the other end of the walk (Face[2] or
++        // Face[0]) from the vertex up to its contact, within the contact's
++        // and the edge's tolerances, and the blend crosses neither edge of
++        // Face[1] at the vertex, the blend's end lies on that surface from
++        // CV1 to CV2, Face[1] beyond it: that face grows over the end up to
++        // the tangent edge.)
++        const auto isEndOnOneFace =
++          [&](const TopoDS_Edge& theEdge, const ChFiDS_CommonPoint& theCV, const TopoDS_Face& theFace) {
++            const occ::handle<Geom_Surface>& aS   = BRep_Tool::Surface(theFace);
++            const double                     aTol = theCV.Tolerance() + BRep_Tool::Tolerance(theEdge);
++            double                           aFE = 0., aLE = 0.;
++            const occ::handle<Geom_Curve>    aCE = BRep_Tool::Curve(theEdge, aFE, aLE);
++            if (aCE.IsNull() || aS.IsNull())
++            {
++              return false;
++            }
++            const double aWVtx = BRep_Tool::Parameter(Vtx, theEdge);
++            const double aWCV  = theCV.ParameterOnArc();
++            for (int i = 0; i <= 8; i++)
++            {
++              GeomAPI_ProjectPointOnSurf aProj(aCE->Value(aWVtx + (aWCV - aWVtx) * i / 8.), aS);
++              if (aProj.NbPoints() == 0 || aProj.LowerDistance() > aTol)
++              {
++                return false;
++              }
++            }
++            for (int k = 1; k <= 2; k++)
++            {
++              double                        aF = 0., aL = 0.;
++              const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(Edge[k], aF, aL);
++              if (aC.IsNull())
++              {
++                return false;
++              }
++              IntCurveSurface_HInter anInter;
++              anInter.Perform(new GeomAdaptor_Curve(aC, aF, aL), HGs);
++              if (!anInter.IsDone() || anInter.NbPoints() > 0 || anInter.NbSegments() > 0)
++              {
++                return false;
++              }
++            }
++            return true;
++          };
++        const bool isEndsOnEdges = CV1.IsOnArc() && CV1.Arc().IsSame(Edge[0]) && CV2.IsOnArc()
++                                   && CV2.Arc().IsSame(Edge[3])
++                                   && occ::down_cast<ChFiDS_ChamfSpine>(stripe->Spine()).IsNull();
++        if (!isOnFace2 && isEndsOnEdges && isTangent0 && !isTangent1)
++        {
++          isOnFace2 = isEndOnOneFace(Edge[0], CV1, Face[2]);
++        }
++        bool isOnFace0 = false;
++        if (!isOnFace2 && isEndsOnEdges && !isTangent2 && ChFi3d::IsTangentFaces(Edge[3], Face[2], F2))
++        {
++          isOnFace0 = isEndOnOneFace(Edge[3], CV2, Face[0]);
++        }
++        if (isOnFace0)
++        {
++          // (The cut on Face[0]'s surface alone, Edge[3] (CV2's) bounding
++          // its cut part up to the vertex, mitcad#4449.)
++          facesau          = Face[2];
++          edgesau          = Edge[3];
++          nbface           = 1;
++          Edge[1]          = Edge[3];
++          oneintersection2 = true;
++        }
+         if (isOnFace2)
+         {
+           //         GeomAbs_Shape cont0,cont1,cont2;

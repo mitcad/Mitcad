@@ -121,9 +121,15 @@ wait-log '^Turntable render scene: written at each frame, worker '
 wait-log '^Turntable framing: follow the parts, target [(][-0-9., ]+[)] to [(][-0-9., ]+[)], height [0-9.]+ to [0-9.]+ mm$' 60
 wait-log '^Turntable render scene of frame 1: 3 bodies$' 60
 wait-log '^Turntable frame 1 of 6: explode Explode1 at 0[.]00 s, target [(][-0-9., ]+[)], height [0-9.]+ mm$' 120
+# Each rendered frame goes on once its worker has exited (mitcad#4556,
+# GitHub mitcad/Mitcad#1588: the next frame's job file in the same folder).
+wait-log '^Turntable frame 1 of 6: render worker exited [0-9]+ ms after its image$' 120
+wait-log '^Turntable frame 2 of 6: render job written, worker started$' 120
 wait-log '^Turntable frame 2 of 6: explode Explode1 at 0[.]60 s, target .*, moved [0-9.]+ mm, height -?[0-9.]+ mm$' 120
+wait-log '^Turntable frame 2 of 6: render worker exited [0-9]+ ms after its image$' 120
 wait-log '^Turntable frame 6 of 6: camera direction [(][-0-9., ]+[)], step 18[.]00 deg$' 300
 wait-log '^Turntable frame 6 of 6: explode Explode1 at 3[.]00 s, target .*, moved [0-9.]+ mm, height -?[0-9.]+ mm$' 300
+wait-log '^Turntable frame 6 of 6: render worker exited [0-9]+ ms after its image$' 120
 expect-no-log '^Turntable frame [0-9]+ of 6: camera direction [(][-0-9., ]+[)], step (?!-$)(?!18[.]00 deg$)'
 capture moved2 '^Turntable frame 2 of 6: explode Explode1 at .*, moved ([0-9.]+) mm, height -?[0-9.]+ mm$'
 capture moved6 '^Turntable frame 6 of 6: explode Explode1 at .*, moved ([0-9.]+) mm, height -?[0-9.]+ mm$'
@@ -221,6 +227,7 @@ wait-log '^Turntable pose: study Swing at step 0[.]00 from 0[.]00: [A-Z0-9.]+ rz
 wait-log '^Turntable pose: study Swing at step 5[.]00 from 0[.]00: [A-Z0-9.]+ rz 0[.]3927$' 120
 wait-log '^Turntable pose: study Swing at step 20[.]00 from 15[.]00: [A-Z0-9.]+ rz 1[.]5708$' 300
 wait-log '^Turntable frame 5 of 5: study Swing at step 20[.]00$' 300
+wait-log '^Turntable frame 5 of 5: render worker exited [0-9]+ ms after its image$' 120
 wait-log '^Turntable frames saved .*study-rendered-frames: 5 frames, 160 x 120$'
 expect-files ${MITCAD_TEST_WORK}/study-rendered-frames 'frame-*.png' 5
 wait-log '^Turntable done: 5 frames' 180

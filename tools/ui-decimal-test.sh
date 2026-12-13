@@ -62,6 +62,10 @@ ui_mark
 ui_step "Edit Parameters (search)"     ui_command "Edit Parameters"
 ui_expect_new "Parameters: d1 = 42.5 mm (42.5 mm); d2 = 12.5 mm (12.5 mm)" \
   "the expressions are kept with points"
+ui_expect_new "Parameters tab Model Parameters at" "its tabs are logged"
+# d1 and d2 are model parameters: on Model Parameters (mitcad#4492).
+ui_focus_dialog '^Parameters$'
+ui_parameters_tab "Model Parameters"
 ui_expect_new "Parameters d2 expression at" "its cells are logged"
 ui_mark
 ui_step "d2 = 7,5"                       edit_cell "d2 expression" "7,5"

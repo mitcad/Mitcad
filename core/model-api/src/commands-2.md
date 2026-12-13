@@ -8890,7 +8890,8 @@ nearest each. The tool is `split_face`'s
 a plane (moved `offset` along its normal), a face of any body (continued along its
 surface with `extend`, the default), a body, or sketch curves, open or
 closed, swept both ways along `direction` (the sketch's normal when left
-out). Pieces are the faces cut apart and joined again where their edges
+out; with `extend`, open chains that do not reach across the body are
+lengthened first, as `split_body`'s, mitcad#4509). Pieces are the faces cut apart and joined again where their edges
 meet away from the tool. The body keeps its id and its faces their names
 (`#k` for the pieces of one face). Refused: a solid (`Split Body divides
 solids`), the body as its own tool, no keep point; the kernel fails a
@@ -10566,7 +10567,9 @@ numbers as text too. A value of another dimension or kind is refused.
 **Sources.** Every value records where it came from: `user`, `rvt`,
 `ifc`, `ipt`, `f3d` (the imports), `3mf` (a slicer's print settings,
 [Print profiles](#print-profiles)), `library` (a library or BUILD part's
-data) or `computed`. A user's value set over an imported one keeps its
+data), `pcb` (a linked board's file), `linked` (a linked design's,
+[mitcad#4504](commands.md#property-values-that-refer-to-other-values-and-linked-designs-properties-mitcad4504))
+or `computed`. A user's value set over an imported one keeps its
 source and the value the source gave (`imported` in the file), so the
 property shows that it differs (`edited`, `source_value`); set back to the
 source's value it is no longer edited.
@@ -10578,8 +10581,8 @@ was:
 
 | Level | Computed (only with `computed`) | Library |
 |---|---|---|
-| body | `Volume`, `Area`, `Mass` (its material's density), `Material` | |
-| component | `Volume`, `Mass` (its own bodies), `Length` (a BUILD member's), `Kind` ([mitcad#1980](#bill-of-materials-kinds-and-the-sheet-metal-list-mitcad1980)) | `Designation`, `Supplier`, `Part number`, `Library`, `Version`; a BUILD part's `Material`, `Grade`, `Finish` |
+| body | `Volume`, `Area`, `Mass` (its material's density), `Material`, `Thickness` (a sheet metal body's, mitcad#4504) | |
+| component | `Volume`, `Mass` (its own bodies), `Length` (a BUILD member's), `Kind` ([mitcad#1980](#bill-of-materials-kinds-and-the-sheet-metal-list-mitcad1980)), `Thickness` (its sheet metal bodies' when they have one, mitcad#4504) | `Designation`, `Supplier`, `Part number`, `Library`, `Version`; a BUILD part's `Material`, `Grade`, `Finish` |
 | occurrence | its component's, inherited | its component's, inherited |
 
 A stored value of the same set and key as a library value overrides it
@@ -10589,7 +10592,7 @@ worked out and overridden likewise ([mitcad#1985](#bom-structure-and-the-bill-of
 
 | Command | Fields | Result |
 |---|---|---|
-| `set_property` | `owner`, `set`, `key`, `value` (optional with a type that has a default, or for an existing property), `type` (a standard or own type; the property's, else what the value is: text, integer, number, yes/no), `unit` (a quantity's: the unit a number or bare text is in; a number's label), `source` (default `user`; never `computed`) | `owner`, `set`, `key`, `type`, `value` (as stored), `edited`. One undo step, nothing recomputed. An empty or blank text for a component's (not the root's) `Part number` or `Description` removes the stored property instead (its standing row shows again; no step when none is stored; mitcad#2138) |
+| `set_property` | `owner`, `set`, `key`, `value` (optional with a type that has a default, or for an existing property), `type` (a standard or own type; the property's, else what the value is: text, integer, number, yes/no), `unit` (a quantity's: the unit a number or bare text is in; a number's label), `source` (default `user`; never `computed`) | `owner`, `set`, `key`, `type`, `value` (as stored), `edited`; a value that refers to other values (`{Mass}`, `{param:Name}`, mitcad#4504) also `text` (filled in) and, where it names something that is not there, `missing` and `warning`. One undo step, nothing recomputed. An empty or blank text for a component's (not the root's) `Part number` or `Description` removes the stored property instead (its standing row shows again; no step when none is stored; mitcad#2138). A value that would refer back to itself is refused (mitcad#4504) |
 | `remove_property` | `owner`, `set`, `key` | `{}`; an occurrence's component value shows again. Refused when there is none |
 | `define_property_type` | `name`, `base`, `values`, `unit`, `default`, `description` | `name`. Refused for a standard type's name, a name taken, a unit of another dimension, values not of the base, a default not among the values |
 | `edit_property_type` | `name`, and what changes: `new_name` (its properties follow), `base` (only while no property uses it), `values` (each property's value must stay allowed), `unit` and `default` (`null` removes them), `description` | `name` |
@@ -10597,9 +10600,9 @@ worked out and overridden likewise ([mitcad#1985](#bom-structure-and-the-bill-of
 
 | Query | Fields | Result |
 |---|---|---|
-| `property_sets` | `body`, `occurrence`, `component` (at least one; the component follows from the occurrence or the body), `computed` (also the computed values) | `levels`, the given ones most specific first: `level` (`body`, `occurrence`, `component`), `owner`, `name`, an occurrence's `component`, `sets`: `name`, `properties`: `set`, `key`, `type`, `base`, `value` (as stored), `text` (in the shown unit, `1.2 m`), `unit`, `source`, `read_only` (computed), `inherited`, `overrides`, `edited`, `source_value` (the source's value as text, where it differs), `choices` (an own type's values as text), `standing` (true on a component's empty `Identity/Part number` and `Identity/Description` rows: listed while the component stores no property of that key in any set, never stored, not on the root, an occurrence or a body; mitcad#2138) |
+| `property_sets` | `body`, `occurrence`, `component` (at least one; the component follows from the occurrence or the body), `computed` (also the computed values) | `levels`, the given ones most specific first: `level` (`body`, `occurrence`, `component`), `owner`, `name`, an occurrence's `component`, `sets`: `name`, `properties`: `set`, `key`, `type`, `base`, `value` (as stored), `text` (in the shown unit, `1.2 m`; a value that refers to other values filled in, with `written`, the value as stored, and `missing` and `warning` where it names something that is not there, mitcad#4504), `unit`, `source`, `read_only` (computed), `inherited`, `overrides`, `edited`, `source_value` (the source's value as text, where it differs), `choices` (an own type's values as text), `standing` (true on a component's empty `Identity/Part number` and `Identity/Description` rows: listed while the component stores no property of that key in any set, never stored, not on the root, an occurrence or a body; mitcad#2138) |
 | `property_types` | | `standard` (the standard types' names), `types`: `name`, `base`, `values` (`value`, `text`), `unit`, `default`, `description`, `uses` |
-| `property_search` | `text`: `Key` or `Set/Key`, with a comparison `=`, `!=`, `<`, `<=`, `>`, `>=` (numbers and dates in order, quantities in units: `Mass > 10 kg`) or `~` (contains), or without one (the key is there) | `matches`: every component, occurrence (with its inherited values) and body at the marker with a matching property, in that order: `level`, `owner`, `name`, `component`, `set`, `key`, `text`, `inherited`. Computed values only when the search names one |
+| `property_search` | `text`: `Key` or `Set/Key`, with a comparison `=`, `!=`, `<`, `<=`, `>`, `>=` (numbers and dates in order, quantities in units: `Mass > 10 kg`) or `~` (contains), or without one (the key is there) | `matches`: every component, occurrence (with its inherited values) and body at the marker with a matching property, in that order: `level`, `owner`, `name`, `component`, `set`, `key`, `text`, `inherited`. Computed values only when the search names one; a value that refers to other values is compared as it is filled in (mitcad#4504) |
 
 The `properties` query of this API is a different one: the bodies'
 physical properties ([Analysis queries](commands.md#analysis-queries)).
@@ -16903,6 +16906,17 @@ follow from the printer and nozzle in use.
 | `print_settings` | as in [Print profiles](#print-profiles) | `filament` also gives `variant` (`{"printer", "nozzle", "label", "match"}`, `label` "Bench X, 0.4 mm nozzle", `match` `exact` or `printer`; null: the base) and `variants` (how many the material has); a value the variant gives is marked with its `variant` (its label) |
 | `body_material` | as in [Materials](#materials) | also `variant` (as `print_settings`', null: the base) for a material with variants |
 | `slicer_presets` | as in [Print profiles](#print-profiles) | a filament's preset also `filament` (its name before the `@`) and `printers` (`[{"printer", "nozzle"}]` it is for: its own `compatible_printers`, else those of the enabled preset it inherits from, else its name's); a filament of several presets has `same` for the filament's name; each slicer `printers` (those of its filament presets, in their order); `merge` |
+
+For `slicer_presets` with `into: "user"` and `review_updates: true`, each
+matching filament preset includes `update`. It names the destination
+material and lists its variants with current and incoming settings in
+My library and any active design copies. Pass that object as the preset's
+`review` with `same_name: "update_print_settings"` in `import_slicer_presets`.
+Use the existing `printers` filter to choose the variants. The command
+rejects an outdated review and returns changed materials in `updated`.
+It preserves appearances, physical properties, other variants and
+settings absent from the incoming preset. The library and active design
+share one undo step. An update with no differences leaves both untouched.
 
 The design file and a library's item file keep a material's `variants`
 when it has any; files from before have none and read as they were.
@@ -34218,7 +34232,9 @@ The stand-in (`fake`, `cloud test-server --scenario libraries`): the
 seeded world with the curated tree Fasteners (synonym hardware),
 Fasteners/Screws (bolts), Fasteners/Nuts, Bearings and Brackets (angles,
 mounts), and Ben Example's approved library `example-bolts` 1.0.0 with the
-Hex bolt in Fasteners/Screws. A catalog card names its component's preview
+Hex bolt in Fasteners/Screws (the scenario `library-versions`, mitcad#4192:
+the same library approved at 1.0.0 and at the newer, current 1.1.0, the Hex
+bolt's design a block that can be placed). A catalog card names its component's preview
 picture (`preview_url`, `/api/v1/libraries/{id}/components/{component}/preview`,
 served as PNG without a sign-in, as the service does) when the version has
 one; the Hex bolt has one. A version sent is in review: the catalog
@@ -36496,8 +36512,11 @@ is made again with the smallest fuzzy value from 0.0001 mm to 0.001 mm
 that changes the target without leaving pieces unused or losing a
 section; where none does, it fails with `the cut removes nothing though
 the bodies overlap: the geometry kernel did not find where their faces
-cross` (or `the intersection is empty though the bodies overlap: …`)
-instead of giving a result without the common material. A tool that only
+cross; move, turn or resize the cutting shape a little and try again`
+(or `the intersection is empty though the bodies overlap: …; move, turn
+or resize one of the bodies a little and try again`, mitcad#4589)
+instead of giving a result without the common material. The points
+tried lie where the other body's box is (mitcad#4589, its own section). A tool that only
 touches the target (a face on a face) still leaves it alone, and a cut
 within an import tolerance keeps its own retries.
 

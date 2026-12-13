@@ -507,6 +507,7 @@ int modelMessageTests() {
                    {"mitcad_sl.qm", false, false},
                    {"mitcad_da.qm", false, false},
                    {"mitcad_et.qm", false, false},
+                   {"mitcad_tr.qm", false, false},
                    {"mitcad_xx.qm", true, false}};
   for (const auto& language : languages) {
     QTranslator translator;
@@ -684,7 +685,7 @@ int modelMessageTests() {
                                  "mitcad_uk.qm", "mitcad_pt_BR.qm", "mitcad_es.qm", "mitcad_de.qm",
                                  "mitcad_fr.qm", "mitcad_pl.qm", "mitcad_hu.qm", "mitcad_cs.qm",
                                  "mitcad_ko.qm", "mitcad_pt_PT.qm", "mitcad_bg.qm", "mitcad_ro.qm",
-                                 "mitcad_hr.qm", "mitcad_el.qm", "mitcad_nl.qm", "mitcad_ga.qm", "mitcad_lv.qm", "mitcad_mt.qm", "mitcad_lt.qm", "mitcad_sv.qm", "mitcad_sk.qm", "mitcad_sl.qm", "mitcad_da.qm", "mitcad_et.qm"};
+                                 "mitcad_hr.qm", "mitcad_el.qm", "mitcad_nl.qm", "mitcad_ga.qm", "mitcad_lv.qm", "mitcad_mt.qm", "mitcad_lt.qm", "mitcad_sv.qm", "mitcad_sk.qm", "mitcad_sl.qm", "mitcad_da.qm", "mitcad_et.qm", "mitcad_tr.qm"};
     for (const char* file : files) {
       QTranslator translator;
       CHECK(translator.load(folder.filePath(QString::fromLatin1(file))));

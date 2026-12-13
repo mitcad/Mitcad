@@ -228,6 +228,10 @@ pub enum Source {
     /// its footprints' reference, value and properties, which follow the
     /// file when it is read again.
     Pcb,
+    /// A linked design's (mitcad#4504): its component's stored properties
+    /// on the component that links it, which follow the design when it is
+    /// read again.
+    Linked,
 }
 
 impl Source {
@@ -242,6 +246,7 @@ impl Source {
             Self::Computed => "computed",
             Self::ThreeMf => "3mf",
             Self::Pcb => "pcb",
+            Self::Linked => "linked",
         }
     }
 
@@ -256,6 +261,7 @@ impl Source {
             Self::Computed,
             Self::ThreeMf,
             Self::Pcb,
+            Self::Linked,
         ]
         .into_iter()
         .find(|s| s.as_str() == name)

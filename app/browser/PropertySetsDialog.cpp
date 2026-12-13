@@ -172,6 +172,14 @@ public:
   void setEditorData(QWidget* editor, const QModelIndex& index) const override {
     if (!editor->property("printField").toBool()) {
       QStyledItemDelegate::setEditorData(editor, index);
+      // A value that refers to other values is edited as written
+      // (mitcad#4504), not as it is filled in.
+      const QString written =
+          index.sibling(index.row(), 0).data(kPropertyRole).toMap().value(QStringLiteral("written")).toString();
+      if (auto* line = qobject_cast<QLineEdit*>(editor); line != nullptr && !written.isEmpty()) {
+        line->setText(written);
+        qDebug().noquote() << QStringLiteral("Property sets editing as written: %1").arg(written);
+      }
     }
   }
   void setModelData(QWidget* editor, QAbstractItemModel* model, const QModelIndex& index) const override {
@@ -540,7 +548,7 @@ PropertySetsDialog::PropertySetsDialog(DocumentHost& host, QWidget* parent) : QD
   auto* top = new QHBoxLayout;
   m_title = new QLabel;
   m_computed = new QCheckBox(tr("Computed values"));
-  m_computed->setToolTip(tr("Also the values worked out from the design: volume, area, mass, a member's length"));
+  m_computed->setToolTip(tr("Also the values worked out from the design: volume, area, mass, length, thickness"));
   m_computed->setChecked(true);
   top->addWidget(m_title, 1);
   top->addWidget(m_computed);
@@ -911,13 +919,36 @@ void PropertySetsDialog::refresh() {
           row->setToolTip(kSource, tr("%1 gave %2").arg(text(property, "source"), text(property, "source_value")));
           row->setToolTip(kValue, row->toolTip(kSource));
         }
+        // A value that refers to other values (mitcad#4504): shown filled
+        // in, written so in its tooltip, with what it names that is not
+        // there.
+        const QString written = text(property, "written");
+        if (!written.isEmpty()) {
+          QStringList tip{tr("Written as %1").arg(written)};
+          const QString warning = text(property, "warning");
+          if (!warning.isEmpty()) {
+            tip << mitcad::modelMessage(warning);
+            row->setIcon(kValue, themeIcon(QStringLiteral("warning")));
+          }
+          if (!row->toolTip(kValue).isEmpty()) {
+            tip << row->toolTip(kValue);
+          }
+          row->setToolTip(kValue, tip.join(QLatin1Char('\n')));
+        }
         if (text(property, "type") != text(property, "base")) {
           row->setToolTip(kType, tr("Own type, based on %1").arg(text(property, "base")));
         }
         if (rowName(row) == current) {
           m_table->setCurrentItem(row);
         }
-        rows << QStringLiteral("%1 = %2 (%3)").arg(rowName(row), row->text(kValue), row->text(kSource));
+        QString logged = QStringLiteral("%1 = %2 (%3)").arg(rowName(row), row->text(kValue), row->text(kSource));
+        if (!written.isEmpty()) {
+          logged += QStringLiteral(" written %1").arg(written);
+          if (property.contains(QStringLiteral("missing"))) {
+            logged += QStringLiteral(", missing");
+          }
+        }
+        rows << logged;
       }
       group->setExpanded(!folded.contains(kind + QLatin1Char('|') + setName));
     }
@@ -1486,6 +1517,15 @@ void PropertySetsDialog::cellEdited(QTreeWidgetItem* item, int column) {
   }
   const QVariantMap property = item->data(kKey, kPropertyRole).toMap();
   const QString typed = item->text(kValue).trimmed();
+  // A value that refers to others left as written (mitcad#4504): shown
+  // filled in again, nothing set.
+  const QString written = property.value(QStringLiteral("written")).toString();
+  if (!written.isEmpty() && typed == written.trimmed()) {
+    m_building = true;
+    item->setText(kValue, property.value(QStringLiteral("text")).toString());
+    m_building = false;
+    return;
+  }
   if (typed == property.value(QStringLiteral("text")).toString()) {
     return;
   }

@@ -90,6 +90,7 @@ const SettingsRule kRules[] = {
     {"documents/newDesignSave", "preferences", PathKind::None},
     {"documents/newDesignPreset", "preferences", PathKind::None}, // mitcad#3547
     {"documents/startAction", "preferences", PathKind::None},     // mitcad#3546
+    {"documents/designSwitchOrder", "preferences", PathKind::None}, // Ctrl+Tab switches, mitcad#4515
     {"interface/language", "preferences", PathKind::None},
     {"components/askActivate", "preferences", PathKind::None},
     {"view/showVersion", "preferences", PathKind::None},
@@ -149,6 +150,8 @@ const SettingsRule kRules[] = {
     {"view/darkShadedBrightness", "preferences", PathKind::None},       // mitcad#3285
     {"view/sketchPenPointer", "preferences", PathKind::None},           // mitcad#3911
     {"view/sketchPrecisionCross", "preferences", PathKind::None},       // mitcad#4442
+    {"view/pointerWarnings/", "preferences", PathKind::None},           // mitcad#4510
+    {"view/messageBandHints", "preferences", PathKind::None},           // mitcad#4535
     // The View menu.
     {"view/style", "preferences", PathKind::None},
     {"view/componentColors", "preferences", PathKind::None},
@@ -208,6 +211,10 @@ const SettingsRule kRules[] = {
     {"sketch/showAutoselectAfterSketching", "preferences", PathKind::None}, // mitcad#3797
     {"sketch/linkProjectedGeometry", "preferences", PathKind::None},        // mitcad#3836
     {"sketch/addConstraintsWhileDrawing", "preferences", PathKind::None},   // mitcad#4341
+    {"sketch/profileFillColor", "preferences", PathKind::None},             // mitcad#4496
+    {"sketch/profileFillOpacity", "preferences", PathKind::None},
+    {"sketch/keepSelectionAfterConstraint", "preferences", PathKind::None}, // mitcad#4537
+    {"sketch/projectedLineWidth", "preferences", PathKind::None}, // mitcad#4536
     {"suppliers/region", "preferences", PathKind::None},
     {"suppliers/shops", "preferences", PathKind::None},
     {"assembly/jointComponent", "preferences", PathKind::None},

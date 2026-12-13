@@ -324,7 +324,7 @@ Ui-ExpectNew 'Edited F' 'Extrude1 edited'
 # Opened from the Build tab, the drawing closes back to it (mitcad#1008).
 Ui-Mark
 Ui-Step 'the Build tab'                   { Ui-ClickTab 'BUILD' }
-Ui-ExpectNew 'Ribbon BUILD/PROFILE at' 'the Build tab shown'
+Ui-ExpectNew 'Ribbon BUILD/PLACE at' 'the Build tab shown'
 Ui-Mark
 Ui-Step 'open Drawing1 (double-click)'    { Ui-DoubleClickLogged 'Browser Root/Drawings/Drawing1' }
 Ui-ExpectNew 'Drawing opened: D1 Drawing1, sheet 1 of 2' 'the drawing opened again'

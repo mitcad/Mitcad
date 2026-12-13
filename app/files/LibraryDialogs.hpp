@@ -19,12 +19,16 @@
 //   counts before their library is fetched (mitcad#4070); Insert on one
 //   gets its library (a question naming its size, then the fetch), and the
 //   component is then selected as an installed one to configure; a second
-//   Insert places it. Published designs of MitCad Cloud are Insert from
-//   Community's window (cloud/CommunityInsertDialog.hpp).
+//   Insert places it. A Community library got once keeps offering MitCad
+//   Cloud's newer approved versions in its Version row, marked not
+//   downloaded, and Update asks MitCad Cloud for them (mitcad#4192).
+//   Published designs of MitCad Cloud are Insert from Community's window
+//   (cloud/CommunityInsertDialog.hpp).
 // - LibraryPartsDialog: the design's library parts, each kept at the
 //   version chosen for it: another version or size, what changes, the
 //   update; and the parts list with the designations (a bill of
-//   materials).
+//   materials). Check for Newer Versions names a Community library's
+//   newer approved version, got only when it is chosen (mitcad#4192).
 // - PublishLibraryDialog: Publish to Library (mitcad#2907): the design added
 //   to a library of one's own (made by MitCad under the Mitcad documents
 //   folder, Libraries/<id>) and the library sent to the Community library
@@ -221,7 +225,8 @@ private:
   void showParts(const QJsonObject& component);
   void partsEnabled();
   // Update: fetches every enabled source, reports the failures in one
-  // warning and refreshes the results (mitcad#317).
+  // warning and refreshes the results (mitcad#317); with MitCad Cloud on,
+  // checks the Community libraries got too (checkCommunityLibraries).
   void updateLibraries();
   // The search again, the selected item kept when it is still listed.
   void refresh();
@@ -316,6 +321,36 @@ private:
   QHash<QString, QList<cloudlibrary::LibraryVersion>> m_cloudVersions; // by library
   QSet<QString> m_versionsAsked;
   bool m_fetching = false;
+
+  // A Community library got once (mitcad#4192): an installed library whose
+  // address is in MitCad Cloud (its item's `cloud_library`). Its Version
+  // row lists the kept versions with library_info's (fillVersions:
+  // "0.2.0 (not downloaded)", newest first, the newest preselected once
+  // they are read); one not downloaded shows the catalogue's details and
+  // picture (showNotDownloaded), and Insert gets it as a Community
+  // component's Insert does, then selects it as installed. A kept version
+  // is never downloaded again.
+  void fillVersions(const QJsonObject& item, bool newest);
+  void showNotDownloaded(const QJsonObject& item);
+  // The Community component of an installed one at `version`: the
+  // catalogue's (asked per library once, askCatalogueOf), else made from
+  // the installed item.
+  QJsonObject cloudItemOf(const QJsonObject& item, const QString& version) const;
+  void askCatalogueOf(const QString& library);
+  void askPreview(const QJsonObject& cloudItem);
+  // The Community library's id of an item: a catalogue component's
+  // library, an installed one's `cloud_library`; "" none.
+  static QString cloudLibraryOf(const QJsonObject& item);
+  // The version the Version row has chosen of a Community library (one
+  // not downloaded too), else the item's.
+  QString chosenCloudVersion(const QJsonObject& item) const;
+  // Update's part for the Community libraries got (mitcad#4192): the
+  // catalogue and each one's library_info read again, nothing downloaded;
+  // a report names those with a newer version.
+  void checkCommunityLibraries();
+  QJsonArray m_kept; // library_show's versions of the selected installed item
+  QList<cloudlibrary::Component> m_catalogued; // askCatalogueOf's answers
+  QSet<QString> m_catalogueAsked;
 };
 
 // A change of a part the dialog asks for.
@@ -334,6 +369,12 @@ public:
   LibraryPartsDialog(const QJsonArray& parts, const QJsonArray& list, QWidget* parent = nullptr);
   // The changes when accepted with Update.
   QList<LibraryPartChange> changes() const;
+  // The window's community of MitCad Cloud while it is on, else null
+  // (mitcad#4192): Check for Newer Versions asks it for the versions of
+  // the parts' Community libraries (nothing downloaded); a newer one is
+  // named in Status and listed in Version as not downloaded, and choosing
+  // it asks, then gets it (as Insert from Library's Get Library does).
+  void setCommunity(CloudCommunity* cloud) { m_cloud = cloud; }
 
 private:
   struct Part {
@@ -361,6 +402,15 @@ private:
   QPushButton* m_update = nullptr;
   QPushButton* m_get = nullptr;
   bool m_loading = false;
+
+  // A part of a Community library (mitcad#4192): its library's id in MitCad
+  // Cloud ("" for another library, or while MitCad Cloud is off), and a
+  // version of it got when it is chosen.
+  QString cloudLibraryOf(const Part& part) const;
+  void getVersion(int index, const QString& version);
+  CloudCommunity* m_cloud = nullptr;
+  QHash<QString, QList<cloudlibrary::LibraryVersion>> m_cloudVersions; // by library
+  bool m_fetching = false;
 };
 
 class PublishLibraryDialog : public QDialog {

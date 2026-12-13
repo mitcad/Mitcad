@@ -17,7 +17,9 @@
 # The panel's layout (mitcad#1010), in the Docked and the Floating layout
 # at the default width: top to bottom the picks, the result, Keep as
 # Dimension and Annotate on one row, the history, Close; no control's text
-# clipped, every result row on one line; the pair's values first (the
+# clipped, every result row on one line, the numbers of the pair and both
+# groups on one decimal axis with one units' column (mitcad#4540); the
+# pair's values first (the
 # distance, then Δx, Δy and Δz as rows under it, mitcad#1167), then a
 # group per pick titled by its kind; a value copied from its context
 # menu; Close and Esc close it.
@@ -39,6 +41,8 @@
 # distance (mitcad#3611).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
+# With a picture's path, also the result card in the dark theme, a second
+# picture beside it (<name>-dark.png).
 # Usage: tools/ui-measure-test.sh [screenshot.png]
 
 source "$(dirname "$0")/ui-test-lib.sh"
@@ -105,6 +109,14 @@ expect_layout() {
   grep -F "Panel Measure result: " "$UI_LOG" | tail -1 | grep -q "rows, one line each$" ||
     ui_fail "a result row does not fit its line: $(grep -F "Panel Measure result: " "$UI_LOG" | tail -1)"
   echo "ok   $(grep -F "Panel Measure result: " "$UI_LOG" | tail -1 | sed 's/.*: //') at $width"
+  # One decimal axis and one units' column for the pair's values and both
+  # groups (mitcad#4540): a single x each, the distance, Δy and both picks'
+  # Diameter and Area on it.
+  local axis
+  axis=$(grep -F "Panel Measure result decimal axis x " "$UI_LOG" | tail -1)
+  [[ $axis =~ ^Panel\ Measure\ result\ decimal\ axis\ x\ [0-9]+,\ units\ x\ [0-9]+:\ Minimum\ distance,\ .*Δy.*1\ Diameter.*1\ Area.*2\ Diameter.*2\ Area ]] ||
+    ui_fail "the result's numbers are not on one decimal axis: $axis"
+  echo "ok   the pair's values and both groups on one decimal axis (${axis#Panel Measure result decimal axis })"
 }
 
 ui_start_display
@@ -393,6 +405,30 @@ ui_expect_new "Preview measurement wire lines: none; end marks 1" "a zero distan
 ui_expect_new "Panel Measure result values: Minimum distance = 0 mm" "the zero distance in the panel"
 ui_step "close (Enter)"                    ui_key Return
 ui_expect_new "Closed Measure" "measure closed"
+
+if [ -n "$SHOT" ]; then
+  echo "--- The result card in the dark theme (mitcad#4540, the pictures)"
+  # The two round faces again in the Docked layout, as the light picture
+  # shows them; a start with the Theme preference Dark, its settings
+  # written afresh (as tools/ui-message-band-test.sh does).
+  ui_stop_app
+  mkdir -p "$UI_CONFIG/Mitcad"
+  printf '[appearance]\ntheme=dark\n\n' > "$UI_CONFIG/Mitcad/Mitcad.conf"
+  ui_start_app --open "$WORK/axes.mitcad"
+  ui_expect_log "Theme: dark (preference" "the dark theme is taken"
+  ui_step "fit (F6)"                       ui_key F6
+  ui_mark
+  ui_step "measure (I)"                    ui_key i
+  ui_step "pick Body1's round face"        ui_click_pick "face F2.b0/F2:side(c1)"
+  ui_step "pick Body2's round face"        ui_click_pick "face F4.b0/F4:side(c1)"
+  ui_expect_new "axis distance 50, axis lines 2" "measured in the dark theme"
+  ui_expect_new "Panel Measure result Minimum distance at" "the result laid out"
+  expect_layout
+  ui_capture "${SHOT%.png}-dark.png"
+  echo "ok   the pictures: $SHOT (light), ${SHOT%.png}-dark.png (dark)"
+  ui_step "close (Enter)"                  ui_key Return
+  ui_expect_new "Closed Measure" "measure closed"
+fi
 
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_finish "UI measure test"

@@ -182,17 +182,21 @@ impl Format {
 
 /// A thread of the `threads` query, for its hole.
 pub(super) struct ThreadOf {
-    body: BodyUid,
-    face: String,
-    designation: String,
-    internal: bool,
+    pub(super) body: BodyUid,
+    /// Its threaded face's name; a dimension picks the thread by it
+    /// (mitcad#4573).
+    pub(super) face: String,
+    pub(super) designation: String,
+    pub(super) internal: bool,
     modeled: bool,
-    major: f64,
-    minor: f64,
+    pub(super) major: f64,
+    pub(super) minor: f64,
     /// A tapering taper pipe thread's taper on the diameter (mitcad#733).
     taper: f64,
-    start: Vec3,
-    end: Vec3,
+    /// Its axis from where it starts to where it ends, in its body's
+    /// component's coordinates.
+    pub(super) start: Vec3,
+    pub(super) end: Vec3,
     /// A tapped hole's thread along part of its wall: its depth from the
     /// hole's start (mitcad#3310).
     depth: Option<f64>,
@@ -514,6 +518,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                 number: None,
                 author: None,
                 date: Some(options.date.clone().unwrap_or_else(today)),
+                properties: Default::default(),
             };
             // The views asked for, each projected to lay them out.
             let mut kinds: Vec<(Option<ViewName>, ViewKind)> = names

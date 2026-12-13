@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+# Warnings at the pointer (mitcad#4510, GitHub mitcad/Mitcad#1576), on
+# pointer-warnings.json (Sketch1, Extrude1 and its body Body1):
+#   1. Fillet's panel open (a sketch shows its item list in the Floating
+#      timeline's place, so the timeline's case is a command's): Rename from
+#      Extrude1's timeline item with Preferences › Display › Warnings at
+#      cursor off (the default) is refused in the message band and the
+#      status line as before, no notice at the pointer and no Show Warning
+#      History in the menu; on (Auto, 1500 ms) the reason shows beside the
+#      pointer, clear of the item, and closes after its time. Esc cancels
+#      Fillet.
+#   2. A sketch open on XY: Rename from Body1's Browser row, off, then on
+#      (Auto): refused, the reason beside the pointer clear of the row; no
+#      rename editor opens; the band keeps the error.
+#   3. Close: the reason beside the pointer again.
+#   4. Show Warning History from Body1's row menu: the warnings and the
+#      refusals, newest first, at the click; a click elsewhere closes it.
+#      View › Message History still lists every level.
+# The places (the notice clear of the pointer and of the protected region,
+# near the click) are checked by tools/ui-pointer-warnings-test.sh, which
+# runs this in the Floating and the Docked layout.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+set-setting view/pointerWarnings/on false
+set-setting view/pointerWarnings/ms 1500
+set-setting view/pointerWarnings/position auto
+expect-ever '^Browser Root/Bodies/Body1 at '
+expect-ever '^Timeline Extrude1 at '
+
+# 1. The timeline item's Rename with Fillet's panel open: off, then on.
+mark
+command solid.fillet
+expect-log '^Command Fillet started'
+wait-idle
+mark
+context-menu-logged '^Timeline Extrude1 at ' 'Rename'
+expect-log '^Status error: Finish the command or the sketch first[.]$'
+wait-idle
+expect-no-log '^Pointer notice|Show Warning History|^Renaming '
+set-setting view/pointerWarnings/on true
+mark
+context-menu-logged '^Timeline Extrude1 at ' 'Rename'
+expect-log '^Context menu: .*Show Warning History$'
+expect-log '^Status error: Finish the command or the sketch first[.]$'
+wait-log '^Pointer notice place: protected '
+wait-log '^Pointer notice: error Finish the command or the sketch first[.] at .* [(]auto, 1500 ms[)]$'
+wait-log '^Pointer notice: closed$' 10
+wait-idle
+expect-no-log '^Renaming |^Renamed '
+mark
+key Escape
+expect-log '^Command Fillet cancelled'
+wait-idle
+set-setting view/pointerWarnings/on false
+
+# A sketch open on XY, from the Browser's Origin folder.
+mark
+command sketch.create
+expect-log '^Create Sketch: select a plane' 10
+click-logged '^Browser arrow Root/Origin at '
+wait-idle 60
+expect-log '^Browser Root/Origin/XY at ' 10
+click-logged '^Browser Root/Origin/XY at '
+expect-log 'Sketch started on xy' 10
+wait-idle
+
+# 2. The Browser row's Rename. Off: refused as before, nothing at the
+# pointer, no history entry.
+mark
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Rename'
+expect-log '^Status error: Finish the command or the sketch first[.]$'
+expect-log '^Message band full: error Finish the command or the sketch first[.]$'
+wait-idle
+expect-no-log '^Pointer notice|Show Warning History|^Renaming '
+# On, Auto.
+set-setting view/pointerWarnings/on true
+mark
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Rename'
+expect-log '^Context menu: .*Show Warning History$'
+expect-log '^Status error: Finish the command or the sketch first[.]$'
+wait-log '^Pointer notice place: protected '
+wait-log '^Pointer notice: error Finish the command or the sketch first[.] at .* [(]auto, 1500 ms[)]$'
+wait-log '^Pointer notice: closed$' 10
+wait-idle
+expect-no-log '^Renaming |^Renamed |^Message band stub: error Finish the command'
+
+# 3. Close.
+set-setting view/pointerWarnings/position close
+mark
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Rename'
+wait-log '^Pointer notice: error Finish the command or the sketch first[.] at .* [(]close, 1500 ms[)]$'
+wait-log '^Pointer notice: closed$' 10
+wait-idle
+expect-no-log '^Pointer notice place: protected '
+
+# 4. The warning history at the click: the refusals, newest first. The
+# timeline's refusal (closed with Fillet's panel) and the Browser's ones
+# (counted into one while the sketch is open) are two entries.
+mark
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Show Warning History'
+wait-log '^Warning history opened at '
+wait-log '^Warning history: 2 entries at '
+wait-log '^Warning history row 1: error Finish the command or the sketch first[.] at '
+wait-log '^Warning history row 2: error Finish the command or the sketch first[.] at '
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Warning history: closed$' 10
+wait-idle
+# The whole history still lists every level.
+mark
+command view.message_history
+wait-log '^Message history: [0-9]+ entries'
+wait-log '^Message history row 1: '
+key Escape
+wait-idle

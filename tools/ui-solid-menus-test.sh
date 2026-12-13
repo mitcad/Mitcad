@@ -72,9 +72,10 @@ CONSTRUCT="$CONSTRUCT | Point at Body Center of Mass"
 # The Surface tab's CONSTRUCT group ends with the construction sets (mitcad#2514).
 SURFACE_CONSTRUCT="$CONSTRUCT | - | New Construction Set | Deactivate Construction Set"
 INSPECT="Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment"
-INSERT="Insert Component | Insert from Library"
-INSERT="$INSERT | - | Insert Mesh | Insert DXF | Insert SVG | Insert Points | Insert Board… | From an Open Design… | Component from Web… | Import…"
-INSERT="$INSERT | Image Reference | Point Cloud | Decal"
+# Insert in five sections, Insert from Library its one button (mitcad#4193).
+INSERT="Insert from Library | Insert Component | From an Open Design… | Component from Web… | Insert Board…"
+INSERT="$INSERT | - | Import… | Insert Mesh | - | Insert DXF | Insert SVG | Insert Points"
+INSERT="$INSERT | - | Image Reference | Point Cloud | - | Decal"
 SURFACE_CREATE="Create Sketch | - | Surface Extrude | Surface Revolve | Surface Sweep | Surface Loft | Surface Helix"
 SURFACE_CREATE="$SURFACE_CREATE | - | Patch | Ruled Surface | Boundary Surface | Blend Surface | - | Offset Surface | Midsurface"
 # Reference Geometry (mitcad#3360, formerly Reference Faces) and Reference
@@ -141,7 +142,7 @@ check_layout() {
   check_buttons "$layout" SOLID/MODIFY "solid.press_pull, solid.fillet, solid.chamfer, solid.shell"
   check_buttons "$layout" SOLID/CONSTRUCT "construct.offset_plane, construct.plane_angle, construct.midplane"
   check_buttons "$layout" SOLID/INSPECT "inspect.measure, inspect.section"
-  check_buttons "$layout" SOLID/INSERT "insert.component, insert.mesh, insert.dxf"
+  check_buttons "$layout" SOLID/INSERT "insert.library_component"
   check_buttons "$layout" SURFACE/CREATE "sketch.create, surface.extrude, surface.patch"
   check_buttons "$layout" SURFACE/MODIFY "surface.trim, surface.thicken"
   check_buttons "$layout" SURFACE/CONSTRUCT "construct.offset_plane, construct.plane_angle, construct.midplane"

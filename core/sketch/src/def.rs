@@ -1461,7 +1461,8 @@ impl SketchDef {
         // before the solve flipped them); in the geometry the orientation
         // comes from too, as they are there.
         // A result's free end goes by the shift a drag stored for it
-        // (mitcad#2277); one a constraint or dimension names is theirs.
+        // (mitcad#2277); one a constraint or dimension names is theirs and
+        // starts where it is stored (mitcad#4497).
         let seeds = self.offsets.iter().any(|o| !o.derived);
         let held = if seeds {
             offset::held_points(&self.constraints, &self.dimensions)

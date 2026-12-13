@@ -46,7 +46,7 @@ function Run-Script([string]$Name, [string]$Design) {
 }
 
 Run-Script 'parameter-grouping' 'first'
-Ui-ExpectLog 'Parameters grouping of the design: none user' 'the default is No grouping'
+Ui-ExpectLog 'Parameters grouping of the design: none user' 'the default is Standard view'
 Ui-ExpectLog 'Parameters grouped by model location (user parameters): [Datum] width; ' 'grouped by model location'
 Ui-ExpectLog 'Parameters grouped by parameter name (user parameters): width: Datum | ' 'grouped by parameter name'
 Ui-ExpectLog 'Parameters sorted by name descending' 'sorted both ways'

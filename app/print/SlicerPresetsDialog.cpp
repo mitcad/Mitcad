@@ -8,6 +8,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QJsonDocument>
 #include <QEvent>
 #include <QFont>
 #include <QHBoxLayout>
@@ -21,9 +22,11 @@
 #include <QPainter>
 #include <QPen>
 #include <QPoint>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRect>
 #include <QRectF>
+#include <QSignalBlocker>
 #include <QStyle>
 #include <QStyleOptionViewItem>
 #include <QTreeWidget>
@@ -34,6 +37,7 @@
 #include <QWidget>
 #include <QtLogging>
 
+#include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/PanelTree.hpp"
 #include "../framework/TestSync.hpp"
@@ -54,6 +58,7 @@ constexpr int kSystemRole = Qt::UserRole + 3; // a row of the slicer's own prese
 constexpr int kFilamentRole = Qt::UserRole + 4; // a filament's row and its variant rows: the filament
 constexpr int kPrintersRole = Qt::UserRole + 5; // a filament preset's printers [{printer, nozzle}]; a printer row's
 constexpr int kNameRole = Qt::UserRole + 6;     // a preset row's preset name
+constexpr int kUpdateRole = Qt::UserRole + 7;   // the material and its print settings review
 
 QString text(const QJsonObject& object, const char* field) {
   return object.value(QLatin1String(field)).toString();
@@ -110,8 +115,18 @@ bool shownRow(const QTreeWidgetItem* row) {
   return true;
 }
 
-// Whether a preset row comes in: ticked, and of a printer in use.
-bool takenRow(const QTreeWidgetItem* row) { return row->checkState(0) == Qt::Checked && !row->isDisabled(); }
+QString presetChoice(const QTreeWidgetItem* row) {
+  const QString choice = row->data(0, kChoiceRole).toString();
+  if (choice.isEmpty() && row->data(0, kKindRole).toString() == QStringLiteral("variant") && row->parent() != nullptr) {
+    return row->parent()->data(0, kChoiceRole).toString();
+  }
+  return choice;
+}
+
+bool takenRow(const QTreeWidgetItem* row) {
+  return row->checkState(0) == Qt::Checked && !row->isDisabled() &&
+         (presetChoice(row) != QStringLiteral("update_print_settings") || !row->data(0, kUpdateRole).toJsonObject().isEmpty());
+}
 
 // A printer and nozzle as the rows name them: "Bench X, 0.4 mm nozzle".
 QString printerLabel(const QJsonObject& place) {
@@ -143,6 +158,36 @@ void addChoices(QComboBox* box) {
   box->setItemData(0, QObject::tr("Imports it as a new item under the next free name"), Qt::ToolTipRole);
   box->addItem(QObject::tr("Override"), QStringLiteral("override"));
   box->setItemData(1, QObject::tr("Updates the existing item with its values"), Qt::ToolTipRole);
+}
+
+void addUpdateChoice(QComboBox* box) {
+  const auto id = QStringLiteral("update_print_settings");
+  if (box->findData(id) < 0) {
+    box->addItem(QObject::tr("Update print settings only"), id);
+    box->setItemData(box->count() - 1, QObject::tr("Preserves the material and its appearances"), Qt::ToolTipRole);
+  }
+}
+
+bool hasChanges(const QJsonArray& variants) {
+  for (const auto& variant : variants) {
+    for (const auto& location : variant.toObject().value(QStringLiteral("locations")).toArray()) {
+      if (!location.toObject().value(QStringLiteral("changes")).toArray().isEmpty()) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+QString settingText(const QJsonValue& value) {
+  if (value.isNull() || value.isUndefined()) {
+    return QObject::tr("Not set");
+  }
+  if (value.isString()) {
+    return value.toString();
+  }
+  const QByteArray json = QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact);
+  return QString::fromUtf8(json.mid(1, json.size() - 2));
 }
 
 // The list: its current row framed while the keyboard is in it or in the
@@ -279,7 +324,13 @@ SlicerPresetsDialog::SlicerPresetsDialog(const QJsonArray& slicers, int index, c
   m_filter->setClearButtonEnabled(true);
   m_filter->installEventFilter(this);
   mac::styleSearchField(m_filter, tr("Shows the presets whose name contains the text"));
-  layout->addWidget(m_filter);
+  auto* filterRow = new QHBoxLayout;
+  filterRow->addWidget(m_filter, 1);
+  m_changed = new QPushButton(tr("Select Changed Presets"));
+  m_changed->setObjectName(QStringLiteral("slicerPresetsSelectChanged"));
+  m_changed->hide();
+  filterRow->addWidget(m_changed);
+  layout->addLayout(filterRow);
 
   // The presets by kind, a box each. The name column as wide as its
   // names, so each row's choice sits beside its name.
@@ -340,7 +391,8 @@ SlicerPresetsDialog::SlicerPresetsDialog(const QJsonArray& slicers, int index, c
   mac::styleDialogButtons(buttons, m_import);
   mac::styleDialog(this);
 
-  connect(m_import, &QPushButton::clicked, this, &QDialog::accept);
+  connect(m_import, &QPushButton::clicked, this, &SlicerPresetsDialog::acceptImport);
+  connect(m_changed, &QPushButton::clicked, this, &SlicerPresetsDialog::selectChanged);
   connect(m_cancel, &QPushButton::clicked, this, &QDialog::reject);
   connect(m_slicer, &QComboBox::activated, this, [this](int chosen) { showSlicer(chosen); });
   connect(m_sameAll, &QComboBox::activated, this, [this] {
@@ -351,6 +403,7 @@ SlicerPresetsDialog::SlicerPresetsDialog(const QJsonArray& slicers, int index, c
     }
     qDebug().noquote() << QStringLiteral("Slicer presets same name: %1").arg(choice);
     sameChoicesChanged();
+    ticksChanged();
   });
   connect(m_mergeBox, &QCheckBox::toggled, this, [this](bool on) {
     qDebug().noquote() << QStringLiteral("Slicer presets merge: %1")
@@ -536,6 +589,7 @@ void SlicerPresetsDialog::addSameChoice(QTreeWidgetItem* row, const QString& kin
     // its variants of printers in use).
     row->setCheckState(0, Qt::Checked);
     sameChoicesChanged();
+    ticksChanged();
   });
 }
 
@@ -593,6 +647,21 @@ void SlicerPresetsDialog::showSlicer(int index) {
   m_filtering = false;
   m_list->clear();
   const QJsonArray presets = slicer.value(QStringLiteral("presets")).toArray();
+  bool anyUpdate = false;
+  for (const auto& value : presets) {
+    anyUpdate = anyUpdate || value.toObject().contains(QStringLiteral("update"));
+  }
+  m_list->setColumnCount(anyUpdate ? 3 : 2);
+  if (anyUpdate) {
+    m_list->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+  }
+  const int updateChoice = m_sameAll->findData(QStringLiteral("update_print_settings"));
+  if (anyUpdate) {
+    addUpdateChoice(m_sameAll);
+  } else if (updateChoice >= 0) {
+    m_sameAll->removeItem(updateChoice);
+  }
+  m_changed->setVisible(anyUpdate);
   // The user's presets, then the slicer's own the user enabled there
   // (mitcad#871), in groups of their own, collapsed at first; each
   // group named by whose presets it holds.
@@ -629,10 +698,23 @@ void SlicerPresetsDialog::showSlicer(int index) {
   };
   // The printers and nozzles in use, first, when there are variants of
   // two or more to choose from: each ticked at first.
-  const QJsonArray printers = slicer.value(QStringLiteral("printers")).toArray();
+  QJsonArray printers = slicer.value(QStringLiteral("printers")).toArray();
   bool anyVariants = false;
   for (const QJsonValue& value : presets) {
-    anyVariants = anyVariants || ofVariants(value.toObject());
+    const QJsonObject preset = value.toObject();
+    const QJsonObject update = preset.value(QStringLiteral("update")).toObject();
+    anyVariants = anyVariants || ofVariants(preset) || update.value(QStringLiteral("variants")).toArray().size() > 1;
+    for (const auto& printer : update.value(QStringLiteral("printers")).toArray()) {
+      const QJsonObject place = printer.toObject();
+      const bool known = std::any_of(printers.cbegin(), printers.cend(), [&place](const auto& knownPrinter) {
+        const QJsonObject knownPlace = knownPrinter.toObject();
+        return place.value(QStringLiteral("nozzle")).isDouble() == knownPlace.value(QStringLiteral("nozzle")).isDouble() &&
+               samePlace(place, knownPlace);
+      });
+      if (!known) {
+        printers.append(printer);
+      }
+    }
   }
   if (anyVariants && printers.size() > 1) {
     auto* inUse = new QTreeWidgetItem(m_list, {tr("Printers and nozzles in use")});
@@ -684,7 +766,8 @@ void SlicerPresetsDialog::showSlicer(int index) {
       }
       const QString name = text(preset, "name");
       const QJsonObject same = preset.value(QStringLiteral("same")).toObject();
-      const QJsonArray presetPrinters = preset.value(QStringLiteral("printers")).toArray();
+      const QJsonObject update = preset.value(QStringLiteral("update")).toObject();
+      const QJsonArray presetPrinters = (update.isEmpty() ? preset : update).value(QStringLiteral("printers")).toArray();
       // One filament's presets (mitcad#1054): a row of the filament, one
       // material, and under it a row per preset by its printers.
       QTreeWidgetItem* holder = group;
@@ -734,6 +817,7 @@ void SlicerPresetsDialog::showSlicer(int index) {
       row->setData(0, kKindRole, variant ? QStringLiteral("variant") : kind);
       row->setData(0, kSystemRole, system);
       row->setData(0, kNameRole, name);
+      row->setData(0, kUpdateRole, update);
       if (!presetPrinters.isEmpty()) {
         row->setData(0, kPrintersRole, presetPrinters);
       }
@@ -748,7 +832,7 @@ void SlicerPresetsDialog::showSlicer(int index) {
         // New ones of the user's are ticked at first; the slicer's own
         // not (a user preset mostly inherits from them already). A
         // variant whose filament's name the target has is not.
-        const bool ticked = !system && same.isEmpty();
+        const bool ticked = !system && same.isEmpty() && !preset.contains(QStringLiteral("update"));
         row->setCheckState(0, ticked ? Qt::Checked : Qt::Unchecked);
         m_loggedTicks.insert(row, ticked);
         continue;
@@ -763,6 +847,28 @@ void SlicerPresetsDialog::showSlicer(int index) {
       }
       addSameChoice(row, kind, name, same);
     }
+  }
+  for (QTreeWidgetItem* row : presetRows(m_list)) {
+    const QJsonObject update = row->data(0, kUpdateRole).toJsonObject();
+    if (update.isEmpty()) {
+      continue;
+    }
+    QTreeWidgetItem* owner = row->data(0, kKindRole).toString() == QStringLiteral("variant") ? row->parent() : row;
+    if (m_list->itemWidget(owner, 1) == nullptr) {
+      QJsonObject destination = update;
+      destination.insert(QStringLiteral("place"), m_into);
+      const auto checked = row->checkState(0);
+      addSameChoice(owner, QStringLiteral("material"), owner->text(0), destination);
+      row->setCheckState(0, checked);
+      m_loggedTicks.insert(row, checked == Qt::Checked);
+      if (auto* box = m_list->itemWidget(owner, 1)->findChild<QComboBox*>()) {
+        box->removeItem(box->findData(QStringLiteral("override")));
+      }
+    }
+    if (auto* box = m_list->itemWidget(owner, 1)->findChild<QComboBox*>()) {
+      addUpdateChoice(box);
+    }
+    anySame = true;
   }
   // The user's groups open, the slicer's own closed (they can be long)
   // unless they have a same-name row; a filament's variants in sight.
@@ -877,15 +983,126 @@ QStringList SlicerPresetsDialog::tickedNames() const {
   return names;
 }
 
-bool SlicerPresetsDialog::mergeChosen() const { return m_mergeBox->isVisibleTo(this) && m_mergeBox->isChecked(); }
+bool SlicerPresetsDialog::mergeChosen() const {
+  return m_mergeBox->isVisibleTo(this) && m_mergeBox->isEnabled() && m_mergeBox->isChecked();
+}
+
+QJsonArray SlicerPresetsDialog::updateVariants(const QTreeWidgetItem* row,
+                                               const QVector<QTreeWidgetItem*>& printers) const {
+  const QJsonObject update = row->data(0, kUpdateRole).toJsonObject();
+  const QJsonArray variants = update.value(QStringLiteral("variants")).toArray();
+  if (printers.isEmpty()) {
+    return variants;
+  }
+  QJsonArray selected;
+  for (const auto& variant : variants) {
+    const QJsonObject place = variant.toObject();
+    if (text(place, "printer").isEmpty() || std::any_of(printers.cbegin(), printers.cend(), [&place](const auto* printer) {
+          return printer->checkState(0) == Qt::Checked && samePlace(place, printer->data(0, kPrintersRole).toJsonObject());
+        })) {
+      selected.append(variant);
+    }
+  }
+  return selected;
+}
+
+void SlicerPresetsDialog::selectChanged() {
+  const auto printers = rowsOf(m_list, QStringLiteral("printer_nozzle"));
+  {
+    const QSignalBlocker block(m_list);
+    for (QTreeWidgetItem* row : presetRows(m_list)) {
+      const bool changed = !row->isDisabled() && hasChanges(updateVariants(row, printers));
+      if (changed) {
+        auto* owner = row->data(0, kKindRole).toString() == QStringLiteral("variant") ? row->parent() : row;
+        setRowChoice(owner, QStringLiteral("update_print_settings"));
+      }
+      row->setCheckState(0, changed ? Qt::Checked : Qt::Unchecked);
+      m_loggedTicks.insert(row, changed);
+    }
+  }
+  sameChoicesChanged();
+  ticksChanged();
+}
+
+void SlicerPresetsDialog::acceptImport() {
+  const auto printers = rowsOf(m_list, QStringLiteral("printer_nozzle"));
+  QStringList sections;
+  bool updating = false;
+  for (QTreeWidgetItem* row : presetRows(m_list)) {
+    if (!takenRow(row) || presetChoice(row) != QStringLiteral("update_print_settings")) {
+      continue;
+    }
+    updating = true;
+    const auto update = row->data(0, kUpdateRole).toJsonObject();
+    for (const auto& variant : updateVariants(row, printers)) {
+      const QJsonObject place = variant.toObject();
+      const QString material = text(update, "name");
+      const QString nozzle = text(place, "printer").isEmpty() ? tr("Material defaults") : printerLabel(place);
+      for (const auto& value : place.value(QStringLiteral("locations")).toArray()) {
+        const QJsonObject location = value.toObject();
+        const QString design = text(location, "design");
+        const QJsonArray changes = location.value(QStringLiteral("changes")).toArray();
+        if (changes.isEmpty()) {
+          continue;
+        }
+        QStringList lines{tr("%1 — %2 — %3").arg(material, nozzle, design.isEmpty()
+                              ? placeName(m_into) : tr("This design: %1").arg(design))};
+        for (const auto& setting : changes) {
+          const QJsonObject change = setting.toObject();
+          QString line = tr("%1: %2 → %3").arg(text(change, "setting"), settingText(change.value(QStringLiteral("local"))),
+                                               settingText(change.value(QStringLiteral("incoming"))));
+          if (change.value(QStringLiteral("kept")).toBool()) {
+            line += QStringLiteral(" (%1)").arg(tr("Kept to preserve the other variants"));
+          }
+          lines << line;
+        }
+        sections << lines.join(QLatin1Char('\n'));
+      }
+    }
+  }
+  if (updating) {
+    QDialog review(this);
+    review.setWindowTitle(tr("Review Print Settings"));
+    review.resize(560, 420);
+    auto* layout = new QVBoxLayout(&review);
+    auto* context = new QLabel(tr("Current → incoming values. A difference may be a local edit or a slicer change. "
+                                  "There is no previous import snapshot to tell them apart."));
+    context->setWordWrap(true);
+    layout->addWidget(context);
+    auto* details = new QPlainTextEdit;
+    details->setObjectName(QStringLiteral("slicerPresetUpdateDetails"));
+    details->setAccessibleName(tr("Print settings differences"));
+    details->setReadOnly(true);
+    details->setPlainText(sections.isEmpty() ? tr("The selected print settings already match.")
+                                             : sections.join(QStringLiteral("\n\n")));
+    layout->addWidget(details, 1);
+    auto* buttons = new QDialogButtonBox;
+    auto* apply = buttons->addButton(tr("&Update Print Settings"), QDialogButtonBox::AcceptRole);
+    auto* back = buttons->addButton(tr("&Back"), QDialogButtonBox::RejectRole);
+    back->setDefault(true);
+    connect(apply, &QPushButton::clicked, &review, &QDialog::accept);
+    connect(back, &QPushButton::clicked, &review, &QDialog::reject);
+    layout->addWidget(buttons);
+    mac::styleDialogButtons(buttons, back);
+    mac::styleDialog(&review);
+    qDebug().noquote() << QStringLiteral("Slicer presets update review: %1").arg(sections.isEmpty()
+                              ? QStringLiteral("no differences") : sections.join(QStringLiteral(" | ")).replace(QLatin1Char('\n'), QStringLiteral("; ")));
+    if (execDialog(&review) != QDialog::Accepted) {
+      return;
+    }
+  }
+  accept();
+}
 
 void SlicerPresetsDialog::setRowChoice(QTreeWidgetItem* row, const QString& choice) {
-  row->setData(0, kChoiceRole, choice);
   QWidget* cell = m_list->itemWidget(row, 1);
   if (auto* box = cell != nullptr ? cell->findChild<QComboBox*>() : nullptr) {
     const int at = box->findData(choice);
-    if (at >= 0 && at != box->currentIndex()) {
-      box->setCurrentIndex(at);
+    if (at >= 0) {
+      row->setData(0, kChoiceRole, choice);
+      if (at != box->currentIndex()) {
+        box->setCurrentIndex(at);
+      }
     }
   }
 }
@@ -902,6 +1119,24 @@ int SlicerPresetsDialog::tickedCount() const {
 
 void SlicerPresetsDialog::ticksChanged() {
   const int ticked = tickedCount();
+  bool changes = false;
+  bool updating = false;
+  if (m_changed->isVisibleTo(this)) {
+    const auto printers = rowsOf(m_list, QStringLiteral("printer_nozzle"));
+    const QSignalBlocker block(m_list);
+    for (QTreeWidgetItem* row : presetRows(m_list)) {
+      const QJsonObject update = row->data(0, kUpdateRole).toJsonObject();
+      if (update.isEmpty()) {
+        continue;
+      }
+      const bool changed = hasChanges(updateVariants(row, printers));
+      row->setText(2, changed ? tr("Different print settings") : tr("Same print settings"));
+      changes = changes || (changed && !row->isDisabled());
+      updating = updating || (takenRow(row) && presetChoice(row) == QStringLiteral("update_print_settings"));
+    }
+  }
+  m_changed->setEnabled(changes);
+  m_mergeBox->setEnabled(!updating);
   // A merge of the target's separate materials alone is work too
   // (mitcad#1054).
   const bool merge = mergeChosen();
@@ -929,14 +1164,12 @@ QJsonObject SlicerPresetsDialog::command() const {
       continue;
     }
     QJsonObject preset{{QStringLiteral("path"), row->data(0, kPathRole).toString()}};
-    // A variant's choice is its filament's (mitcad#1054).
-    QString choice = row->data(0, kChoiceRole).toString();
-    if (choice.isEmpty() && row->data(0, kKindRole).toString() == QStringLiteral("variant") &&
-        row->parent() != nullptr) {
-      choice = row->parent()->data(0, kChoiceRole).toString();
-    }
+    const QString choice = presetChoice(row);
     if (!choice.isEmpty()) {
       preset.insert(QStringLiteral("same_name"), choice);
+    }
+    if (choice == QStringLiteral("update_print_settings")) {
+      preset.insert(QStringLiteral("review"), row->data(0, kUpdateRole).toJsonObject());
     }
     presets.append(preset);
   }
@@ -1016,6 +1249,7 @@ void SlicerPresetsDialog::logPlaces() {
   QStringList lines;
   const std::pair<const char*, QWidget*> widgets[] = {{"slicer", m_slicer},
                                                       {"same_all", m_sameAll},
+                                                      {"select_changed", m_changed},
                                                       {"merge", m_mergeBox},
                                                       {"import", m_import},
                                                       {"cancel", m_cancel}};

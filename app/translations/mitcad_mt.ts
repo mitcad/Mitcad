@@ -2601,16 +2601,20 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Minn ġol-profil</translation>
     </message>
     <message>
-        <source>Socket head ISO 4762</source>
-        <translation>Ras bis-sokit eżagonali ISO 4762</translation>
+        <source>Auto: from the hole</source>
+        <translation>Auto: mit-toqba</translation>
     </message>
     <message>
-        <source>Hexagon head ISO 4017</source>
-        <translation>Ras eżagonali ISO 4017</translation>
+        <source>Socket head ISO 4762 / DIN 912</source>
+        <translation>Ras b’eżagonu intern ISO 4762 / DIN 912</translation>
     </message>
     <message>
-        <source>Countersunk ISO 10642</source>
-        <translation>Ras imgħarraq ISO 10642</translation>
+        <source>Hexagon head ISO 4017 / DIN 933</source>
+        <translation>Ras eżagonali ISO 4017 / DIN 933</translation>
+    </message>
+    <message>
+        <source>Countersunk ISO 10642 / DIN 7991</source>
+        <translation>Ras imdaħħla ISO 10642 / DIN 7991</translation>
     </message>
     <message>
         <source>Rivet nut</source>
@@ -4087,6 +4091,50 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>Tangent to Face</source>
         <translation>Tanġenti mal-Wiċċ</translation>
+    </message>
+    <message>
+        <source>M3</source>
+        <translation>M3</translation>
+    </message>
+    <message>
+        <source>M4</source>
+        <translation>M4</translation>
+    </message>
+    <message>
+        <source>M5</source>
+        <translation>M5</translation>
+    </message>
+    <message>
+        <source>M6</source>
+        <translation>M6</translation>
+    </message>
+    <message>
+        <source>M8</source>
+        <translation>M8</translation>
+    </message>
+    <message>
+        <source>M10</source>
+        <translation>M10</translation>
+    </message>
+    <message>
+        <source>M12</source>
+        <translation>M12</translation>
+    </message>
+    <message>
+        <source>M14</source>
+        <translation>M14</translation>
+    </message>
+    <message>
+        <source>M16</source>
+        <translation>M16</translation>
+    </message>
+    <message>
+        <source>M20</source>
+        <translation>M20</translation>
+    </message>
+    <message>
+        <source>M24</source>
+        <translation>M24</translation>
     </message>
 </context>
 <context>
@@ -16208,6 +16256,42 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>L-oġġett huwa f&apos;%1: toqba tintemm fi pjan, faċċata, korp, punt jew linja tal-komponent tagħha stess.</translation>
     </message>
     <message>
+        <source>%1 in</source>
+        <translation>%1 in</translation>
+    </message>
+    <message>
+        <source>From the thread library of %1, version %2.</source>
+        <translation>Mil-librerija tal-kamini ta’ %1, verżjoni %2.</translation>
+    </message>
+    <message>
+        <source>These values detach the thread from the library size; Undo takes it back.</source>
+        <translation>Dawn il-valuri jaqtgħu l-kamin mid-daqs tal-librerija; Undo jirrestawrah.</translation>
+    </message>
+    <message>
+        <source>Save as Size…</source>
+        <translation>Issejvja bħala Daqs…</translation>
+    </message>
+    <message>
+        <source>Save as Size</source>
+        <translation>Issejvja bħala Daqs</translation>
+    </message>
+    <message>
+        <source>A library size needs a designation</source>
+        <translation>Daqs tal-librerija jeħtieġ deżinjazzjoni</translation>
+    </message>
+    <message>
+        <source>Save into</source>
+        <translation>Issejvja fi</translation>
+    </message>
+    <message>
+        <source>Into the list</source>
+        <translation>Fil-lista</translation>
+    </message>
+    <message>
+        <source>My Threads</source>
+        <translation>Il-Kamini Tiegħi</translation>
+    </message>
+    <message>
         <source>The number of starts: grooves evenly spaced round the axis, the lead that many pitches</source>
         <translation>In-numru tal-bidu: skanalaturi spazjati b&apos;mod uniformi madwar l-assi, iċ-ċomb li ħafna pitches</translation>
     </message>
@@ -16316,16 +16400,48 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Il-klassi tolleranza: 6g barra, 6H ġewwa</translation>
     </message>
     <message>
+        <source>Based On</source>
+        <translation>Ibbażat fuq</translation>
+    </message>
+    <message>
+        <source>The standard whose profile, flank angle and classes the custom thread takes</source>
+        <translation>L-istandard li minnu l-kamin personalizzat jieħu l-profil, l-angolu tal-ġenb u l-klassijiet</translation>
+    </message>
+    <message>
         <source>Major Diameter</source>
         <translation>Dijametru prinċipali</translation>
     </message>
     <message>
-        <source>The custom thread&apos;s major diameter, on the 60-degree profile</source>
-        <translation>Id-dijametru ewlieni tal-kamin tad-dwana, fuq il-profil ta ’60 grad</translation>
+        <source>The custom thread&apos;s major diameter, on the profile it is based on</source>
+        <translation>Id-dijametru prinċipali tal-kamin personalizzat, fuq il-profil li fuqu huwa bbażat</translation>
     </message>
     <message>
         <source>The distance from one tooth to the next along the axis</source>
         <translation>Id-distanza minn snien wieħed għall-ieħor tul l-assi</translation>
+    </message>
+    <message>
+        <source>Diameter x pitch</source>
+        <translation>Dijametru x pass</translation>
+    </message>
+    <message>
+        <source>A name for the size, such as M10x0.5, without class, hand or starts</source>
+        <translation>Isem għad-daqs, bħal M10x0.5, mingħajr klassi, direzzjoni jew bidu multiplu</translation>
+    </message>
+    <message>
+        <source>Suggest</source>
+        <translation>Issuġġerixxi</translation>
+    </message>
+    <message>
+        <source>Use Suggested Designation: a name from the basis, the major diameter and the pitch</source>
+        <translation>Uża d-deżinjazzjoni ssuġġerita: isem mill-bażi, mid-dijametru prinċipali u mill-pass</translation>
+    </message>
+    <message>
+        <source>The tolerance class of the tapped hole, a label only</source>
+        <translation>Il-klassi tat-tolleranza tat-toqba bil-kamin, tikketta biss</translation>
+    </message>
+    <message>
+        <source>The tolerance class, a label only: 6g outside, 6H inside</source>
+        <translation>Il-klassi tat-tolleranza, tikketta biss: 6g barra, 6H ġewwa</translation>
     </message>
     <message>
         <source>Extra clearance</source>
@@ -16764,8 +16880,28 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Naħa tal-Profil</translation>
     </message>
     <message>
+        <source>Click the flat face of the component that lies on the profile</source>
+        <translation>Ikklikkja l-faċċata ċatta tal-komponent li tinsab fuq il-profil</translation>
+    </message>
+    <message>
+        <source>Click its mount holes</source>
+        <translation>Ikklikkja t-toqob tal-muntaġġ tiegħu</translation>
+    </message>
+    <message>
+        <source>Its holes on that face: a rim, a hole&apos;s wall or a slot&apos;s edge; same-size holes are marked</source>
+        <translation>It-toqob tiegħu fuq dik il-faċċata: tarf tond jew ħajt ta’ toqba, slott minn kwalunkwe xifer tiegħu; it-toqob tal-istess daqs jiġu mmarkati</translation>
+    </message>
+    <message>
+        <source>Click a side of the profile, not its end.</source>
+        <translation>Ikklikkja naħa tal-profil, mhux it-tarf tiegħu.</translation>
+    </message>
+    <message>
         <source>Click a side of a profile; Shift+click mounts at once</source>
         <translation>Ikklikkja fuq naħa ta&apos; profil; Shift+click jimmunta minnufih</translation>
+    </message>
+    <message>
+        <source>The end the Offset is measured from; a click on the side takes the nearest</source>
+        <translation>It-tarf minn fejn jitkejjel l-Offset; klikk fuq in-naħa jieħu l-eqreb wieħed</translation>
     </message>
     <message>
         <source>Along the profile, to the component&apos;s near side from End A or End B</source>
@@ -16796,12 +16932,36 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Ras tad-dado tar-rebit: kullar ċatt jew ras irqiqa u mnaqqsa</translation>
     </message>
     <message>
+        <source>How deep the profile&apos;s holes go: through its first wall, through the whole profile, or the Distance</source>
+        <translation>Kemm imorru fil-fond it-toqob tal-profil: minn ġol-ewwel ħajt, minn ġol-profil kollu, jew id-Distanza</translation>
+    </message>
+    <message>
         <source>Screws</source>
         <translation>Kamini</translation>
     </message>
     <message>
         <source>Library screws in the holes, their length chosen for the component and hole</source>
         <translation>Kamini tal-librerija fit-toqob, bit-tul tagħhom magħżul skont il-komponent u t-toqba</translation>
+    </message>
+    <message>
+        <source>ISO screw</source>
+        <translation>Kamin ISO</translation>
+    </message>
+    <message>
+        <source>Sized to the holes; its length worked out</source>
+        <translation>Fid-daqs tat-toqob; it-tul tiegħu maħdum</translation>
+    </message>
+    <message>
+        <source>Opens the component picker: the library screws as pictures</source>
+        <translation>Jiftaħ il-picker tal-komponenti: il-kamini tal-librerija bħala stampi</translation>
+    </message>
+    <message>
+        <source>An ISO screw, or a screw from your component libraries</source>
+        <translation>Kamin ISO, jew kamin mil-libreriji tal-komponenti tiegħek</translation>
+    </message>
+    <message>
+        <source>Auto: the size the component&apos;s holes clear; or a size for the profile&apos;s holes and screws</source>
+        <translation>Auto: id-daqs li t-toqba tal-komponent hija t-toqba bi spazju ħieles tiegħu; jew daqs għat-toqob tal-profil u għall-kamini</translation>
     </message>
     <message>
         <source>Washer</source>
@@ -16826,6 +16986,14 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>Mount</source>
         <translation>Munta</translation>
+    </message>
+    <message>
+        <source>Pick the component&apos;s mount face.</source>
+        <translation>Agħżel il-faċċata tal-muntaġġ tal-komponent.</translation>
+    </message>
+    <message>
+        <source>The component is mounted; its screws were left out: %1</source>
+        <translation>Il-komponent huwa mmuntat; il-kamini tiegħu tħallew barra: %1</translation>
     </message>
     <message>
         <source>Click one of its holes on that face: all holes of its size are marked</source>
@@ -17356,6 +17524,18 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>The boundaries of all the face&apos;s holes added together</source>
         <translation>Il-limiti tat-toqob kollha tal-faċċata miżjuda flimkien</translation>
+    </message>
+    <message>
+        <source>, modeled</source>
+        <translation>, immudellat</translation>
+    </message>
+    <message>
+        <source>, cosmetic</source>
+        <translation>, kosmetiku</translation>
+    </message>
+    <message>
+        <source>The thread on this face: its size and pitch, drawn as rings (cosmetic) or modeled</source>
+        <translation>Il-kamin fuq din il-faċċata: id-daqs u l-pass tiegħu, imfassal bħala ċrieki (kosmetiku) jew immudellat</translation>
     </message>
     <message>
         <source>The length of a picked edge or curve could not be measured.</source>
@@ -20810,6 +20990,10 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>Repeat Mounted Component</source>
         <translation>Irrepeti l-Komponent Imwaħħal</translation>
+    </message>
+    <message>
+        <source>Pattern Mounted Component</source>
+        <translation>Mudell tal-Komponent Imwaħħal</translation>
     </message>
     <message>
         <source>Rectangular Pattern</source>
@@ -25321,8 +25505,16 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Għaqda li ddur aktar minn dan tibqa&apos; kantuniera</translation>
     </message>
     <message>
-        <source>Tangent keeps the direction of the end pieces; Auto where a piece is tangent to other geometry</source>
-        <translation>It-Tanġenti iżomm id-direzzjoni tal-biċċiet tat-tmiem; Awtomatiku fejn biċċa hija tanġenti għal ġeometrija oħra</translation>
+        <source>The start of the path in the first picked piece&apos;s direction. Tangent keeps the direction there</source>
+        <translation>Il-bidu tal-mogħdija fid-direzzjoni tal-ewwel biċċa magħżula. Tanġenti żżomm id-direzzjoni hemm</translation>
+    </message>
+    <message>
+        <source>The end of the path in the first picked piece&apos;s direction. Tangent keeps the direction there</source>
+        <translation>It-tmiem tal-mogħdija fid-direzzjoni tal-ewwel biċċa magħżula. Tanġenti żżomm id-direzzjoni hemm</translation>
+    </message>
+    <message>
+        <source>Start and End apply to an open path whose pieces share their end points.</source>
+        <translation>Il-Bidu u t-Tmiem japplikaw għal mogħdija miftuħa li l-biċċiet tagħha jaqsmu l-punti tat-truf.</translation>
     </message>
     <message>
         <source>Show Curvature</source>
@@ -25347,10 +25539,6 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>The corner angle must be from 0 to 180 degrees.</source>
         <translation>L-angolu tal-kantuniera jrid ikun minn 0 sa 180 grad.</translation>
-    </message>
-    <message>
-        <source>Ends applies to an open path whose pieces share their end points.</source>
-        <translation>It-Tmiem japplika għal passaġġ miftuħ li l-biċċiet tiegħu jaqsmu l-punti tat-tmiem.</translation>
     </message>
     <message>
         <source>Convert to Curve in %1</source>
@@ -28281,6 +28469,98 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
         <translation>Iffiltra skont l-isem</translation>
     </message>
     <message>
+        <source>The sheet&apos;s title, else the property Title, else the design&apos;s name</source>
+        <translation>It-titlu tal-folja, jew il-proprjetà Titolu, jew l-isem tad-disinn</translation>
+    </message>
+    <message>
+        <source>The design&apos;s or the component&apos;s name</source>
+        <translation>L-isem tad-disinn jew tal-komponent</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s name</source>
+        <translation>L-isem tat-tpinġija</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s drawing number, else the part number</source>
+        <translation>In-numru tat-tpinġija tal-folja, jew in-numru tal-parti</translation>
+    </message>
+    <message>
+        <source>The property Part number</source>
+        <translation>Il-proprjetà Numru tal-parti</translation>
+    </message>
+    <message>
+        <source>The property Description, else the design&apos;s comments</source>
+        <translation>Il-proprjetà Deskrizzjoni, jew il-kummenti tad-disinn</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s Drawn By, else the property Author</source>
+        <translation>L-Imfassla minn tal-folja, jew il-proprjetà Awtur</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s date, else today&apos;s</source>
+        <translation>Id-data tal-folja, jew tal-lum</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s scale</source>
+        <translation>L-iskala tal-folja</translation>
+    </message>
+    <message>
+        <source>The sheet and the number of sheets, such as 1/2</source>
+        <translation>Il-folja u n-numru tal-folji, bħal 1/2</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s number</source>
+        <translation>In-numru tal-folja</translation>
+    </message>
+    <message>
+        <source>The number of sheets</source>
+        <translation>In-numru tal-folji</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s size</source>
+        <translation>Id-daqs tal-folja</translation>
+    </message>
+    <message>
+        <source>The unit of the sheet&apos;s dimensions</source>
+        <translation>L-unità tad-dimensjonijiet tal-folja</translation>
+    </message>
+    <message>
+        <source>The projection method</source>
+        <translation>Il-metodu tal-projezzjoni</translation>
+    </message>
+    <message>
+        <source>The latest revision&apos;s letter</source>
+        <translation>L-ittra tal-aħħar reviżjoni</translation>
+    </message>
+    <message>
+        <source>The release of the version history the design is</source>
+        <translation>Ir-rilaxx fl-istorja tal-verżjonijiet li fih jinsab id-disinn</translation>
+    </message>
+    <message>
+        <source>The property Material, else the bodies&apos; materials</source>
+        <translation>Il-proprjetà Materjal, jew il-materjali tal-korpi</translation>
+    </message>
+    <message>
+        <source>The property Mass, else the bodies&apos; mass</source>
+        <translation>Il-proprjetà Massa, jew il-massa tal-korpi</translation>
+    </message>
+    <message>
+        <source>The template&apos;s own property, filled in per sheet</source>
+        <translation>Il-proprjetà tal-mudell stess, mimlija għal kull folja</translation>
+    </message>
+    <message>
+        <source>Insert Property</source>
+        <translation>Daħħal Proprjetà</translation>
+    </message>
+    <message>
+        <source>Shows</source>
+        <translation>Juri</translation>
+    </message>
+    <message>
+        <source>Any other name in braces shows the component&apos;s property of that name.</source>
+        <translation>Kull isem ieħor bejn il-parentesi graffi juri l-proprjetà tal-komponent b&apos;dak l-isem.</translation>
+    </message>
+    <message>
         <source>User parameter</source>
         <translation>Parametru tal-utent</translation>
     </message>
@@ -28295,6 +28575,10 @@ Iċċekkja l-konnessjoni tal-internet u tiftaħ it-tutorja mill-ġdid.</translat
     <message>
         <source>Insert</source>
         <translation>Daħħal</translation>
+    </message>
+    <message>
+        <source>Insert Pr&amp;operty…</source>
+        <translation>Daħħal Pr&amp;oprjetà…</translation>
     </message>
     <message>
         <source>This design has no parameter %1: the sheet shows its reference as written.</source>
@@ -31441,6 +31725,18 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>Aġġornamenti l-oġġett eżistenti mal-valuri tagħha</translation>
     </message>
     <message>
+        <source>Update print settings only</source>
+        <translation>Aġġorna biss is-settings tal-istampar</translation>
+    </message>
+    <message>
+        <source>Preserves the material and its appearances</source>
+        <translation>Iżomm il-materjal u d-dehriet tiegħu</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Mhux issettjat</translation>
+    </message>
+    <message>
         <source>Row %1, column %2 (page %3 of %4)</source>
         <translation>Ringiela %1, kolonna %2 (paġna %3 ta’ %4)</translation>
     </message>
@@ -32097,6 +32393,10 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
     <message>
         <source>%1 added; the selection is kept for the next command.</source>
         <translation>%1 miżjud; l-għażla tinżamm għall-kmand li jmiss.</translation>
+    </message>
+    <message>
+        <source>%1 added.</source>
+        <translation>%1 miżjud.</translation>
     </message>
     <message>
         <source>a point or midpoint and a point, midpoint or curve; two curve ends become one point</source>
@@ -33607,6 +33907,38 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <source>the web viewer&apos;s %1 has overlapping placeholders</source>
         <translation>l-%1 tal-web viewer għandu postijiet li jaqbżu fuq xulxin</translation>
     </message>
+    <message>
+        <source>Unified</source>
+        <translation>Unified</translation>
+    </message>
+    <message>
+        <source>Whitworth</source>
+        <translation>Whitworth</translation>
+    </message>
+    <message>
+        <source>Trapezoidal</source>
+        <translation>Trapezoidali</translation>
+    </message>
+    <message>
+        <source>ISO Metric</source>
+        <translation>ISO Metriku</translation>
+    </message>
+    <message>
+        <source>%1 TPI</source>
+        <translation>%1 TPI</translation>
+    </message>
+    <message>
+        <source>The standard whose profile and classes the size takes</source>
+        <translation>L-istandard li l-profil u l-klassijiet tiegħu jieħu d-daqs</translation>
+    </message>
+    <message>
+        <source>The size&apos;s name, unique within its list, such as RMS 0.8 in - 36</source>
+        <translation>L-isem tad-daqs, uniku fil-lista tiegħu, bħal RMS 0.8 in - 36</translation>
+    </message>
+    <message>
+        <source>threads per inch</source>
+        <translation>kamini għal kull pulzier</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -34154,12 +34486,12 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>Lesti l-iskeċċ</translation>
     </message>
     <message>
-        <source>Profile</source>
-        <translation>Profil</translation>
-    </message>
-    <message>
         <source>Timber</source>
         <translation>Injam</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>Poġġi</translation>
     </message>
     <message>
         <source>Connect</source>
@@ -39543,6 +39875,10 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>Oħloq tpinġija…</translation>
     </message>
     <message>
+        <source>Show Warning History</source>
+        <translation>Uri l-istorja tat-twissijiet</translation>
+    </message>
+    <message>
         <source>Hide</source>
         <translation>Aħbi</translation>
     </message>
@@ -40319,6 +40655,10 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>Agħżel</translation>
     </message>
     <message>
+        <source>The set has no bodies or components</source>
+        <translation>Is-sett m&apos;għandu l-ebda korp jew komponent</translation>
+    </message>
+    <message>
         <source>Add Selection</source>
         <translation>Żid Għażla</translation>
     </message>
@@ -40539,6 +40879,62 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
     <message>
         <source>The results have no bodies to give an appearance.</source>
         <translation>Ir-riżultati m&apos;għandhomx korpi biex jagħtu dehra.</translation>
+    </message>
+    <message>
+        <source>Point: %1</source>
+        <translation>Punt: %1</translation>
+    </message>
+    <message>
+        <source>Hole: %1</source>
+        <translation>Toqba: %1</translation>
+    </message>
+    <message>
+        <source>Joint: %1</source>
+        <translation>Ġonta: %1</translation>
+    </message>
+    <message>
+        <source>Component: %1</source>
+        <translation>Komponent: %1</translation>
+    </message>
+    <message>
+        <source>Mount setup: %1</source>
+        <translation>Setup tal-muntatura: %1</translation>
+    </message>
+    <message>
+        <source>Copied feature: %1</source>
+        <translation>Karatteristika kkupjata: %1</translation>
+    </message>
+    <message>
+        <source>Fastener: %1</source>
+        <translation>Qafla: %1</translation>
+    </message>
+    <message>
+        <source>Mount %1</source>
+        <translation>Muntaġġ %1</translation>
+    </message>
+    <message>
+        <source>Edit on Its Own</source>
+        <translation>Editja waħdu</translation>
+    </message>
+    <message>
+        <source>Edit %1 on its own?</source>
+        <translation>Editja %1 waħdu?</translation>
+    </message>
+    <message>
+        <source>%1 is part of the mount of %2. Editing it on its own turns the mount into separate features: the joint, the points, the holes and the fasteners stay as they are, but Mount Component no longer edits them, and a change to the mount is then made to each of them on its own.
+
+Undo takes back the edit and the separation together.</source>
+        <translation>%1 huwa parti mill-muntaġġ ta’ %2. Jekk teditjah waħdu, il-muntaġġ isir karatteristiċi separati: il-ġonta, il-punti, it-toqob u l-qfieli jibqgħu kif inhuma, iżda Munta l-Komponent ma jibqax jeditjahom, u bidla fil-muntaġġ imbagħad issir f’kull wieħed minnhom waħdu.
+
+Neħħi l-aħħar azzjoni jneħħi l-editjar u s-separazzjoni flimkien.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Kompli</translation>
+    </message>
+    <message>
+        <source>The mount of %1 is now separate features: Undo takes that back as a step of its own.</source>
+        <translation>Il-muntaġġ ta’ %1 issa huwa karatteristiċi separati: Neħħi l-aħħar azzjoni jneħħi dan bħala pass waħdu.</translation>
     </message>
     <message>
         <source>Select the component to replace, in the Browser or the view.</source>
@@ -40785,6 +41181,22 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>Envelopp</translation>
     </message>
     <message>
+        <source>%1, a mesh body, made by %2</source>
+        <translation>%1, korp tal-malji, maħluq minn %2</translation>
+    </message>
+    <message>
+        <source>%1, a mesh body</source>
+        <translation>%1, korp tal-malji</translation>
+    </message>
+    <message>
+        <source>%1, a surface body, made by %2</source>
+        <translation>%1, korp tal-wiċċ, maħluq minn %2</translation>
+    </message>
+    <message>
+        <source>%1, a surface body</source>
+        <translation>%1, korp tal-wiċċ</translation>
+    </message>
+    <message>
         <source>%1, made by %2</source>
         <translation>%1, magħmul minn %2</translation>
     </message>
@@ -40908,6 +41320,26 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
     <message>
         <source>, conflicting joints</source>
         <translation>, ġonot kunfliġġenti</translation>
+    </message>
+    <message>
+        <source>Hide the joints in the view</source>
+        <translation>Aħbi l-ġonot fil-veduta</translation>
+    </message>
+    <message>
+        <source>Show every joint in the view</source>
+        <translation>Uri l-ġonot kollha fil-veduta</translation>
+    </message>
+    <message>
+        <source>Shown with the Joints folder: click to hide this joint only</source>
+        <translation>Jintwera mal-folder Ġonot: ikklikkja biex taħbi biss din il-ġonta</translation>
+    </message>
+    <message>
+        <source>Hide the joint in the view</source>
+        <translation>Aħbi l-ġonta fil-veduta</translation>
+    </message>
+    <message>
+        <source>Show the joint in the view</source>
+        <translation>Uri l-ġonta fil-veduta</translation>
     </message>
     <message>
         <source>Motion Links</source>
@@ -45511,6 +45943,10 @@ Miżmuma flimkien, il-komponenti jiksbu: %2</translation>
         <translation>Ikkanċella</translation>
     </message>
     <message>
+        <source>%1 (Enter; Shift-click: %1 and keep the panel for the next one)</source>
+        <translation>%1 (Enter; Shift-ikklikkja: %1 u żomm il-panel għal li jmiss)</translation>
+    </message>
+    <message>
         <source>%1 (Enter)</source>
         <translation>%1 (Enter)</translation>
     </message>
@@ -47392,6 +47828,14 @@ Click: %2</translation>
     <message>
         <source>Close Tab</source>
         <translation>Agħlaq it-tab</translation>
+    </message>
+    <message>
+        <source>Open designs: every open design in a list, with a search</source>
+        <translation>Disinji miftuħin: id-disinji miftuħin kollha f&apos;lista, b&apos;tfittxija</translation>
+    </message>
+    <message>
+        <source>Open Designs</source>
+        <translation>Disinji miftuħin</translation>
     </message>
     <message>
         <source>Close</source>
@@ -49286,6 +49730,30 @@ Click: %2</translation>
         <translation>l-ebda liċenzja</translation>
     </message>
     <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Newer versions in the Community library:
+%1
+
+Choose one in Version; Insert gets it. Components already in a design keep their versions.</source>
+        <translation>Verżjonijiet aktar ġodda fil-librerija tal-Komunità:
+%1
+
+Agħżel waħda f’Verżjoni; Daħħal tikseb. Il-komponenti li diġà huma f’disinn izommu l-verżjonijiet tagħhom.</translation>
+    </message>
+    <message>
+        <source>The Community libraries on this computer have no newer versions.</source>
+        <translation>Il-libreriji tal-Komunità fuq dan il-kompjuter m’għandhomx verżjonijiet aktar ġodda.</translation>
+    </message>
+    <message>
+        <source>Could not check:
+%1</source>
+        <translation>Ma setgħetx tiġi ċċekkjata:
+%1</translation>
+    </message>
+    <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;</source>
         <translation>&lt;h3&gt;%1&lt;/h3&gt;</translation>
     </message>
@@ -49761,6 +50229,10 @@ Imbagħad agħżel id-daqs u l-għażliet tal-komponent; Daħħal ipoġġih.</tr
         <translation>biex taġġorna</translation>
     </message>
     <message>
+        <source>a newer version in the Community library: %1 (not downloaded)</source>
+        <translation>verżjoni aktar ġdida fil-librerija tal-Komunità: %1 (mhux imniżżla)</translation>
+    </message>
+    <message>
         <source>newest version</source>
         <translation>L-aktar verżjoni reċenti</translation>
     </message>
@@ -49787,6 +50259,50 @@ Imbagħad agħżel id-daqs u l-għażliet tal-komponent; Daħħal ipoġġih.</tr
     <message>
         <source>No changes chosen.</source>
         <translation>L-ebda bidla ma ntgħażlet.</translation>
+    </message>
+    <message>
+        <source>Check for Newer Versions</source>
+        <translation>Iċċekkja għall-verżjonijiet aktar ġodda</translation>
+    </message>
+    <message>
+        <source>Could not read the newer versions of a Community library in MitCad Cloud: %1</source>
+        <translation>Ma setgħux jinqraw il-verżjonijiet aktar ġodda ta’ librerija tal-Komunità f’MitCad Cloud: %1</translation>
+    </message>
+    <message>
+        <source>Get Library</source>
+        <translation>Ikseb Librerija</translation>
+    </message>
+    <message>
+        <source>Getting a library of the Community library needs a MitCad Cloud account.
+
+Sign in now?</source>
+        <translation>Biex tikseb librerija mil-Librerija tal-Komunità teħtieġ kont ta&apos; MitCad Cloud.
+
+Tidħol issa?</translation>
+    </message>
+    <message>
+        <source>%1 %2 (%3)</source>
+        <translation>%1 %2 (%3)</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Get the library %1 from the MitCad Cloud Community library?
+
+The component changes to it only with Update.</source>
+        <translation>Tikseb il-librerija %1 mil-librerija tal-Komunità ta’ MitCad Cloud?
+
+Il-komponent jinbidel għaliha biss b’Aġġorna.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>Qed tikseb %1 minn MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not get %1: %2</source>
+        <translation>Ma setax jinkiseb %1: %2</translation>
     </message>
     <message>
         <source>Get Missing Libraries</source>
@@ -58521,6 +59037,14 @@ Agħżel il-fajl tagħha biex tissewwa l-projezzjonijiet?</translation>
         <translation>Isib u jdaħħal komponenti tal-Librerija tal-Komunità ta&apos; MitCad Cloud</translation>
     </message>
     <message>
+        <source>Thread Library…</source>
+        <translation>Librerija tal-Kamini…</translation>
+    </message>
+    <message>
+        <source>Your own thread sizes: create, edit, import, export and update them</source>
+        <translation>Daqsijiet tal-kamini tiegħek: oħloq, editja, importa, esporta u aġġorna</translation>
+    </message>
+    <message>
         <source>&amp;Insert from Library…</source>
         <translation>D&amp;aħħal mill-Librerija…</translation>
     </message>
@@ -58543,6 +59067,10 @@ Agħżel il-fajl tagħha biex tissewwa l-projezzjonijiet?</translation>
     <message>
         <source>&amp;Material Library…</source>
         <translation>Librerija tal-&amp;Materjal…</translation>
+    </message>
+    <message>
+        <source>Thr&amp;ead Library…</source>
+        <translation>Librerija tal-Ka&amp;mini…</translation>
     </message>
     <message>
         <source>P&amp;rinter Library…</source>
@@ -60621,6 +61149,50 @@ Delete all the same? Those changes are lost.</source>
         <source>Whether the view picks the selected components; off, it passes them by</source>
         <translation>Jekk mixgħul, il-veduta tagħżel il-komponenti magħżula; jekk mitfi, tgħaddi minn fuqhom</translation>
     </message>
+    <message>
+        <source>Show Warning History</source>
+        <translation>Uri l-istorja tat-twissijiet</translation>
+    </message>
+    <message>
+        <source>Open Designs…</source>
+        <translation>Disinji miftuħin…</translation>
+    </message>
+    <message>
+        <source>Lists every open design, with a search, and shows the one chosen</source>
+        <translation>Jelenka d-disinji miftuħin kollha, b&apos;tfittxija, u juri dak magħżul</translation>
+    </message>
+    <message>
+        <source>Next Design</source>
+        <translation>Id-disinn li jmiss</translation>
+    </message>
+    <message>
+        <source>Shows the design shown before this one, or the next tab in tab order</source>
+        <translation>Juri d-disinn li ntwera qabel dan, jew it-tab li jmiss fl-ordni tat-tabs</translation>
+    </message>
+    <message>
+        <source>Previous Design</source>
+        <translation>Id-disinn ta&apos; qabel</translation>
+    </message>
+    <message>
+        <source>Shows the design shown least recently, or the previous tab in tab order</source>
+        <translation>Juri d-disinn li ntwera l-eqdem, jew it-tab ta&apos; qabel fl-ordni tat-tabs</translation>
+    </message>
+    <message>
+        <source>Next Tab</source>
+        <translation>It-tab li jmiss</translation>
+    </message>
+    <message>
+        <source>Shows the design of the tab on the right</source>
+        <translation>Juri d-disinn tat-tab fuq il-lemin</translation>
+    </message>
+    <message>
+        <source>Previous Tab</source>
+        <translation>It-tab ta&apos; qabel</translation>
+    </message>
+    <message>
+        <source>Shows the design of the tab on the left</source>
+        <translation>Juri d-disinn tat-tab fuq ix-xellug</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -61472,6 +62044,18 @@ Ikklikkja biex tara l-messaġġi ta’ din is-sessjoni.</translation>
     <message>
         <source>Messages</source>
         <translation>Messaġġi</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Twissijiet</translation>
+    </message>
+    <message>
+        <source>Drag to move the list</source>
+        <translation>Kebbes biex tmexxi l-lista</translation>
+    </message>
+    <message>
+        <source>No warnings yet in this session.</source>
+        <translation>Għad m&apos;hemm l-ebda twissija f&apos;din is-sessjoni.</translation>
     </message>
     <message>
         <source>No messages yet in this session.</source>
@@ -62372,6 +62956,21 @@ Ikklikkja biex tara l-messaġġi ta’ din is-sessjoni.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::OpenDesignsPopup</name>
+    <message>
+        <source>Open designs</source>
+        <translation>Disinji miftuħin</translation>
+    </message>
+    <message>
+        <source>Switch designs</source>
+        <translation>Biddel id-disinji</translation>
+    </message>
+    <message>
+        <source>Search open designs</source>
+        <translation>Fittex fid-disinji miftuħin</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::OpeningsWindow</name>
     <message>
         <source>Openings</source>
@@ -63006,10 +63605,6 @@ Ikklikkja biex tara l-messaġġi ta’ din is-sessjoni.</translation>
         <translation>Esportazzjoni tal-parametri għal fajl CSV</translation>
     </message>
     <message>
-        <source>Search parameters</source>
-        <translation>Parametri tat-tiftix</translation>
-    </message>
-    <message>
         <source>Search</source>
         <translation>Fittex</translation>
     </message>
@@ -63018,20 +63613,12 @@ Ikklikkja biex tara l-messaġġi ta’ din is-sessjoni.</translation>
         <translation>Gruppi</translation>
     </message>
     <message>
-        <source>No grouping</source>
-        <translation>L-ebda raggruppament</translation>
-    </message>
-    <message>
         <source>Group by model location</source>
         <translation>Grupp skont il-post tal-mudell</translation>
     </message>
     <message>
         <source>Group by parameter name</source>
         <translation>Grupp skond l-isem tal-parametru</translation>
-    </message>
-    <message>
-        <source>Group the parameters by the places that use them, or list each one&apos;s uses</source>
-        <translation>Iġbor il-parametri skont il-postijiet li jużawhom, jew elenka l-użi ta&apos; kull wieħed</translation>
     </message>
     <message>
         <source>Parameters grouped</source>
@@ -63130,24 +63717,44 @@ Ikklikkja biex tara l-messaġġi ta’ din is-sessjoni.</translation>
         <translation>Bejn il-minimu u l-massimu</translation>
     </message>
     <message>
-        <source>&amp;Parameters</source>
-        <translation>&amp;Parametri</translation>
-    </message>
-    <message>
-        <source>No published parameters yet. Click a parameter&apos;s ★ in the Parameters tab to put it on the form.</source>
-        <translation>Għad m’hemmx parametri ppubblikati. Ikklikkja l-★ ta’ parametru fit-tab Parametri biex tpoġġih fil-formola.</translation>
-    </message>
-    <message>
-        <source>For&amp;m</source>
-        <translation>For&amp;mola</translation>
-    </message>
-    <message>
         <source>&amp;Tables</source>
         <translation>&amp;Tabelli</translation>
     </message>
     <message>
-        <source>Edit &amp;Formula…</source>
-        <translation>Editja &amp;Formula…</translation>
+        <source>Search the parameters, the form and the tables</source>
+        <translation>Fittex fil-parametri, fil-formola u fit-tabelli</translation>
+    </message>
+    <message>
+        <source>Find text on every tab: the tabs with a match are marked</source>
+        <translation>Fittex test fuq kull tab: it-tabs b&apos;ħaġa li taqbel huma mmarkati</translation>
+    </message>
+    <message>
+        <source>Standard view</source>
+        <translation>Veduta standard</translation>
+    </message>
+    <message>
+        <source>Saved groups on User Parameters, each owner&apos;s parameters on Model Parameters</source>
+        <translation>Gruppi ssejvjati fi Parametri tal-utent, il-parametri ta&apos; kull sid fi Parametri tal-mudell</translation>
+    </message>
+    <message>
+        <source>Each place in the model with the parameters it uses</source>
+        <translation>Kull post fil-mudell bil-parametri li juża</translation>
+    </message>
+    <message>
+        <source>Each parameter with the places that use it</source>
+        <translation>Kull parametru bil-postijiet li jużawh</translation>
+    </message>
+    <message>
+        <source>Standard view shows saved groups and owners; the other two show where parameters are used</source>
+        <translation>Veduta standard turi l-gruppi ssejvjati u s-sidien; it-tnejn l-oħra juru fejn jintużaw il-parametri</translation>
+    </message>
+    <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters or Model Parameters tab to put it on the form.</source>
+        <translation>Għad m&apos;hemm l-ebda parametru ppubblikat. Ikklikkja fuq ★ ta&apos; parametru fit-tab Parametri tal-utent jew Parametri tal-mudell biex tpoġġih fuq il-formola.</translation>
+    </message>
+    <message>
+        <source>&amp;Edit Formula…</source>
+        <translation>&amp;Editja l-Formula…</translation>
     </message>
     <message>
         <source>Edit the selected parameter&apos;s formula and limits</source>
@@ -63236,6 +63843,10 @@ Ikklikkja biex tara l-messaġġi ta’ din is-sessjoni.</translation>
     <message>
         <source>A new user parameter: its name, Tab, its expression, Enter</source>
         <translation>Parametru ġdid tal-utent: l-isem tiegħu, Tab, l-espressjoni tiegħu, Enter</translation>
+    </message>
+    <message>
+        <source>A new user parameter in %1: its name, Tab, its expression, Enter</source>
+        <translation>Parametru ġdid tal-utent f’%1: isem, Tab, l-espressjoni tiegħu, Enter</translation>
     </message>
     <message>
         <source>Give the new parameter a name.</source>
@@ -63384,16 +63995,28 @@ Ikklikkja biex tara l-messaġġi ta’ din is-sessjoni.</translation>
         <translation>Editja l-parametru Grupp %1</translation>
     </message>
     <message>
-        <source>Group the user parameters alone, or all parameters</source>
-        <translation>Grupp il-parametri utent waħdu, jew parametri kollha</translation>
+        <source>User parameters groups User Parameters alone; All parameters groups both tabs</source>
+        <translation>Parametri tal-utent jiġbor fi gruppi biss it-tab Parametri tal-utent; Il-parametri kollha jiġbor fi gruppi ż-żewġ tabs</translation>
+    </message>
+    <message>
+        <source>Choose Standard view to make and see groups of user parameters</source>
+        <translation>Agħżel Veduta standard biex tagħmel u tara gruppi ta&apos; parametri tal-utent</translation>
+    </message>
+    <message>
+        <source>&amp;User Parameters</source>
+        <translation>Parametri tal-&amp;utent</translation>
+    </message>
+    <message>
+        <source>&amp;Model Parameters</source>
+        <translation>Parametri tal-&amp;mudell</translation>
+    </message>
+    <message>
+        <source>&amp;Form</source>
+        <translation>&amp;Formola</translation>
     </message>
     <message>
         <source>Choose a grouping to group the user parameters or all parameters</source>
         <translation>Agħżel raggruppament biex tiggruppa l-parametri tal-utent jew il-parametri kollha</translation>
-    </message>
-    <message>
-        <source>Choose No grouping to make and see groups of user parameters</source>
-        <translation>Agħżel L-ebda raggruppament biex tagħmel u tara gruppi ta ’parametri tal-utent</translation>
     </message>
     <message>
         <source>Nothing in the design uses %1</source>
@@ -63587,6 +64210,13 @@ Ikklikkja biex tara l-messaġġi ta’ din is-sessjoni.</translation>
     <message>
         <source>Component Picker - %1</source>
         <translation>Picker komponenti - %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PointerNotice</name>
+    <message>
+        <source>Message</source>
+        <translation>Messaġġ</translation>
     </message>
 </context>
 <context>
@@ -64719,8 +65349,8 @@ Ikklikkja biex tara l-messaġġi ta’ din is-sessjoni.</translation>
         <translation>Valuri kkalkulati</translation>
     </message>
     <message>
-        <source>Also the values worked out from the design: volume, area, mass, a member&apos;s length</source>
-        <translation>Ukoll il-valuri maħduma mill-disinn: volum, żona, massa, it-tul tal-membru</translation>
+        <source>Also the values worked out from the design: volume, area, mass, length, thickness</source>
+        <translation>Anke l-valuri kkalkulati mid-disinn: volum, erja, massa, tul, ħxuna</translation>
     </message>
     <message>
         <source>Property</source>
@@ -64789,6 +65419,10 @@ Ikklikkja biex tara l-messaġġi ta’ din is-sessjoni.</translation>
     <message>
         <source>%1 gave %2</source>
         <translation>%1 gave %2</translation>
+    </message>
+    <message>
+        <source>Written as %1</source>
+        <translation>Miktub bħala %1</translation>
     </message>
     <message>
         <source>Own type, based on %1</source>
@@ -68335,6 +68969,10 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
         <translation>Uri l-presets li l-isem tagħhom fih it-test</translation>
     </message>
     <message>
+        <source>Select Changed Presets</source>
+        <translation>Agħżel is-settings issettjati minn qabel li nbidlu</translation>
+    </message>
+    <message>
         <source>Presets</source>
         <translation>Issettjar minn qabel</translation>
     </message>
@@ -68439,6 +69077,58 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
     <message>
         <source>One material, a variant per printer and nozzle</source>
         <translation>Materjal wieħed, varjant għal kull printer u żennuna</translation>
+    </message>
+    <message>
+        <source>Material defaults</source>
+        <translation>Valuri prestabbiliti tal-materjal</translation>
+    </message>
+    <message>
+        <source>%1 — %2 — %3</source>
+        <translation>%1 — %2 — %3</translation>
+    </message>
+    <message>
+        <source>This design: %1</source>
+        <translation>Dan id-disinn: %1</translation>
+    </message>
+    <message>
+        <source>%1: %2 → %3</source>
+        <translation>%1: %2 → %3</translation>
+    </message>
+    <message>
+        <source>Kept to preserve the other variants</source>
+        <translation>Inżamm biex jiġu ppreservati l-varjanti l-oħra</translation>
+    </message>
+    <message>
+        <source>Review Print Settings</source>
+        <translation>Irrevedi s-settings tal-istampar</translation>
+    </message>
+    <message>
+        <source>Current → incoming values. A difference may be a local edit or a slicer change. There is no previous import snapshot to tell them apart.</source>
+        <translation>Valuri attwali → ġodda. Differenza tista’ tkun editjar lokali jew bidla fis-slicer. M’hemmx kopja tal-importazzjoni preċedenti biex tagħraf id-differenza.</translation>
+    </message>
+    <message>
+        <source>Print settings differences</source>
+        <translation>Differenzi fis-settings tal-istampar</translation>
+    </message>
+    <message>
+        <source>The selected print settings already match.</source>
+        <translation>Is-settings tal-istampar magħżula diġà jaqblu.</translation>
+    </message>
+    <message>
+        <source>&amp;Update Print Settings</source>
+        <translation>&amp;Aġġorna s-settings tal-istampar</translation>
+    </message>
+    <message>
+        <source>&amp;Back</source>
+        <translation>&amp;Lura</translation>
+    </message>
+    <message>
+        <source>Different print settings</source>
+        <translation>Settings tal-istampar differenti</translation>
+    </message>
+    <message>
+        <source>Same print settings</source>
+        <translation>L-istess settings tal-istampar</translation>
     </message>
     <message>
         <source>&amp;Merge</source>
@@ -70137,8 +70827,8 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
         <translation>Kolonna ġdida wara dik kurrenti</translation>
     </message>
     <message>
-        <source>Re&amp;move Column</source>
-        <translation>&amp;Neħħi Kolonna</translation>
+        <source>Remove &amp;Column</source>
+        <translation>Neħħi &amp;Kolonna</translation>
     </message>
     <message>
         <source>Remove the current column (when no parameter uses it)</source>
@@ -70386,6 +71076,249 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
     </message>
 </context>
 <context>
+    <name>mitcad::ThreadLibraryDialog</name>
+    <message>
+        <source>Thread Library</source>
+        <translation>Librerija tal-Kamini</translation>
+    </message>
+    <message>
+        <source>Designation</source>
+        <translation>Deżinjazzjoni</translation>
+    </message>
+    <message>
+        <source>Based On</source>
+        <translation>Ibbażat fuq</translation>
+    </message>
+    <message>
+        <source>Major Diameter</source>
+        <translation>Dijametru Ewlieni</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <translation>Pass</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Verżjoni</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Stat</translation>
+    </message>
+    <message>
+        <source>Thread</source>
+        <translation>Kamin</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Daqs</translation>
+    </message>
+    <message>
+        <source>New List</source>
+        <translation>Lista Ġdida</translation>
+    </message>
+    <message>
+        <source>An empty list of thread sizes in the selected place</source>
+        <translation>Lista vojta ta’ daqsijiet tal-kamini fil-post magħżul</translation>
+    </message>
+    <message>
+        <source>New Size</source>
+        <translation>Daqs Ġdid</translation>
+    </message>
+    <message>
+        <source>A thread size of your own in the selected list</source>
+        <translation>Daqs tal-kamin tiegħek fil-lista magħżula</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Idduplika</translation>
+    </message>
+    <message>
+        <source>A copy of the selected size, or of a built-in size, under a new id</source>
+        <translation>Kopja tad-daqs magħżul, jew ta’ daqs integrat, taħt id ġdid</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Editja</translation>
+    </message>
+    <message>
+        <source>Change the selected size; a change of its values raises its version</source>
+        <translation>Biddel id-daqs magħżul; bidla fil-valuri tiegħu żżid il-verżjoni tiegħu</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Ħassar</translation>
+    </message>
+    <message>
+        <source>Delete the selected size or list; designs keep their copies</source>
+        <translation>Ħassar id-daqs jew il-lista magħżula; id-disinni jżommu l-kopji tagħhom</translation>
+    </message>
+    <message>
+        <source>Copy to Other Place</source>
+        <translation>Ikkopja għal Post Ieħor</translation>
+    </message>
+    <message>
+        <source>Copy the selected size with its id and version to the other place</source>
+        <translation>Ikkopja d-daqs magħżul bl-id u l-verżjoni tiegħu fil-post l-ieħor</translation>
+    </message>
+    <message>
+        <source>Export List…</source>
+        <translation>Esporta l-Lista…</translation>
+    </message>
+    <message>
+        <source>Write the selected list as stored to a file of your choice</source>
+        <translation>Ikteb il-lista magħżula kif hi maħżuna f’fajl li tagħżel</translation>
+    </message>
+    <message>
+        <source>Import List…</source>
+        <translation>Importa Lista…</translation>
+    </message>
+    <message>
+        <source>Read a list file into My library or This project</source>
+        <translation>Aqra fajl ta’ lista fil-librerija tiegħi jew f’Dan il-proġett</translation>
+    </message>
+    <message>
+        <source>Show Folder</source>
+        <translation>Uri l-Folder</translation>
+    </message>
+    <message>
+        <source>Open the folder of the selected place&apos;s thread lists</source>
+        <translation>Iftaħ il-folder tal-listi tal-kamini tal-post magħżul</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Aġġorna</translation>
+    </message>
+    <message>
+        <source>Read the thread lists again, also those put in the folder by hand</source>
+        <translation>Aqra l-listi tal-kamini mill-ġdid, anke dawk li tpoġġew fil-folder bl-idejn</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aġġorna</translation>
+    </message>
+    <message>
+        <source>Take the newer library size for the selected threads</source>
+        <translation>Ħu d-daqs aktar ġdid tal-librerija għall-kamini magħżula</translation>
+    </message>
+    <message>
+        <source>Update All</source>
+        <translation>Aġġorna Kollox</translation>
+    </message>
+    <message>
+        <source>Take the newer library sizes for every listed thread</source>
+        <translation>Ħu d-daqsijiet aktar ġodda tal-librerija għall-kamini kollha elenkati</translation>
+    </message>
+    <message>
+        <source>Keep These</source>
+        <translation>Żomm Dawn</translation>
+    </message>
+    <message>
+        <source>Keep the selected threads&apos; own values; this version is not offered again</source>
+        <translation>Żomm il-valuri proprji tal-kamini magħżula; din il-verżjoni ma terġax tiġi offruta</translation>
+    </message>
+    <message>
+        <source>Newer library sizes for threads of this design</source>
+        <translation>Daqsijiet aktar ġodda tal-librerija għall-kamini ta’ dan id-disinn</translation>
+    </message>
+    <message>
+        <source>The design is in no project</source>
+        <translation>Id-disinn mhuwiex f’ebda proġett</translation>
+    </message>
+    <message>
+        <source>No folder</source>
+        <translation>L-ebda folder</translation>
+    </message>
+    <message>
+        <source>Conflicting: correct its id or version</source>
+        <translation>Konfliġġ: ikkoreġi l-id jew il-verżjoni tiegħu</translation>
+    </message>
+    <message>
+        <source>Shadowed by This project&apos;s size of the same id</source>
+        <translation>Moħbi mid-daqs ta’ Dan il-proġett bl-istess id</translation>
+    </message>
+    <message>
+        <source>%1: not loaded: %2</source>
+        <translation>%1: mhux mgħobbi: %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 sa %2</translation>
+    </message>
+    <message>
+        <source>Name of the list</source>
+        <translation>Isem tal-lista</translation>
+    </message>
+    <message>
+        <source>Built-in size</source>
+        <translation>Daqs integrat</translation>
+    </message>
+    <message>
+        <source>Into the list</source>
+        <translation>Fil-lista</translation>
+    </message>
+    <message>
+        <source>My Threads</source>
+        <translation>Il-Kamini Tiegħi</translation>
+    </message>
+    <message>
+        <source>Edit Size</source>
+        <translation>Editja d-Daqs</translation>
+    </message>
+    <message>
+        <source>Delete the thread size %1? Designs that use it keep their copies.</source>
+        <translation>Tħassar id-daqs tal-kamin %1? Id-disinni li jużawh jżommu l-kopji tagħhom.</translation>
+    </message>
+    <message>
+        <source>Delete the thread list %1 and its sizes? Designs that use them keep their copies.</source>
+        <translation>Tħassar il-lista tal-kamini %1 u d-daqsijiet tagħha? Id-disinni li jużawhom jżommu l-kopji tagħhom.</translation>
+    </message>
+    <message>
+        <source>Export List</source>
+        <translation>Esporta l-Lista</translation>
+    </message>
+    <message>
+        <source>Thread lists (*.json)</source>
+        <translation>Listi tal-kamini (*.json)</translation>
+    </message>
+    <message>
+        <source>Import List</source>
+        <translation>Importa Lista</translation>
+    </message>
+    <message>
+        <source>Nothing was imported: %1</source>
+        <translation>Ma ġie importat xejn: %1</translation>
+    </message>
+    <message>
+        <source>Sizes of the file have the id of a size of %1 with other values (%2 in all). Keep the existing sizes, replace them with the file&apos;s, or keep both?</source>
+        <translation>Daqsijiet tal-fajl għandhom l-id ta’ daqs ta’ %1 b’valuri oħra (%2 b’kollox). Iżżomm id-daqsijiet eżistenti, tissostitwixxihom b’dawk tal-fajl, jew iżżomm it-tnejn?</translation>
+    </message>
+    <message>
+        <source>Keep Existing</source>
+        <translation>Żomm l-Eżistenti</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Sostitwixxi</translation>
+    </message>
+    <message>
+        <source>Keep Both</source>
+        <translation>Żomm it-Tnejn</translation>
+    </message>
+    <message>
+        <source>The design is in no project.</source>
+        <translation>Id-disinn mhuwiex f’ebda proġett.</translation>
+    </message>
+    <message>
+        <source>There is no folder for My library.</source>
+        <translation>M’hemm ebda folder għal-librerija tiegħi.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::TimelineHistoryList</name>
     <message>
         <source>History list</source>
@@ -70434,6 +71367,10 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
 </context>
 <context>
     <name>mitcad::TimelineStrip</name>
+    <message>
+        <source>Mount %1</source>
+        <translation>Muntaġġ %1</translation>
+    </message>
     <message numerus="yes">
         <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;%n feature(s); double-click to open</source>
         <translation>
@@ -70466,6 +71403,23 @@ Kull ma ma jintbagħatx fi żmien %n sek. jintbagħat meta jerġa’ jinfetaħ i
     <message>
         <source>&lt;br&gt;Project Again (right-click) projects them again, keeping their constraints and dimensions</source>
         <translation>&lt;br&gt;Project Again (right-click) jipproġebixxi minnhom mill-ġdid, iżommu restrizzjonijiet tagħhom u dimensjonijiet</translation>
+    </message>
+    <message>
+        <source>Right-click it and choose Bring the Holes Along.</source>
+        <translation>Ikklikkja fuqu bil-lemin u agħżel Ġib It-Toqob Miegħu.</translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to edit the mount</source>
+        <translation>
+            <numerusform>&lt;br&gt;Karatteristiċi: %n. Ikklikkja biex teditja l-muntaġġ</numerusform>
+            <numerusform>&lt;br&gt;Karatteristiċi: %n. Ikklikkja biex teditja l-muntaġġ</numerusform>
+            <numerusform>&lt;br&gt;Karatteristiċi: %n. Ikklikkja biex teditja l-muntaġġ</numerusform>
+            <numerusform>&lt;br&gt;Karatteristiċi: %n. Ikklikkja biex teditja l-muntaġġ</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A mount&apos;s cell does not move: Mount Component keeps its features where they are.</source>
+        <translation>Iċ-ċella ta’ muntaġġ ma tiċċaqlaqx: Munta l-Komponent iżomm il-karatteristiċi tiegħu fejn huma.</translation>
     </message>
     <message>
         <source>It cannot go there.</source>
@@ -72186,6 +73140,58 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation> %</translation>
     </message>
     <message>
+        <source>In recently used order</source>
+        <translation>Fl-ordni tal-aħħar użu</translation>
+    </message>
+    <message>
+        <source>In tab order</source>
+        <translation>Fl-ordni tat-tabs</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab shows the design shown before; held, it lists the designs in the order they were shown</source>
+        <translation>Ctrl+Tab juri d-disinn li ntwera qabel; jekk jinżamm, jelenka d-disinji fl-ordni li fiha ntwerew</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab shows the next tab to the right, the last one the first</source>
+        <translation>Ctrl+Tab juri t-tab li jmiss fuq il-lemin, l-aħħar waħda l-ewwel waħda</translation>
+    </message>
+    <message>
+        <source>The order Next Design and Previous Design go through the window&apos;s designs</source>
+        <translation>L-ordni li fiha Id-disinn li jmiss u Id-disinn ta&apos; qabel jgħaddu mid-disinji tat-tieqa</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab switches:</source>
+        <translation>Ctrl+Tab jibdel:</translation>
+    </message>
+    <message>
+        <source>Keep the selection after a constraint</source>
+        <translation>Żomm l-għażla wara restrizzjoni</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
+        <translation>Iżomm il-ġeometrija magħżula magħżula wara restrizzjoni, għar-restrizzjoni li jmiss jew Kostruzzjoni (X)</translation>
+    </message>
+    <message>
+        <source>The color every sketch&apos;s closed regions are filled with in the view</source>
+        <translation>Il-kulur li bih jimtlew fil-veduta r-reġjuni magħluqa ta&apos; kull abbozz</translation>
+    </message>
+    <message>
+        <source>How strongly the regions are filled; at 0 % only their outlines show</source>
+        <translation>Kemm jimtlew bil-qawwa r-reġjuni; fi 0 % jidhru biss il-kontorni tagħhom</translation>
+    </message>
+    <message>
+        <source>Profile fill:</source>
+        <translation>Mili tal-profil:</translation>
+    </message>
+    <message>
+        <source>Opacit&amp;y:</source>
+        <translation>&amp;Opaċità:</translation>
+    </message>
+    <message>
+        <source>Profile Fill Color</source>
+        <translation>Kulur tal-mili tal-profil</translation>
+    </message>
+    <message>
         <source>100 % is Fit&apos;s view; less shows more around the sketch, more zooms in</source>
         <translation>100% hija l-vista ta&apos; Fit; anqas turi aktar madwar l-iskeċċ, aktar żżid</translation>
     </message>
@@ -72252,6 +73258,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Constrained Curve Color</source>
         <translation>Kulur tal-kurva ristretta</translation>
+    </message>
+    <message>
+        <source>How wide projected curves are drawn; Thin is as wide as other curves</source>
+        <translation>Kemm huma wiesgħin il-kurvi proġettati; Irqiq huwa wiesa daqs il-kurvi l-oħra</translation>
+    </message>
+    <message>
+        <source>Projected line width:</source>
+        <translation>Wisa tal-linji proġettati:</translation>
     </message>
     <message>
         <source>How see-through Fade Bodies makes the bodies while you sketch</source>
@@ -72814,6 +73828,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Spazjar tar-ringieli tal-Lista tal-istorja:</translation>
     </message>
     <message>
+        <source>Show hints in the message band</source>
+        <translation>Uri l-ħjiel fil-medda tal-messaġġi</translation>
+    </message>
+    <message>
+        <source>Off: the Floating layout&apos;s band leaves hints out; View › Message History lists them</source>
+        <translation>Off: il-medda tat-tqassim Floating tħalli barra l-ħjiel; Veduta › Storja tal-messaġġ telenkahom</translation>
+    </message>
+    <message>
         <source>Docked</source>
         <translation>Imwaħħal</translation>
     </message>
@@ -73104,6 +74126,50 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Corner dot si&amp;ze:</source>
         <translation>&amp;Daqs tad-dot tar-rokna:</translation>
+    </message>
+    <message>
+        <source>Warnings at cursor</source>
+        <translation>Twissijiet fil-kursur</translation>
+    </message>
+    <message>
+        <source>Shows warnings and refused actions beside the pointer for a moment</source>
+        <translation>Juri twissijiet u azzjonijiet miċħuda ħdejn il-kursur għal mument</translation>
+    </message>
+    <message>
+        <source> ms</source>
+        <translation> ms</translation>
+    </message>
+    <message>
+        <source>How long a warning shows beside the pointer</source>
+        <translation>Kemm idum jidher twissija ħdejn il-kursur</translation>
+    </message>
+    <message>
+        <source>Show for:</source>
+        <translation>Uri għal:</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Agħlaq</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Awtomatiku</translation>
+    </message>
+    <message>
+        <source>As close to the pointer as it fits</source>
+        <translation>Kemm jista&apos; jkun qrib il-kursur</translation>
+    </message>
+    <message>
+        <source>Close to the pointer, clear of the row or item the action was for</source>
+        <translation>Qrib il-kursur, bogħod mir-ringiela jew mill-element tal-azzjoni</translation>
+    </message>
+    <message>
+        <source>Where a warning shows beside the pointer</source>
+        <translation>Fejn tidher twissija ħdejn il-kursur</translation>
+    </message>
+    <message>
+        <source>Position of warning:</source>
+        <translation>Pożizzjoni tat-twissija:</translation>
     </message>
     <message>
         <source>Adaptive</source>
@@ -75935,6 +77001,10 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <source>Sent %1 %2 to MitCad Cloud.</source>
         <translation>Mibgħuta %1 %2 biex MitCad Cloud.</translation>
     </message>
+    <message>
+        <source>%1 (not downloaded)</source>
+        <translation>%1 (mhux imniżżel)</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::community</name>
@@ -76351,12 +77421,24 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>Intersezzjoni tal-Estensjoni tax-xifer</translation>
     </message>
     <message>
+        <source>Line of Edge Extension</source>
+        <translation>Linja tal-estensjoni tax-xifer</translation>
+    </message>
+    <message>
+        <source>Line in View</source>
+        <translation>Linja fil-veduta</translation>
+    </message>
+    <message>
         <source>End of Center Mark</source>
         <translation>It-tmiem tal-Marka taċ-Ċentru</translation>
     </message>
     <message>
         <source>End of Centerline</source>
         <translation>It-tmiem tal-Linja taċ-ċentru</translation>
+    </message>
+    <message>
+        <source>Thread %1 of %2</source>
+        <translation>Kamin %1 ta’ %2</translation>
     </message>
     <message>
         <source>Seam of %1</source>
@@ -77657,6 +78739,10 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>Editja Test…</translation>
     </message>
     <message>
+        <source>Flip to Supplementary Angle</source>
+        <translation>Aqleb għall-angolu supplimentari</translation>
+    </message>
+    <message>
         <source>Add Missing Balloons</source>
         <translation>Żid blalen nieqsa</translation>
     </message>
@@ -78010,12 +79096,16 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>Tpoġġi PNG, JPEG jew immaġni SVG, bħal logo, f&apos;kaxxa żewġ klikks jagħtu</translation>
     </message>
     <message>
-        <source>The step that clicks and moves snap to</source>
-        <translation>Il-pass li tikklikkja u timxi snap biex</translation>
-    </message>
-    <message>
         <source>Grid</source>
         <translation>Gradilja</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Mitfi</translation>
+    </message>
+    <message>
+        <source>The step that clicks and moves snap to; near a line&apos;s end or a cell&apos;s edge they snap to it</source>
+        <translation>Il-pass li miegħu jeħlu l-klikks u l-movimenti; qrib it-tarf ta&apos; linja jew it-tarf ta&apos; ċellola jeħlu magħhom</translation>
     </message>
     <message>
         <source>Height</source>
@@ -78038,6 +79128,66 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>Jiġbed il-blokk tat-titolu, l-oqsma tiegħu u t-tabella tar-reviżjoni</translation>
     </message>
     <message>
+        <source>From the block&apos;s lower left corner</source>
+        <translation>Mill-kantuniera t&apos;isfel tax-xellug tal-blokk</translation>
+    </message>
+    <message>
+        <source>Start X</source>
+        <translation>X tal-Bidu</translation>
+    </message>
+    <message>
+        <source>Start Y</source>
+        <translation>Y tal-Bidu</translation>
+    </message>
+    <message>
+        <source>End X</source>
+        <translation>X tat-Tarf</translation>
+    </message>
+    <message>
+        <source>End Y</source>
+        <translation>Y tat-Tarf</translation>
+    </message>
+    <message>
+        <source>Its width</source>
+        <translation>Il-wisa’ tiegħu</translation>
+    </message>
+    <message>
+        <source>Its height</source>
+        <translation>L-għoli tiegħu</translation>
+    </message>
+    <message>
+        <source>Cell X</source>
+        <translation>X taċ-Ċellola</translation>
+    </message>
+    <message>
+        <source>Cell Y</source>
+        <translation>Y taċ-Ċellola</translation>
+    </message>
+    <message>
+        <source>Cell Width</source>
+        <translation>Wisa’ taċ-Ċellola</translation>
+    </message>
+    <message>
+        <source>Cell Height</source>
+        <translation>Għoli taċ-Ċellola</translation>
+    </message>
+    <message>
+        <source>Image X</source>
+        <translation>X tal-Immaġni</translation>
+    </message>
+    <message>
+        <source>Image Y</source>
+        <translation>Y tal-Immaġni</translation>
+    </message>
+    <message>
+        <source>Image Width</source>
+        <translation>Wisa’ tal-Immaġni</translation>
+    </message>
+    <message>
+        <source>Image Height</source>
+        <translation>Għoli tal-Immaġni</translation>
+    </message>
+    <message>
         <source>Written small in the cell&apos;s upper left corner</source>
         <translation>Miktub żgħir fil-kantuniera taċ-ċellula fuq ix-xellug</translation>
     </message>
@@ -78050,8 +79200,84 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
         <translation>L-għoli tal-kapitali tat-test, mm</translation>
     </message>
     <message>
+        <source>The height of the label&apos;s capitals, mm</source>
+        <translation>L-għoli tal-ittri kapitali tat-tikketta, mm</translation>
+    </message>
+    <message>
+        <source>A label height is a size in millimeters, not %1.</source>
+        <translation>L-għoli ta&apos; tikketta huwa daqs f&apos;millimetri, mhux %1.</translation>
+    </message>
+    <message>
+        <source>Label Height (mm)</source>
+        <translation>Għoli tat-Tikketta (mm)</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Xellug</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Lemin</translation>
+    </message>
+    <message>
+        <source>Where the label and the text sit across the cell</source>
+        <translation>Fejn joqogħdu t-tikketta u t-test tul iċ-ċellola</translation>
+    </message>
+    <message>
+        <source>Align</source>
+        <translation>Allinjament</translation>
+    </message>
+    <message>
         <source>Deletes the selected line, field or image</source>
         <translation>Ħassar il-linja magħżula, qasam jew immaġni</translation>
+    </message>
+    <message>
+        <source>Its name; a field shows it written in braces, such as {Checked By}</source>
+        <translation>L-isem tagħha; qasam juriha miktuba bejn il-parentesi graffi, bħal {Checked By}</translation>
+    </message>
+    <message>
+        <source>No default</source>
+        <translation>L-ebda default</translation>
+    </message>
+    <message>
+        <source>What it shows until a sheet&apos;s Sheet… gives it a value</source>
+        <translation>Dak li juri sakemm Folja … ta&apos; folja tagħtih valur</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Neħħi</translation>
+    </message>
+    <message>
+        <source>Removes this property from the template</source>
+        <translation>Ineħħi din il-proprjetà mill-mudell</translation>
+    </message>
+    <message>
+        <source>A property needs a name.</source>
+        <translation>Proprjetà teħtieġ isem.</translation>
+    </message>
+    <message>
+        <source>A property&apos;s name cannot hold a brace.</source>
+        <translation>L-isem ta&apos; proprjetà ma jistax ikun fih parentesi graffa.</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself; give the property another name.</source>
+        <translation>%1 jimtela waħdu; agħti lill-proprjetà isem ieħor.</translation>
+    </message>
+    <message>
+        <source>The template has a property of that name already.</source>
+        <translation>Il-mudell diġà għandu proprjetà b&apos;dak l-isem.</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>Proprjetajiet</translation>
+    </message>
+    <message>
+        <source>Add Property</source>
+        <translation>Żid Proprjetà</translation>
+    </message>
+    <message>
+        <source>Adds a property of the template&apos;s own, filled in per sheet in Sheet…</source>
+        <translation>Iżid proprjetà tal-mudell stess, mimlija għal kull folja f&apos;Folja …</translation>
     </message>
     <message>
         <source>Done</source>
@@ -79392,6 +80618,14 @@ Jekk toħroġ mill-programm, dan joħroġ ukoll mill-programmi l-oħra tal-Codex
     <message>
         <source>%1 does not match this MitCad (its protocol version is %2, MitCad&apos;s is %3); install them together</source>
         <translation>%1 ma jaqbilx dan MitCad (il-verżjoni tal-protokoll tagħha hija %2, MitCad huwa %3); tinstallahom flimkien</translation>
+    </message>
+    <message>
+        <source>the render process crashed after writing the image</source>
+        <translation>il-proċess tar-rendering waqaf wara li nkiteb l-immaġni</translation>
+    </message>
+    <message>
+        <source>the render process ended with exit code %1 after writing the image</source>
+        <translation>il-proċess tar-rendering intemm wara li nkiteb l-immaġni (il-kodiċi tal-ħruġ %1)</translation>
     </message>
     <message>
         <source>the render process crashed</source>
@@ -82096,6 +83330,14 @@ Aċċetta jżomm l-%1 mingħajrhom; Kanċella tieħu lura.</translation>
     <message>
         <source>Selected curves become construction geometry, as X does; else new geometry does</source>
         <translation>Kurvi magħżula jsiru ġeometrija tal-kostruzzjoni, kif jagħmel X; inkella ġeometrija ġdida tagħmel</translation>
+    </message>
+    <message>
+        <source>Keep selection</source>
+        <translation>Żomm l-għażla</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
+        <translation>Iżomm il-ġeometrija magħżula magħżula wara restrizzjoni, għar-restrizzjoni li jmiss jew Kostruzzjoni (X)</translation>
     </message>
     <message>
         <source>Signed distances</source>

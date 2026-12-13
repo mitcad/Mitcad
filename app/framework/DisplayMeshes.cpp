@@ -15,8 +15,15 @@
 #include <QJsonValue>
 #include <QtLogging>
 
+#include <BRepAdaptor_Surface.hxx>
 #include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
+#include <GeomAbs_SurfaceType.hxx>
 #include <Message_ProgressIndicator.hxx>
+#include <Poly_Triangulation.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
 #include <Message_ProgressScope.hxx>
 #include <Standard_Failure.hxx>
 
@@ -87,9 +94,42 @@ bool displayMeshStore() {
 // the shapes without a section with `options`, and one of each section's
 // with `swept` (the view's final options in both tiers, so that a stand-in's
 // meshes are the final tier's: meshForDisplay). How many were meshed.
+std::size_t meshForViewOnce(const std::vector<TopoDS_Shape>& shapes, const std::vector<double>& sections,
+                            const io::MeshOptions& options, const io::MeshOptions& swept,
+                            const Message_ProgressRange& range, io::MeshReport* report);
+
+// For the UI tests (mitcad#4562): MITCAD_TEST_DISPLAY_MESH_FAIL=cylinder
+// leaves the faces on cylinders of what the view's meshing meshed without a
+// triangulation, as OCCT's mesher leaves a face it fails on, so that a test
+// draws a body with such a face (viewMeshes false) from a design of its own.
+void failFacesForTest(const std::vector<TopoDS_Shape>& shapes) {
+  static const bool cylinders =
+      qEnvironmentVariable("MITCAD_TEST_DISPLAY_MESH_FAIL").trimmed() == QLatin1String("cylinder");
+  if (!cylinders) {
+    return;
+  }
+  BRep_Builder builder;
+  for (const TopoDS_Shape& shape : shapes) {
+    for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+      const TopoDS_Face& face = TopoDS::Face(it.Current());
+      if (BRepAdaptor_Surface(face, false).GetType() == GeomAbs_Cylinder) {
+        builder.UpdateFace(face, occ::handle<Poly_Triangulation>());
+      }
+    }
+  }
+}
+
 std::size_t meshForView(const std::vector<TopoDS_Shape>& shapes, const std::vector<double>& sections,
                         const io::MeshOptions& options, const io::MeshOptions& swept,
                         const Message_ProgressRange& range, io::MeshReport* report) {
+  const std::size_t meshed = meshForViewOnce(shapes, sections, options, swept, range, report);
+  failFacesForTest(shapes);
+  return meshed;
+}
+
+std::size_t meshForViewOnce(const std::vector<TopoDS_Shape>& shapes, const std::vector<double>& sections,
+                            const io::MeshOptions& options, const io::MeshOptions& swept,
+                            const Message_ProgressRange& range, io::MeshReport* report) {
   std::map<double, std::vector<TopoDS_Shape>> groups;
   for (std::size_t i = 0; i < shapes.size(); ++i) {
     const double section = i < sections.size() ? sections[i] : 0.0;

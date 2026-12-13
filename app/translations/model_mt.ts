@@ -12536,12 +12536,24 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 %2: ma jsemmi l-ebda korp</translation>
     </message>
     <message>
+        <source>%1 (major diameter %2 mm, pitch %3 mm)</source>
+        <translation>%1 (dijametru ewlieni %2 mm, pass %3 mm)</translation>
+    </message>
+    <message>
         <source>%1 Move it within them, or take it out of the pattern.</source>
         <translation>%1 Mexxiha fi ħdanhom, jew tieħu barra mill-mudell.</translation>
     </message>
     <message>
         <source>%1 appearances made, expected %2</source>
         <translation>Inħolqu %1 dehriet, mistennija %2</translation>
+    </message>
+    <message>
+        <source>%1 cannot be patterned or mirrored as a feature: a %2 has no tool body to repeat; to copy what it made, choose Bodies as the type and select its bodies</source>
+        <translation>%1 ma jistax jiġi mmudellat jew rifless bħala karatteristika: %2 m&apos;għandux korp tal-għodda biex jirrepeti; biex tikkopja dak li ħoloq, agħżel Korpi bħala t-tip u agħżel il-korpi tiegħu</translation>
+    </message>
+    <message>
+        <source>%1 conflicts: version %2 of its id is known with other values (%3); nothing was imported</source>
+        <translation>%1 għandu konfliġġ: il-verżjoni %2 ta’ dan l-id hija magħrufa b’valuri oħra (%3); ma ġie importat xejn</translation>
     </message>
     <message>
         <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount</source>
@@ -12592,8 +12604,32 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 isegwi %2, li huwa barra mill-mudell toolpath. kopji tiegħu jaqtgħu f&apos;materjal mhux maħdum bil-magni. Żid %3 għall-mudell jew tneħħi %4.</translation>
     </message>
     <message>
+        <source>%1 follows an offset; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>%1 isegwi offset; agħżel il-kurvi kollha tal-offset biex tħassarhom flimkien, jew uża Ikkonverti biex Unlinked Sketch Ġeometrija</translation>
+    </message>
+    <message>
+        <source>%1 follows offset %2; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>%1 isegwi l-offset %2; agħżel il-kurvi kollha tal-offset biex tħassarhom flimkien, jew uża Ikkonverti biex Unlinked Sketch Ġeometrija</translation>
+    </message>
+    <message>
         <source>%1 has a mount frame %2 already: give the face another name</source>
         <translation>%1 diġà għandu qafas tal-muntaġġ %2: agħti lill-faċċata isem ieħor</translation>
+    </message>
+    <message>
+        <source>%1 has a thread list of that name already</source>
+        <translation>%1 diġà għandu lista tal-kamini b’dan l-isem</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size %2 already</source>
+        <translation>%1 diġà għandu daqs tal-kamin %2</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already</source>
+        <translation>%1 diġà għandu daqs tal-kamin b’dan l-id</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already: an id is unique within its place</source>
+        <translation>%1 diġà għandu daqs tal-kamin b’dan l-id: l-id huwa uniku fil-post tiegħu</translation>
     </message>
     <message>
         <source>%1 has an operation the setup does not have.</source>
@@ -12636,12 +12672,32 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 m&apos;għandux twaqqif tal-muntaġġ: agħżel il-faċċata li tinsab fuqha u t-toqob tal-muntaġġ tiegħu, imbagħad sostitwixxi mill-ġdid</translation>
     </message>
     <message>
+        <source>%1 has no newer library size to take</source>
+        <translation>%1 m’għandux daqs aktar ġdid tal-librerija x’jieħu</translation>
+    </message>
+    <message>
         <source>%1 has no operations.</source>
         <translation>%1 m&apos;għandha l-ebda operazzjonijiet.</translation>
     </message>
     <message>
         <source>%1 has no result before the sketch</source>
         <translation>%1 m&apos;għandux riżultat qabel l-iskeċċ</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread list</source>
+        <translation>%1 m’għandu ebda lista tal-kamini bħal din</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread size</source>
+        <translation>%1 m’għandu ebda daqs tal-kamin bħal dan</translation>
+    </message>
+    <message>
+        <source>%1 has no thread list “%2”</source>
+        <translation>%1 m’għandu ebda lista tal-kamini “%2”</translation>
+    </message>
+    <message>
+        <source>%1 has no thread size %2</source>
+        <translation>%1 m’għandu ebda daqs tal-kamin %2</translation>
     </message>
     <message>
         <source>%1 holds the component the Build parts go in: mount another component</source>
@@ -12652,8 +12708,16 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 huwa korp ta&apos; %2, mhux ta&apos; %3</translation>
     </message>
     <message>
+        <source>%1 is a copy of a set of mounts: pattern the set&apos;s first mount</source>
+        <translation>%1 hija kopja ta&apos; sett ta&apos; twaħħil: agħmel mudell mill-ewwel twaħħil tas-sett</translation>
+    </message>
+    <message>
         <source>%1 is an open edge of a surface, which a 3D sketch does not keep linked (it keeps named edges, vertices and sketch entities one by one)</source>
         <translation>%1 huwa tarf miftuħ ta&apos; wiċċ, li skeċċ 3D ma jżommux marbut (iżomm truf bl-isem, vertiċi u entitajiet tal-iskeċċ wieħed wieħed)</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself and cannot be a property of the template</source>
+        <translation>%1 jimtela waħdu u ma jistax ikun proprjetà tal-mudell</translation>
     </message>
     <message>
         <source>%1 is in %2 and %3: an operation is in one pattern only.</source>
@@ -12676,6 +12740,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 mhuwiex komponent immuntat</translation>
     </message>
     <message>
+        <source>%1 is not a joint whose frames can be shown</source>
+        <translation>%1 mhix ġonta li l-frejms tagħha jistgħu jintwerew</translation>
+    </message>
+    <message>
         <source>%1 is not a model edge: a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or an edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
         <translation>%1 mhuwiex tarf tal-mudell: tarf ta&apos; taħlita huwa kurva tal-iskeċċ (&quot;c3&quot;) jew tarf, {&quot;body&quot;, &quot;edge&quot;} jew {&quot;body&quot;, &quot;free_edges&quot;}</translation>
     </message>
@@ -12684,12 +12752,28 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 mhuwiex kurva waħda tal-iskeċċ jew tarf wieħed ta&apos; korp</translation>
     </message>
     <message>
+        <source>%1 is not placed in the component the Build parts go in</source>
+        <translation>%1 mhuwiex imqiegħed fil-komponent li fih jidħlu l-partijiet ta&apos; Ibni</translation>
+    </message>
+    <message>
+        <source>%1 is the first of a repeated set: this pattern puts its copies elsewhere than along its profile; change the set&apos;s count and distance, or pattern a mount of its own</source>
+        <translation>%1 huwa l-ewwel f&apos;sett ripetut: dan il-mudell iqiegħed il-kopji tiegħu f&apos;post ieħor minbarra tul il-profil tiegħu; biddel l-għadd u d-distanza tas-sett, jew agħmel mudell minn twaħħil tiegħu stess</translation>
+    </message>
+    <message>
         <source>%1 items on the sheet are set aside as forming operations: hardware pressed into it, or features formed into it; the sheet and the Flat Pattern keep the hole each leaves through the sheet</source>
         <translation>%1 oġġetti fuq il-folja jitqiegħdu fil-ġenb bħala operazzjonijiet ta&apos; ffurmar: hardware magħfus fiha, jew karatteristiċi ffurmati fiha; il-folja u l-Mudell ċatt iżommu t-toqba li kull wieħed iħalli minn ġol-folja</translation>
     </message>
     <message>
         <source>%1 items set aside are fused into the sheet with no trace of the holes they are mounted in: the sheet and the Flat Pattern keep their bores, which may be smaller; cut each mounting hole there with a Hole of its diameter</source>
         <translation>%1 oġġetti mqiegħda għal rashom huma magħquda fil-folja mingħajr traċċa tat-toqob li fihom huma mmuntati: il-folja u l-Mudell ċatt iżommu t-toqob tagħhom, li jistgħu jkunu iżgħar; aqta&apos; hemm kull toqba tal-immuntar b&apos;Toqba tad-dijametru tagħha</translation>
+    </message>
+    <message>
+        <source>%1 library thread sizes have this designation: %2; name the basis, or choose by library and id</source>
+        <translation>%1 daqsijiet tal-kamini tal-librerija għandhom din id-deżinjazzjoni: %2; semmi l-bażi, jew agħżel skont il-librerija u l-id</translation>
+    </message>
+    <message>
+        <source>%1 made no surface body to copy</source>
+        <translation>%1 ma ħoloq ebda korp tal-wiċċ biex jinkopja</translation>
     </message>
     <message>
         <source>%1 must be written in one of G54 to G59.</source>
@@ -12736,8 +12820,32 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1 jestendi lil hinn minn tarf ta&apos; %2</translation>
     </message>
     <message>
+        <source>%1 refers to a parameter and cannot be a property of the template</source>
+        <translation>%1 jirreferi għal parametru u ma jistax ikun proprjetà tal-mudell</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself through %2: a value cannot refer back to itself</source>
+        <translation>%1 jirreferi għalih innifsu permezz ta’ %2: valur ma jistax jirreferi lura għalih innifsu</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself: a value cannot refer back to itself</source>
+        <translation>%1 jirreferi għalih innifsu: valur ma jistax jirreferi lura għalih innifsu</translation>
+    </message>
+    <message>
+        <source>%1 sews its patch onto the body it fills, which a copy of the feature cannot repeat: to copy that body with its patch, choose Bodies as the type and select the body</source>
+        <translation>%1 jaħjat il-garża tiegħu mal-korp li jimla, li kopja tal-karatteristika ma tistax tirrepeti: biex tikkopja dak il-korp bil-garża tiegħu, agħżel Korpi bħala t-tip u agħżel il-korp</translation>
+    </message>
+    <message>
         <source>%1 sides were read, not two</source>
         <translation>inqraw %1 naħat, mhux tnejn</translation>
+    </message>
+    <message>
+        <source>%1 sizes of the file have the id of a size of %2 with other values (%3): choose Keep existing, Replace or Keep both</source>
+        <translation>%1 daqsijiet tal-fajl għandhom l-id ta’ daqs ta’ %2 b’valuri oħra (%3): agħżel Żomm l-Eżistenti, Sostitwixxi jew Żomm it-Tnejn</translation>
+    </message>
+    <message>
+        <source>%1 would fail with the newer library size, so none was updated: %2</source>
+        <translation>%1 jonqos bid-daqs aktar ġdid tal-librerija, għalhekk ma ġie aġġornat xejn: %2</translation>
     </message>
     <message>
         <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
@@ -12772,6 +12880,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>%1: parti ma tirreferi l-ebda fajl</translation>
     </message>
     <message>
+        <source>%1: it has two properties named %2</source>
+        <translation>%1: għandu żewġ proprjetajiet bl-isem %2</translation>
+    </message>
+    <message>
         <source>%1: its component list names no assembly</source>
         <translation>%1: il-lista tal-komponenti tiegħu ma ssemmi l-ebda assemblaġġ</translation>
     </message>
@@ -12790,6 +12902,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>%1: reading configuration %2</source>
         <translation>%1: qed tinqara l-konfigurazzjoni %2</translation>
+    </message>
+    <message>
+        <source>%1: the label of the field %2 has no height</source>
+        <translation>%1: it-tikketta tal-qasam %2 m&apos;għandhiex għoli</translation>
     </message>
     <message>
         <source>%1: the license %2 is not one MitCad accepts for shared libraries</source>
@@ -12826,6 +12942,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>%1: the name is used by another row</source>
         <translation>%1: l-isem huwa użat minn ringiela oħra</translation>
+    </message>
+    <message>
+        <source>%1: the newer library size cannot be taken: %2</source>
+        <translation>%1: ma jistax jittieħed id-daqs aktar ġdid tal-librerija: %2</translation>
     </message>
     <message>
         <source>%1: the nozzle diameter must be greater than zero</source>
@@ -17226,6 +17346,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Kopja %1 mill-Librerija</translation>
     </message>
     <message>
+        <source>Copy Thread Size %1</source>
+        <translation>Ikkopja d-Daqs tal-Kamin %1</translation>
+    </message>
+    <message>
         <source>Copy in %1</source>
         <translation>Kopja f’%1</translation>
     </message>
@@ -17686,6 +17810,14 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Ħassar it-Tabella %1</translation>
     </message>
     <message>
+        <source>Delete Thread List %1</source>
+        <translation>Ħassar il-Lista tal-Kamini %1</translation>
+    </message>
+    <message>
+        <source>Delete Thread Size %1</source>
+        <translation>Ħassar id-Daqs tal-Kamin %1</translation>
+    </message>
+    <message>
         <source>Delete a profile</source>
         <translation>Ħassar profil</translation>
     </message>
@@ -17826,6 +17958,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Operazzjoni duplikata CAM</translation>
     </message>
     <message>
+        <source>Duplicate Thread Size %1</source>
+        <translation>Idduplika d-Daqs tal-Kamin %1</translation>
+    </message>
+    <message>
         <source>Each strain and stress of the stress–strain curve must be a number</source>
         <translation>Kull strain u stress tal-kurva stress-strain għandu jkun numru</translation>
     </message>
@@ -17952,6 +18088,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>Edit Text in %1</source>
         <translation>Editja Test f&apos;%1</translation>
+    </message>
+    <message>
+        <source>Edit Thread Size %1</source>
+        <translation>Editja d-Daqs tal-Kamin %1</translation>
     </message>
     <message>
         <source>Edit hatching on %1 of %2</source>
@@ -19036,6 +19176,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Hide Dimensjonijiet tal-%1</translation>
     </message>
     <message>
+        <source>Hide Joints</source>
+        <translation>Aħbi l-ġonot</translation>
+    </message>
+    <message>
         <source>Hide Origin</source>
         <translation>Oriġini</translation>
     </message>
@@ -19290,6 +19434,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>Import Table %1</source>
         <translation>Tabella tal-Importazzjoni %1</translation>
+    </message>
+    <message>
+        <source>Import Thread List %1</source>
+        <translation>Importa l-Lista tal-Kamini %1</translation>
     </message>
     <message>
         <source>Import levels and grids</source>
@@ -19698,6 +19846,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>Keep %1 model annotations in %2</source>
         <translation>Żomm %1 annotazzjonijiet mudell f&apos;%2</translation>
+    </message>
+    <message>
+        <source>Keep Thread Sizes</source>
+        <translation>Żomm id-Daqsijiet tal-Kamini</translation>
     </message>
     <message>
         <source>Keep a formula result within bounds</source>
@@ -20614,6 +20766,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Multi-għodda ramming volum</translation>
     </message>
     <message>
+        <source>My library</source>
+        <translation>Il-librerija tiegħi</translation>
+    </message>
+    <message>
         <source>Name Bodies</source>
         <translation>Korpi tal-Isem</translation>
     </message>
@@ -20668,6 +20824,14 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>New Component %1</source>
         <translation>Komponent ġdid %1</translation>
+    </message>
+    <message>
+        <source>New Thread List %1</source>
+        <translation>Lista Ġdida tal-Kamini %1</translation>
+    </message>
+    <message>
+        <source>New Thread Size %1</source>
+        <translation>Daqs Ġdid tal-Kamin %1</translation>
     </message>
     <message>
         <source>Newer on the remote</source>
@@ -22342,6 +22506,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
         <translation>Referenza%1 hija f&apos;dokument ieħor</translation>
     </message>
     <message>
+        <source>Refers to nothing in this design: %1; shown as written</source>
+        <translation>Ma jirreferi għal xejn f’dan id-disinn: %1; muri kif inkiteb</translation>
+    </message>
+    <message>
         <source>Refreshing the index</source>
         <translation>Aġġornament tal-indiċi</translation>
     </message>
@@ -22516,6 +22684,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>Rename Table %1 to %2</source>
         <translation>Ibdel l-isem tat-Tabella %1 għal %2</translation>
+    </message>
+    <message>
+        <source>Rename Thread List %1</source>
+        <translation>Erġa’ Semmi l-Lista tal-Kamini %1</translation>
     </message>
     <message>
         <source>Renamed from %1</source>
@@ -23308,6 +23480,10 @@ Librerija ta’ komponenti ta’ MitCad (%2). Ġibha f’MitCad b’Libreriji &g
     <message>
         <source>Show Folded Body</source>
         <translation>Uri Korp mitwija</translation>
+    </message>
+    <message>
+        <source>Show Joints</source>
+        <translation>Uri l-ġonot</translation>
     </message>
     <message>
         <source>Show Origin</source>
@@ -26710,6 +26886,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>Dan il-post kien salvat minn MitCad aktar ġdid, li jikteb programmi b&apos;modi dan MitCad ma jafx: huwa jirrifjuta li post magħha pjuttost milli tikteb il-programm differenti.</translation>
     </message>
     <message>
+        <source>This project</source>
+        <translation>Dan il-proġett</translation>
+    </message>
+    <message>
         <source>This remote does not accept MitCad&apos;s lock references</source>
         <translation>Dan il-remot ma jaċċettax referenzi lock MitCad</translation>
     </message>
@@ -26756,6 +26936,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>Thread Angle (deg)</source>
         <translation>Kamin Angolu (grad)</translation>
+    </message>
+    <message>
+        <source>Thread Sizes</source>
+        <translation>Daqsijiet tal-Kamini</translation>
     </message>
     <message>
         <source>Thread depth</source>
@@ -27496,12 +27680,24 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>Aġġornament CAM Għodod</translation>
     </message>
     <message>
+        <source>Update Filament Print Settings</source>
+        <translation>Aġġorna s-settings tal-istampar tal-filament</translation>
+    </message>
+    <message>
         <source>Update Library Components</source>
         <translation>Komponenti tal-Librerija tal-Aġġornament</translation>
     </message>
     <message>
         <source>Update Link %1</source>
         <translation>Aġġornament Link %1</translation>
+    </message>
+    <message>
+        <source>Update Thread Size from Library</source>
+        <translation>Aġġorna d-Daqs tal-Kamin mil-Librerija</translation>
+    </message>
+    <message>
+        <source>Update Thread Sizes from Library</source>
+        <translation>Aġġorna d-Daqsijiet tal-Kamini mil-Librerija</translation>
     </message>
     <message>
         <source>Update the proposed weld symbols of %1</source>
@@ -28018,10 +28214,6 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 frame has no footprint (a foot&apos;s)</source>
         <translation>a %1 qafas m&apos;għandu l-ebda impronta (sieq)</translation>
-    </message>
-    <message>
-        <source>a %1 frame has no height (a grid&apos;s or a foot&apos;s)</source>
-        <translation>frejm %1 m&apos;għandu l-ebda għoli (grilja jew saqajn)</translation>
     </message>
     <message>
         <source>a %1 frame has no pitch (a grid&apos;s or a foot&apos;s)</source>
@@ -29968,6 +30160,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>korp magħżul mhuwiex magħmul mill-karatteristiċi tad-disinn: neħħi l-marka</translation>
     </message>
     <message>
+        <source>a chosen thread has no newer library size to take</source>
+        <translation>kamin magħżul m’għandux daqs aktar ġdid tal-librerija x’jieħu</translation>
+    </message>
+    <message>
         <source>a chunk %1 where its name was expected</source>
         <translation>biċċa %1 fejn l-isem tiegħu kien mistenni</translation>
     </message>
@@ -31230,10 +31426,6 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a custom thread has no designation: its major diameter and pitch are given (`custom`)</source>
         <translation>Kamin personalizzat m’għandux denominazzjoni. Agħti d-dijametru l-kbir u l-pass tiegħu (`custom`)</translation>
-    </message>
-    <message>
-        <source>a custom thread has no tolerance class</source>
-        <translation>kamin tad-dwana m&apos;għandux klassi ta&apos; tolleranza</translation>
     </message>
     <message>
         <source>a custom thread needs its size: `custom` with its `major` diameter and `pitch`</source>
@@ -33176,6 +33368,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>liwi ffurmat mhuwiex fejn il-faċċati ċatti tiegħu jpoġġuha: ma jmissux tul il-linji tanġenzjali tagħha</translation>
     </message>
     <message>
+        <source>a formed bend split by a hole or cut-out across it cannot be developed from its faces: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>liwja ffurmata maqsuma minn toqba jew qatgħa li taqsamha ma tistax tiġi żviluppata mill-uċuħ tagħha: il-biċċiet taċ-ċilindru tagħha ma jispiċċawx fejn jispiċċaw il-ponot tal-uċuħ ċatti tagħha</translation>
+    </message>
+    <message>
         <source>a formed bend&apos;s wall is %1 mm thick between its two cylindrical faces, but the rules&apos; thickness is %2 mm: choose rules of the body&apos;s thickness</source>
         <translation>ħajt ta&apos; liwi ffurmat huwa ħoxnin %1 mm bejn iż-żewġ faċċati ċilindriċi tiegħu, iżda l-ħxuna tar-regoli hija %2 mm: agħżel ir-regoli tal-ħxul tal-korp</translation>
     </message>
@@ -34156,6 +34352,18 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>texture librerija teħtieġ il-kompitu eżatt tal-komponent</translation>
     </message>
     <message>
+        <source>a library thread size gives the thread&apos;s size: leave out `custom.%1`</source>
+        <translation>daqs tal-kamin tal-librerija jagħti d-daqs tal-kamin: ħalli barra `custom.%1`</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`, or by its `designation` (and `basis`): %1</source>
+        <translation>daqs tal-kamin tal-librerija jissemma bil-`library` u l-`id` tiegħu, jew bid-`designation` tiegħu (u `basis`): %1</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`: %1</source>
+        <translation>daqs tal-kamin tal-librerija jissemma bil-`library` u l-`id` tiegħu: %1</translation>
+    </message>
+    <message>
         <source>a library&apos;s item keeps its own version and origin</source>
         <translation>oġġett tal-librerija jżomm il-verżjoni u l-oriġini tiegħu stess</translation>
     </message>
@@ -34182,6 +34390,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a line does not start at its anchor</source>
         <translation>linja ma tibdiex fl-ankra tagħha</translation>
+    </message>
+    <message>
+        <source>a line drawn in the view or an edge extension&apos;s line is a reference of an angle dimension only</source>
+        <translation>linja miġbuda fil-veduta jew il-linja ta&apos; estensjoni tax-xifer hija biss referenza ta&apos; dimensjoni angolari</translation>
     </message>
     <message>
         <source>a line has a length</source>
@@ -35080,6 +35292,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>komponent immuntat jitkejjel minn tarf A, tarf B jew min-nofs</translation>
     </message>
     <message>
+        <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
+        <translation>komponent imwaħħal jiġi f&apos;mudell b&apos;Rettangolari, Ċirkolari jew Mudell tal-passaġġ jew b&apos;Irrifletti, mhux b&apos;%1</translation>
+    </message>
+    <message>
         <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
         <translation>komponent immuntat idur b&apos;kwarti ta&apos; dawra: 0, 90, 180 jew 270 grad</translation>
     </message>
@@ -35830,6 +36046,14 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a pattern of %1 places %2</source>
         <translation>mudell ta %1 postijiet %2</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component patterns it alone: leave the other components out of the pattern of %1</source>
+        <translation>mudell ta&apos; komponent imwaħħal jagħmel mudell minnu waħdu: ħalli barra l-komponenti l-oħra mill-mudell ta&apos; %1</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component takes no other fields</source>
+        <translation>mudell ta&apos; komponent imwaħħal ma jieħu l-ebda kamp ieħor</translation>
     </message>
     <message>
         <source>a pattern of components is spaced by Spacing or Extent</source>
@@ -36812,6 +37036,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>pjanċa tal-istampar</translation>
     </message>
     <message>
+        <source>a print settings update needs one filament preset</source>
+        <translation>Aġġornament tas-settings tal-istampar jeħtieġ konfigurazzjoni waħda tal-filament issettjata minn qabel</translation>
+    </message>
+    <message>
         <source>a printed ball of %1 mm does not reach the print bed in a %2 mm wide bearing: %3 mm at least</source>
         <translation>ballun stampat ta’ %1 mm ma jilħaqx il-qiegħ tal-istampar f’bering wiesa’ ta’ %2 mm: mill-inqas %3 mm</translation>
     </message>
@@ -37030,6 +37258,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a property needs a key</source>
         <translation>propjetà teħtieġ ċavetta</translation>
+    </message>
+    <message>
+        <source>a property needs a name</source>
+        <translation>proprjetà teħtieġ isem</translation>
     </message>
     <message>
         <source>a property set needs a name</source>
@@ -38452,6 +38684,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>daqs lil hinn mill-memorja</translation>
     </message>
     <message>
+        <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
+        <translation>daqs b’bosta bidu tal-kamin ma jistax jiġi dduplikat f’librerija tal-kamini</translation>
+    </message>
+    <message>
         <source>a sketch curve</source>
         <translation>kurva skeċċ</translation>
     </message>
@@ -39440,6 +39676,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>taper fuq estrużjoni tal-wiċċ tal-kurvi</translation>
     </message>
     <message>
+        <source>a taper thread cannot be duplicated into a thread library</source>
+        <translation>kamin konikali ma jistax jiġi dduplikat f’librerija tal-kamini</translation>
+    </message>
+    <message>
         <source>a tapered curved face: FreeCAD tapers by offsetting planar wires (its own extrusion fails)</source>
         <translation>faċċata mgħawġa u inklinata: FreeCAD joħloq l-inklinazzjoni b’offset ta’ linji magħluqa f’pjan (l-estrużjoni tiegħu tfalli)</translation>
     </message>
@@ -39672,6 +39912,26 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
         <translation>kamin minn fejn l-għodda mhijiex magħrufa</translation>
     </message>
     <message>
+        <source>a thread library is My library (`user`) or This project (`project`)</source>
+        <translation>librerija tal-kamini hija l-librerija tiegħi (`user`) jew Dan il-proġett (`project`)</translation>
+    </message>
+    <message>
+        <source>a thread list needs a name</source>
+        <translation>lista tal-kamini teħtieġ isem</translation>
+    </message>
+    <message>
+        <source>a thread list needs its schema version</source>
+        <translation>lista tal-kamini teħtieġ il-verżjoni tal-iskema tagħha</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name may have at most %1 characters</source>
+        <translation>l-isem ta’ lista tal-kamini jista’ jkollu massimu ta’ %1 karattri</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name must be one line of text</source>
+        <translation>l-isem ta’ lista tal-kamini għandu jkun linja waħda ta’ test</translation>
+    </message>
+    <message>
         <source>a thread of several starts is not made with rounded crests and roots</source>
         <translation>kamin b&apos;bosta bidu ma jsirx b&apos;qċaċet u għeruq arrotondati</translation>
     </message>
@@ -39690,6 +39950,42 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread over the whole wall has no room to fade out: give it a depth</source>
         <translation>ħajta fuq il-ħajt kollu m&apos;għandux spazju biex fade out: jagħtuha fond</translation>
+    </message>
+    <message>
+        <source>a thread size needs its designation, major diameter and pitch</source>
+        <translation>daqs tal-kamin jeħtieġ id-deżinjazzjoni, id-dijametru ewlieni u l-pass tiegħu</translation>
+    </message>
+    <message>
+        <source>a thread size of a library needs a designation</source>
+        <translation>daqs tal-kamin ta’ librerija jeħtieġ deżinjazzjoni</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s id is 1 to %1 letters, digits, hyphens, underscores or dots</source>
+        <translation>l-id ta’ daqs tal-kamin huwa minn 1 sa %1 ittri, ċifri, ħifen, sottolinji jew punti</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s major diameter must be greater than zero</source>
+        <translation>id-dijametru ewlieni ta’ daqs tal-kamin għandu jkun akbar minn żero</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin is a thread library, `user` or `project`, not `%1`</source>
+        <translation>l-oriġini ta’ daqs tal-kamin hija librerija tal-kamini, `user` jew `project`, mhux `%1`</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the id of the library&apos;s size</source>
+        <translation>l-oriġini ta’ daqs tal-kamin teħtieġ l-id tad-daqs tal-librerija</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the version copied, 1 or more</source>
+        <translation>l-oriġini ta’ daqs tal-kamin teħtieġ il-verżjoni kkopjata, 1 jew aktar</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s pitch must be greater than zero</source>
+        <translation>il-pass ta’ daqs tal-kamin għandu jkun akbar minn żero</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s version is 1 or more</source>
+        <translation>il-verżjoni ta’ daqs tal-kamin hija 1 jew aktar</translation>
     </message>
     <message>
         <source>a thread with rounded crests and roots takes no extra clearance</source>
@@ -39714,6 +40010,18 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread without its lead</source>
         <translation>kamin mingħajr ċomb tagħha</translation>
+    </message>
+    <message>
+        <source>a thread would fail with the newer library size, so none was updated: %1</source>
+        <translation>kamin jonqos bid-daqs aktar ġdid tal-librerija, għalhekk ma ġie aġġornat xejn: %1</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are measured by a diameter dimension</source>
+        <translation>il-linji ta’ kamin jitkejlu b’qies tad-dijametru</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are picked by its threaded face alone</source>
+        <translation>il-linji ta’ kamin jintgħażlu biss permezz tal-wiċċ tal-kamin tiegħu</translation>
     </message>
     <message>
         <source>a thread&apos;s major diameter must be greater than zero, got %1</source>
@@ -41294,6 +41602,10 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge extension takes one or two straight edges</source>
         <translation>estensjoni tax-xifer tieħu wieħed jew żewġ truf dritti</translation>
+    </message>
+    <message>
+        <source>an edge extension&apos;s line or a line drawn in the view is picked whole</source>
+        <translation>il-linja ta&apos; estensjoni tax-xifer jew linja miġbuda fil-veduta tintgħażel sħiħa</translation>
     </message>
     <message>
         <source>an edge flange on a sheet no contour base flange read made is not translated yet</source>
@@ -42918,6 +43230,26 @@ It-test tal-liċenzja: https://spdx.org/licenses/%2.html
     <message>
         <source>another of its kind has the same size: their edges are not told apart</source>
         <translation>ieħor tal-istess tip għandu l-istess daqs: it-truf tagħhom ma jintgħarfux minn xulxin</translation>
+    </message>
+    <message>
+        <source>%1 is not mounted by Mount Component: there is no mount to %2</source>
+        <translation>%1 mhuwiex immuntat b’Munta l-Komponent: m’hemmx muntaġġ (%2)</translation>
+    </message>
+    <message>
+        <source>Dissolve the mount of %1</source>
+        <translation>Ħoll il-muntaġġ ta’ %1</translation>
+    </message>
+    <message>
+        <source>Remove the mount of %1</source>
+        <translation>Neħħi l-muntaġġ ta’ %1</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no height (a grid&apos;s, a foot&apos;s or a shaft&apos;s)</source>
+        <translation>frejm %1 m’għandux għoli (għandhom biss il-frejms ta’ grilja, ta’ sieq jew ta’ xaft)</translation>
+    </message>
+    <message>
+        <source>a mount frame&apos;s body is not in the component</source>
+        <translation>il-korp ta’ frejm tal-muntatura mhuwiex fil-komponent</translation>
     </message>
     <message>
         <source>another reference</source>
@@ -57506,10 +57838,6 @@ ament_package()
         <translation>l-ebda salvataġġ ta&apos; dak il-fajl stennija</translation>
     </message>
     <message>
-        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links or libraries</source>
-        <translation>l-ebda xenarju %1: vjaġġi, problemi, feedback, komunità, gruppi, gruppi-pro, attività, links jew libreriji</translation>
-    </message>
-    <message>
         <source>no second direction</source>
         <translation>l-ebda direzzjoni oħra</translation>
     </message>
@@ -58558,6 +58886,10 @@ ament_package()
         <translation>xifer tar-rip %1 jinsab fejn l-ebda żewġ ħitan tal-folja ma jiltaqgħu mingħajr liwja bejniethom</translation>
     </message>
     <message>
+        <source>setup is for the preview only: give the component its mount setup first (build_mount_setup)</source>
+        <translation>setup huwa għall-preview biss: l-ewwel agħti lill-komponent is-setup tal-muntatura tiegħu (build_mount_setup)</translation>
+    </message>
+    <message>
         <source>several stored bodies carry the moved body&apos;s faces</source>
         <translation>diversi korpi maħżuna jġorru l-faċċati tal-korp imċaqlaq</translation>
     </message>
@@ -59290,6 +59622,10 @@ ament_package()
         <translation>fejn issejvjah l-assemblaġġ</translation>
     </message>
     <message>
+        <source>“%1” is no choice for a preset of a name the target has: copy, override or update_print_settings</source>
+        <translation>“%1” mhijiex għażla għal konfigurazzjoni b’isem li diġà jeżisti fid-destinazzjoni: copy, override jew update_print_settings</translation>
+    </message>
+    <message>
         <source>“%1” is no map: base_color, normal, roughness, metalness, occlusion or displacement</source>
         <translation>“%1” mhix mappa: base_color, normal, roughness, metalness, occlusion jew displacement</translation>
     </message>
@@ -59426,8 +59762,20 @@ ament_package()
         <translation>%1; il-parametri tiegħu jagħmluh %2, differenzjat mir-riżultat tal-fajl</translation>
     </message>
     <message>
+        <source>A newer version</source>
+        <translation>Verżjoni aktar ġdida</translation>
+    </message>
+    <message>
         <source>a blend curve joins ends of sketch curves, model edges or curve features: pick one curve of a sketch or a 3D sketch, one edge of a body or a curve feature</source>
         <translation>kurva ta&apos; ħallat tgħaqqad truf ta&apos; kurvi ta&apos; skeċċ, xfar tal-mudell jew karatteristiċi ta&apos; kurva: agħżel kurva waħda ta&apos; skeċċ jew ta&apos; skeċċ 3D, xifer wieħed ta&apos; korp jew karatteristika ta&apos; kurva</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the Whitworth profile leaves no core (the pitch must be under %3 mm)</source>
+        <translation>il-pass ta’ %1 mm ta’ kamin personalizzat huwa goff wisq għad-dijametru tiegħu ta’ %2 mm: il-profil Whitworth ma jħalli ebda qalba (il-pass irid ikun inqas minn %3 mm)</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the trapezoidal profile with its crest clearance leaves no core</source>
+        <translation>il-pass ta’ %1 mm ta’ kamin personalizzat huwa goff wisq għad-dijametru tiegħu ta’ %2 mm: il-profil trapezoidali bl-ispazju tiegħu fil-quċċata ma jħalli ebda qalba</translation>
     </message>
     <message>
         <source>a decal goes on a face that unrolls flat; this face bends in two directions</source>
@@ -59462,6 +59810,14 @@ ament_package()
         <translation>reġjun b&apos;taper fuq il-faċċata għandu parti ta&apos; fuq għal kull wieħed mill-lupps tiegħu</translation>
     </message>
     <message>
+        <source>a thread&apos;s designation may have at most %1 characters, got %2</source>
+        <translation>id-deżinjazzjoni ta’ kamin tista’ jkollha mhux aktar minn %1 karattri, ngħataw %2</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s designation must be one line of text without control characters</source>
+        <translation>id-deżinjazzjoni ta’ kamin trid tkun linja waħda ta’ test mingħajr karattri ta’ kontroll</translation>
+    </message>
+    <message>
         <source>a value of a text is not a finite number</source>
         <translation>valur ta&apos; test mhuwiex numru finit</translation>
     </message>
@@ -59490,6 +59846,10 @@ ament_package()
         <translation>offset tat-tarf tal-ħajt tiegħu ma kienx decoded</translation>
     </message>
     <message>
+        <source>another size of the list has this designation: a designation is unique within its list</source>
+        <translation>daqs ieħor tal-lista għandu din id-deżinjazzjoni: deżinjazzjoni hija unika fil-lista tagħha</translation>
+    </message>
+    <message>
         <source>bend position %1: MitCad&apos;s flange has no such position (inside, outside, bend line, edge, side tangent)</source>
         <translation>pożizzjoni tal-liwja %1: il-flanġ ta&apos; MitCad m&apos;għandux pożizzjoni bħal din (ġewwa, barra, linja tal-liwja, truf, tanġent tal-ġenb)</translation>
     </message>
@@ -59500,6 +59860,38 @@ ament_package()
     <message>
         <source>bodies[%1]: grain must be a direction with a length</source>
         <translation>bodies[%1]: il-ħbub iridu jkunu direzzjoni b&apos;tul</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 cannot be mounted where the pattern puts it: %3 mm or a turn off</source>
+        <translation>il-kopja %1 ta&apos; %2 ma tistax titwaħħal fejn il-mudell iqiegħedha: differenza ta&apos; %3 mm jew dawra</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 is turned by %3° on its side: a mounted component turns in quarter turns</source>
+        <translation>il-kopja %1 ta&apos; %2 hija mdawra b&apos;%3° fuq in-naħa tagħha: komponent imwaħħal idur b&apos;kwarti ta&apos; dawra</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no side of a profile: a mounted component&apos;s pattern puts each copy on a profile&apos;s side (turned about a profile&apos;s axis, mirrored across a plane of the frame or repeated along a profile)</source>
+        <translation>il-kopja %1 ta&apos; %2 ma tinsabx fuq naħa ta&apos; profil: il-mudell ta&apos; komponent imwaħħal iqiegħed kull kopja fuq naħa ta&apos; profil (imdawra madwar assi ta&apos; profil, rriflessa minn fuq pjan tal-qafas jew ripetuta tul profil)</translation>
+    </message>
+    <message>
+        <source>copy the size to the other place</source>
+        <translation>ikkopja d-daqs fil-post l-ieħor</translation>
+    </message>
+    <message>
+        <source>cross-clause triplet</source>
+        <translation>tripla bejn klawsoli</translation>
+    </message>
+    <message>
+        <source>every copy of the faces lands where the faces are, so the body does not change</source>
+        <translation>kull kopja tal-uċuħ taqa’ fejn huma l-uċuħ, għalhekk il-korp ma jinbidilx</translation>
+    </message>
+    <message>
+        <source>formed bend %1, split by a hole or cut-out across it: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>liwja ffurmata %1, maqsuma minn toqba jew qatgħa li taqsamha: il-biċċiet taċ-ċilindru tagħha ma jispiċċawx fejn jispiċċaw il-ponot tal-uċuħ ċatti tagħha</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend would shorten it, and a hole or cut-out across it splits it</source>
+        <translation>liwja ffurmata %1: qasma fejn il-ħitan jiltaqgħu mingħajr liwja takkorċiha, u toqba jew qatgħa li taqsamha taqsamha</translation>
     </message>
     <message>
         <source>give the holes&apos; depth: a distance above 0</source>
@@ -59514,6 +59906,14 @@ ament_package()
         <translation>il-marka taċ-ċentru tagħha m&apos;għadhiex fuq wiċċ tond li jidher mill-ġenb</translation>
     </message>
     <message>
+        <source>its designation is also the designation of %1 in the same list</source>
+        <translation>id-deżinjazzjoni tiegħu hija wkoll id-deżinjazzjoni ta’ %1 fl-istess lista</translation>
+    </message>
+    <message>
+        <source>its edge is not one of its edge extension&apos;s</source>
+        <translation>ix-xifer tagħha mhuwiex wieħed mix-xfar tal-estensjoni tax-xifer tagħha</translation>
+    </message>
+    <message>
         <source>its edge&apos;s length was not found</source>
         <translation>it-tul tat-truf tiegħu ma nstabx</translation>
     </message>
@@ -59522,12 +59922,24 @@ ament_package()
         <translation>il-byte tal-qlib tiegħu mhuwiex magħruf</translation>
     </message>
     <message>
+        <source>its id is also the id of %1 in the same list</source>
+        <translation>l-id tiegħu huwa wkoll l-id ta’ %1 fl-istess lista</translation>
+    </message>
+    <message>
+        <source>its id is also used by the list “%1” (%2): neither list is loaded</source>
+        <translation>l-id tiegħu jintuża wkoll mil-lista “%1” (%2): l-ebda lista ma hija mgħobbija</translation>
+    </message>
+    <message>
         <source>its parameters are those of no hem form</source>
         <translation>il-parametri tiegħu mhumiex dawk ta&apos; ebda forma ta&apos; tiwi</translation>
     </message>
     <message>
         <source>its round face is no longer seen from the side: no centerline runs along it</source>
         <translation>il-wiċċ tond tagħha m&apos;għadux jidher mill-ġenb: ebda linja taċ-ċentru ma tgħaddi miegħu</translation>
+    </message>
+    <message>
+        <source>its sizes must be a list</source>
+        <translation>id-daqsijiet tagħha għandhom ikunu lista</translation>
     </message>
     <message>
         <source>its stored form (%1) is not the form of its parameters</source>
@@ -59546,8 +59958,20 @@ ament_package()
         <translation>it-truf tal-ħajt tiegħu huma offset minn uċuħ, punti jew pjanijiet magħżula: il-flanġ ta&apos; MitCad jaqbad biss bejn oġġetti magħżula mingħajr offset</translation>
     </message>
     <message>
+        <source>no library thread size is designated %1</source>
+        <translation>l-ebda daqs tal-kamin tal-librerija mhu deżinjat %1</translation>
+    </message>
+    <message>
+        <source>no proof of the edge recipe&apos;s topology names one edge</source>
+        <translation>ebda prova tat-topoloġija tar-riċetta tal-ponta ma ssemmi ponta waħda</translation>
+    </message>
+    <message>
         <source>no rivet nut for the screw size %1: the sizes are %2</source>
         <translation>l-ebda dado tar-rebit għad-daqs tal-kamin %1: id-daqsijiet huma %2</translation>
+    </message>
+    <message>
+        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries or library-versions</source>
+        <translation>l-ebda xenarju %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries jew library-versions</translation>
     </message>
     <message>
         <source>no screw size fits the hole %1 of %2 mm: give the rivet nut&apos;s size</source>
@@ -59558,8 +59982,28 @@ ament_package()
         <translation>l-ebda daqs ta&apos; kamin ma jaqbel mat-toqba %1 ta&apos; %2 mm: ma tieħu l-ebda kamin</translation>
     </message>
     <message>
+        <source>no thread of the design has a newer library size</source>
+        <translation>l-ebda kamin tad-disinn m’għandu daqs aktar ġdid tal-librerija</translation>
+    </message>
+    <message>
         <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
         <translation>l-ebda daqs ta&apos; kamin ma jaqbel mat-toqba %1 ta&apos; %2 mm: agħti l-kamin</translation>
+    </message>
+    <message>
+        <source>no thread size of the libraries has that designation</source>
+        <translation>l-ebda daqs tal-kamin tal-libreriji m’għandu din id-deżinjazzjoni</translation>
+    </message>
+    <message>
+        <source>not a JSON file: %1</source>
+        <translation>mhuwiex fajl JSON: %1</translation>
+    </message>
+    <message>
+        <source>not a thread list</source>
+        <translation>mhuwiex lista tal-kamini</translation>
+    </message>
+    <message>
+        <source>not a thread list (its format is not %1)</source>
+        <translation>mhuwiex lista tal-kamini (il-format tagħha mhuwiex %1)</translation>
     </message>
     <message>
         <source>not an object</source>
@@ -60342,6 +60786,10 @@ ament_package()
         <translation>faċċati offset</translation>
     </message>
     <message>
+        <source>offset faces carrying their tangent faces</source>
+        <translation>offset tal-wiċċijiet li jġorr magħhom il-wiċċijiet tanġenti tagħhom</translation>
+    </message>
+    <message>
         <source>offset from %1 by its attachment offset</source>
         <translation>offset minn %1 bl-offset tat-twaħħil tiegħu</translation>
     </message>
@@ -60610,6 +61058,10 @@ ament_package()
         <translation>biss kamin tad-dwana (standard `custom`) għandu daqs `custom`</translation>
     </message>
     <message>
+        <source>only a custom thread can be saved as a library size</source>
+        <translation>kamin personalizzat biss jista’ jiġi ssejvjat bħala daqs tal-librerija</translation>
+    </message>
+    <message>
         <source>only a cut chooses the walls it leaves in sheet metal</source>
         <translation>biss qatgħa tagħżel il-ħitan li tħalli fil-metall tal-folja</translation>
     </message>
@@ -60864,6 +61316,14 @@ ament_package()
     <message>
         <source>only a weld symbol has welds</source>
         <translation>simbolu tal-weldjatura biss għandu weldjaturi</translation>
+    </message>
+    <message>
+        <source>only an ISO Metric, Unified, Whitworth or trapezoidal size can be duplicated into a thread library</source>
+        <translation>daqs ISO Metriku, Unified, Whitworth jew trapezoidali biss jista’ jiġi dduplikat f’librerija tal-kamini</translation>
+    </message>
+    <message>
+        <source>only an angle dimension measures another corner of its lines</source>
+        <translation>dimensjoni angolari biss tkejjel kantuniera oħra tal-linji tagħha</translation>
     </message>
     <message>
         <source>only an annotation on a view is hidden or shown again</source>
@@ -62366,6 +62826,10 @@ ament_package()
         <translation>Profili tal-istampar imħassra: %1</translation>
     </message>
     <message>
+        <source>print settings can only be updated in My library without merging separate materials</source>
+        <translation>Is-settings tal-istampar jistgħu jiġu aġġornati biss fil-Librerija tiegħi mingħajr ma tgħaqqad materjali separati</translation>
+    </message>
+    <message>
         <source>print_colors must be true or false</source>
         <translation>print_colors għandu jkun veru jew falz</translation>
     </message>
@@ -62560,6 +63024,10 @@ ament_package()
     <message>
         <source>property_types[%1]: the type %2 is defined twice</source>
         <translation>property_types[%1]: it-tip %2 huwa definit darbtejn</translation>
+    </message>
+    <message>
+        <source>proven by the item&apos;s history step</source>
+        <translation>ippruvat mill-pass tal-istorja tal-element</translation>
     </message>
     <message>
         <source>published on the form</source>
@@ -63100,6 +63568,10 @@ ament_package()
         <translation>faċċata imb’faċċata</translation>
     </message>
     <message>
+        <source>review the filament&apos;s print settings before updating</source>
+        <translation>Irrevedi s-settings tal-istampar tal-filament qabel l-aġġornament</translation>
+    </message>
+    <message>
         <source>revolution extent %1 is not known</source>
         <translation>rivoluzzjoni sa fejn %1 mhuwiex magħruf</translation>
     </message>
@@ -63588,6 +64060,10 @@ ament_package()
         <translation>segmenti tondi</translation>
     </message>
     <message>
+        <source>select a material to update in My library</source>
+        <translation>Agħżel materjal biex taġġornah fil-Librerija tiegħi</translation>
+    </message>
+    <message>
         <source>select an occurrence for the %1&apos;s component</source>
         <translation>agħżel istanza għall-komponent ta&apos; %1</translation>
     </message>
@@ -63606,6 +64082,10 @@ ament_package()
     <message>
         <source>select features or bodies</source>
         <translation>tagħżel karatteristiċi jew korpi</translation>
+    </message>
+    <message>
+        <source>select one preset per material, printer and nozzle</source>
+        <translation>Agħżel konfigurazzjoni waħda għal kull materjal, printer u żennuna</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -65420,6 +65900,14 @@ ament_package()
         <translation>li tgħawweġ</translation>
     </message>
     <message>
+        <source>that is no valid thread size id</source>
+        <translation>dan mhuwiex id validu ta’ daqs tal-kamin</translation>
+    </message>
+    <message>
+        <source>that size of My library is shadowed by the size of the same id in This project: choose the project&apos;s</source>
+        <translation>dak id-daqs tal-librerija tiegħi huwa moħbi mid-daqs bl-istess id f’Dan il-proġett: agħżel dak tal-proġett</translation>
+    </message>
+    <message>
         <source>that version deleted the design: it has nothing to release</source>
         <translation>dik il-verżjoni mħassra l-disinn: għandha xejn biex jirrilaxxa</translation>
     </message>
@@ -67140,6 +67628,10 @@ ament_package()
         <translation>ir-raġġ tal-liwi fuq ix-xifer</translation>
     </message>
     <message>
+        <source>the bend relief beside an end of the face&apos;s bend reaches into a bend beside it on the sheet&apos;s edge: a face whose edge stops further from that bend, or a narrower bend relief in the sheet&apos;s rules, leaves that bend whole</source>
+        <translation>ir-relief tal-liwja ħdejn tarf tal-liwja tal-wiċċ jilħaq liwja ħdejha fix-xifer tal-folja: wiċċ li x-xifer tiegħu jintemm aktar &apos;il bogħod minn dik il-liwja, jew relief tal-liwja dejjaq fir-regoli tal-folja, iħalli dik il-liwja sħiħa</translation>
+    </message>
+    <message>
         <source>the bend reliefs at the ends of a %1 mm boundary leave no flange</source>
         <translation>ir-rilievi tal-liwi fit-truf ta’ fruntiera ta’ %1 mm ma jħallu l-ebda flanġ</translation>
     </message>
@@ -68036,6 +68528,10 @@ ament_package()
         <translation>il-ħxuna tal-qiegħ għandha tkun akbar minn żero</translation>
     </message>
     <message>
+        <source>the bound history step does not treat exactly one edge</source>
+        <translation>il-pass tal-istorja marbut ma jittrattax eżattament ponta waħda</translation>
+    </message>
+    <message>
         <source>the bound length changes its own placement</source>
         <translation>it-tul marbut jibdel il-pożizzjoni tiegħu stess</translation>
     </message>
@@ -68258,6 +68754,10 @@ ament_package()
     <message>
         <source>the build has no items</source>
         <translation>il-bini m&apos;għandux oġġetti</translation>
+    </message>
+    <message>
+        <source>the built-in thread sizes are MitCad&apos;s and cannot change: duplicate a size into My library or This project</source>
+        <translation>id-daqsijiet integrati tal-kamini huma ta’ MitCad u ma jistgħux jinbidlu: idduplika daqs fil-librerija tiegħi jew f’Dan il-proġett</translation>
     </message>
     <message>
         <source>the built-in transfer stopped unexpectedly</source>
@@ -68702,6 +69202,18 @@ ament_package()
     <message>
         <source>the chosen parts of %1 have no bodies to show</source>
         <translation>il-partijiet magħżula ta %1 m&apos;għandhom l-ebda korpi li juru</translation>
+    </message>
+    <message>
+        <source>the chosen screw comes in no row of %1: the hole %2 gets it as it is</source>
+        <translation>il-kamin magħżul ma jiġi f’ebda ringiela ta’ %1: it-toqba %2 tieħdu kif inhu</translation>
+    </message>
+    <message>
+        <source>the chosen screw has no mounting frame or no sizes and lengths: choose another screw</source>
+        <translation>il-kamin magħżul m’għandux frejm tal-muntatura jew daqsijiet u tulijiet: agħżel kamin ieħor</translation>
+    </message>
+    <message>
+        <source>the chosen screw is %1 mm thick and the hole %2 is for %3: it is not resized</source>
+        <translation>il-kamin magħżul huwa ħoxnin %1 mm u t-toqba %2 hija għal %3: id-daqs tiegħu ma jinbidilx</translation>
     </message>
     <message>
         <source>the chunk %1 at an offset has a length of %2, %3 bytes left</source>
@@ -69358,6 +69870,10 @@ ament_package()
     <message>
         <source>the copies could not be taken out: %1</source>
         <translation>il-kopji ma setgħux jittieħdu barra: %1</translation>
+    </message>
+    <message>
+        <source>the copies of %1 were mounted by a pattern, not repeated along its profile: edit each mount, or remove the copies and pattern it again</source>
+        <translation>il-kopji ta&apos; %1 ġew imwaħħla minn mudell, mhux ripetuti tul il-profil tiegħu: editja kull twaħħil, jew neħħi l-kopji u agħmel mudell tiegħu mill-ġdid</translation>
     </message>
     <message>
         <source>the copies of %1: %2</source>
@@ -70468,6 +70984,10 @@ ament_package()
         <translation>id-disinn mhuwiex f&apos;xi proġett</translation>
     </message>
     <message>
+        <source>the design is in no project: save it in a project folder first</source>
+        <translation>id-disinn mhuwiex f’ebda proġett: issejvjah l-ewwel f’folder ta’ proġett</translation>
+    </message>
+    <message>
         <source>the design is larger than the %1 MB a library&apos;s component may hold</source>
         <translation>id-disinn huwa akbar mill-%1 MB li komponent tal-librerija jista&apos; jżomm</translation>
     </message>
@@ -70546,6 +71066,10 @@ ament_package()
     <message>
         <source>the design&apos;s SHA-256 is %1, not %2</source>
         <translation>id-disinn SHA-256 huwa %1, mhux %2</translation>
+    </message>
+    <message>
+        <source>the design&apos;s copy of the same id and version has other values (%1): correct the size&apos;s id or version</source>
+        <translation>il-kopja tad-disinn bl-istess id u verżjoni għandha valuri oħra (%1): ikkoreġi l-id jew il-verżjoni tad-daqs</translation>
     </message>
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
@@ -71178,6 +71702,10 @@ ament_package()
     <message>
         <source>the edge does not run along the face: pick an edge of the face&apos;s plane</source>
         <translation>it-tarf ma jimxix tul il-faċċata: agħżel tarf tal-pjan tal-faċċata</translation>
+    </message>
+    <message>
+        <source>the edge extension whose line it is is gone</source>
+        <translation>l-estensjoni tax-xifer li hija l-linja tagħha m&apos;għadhiex teżisti</translation>
     </message>
     <message>
         <source>the edge faces into a hollow the part closes round</source>
@@ -72292,6 +72820,10 @@ ament_package()
         <translation>il-faċċati tal %1: %2</translation>
     </message>
     <message>
+        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>il-faċċati ta&apos; pannell li qatgħa taqsmu f&apos;%1 biċċiet ma jagħmlux reġjun wieħed kull wieħed (%2 misjuba)</translation>
+    </message>
+    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>il-faċċati tal-ħajt għandhom ikunu kollha interni jew esterni kollha</translation>
     </message>
@@ -72306,6 +72838,14 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>l-uċuħ tax-xibka ma jistgħux kollha jħarsu lejn naħa waħda (il-wiċċ tagħha huwa fuq naħa waħda)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>il-faċċati tal-pannell ta&apos; faċċata li qatgħa taqsmu f&apos;%1 biċċiet ma jagħmlux reġjun wieħed kull wieħed (%2 misjuba)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
+        <translation>il-faċċati tal-pannell tal-faċċata %1 li qatgħa taqsmu f&apos;%2 biċċiet ma jagħmlux reġjun wieħed kull wieħed (%3 misjuba)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>
@@ -72422,6 +72962,10 @@ ament_package()
     <message>
         <source>the feature is gone</source>
         <translation>il-karatteristika hija marret</translation>
+    </message>
+    <message>
+        <source>the feature is not a custom thread</source>
+        <translation>il-karatteristika mhijiex kamin personalizzat</translation>
     </message>
     <message>
         <source>the feature name is empty</source>
@@ -72548,6 +73092,10 @@ ament_package()
         <translation>il-bidliet fil-filament fl-għoli tal-istampar imorru fi proġett ta&apos; slicer: agħti s-slicer (djalett) biex tiktebhom</translation>
     </message>
     <message>
+        <source>the filament does not match the selected material</source>
+        <translation>Il-filament ma jaqbilx mal-materjal magħżul</translation>
+    </message>
+    <message>
         <source>the filament&apos;s density is the material&apos;s density</source>
         <translation>id-densità tal-filament hija d-densità ta&apos; materjal</translation>
     </message>
@@ -72586,6 +73134,10 @@ ament_package()
     <message>
         <source>the file could not be imported because it needs more memory than the system has left%1: the import was stopped at %2 before the system would end the process, and the design is as it was before the import</source>
         <translation>il-fajl ma setgħetx tiġi importata minħabba li teħtieġ memorja aktar milli s-sistema għandha left%1: l-importazzjoni twaqqfet fil %2 qabel is-sistema se jintemm il-proċess, u d-disinn huwa kif kien qabel l-importa</translation>
+    </message>
+    <message>
+        <source>the file could not be read: %1</source>
+        <translation>il-fajl ma setax jinqara: %1</translation>
     </message>
     <message>
         <source>the file could not be written: %1</source>
@@ -72810,6 +73362,10 @@ ament_package()
     <message>
         <source>the file is outside the project, so the link is not followed; to follow it, move the file into the project, or make the folder that holds both a project (File › New Project…), then Update Link</source>
         <translation>il-fajl huwa barra mill-proġett, sabiex il-link ma tkunx segwita; biex issegwiha, mexxi l-fajl fil-proġett, jew tagħmel il-folder li jżomm kemm proġett (File › Proġett Ġdid…), imbagħad Aġġorna Link</translation>
+    </message>
+    <message>
+        <source>the file is too large</source>
+        <translation>il-fajl huwa kbir wisq</translation>
     </message>
     <message>
         <source>the file is version %1 of the document; the design uses version %2</source>
@@ -73386,6 +73942,10 @@ ament_package()
     <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>il-mistoqsija flessibbli teħtieġ l-uid tal-oġġett</translation>
+    </message>
+    <message>
+        <source>the fold&apos;s bend relief at an end of its line reaches into a bend beside that end: a fold line that stops further from that bend, or a narrower relief, leaves the bend whole</source>
+        <translation>ir-relief tal-liwja tat-tarfa f&apos;tarf tal-linja tagħha jilħaq liwja ħdejn dak it-tarf: linja tat-tarfa li tintemm aktar &apos;il bogħod minn dik il-liwja, jew relief idejaq, iħalli l-liwja sħiħa</translation>
     </message>
     <message>
         <source>the fold&apos;s bend runs through a bead: fold clear of the bead by half its width</source>
@@ -74196,10 +74756,6 @@ ament_package()
         <translation>it-toqba mgħammra għall-ħajt: %1</translation>
     </message>
     <message>
-        <source>the hole frame %1 is gone</source>
-        <translation>il-qafas tat-toqba %1 spiċċa</translation>
-    </message>
-    <message>
         <source>the hole has no position</source>
         <translation>it-toqba m&apos;għandha l-ebda pożizzjoni</translation>
     </message>
@@ -74488,6 +75044,10 @@ ament_package()
         <translation>l-importazzjoni twaqqfet qabel ma d-disinn inbidel</translation>
     </message>
     <message>
+        <source>the import would give the list “%1” two sizes designated %2; nothing was imported</source>
+        <translation>l-importazzjoni tagħti lill-lista “%1” żewġ daqsijiet deżinjati %2; ma ġie importat xejn</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>il-limitu tal-memorja tal-importazzjoni</translation>
     </message>
@@ -74654,6 +75214,10 @@ ament_package()
     <message>
         <source>the item&apos;s fixed length is too short to reach between its ends</source>
         <translation>it-tul fiss tal-oġġett huwa qasir wisq biex jintlaħaq bejn it-truf tiegħu</translation>
+    </message>
+    <message>
+        <source>the item&apos;s history step rounds no two edges of the face</source>
+        <translation>il-pass tal-istorja tal-element ma jdawwarx żewġ truf tal-wiċċ</translation>
     </message>
     <message>
         <source>the item&apos;s nodes are all at one point</source>
@@ -75272,6 +75836,10 @@ ament_package()
         <translation>il-limiti jew il-mira ta’ %1 mhumiex validi</translation>
     </message>
     <message>
+        <source>the line drawn in the view is gone</source>
+        <translation>il-linja miġbuda fil-veduta m&apos;għadhiex teżisti</translation>
+    </message>
+    <message>
         <source>the line has no direction</source>
         <translation>il-linja m&apos;għandhiex direzzjoni</translation>
     </message>
@@ -75322,6 +75890,10 @@ ament_package()
     <message>
         <source>the line&apos;s offset is a number</source>
         <translation>l-offset tal-linja huwa numru</translation>
+    </message>
+    <message>
+        <source>the lineage key of its reference</source>
+        <translation>iċ-ċavetta tal-lineaġġ tar-referenza tagħha</translation>
     </message>
     <message>
         <source>the lines and arcs drawn there branch: a boundary is one closed loop</source>
@@ -75390,6 +75962,14 @@ ament_package()
     <message>
         <source>the lip&apos;s side draft needs a draft angle, or a plastic rule to take it from</source>
         <translation>l-inklinazzjoni tal-ġenb tax-xufftejn jeħtieġ angolu ta ’inklinazzjoni, jew regola tal-plastik biex tieħu minn</translation>
+    </message>
+    <message>
+        <source>the list could not be read: %1</source>
+        <translation>il-lista ma setgħetx tinqara: %1</translation>
+    </message>
+    <message>
+        <source>the list has a size designated %1 already</source>
+        <translation>il-lista diġà għandha daqs deżinjat %1</translation>
     </message>
     <message>
         <source>the list of releases is not GitHub&apos;s (%1)</source>
@@ -76358,6 +76938,10 @@ ament_package()
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>il-valur il-ġdid se over-limitazzjoni l-isketch: huwa jieħu l-ebda libertà bogħod, l-oħrajn diġà jiffissaw kollha li tirrestrinġi</translation>
+    </message>
+    <message>
+        <source>the newer library size cannot be taken: %1</source>
+        <translation>ma jistax jittieħed id-daqs aktar ġdid tal-librerija: %1</translation>
     </message>
     <message>
         <source>the next part number is a whole number from 1 on</source>
@@ -77600,8 +78184,16 @@ ament_package()
         <translation>il-mudell jagħmel %1 kopji, aktar mill-%2 l-iskala tiegħu counts</translation>
     </message>
     <message>
+        <source>the pattern makes no copies of %1: pattern its occurrence, with the Pattern Type Components</source>
+        <translation>il-mudell ma jagħmel l-ebda kopja ta&apos; %1: agħmel mudell mill-okkorrenza tiegħu, bit-Tip ta&apos; mudell Komponenti</translation>
+    </message>
+    <message>
         <source>the pattern needs a direction</source>
         <translation>il-mudell jeħtieġ direzzjoni</translation>
+    </message>
+    <message>
+        <source>the pattern of %1 fails: %2</source>
+        <translation>il-mudell ta&apos; %1 jfalli: %2</translation>
     </message>
     <message>
         <source>the pattern offset must be finite</source>
@@ -77666,6 +78258,10 @@ ament_package()
     <message>
         <source>the pattern&apos;s guide curve is gone: its copies are plain copies again</source>
         <translation>il-kurva gwida tal-mudell ma għadhiex teżisti: il-kopji tagħha huma kopji sempliċi mill-ġdid</translation>
+    </message>
+    <message>
+        <source>the pattern: %1</source>
+        <translation>il-mudell: %1</translation>
     </message>
     <message>
         <source>the patterned item</source>
@@ -77974,6 +78570,10 @@ ament_package()
     <message>
         <source>the place must be finite, got %1 at %2</source>
         <translation>il-post għandu jkun finit, ltqajna %1 fil %2</translation>
+    </message>
+    <message>
+        <source>the place of %1 is not an occurrence of the sketch&apos;s component</source>
+        <translation>il-post ta&apos; %1 mhuwiex okkorrenza tal-komponent tal-iskeċċ</translation>
     </message>
     <message>
         <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
@@ -78588,6 +79188,10 @@ ament_package()
         <translation>il-punti murija ta&apos; punt sħaba għandhom ikunu minn 1 sa %1, ltqajna %2</translation>
     </message>
     <message>
+        <source>the points the line drawn in the view refers to are no longer in the view</source>
+        <translation>il-punti li magħhom tirreferi l-linja miġbuda fil-veduta m&apos;għadhomx fil-veduta</translation>
+    </message>
+    <message>
         <source>the points to draw must be at least 1</source>
         <translation>il-punti li jridu jinġibdu għandhom ikunu mill-inqas 1</translation>
     </message>
@@ -78746,6 +79350,10 @@ ament_package()
     <message>
         <source>the print plates write the bodies they hold: leave out visible</source>
         <translation>il-pjanċi tal-istampar jiktbu l-korpi li jżommu: tħalli barra viżibbli</translation>
+    </message>
+    <message>
+        <source>the print settings changed since the review; reopen Import Presets to review them again</source>
+        <translation>Is-settings tal-istampar inbidlu minn meta rrevedejthom. Erġa’ iftaħ Importa s-settings issettjati minn qabel biex tirrevedihom.</translation>
     </message>
     <message>
         <source>the print settings were imported before their templates were read, so the printer&apos;s start and end G-code and other template values may be the base preset&apos;s: import the printer and its materials again with Import from Slicer…, the first row of Send to Slicer</source>
@@ -79472,8 +80080,20 @@ ament_package()
         <translation>il-projezzjonijiet tal-assemblaġġ huma aġġornati</translation>
     </message>
     <message>
+        <source>the proofs name an edge in several histories</source>
+        <translation>il-provi jsemmu ponta f&apos;diversi storji</translation>
+    </message>
+    <message>
+        <source>the proofs of the edge recipe&apos;s topology name different edges</source>
+        <translation>il-provi tat-topoloġija tar-riċetta tal-ponta jsemmu ponot differenti</translation>
+    </message>
+    <message>
         <source>the property forms file is from a newer version of MitCad</source>
         <translation>il-fajl tal-formoli tal-proprjetà huwa minn verżjoni aktar ġdida ta&apos; MitCad</translation>
+    </message>
+    <message>
+        <source>the property name %1 holds a brace</source>
+        <translation>l-isem tal-proprjetà %1 fih parentesi graffa</translation>
     </message>
     <message>
         <source>the pull direction has no length</source>
@@ -80484,6 +81104,10 @@ ament_package()
         <translation>l-istess kurva tittieħed aktar minn darba: neħħi l-għażla ripetuta</translation>
     </message>
     <message>
+        <source>the same id and version were seen with other values (%1): correct the size&apos;s id or version</source>
+        <translation>l-istess id u verżjoni dehru b’valuri oħra (%1): ikkoreġi l-id jew il-verżjoni tad-daqs</translation>
+    </message>
+    <message>
         <source>the same on the remote</source>
         <translation>l-istess fuq il-remot</translation>
     </message>
@@ -81402,6 +82026,10 @@ ament_package()
         <translation>l-iskeċċ huwa f&apos;komponent ieħor</translation>
     </message>
     <message>
+        <source>the sketch is not in the design</source>
+        <translation>l-iskeċċ mhuwiex fid-disinn</translation>
+    </message>
+    <message>
         <source>the sketch is not on a curved face</source>
         <translation>l-iskeċċ ma jkunx fuq faċċata imdawwar</translation>
     </message>
@@ -82046,6 +82674,10 @@ ament_package()
         <translation>is-snien tax-xemx għandhom ikunu numru sħiħ ta&apos; mill-inqas 5</translation>
     </message>
     <message>
+        <source>the supplementary angle is flipped from the sector it measures: give it without the rays&apos; ways</source>
+        <translation>l-angolu supplimentari jinqaleb mis-settur li jkejjel: agħtih mingħajr id-direzzjonijiet tar-raġġi</translation>
+    </message>
+    <message>
         <source>the support plane has no frame (its axes are parallel)</source>
         <translation>il-pjan ta’ appoġġ m’għandu l-ebda qafas (l-assi tiegħu huma paralleli)</translation>
     </message>
@@ -82550,8 +83182,24 @@ ament_package()
         <translation>it-tielet katina: %1</translation>
     </message>
     <message>
+        <source>the thread came from no thread library</source>
+        <translation>il-kamin ma ġie minn ebda librerija tal-kamini</translation>
+    </message>
+    <message>
+        <source>the thread has no designation: give the library size one</source>
+        <translation>il-kamin m’għandu ebda deżinjazzjoni: agħti waħda lid-daqs tal-librerija</translation>
+    </message>
+    <message>
         <source>the thread length must be greater than zero, got %1</source>
         <translation>it-tul tal-kamin għandu jkun akbar minn żero, ltqajna %1</translation>
+    </message>
+    <message>
+        <source>the thread library has no such size</source>
+        <translation>il-librerija tal-kamini m’għandha ebda daqs bħal dan</translation>
+    </message>
+    <message>
+        <source>the thread list was changed outside MitCad since it was shown: refresh the Thread Library and try again</source>
+        <translation>il-lista tal-kamini inbidlet barra minn MitCad minn meta ntweriet: aġġorna l-Librerija tal-Kamini u erġa’ pprova</translation>
     </message>
     <message>
         <source>the thread offset must not be negative, got %1</source>
@@ -82564,6 +83212,10 @@ ament_package()
     <message>
         <source>the thread reaches the end of the wall where it is to fade out: a fade needs wall past the thread</source>
         <translation>il-ħajt jilħaq it-tarf tal-ħajt fejn huwa li fade out: fade bżonnijiet ħajt wara l-ħajt</translation>
+    </message>
+    <message>
+        <source>the thread whose lines the dimension was picked on is gone</source>
+        <translation>il-kamin li fuq il-linji tiegħu intgħażel il-qies m’għadux hemm</translation>
     </message>
     <message>
         <source>the thread&apos;s %1 must be a finite length of 0 or more, got %2</source>
@@ -82620,6 +83272,10 @@ ament_package()
     <message>
         <source>the thread&apos;s undercut runs past the end of the wall: narrow the undercut or shorten the thread</source>
         <translation>l-undercut tal-ħajt jgħaddi minn wara t-tarf tal-ħajta: iddewweb l-undercat jew iqsar il-ħajt</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s values could not be read</source>
+        <translation>il-valuri tal-kamin ma setgħux jinqraw</translation>
     </message>
     <message>
         <source>the three planes do not meet in one point</source>
@@ -82808,6 +83464,10 @@ ament_package()
     <message>
         <source>the tools do not close off the region of a cell: it is open where the surfaces end; extend them or add a surface or a plane across the gap</source>
         <translation>l-għodod ma jagħlqux ir-reġjun ta’ ċellula: huwa miftuħ fejn jispiċċaw is-superfiċji; jestenduhom jew iżidu superfiċje jew pjan fuq il-vojt</translation>
+    </message>
+    <message>
+        <source>the topology of its edge recipe (%1)</source>
+        <translation>it-topoloġija tar-riċetta tal-ponta tagħha (%1)</translation>
     </message>
     <message>
         <source>the torus section is too large for its diameter</source>
@@ -83266,6 +83926,10 @@ ament_package()
         <translation>il-fehma ma turi l-korp %1%2</translation>
     </message>
     <message>
+        <source>the view does not show the body of the thread&apos;s lines</source>
+        <translation>il-vista ma turix il-korp tal-linji tal-kamin</translation>
+    </message>
+    <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>il-vista ma turix il-korp li fuqu nġabar il-kontur</translation>
     </message>
@@ -83304,6 +83968,10 @@ ament_package()
     <message>
         <source>the view sees no tangent point of the circle that way</source>
         <translation>l-ebda punt tanġenzjali fuq iċ-ċirku huwa viżibbli f&apos;dik id-direzzjoni</translation>
+    </message>
+    <message>
+        <source>the view sees the thread at a slant: its diameter is measured from the side or end on</source>
+        <translation>il-vista tara l-kamin b’inklinazzjoni: id-dijametru tiegħu jitkejjel mill-ġenb jew mit-tarf</translation>
     </message>
     <message>
         <source>the view shows no edge of the %1 joint of %2 and %3</source>
@@ -84286,8 +84954,16 @@ ament_package()
         <translation>din il-folja m&apos;għandha l-ebda pannell</translation>
     </message>
     <message>
+        <source>this thread size is conflicting: its id and version were seen with other values. Correct its id or version in the Thread Library first</source>
+        <translation>dan id-daqs tal-kamin għandu konfliġġ: l-id u l-verżjoni tiegħu dehru b’valuri oħra. Ikkoreġi l-id jew il-verżjoni tiegħu fil-Librerija tal-Kamini l-ewwel</translation>
+    </message>
+    <message>
         <source>those points are not kept on the sketch plane</source>
         <translation>dawk il-punti ma jinżammux fuq il-pjan tal-iskeċċ</translation>
+    </message>
+    <message>
+        <source>thread library command</source>
+        <translation>kmand tal-librerija tal-kamini</translation>
     </message>
     <message>
         <source>thread mill</source>
@@ -84296,6 +84972,10 @@ ament_package()
     <message>
         <source>thread type %1 is not supported</source>
         <translation>kamin tat-tip %1 mhuwiex appoġġjat</translation>
+    </message>
+    <message>
+        <source>thread_library.save_size takes a custom thread (`feature`) or its `major` diameter and `pitch` (and `basis`)</source>
+        <translation>thread_library.save_size jieħu kamin personalizzat (`feature`) jew id-dijametru `major` u l-`pitch` tiegħu (u `basis`)</translation>
     </message>
     <message>
         <source>threading at a constant surface speed</source>
@@ -85786,6 +86466,10 @@ ament_package()
         <translation>fejn il-ħxuna tiegħu tinsab ma kienx jinqara</translation>
     </message>
     <message>
+        <source>where walls of the sheet meet without a bend, a rip would shorten a formed bend that a hole or cut-out across it splits; the conversion cannot end such a bend at a rip</source>
+        <translation>fejn il-ħitan tal-folja jiltaqgħu mingħajr liwja, qasma takkorċi liwja ffurmata li toqba jew qatgħa li taqsamha taqsamha; il-konverżjoni ma tistax tispiċċa liwja bħal din b&apos;qasma</translation>
+    </message>
+    <message>
         <source>where walls of the sheet meet without a bend, the rip leaves no room for a formed bend; make the Corner Gap smaller</source>
         <translation>fejn il-ħitan tal-folja jiltaqgħu mingħajr liwja, ir-rip ma jħalli l-ebda spazju għal liwja ffurmata; waqqas il-Gap tar-rokna</translation>
     </message>
@@ -85892,6 +86576,10 @@ ament_package()
         <translation>fajl tal-kitba</translation>
     </message>
     <message>
+        <source>written by a newer MitCad (schema version %1; this MitCad reads up to %2): not loaded</source>
+        <translation>miktuba minn MitCad aktar ġdid (verżjoni tal-iskema %1; dan il-MitCad jaqra sa %2): mhux mgħobbija</translation>
+    </message>
+    <message>
         <source>yes or no</source>
         <translation>iva jew le</translation>
     </message>
@@ -85970,10 +86658,6 @@ ament_package()
     <message>
         <source>“%1” is no body</source>
         <translation>‘%1’ mhuwiex korp</translation>
-    </message>
-    <message>
-        <source>“%1” is no choice for a preset of a name the target has: copy or override</source>
-        <translation>“%1” mhijiex għażla għal preset ta’ isem li l-mira għandha: kopja jew override</translation>
     </message>
     <message>
         <source>“%1” is no color #RRGGBB</source>

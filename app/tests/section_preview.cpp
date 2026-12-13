@@ -22,9 +22,17 @@
 #include <QString>
 
 #include <BRepBndLib.hxx>
+#include <BRepMesh_IncrementalMesh.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <Poly_Triangulation.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
+#include <TopoDS_Face.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
@@ -274,12 +282,105 @@ void testPreviewClips() {
   CHECK(!clipOf(*document, planeAt(10.0), madeUid, false, here, false).error.empty());
 }
 
+// Whether every face of the shape has a triangulation.
+bool everyFaceMeshed(const TopoDS_Shape& shape) {
+  for (TopExp_Explorer faces(shape, TopAbs_FACE); faces.More(); faces.Next()) {
+    TopLoc_Location location;
+    if (BRep_Tool::Triangulation(TopoDS::Face(faces.Current()), location).IsNull()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A section round's new clips marked as meshed to the end for the view
+// (mitcad#4530): after a meshing that ran to its end every one of them, a
+// face left without a triangulation too, so that the view never meshes
+// them on the UI thread; after one that was stopped or threw only those
+// whose faces all have a triangulation. The mark changes no mesh.
+void testMeshedForView() {
+  const auto box = [] {
+    return std::make_shared<mitcad::geometry::Shape>(BRepPrimAPI_MakeBox(10.0, 20.0, 30.0).Shape());
+  };
+  // Meshed to the end.
+  const ShapePtr meshed = box();
+  BRepMesh_IncrementalMesh(meshed->occt(), 0.1);
+  CHECK(everyFaceMeshed(meshed->occt()));
+  // One face left without a triangulation, as one the mesher failed on.
+  const ShapePtr gap = box();
+  BRepMesh_IncrementalMesh(gap->occt(), 0.1);
+  TopoDS_Face left;
+  for (TopExp_Explorer faces(gap->occt(), TopAbs_FACE); faces.More(); faces.Next()) {
+    left = TopoDS::Face(faces.Current());
+  }
+  BRep_Builder().UpdateFace(left, occ::handle<Poly_Triangulation>());
+  CHECK(!everyFaceMeshed(gap->occt()));
+  const ShapePtr bare = box();
+  CHECK(!meshed->display_meshed() && !gap->display_meshed() && !bare->display_meshed());
+
+  // Stopped (or thrown): the shapes meshed to the end only; nulls skipped.
+  mitcad::markMeshedForView({meshed, nullptr, gap, bare}, false);
+  CHECK(meshed->display_meshed());
+  CHECK(!gap->display_meshed());
+  CHECK(!bare->display_meshed());
+  // To its end: every one, the face left without a triangulation as it is.
+  mitcad::markMeshedForView({gap, nullptr}, true);
+  CHECK(gap->display_meshed());
+  CHECK(!everyFaceMeshed(gap->occt()));
+  TopLoc_Location location;
+  CHECK(BRep_Tool::Triangulation(left, location).IsNull());
+  // A removed body's clip (no faces) is meshed to the end as it is.
+  TopoDS_Compound empty;
+  BRep_Builder().MakeCompound(empty);
+  const ShapePtr nothing = std::make_shared<mitcad::geometry::Shape>(empty);
+  mitcad::markMeshedForView({nothing}, false);
+  CHECK(nothing->display_meshed());
+}
+
+// The copy a section round reads of a body (mitcad#3086), kept with the
+// body between rounds, lets go when no section is shown any more
+// (mitcad#4530); the next round copies the body again.
+void testSectionCopies() {
+  rust::Box<Document> document = mitcad::new_document();
+  const QString block = run(*document, QJsonObject{{"cmd", "sketch.create"}}).value("uid").toString();
+  run(*document, rectangle(block, 0, 0, 30, 20));
+  run(*document, extrude(block, 0, 10, "new_body"));
+  const QString body = QStringLiteral("F2.b0");
+  const ShapePtr whole = document->body_shape(body.toStdString());
+  CHECK(whole != nullptr);
+  if (!whole) {
+    return;
+  }
+  const TopLoc_Location here;
+  CHECK(whole->kept_section_copy() == nullptr);
+  const Clip first = clipOf(*document, planeAt(10.0), body, false, here, true);
+  CHECK(first.shape && first.error.empty());
+  const ShapePtr kept = whole->kept_section_copy();
+  CHECK(kept != nullptr);
+  // Another distance reads the same copy.
+  const Clip second = clipOf(*document, planeAt(12.0), body, false, here, true);
+  CHECK(second.shape && second.error.empty());
+  CHECK(whole->kept_section_copy() == kept);
+  whole->drop_section_copy();
+  CHECK(whole->kept_section_copy() == nullptr);
+  // What a round made of the copy stays as it is.
+  CHECK(second.shape && about(maxX(second.shape), 12.0));
+  const Clip again = clipOf(*document, planeAt(10.0), body, false, here, true);
+  CHECK(again.shape && again.error.empty());
+  CHECK(whole->kept_section_copy() != nullptr && whole->kept_section_copy() != kept);
+  if (again.shape) {
+    CHECK(about(maxX(again.shape), 10.0));
+  }
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST_ARGS(section_preview) {
   QCoreApplication app(argc, argv);
   testHelpers();
   testPreviewClips();
+  testMeshedForView();
+  testSectionCopies();
   if (failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

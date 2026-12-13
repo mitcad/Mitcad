@@ -1996,6 +1996,20 @@ public:
     m_delegate->setMenuRow(item != nullptr ? indexFromItem(item, kName) : QModelIndex());
     viewport()->update();
   }
+  // The row of the drawn joint under the pointer in the 3D view
+  // (mitcad#4351, BrowserPanel::pointFromView), none for nullptr: painted
+  // as the row under the pointer, the row hover's HoverFill.
+  void setViewPointedRow(QTreeWidgetItem* item) {
+    const QPersistentModelIndex index(item != nullptr ? indexFromItem(item, kName) : QModelIndex());
+    if (index == m_viewPointed) {
+      return;
+    }
+    m_viewPointed = index;
+    viewport()->update();
+  }
+  bool isViewPointed(const QModelIndex& index) const {
+    return m_viewPointed.isValid() && index.isValid() && m_viewPointed == index.siblingAtColumn(kName);
+  }
   // Whether a row is painted as selected: selected, or the menu's row.
   bool shownSelected(const QModelIndex& index) const {
     return (selectionModel() != nullptr && selectionModel()->isSelected(index)) || m_delegate->isMenuRow(index);
@@ -2289,6 +2303,17 @@ protected:
   void drawRow(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
     if (m_rows) {
       paintRowBox(painter, option, index);
+    } else if (isViewPointed(index) && !shownSelected(index)) {
+      // The drawn joint under the 3D view's pointer (mitcad#4351): the
+      // row hover's HoverFill across the row, of the row band's radius.
+      const QRectF band(panel::kRowInset, option.rect.top() + 1,
+                        std::max(0, viewport()->width() - 2 * panel::kRowInset), option.rect.height() - 2);
+      painter->save();
+      painter->setRenderHint(QPainter::Antialiasing);
+      painter->setPen(Qt::NoPen);
+      painter->setBrush(themeColor(ColorRole::HoverFill, palette()));
+      painter->drawRoundedRect(band, panel::kRowRadius, panel::kRowRadius);
+      painter->restore();
     }
     QTreeWidget::drawRow(painter, option, index);
     paintFold(painter, index);
@@ -2628,11 +2653,12 @@ private:
       // The owner's mark (mitcad#1704): the box outlined in the accent
       // colour; the pointer's tint over it.
       paintOwnerMark(painter, QRectF(box), radius, accentColor(colors));
-      if (m_hover == index) {
+      if (m_hover == index || isViewPointed(index)) {
         tint = colors.color(QPalette::Text);
         tint.setAlphaF(0.08f);
       }
-    } else if (m_hover == index) {
+    } else if (m_hover == index || isViewPointed(index)) {
+      // Also the drawn joint under the 3D view's pointer (mitcad#4351).
       tint = colors.color(QPalette::Text);
       tint.setAlphaF(0.08f);
     }
@@ -2937,6 +2963,8 @@ private:
   // whether the viewport tracked the mouse before.
   bool m_rows = false;
   QPersistentModelIndex m_hover;
+  // The row the 3D view's pointer is on (mitcad#4351, setViewPointedRow).
+  QPersistentModelIndex m_viewPointed;
   // The row whose fold control the pointer is on (mitcad#3257).
   QPersistentModelIndex m_foldHover;
   bool m_tracking = false;
@@ -3042,6 +3070,7 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent), m_tree(new Browse
                                 .arg(expanded ? QStringLiteral("expanded") : QStringLiteral("collapsed"),
                                      node.path.isEmpty() ? node.name : node.path);
       m_expanded.insert(keyOf(nodeOf(item)), expanded);
+      updateDatumUnderPointer();
       emit contentHeightChanged();
       QTimer::singleShot(0, this, &BrowserPanel::logLayout);
     }
@@ -3062,6 +3091,7 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent), m_tree(new Browse
   const auto rowsMoved = [this] { queueRowsRegion(); };
   for (QScrollBar* bar : {m_tree->verticalScrollBar(), m_tree->horizontalScrollBar()}) {
     connect(bar, &QScrollBar::valueChanged, this, rowsMoved);
+    connect(bar, &QScrollBar::valueChanged, this, &BrowserPanel::updateDatumUnderPointer);
     connect(bar, &QScrollBar::rangeChanged, this, rowsMoved);
     bar->installEventFilter(this); // shown and hidden
   }
@@ -3423,6 +3453,29 @@ void BrowserPanel::setMenuRow(const BrowserNode& node) {
   }
 }
 
+void BrowserPanel::pointFromView(const QString& uid, const QString& occurrence) {
+  m_viewPointedJoint = uid;
+  m_viewPointedOccurrence = occurrence;
+  QTreeWidgetItem* row = nullptr;
+  if (!uid.isEmpty()) {
+    for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+      const BrowserNode& node = it.value();
+      if (node.type == BrowserNode::Type::Joint && node.uid == uid && node.occurrence == occurrence &&
+          !node.isSetMember()) {
+        row = it.key();
+        break;
+      }
+    }
+  }
+  m_tree->setViewPointedRow(row);
+  const QString logged = row != nullptr ? nodeOf(row).path : QString();
+  if (logged != m_loggedViewPointed) {
+    m_loggedViewPointed = logged;
+    qDebug().noquote() << QStringLiteral("Browser row pointed from the view: %1")
+                              .arg(logged.isEmpty() ? QStringLiteral("none") : logged);
+  }
+}
+
 bool BrowserPanel::rowShownSelected(const QString& path) const {
   for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
     if (nodeOf(*it).path == path) {
@@ -3585,10 +3638,7 @@ bool BrowserPanel::eventFilter(QObject* watched, QEvent* event) {
       m_tree->setHover(m_tree->indexAt(at));
       m_tree->setFoldHover(at); // mitcad#3257
       m_tree->setSketchHover(at); // mitcad#3199
-      hoverJoint(nodeOf(m_tree->itemAt(at)));
-      hoverBodies(nodeOf(m_tree->itemAt(at))); // mitcad#1022
-      hoverFeature(nodeOf(m_tree->itemAt(at))); // mitcad#1327
-      hoverCurve(nodeOf(m_tree->itemAt(at)));   // mitcad#1978
+      hoverNode(nodeOf(m_tree->itemAt(at)));
       hoverBindings(m_tree->itemAt(at), at); // mitcad#862
       break;
     }
@@ -3596,11 +3646,11 @@ bool BrowserPanel::eventFilter(QObject* watched, QEvent* event) {
       m_tree->setHover(QModelIndex());
       m_tree->clearFoldHover();
       m_tree->setSketchHover(QPoint(-1, -1));
-      hoverJoint(BrowserNode());
-      hoverBodies(BrowserNode());
-      hoverFeature(BrowserNode());
-      hoverCurve(BrowserNode());
+      hoverNode(BrowserNode());
       hoverBindings(nullptr, QPoint());
+      break;
+    case QEvent::Hide:
+      hoverDatum(BrowserNode());
       break;
     case QEvent::MouseButtonPress:
       // A click on the badge pins the card instead (mitcad#862).
@@ -3755,6 +3805,27 @@ void BrowserPanel::hoverNode(const BrowserNode& node) {
   hoverBodies(node);
   hoverFeature(node);
   hoverCurve(node);
+  hoverDatum(node);
+}
+
+void BrowserPanel::hoverDatum(const BrowserNode& node) {
+  const bool datum = node.type == BrowserNode::Type::OriginDatum ||
+                     (node.type == BrowserNode::Type::Datum &&
+                      (node.featureType == QLatin1String("construction_plane") ||
+                       node.featureType == QLatin1String("construction_axis") ||
+                       node.featureType == QLatin1String("construction_point")));
+  const QString key = datum ? keyOf(node) : QString();
+  if (key != m_hoveredDatum) {
+    m_hoveredDatum = key;
+    emit datumHovered(datum ? node : BrowserNode());
+  }
+}
+
+void BrowserPanel::updateDatumUnderPointer() {
+  if (m_building || !m_tree->viewport()->underMouse()) {
+    return;
+  }
+  hoverDatum(nodeOf(m_tree->itemAt(m_tree->viewport()->mapFromGlobal(QCursor::pos()))));
 }
 
 void BrowserPanel::hoverCurve(const BrowserNode& node) {
@@ -4420,7 +4491,17 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     const QString feature = uid.section(QLatin1Char('.'), 0, 0);
     const DocumentSnapshot::Feature* made = snapshot.feature(feature);
     // In words (mitcad#1741): the body's uid is for agents and logs.
-    QString tip = made != nullptr ? tr("%1, made by %2").arg(node.name, made->name) : node.name;
+    // A surface or mesh body says so (mitcad#4534), as its icon shows it.
+    QString tip;
+    if (body.isMesh()) {
+      tip = made != nullptr ? tr("%1, a mesh body, made by %2").arg(node.name, made->name)
+                            : tr("%1, a mesh body").arg(node.name);
+    } else if (body.isSurface()) {
+      tip = made != nullptr ? tr("%1, a surface body, made by %2").arg(node.name, made->name)
+                            : tr("%1, a surface body").arg(node.name);
+    } else {
+      tip = made != nullptr ? tr("%1, made by %2").arg(node.name, made->name) : node.name;
+    }
     // The face that lies on the print bed (mitcad#731).
     if (!body.printBedFace.isEmpty()) {
       tip += QLatin1Char('\n') + tr("Print bed face: %1").arg(printBedText(snapshot, body));
@@ -4434,7 +4515,9 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     if (body.ownGrain) {
       tip += QLatin1Char('\n') + tr("Grain along a chosen direction");
     }
-    QTreeWidgetItem* row = addRow(into, node, QStringLiteral("body"), tip);
+    // A solid's cube, a surface body's sheet or a mesh body's triangles
+    // (mitcad#4534).
+    QTreeWidgetItem* row = addRow(into, node, body.icon(), tip);
     gray(row, drawn);
     // Bindings (mitcad#809).
     if (body.bound()) {
@@ -4780,6 +4863,13 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
   jointsFolder.occurrence = occurrence;
   jointsFolder.component = component;
   jointsFolder.name = tr("Joints");
+  // Its eye draws every joint in it in the view (mitcad#4351), off until
+  // turned on; only a folder with a joint or an as-built joint has one.
+  const bool jointsFolderShown = snapshot.folderShown(component, DocumentSnapshot::Folder::Joints);
+  jointsFolder.hasEye = std::any_of(joints.cbegin(), joints.cend(), [](const DocumentSnapshot::Feature* feature) {
+    return DocumentSnapshot::hasJointEye(*feature);
+  });
+  jointsFolder.visible = jointsFolderShown;
   const QJsonObject dof = snapshot.jointDof(component);
   QString folderTip;
   if (!dof.isEmpty()) {
@@ -4790,6 +4880,10 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
   }
   QTreeWidgetItem* jointRows = addRow(parent, jointsFolder, QStringLiteral("folder"), folderTip);
   gray(jointRows, shown);
+  if (jointsFolder.hasEye) {
+    jointRows->setData(kName, kEyeTipRole,
+                       jointsFolderShown ? tr("Hide the joints in the view") : tr("Show every joint in the view"));
+  }
   for (const DocumentSnapshot::Feature* feature : joints) {
     BrowserNode node;
     const bool origin = feature->type == QStringLiteral("joint_origin");
@@ -4802,16 +4896,29 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
     // A joint origin's eye is off too while its component's origins are
     // hidden for it alone (mitcad#3997: a library component's mount
     // frames); turned on, it shows them (BrowserController::toggleVisibility).
-    node.visible = origin ? snapshot.isShown(feature->uid) &&
+    // A joint's or an as-built joint's eye (mitcad#4351): on while the view
+    // draws its frames, by its own eye or its folder's; the row is not
+    // grayed while it is off, as the joint is no geometry hidden.
+    const bool jointEye = DocumentSnapshot::hasJointEye(*feature);
+    node.visible = origin     ? snapshot.isShown(feature->uid) &&
                                 snapshot.folderShown(component, DocumentSnapshot::Folder::Origins)
-                          : true;
-    node.hasEye = origin;
+                   : jointEye ? snapshot.jointDrawn(*feature)
+                              : true;
+    node.hasEye = origin || jointEye;
     const bool failed = feature->status == QStringLiteral("error");
     QTreeWidgetItem* row = addRow(jointRows, node, featureIcon(feature->type),
                                   failed ? QStringLiteral("%1: %2").arg(feature->name, feature->error)
                                          : jointTooltip(snapshot, *feature));
     if (!markLevel(row, *feature)) {
-      gray(row, shown && node.visible && !snapshot.kindHidden(*feature)); // View › Show (mitcad#1287)
+      gray(row, shown && (node.visible || jointEye) && !snapshot.kindHidden(*feature)); // View › Show (mitcad#1287)
+    }
+    if (jointEye) {
+      // Drawn by the folder's eye alone: a click hides it, the others stay.
+      const bool byFolder = jointsFolderShown && !snapshot.shownJoints.contains(feature->uid);
+      row->setData(kName, kEyeTipRole,
+                   byFolder ? tr("Shown with the Joints folder: click to hide this joint only")
+                   : node.visible ? tr("Hide the joint in the view")
+                                  : tr("Show the joint in the view"));
     }
     // A constraint set's rows nested under it (mitcad#148).
     if (feature->type == QStringLiteral("constraint_set")) {
@@ -5501,6 +5608,14 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         BrowserNode memberNode = setMemberNode(member, row.uid, &icon);
         if (!memberNode.isValid()) {
           continue;
+        }
+        // A body member's icon by its kind, as its Bodies folder row
+        // (mitcad#4534).
+        if (memberNode.type == BrowserNode::Type::Body) {
+          const auto body = snapshot.bodies.constFind(memberNode.uid);
+          if (body != snapshot.bodies.cend()) {
+            icon = body->icon();
+          }
         }
         // An occurrence's link renamed as its component (mitcad#2692).
         if (const DocumentSnapshot::Component* def = memberNode.type == BrowserNode::Type::Component
@@ -6471,6 +6586,8 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   applyGeometryLinks(snapshot); // mitcad#3288
   applyMakeMarkers(); // the new rows' markers (mitcad#1049)
   applyOwnerMarks();  // and the owners' marks (mitcad#1704)
+  // The joint row the 3D view's pointer is on, on its new row (mitcad#4351).
+  pointFromView(m_viewPointedJoint, m_viewPointedOccurrence);
   logRowColours();    // mitcad#1104
   logComponentColors(); // mitcad#1876
   // For the UI tests (mitcad#3637): the rows whose Activate radio button is
@@ -6489,6 +6606,7 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     qDebug().noquote() << activeLine;
   }
   m_tree->verticalScrollBar()->setValue(scroll);
+  updateDatumUnderPointer();
   emit contentHeightChanged();
   QTimer::singleShot(0, this, &BrowserPanel::logLayout);
   queueFit(); // a design opened: its rows are here now (designOpened)
@@ -7767,7 +7885,7 @@ QVector<BrowserNode> BrowserPanel::setEyeRows(const QString& set) const {
   for (const BrowserNode& member : setMemberNodes(set)) {
     // What a light bulb shows or hides, as Hide/Show takes it: a body, an
     // occurrence, a sketch, construction geometry (a joint origin too);
-    // a feature's or a joint's row has no eye.
+    // a feature's row has no eye, and a joint's eye (mitcad#4351) is its own.
     const bool kind = member.type == BrowserNode::Type::Body || member.type == BrowserNode::Type::Sketch ||
                       member.type == BrowserNode::Type::Datum ||
                       (member.type == BrowserNode::Type::Component && !member.occurrence.isEmpty());

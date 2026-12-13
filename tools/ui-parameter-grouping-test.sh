@@ -23,7 +23,7 @@
 #     without a model place offer nothing.
 #   - With Sketch2 and the window open, a value edited and a dimension's
 #     reference replaced and removed move the rows of both groupings.
-#   - A user parameter is added from a grouped view; No grouping shows the
+#   - A user parameter is added from a grouped view; Standard view shows the
 #     user's group as it was.
 #   - After a restart each design reopens with its own grouping and scope.
 #
@@ -60,7 +60,7 @@ run_script() {
 }
 
 run_script parameter-grouping first
-ui_expect_log 'Parameters grouping of the design: none user' 'the default is No grouping'
+ui_expect_log 'Parameters grouping of the design: none user' 'the default is Standard view'
 ui_expect_log 'Parameters grouped by model location (user parameters): [Datum] width; ' 'grouped by model location'
 ui_expect_log 'Parameters grouped by parameter name (user parameters): width: Datum | ' 'grouped by parameter name'
 ui_expect_log 'Parameters sorted by name descending' 'sorted both ways'

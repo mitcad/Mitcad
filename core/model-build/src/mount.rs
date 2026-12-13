@@ -247,6 +247,11 @@ pub struct HardwareInput {
     pub screw_part: Option<PartInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub washer_part: Option<PartInput>,
+    /// The screws' size (`M10`, mitcad#4533) instead of the one the
+    /// component's hole is a clearance of; a `screw_part` is taken in its
+    /// row of that size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
 }
 
 /// More copies along the profile (K6): `count` in all (the first
@@ -298,6 +303,30 @@ pub struct BuildMountInput {
     pub hardware: Option<HardwareInput>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeat: Option<RepeatInput>,
+    /// The preview's only (`build_mount_preview`, mitcad#4533): the mount
+    /// setup's picks of a component that has none yet, as
+    /// `build_mount_setup` takes them; the preview places the component by
+    /// the frames they would make. `build_mount` refuses it (the setup is
+    /// made first); a component with its setup ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<MountSetupPicks>,
+    /// A component mounted already gets a new copy mounted instead
+    /// (mitcad#4533: Mount Component's Shift+Mount, its next side): its
+    /// occurrence pasted as a new component, which carries its mount setup,
+    /// mounted with these fields in the same undo step. A component not
+    /// mounted yet is mounted itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub copy: bool,
+}
+
+/// The mount setup's picks of `build_mount_preview`'s `setup`
+/// (mitcad#4533): the component's flat face and its holes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MountSetupPicks {
+    pub face: GeomRef,
+    #[serde(default)]
+    pub holes: Vec<GeomRef>,
 }
 
 // Plans.
@@ -329,6 +358,9 @@ pub struct BuildMountHole {
     pub screw_length: Option<f64>,
     /// A Rivet nut hole's rivet nut (mitcad#4373).
     pub rivet_nut: Option<MountRivetNut>,
+    /// Where the hole's axis crosses the profile's faces, mm from the side,
+    /// as First wall read them (mitcad#4533; empty for another depth).
+    pub crossings: Vec<f64>,
 }
 
 /// The rivet nut of a Rivet nut hole planned (mitcad#4373): its size, head
@@ -443,6 +475,225 @@ pub fn screw_size_for(diameter: f64) -> Option<&'static hole_sizes::ScrewSize> {
 /// The next screw length at or above `needed`, mm.
 pub fn screw_length(needed: f64) -> Option<f64> {
     SCREW_LENGTHS.iter().copied().find(|l| *l >= needed - 1e-6)
+}
+
+/// The next screw length at or above `needed`, but no longer than `most`
+/// (a screw that must stop short of a tube's far wall, mitcad#4533): then
+/// the longest one up to `most`, else the next one up.
+pub fn screw_length_within(needed: f64, most: Option<f64>) -> Option<f64> {
+    let up = screw_length(needed);
+    match (up, most) {
+        (Some(l), Some(m)) if l > m + 1e-6 => SCREW_LENGTHS
+            .iter()
+            .copied()
+            .rev()
+            .find(|l| *l <= m + 1e-6)
+            .or(up),
+        _ => up,
+    }
+}
+
+/// A screw row's size and length (`M5x16`, `M5 x 16`, `M5×16`; `M5` has no
+/// length), the size in upper case.
+fn row_size_length(row: &str) -> Option<(String, Option<f64>)> {
+    let flat: String = row
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| {
+            if c == '×' {
+                'X'
+            } else {
+                c.to_ascii_uppercase()
+            }
+        })
+        .collect();
+    // The size is the thread's (`M5`, `M1.6`, `M10X1.25` is no length).
+    let (size, rest) = match flat.get(1..).and_then(|r| r.find('X')) {
+        Some(k) => (&flat[..=k], Some(&flat[k + 2..])),
+        None => (flat.as_str(), None),
+    };
+    if !size.starts_with('M') || size.len() < 2 {
+        return None;
+    }
+    let length = match rest {
+        Some(r) => Some(r.parse::<f64>().ok()?),
+        None => None,
+    };
+    Some((size.to_owned(), length))
+}
+
+/// A library's screw in its row of `size` (mitcad#4533): the row of that
+/// size and `length`, else of that size the shortest of at least `needed`
+/// and at most `most`, else the longest up to `most`, else the shortest
+/// one; a row of the size without a length as it is. The part and the
+/// length it has (None: its own); a warning when it has no row of the size.
+fn library_screw_row<K: Kernel>(
+    doc: &Document<K>,
+    part: &PartInput,
+    size: &str,
+    (length, needed, most): (f64, f64, Option<f64>),
+    label: &str,
+    warnings: &mut Vec<String>,
+) -> (PartInput, Option<f64>) {
+    let rows: Vec<String> = doc
+        .fastener_source(part)
+        .ok()
+        .and_then(|used| used.def.design.state().ok())
+        .map(|state| {
+            state
+                .configurations
+                .rows
+                .iter()
+                .map(|r| r.name.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    if rows.is_empty() {
+        return (part.clone(), Some(length));
+    }
+    let size = size.trim().to_ascii_uppercase();
+    let sized: Vec<(&String, Option<f64>)> = rows
+        .iter()
+        .filter_map(|r| {
+            row_size_length(r)
+                .filter(|(s, _)| *s == size)
+                .map(|(_, l)| (r, l))
+        })
+        .collect();
+    let in_row = |row: &str| PartInput {
+        config: Some(row.to_owned()),
+        ..part.clone()
+    };
+    let by_length = |a: &&(&String, Option<f64>), b: &&(&String, Option<f64>)| {
+        a.1.unwrap_or(0.0).total_cmp(&b.1.unwrap_or(0.0))
+    };
+    if let Some((row, _)) = sized.iter().find(|(_, l)| l.is_none()) {
+        return (in_row(row.as_str()), None);
+    }
+    let fits = |l: f64| most.is_none_or(|m| l <= m + 1e-6);
+    let exact = sized
+        .iter()
+        .find(|(_, l)| l.is_some_and(|l| (l - length).abs() < 1e-6));
+    let up = sized
+        .iter()
+        .filter(|(_, l)| l.is_some_and(|l| l >= needed - 1e-6 && fits(l)))
+        .min_by(by_length);
+    let within = sized
+        .iter()
+        .filter(|(_, l)| l.is_some_and(fits))
+        .max_by(by_length);
+    let shortest = sized.iter().min_by(by_length);
+    match exact.or(up).or(within).or(shortest) {
+        Some((row, l)) => (in_row(row.as_str()), *l),
+        None => {
+            warnings.push(format!(
+                "the chosen screw comes in no row of {size}: the hole {label} gets it as it is"
+            ));
+            (part.clone(), None)
+        }
+    }
+}
+
+/// `build_mount`'s `copy` (mitcad#4533): a component mounted already has
+/// its occurrence pasted as a new component, and the copy is mounted with
+/// the fields, in one undo step. None for a component not mounted yet
+/// (mounted itself as usual).
+fn mount_copy<K: Kernel>(
+    doc: &mut Document<K>,
+    input: &BuildMountInput,
+) -> Result<Option<Mounted>, ModelError> {
+    let component = component_of(doc, &input.component)?;
+    let mounted = doc
+        .assembly()
+        .component(component)
+        .and_then(|c| c.build.as_ref())
+        .is_some_and(|r| r.role == BuildRole::Mounted);
+    if !mounted {
+        return Ok(None);
+    }
+    let occurrence = doc
+        .placed_in_host(component)
+        .and_then(|p| p.first().copied())
+        .ok_or_else(|| refuse("the mounted component has no occurrence to copy"))?;
+    let active = doc.build_host();
+    doc.state().editable(active)?;
+    doc.as_one_step(|doc| {
+        let (copy, copy_occurrence) = doc.paste_new(occurrence, None)?;
+        let mut fields = input.clone();
+        fields.component = copy.to_string();
+        fields.copy = false;
+        let plan = plan_mount(doc, &fields, Some(copy_occurrence))?;
+        let label = format!("Mount {}", plan.name);
+        doc.apply(|state| {
+            let made = make_mount(state, &plan, active, None)?;
+            // A copy the mount made (mitcad#4578: the timeline's cell
+            // holds its features).
+            if let Some(record) = state
+                .assembly
+                .component_mut(made.component)
+                .and_then(|c| c.build.as_mut())
+            {
+                record.copied = true;
+            }
+            Ok((label, made))
+        })
+    })
+    .map(Some)
+}
+
+/// A library screw a mount can put in its holes (mitcad#4533): held by a
+/// `shaft` frame, and in rows of sizes and lengths (`M5x20`), or of the one
+/// size and length its frame gives (a screw of one size: the frame's
+/// `diameter` and `height`, its length under the head), which it
+/// keeps whatever the hole.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum LibraryScrew {
+    Rows,
+    Fixed { diameter: f64, length: f64 },
+}
+
+/// What a library screw is ([`LibraryScrew`]); refused in words when it has
+/// no `shaft` frame, or neither rows of sizes and lengths nor a frame that
+/// gives them: a screw would otherwise lie where its design's origin is,
+/// or go into any hole at its own size.
+fn library_screw<K: Kernel>(
+    doc: &Document<K>,
+    part: &PartInput,
+) -> Result<LibraryScrew, ModelError> {
+    let unusable = || {
+        refuse(
+            "the chosen screw has no mounting frame or no sizes and lengths: choose another \
+             screw",
+        )
+    };
+    let used = doc.fastener_source(part)?;
+    let state = used.def.design.state().map_err(|_| unusable())?;
+    let shaft = state
+        .features
+        .iter()
+        .find_map(|f| match &f.def {
+            FeatureDef::JointOrigin(origin) => origin
+                .mount
+                .as_ref()
+                .filter(|m| m.kind == MountKind::Shaft)
+                .cloned(),
+            _ => None,
+        })
+        .ok_or_else(unusable)?;
+    let rows = state
+        .configurations
+        .rows
+        .iter()
+        .any(|r| row_size_length(&r.name).is_some_and(|(_, l)| l.is_some()));
+    if rows {
+        return Ok(LibraryScrew::Rows);
+    }
+    match (shaft.diameter_mm(), shaft.height_mm()) {
+        (Some(diameter), Some(length)) if diameter > 0.0 && length > 0.0 => {
+            Ok(LibraryScrew::Fixed { diameter, length })
+        }
+        _ => Err(unusable()),
+    }
 }
 
 /// The rivet nut of a component's hole of `diameter` mm with Rivet nut
@@ -665,6 +916,32 @@ pub trait MountBuild<K: Kernel> {
         old: ComponentUid,
         new: ComponentUid,
     ) -> Result<(), ModelError>;
+
+    /// Plans a mount for `build_mount_preview` (mitcad#4533): as
+    /// [`MountBuild::plan_mount_component`], but a mounted component is
+    /// planned on its own occurrence with the fields given, as
+    /// `build_mount_edit` would mount it again (Mount Component's panel
+    /// editing a mount previews it so), not refused as mounted already.
+    fn plan_mount_preview(&self, input: &BuildMountInput) -> Result<BuildMountPlan, ModelError>;
+
+    /// A pattern of a mounted component (mitcad#4374): `pattern` a
+    /// Rectangular, Circular or Path Pattern or a Mirror of components
+    /// (`add_feature`'s definition) of the component's occurrence. The
+    /// pattern is worked out as the feature would place its copies and not
+    /// kept; each copy is mounted where the pattern puts it instead, its
+    /// own component (Paste New) with its own joint, holes and screws, on
+    /// the side of a profile its face frame lands on (another side of the
+    /// same profile, or another profile). Copies that all land on the
+    /// component's own side, evenly spaced from it, make Build's repeat
+    /// ([`MountBuild::build_mount_set_edit`] with `repeat`), editable as
+    /// one set; any other copies are the component's set (each copy's
+    /// `set`). Refused in words, nothing changed, when a copy lands on no
+    /// side of a profile or turns off the quarter turns. One undo step.
+    fn build_mount_pattern(
+        &mut self,
+        component: ComponentUid,
+        pattern: &FeatureDef<ValueInput>,
+    ) -> Result<Mounted, ModelError>;
 }
 
 impl<K: Kernel> MountBuild<K> for Document<K> {
@@ -672,7 +949,32 @@ impl<K: Kernel> MountBuild<K> for Document<K> {
         plan_mount(self, input, None)
     }
 
+    fn plan_mount_preview(&self, input: &BuildMountInput) -> Result<BuildMountPlan, ModelError> {
+        let component = component_of(self, &input.component)?;
+        let mounted = self
+            .part_info(component)
+            .is_some_and(|i| i.record.role == BuildRole::Mounted);
+        let occurrence = if mounted {
+            self.placed_in_host(component)
+                .and_then(|p| p.first().copied())
+        } else {
+            None
+        };
+        plan_mount(self, input, occurrence)
+    }
+
     fn build_mount(&mut self, input: &BuildMountInput) -> Result<Mounted, ModelError> {
+        if input.setup.is_some() {
+            return Err(refuse(
+                "setup is for the preview only: give the component its mount setup first \
+                 (build_mount_setup)",
+            ));
+        }
+        if input.copy
+            && let Some(made) = mount_copy(self, input)?
+        {
+            return Ok(made);
+        }
         let plan = self.plan_mount_component(input)?;
         let active = self.build_host();
         self.state().editable(active)?;
@@ -794,6 +1096,14 @@ impl<K: Kernel> MountBuild<K> for Document<K> {
     ) -> Result<(), ModelError> {
         mount_before_replace(self, old, new, true)
     }
+
+    fn build_mount_pattern(
+        &mut self,
+        component: ComponentUid,
+        pattern: &FeatureDef<ValueInput>,
+    ) -> Result<Mounted, ModelError> {
+        mount_pattern(self, component, pattern)
+    }
 }
 
 /// [`MountBuild::build_mount_set_edit`].
@@ -828,6 +1138,16 @@ fn mount_set_edit<K: Kernel>(
         .as_ref()
         .and_then(|m| m.get("repeat"))
         .and_then(|r| serde_json::from_value(r.clone()).ok());
+    // A set a Circular Pattern, a Mirror or another pattern made on other
+    // sides or profiles (mitcad#4374, `build_mount_pattern`): no count or
+    // distance along the profile to change.
+    if stored.is_none() && !members.is_empty() {
+        return Err(refuse(format!(
+            "the copies of {} were mounted by a pattern, not repeated along its profile: edit \
+             each mount, or remove the copies and pattern it again",
+            lead_info.name
+        )));
+    }
     let given = change.get("repeat").filter(|r| r.is_object());
     let count = match given.and_then(|r| r.get("count")) {
         Some(c) => c
@@ -931,6 +1251,309 @@ fn mount_set_edit<K: Kernel>(
                 .extend(removed.notices.into_iter().map(|n| n.message));
         }
         first.copies = if count > 1 { copies } else { Vec::new() };
+        Ok(first)
+    })
+}
+
+/// How far a pattern's copy may land off a profile's side and still lie on
+/// it, mm (the geometric tolerance of mitcad#224).
+const LANDING: f64 = 0.01;
+
+/// Where a pattern puts a mounted component's copy (mitcad#4374): the
+/// profile and its side frame its face frame lands on, how far along the
+/// side from the side frame (`tx`) and across it, and the turn about the
+/// side's normal.
+struct Landing {
+    target: Target,
+    side: String,
+    tx: f64,
+    across: f64,
+    turn: f64,
+}
+
+/// The side of a profile in the BUILD host that a face frame `frame` (in
+/// the host's coordinates, its z into the profile) lies on, `lift` off it:
+/// a side frame facing it, on whose plane it is, within the profile's body
+/// along it; of several (a side's slots and its middle), the one across
+/// which it is nearest `across` (the original mount's).
+fn landing<K: Kernel>(
+    doc: &Document<K>,
+    frame: &Transform,
+    lift: f64,
+    across: f64,
+) -> Option<Landing> {
+    let [o, ax, _, az] = parts(frame);
+    let mut best: Option<(f64, Landing)> = None;
+    for info in doc.build_parts_info() {
+        if info.meta.role != BuildRole::Profile {
+            continue;
+        }
+        let Some(target) = doc
+            .placed_in_host(info.component)
+            .and_then(|path| doc.target(&path))
+        else {
+            continue;
+        };
+        // Along the profile's body (its own z).
+        let local = inverse(&target.placement).apply_point(o);
+        if doc
+            .part_bounds(info.component)
+            .is_some_and(|b| local[2] < b.min[2] - LANDING || local[2] > b.max[2] + LANDING)
+        {
+            continue;
+        }
+        let mut frames: Vec<(&String, &Transform)> = target.info.sides();
+        frames.extend(target.info.middles.iter());
+        for (name, side_local) in frames {
+            let [so, sx, sy, sz] = parts(&target.placement.after(side_local));
+            let d = sub(o, so);
+            if dot(az, sz) > -1.0 + 1e-6 || (dot(d, sz) - lift).abs() > LANDING {
+                continue;
+            }
+            let off = dot(d, sy);
+            let score = (off - across).abs();
+            if best.as_ref().is_some_and(|(s, _)| *s <= score) {
+                continue;
+            }
+            best = Some((
+                score,
+                Landing {
+                    target: target.clone(),
+                    side: name.clone(),
+                    tx: dot(d, sx),
+                    across: off,
+                    turn: dot(ax, sy).atan2(dot(ax, sx)),
+                },
+            ));
+        }
+    }
+    best.map(|(_, l)| l)
+}
+
+/// A component's placement in the design, by its first path from the root.
+fn world_of<K: Kernel>(doc: &Document<K>, component: ComponentUid) -> Transform {
+    if component.is_root() {
+        return Transform::IDENTITY;
+    }
+    doc.assembly()
+        .paths_to(component)
+        .first()
+        .map_or(Transform::IDENTITY, |path| doc.path_transform(path))
+}
+
+/// [`MountBuild::build_mount_pattern`].
+fn mount_pattern<K: Kernel>(
+    doc: &mut Document<K>,
+    component: ComponentUid,
+    pattern: &FeatureDef<ValueInput>,
+) -> Result<Mounted, ModelError> {
+    use crate::connect::SetMembersBuild;
+    let kind = pattern.type_name();
+    if !matches!(
+        kind,
+        "rectangular_pattern" | "circular_pattern" | "path_pattern" | "mirror"
+    ) {
+        return Err(refuse(format!(
+            "a mounted component is patterned by a Rectangular, Circular or Path Pattern or a \
+             Mirror, not by {kind}"
+        )));
+    }
+    let info = doc
+        .part_info(component)
+        .filter(|i| i.record.role == BuildRole::Mounted)
+        .ok_or_else(|| {
+            refuse(format!(
+                "{} is no mounted component",
+                doc.assembly().name(component)
+            ))
+        })?;
+    let name = info.name.clone();
+    if info.record.set.is_some() {
+        return Err(refuse(format!(
+            "{name} is a copy of a set of mounts: pattern the set's first mount"
+        )));
+    }
+    let has_set = doc.set_members(component).iter().any(|c| *c != component);
+    let path = doc.placed_in_host(component).ok_or_else(|| {
+        refuse(format!(
+            "{name} is not placed in the component the Build parts go in"
+        ))
+    })?;
+    let occurrence = *path.last().expect("a path from the host is not empty");
+    // The mount as it is: its fields, its plan and its face frame.
+    let mut fields = info.record.mount.clone().unwrap_or_else(|| json!({}));
+    if let Some(o) = fields.as_object_mut() {
+        o.insert("component".to_owned(), json!(component.to_string()));
+        o.remove("repeat");
+    }
+    let input: BuildMountInput =
+        serde_json::from_value(fields).map_err(|e| refuse(format!("the mount's fields: {e}")))?;
+    let plan = plan_mount(doc, &input, Some(occurrence))?;
+    let face_at = doc
+        .frames_under(component)
+        .into_iter()
+        .find(|f| f.frame.feature == plan.face_feature)
+        .map(|f| f.at)
+        .ok_or_else(|| refuse(format!("{name} has no mount face {}", plan.face)))?;
+    let frame = plan.placement.after(&face_at);
+    let across = match &input.across {
+        Some(v) => value_in(doc, v, Unit::MM)?,
+        None => 0.0,
+    };
+    let rotate = match &input.rotate {
+        Some(v) => value_in(doc, v, Unit::DEG)?,
+        None => 0.0,
+    };
+    let own_turn = quarter_turns(rotate);
+    let host = doc.host_placement();
+    let source = host.after(&doc.path_transform(&path));
+    let bounds = component_bounds(doc, component);
+    let active = doc.build_host();
+    doc.state().editable(active)?;
+    let label = format!("Pattern {name}");
+    doc.as_one_step(|doc| {
+        // The copies' places as the pattern's feature makes them; the
+        // feature itself is not kept.
+        let added = doc.add_feature(pattern, None)?;
+        if let Some(error) = doc.status(added.uid).and_then(|s| s.error()) {
+            return Err(refuse(format!("the pattern of {name} fails: {error}")));
+        }
+        let mut motions: Vec<([i32; 3], Transform)> = Vec::new();
+        for o in &doc.assembly().occurrences {
+            let Some(instance) = o.pattern.as_ref().filter(|p| p.feature == added.uid) else {
+                continue;
+            };
+            if o.component != component {
+                return Err(refuse(format!(
+                    "a pattern of a mounted component patterns it alone: leave the other \
+                     components out of the pattern of {name}"
+                )));
+            }
+            let Some(placed) = doc.placement(o.uid) else {
+                continue;
+            };
+            // The copy's motion in the BUILD host's coordinates.
+            let world = world_of(doc, o.parent).after(&placed);
+            let motion = inverse(&host)
+                .after(&world)
+                .after(&inverse(&source))
+                .after(&host);
+            motions.push((instance.step.unwrap_or([0, 0, 0]), motion));
+        }
+        doc.delete_feature(added.uid, false)?;
+        if motions.is_empty() {
+            return Err(refuse(format!(
+                "the pattern makes no copies of {name}: pattern its occurrence, with the \
+                 Pattern Type Components"
+            )));
+        }
+        motions.sort_by_key(|(step, _)| *step);
+        // Where each copy lands, and its offset measured as the mount's.
+        let mut landed = Vec::new();
+        for (k, (_, motion)) in motions.iter().enumerate() {
+            let at = motion.after(&frame);
+            let copy = k + 1;
+            let l = landing(doc, &at, plan.lift, across).ok_or_else(|| {
+                refuse(format!(
+                    "copy {copy} of {name} lands on no side of a profile: a mounted \
+                     component's pattern puts each copy on a profile's side (turned about a \
+                     profile's axis, mirrored across a plane of the frame or repeated along a \
+                     profile)"
+                ))
+            })?;
+            let turn = (l.turn - if input.flip { PI } else { 0.0 }).rem_euclid(2.0 * PI);
+            let quarter = quarter_turns(turn).ok_or_else(|| {
+                refuse(format!(
+                    "copy {copy} of {name} is turned by {:.1}° on its side: a mounted component \
+                     turns in quarter turns",
+                    turn.to_degrees()
+                ))
+            })?;
+            let (near, far) = reach_along_x(bounds.as_ref(), &face_at, l.turn, true);
+            let length = l.target.info.length.map(|(_, len)| len);
+            let offset = offset_of(plan.from, l.tx, near, far, length);
+            landed.push((l, quarter, offset, at));
+        }
+        // All on its own side, evenly spaced from it: Build's repeat,
+        // edited as one set.
+        let own_side = landed.iter().all(|(l, quarter, _, _)| {
+            l.target.path == plan.target.path
+                && l.side == plan.side
+                && (l.across - across).abs() <= LANDING
+                && Some(*quarter) == own_turn
+        });
+        if own_side {
+            let towards = |offset: f64| match plan.from {
+                SideFrom::B => plan.offset - offset,
+                _ => offset - plan.offset,
+            };
+            let step = towards(landed[0].2);
+            let even = step.abs() > LANDING
+                && landed.iter().enumerate().all(|(k, (_, _, offset, _))| {
+                    (towards(*offset) - step * (k + 1) as f64).abs() <= LANDING
+                });
+            if even {
+                return mount_set_edit(
+                    doc,
+                    component,
+                    &json!({"repeat": {"count": landed.len() + 1, "distance": round_mm(step)}}),
+                );
+            }
+        }
+        if has_set {
+            return Err(refuse(format!(
+                "{name} is the first of a repeated set: this pattern puts its copies elsewhere \
+                 than along its profile; change the set's count and distance, or pattern a \
+                 mount of its own"
+            )));
+        }
+        let mut first = Mounted {
+            component,
+            occurrence: Some(occurrence),
+            joint: info.record.joint,
+            copies: vec![component],
+            ..Mounted::default()
+        };
+        for (k, (l, quarter, offset, at)) in landed.into_iter().enumerate() {
+            let (copy, copy_occurrence) = doc.paste_new(occurrence, None)?;
+            let mut fields = input.clone();
+            fields.component = copy.to_string();
+            fields.repeat = None;
+            fields.side = Some(l.side.clone());
+            fields.at.occurrence = l
+                .target
+                .path
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("/");
+            fields.at.geometry = None;
+            fields.at.point = None;
+            fields.at.snap = None;
+            fields.at.from = Some(plan.from);
+            fields.at.offset = Some(ValueInput::Number(round_mm(offset)));
+            fields.across = (l.across.abs() > 1e-9).then(|| ValueInput::Number(round_mm(l.across)));
+            fields.rotate =
+                (quarter > 0).then(|| ValueInput::Name(format!("{} deg", 90 * quarter)));
+            let copy_plan = plan_mount(doc, &fields, Some(copy_occurrence))?;
+            // Mounted where the pattern put it.
+            let [go, gx, _, gz] = parts(&copy_plan.placement.after(&face_at));
+            let [wo, wx, _, wz] = parts(&at);
+            let off = norm(sub(go, wo));
+            if off > LANDING || dot(gx, wx) < 1.0 - 1e-6 || dot(gz, wz) < 1.0 - 1e-6 {
+                return Err(refuse(format!(
+                    "copy {} of {name} cannot be mounted where the pattern puts it: {off:.3} mm \
+                     or a turn off",
+                    k + 1
+                )));
+            }
+            let made = doc.apply(|state| {
+                let made = make_mount(state, &copy_plan, active, Some(component))?;
+                Ok((label.clone(), made))
+            })?;
+            first.warnings.extend(made.warnings);
+            first.copies.push(made.component);
+        }
         Ok(first)
     })
 }
@@ -1230,6 +1853,8 @@ fn follow_replace<K: Kernel>(
             BuildItem::Feature(f) => state.position(*f).is_some(),
             BuildItem::Component(c) => state.assembly.exists(*c),
         });
+        // The replacement is no copy the mount made (mitcad#4578).
+        record.copied = false;
         if let Some(c) = state.assembly.component_mut(new) {
             c.build = Some(record);
         }
@@ -1283,14 +1908,29 @@ fn plan_mount<K: Kernel>(
     let a = doc.assembly();
     let name = a.name(component);
     doc.mount_solid_check(component)?;
+    // A library screw it can hold and size (mitcad#4533).
+    if let Some(part) = input.hardware.as_ref().and_then(|h| h.screw_part.as_ref()) {
+        library_screw(doc, part)?;
+    }
     let host = doc.build_host();
     if component == host || a.contains(component, host) {
         return Err(refuse(format!(
             "{name} holds the component the Build parts go in: mount another component"
         )));
     }
-    // Its mount setup: the face frame and the hole frames.
-    let frames = doc.frames_under(component);
+    // Its mount setup: the face frame and the hole frames; a preview's
+    // setup still to be made, as it would make them (mitcad#4533).
+    let frames = match &input.setup {
+        Some(picks) if !doc.has_mount_setup(component) => {
+            doc.mount_setup_frames(&mitcad_model::MountSetupInput {
+                component,
+                face: picks.face.clone(),
+                holes: picks.holes.clone(),
+                name: None,
+            })?
+        }
+        _ => doc.frames_under(component),
+    };
     let faces: Vec<_> = frames
         .iter()
         .filter(|f| f.frame.spec.kind == MountKind::Face)
@@ -1485,6 +2125,7 @@ fn plan_mount<K: Kernel>(
         planned.push(plan_hole(
             doc,
             input,
+            component,
             &target,
             &side_local,
             hole,
@@ -1497,6 +2138,8 @@ fn plan_mount<K: Kernel>(
     let mut record = serde_json::to_value(input).map_err(|e| refuse(e.to_string()))?;
     if let Some(o) = record.as_object_mut() {
         o.remove("component");
+        o.remove("setup");
+        o.remove("copy");
         // A repeat's first mount keeps its count and distance, so that
         // the set is edited as one (mitcad#4374).
         if input.repeat.as_ref().is_none_or(|r| r.count <= 1) {
@@ -1620,6 +2263,7 @@ fn free_occurrence<K: Kernel>(
 fn plan_hole<K: Kernel>(
     doc: &Document<K>,
     input: &BuildMountInput,
+    component: ComponentUid,
     target: &Target,
     side_local: &Transform,
     hole: &mitcad_model::FrameAt,
@@ -1651,12 +2295,15 @@ fn plan_hole<K: Kernel>(
             )));
         }
         let nut = rivet_nut_for(&input.hole, label, diameter)?;
-        let wall = first_wall(doc, target, side_local, &at_host).map_err(|_| {
-            refuse(format!(
-                "the hole {label} meets no wall of {} there, and a rivet nut needs a wall to grip",
-                target.info.name
-            ))
-        })?;
+        let wall = first_wall(doc, target, component, side_local, &at_host)
+            .map_err(|_| {
+                refuse(format!(
+                    "the hole {label} meets no wall of {} there, and a rivet nut needs a wall to \
+                     grip",
+                    target.info.name
+                ))
+            })?
+            .depth;
         let grip = nut.grip_for(wall).map_err(refuse)?;
         let given = input.hole.rivet_nut.clone().unwrap_or_default();
         // A head lower than the lift (another size's) leaves a gap the
@@ -1680,9 +2327,25 @@ fn plan_hole<K: Kernel>(
     };
     // The screw size: the rivet nut's thread, else the one the component's
     // hole is a clearance of.
-    let size = match &rivet {
-        Some((nut, _)) => Some(hole_sizes::lookup(&nut.size).map_err(refuse)?),
-        None => screw_size_for(diameter),
+    // A size chosen (mitcad#4533): the screws', else the profile hole's
+    // thread (`M12x1.25` read as M12; its size for a drilled hole's
+    // clearance too).
+    let screws = input
+        .hardware
+        .as_ref()
+        .and_then(|h| h.size.as_deref())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let threaded = input.hole.thread.as_deref().and_then(|t| {
+        let t = t.trim();
+        hole_sizes::lookup(t)
+            .ok()
+            .or_else(|| hole_sizes::lookup(t.split(['x', 'X']).next().unwrap_or(t)).ok())
+    });
+    let size = match (&rivet, screws) {
+        (Some((nut, _)), _) => Some(hole_sizes::lookup(&nut.size).map_err(refuse)?),
+        (None, Some(chosen)) => Some(hole_sizes::lookup(chosen).map_err(refuse)?),
+        (None, None) => threaded.or_else(|| screw_size_for(diameter)),
     };
     // The profile's hole.
     let (drill, thread) = match kind {
@@ -1716,7 +2379,10 @@ fn plan_hole<K: Kernel>(
     {
         return Err(refuse("the profile's hole's diameter is a length above 0"));
     }
-    // Its depth: through the first wall, the profile, or a distance.
+    // Its depth: through the first wall, the profile, or a distance; with
+    // the first wall, how far its far side is (a tube's other wall).
+    let mut room = None;
+    let mut crossings = Vec::new();
     let depth = match (kind, input.hole.depth) {
         (ProfileHole::None | ProfileHole::SlotNut, _) => None,
         // Through the wall the rivet nut grips, whatever the depth.
@@ -1729,7 +2395,12 @@ fn plan_hole<K: Kernel>(
                 .filter(|d| d.is_finite() && *d > 0.0)
                 .ok_or_else(|| refuse("give the holes' depth: a distance above 0"))?,
         ),
-        (_, HoleDepth::FirstWall) => Some(first_wall(doc, target, side_local, &at_host)?),
+        (_, HoleDepth::FirstWall) => {
+            let wall = first_wall(doc, target, component, side_local, &at_host)?;
+            room = wall.far;
+            crossings = wall.crossings;
+            Some(wall.depth)
+        }
     };
     // The hardware: a Rivet nut hole's rivet nut whether screws are asked
     // for or not, then the screws.
@@ -1770,12 +2441,13 @@ fn plan_hole<K: Kernel>(
             };
             let (pieces, length) = plan_hardware(
                 doc,
+                component,
                 given,
                 (kind, slot_nut.as_ref()),
                 size,
                 hole,
                 over.unwrap_or(0.0),
-                depth,
+                (depth, room),
                 rivet.as_ref().map(|(_, r)| r.reach),
                 warnings,
             )?;
@@ -1802,6 +2474,7 @@ fn plan_hole<K: Kernel>(
         hardware,
         screw_length,
         rivet_nut: rivet.map(|(_, r)| r),
+        crossings,
     })
 }
 
@@ -1863,13 +2536,25 @@ fn rivet_nut_piece<K: Kernel>(
 
 /// How deep the profile's first wall is at a hole (`at_host` the hole's
 /// frame in the BUILD host, z into the profile): from the side's face to
-/// where the hole's axis first leaves the profile's material.
+/// where the hole's axis first leaves the profile's material; and how far
+/// it enters the material again beyond it (a tube's far wall), if it does.
+///
+/// The axis starts outside, so its crossings alternate, entering first:
+/// they are read in their order, not by the faces' orientation (mitcad#4533:
+/// a tube whose inner faces were oriented into its material had its first
+/// leaving at its far wall, and First wall drilled through both walls).
+///
+/// A mounted component mounted again (an edit, mitcad#4533) has its walls
+/// measured on the profile as it was before the mount's own points and
+/// holes: its axis would otherwise start in the hole it made, meet no wall
+/// there, and an edit would not give the same holes again.
 fn first_wall<K: Kernel>(
     doc: &Document<K>,
     target: &Target,
+    component: ComponentUid,
     side_local: &Transform,
     at_host: &Transform,
-) -> Result<f64, ModelError> {
+) -> Result<Wall, ModelError> {
     const LEAD: f64 = 0.5;
     let to_profile = inverse(&target.placement);
     let [_, _, _, z] = parts(side_local);
@@ -1882,19 +2567,22 @@ fn first_wall<K: Kernel>(
     let from = sub(point, scale(inward, LEAD));
     let to = add(point, scale(inward, reach));
     let span = LEAD + reach;
-    let mut wall: Option<f64> = None;
+    let before = own_first_feature(doc, component);
+    let mut wall: Option<Wall> = None;
     for body in doc.component_bodies(target.info.component) {
-        let Some(shape) = doc.body_shape(body) else {
+        let Some(shape) = before
+            .and_then(|f| doc.body_before(f, body))
+            .or_else(|| doc.body_shape(body))
+        else {
             continue;
         };
         let Ok(hits) = doc.kernel().segment_crossings(shape, from, to) else {
             continue;
         };
-        if let Some((t, _)) = hits.iter().find(|(_, enters)| !*enters) {
-            let leave = t * span - LEAD;
-            if leave > 1e-6 {
-                wall = Some(wall.map_or(leave, |w| w.min(leave)));
-            }
+        if let Some(found) = wall_of_crossings(&hits, span, LEAD)
+            && wall.as_ref().is_none_or(|w| found.depth < w.depth)
+        {
+            wall = Some(found);
         }
     }
     wall.ok_or_else(|| {
@@ -1902,6 +2590,53 @@ fn first_wall<K: Kernel>(
             "the hole meets no wall of {} there: choose Through Profile or a distance",
             target.info.name
         ))
+    })
+}
+
+/// The first of the features a mounted component's mount made (its points
+/// and holes), in the timeline's order; none for a component not mounted.
+fn own_first_feature<K: Kernel>(doc: &Document<K>, component: ComponentUid) -> Option<FeatureUid> {
+    let record = doc
+        .assembly()
+        .component(component)?
+        .build
+        .as_ref()
+        .filter(|r| r.role == BuildRole::Mounted)?;
+    record
+        .adds
+        .iter()
+        .filter_map(|item| match item {
+            BuildItem::Feature(f) => Some(*f),
+            BuildItem::Component(_) => None,
+        })
+        .filter_map(|f| doc.state().position(f).map(|p| (p, f)))
+        .min()
+        .map(|(_, f)| f)
+}
+
+/// A profile's first wall at a hole ([`first_wall`]): how deep it is, how
+/// far beyond the side the material starts again (a tube's far wall), and
+/// every crossing of the hole's axis read, mm from the side.
+#[derive(Debug, Clone, PartialEq)]
+struct Wall {
+    depth: f64,
+    far: Option<f64>,
+    crossings: Vec<f64>,
+}
+
+/// The first wall of a segment's crossings (fractions along it, `span`
+/// long, starting `lead` outside the side): where it leaves the material
+/// first and where it enters it again, from the side, mm; by their order
+/// (see [`first_wall`]). A crossing found twice (on an edge) counts once.
+fn wall_of_crossings(hits: &[(f64, bool)], span: f64, lead: f64) -> Option<Wall> {
+    let mut at: Vec<f64> = hits.iter().map(|(t, _)| t * span - lead).collect();
+    at.sort_by(f64::total_cmp);
+    at.dedup_by(|b, a| (*b - *a).abs() < 1e-6);
+    let leave = *at.get(1)?;
+    (leave > 1e-6).then(|| Wall {
+        depth: leave,
+        far: at.get(2).copied(),
+        crossings: at,
     })
 }
 
@@ -1914,12 +2649,13 @@ fn first_wall<K: Kernel>(
 #[allow(clippy::too_many_arguments)]
 fn plan_hardware<K: Kernel>(
     doc: &Document<K>,
+    component: ComponentUid,
     given: &HardwareInput,
     (kind, slot_nut): (ProfileHole, Option<&PartInput>),
     size: &hole_sizes::ScrewSize,
     hole: &mitcad_model::FrameAt,
     turn: f64,
-    depth: Option<f64>,
+    (depth, room): (Option<f64>, Option<f64>),
     nut_reach: Option<f64>,
     warnings: &mut Vec<String>,
 ) -> Result<(Vec<Piece>, Option<f64>), ModelError> {
@@ -1932,11 +2668,20 @@ fn plan_hardware<K: Kernel>(
         0.0
     };
     // The component's wall at the hole: its own bodies, in the frame's
-    // component's coordinates.
+    // component's coordinates. A frame of a setup still to be made (the
+    // preview's `setup`, mitcad#4533) is no feature yet: its component is
+    // the one its path ends in (the mounted component for an empty path).
     let owner = doc
         .feature(hole.frame.feature)
         .map(|f| f.component)
-        .ok_or_else(|| refuse(format!("the hole frame {label} is gone")))?;
+        .or_else(|| {
+            hole.frame
+                .path
+                .last()
+                .and_then(|o| doc.assembly().occurrence(*o))
+                .map(|o| o.component)
+        })
+        .unwrap_or(component);
     let bodies: Vec<K::Shape> = doc
         .component_bodies(owner)
         .into_iter()
@@ -1962,11 +2707,24 @@ fn plan_hardware<K: Kernel>(
                 .and_then(|(_, b)| b)
         })
         .map_or(nut_height, |b| b.max[2] - b.min[2]);
+    // A screw in a tube stops short of its far wall (mitcad#4533): its end
+    // at most `room` less a millimetre beyond the side.
+    const SHORT_OF: f64 = 1.0;
+    let most = |wall: f64| room.map(|r| wall + washer + (r - SHORT_OF).max(depth.unwrap_or(0.0)));
+    let mut needed = 0.0;
+    let mut longest = None;
     let length = match (given.length, wall) {
         (Some(l), _) => Some(l),
         (None, Some(wall)) => {
             let engaged = match kind {
-                ProfileHole::Tapped => ENGAGEMENT * size.diameter,
+                // Engaged 1.5 times its diameter, the thread no longer than
+                // the wall it is cut in; the screw ends inside a tube.
+                ProfileHole::Tapped => match room {
+                    Some(r) => (ENGAGEMENT * size.diameter)
+                        .min(r - SHORT_OF)
+                        .max(depth.unwrap_or(0.0)),
+                    None => ENGAGEMENT * size.diameter,
+                },
                 ProfileHole::SlotNut => slot_nut_height,
                 // The component lies on the rivet nut's head: the screw
                 // goes through the head and the body to the open end.
@@ -1981,7 +2739,13 @@ fn plan_hardware<K: Kernel>(
                 }
                 ProfileHole::None => 0.0,
             };
-            screw_length(wall + washer + engaged)
+            needed = wall + washer + engaged;
+            longest = if kind == ProfileHole::Tapped {
+                most(wall)
+            } else {
+                None
+            };
+            screw_length_within(needed, longest)
         }
         (None, None) => {
             warnings.push(format!(
@@ -1994,9 +2758,57 @@ fn plan_hardware<K: Kernel>(
         return Ok((Vec::new(), None));
     };
     let config = format!("{}x{}", size.size, crate::geometry::round(length));
-    let screw = match &given.screw_part {
-        Some(part) => part.clone(),
-        None => fastener_part(given, given.screw.component(), &config),
+    // A library's screw in its row of the size and length (mitcad#4533).
+    let fixed = match &given.screw_part {
+        Some(part) => match library_screw(doc, part)? {
+            LibraryScrew::Fixed { diameter, length } => Some((diameter, length)),
+            LibraryScrew::Rows => None,
+        },
+        None => None,
+    };
+    let (screw, length) = match (&given.screw_part, fixed) {
+        // A screw of one size keeps its size and length; a hole of
+        // another size is said in words.
+        (Some(part), Some((diameter, own))) => {
+            if (diameter - size.diameter).abs() > 0.05 {
+                warnings.push(format!(
+                    "the chosen screw is {} mm thick and the hole {label} is for {}: it is \
+                     not resized",
+                    crate::geometry::round(diameter),
+                    size.size
+                ));
+            }
+            (part.clone(), own)
+        }
+        (Some(part), None) => {
+            let (part, own) = library_screw_row(
+                doc,
+                part,
+                &size.size,
+                (length, needed, longest),
+                &label,
+                warnings,
+            );
+            (part, own.unwrap_or(length))
+        }
+        // The ISO kind in the parts library's row of the size: the length
+        // planned when it has that row, else its next one as for a chosen
+        // screw (ISO 4762 M10 starts at 16, M24 at 40); a length given
+        // takes its row or the next one up. A size it has no row of keeps
+        // the planned row, left out below in words.
+        (None, _) => {
+            let part = fastener_part(given, given.screw.component(), &config);
+            let mut unsaid = Vec::new();
+            let (part, own) = library_screw_row(
+                doc,
+                &part,
+                &size.size,
+                (length, needed.max(length), longest),
+                &label,
+                &mut unsaid,
+            );
+            (part, own.unwrap_or(length))
+        }
     };
     let mut read: Vec<(Hardware, PartInput)> = Vec::new();
     if slot_nut_used.is_some()
@@ -2022,7 +2834,15 @@ fn plan_hardware<K: Kernel>(
                 return Ok((Vec::new(), Some(length)));
             }
         };
-        let (mounts, bounds) = crate::connect::evaluated(doc, &used, &[])?;
+        // A row the part lacks (`M20x35`) leaves the screws out, said in
+        // words, as a part not found does (mitcad#4533).
+        let (mounts, bounds) = match crate::connect::evaluated(doc, &used, &[]) {
+            Ok(read) => read,
+            Err(e) => {
+                warnings.push(format!("the hardware of the hole {label} is left out: {e}"));
+                return Ok((Vec::new(), Some(length)));
+            }
+        };
         let (own, in_slot) = own_hold(&used, &mounts);
         let along = bears_along_z(&used, own.as_deref());
         sources.push((
@@ -2298,8 +3118,13 @@ fn make_mount(
                 state.edit_feature(p, &point_def)?;
                 p
             }
-            // After the joint, which places what it reads.
-            _ => add_feature(state, point_def, profile)?,
+            // After the joint, which places what it reads; hidden: the
+            // hole stands on it, nothing to look at (mitcad#4533).
+            _ => {
+                let p = add_feature(state, point_def, profile)?;
+                state.feature_visibility.insert(p, false);
+                p
+            }
         };
         used_points.insert(point);
         points.push(point);
@@ -2398,6 +3223,10 @@ fn make_mount(
         from: Some(plan.from),
         set: set.or_else(|| old.as_ref().and_then(|r| r.set)),
         mount: Some(plan.record.clone()),
+        // A repeat's or a pattern's copy is one the mount made (mitcad#4578:
+        // the timeline's cell holds its features); a mount made again keeps
+        // it.
+        copied: set.is_some() || old.as_ref().is_some_and(|r| r.copied),
         ..BuildRecord::default()
     };
     if let Some(c) = state.assembly.component_mut(component) {
@@ -2413,6 +3242,33 @@ fn make_mount(
         warnings,
         copies: Vec::new(),
     })
+}
+
+/// Where a mount plan moves its component from where the design has it
+/// now (mitcad#4533: the preview draws the component there): the rigid move
+/// in the design's coordinates and the occurrence's path from the root;
+/// None when the mount makes a new occurrence.
+pub fn plan_move<K: Kernel>(
+    doc: &Document<K>,
+    plan: &BuildMountPlan,
+) -> Option<(Transform, OccurrencePath)> {
+    let occurrence = plan.occurrence?;
+    let a = doc.assembly();
+    // Only an occurrence of the BUILD host, which `placement` is in.
+    if a.occurrence(occurrence)?.parent != doc.build_host() {
+        return None;
+    }
+    let mut path = mitcad_model::internal::links::first_path(a, doc.build_host(), None).ok()?;
+    path.push(occurrence);
+    // Where its bodies are drawn now: as its joints, moves and turns place
+    // it, not its own transform (mitcad#4533: a mounted copy's ghost
+    // floated off the profile).
+    let now = doc.path_transform(&path);
+    let moved = doc
+        .host_placement()
+        .after(&plan.placement)
+        .after(&inverse(&now));
+    Some((moved, OccurrencePath(path)))
 }
 
 /// The JSON of a mount plan (`build_mount_preview`): where the component
@@ -2444,6 +3300,7 @@ pub fn plan_json(plan: &BuildMountPlan, host: &Transform) -> Value {
             "over_slot": h.over_slot.is_some(),
             "at": frame_json(&h.at),
             "screw_length": h.screw_length,
+            "crossings": h.crossings,
             "hardware": h.hardware.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
             "rivet_nut": h.rivet_nut.as_ref().map(|r| json!({
                 "size": r.size,

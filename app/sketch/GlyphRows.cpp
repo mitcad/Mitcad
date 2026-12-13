@@ -201,20 +201,49 @@ QPointF glyphRowOffset(const QRectF& row, const QPointF& normal, const std::vect
     return useForward ? n * *forward : -n * *backward;
   }
   // Curves can fill the available space. Preserve the clearance between
-  // interactive overlays and favor the side clear of our own geometry.
+  // interactive overlays and favor the side clear of the points (mitcad#4564:
+  // a symbol over a circle's centre took its clicks and drags), then of our
+  // own geometry.
   const double infinity = std::numeric_limits<double>::infinity();
-  const double ahead = clearDistance(row, n, boxes, {}, infinity).value();
-  const double behind = clearDistance(row, -n, boxes, {}, infinity).value();
-  const bool aheadOver = rectTouches(row.translated(n * ahead), own);
-  const bool behindOver = rectTouches(row.translated(-n * behind), own);
-  // The nearer side clear of it; when neither is, the original side.
-  const bool useAhead = aheadOver == behindOver ? aheadOver || ahead <= behind : !aheadOver;
+  const double aheadOfBoxes = clearDistance(row, n, boxes, {}, infinity).value();
+  const double behindOfBoxes = clearDistance(row, -n, boxes, {}, infinity).value();
+  // The points (single-point curves) in the band this fallback can reach:
+  // past the boxes on either side, a move limit farther.
+  const double reach = std::max(aheadOfBoxes, behindOfBoxes) + kGlyphMoveLimit;
+  const QRectF band = row.translated(n * reach)
+                          .united(row.translated(-n * reach))
+                          .adjusted(-reach - margin, -reach - margin, reach + margin, reach + margin);
+  std::vector<GlyphCurve> points;
+  for (const GlyphCurve& curve : curves) {
+    if (curve.outline.size() == 1 && meet(curve.bounds, band)) {
+      points.push_back(curve);
+    }
+  }
+  const auto nearPoint = [&points](const QRectF& at) {
+    return std::any_of(points.begin(), points.end(), [&at](const GlyphCurve& point) {
+      return rectDistance(at, point.outline) <= kGlyphCurveClearance;
+    });
+  };
+  // Past the boxes and clear of the points within a move limit beyond
+  // them; else just past the boxes. Without points, just past the boxes.
+  const double ahead = points.empty() ? aheadOfBoxes
+                                      : clearDistance(row, n, boxes, points, aheadOfBoxes + kGlyphMoveLimit)
+                                            .value_or(aheadOfBoxes);
+  const double behind = points.empty() ? behindOfBoxes
+                                       : clearDistance(row, -n, boxes, points, behindOfBoxes + kGlyphMoveLimit)
+                                             .value_or(behindOfBoxes);
+  // Over a point counts more than over its own geometry.
+  const auto cost = [&](const QRectF& at) { return (nearPoint(at) ? 2 : 0) + (rectTouches(at, own) ? 1 : 0); };
+  const int aheadCost = cost(row.translated(n * ahead));
+  const int behindCost = cost(row.translated(-n * behind));
+  // The nearer side clear of them; when neither is, the original side.
+  const bool useAhead = aheadCost == behindCost ? aheadCost != 0 || ahead <= behind : aheadCost < behindCost;
   QPointF offset = n * (useAhead ? ahead : -behind);
   double distance = useAhead ? ahead : behind;
   if (distance > kGlyphMoveLimit) {
     const QPointF along(n.y(), -n.x());
     for (const QPointF& direction : {along, -along}) {
-      const double sideways = clearDistance(row, direction, boxes, {}, distance).value_or(distance);
+      const double sideways = clearDistance(row, direction, boxes, points, distance).value_or(distance);
       if (sideways < distance && !rectTouches(row.translated(direction * sideways), own)) {
         offset = direction * sideways;
         distance = sideways;

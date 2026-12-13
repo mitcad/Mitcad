@@ -21,7 +21,9 @@ use serde_json::{Map, Value, json};
 
 use super::ApiError;
 use super::annotations::{Units as WordUnits, frame_words};
-use super::drawing_annotations::{AddAnnotationCommand, Asked, EditAnnotationCommand, bounds_json};
+use super::drawing_annotations::{
+    AddAnnotationCommand, Asked, EditAnnotationCommand, ViewAt, bounds_json, dragged_balloon,
+};
 use super::drawings::{Evaluated, group_json};
 use super::prelude::*;
 use mitcad_model::Document;
@@ -379,11 +381,24 @@ fn snap_new<K: Kernel>(
 /// vector on the sheet); an ordinate's `ends` (its origin and the point it
 /// dimensions, on the sheet) and `direction` (the axis its Direction
 /// chooses, mitcad#3566: its preview runs as the placed one, wherever the
-/// pointer goes).
+/// pointer goes); an angle's `corner` (on the sheet), `rays` (unit, the
+/// sector the click is in) and `reverse_a`/`reverse_b` (mitcad#4500).
 fn made(value: &mut Value, placed: &ViewAnnotation, seen: &[Seen], frame: &Frame<'_>) {
     value["type"] = json!(placed.kind.key());
     if let Some(along) = placed.along {
         value["along"] = json!(along);
+    }
+    // An angle's corner and the rays of the sector the click measures
+    // (mitcad#4500), on the sheet: its preview's arc, arrows and value
+    // follow the pointer into the sector it is in.
+    if placed.kind == AnnotationType::Angle && seen.len() >= 2 {
+        if let Ok((c, r1, r2)) = annotate::angle_rays(placed, seen) {
+            value["corner"] = json!(frame.map.at(c));
+            value["rays"] = json!([r1, r2]);
+            value["reverse_a"] = json!(placed.reverse_a);
+            value["reverse_b"] = json!(placed.reverse_b);
+        }
+        return;
     }
     if placed.kind == AnnotationType::Ordinate && seen.len() >= 2 {
         let (d, _) = annotate::ordinate_axes(placed);
@@ -465,7 +480,12 @@ fn snap_moved<K: Kernel>(
         }
         return Ok(unsnapped);
     };
-    if grid.is_none() && !(spaced(annotation.kind) || led(annotation.kind)) {
+    // A balloon goes on for its preview (mitcad#4558).
+    if grid.is_none()
+        && !(spaced(annotation.kind)
+            || led(annotation.kind)
+            || annotation.kind == AnnotationType::Balloon)
+    {
         return Ok(unsnapped);
     }
     let origin = grid_origin(drawing, Some(view_id), annotation.kind);
@@ -498,6 +518,28 @@ fn snap_moved<K: Kernel>(
         annotate::moved(&mut placed, &seen, &frame, None, to);
         let mut value = on_the_grid("move", to, step);
         value["text_offset"] = json!(placed.text_offset);
+        if let Some(preview) =
+            balloon_preview(doc, drawing, si, &evaluated, view_id, &view, &placed)
+        {
+            value["preview"] = preview;
+        }
+        return Ok(value);
+    }
+    // A balloon off the grid (mitcad#4558): where it is dragged, with its
+    // preview.
+    if annotation.kind == AnnotationType::Balloon {
+        let mut placed = annotation.clone();
+        annotate::moved(&mut placed, &seen, &view.frame(), None, delta);
+        let mut value = json!({
+            "move": delta,
+            "snapped": false,
+            "text_offset": placed.text_offset,
+        });
+        if let Some(preview) =
+            balloon_preview(doc, drawing, si, &evaluated, view_id, &view, &placed)
+        {
+            value["preview"] = preview;
+        }
         return Ok(value);
     }
     if led(annotation.kind) {
@@ -622,6 +664,28 @@ fn on_the_grid(key: &str, to: P2, step: f64) -> Value {
     let mut value = json!({"snapped": true, "grid": step});
     value[key] = json!(to);
     value
+}
+
+/// A dragged balloon where it goes (mitcad#4558): its circle with its
+/// number and its leader from its anchor, the drag preview the sheet draws
+/// in place of the balloon until the drop; none for another annotation.
+fn balloon_preview<K: Kernel>(
+    doc: &Document<K>,
+    drawing: &Drawing,
+    si: usize,
+    evaluated: &Evaluated,
+    view_id: u32,
+    view: &ViewAt<'_>,
+    placed: &ViewAnnotation,
+) -> Option<Value> {
+    if placed.kind != AnnotationType::Balloon {
+        return None;
+    }
+    let laid = dragged_balloon(doc, drawing, si, evaluated, view_id, view, placed)?;
+    Some(json!({
+        "group": group_json(&laid.group),
+        "box": bounds_json(&laid.bounds),
+    }))
 }
 
 /// Where the grid an item snaps to runs through (mitcad#4137): its view's

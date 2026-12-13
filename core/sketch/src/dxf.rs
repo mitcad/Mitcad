@@ -5,6 +5,14 @@
 //! micrometre's thousandth become one sketch point, so that the curves are
 //! joined end to end; nothing is constrained or
 //! dimensioned. Export is in `exchange.rs` (`sketch_drawing`).
+//!
+//! Two loose curve ends (ends no other curve meets) that lie closer than
+//! [`LOOSE_ENDS`] to each other, each the other's nearest, are one point
+//! too (mitcad#4514): a drawing written by another program may leave a
+//! contour's corner open by a hundredth of a micrometre, which leaves its
+//! outline without a profile. A line's end moves onto the other curve's;
+//! ends farther apart, an end beside a joint of other curves and three
+//! ends close together stay as they are, so an open contour stays open.
 
 use std::collections::HashMap;
 use std::f64::consts::TAU;
@@ -30,6 +38,10 @@ const TOLERANCE: f64 = 1e-6;
 /// The side of a cell of the point index; larger than the tolerance, so
 /// that a match lies in the point's cell or a neighbour.
 const CELL: f64 = 1e-4;
+/// Two loose ends closer than this (mm, a tenth of a micrometre) are one
+/// point (mitcad#4514); no larger than [`CELL`], so that the partner lies
+/// in the end's cell or a neighbour.
+pub const LOOSE_ENDS: f64 = 1e-4;
 
 /// The points in a cell of the index, with their positions.
 type Cell = Vec<(EntityUid, [f64; 2])>;
@@ -39,11 +51,24 @@ type Cell = Vec<(EntityUid, [f64; 2])>;
 pub(super) struct SharedPoints {
     cells: HashMap<(i64, i64), Cell>,
     pub(super) made: usize,
+    /// Loose ends moved onto their partners (mitcad#4514): from, to.
+    moved: Vec<([f64; 2], [f64; 2])>,
 }
 
 impl SharedPoints {
     fn cell(p: [f64; 2]) -> (i64, i64) {
         ((p[0] / CELL).floor() as i64, (p[1] / CELL).floor() as i64)
+    }
+
+    /// The point at a curve's end: as [`Self::at`], where a loose end
+    /// joined to its partner (mitcad#4514) is at the partner's place.
+    fn at_end(&mut self, edit: &mut SketchEdit<'_>, p: [f64; 2]) -> EntityUid {
+        let p = self
+            .moved
+            .iter()
+            .find(|(from, _)| *from == p)
+            .map_or(p, |(_, to)| *to);
+        self.at(edit, p)
     }
 
     /// The point at a position: an earlier one within the tolerance, or a
@@ -72,6 +97,170 @@ fn finite(points: &[[f64; 2]]) -> bool {
     points.iter().flatten().all(|v| v.is_finite())
 }
 
+/// An end of one of the drawing's open curves: its place, its entity and
+/// whether that is a line.
+struct CurveEnd {
+    at: [f64; 2],
+    entity: usize,
+    line: bool,
+}
+
+/// The ends of the drawing's open curves, placed by `place`, as the
+/// insertion below makes them.
+fn curve_ends(drawing: &Drawing, place: &dyn Fn(Point2) -> [f64; 2]) -> Vec<CurveEnd> {
+    let mut out = Vec::new();
+    for (entity, e) in drawing.entities.iter().enumerate() {
+        let mut push = |at: [f64; 2], line: bool| {
+            if finite(&[at]) {
+                out.push(CurveEnd { at, entity, line });
+            }
+        };
+        match &e.geometry {
+            Geometry::Line { start, end } => {
+                let (a, b) = (place(*start), place(*end));
+                if (a[0] - b[0]).hypot(a[1] - b[1]) > TOLERANCE {
+                    push(a, true);
+                    push(b, true);
+                }
+            }
+            Geometry::Arc {
+                center,
+                radius,
+                start_angle,
+                end_angle,
+            } if end_angle - start_angle < TAU - 1e-12 => {
+                let c = place(*center);
+                let on = |angle: f64| [c[0] + radius * angle.cos(), c[1] + radius * angle.sin()];
+                push(on(*start_angle), false);
+                push(on(*end_angle), false);
+            }
+            Geometry::Ellipse {
+                center,
+                major_axis,
+                ratio,
+                start_param,
+                end_param,
+            } if !e.geometry.is_full_ellipse() => {
+                let c = place(*center);
+                let minor_axis = major_axis.perp() * *ratio;
+                let on = |t: f64| {
+                    let p = *major_axis * t.cos() + minor_axis * t.sin();
+                    [c[0] + p.x, c[1] + p.y]
+                };
+                push(on(*start_param), false);
+                push(on(*end_param), false);
+            }
+            Geometry::Spline(spline) => {
+                let degree = spline.degree as usize;
+                let (n, knots) = (spline.control_points.len(), &spline.knots);
+                if degree >= 1 && n > degree && knots.len() == n + degree + 1 {
+                    let clamped = knots[..=degree].iter().all(|k| *k == knots[0])
+                        && knots[n..].iter().all(|k| *k == knots[n + degree]);
+                    if clamped {
+                        push(place(spline.control_points[0]), false);
+                        push(place(spline.control_points[n - 1]), false);
+                    }
+                } else if let (Some(first), Some(last)) =
+                    (spline.fit_points.first(), spline.fit_points.last())
+                    && spline.fit_points.len() >= 2
+                {
+                    push(place(*first), false);
+                    push(place(*last), false);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The loose ends to move onto their partners (mitcad#4514): from, to.
+/// The ends are taken as one point where they lie within [`TOLERANCE`], as
+/// the insertion does; an end no other curve meets is loose. Two loose
+/// ends of different curves within [`LOOSE_ENDS`] of each other are
+/// joined when each is the other's nearest end of all (loose or not): a
+/// line's end moves onto the other curve's, else the later curve's onto
+/// the earlier one's.
+fn loose_end_joins(ends: &[CurveEnd]) -> Vec<([f64; 2], [f64; 2])> {
+    // The places the ends make, each with the ends there.
+    let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    let mut places: Vec<([f64; 2], Vec<usize>)> = Vec::new();
+    for (i, end) in ends.iter().enumerate() {
+        let (cx, cy) = SharedPoints::cell(end.at);
+        let found = (-1..=1)
+            .flat_map(|dx| (-1..=1).map(move |dy| (cx + dx, cy + dy)))
+            .filter_map(|cell| cells.get(&cell))
+            .flatten()
+            .copied()
+            .find(|&k| {
+                let q = places[k].0;
+                (q[0] - end.at[0]).hypot(q[1] - end.at[1]) <= TOLERANCE
+            });
+        match found {
+            Some(k) => places[k].1.push(i),
+            None => {
+                cells.entry((cx, cy)).or_default().push(places.len());
+                places.push((end.at, vec![i]));
+            }
+        }
+    }
+    let distance = |a: usize, b: usize| {
+        let (p, q) = (places[a].0, places[b].0);
+        (p[0] - q[0]).hypot(p[1] - q[1])
+    };
+    // The nearest other place within reach, and whether it is the only one
+    // that near.
+    let nearest = |k: usize| -> Option<usize> {
+        let (cx, cy) = SharedPoints::cell(places[k].0);
+        let mut best: Option<(f64, usize)> = None;
+        let mut tied = false;
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for &j in cells.get(&(cx + dx, cy + dy)).into_iter().flatten() {
+                    let d = distance(k, j);
+                    if j == k || d > LOOSE_ENDS {
+                        continue;
+                    }
+                    match best {
+                        Some((b, _)) if d > b => {}
+                        Some((b, _)) if d == b => tied = true,
+                        _ => {
+                            best = Some((d, j));
+                            tied = false;
+                        }
+                    }
+                }
+            }
+        }
+        best.filter(|_| !tied).map(|(_, j)| j)
+    };
+    let loose = |k: usize| places[k].1.len() == 1;
+    let mut out = Vec::new();
+    for k in 0..places.len() {
+        if !loose(k) {
+            continue;
+        }
+        let Some(j) = nearest(k) else { continue };
+        if j < k || !loose(j) || nearest(j) != Some(k) {
+            continue;
+        }
+        let (a, b) = (&ends[places[k].1[0]], &ends[places[j].1[0]]);
+        if a.entity == b.entity {
+            continue;
+        }
+        // A line's end goes onto the curve's; else the later onto the
+        // earlier.
+        let (moving, staying) = match (a.line, b.line) {
+            (true, false) => (a, b),
+            (false, true) => (b, a),
+            _ if a.entity > b.entity => (a, b),
+            _ => (b, a),
+        };
+        out.push((moving.at, staying.at));
+    }
+    out
+}
+
 /// Adds the drawing's entities to the sketch being edited, moved by `at`.
 pub fn insert_drawing(
     edit: &mut SketchEdit<'_>,
@@ -81,6 +270,7 @@ pub fn insert_drawing(
     let mut shared = SharedPoints::default();
     let mut result = DxfInsert::default();
     let place = |p: Point2| [p.x + at[0], p.y + at[1]];
+    shared.moved = loose_end_joins(&curve_ends(drawing, &place));
     for (index, entity) in drawing.entities.iter().enumerate() {
         let skip = |result: &mut DxfInsert, why: &str| {
             result
@@ -102,8 +292,8 @@ pub fn insert_drawing(
                     skip(&mut result, "a line without length");
                     continue;
                 }
-                let start = shared.at(edit, a);
-                let end = shared.at(edit, b);
+                let start = shared.at_end(edit, a);
+                let end = shared.at_end(edit, b);
                 add_curve(
                     edit,
                     &mut result,
@@ -156,8 +346,8 @@ pub fn insert_drawing(
                     continue;
                 }
                 let on = |angle: f64| [c[0] + radius * angle.cos(), c[1] + radius * angle.sin()];
-                let start = shared.at(edit, on(*start_angle));
-                let end = shared.at(edit, on(*end_angle));
+                let start = shared.at_end(edit, on(*start_angle));
+                let end = shared.at_end(edit, on(*end_angle));
                 if start == end {
                     skip(&mut result, "an arc too short to keep");
                     continue;
@@ -198,8 +388,8 @@ pub fn insert_drawing(
                     let p = *major_axis * t.cos() + minor_axis * t.sin();
                     [c[0] + p.x, c[1] + p.y]
                 };
-                let start = shared.at(edit, on(*start_param));
-                let end = shared.at(edit, on(*end_param));
+                let start = shared.at_end(edit, on(*start_param));
+                let end = shared.at_end(edit, on(*end_param));
                 add_curve(
                     edit,
                     &mut result,
@@ -269,7 +459,7 @@ fn spline_kind(
         for (i, p) in control.iter().enumerate() {
             let end = i == 0 || i == n - 1;
             ids.push(if clamped && end {
-                shared.at(edit, *p)
+                shared.at_end(edit, *p)
             } else {
                 edit.add_point(*p)
             });
@@ -297,7 +487,7 @@ fn spline_kind(
             .enumerate()
             .map(|(i, p)| {
                 if i == 0 || i == last {
-                    shared.at(edit, *p)
+                    shared.at_end(edit, *p)
                 } else {
                     edit.add_point(*p)
                 }

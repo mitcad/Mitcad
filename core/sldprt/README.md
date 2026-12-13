@@ -1234,7 +1234,10 @@ whose ends the stored bodies lack, a slot as a cut of its outline
 `read::history_nist` reads NIST FTC 9's LPattern1, LPattern2 and CirPattern1
 with the holes they copy (from `MITCAD_SLDPRT_NIST`, else the folder
 `sldprt-nist` beside each `MITCAD_SLDPRT_CORPUS` folder; skipped
-without).
+without). `read::reading_time` reads the bodies of a corpus part of many
+blends, whose exact intersections took minutes to read (mitcad#4516),
+within its time limit and prints the time (found by content id; skipped
+without `MITCAD_SLDPRT_CORPUS`).
 
 The feature history (`history::tests`, `history::edges`,
 `history::mirror`): fillets and chamfers on circular edges of a shaft's

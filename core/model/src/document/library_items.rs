@@ -102,6 +102,7 @@ pub(crate) struct FileWrite {
     path: PathBuf,
     before: Option<Vec<u8>>,
     after: Option<Vec<u8>>,
+    reviewed: bool,
 }
 
 impl FileWrite {
@@ -113,7 +114,28 @@ impl FileWrite {
             path,
             before,
             after,
+            reviewed: false,
         }
+    }
+
+    /// An edit based on a snapshot of the item's content. Keep the actual
+    /// bytes for Undo, including any formatting from outside MitCad.
+    pub(super) fn reviewed_item(
+        path: PathBuf,
+        relative: &str,
+        expected: &ItemData,
+        edited: &ItemData,
+    ) -> Result<Self, ModelError> {
+        let before = std::fs::read(&path).map_err(|_| reviewed_file_changed())?;
+        if crate::print_library::parse_item(relative, &before).as_ref() != Ok(expected) {
+            return Err(reviewed_file_changed());
+        }
+        Ok(Self {
+            path,
+            before: Some(before),
+            after: Some(edited.text().into_bytes()),
+            reviewed: true,
+        })
     }
 
     /// Writing an item's file into a library folder, at the item's place.
@@ -127,6 +149,24 @@ impl FileWrite {
     }
 }
 
+/// Writes a file whole or not at all (mitcad#4520): the content goes into a
+/// file beside it, which then replaces it, so that a failed write leaves
+/// the file as it was.
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let temporary = path.with_file_name(format!(".{name}.mitcad-write"));
+    if let Err(error) = std::fs::write(&temporary, bytes) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
+    std::fs::rename(&temporary, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&temporary);
+    })
+}
+
 /// Puts a file's content in place, or removes the file (None).
 fn put_file(path: &Path, content: Option<&[u8]>) -> Result<(), ModelError> {
     match content {
@@ -135,7 +175,7 @@ fn put_file(path: &Path, content: Option<&[u8]>) -> Result<(), ModelError> {
                 std::fs::create_dir_all(parent)
                     .map_err(|e| invalid(format!("cannot make {}: {e}", parent.display())))?;
             }
-            std::fs::write(path, bytes)
+            write_atomic(path, bytes)
                 .map_err(|e| invalid(format!("cannot write {}: {e}", path.display())))
         }
         None => match std::fs::remove_file(path) {
@@ -162,6 +202,16 @@ fn sides(file: &FileWrite, back: bool) -> (&Option<Vec<u8>>, &Option<Vec<u8>>) {
 /// content after). A file that no longer holds the other side's content
 /// is left as it is. On an error the files written go back.
 pub(super) fn write_files(files: &[FileWrite], back: bool) -> Result<(), ModelError> {
+    write_file_changes(files, back, false)
+}
+
+fn reviewed_file_changed() -> ModelError {
+    invalid(
+        "the print settings changed since the review; reopen Import Presets to review them again",
+    )
+}
+
+fn write_file_changes(files: &[FileWrite], back: bool, initial: bool) -> Result<(), ModelError> {
     let order: Vec<&FileWrite> = if back {
         files.iter().rev().collect()
     } else {
@@ -170,10 +220,14 @@ pub(super) fn write_files(files: &[FileWrite], back: bool) -> Result<(), ModelEr
     let mut done: Vec<&FileWrite> = Vec::new();
     for file in order {
         let (from, to) = sides(file, back);
-        if std::fs::read(&file.path).ok() != *from {
+        let write = if std::fs::read(&file.path).ok() == *from {
+            put_file(&file.path, to.as_deref())
+        } else if initial && file.reviewed {
+            Err(reviewed_file_changed())
+        } else {
             continue;
-        }
-        if let Err(error) = put_file(&file.path, to.as_deref()) {
+        };
+        if let Err(error) = write {
             for written in done.iter().rev() {
                 let (from, _) = sides(written, back);
                 let _ = put_file(&written.path, from.as_deref());
@@ -379,7 +433,7 @@ impl<K: Kernel> Document<K> {
         files: Vec<FileWrite>,
         edit: impl FnOnce(&mut DocState) -> Result<T, ModelError>,
     ) -> Result<T, ModelError> {
-        write_files(&files, false)?;
+        write_file_changes(&files, false, true)?;
         match self.apply_with(move |state| edit(state).map(|value| (label, value, false))) {
             Ok(value) => {
                 if let Some(step) = self.undo.last_mut() {

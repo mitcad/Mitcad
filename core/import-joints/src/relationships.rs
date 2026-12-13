@@ -96,6 +96,17 @@
 //!   there, and the occurrences of the path above the part are made
 //!   flexible before the set is added, so that its solve moves the part
 //!   inside them and not the whole copy.
+//! - **Parts moved inside a copy through an earlier row (mitcad#4511).**
+//!   Where the set's solve moves an occurrence of a copy that the file
+//!   places where it is after the item, and a part inside it is elsewhere
+//!   than the design's next captured position places it inside, that
+//!   occurrence is made flexible and the set added again
+//!   (`Relationships::add_flexing`), kept only where every row holds: an
+//!   earlier relationship ties the part to an occurrence the set moves,
+//!   and the file slides the part inside the copy *(a nut block made flush
+//!   with another, its axis held on a threaded rod inside an inserted
+//!   frame: the file slides the rod 15.28 mm inside the frame, which
+//!   stays)*.
 //! - **Parts inside a copy where the file has them (mitcad#4305).** The
 //!   copy starts a part that the design's captured positions place inside
 //!   it where they leave it at the end; a row that does not hold there is
@@ -496,6 +507,103 @@ pub trait Relationships<K: ImportKernel> {
     /// (mitcad#4041): the occurrences to make flexible so that a set moves
     /// that part inside them. Empty where there is none.
     fn moved_inside(&self, path: &[OccurrenceUid], index: i64) -> Vec<OccurrenceUid>;
+
+    /// [`Relationships::add_held`], with every occurrence the set's solve
+    /// moves off where it may be when it is taken back (none when it is
+    /// kept).
+    fn add_held_moving(
+        &mut self,
+        def: &Value,
+        name: Option<&str>,
+        component: ComponentUid,
+        index: i64,
+        at_file: bool,
+    ) -> Result<mitcad_model::FeatureUid, (String, Vec<OccurrenceUid>)>;
+
+    /// [`Relationships::add_held`]; where the set's solve moves an
+    /// occurrence of a copy of another document that the file keeps where
+    /// it is, and a part inside it that the design's captured positions
+    /// next place elsewhere inside (mitcad#4511, [`Relationships::slid_inside`]),
+    /// that occurrence (and those down to the part) is made flexible and
+    /// the set added again, a few times at most. Whether an occurrence was
+    /// made flexible for it; on failure the flexible ones are taken back
+    /// and the reason is the first try's.
+    fn add_flexing(
+        &mut self,
+        def: &Value,
+        name: Option<&str>,
+        component: ComponentUid,
+        index: i64,
+        at_file: bool,
+    ) -> Result<(mitcad_model::FeatureUid, bool), String>;
+
+    /// The occurrences to make flexible so that a set's solve moves a part
+    /// inside `occurrence` rather than `occurrence` itself (mitcad#4511):
+    /// `occurrence` is where the file places it after the item at `index`,
+    /// and a part inside its component (or inside a part of it, down to
+    /// [`SLID_LEVELS`] levels) is where the replay has it elsewhere than the
+    /// design's next captured position places it inside a copy of another
+    /// document ([`Captures::next_in_copy`]): the chain from `occurrence`
+    /// down to that part's parent occurrence. None where there is none.
+    ///
+    /// [`Captures::next_in_copy`]: mitcad_import_replay::captures::Captures::next_in_copy
+    fn slid_inside(&self, occurrence: OccurrenceUid, index: i64) -> Option<Vec<OccurrenceUid>>;
+
+    /// Whether every row of the constraint set `uid` holds at the marker.
+    fn set_holds(&self, uid: mitcad_model::FeatureUid) -> bool;
+
+    /// Traces why a set added with occurrences made flexible for it
+    /// (mitcad#4511) does not hold: its rows, its warnings, and the rows of
+    /// other sets that do not hold with no feature moving them off.
+    fn trace_flexed_solve(&self, uid: mitcad_model::FeatureUid, index: i64);
+}
+
+/// How many levels below an occurrence [`Relationships::slid_inside`]
+/// looks for a part moved inside a copy (mitcad#4511).
+const SLID_LEVELS: usize = 4;
+
+/// How many times [`Relationships::add_flexing`] makes occurrences
+/// flexible and adds a set again (mitcad#4511).
+const FLEX_TRIES: usize = 3;
+
+/// The parts below `occurrence` (its component's occurrences, then
+/// theirs, `levels` deep) that the design's captured positions next place
+/// elsewhere inside a copy of another document than the replay has them
+/// (mitcad#4511): the chain of occurrences from `occurrence` down to the
+/// first such part's parent occurrence.
+fn chain_to_slid<K: ImportKernel>(
+    importer: &Importer<'_, K>,
+    occurrence: OccurrenceUid,
+    index: i64,
+    levels: usize,
+) -> Option<Vec<OccurrenceUid>> {
+    if levels == 0 {
+        return None;
+    }
+    let a = importer.doc.assembly();
+    let component = a.occurrence(occurrence)?.component;
+    let children: Vec<OccurrenceUid> = a.children(component).map(|c| c.uid).collect();
+    let slid = children.iter().any(|c| {
+        importer
+            .captures
+            .next_in_copy(*c, index)
+            .is_some_and(|next| {
+                importer
+                    .doc
+                    .placement(*c)
+                    .is_none_or(|p| !same_place(&p, &next))
+            })
+    });
+    if slid {
+        return Some(vec![occurrence]);
+    }
+    children.iter().find_map(|c| {
+        chain_to_slid(importer, *c, index, levels - 1).map(|below| {
+            let mut chain = vec![occurrence];
+            chain.extend(below);
+            chain
+        })
+    })
 }
 
 /// Makes the occurrences of copies of other documents that `rows` move a
@@ -687,11 +795,13 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         let at_file = |rows: &[&(usize, Row)]| rows.iter().all(|(_, r)| r.at_end);
         let all: Vec<&(usize, Row)> = ready.iter().collect();
         // Each try with the occurrences of copies its rows move a part
-        // inside made flexible (mitcad#4041), taken back with it.
+        // inside made flexible (mitcad#4041), taken back with it; and with
+        // those of copies the solve would move whose parts the file moves
+        // inside instead (mitcad#4511, `add_flexing`).
         let depth = self.doc.undo_depth();
         make_flexible(self, &all);
         let mut uid = self
-            .add_held(&set(&all), name, component, index, at_file(&all))
+            .add_flexing(&set(&all), name, component, index, at_file(&all))
             .ok();
         if uid.is_none() {
             // The whole set again with its occurrences where the file has
@@ -699,7 +809,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
             // when it does not hold there either.
             if self.start_where_the_file_has(index, &paths) {
                 uid = self
-                    .add_held(&set(&all), name, component, index, at_file(&all))
+                    .add_flexing(&set(&all), name, component, index, at_file(&all))
                     .ok();
             }
             if uid.is_none() {
@@ -715,7 +825,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 trial.push(r);
                 let depth = self.doc.undo_depth();
                 make_flexible(self, &trial);
-                match self.add_held(&set(&trial), name, component, index, at_file(&trial)) {
+                match self.add_flexing(&set(&trial), name, component, index, at_file(&trial)) {
                     Ok(_) => {
                         self.undo_to(depth);
                         kept = trial;
@@ -731,14 +841,14 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 let depth = self.doc.undo_depth();
                 make_flexible(self, &kept);
                 uid = self
-                    .add_held(&set(&kept), name, component, index, at_file(&kept))
+                    .add_flexing(&set(&kept), name, component, index, at_file(&kept))
                     .ok();
                 if uid.is_none() {
                     self.undo_to(depth);
                 }
             }
         }
-        let Some(uid) = uid else {
+        let Some((uid, flexed)) = uid else {
             self.note(at, Outcome::Skipped, reasons.join("; "));
             return false;
         };
@@ -752,7 +862,7 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         if fixed > 0 {
             notes.push(format!("{fixed} sides on fixed geometry"));
         }
-        if kept.iter().any(|(_, r)| !r.flex.is_empty()) {
+        if flexed || kept.iter().any(|(_, r)| !r.flex.is_empty()) {
             notes.push(
                 "it moves a part inside a component of another document, whose occurrence is \
                  flexible for it, as the file's relationship does"
@@ -1301,6 +1411,18 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
         index: i64,
         at_file: bool,
     ) -> Result<mitcad_model::FeatureUid, String> {
+        self.add_held_moving(def, name, component, index, at_file)
+            .map_err(|(why, _)| why)
+    }
+
+    fn add_held_moving(
+        &mut self,
+        def: &Value,
+        name: Option<&str>,
+        component: ComponentUid,
+        index: i64,
+        at_file: bool,
+    ) -> Result<mitcad_model::FeatureUid, (String, Vec<OccurrenceUid>)> {
         let depth = self.doc.undo_depth();
         let before = self.placements();
         if mitcad_import_replay::tracing() {
@@ -1327,7 +1449,9 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 }
             }
         }
-        let uid = self.add_in(def, name, component)?;
+        let uid = self
+            .add_in(def, name, component)
+            .map_err(|why| (why, Vec::new()))?;
         let a = self.doc.assembly();
         let held = held();
         let near = |p: &Transform, q: &Transform| {
@@ -1349,53 +1473,64 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
             .filter_map(|v| v.as_str().map(str::to_owned))
             .flat_map(|path| path.split('/').map(str::to_owned).collect::<Vec<_>>())
             .collect();
-        let moved = a.occurrences.iter().find_map(|o| {
-            let p = self.doc.placement(o.uid)?;
-            let file = self.captures.final_placement(o.uid, o.transform);
-            // A row names it, the file records no placement of it at the
-            // item and places it next by a captured position (mitcad#4040:
-            // a relationship moved
-            // a magazine 231.36 mm back along a profile, and the next
-            // placement the file records, a captured position's, also lifts
-            // it 56.34 mm).
-            let unrecorded = || {
-                named.contains(&o.uid.to_string())
-                    && self
+        // Every occurrence the set moves off where it may be, with how far
+        // (the first one's is the reason).
+        let off: Vec<(OccurrenceUid, String)> = a
+            .occurrences
+            .iter()
+            .filter_map(|o| {
+                let p = self.doc.placement(o.uid)?;
+                let file = self.captures.final_placement(o.uid, o.transform);
+                // A row names it, the file records no placement of it at the
+                // item and places it next by a captured position (mitcad#4040:
+                // a relationship moved
+                // a magazine 231.36 mm back along a profile, and the next
+                // placement the file records, a captured position's, also lifts
+                // it 56.34 mm).
+                let unrecorded = || {
+                    named.contains(&o.uid.to_string())
+                        && self
+                            .captures
+                            .next_step(o.uid, index)
+                            .is_some_and(|next| self.captures.captured_at(o.uid, next))
+                };
+                // A row names it, every row holds where the file places the
+                // occurrences right after the item and at its end, and the
+                // next item that places it is a captured position (mitcad#4233:
+                // an earlier relationship that does not come in left an
+                // occurrence 713 mm from where the file has it at a
+                // relationship whose solve only moves it 2.33 mm; the rows
+                // hold where the file
+                // has it, so the solve's place differs from the file's only
+                // along directions the rows leave free, and the captured
+                // position puts it where the file next has it).
+                let placed_next = || {
+                    at_file
+                        && named.contains(&o.uid.to_string())
+                        && self.captures.next_placed_by_capture(o.uid, index)
+                };
+                let kept = before.get(&o.uid).is_some_and(|b| near(&p, b))
+                    || near(&p, &file)
+                    || self
                         .captures
-                        .next_step(o.uid, index)
-                        .is_some_and(|next| self.captures.captured_at(o.uid, next))
-            };
-            // A row names it, every row holds where the file places the
-            // occurrences right after the item and at its end, and the
-            // next item that places it is a captured position (mitcad#4233:
-            // an earlier relationship that does not come in left an
-            // occurrence 713 mm from where the file has it at a
-            // relationship whose solve only moves it 2.33 mm; the rows
-            // hold where the file
-            // has it, so the solve's place differs from the file's only
-            // along directions the rows leave free, and the captured
-            // position puts it where the file next has it).
-            let placed_next = || {
-                at_file
-                    && named.contains(&o.uid.to_string())
-                    && self.captures.next_placed_by_capture(o.uid, index)
-            };
-            let kept = before.get(&o.uid).is_some_and(|b| near(&p, b))
-                || near(&p, &file)
-                || self
-                    .captures
-                    .placement_after(a, o.uid, index)
-                    .is_some_and(|t| near(&p, &t))
-                || (rows_hold && (unrecorded() || placed_next()));
-            (!kept).then(|| {
-                format!(
-                    "it moves {} by {}",
-                    a.occurrence_name(o.uid),
-                    crate::joints::gap(&p, &file)
-                )
+                        .placement_after(a, o.uid, index)
+                        .is_some_and(|t| near(&p, &t))
+                    || (rows_hold && (unrecorded() || placed_next()));
+                (!kept).then(|| {
+                    (
+                        o.uid,
+                        format!(
+                            "it moves {} by {}",
+                            a.occurrence_name(o.uid),
+                            crate::joints::gap(&p, &file)
+                        ),
+                    )
+                })
             })
-        });
-        if let Some(why) = moved {
+            .collect();
+        if let Some((_, why)) = off.first() {
+            let why = why.clone();
+            let moved: Vec<OccurrenceUid> = off.iter().map(|(o, _)| *o).collect();
             if mitcad_import_replay::tracing() {
                 // Every occurrence the set moved: where it was, where the
                 // solve put it, where the file places it after the item.
@@ -1420,9 +1555,139 @@ impl<K: ImportKernel> Relationships<K> for Importer<'_, K> {
                 }
             }
             self.undo_to(depth);
-            return Err(why);
+            return Err((why, moved));
         }
         Ok(uid)
+    }
+
+    fn add_flexing(
+        &mut self,
+        def: &Value,
+        name: Option<&str>,
+        component: ComponentUid,
+        index: i64,
+        at_file: bool,
+    ) -> Result<(mitcad_model::FeatureUid, bool), String> {
+        let depth = self.doc.undo_depth();
+        let (first, mut moved) = match self.add_held_moving(def, name, component, index, at_file) {
+            Ok(uid) => return Ok((uid, false)),
+            Err(e) => e,
+        };
+        for _ in 0..FLEX_TRIES {
+            // The first occurrence the solve moved whose part inside the
+            // file moves instead (the set is taken back: each is where it
+            // was).
+            let Some(chain) = moved.iter().find_map(|o| self.slid_inside(*o, index)) else {
+                break;
+            };
+            let mut made = false;
+            for o in chain {
+                if self.doc.is_flexible(o) {
+                    continue;
+                }
+                let result = self.doc.set_occurrence_flexible(o, true);
+                made |= result.is_ok();
+                if mitcad_import_replay::tracing() {
+                    eprintln!(
+                        "import: item {index}: {} made flexible (a part inside it is elsewhere \
+                         than the design's next captured position has it): {result:?}",
+                        self.doc.assembly().occurrence_name(o)
+                    );
+                }
+            }
+            if !made {
+                break;
+            }
+            moved = match self.add_held_moving(def, name, component, index, at_file) {
+                // Kept only where its rows all hold: a solve that cannot
+                // move the part inside leaves every occurrence where it
+                // was, which is no evidence.
+                Ok(uid) if self.set_holds(uid) => return Ok((uid, true)),
+                Ok(uid) => {
+                    if mitcad_import_replay::tracing() {
+                        self.trace_flexed_solve(uid, index);
+                    }
+                    break;
+                }
+                Err((_, moved)) => moved,
+            };
+        }
+        self.undo_to(depth);
+        Err(first)
+    }
+
+    fn set_holds(&self, uid: mitcad_model::FeatureUid) -> bool {
+        self.doc
+            .constraint_result(uid)
+            .is_some_and(|r| !r.rows.is_empty() && r.rows.iter().all(|row| row.holds))
+    }
+
+    fn trace_flexed_solve(&self, uid: mitcad_model::FeatureUid, index: i64) {
+        let a = self.doc.assembly();
+        if let Some(r) = self.doc.constraint_result(uid) {
+            for (i, row) in r.rows.iter().enumerate() {
+                eprintln!(
+                    "import: item {index}: flexed set row {} ({:?}) holds {} value {:?}",
+                    i + 1,
+                    row.kind,
+                    row.holds,
+                    row.value
+                );
+            }
+        }
+        for w in self.doc.warnings(uid) {
+            eprintln!("import: item {index}: flexed set warning: {w}");
+        }
+        // The other sets and joints whose rows do not hold, with their
+        // warnings (a set of a copy brought into the solve through the
+        // flexible occurrence warns there).
+        for e in self.doc.features() {
+            if e.uid == uid {
+                continue;
+            }
+            let off: Vec<usize> = self
+                .doc
+                .constraint_result(e.uid)
+                .map(|r| {
+                    r.rows
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, row)| !row.holds && row.moved_off_by.is_none())
+                        .map(|(i, _)| i + 1)
+                        .collect()
+                })
+                .unwrap_or_default();
+            let flexible_warnings: Vec<&String> = self
+                .doc
+                .warnings(e.uid)
+                .iter()
+                .filter(|w| w.contains("flexible"))
+                .collect();
+            if !off.is_empty() || !flexible_warnings.is_empty() {
+                eprintln!(
+                    "import: item {index}: flexed solve: {} ({}) rows not holding {off:?}, \
+                     warnings {flexible_warnings:?}",
+                    e.name,
+                    a.name(e.component)
+                );
+            }
+        }
+    }
+
+    fn slid_inside(&self, occurrence: OccurrenceUid, index: i64) -> Option<Vec<OccurrenceUid>> {
+        let a = self.doc.assembly();
+        let o = a.occurrence(occurrence)?;
+        if o.grounded || o.pattern.is_some() {
+            return None;
+        }
+        // The file keeps it where it is (the set is taken back) right after
+        // the item: what moves there is inside it.
+        let now = self.doc.placement(occurrence)?;
+        let file = self.captures.placement_after(a, occurrence, index)?;
+        if !same_place(&now, &file) {
+            return None;
+        }
+        chain_to_slid(self, occurrence, index, SLID_LEVELS)
     }
 
     fn measures(

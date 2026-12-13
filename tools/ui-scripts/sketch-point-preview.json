@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-point-preview.mitcad-ui (mitcad#4539): Sketch1 (F1) on XY with a line c1 from (-25, 15) to (15, 15) (points p2, p3), a free point p4 at (15, -15) and a free point p5 at (-25, -20) that sets the sketch's extent; every place the steps use stays within x -30..30 mm, y -25..25 mm and 5 mm or more off the axes."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [-25, 15], "end": [15, 15]},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [15, -15]},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [-25, -20]}
+]

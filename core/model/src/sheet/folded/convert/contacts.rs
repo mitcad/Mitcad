@@ -199,7 +199,7 @@ pub(super) fn find<K: Kernel>(
     // Each face's name to what it is to the sheet.
     let side_of = |name: &FaceName| -> Option<Side> {
         let text = name.to_string();
-        if let Some(k) = faces.iter().position(|f| f.name == *name) {
+        if let Some(k) = faces.iter().position(|f| f.is(name)) {
             return Some(Side::Panel(k, true));
         }
         if let Some(n) = bends.iter().position(|b| b.face == *name) {
@@ -239,25 +239,29 @@ pub(super) fn find<K: Kernel>(
     let samples: Vec<Vec<V3>> = faces.iter().map(|f| slab_points(f, thickness)).collect();
     // Each panel's outline, made when first asked for: a face in the plane
     // of a panel's back is its back only where the panel lies over it.
-    let mut regions: Vec<Option<Option<(SketchFrame, MaterialRegion)>>> = vec![None; faces.len()];
+    // (One region for each piece of a panel a cut-out splits, mitcad#4602.)
+    type Outline = Option<(SketchFrame, Vec<MaterialRegion>)>;
+    let mut regions: Vec<Option<Outline>> = vec![None; faces.len()];
     let mut on_panel = |k: usize, p: V3| -> bool {
         let made = regions[k].get_or_insert_with(|| {
             let face = &faces[k];
             let frame = frame_on(face.origin, face.normal, [1.0, 0.0, 0.0]).ok()?;
             let mut slot = 0;
-            let region = outline(face, &frame, ctx.uid, &mut slot).ok()?;
-            Some((frame, region))
+            let pieces = outlines(face, &frame, ctx.uid, &mut slot).ok()?;
+            Some((frame, pieces))
         });
         // A panel whose outline cannot be read is taken as it is.
-        let Some((frame, region)) = made else {
+        let Some((frame, pieces)) = made else {
             return true;
         };
         let at = chart_point(frame, p);
         let d = 1e-2;
         [-d, 0.0, d].iter().any(|u| {
-            [-d, 0.0, d]
-                .iter()
-                .any(|v| crate::sheet::flat::contains(region, [at[0] + u, at[1] + v]))
+            [-d, 0.0, d].iter().any(|v| {
+                pieces
+                    .iter()
+                    .any(|region| crate::sheet::flat::contains(region, [at[0] + u, at[1] + v]))
+            })
         })
     };
     let mut contacts: Vec<Contact> = Vec::new();

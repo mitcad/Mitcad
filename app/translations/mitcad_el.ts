@@ -2487,16 +2487,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Διαμπερώς στο προφίλ</translation>
     </message>
     <message>
-        <source>Socket head ISO 4762</source>
-        <translation>Κυλινδρική κεφαλή ISO 4762</translation>
+        <source>Auto: from the hole</source>
+        <translation>Αυτόματα: βάσει της οπής</translation>
     </message>
     <message>
-        <source>Hexagon head ISO 4017</source>
-        <translation>Εξαγωνική κεφαλή ISO 4017</translation>
+        <source>Socket head ISO 4762 / DIN 912</source>
+        <translation>Κυλινδρική κεφαλή με εσωτερικό εξάγωνο ISO 4762 / DIN 912</translation>
     </message>
     <message>
-        <source>Countersunk ISO 10642</source>
-        <translation>Βυθισμένη κεφαλή ISO 10642</translation>
+        <source>Hexagon head ISO 4017 / DIN 933</source>
+        <translation>Εξαγωνική κεφαλή ISO 4017 / DIN 933</translation>
+    </message>
+    <message>
+        <source>Countersunk ISO 10642 / DIN 7991</source>
+        <translation>Φρεζάτη κεφαλή ISO 10642 / DIN 7991</translation>
     </message>
     <message>
         <source>Rivet nut</source>
@@ -4081,6 +4085,50 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>By Plane</source>
         <translation>Με επίπεδο</translation>
+    </message>
+    <message>
+        <source>M3</source>
+        <translation>M3</translation>
+    </message>
+    <message>
+        <source>M4</source>
+        <translation>M4</translation>
+    </message>
+    <message>
+        <source>M5</source>
+        <translation>M5</translation>
+    </message>
+    <message>
+        <source>M6</source>
+        <translation>M6</translation>
+    </message>
+    <message>
+        <source>M8</source>
+        <translation>M8</translation>
+    </message>
+    <message>
+        <source>M10</source>
+        <translation>M10</translation>
+    </message>
+    <message>
+        <source>M12</source>
+        <translation>M12</translation>
+    </message>
+    <message>
+        <source>M14</source>
+        <translation>M14</translation>
+    </message>
+    <message>
+        <source>M16</source>
+        <translation>M16</translation>
+    </message>
+    <message>
+        <source>M20</source>
+        <translation>M20</translation>
+    </message>
+    <message>
+        <source>M24</source>
+        <translation>M24</translation>
     </message>
 </context>
 <context>
@@ -15978,6 +16026,42 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Το αντικείμενο βρίσκεται στο %1. Η οπή πρέπει να τελειώνει σε επίπεδο, έδρα, σώμα, σημείο ή γραμμή του ίδιου εξαρτήματος.</translation>
     </message>
     <message>
+        <source>%1 in</source>
+        <translation>%1 in</translation>
+    </message>
+    <message>
+        <source>From the thread library of %1, version %2.</source>
+        <translation>Από τη βιβλιοθήκη σπειρωμάτων του %1, έκδοση %2.</translation>
+    </message>
+    <message>
+        <source>These values detach the thread from the library size; Undo takes it back.</source>
+        <translation>Αυτές οι τιμές αποσυνδέουν το σπείρωμα από το μέγεθος της βιβλιοθήκης· η Αναίρεση το επαναφέρει.</translation>
+    </message>
+    <message>
+        <source>Save as Size…</source>
+        <translation>Αποθήκευση ως μέγεθος…</translation>
+    </message>
+    <message>
+        <source>Save as Size</source>
+        <translation>Αποθήκευση ως μέγεθος</translation>
+    </message>
+    <message>
+        <source>A library size needs a designation</source>
+        <translation>Ένα μέγεθος βιβλιοθήκης χρειάζεται ονομασία</translation>
+    </message>
+    <message>
+        <source>Save into</source>
+        <translation>Αποθήκευση σε</translation>
+    </message>
+    <message>
+        <source>Into the list</source>
+        <translation>Στη λίστα</translation>
+    </message>
+    <message>
+        <source>My Threads</source>
+        <translation>Τα σπειρώματά μου</translation>
+    </message>
+    <message>
         <source>The number of starts: grooves evenly spaced round the axis, the lead that many pitches</source>
         <translation>Το πλήθος αρχών, δηλαδή ελικοειδών αυλακώσεων ισομερώς κατανεμημένων γύρω από τον άξονα. Η προχώρηση ανά στροφή ισούται με το βήμα επί αυτό το πλήθος</translation>
     </message>
@@ -16086,16 +16170,44 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Κλάση ανοχής: 6g εξωτερικά, 6H εσωτερικά</translation>
     </message>
     <message>
+        <source>Based On</source>
+        <translation>Βασισμένο σε</translation>
+    </message>
+    <message>
+        <source>The standard whose profile, flank angle and classes the custom thread takes</source>
+        <translation>Το πρότυπο του οποίου το προφίλ, τη γωνία πλευράς και τις κλάσεις παίρνει το προσαρμοσμένο σπείρωμα</translation>
+    </message>
+    <message>
         <source>Major Diameter</source>
         <translation>Μεγάλη διάμετρος</translation>
     </message>
     <message>
-        <source>The custom thread&apos;s major diameter, on the 60-degree profile</source>
-        <translation>Η μεγάλη διάμετρος του προσαρμοσμένου σπειρώματος στο προφίλ 60 μοιρών</translation>
-    </message>
-    <message>
         <source>The distance from one tooth to the next along the axis</source>
         <translation>Η απόσταση από τη μία κορυφή του σπειρώματος στην επόμενη κατά μήκος του άξονα</translation>
+    </message>
+    <message>
+        <source>Diameter x pitch</source>
+        <translation>Διάμετρος x βήμα</translation>
+    </message>
+    <message>
+        <source>A name for the size, such as M10x0.5, without class, hand or starts</source>
+        <translation>Ένα όνομα για το μέγεθος, όπως M10x0.5, χωρίς κλάση, φορά ή εισόδους</translation>
+    </message>
+    <message>
+        <source>Suggest</source>
+        <translation>Πρόταση</translation>
+    </message>
+    <message>
+        <source>Use Suggested Designation: a name from the basis, the major diameter and the pitch</source>
+        <translation>Χρήση προτεινόμενης ονομασίας: ένα όνομα από τη βάση, τη μεγάλη διάμετρο και το βήμα</translation>
+    </message>
+    <message>
+        <source>The tolerance class of the tapped hole, a label only</source>
+        <translation>Η κλάση ανοχής της οπής με σπείρωμα, μόνο ως ετικέτα</translation>
+    </message>
+    <message>
+        <source>The tolerance class, a label only: 6g outside, 6H inside</source>
+        <translation>Η κλάση ανοχής, μόνο ως ετικέτα: 6g εξωτερικά, 6H εσωτερικά</translation>
     </message>
     <message>
         <source>Extra clearance</source>
@@ -16454,6 +16566,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Μύτη τρυπανιού</translation>
     </message>
     <message>
+        <source>The custom thread&apos;s major diameter, on the profile it is based on</source>
+        <translation>Η μεγάλη διάμετρος του προσαρμοσμένου σπειρώματος, στο προφίλ στο οποίο βασίζεται</translation>
+    </message>
+    <message>
         <source>Simple, Tapped, Clearance (for a screw), Press Fit (grips a pin), Heat-Set Insert or Rivet Nut</source>
         <translation>Απλό, Με εσωτερικό σπείρωμα, Με διάκενο (για κοχλία), Εφαρμογή με σύσφιξη (κρατά έναν πείρο), Θερμοτοποθετούμενο ένθετο ή Περικόχλιο πριτσινιού</translation>
     </message>
@@ -16538,8 +16654,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Πλευρά προφίλ</translation>
     </message>
     <message>
+        <source>Click the flat face of the component that lies on the profile</source>
+        <translation>Κάντε κλικ στην επίπεδη έδρα του εξαρτήματος που εφάπτεται στο προφίλ</translation>
+    </message>
+    <message>
+        <source>Click its mount holes</source>
+        <translation>Κάντε κλικ στις οπές στερέωσής του</translation>
+    </message>
+    <message>
+        <source>Its holes on that face: a rim, a hole&apos;s wall or a slot&apos;s edge; same-size holes are marked</source>
+        <translation>Οι οπές του σε αυτή την έδρα: ένα χείλος ή το τοίχωμα μιας οπής, μια εγκοπή από οποιαδήποτε ακμή της. Επισημαίνονται οι οπές του ίδιου μεγέθους</translation>
+    </message>
+    <message>
+        <source>Click a side of the profile, not its end.</source>
+        <translation>Κάντε κλικ σε μια πλευρά του προφίλ, όχι στο άκρο του.</translation>
+    </message>
+    <message>
         <source>Click a side of a profile; Shift+click mounts at once</source>
         <translation>Κάντε κλικ σε μια πλευρά προφίλ. Το Shift+κλικ στερεώνει αμέσως</translation>
+    </message>
+    <message>
+        <source>The end the Offset is measured from; a click on the side takes the nearest</source>
+        <translation>Το άκρο από το οποίο μετριέται η Μετατόπιση. Ένα κλικ στην πλευρά επιλέγει το πλησιέστερο</translation>
     </message>
     <message>
         <source>Along the profile, to the component&apos;s near side from End A or End B</source>
@@ -16570,12 +16706,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Η κεφαλή του περικοχλίου πριτσινιού: ένα επίπεδο κολάρο ή μια λεπτή, μειωμένη κεφαλή</translation>
     </message>
     <message>
+        <source>How deep the profile&apos;s holes go: through its first wall, through the whole profile, or the Distance</source>
+        <translation>Πόσο βαθιά φτάνουν οι οπές του προφίλ: μέσα από το πρώτο του τοίχωμα, μέσα από όλο το προφίλ ή κατά την Απόσταση</translation>
+    </message>
+    <message>
         <source>Screws</source>
         <translation>Κοχλίες</translation>
     </message>
     <message>
         <source>Library screws in the holes, their length chosen for the component and hole</source>
         <translation>Κοχλίες βιβλιοθήκης στις οπές, με μήκος επιλεγμένο για το εξάρτημα και την οπή</translation>
+    </message>
+    <message>
+        <source>ISO screw</source>
+        <translation>Κοχλίας ISO</translation>
+    </message>
+    <message>
+        <source>Sized to the holes; its length worked out</source>
+        <translation>Μέγεθος βάσει των οπών. Το μήκος του υπολογίζεται</translation>
+    </message>
+    <message>
+        <source>Opens the component picker: the library screws as pictures</source>
+        <translation>Ανοίγει την επιλογή εξαρτήματος με εικόνες των κοχλιών της βιβλιοθήκης</translation>
+    </message>
+    <message>
+        <source>An ISO screw, or a screw from your component libraries</source>
+        <translation>Ένας κοχλίας ISO ή ένας κοχλίας από τις βιβλιοθήκες εξαρτημάτων σας</translation>
+    </message>
+    <message>
+        <source>Auto: the size the component&apos;s holes clear; or a size for the profile&apos;s holes and screws</source>
+        <translation>Αυτόματα: το μέγεθος του οποίου η οπή διακένου είναι η οπή του εξαρτήματος, ή ένα μέγεθος για τις οπές του προφίλ και τους κοχλίες</translation>
     </message>
     <message>
         <source>Washer</source>
@@ -16600,6 +16760,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Mount</source>
         <translation>Στερέωση</translation>
+    </message>
+    <message>
+        <source>Pick the component&apos;s mount face.</source>
+        <translation>Επιλέξτε την έδρα στερέωσης του εξαρτήματος.</translation>
+    </message>
+    <message>
+        <source>The component is mounted; its screws were left out: %1</source>
+        <translation>Το εξάρτημα στερεώθηκε. Οι κοχλίες του παραλείφθηκαν: %1</translation>
     </message>
     <message>
         <source>Click one of its holes on that face: all holes of its size are marked</source>
@@ -17118,6 +17286,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The boundaries of all the face&apos;s holes added together</source>
         <translation>Τα όρια όλων των οπών της έδρας, αθροισμένα</translation>
+    </message>
+    <message>
+        <source>, modeled</source>
+        <translation>, μοντελοποιημένο</translation>
+    </message>
+    <message>
+        <source>, cosmetic</source>
+        <translation>, συμβολικό</translation>
+    </message>
+    <message>
+        <source>The thread on this face: its size and pitch, drawn as rings (cosmetic) or modeled</source>
+        <translation>Το σπείρωμα σε αυτή την έδρα: μέγεθος και βήμα, σχεδιασμένο ως δακτύλιοι (συμβολικό) ή μοντελοποιημένο</translation>
     </message>
     <message>
         <source>The length of a picked edge or curve could not be measured.</source>
@@ -20564,6 +20744,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Repeat Mounted Component</source>
         <translation>Επανάληψη στερεωμένου εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>Pattern Mounted Component</source>
+        <translation>Μοτίβο στερεωμένου εξαρτήματος</translation>
     </message>
     <message>
         <source>Rectangular Pattern</source>
@@ -25065,8 +25249,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Μια σύνδεση που στρίβει περισσότερο από αυτό μένει γωνία</translation>
     </message>
     <message>
-        <source>Tangent keeps the direction of the end pieces; Auto where a piece is tangent to other geometry</source>
-        <translation>Εφαπτομενικά διατηρεί την κατεύθυνση των τελικών τμημάτων· Αυτόματα όπου ένα τμήμα εφάπτεται σε άλλη γεωμετρία</translation>
+        <source>The start of the path in the first picked piece&apos;s direction. Tangent keeps the direction there</source>
+        <translation>Η αρχή της διαδρομής σύμφωνα με τη φορά του πρώτου επιλεγμένου τμήματος. Η επιλογή «Εφαπτομενικά» διατηρεί τη διεύθυνση εκεί</translation>
+    </message>
+    <message>
+        <source>The end of the path in the first picked piece&apos;s direction. Tangent keeps the direction there</source>
+        <translation>Το τέλος της διαδρομής σύμφωνα με τη φορά του πρώτου επιλεγμένου τμήματος. Η επιλογή «Εφαπτομενικά» διατηρεί τη διεύθυνση εκεί</translation>
+    </message>
+    <message>
+        <source>Start and End apply to an open path whose pieces share their end points.</source>
+        <translation>Οι επιλογές «Αρχή» και «Τέλος» εφαρμόζονται σε ανοιχτή διαδρομή της οποίας τα τμήματα έχουν κοινά άκρα.</translation>
     </message>
     <message>
         <source>Show Curvature</source>
@@ -25091,10 +25283,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The corner angle must be from 0 to 180 degrees.</source>
         <translation>Η γωνία κορυφής πρέπει να είναι από 0 έως 180 μοίρες.</translation>
-    </message>
-    <message>
-        <source>Ends applies to an open path whose pieces share their end points.</source>
-        <translation>Τα Άκρα ισχύουν για ανοιχτή διαδρομή της οποίας τα τμήματα μοιράζονται τα άκρα τους.</translation>
     </message>
     <message>
         <source>Convert to Curve in %1</source>
@@ -27967,6 +28155,98 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Φιλτράρισμα κατά όνομα</translation>
     </message>
     <message>
+        <source>The sheet&apos;s title, else the property Title, else the design&apos;s name</source>
+        <translation>Ο τίτλος του φύλλου, αλλιώς η ιδιότητα Τίτλος, αλλιώς το όνομα του μοντέλου</translation>
+    </message>
+    <message>
+        <source>The design&apos;s or the component&apos;s name</source>
+        <translation>Το όνομα του μοντέλου ή του εξαρτήματος</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s name</source>
+        <translation>Το όνομα του σχεδίου</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s drawing number, else the part number</source>
+        <translation>Ο αριθμός σχεδίου του φύλλου, αλλιώς ο αριθμός τεμαχίου</translation>
+    </message>
+    <message>
+        <source>The property Part number</source>
+        <translation>Η ιδιότητα Αριθμός τεμαχίου</translation>
+    </message>
+    <message>
+        <source>The property Description, else the design&apos;s comments</source>
+        <translation>Η ιδιότητα Περιγραφή, αλλιώς τα σχόλια του μοντέλου</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s Drawn By, else the property Author</source>
+        <translation>Το Σχεδιάστηκε από του φύλλου, αλλιώς η ιδιότητα Συντάκτης</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s date, else today&apos;s</source>
+        <translation>Η ημερομηνία του φύλλου, αλλιώς η σημερινή</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s scale</source>
+        <translation>Η κλίμακα του φύλλου</translation>
+    </message>
+    <message>
+        <source>The sheet and the number of sheets, such as 1/2</source>
+        <translation>Το φύλλο και ο αριθμός των φύλλων, όπως 1/2</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s number</source>
+        <translation>Ο αριθμός του φύλλου</translation>
+    </message>
+    <message>
+        <source>The number of sheets</source>
+        <translation>Ο αριθμός των φύλλων</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s size</source>
+        <translation>Το μέγεθος του φύλλου</translation>
+    </message>
+    <message>
+        <source>The unit of the sheet&apos;s dimensions</source>
+        <translation>Η μονάδα των διαστάσεων του φύλλου</translation>
+    </message>
+    <message>
+        <source>The projection method</source>
+        <translation>Η μέθοδος προβολής</translation>
+    </message>
+    <message>
+        <source>The latest revision&apos;s letter</source>
+        <translation>Το γράμμα της τελευταίας αναθεώρησης</translation>
+    </message>
+    <message>
+        <source>The release of the version history the design is</source>
+        <translation>Η κυκλοφορία του ιστορικού εκδόσεων στην οποία βρίσκεται το μοντέλο</translation>
+    </message>
+    <message>
+        <source>The property Material, else the bodies&apos; materials</source>
+        <translation>Η ιδιότητα Υλικό, αλλιώς τα υλικά των σωμάτων</translation>
+    </message>
+    <message>
+        <source>The property Mass, else the bodies&apos; mass</source>
+        <translation>Η ιδιότητα Μάζα, αλλιώς η μάζα των σωμάτων</translation>
+    </message>
+    <message>
+        <source>The template&apos;s own property, filled in per sheet</source>
+        <translation>Η δική του ιδιότητα του προτύπου, που συμπληρώνεται ανά φύλλο</translation>
+    </message>
+    <message>
+        <source>Insert Property</source>
+        <translation>Εισαγωγή ιδιότητας</translation>
+    </message>
+    <message>
+        <source>Shows</source>
+        <translation>Εμφανίζει</translation>
+    </message>
+    <message>
+        <source>Any other name in braces shows the component&apos;s property of that name.</source>
+        <translation>Κάθε άλλο όνομα σε άγκιστρα εμφανίζει την ιδιότητα του εξαρτήματος με αυτό το όνομα.</translation>
+    </message>
+    <message>
         <source>User parameter</source>
         <translation>Παράμετρος χρήστη</translation>
     </message>
@@ -27981,6 +28261,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Insert</source>
         <translation>Εισαγωγή</translation>
+    </message>
+    <message>
+        <source>Insert Pr&amp;operty…</source>
+        <translation>Εισαγωγή ι&amp;διότητας…</translation>
     </message>
     <message>
         <source>This design has no parameter %1: the sheet shows its reference as written.</source>
@@ -31103,6 +31387,18 @@ Kept together, the components get: %2</source>
         <translation>Ενημερώνει το υπάρχον στοιχείο με τις τιμές του</translation>
     </message>
     <message>
+        <source>Update print settings only</source>
+        <translation>Ενημέρωση μόνο των ρυθμίσεων εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>Preserves the material and its appearances</source>
+        <translation>Διατηρεί το υλικό και τις εμφανίσεις του</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Δεν έχει οριστεί</translation>
+    </message>
+    <message>
         <source>Row %1, column %2 (page %3 of %4)</source>
         <translation>Γραμμή %1, στήλη %2 (σελίδα %3 από %4)</translation>
     </message>
@@ -31683,6 +31979,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>pick a line, a circle or an arc</source>
         <translation>επιλέξτε γραμμή, κύκλο ή τόξο</translation>
+    </message>
+    <message>
+        <source>%1 added.</source>
+        <translation>Προστέθηκε %1.</translation>
     </message>
     <message>
         <source>two lines, a line and a circle, arc or spline, two circles or arcs, or a spline handle and a line or another handle</source>
@@ -33411,6 +33711,38 @@ Kept together, the components get: %2</source>
         <source>Drag: the %1 follows in steps of the grid (Shift or Alt: freely).</source>
         <translation>Σύρετε: το %1 ακολουθεί σε βήματα του πλέγματος (Shift ή Alt: ελεύθερα).</translation>
     </message>
+    <message>
+        <source>Unified</source>
+        <translation>Ενοποιημένο</translation>
+    </message>
+    <message>
+        <source>Whitworth</source>
+        <translation>Whitworth</translation>
+    </message>
+    <message>
+        <source>Trapezoidal</source>
+        <translation>Τραπεζοειδές</translation>
+    </message>
+    <message>
+        <source>ISO Metric</source>
+        <translation>Μετρικό ISO</translation>
+    </message>
+    <message>
+        <source>%1 TPI</source>
+        <translation>%1 TPI</translation>
+    </message>
+    <message>
+        <source>The standard whose profile and classes the size takes</source>
+        <translation>Το πρότυπο του οποίου το προφίλ και τις κλάσεις παίρνει το μέγεθος</translation>
+    </message>
+    <message>
+        <source>The size&apos;s name, unique within its list, such as RMS 0.8 in - 36</source>
+        <translation>Το όνομα του μεγέθους, μοναδικό μέσα στη λίστα του, π.χ. RMS 0.8 in - 36</translation>
+    </message>
+    <message>
+        <source>threads per inch</source>
+        <translation>σπείρες ανά ίντσα</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -33954,12 +34286,12 @@ Kept together, the components get: %2</source>
         <translation>Ολοκλήρωση σκίτσου</translation>
     </message>
     <message>
-        <source>Profile</source>
-        <translation>Προφίλ</translation>
-    </message>
-    <message>
         <source>Timber</source>
         <translation>Ξυλεία</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>Τοποθέτηση</translation>
     </message>
     <message>
         <source>Connect</source>
@@ -39281,6 +39613,10 @@ Kept together, the components get: %2</source>
         <translation>Δημιουργία σχεδίου…</translation>
     </message>
     <message>
+        <source>Show Warning History</source>
+        <translation>Εμφάνιση ιστορικού προειδοποιήσεων</translation>
+    </message>
+    <message>
         <source>Hide</source>
         <translation>Απόκρυψη</translation>
     </message>
@@ -40055,6 +40391,10 @@ Kept together, the components get: %2</source>
         <translation>Επιλογή</translation>
     </message>
     <message>
+        <source>The set has no bodies or components</source>
+        <translation>Το σύνολο δεν περιέχει σώματα ή εξαρτήματα</translation>
+    </message>
+    <message>
         <source>Add Selection</source>
         <translation>Προσθήκη επιλογής</translation>
     </message>
@@ -40271,6 +40611,62 @@ Kept together, the components get: %2</source>
     <message>
         <source>The results have no bodies to give an appearance.</source>
         <translation>Τα αποτελέσματα δεν περιέχουν σώματα στα οποία να μπορεί να οριστεί εμφάνιση.</translation>
+    </message>
+    <message>
+        <source>Point: %1</source>
+        <translation>Σημείο: %1</translation>
+    </message>
+    <message>
+        <source>Hole: %1</source>
+        <translation>Οπή: %1</translation>
+    </message>
+    <message>
+        <source>Joint: %1</source>
+        <translation>Σύνδεσμος: %1</translation>
+    </message>
+    <message>
+        <source>Component: %1</source>
+        <translation>Εξάρτημα: %1</translation>
+    </message>
+    <message>
+        <source>Mount setup: %1</source>
+        <translation>Ρύθμιση στερέωσης: %1</translation>
+    </message>
+    <message>
+        <source>Copied feature: %1</source>
+        <translation>Αντιγραμμένη λειτουργία: %1</translation>
+    </message>
+    <message>
+        <source>Fastener: %1</source>
+        <translation>Συνδετήρας: %1</translation>
+    </message>
+    <message>
+        <source>Mount %1</source>
+        <translation>Στερέωση του %1</translation>
+    </message>
+    <message>
+        <source>Edit on Its Own</source>
+        <translation>Μεμονωμένη επεξεργασία</translation>
+    </message>
+    <message>
+        <source>Edit %1 on its own?</source>
+        <translation>Επεξεργασία του %1 μεμονωμένα;</translation>
+    </message>
+    <message>
+        <source>%1 is part of the mount of %2. Editing it on its own turns the mount into separate features: the joint, the points, the holes and the fasteners stay as they are, but Mount Component no longer edits them, and a change to the mount is then made to each of them on its own.
+
+Undo takes back the edit and the separation together.</source>
+        <translation>Το %1 είναι μέρος της στερέωσης του %2. Η μεμονωμένη επεξεργασία του μετατρέπει τη στερέωση σε ξεχωριστές λειτουργίες: ο σύνδεσμος, τα σημεία, οι οπές και οι συνδετήρες μένουν ως έχουν, αλλά η Στερέωση εξαρτήματος δεν τα επεξεργάζεται πλέον, και μια αλλαγή στη στερέωση γίνεται στη συνέχεια σε καθένα χωριστά.
+
+Η αναίρεση ακυρώνει μαζί την επεξεργασία και τον διαχωρισμό.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Συνέχεια</translation>
+    </message>
+    <message>
+        <source>The mount of %1 is now separate features: Undo takes that back as a step of its own.</source>
+        <translation>Η στερέωση του %1 αποτελείται πλέον από ξεχωριστές λειτουργίες: η αναίρεση το ακυρώνει ως ξεχωριστό βήμα.</translation>
     </message>
     <message>
         <source>Select the component to replace, in the Browser or the view.</source>
@@ -40515,6 +40911,22 @@ Kept together, the components get: %2</source>
         <translation>Περίβλημα</translation>
     </message>
     <message>
+        <source>%1, a mesh body, made by %2</source>
+        <translation>%1, ένα σώμα πλέγματος, δημιουργημένο από το %2</translation>
+    </message>
+    <message>
+        <source>%1, a mesh body</source>
+        <translation>%1, ένα σώμα πλέγματος</translation>
+    </message>
+    <message>
+        <source>%1, a surface body, made by %2</source>
+        <translation>%1, ένα επιφανειακό σώμα, δημιουργημένο από το %2</translation>
+    </message>
+    <message>
+        <source>%1, a surface body</source>
+        <translation>%1, ένα επιφανειακό σώμα</translation>
+    </message>
+    <message>
         <source>%1, made by %2</source>
         <translation>%1, δημιουργήθηκε από %2</translation>
     </message>
@@ -40628,6 +41040,26 @@ Kept together, the components get: %2</source>
     <message>
         <source>, conflicting joints</source>
         <translation>, αντικρουόμενες αρθρώσεις</translation>
+    </message>
+    <message>
+        <source>Hide the joints in the view</source>
+        <translation>Απόκρυψη των αρθρώσεων στην προβολή</translation>
+    </message>
+    <message>
+        <source>Show every joint in the view</source>
+        <translation>Εμφάνιση όλων των αρθρώσεων στην προβολή</translation>
+    </message>
+    <message>
+        <source>Shown with the Joints folder: click to hide this joint only</source>
+        <translation>Εμφανίζεται με τον φάκελο Αρθρώσεις: κάντε κλικ για να αποκρύψετε μόνο αυτή την άρθρωση</translation>
+    </message>
+    <message>
+        <source>Hide the joint in the view</source>
+        <translation>Απόκρυψη της άρθρωσης στην προβολή</translation>
+    </message>
+    <message>
+        <source>Show the joint in the view</source>
+        <translation>Εμφάνιση της άρθρωσης στην προβολή</translation>
     </message>
     <message>
         <source>Motion Links</source>
@@ -45125,6 +45557,10 @@ Kept together, the components get: %2</source>
         <translation>Ακύρωση</translation>
     </message>
     <message>
+        <source>%1 (Enter; Shift-click: %1 and keep the panel for the next one)</source>
+        <translation>%1 (Enter. Με Shift και κλικ: %1 και διατήρηση του πλαισίου για το επόμενο)</translation>
+    </message>
+    <message>
         <source>%1 (Enter)</source>
         <translation>%1 (Enter)</translation>
     </message>
@@ -46996,6 +47432,14 @@ Click: %2</source>
     <message>
         <source>Close Tab</source>
         <translation>Κλείσιμο καρτέλας</translation>
+    </message>
+    <message>
+        <source>Open designs: every open design in a list, with a search</source>
+        <translation>Ανοιχτά σχέδια: όλα τα ανοιχτά σχέδια σε λίστα, με αναζήτηση</translation>
+    </message>
+    <message>
+        <source>Open Designs</source>
+        <translation>Ανοιχτά σχέδια</translation>
     </message>
     <message>
         <source>Close</source>
@@ -48880,6 +49324,30 @@ Click: %2</source>
         <translation>χωρίς άδεια χρήσης</translation>
     </message>
     <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Newer versions in the Community library:
+%1
+
+Choose one in Version; Insert gets it. Components already in a design keep their versions.</source>
+        <translation>Νεότερες εκδόσεις στη βιβλιοθήκη της Κοινότητας:
+%1
+
+Επιλέξτε μία στο πεδίο Έκδοση· η Εισαγωγή την ανακτά. Τα εξαρτήματα που υπάρχουν ήδη σε ένα μοντέλο κρατούν τις εκδόσεις τους.</translation>
+    </message>
+    <message>
+        <source>The Community libraries on this computer have no newer versions.</source>
+        <translation>Οι βιβλιοθήκες της Κοινότητας σε αυτόν τον υπολογιστή δεν έχουν νεότερες εκδόσεις.</translation>
+    </message>
+    <message>
+        <source>Could not check:
+%1</source>
+        <translation>Δεν ήταν δυνατός ο έλεγχος:
+%1</translation>
+    </message>
+    <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;</source>
         <translation>&lt;h3&gt;%1&lt;/h3&gt;</translation>
     </message>
@@ -49353,6 +49821,10 @@ Then choose the component&apos;s size and options; Insert places it.</source>
         <translation>εκκρεμεί ενημέρωση</translation>
     </message>
     <message>
+        <source>a newer version in the Community library: %1 (not downloaded)</source>
+        <translation>νεότερη έκδοση στη βιβλιοθήκη της Κοινότητας: %1 (δεν έχει ληφθεί)</translation>
+    </message>
+    <message>
         <source>newest version</source>
         <translation>νεότερη έκδοση</translation>
     </message>
@@ -49379,6 +49851,50 @@ Then choose the component&apos;s size and options; Insert places it.</source>
     <message>
         <source>No changes chosen.</source>
         <translation>Δεν επιλέχθηκαν αλλαγές.</translation>
+    </message>
+    <message>
+        <source>Check for Newer Versions</source>
+        <translation>Έλεγχος για νεότερες εκδόσεις</translation>
+    </message>
+    <message>
+        <source>Could not read the newer versions of a Community library in MitCad Cloud: %1</source>
+        <translation>Δεν ήταν δυνατή η ανάγνωση των νεότερων εκδόσεων μιας βιβλιοθήκης της Κοινότητας στο MitCad Cloud: %1</translation>
+    </message>
+    <message>
+        <source>Get Library</source>
+        <translation>Λήψη βιβλιοθήκης</translation>
+    </message>
+    <message>
+        <source>Getting a library of the Community library needs a MitCad Cloud account.
+
+Sign in now?</source>
+        <translation>Για τη λήψη βιβλιοθήκης από τη βιβλιοθήκη της Κοινότητας χρειάζεται λογαριασμός MitCad Cloud.
+
+Σύνδεση τώρα;</translation>
+    </message>
+    <message>
+        <source>%1 %2 (%3)</source>
+        <translation>%1 %2 (%3)</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Get the library %1 from the MitCad Cloud Community library?
+
+The component changes to it only with Update.</source>
+        <translation>Να ληφθεί η βιβλιοθήκη %1 από τη βιβλιοθήκη της Κοινότητας του MitCad Cloud;
+
+Το εξάρτημα αλλάζει σε αυτήν μόνο με Ενημέρωση.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>Λήψη του %1 από το MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not get %1: %2</source>
+        <translation>Δεν ήταν δυνατή η λήψη του %1: %2</translation>
     </message>
     <message>
         <source>Get Missing Libraries</source>
@@ -58017,6 +58533,14 @@ Choose its file to repair the projections?</source>
         <translation>Βρίσκει και εισάγει εξαρτήματα της βιβλιοθήκης της Κοινότητας του MitCad Cloud</translation>
     </message>
     <message>
+        <source>Thread Library…</source>
+        <translation>Βιβλιοθήκη σπειρωμάτων…</translation>
+    </message>
+    <message>
+        <source>Your own thread sizes: create, edit, import, export and update them</source>
+        <translation>Δικά σας μεγέθη σπειρωμάτων: δημιουργία, επεξεργασία, εισαγωγή, εξαγωγή και ενημέρωση</translation>
+    </message>
+    <message>
         <source>&amp;Insert from Library…</source>
         <translation>Εισαγωγή από &amp;βιβλιοθήκη…</translation>
     </message>
@@ -58039,6 +58563,10 @@ Choose its file to repair the projections?</source>
     <message>
         <source>&amp;Material Library…</source>
         <translation>Βιβλιοθήκη &amp;υλικών…</translation>
+    </message>
+    <message>
+        <source>Thr&amp;ead Library…</source>
+        <translation>Βιβλιοθήκη &amp;σπειρωμάτων…</translation>
     </message>
     <message>
         <source>P&amp;rinter Library…</source>
@@ -60093,6 +60621,50 @@ Delete all the same? Those changes are lost.</source>
         <source>Whether the view picks the selected components; off, it passes them by</source>
         <translation>Αν η προβολή επιλέγει τα επιλεγμένα εξαρτήματα· όταν είναι ανενεργό, τα προσπερνά</translation>
     </message>
+    <message>
+        <source>Show Warning History</source>
+        <translation>Εμφάνιση ιστορικού προειδοποιήσεων</translation>
+    </message>
+    <message>
+        <source>Open Designs…</source>
+        <translation>Ανοιχτά σχέδια…</translation>
+    </message>
+    <message>
+        <source>Lists every open design, with a search, and shows the one chosen</source>
+        <translation>Εμφανίζει όλα τα ανοιχτά σχέδια σε λίστα με αναζήτηση και δείχνει το επιλεγμένο</translation>
+    </message>
+    <message>
+        <source>Next Design</source>
+        <translation>Επόμενο σχέδιο</translation>
+    </message>
+    <message>
+        <source>Shows the design shown before this one, or the next tab in tab order</source>
+        <translation>Δείχνει το σχέδιο που εμφανιζόταν πριν από αυτό ή την επόμενη καρτέλα με τη σειρά των καρτελών</translation>
+    </message>
+    <message>
+        <source>Previous Design</source>
+        <translation>Προηγούμενο σχέδιο</translation>
+    </message>
+    <message>
+        <source>Shows the design shown least recently, or the previous tab in tab order</source>
+        <translation>Δείχνει το σχέδιο που εμφανίστηκε πιο παλιά ή την προηγούμενη καρτέλα με τη σειρά των καρτελών</translation>
+    </message>
+    <message>
+        <source>Next Tab</source>
+        <translation>Επόμενη καρτέλα</translation>
+    </message>
+    <message>
+        <source>Shows the design of the tab on the right</source>
+        <translation>Δείχνει το σχέδιο της καρτέλας δεξιά</translation>
+    </message>
+    <message>
+        <source>Previous Tab</source>
+        <translation>Προηγούμενη καρτέλα</translation>
+    </message>
+    <message>
+        <source>Shows the design of the tab on the left</source>
+        <translation>Δείχνει το σχέδιο της καρτέλας αριστερά</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -60940,6 +61512,18 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Messages</source>
         <translation>Μηνύματα</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Προειδοποιήσεις</translation>
+    </message>
+    <message>
+        <source>Drag to move the list</source>
+        <translation>Σύρετε για μετακίνηση της λίστας</translation>
+    </message>
+    <message>
+        <source>No warnings yet in this session.</source>
+        <translation>Δεν υπάρχουν ακόμη προειδοποιήσεις σε αυτή τη συνεδρία.</translation>
     </message>
     <message>
         <source>No messages yet in this session.</source>
@@ -61838,6 +62422,21 @@ Click for this session&apos;s messages.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::OpenDesignsPopup</name>
+    <message>
+        <source>Open designs</source>
+        <translation>Ανοιχτά σχέδια</translation>
+    </message>
+    <message>
+        <source>Switch designs</source>
+        <translation>Εναλλαγή σχεδίων</translation>
+    </message>
+    <message>
+        <source>Search open designs</source>
+        <translation>Αναζήτηση στα ανοιχτά σχέδια</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::OpeningsWindow</name>
     <message>
         <source>Openings</source>
@@ -62472,10 +63071,6 @@ Click for this session&apos;s messages.</source>
         <translation>Εξαγωγή παραμέτρων σε αρχείο CSV</translation>
     </message>
     <message>
-        <source>Search parameters</source>
-        <translation>Αναζήτηση παραμέτρων</translation>
-    </message>
-    <message>
         <source>Search</source>
         <translation>Αναζήτηση</translation>
     </message>
@@ -62484,20 +63079,12 @@ Click for this session&apos;s messages.</source>
         <translation>Ομαδοποίηση</translation>
     </message>
     <message>
-        <source>No grouping</source>
-        <translation>Χωρίς ομαδοποίηση</translation>
-    </message>
-    <message>
         <source>Group by model location</source>
         <translation>Ομαδοποίηση κατά θέση στο μοντέλο</translation>
     </message>
     <message>
         <source>Group by parameter name</source>
         <translation>Ομαδοποίηση κατά όνομα παραμέτρου</translation>
-    </message>
-    <message>
-        <source>Group the parameters by the places that use them, or list each one&apos;s uses</source>
-        <translation>Ομαδοποιεί τις παραμέτρους με βάση τα σημεία όπου χρησιμοποιούνται ή εμφανίζει τις χρήσεις καθεμιάς</translation>
     </message>
     <message>
         <source>Parameters grouped</source>
@@ -62596,24 +63183,44 @@ Click for this session&apos;s messages.</source>
         <translation>Μεταξύ ελάχιστου και μέγιστου</translation>
     </message>
     <message>
-        <source>&amp;Parameters</source>
-        <translation>&amp;Παράμετροι</translation>
-    </message>
-    <message>
-        <source>No published parameters yet. Click a parameter&apos;s ★ in the Parameters tab to put it on the form.</source>
-        <translation>Δεν υπάρχουν ακόμη δημοσιευμένες παράμετροι. Κάντε κλικ στο ★ μιας παραμέτρου στην καρτέλα «Παράμετροι» για να την προσθέσετε στη φόρμα.</translation>
-    </message>
-    <message>
-        <source>For&amp;m</source>
-        <translation>&amp;Φόρμα</translation>
-    </message>
-    <message>
         <source>&amp;Tables</source>
         <translation>Πί&amp;νακες</translation>
     </message>
     <message>
-        <source>Edit &amp;Formula…</source>
-        <translation>Επεξεργασία &amp;τύπου…</translation>
+        <source>Search the parameters, the form and the tables</source>
+        <translation>Αναζήτηση στις παραμέτρους, τη φόρμα και τους πίνακες</translation>
+    </message>
+    <message>
+        <source>Find text on every tab: the tabs with a match are marked</source>
+        <translation>Αναζήτηση κειμένου σε κάθε καρτέλα: οι καρτέλες με αντιστοιχία επισημαίνονται</translation>
+    </message>
+    <message>
+        <source>Standard view</source>
+        <translation>Τυπική προβολή</translation>
+    </message>
+    <message>
+        <source>Saved groups on User Parameters, each owner&apos;s parameters on Model Parameters</source>
+        <translation>Αποθηκευμένες ομάδες στις Παραμέτρους χρήστη, παράμετροι κάθε ιδιοκτήτη στις Παραμέτρους μοντέλου</translation>
+    </message>
+    <message>
+        <source>Each place in the model with the parameters it uses</source>
+        <translation>Κάθε σημείο του μοντέλου με τις παραμέτρους που χρησιμοποιεί</translation>
+    </message>
+    <message>
+        <source>Each parameter with the places that use it</source>
+        <translation>Κάθε παράμετρος με τα σημεία που τη χρησιμοποιούν</translation>
+    </message>
+    <message>
+        <source>Standard view shows saved groups and owners; the other two show where parameters are used</source>
+        <translation>Η Τυπική προβολή δείχνει τις αποθηκευμένες ομάδες και τους ιδιοκτήτες. Οι άλλες δύο δείχνουν πού χρησιμοποιούνται οι παράμετροι</translation>
+    </message>
+    <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters or Model Parameters tab to put it on the form.</source>
+        <translation>Δεν υπάρχουν ακόμη δημοσιευμένες παράμετροι. Κάντε κλικ στο ★ μιας παραμέτρου στην καρτέλα Παράμετροι χρήστη ή Παράμετροι μοντέλου για να την προσθέσετε στη φόρμα.</translation>
+    </message>
+    <message>
+        <source>&amp;Edit Formula…</source>
+        <translation>&amp;Επεξεργασία τύπου…</translation>
     </message>
     <message>
         <source>Edit the selected parameter&apos;s formula and limits</source>
@@ -62702,6 +63309,10 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>A new user parameter: its name, Tab, its expression, Enter</source>
         <translation>Για νέα παράμετρο χρήστη, πληκτρολογήστε όνομα, πατήστε Tab, πληκτρολογήστε παράσταση και πατήστε Enter</translation>
+    </message>
+    <message>
+        <source>A new user parameter in %1: its name, Tab, its expression, Enter</source>
+        <translation>Νέα παράμετρος χρήστη στο %1: το όνομά της, Tab, η έκφρασή της, Enter</translation>
     </message>
     <message>
         <source>Give the new parameter a name.</source>
@@ -62846,16 +63457,28 @@ Click for this session&apos;s messages.</source>
         <translation>Επεξεργασία ομάδας παραμέτρων %1</translation>
     </message>
     <message>
-        <source>Group the user parameters alone, or all parameters</source>
-        <translation>Ομαδοποίηση μόνο παραμέτρων χρήστη ή όλων των παραμέτρων</translation>
+        <source>User parameters groups User Parameters alone; All parameters groups both tabs</source>
+        <translation>Οι παράμετροι χρήστη ομαδοποιούν μόνο την καρτέλα Παράμετροι χρήστη. Όλες οι παράμετροι ομαδοποιούν και τις δύο καρτέλες</translation>
+    </message>
+    <message>
+        <source>Choose Standard view to make and see groups of user parameters</source>
+        <translation>Επιλέξτε Τυπική προβολή για να δημιουργήσετε και να δείτε ομάδες παραμέτρων χρήστη</translation>
+    </message>
+    <message>
+        <source>&amp;User Parameters</source>
+        <translation>&amp;Παράμετροι χρήστη</translation>
+    </message>
+    <message>
+        <source>&amp;Model Parameters</source>
+        <translation>Παράμετροι &amp;μοντέλου</translation>
+    </message>
+    <message>
+        <source>&amp;Form</source>
+        <translation>&amp;Φόρμα</translation>
     </message>
     <message>
         <source>Choose a grouping to group the user parameters or all parameters</source>
         <translation>Επιλέξτε τρόπο ομαδοποίησης για τις παραμέτρους χρήστη ή για όλες τις παραμέτρους</translation>
-    </message>
-    <message>
-        <source>Choose No grouping to make and see groups of user parameters</source>
-        <translation>Επιλέξτε «Χωρίς ομαδοποίηση» για να δημιουργήσετε και να δείτε ομάδες παραμέτρων χρήστη</translation>
     </message>
     <message>
         <source>Nothing in the design uses %1</source>
@@ -63049,6 +63672,13 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Component Picker - %1</source>
         <translation>Επιλογέας εξαρτημάτων - %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PointerNotice</name>
+    <message>
+        <source>Message</source>
+        <translation>Μήνυμα</translation>
     </message>
 </context>
 <context>
@@ -64163,8 +64793,8 @@ Click for this session&apos;s messages.</source>
         <translation>Υπολογιζόμενες τιμές</translation>
     </message>
     <message>
-        <source>Also the values worked out from the design: volume, area, mass, a member&apos;s length</source>
-        <translation>Εμφανίζει και τις τιμές που υπολογίζονται από το μοντέλο, όπως ο όγκος, το εμβαδόν, η μάζα και το μήκος ενός μέλους</translation>
+        <source>Also the values worked out from the design: volume, area, mass, length, thickness</source>
+        <translation>Και οι τιμές που υπολογίζονται από το μοντέλο: όγκος, εμβαδόν, μάζα, μήκος, πάχος</translation>
     </message>
     <message>
         <source>Property</source>
@@ -64233,6 +64863,10 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>%1 gave %2</source>
         <translation>Το %1 έδωσε %2</translation>
+    </message>
+    <message>
+        <source>Written as %1</source>
+        <translation>Γράφεται ως %1</translation>
     </message>
     <message>
         <source>Own type, based on %1</source>
@@ -67739,6 +68373,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Εμφανίζει τις προεπιλογές των οποίων το όνομα περιέχει το κείμενο</translation>
     </message>
     <message>
+        <source>Select Changed Presets</source>
+        <translation>Επιλογή αλλαγμένων προεπιλογών</translation>
+    </message>
+    <message>
         <source>Presets</source>
         <translation>Προεπιλογές</translation>
     </message>
@@ -67843,6 +68481,58 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>One material, a variant per printer and nozzle</source>
         <translation>Ένα υλικό, με μία παραλλαγή ανά εκτυπωτή και ακροφύσιο</translation>
+    </message>
+    <message>
+        <source>Material defaults</source>
+        <translation>Προεπιλογές υλικού</translation>
+    </message>
+    <message>
+        <source>%1 — %2 — %3</source>
+        <translation>%1 — %2 — %3</translation>
+    </message>
+    <message>
+        <source>This design: %1</source>
+        <translation>Αυτό το σχέδιο: %1</translation>
+    </message>
+    <message>
+        <source>%1: %2 → %3</source>
+        <translation>%1: %2 → %3</translation>
+    </message>
+    <message>
+        <source>Kept to preserve the other variants</source>
+        <translation>Διατηρείται για να μείνουν αμετάβλητες οι άλλες παραλλαγές</translation>
+    </message>
+    <message>
+        <source>Review Print Settings</source>
+        <translation>Έλεγχος ρυθμίσεων εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>Current → incoming values. A difference may be a local edit or a slicer change. There is no previous import snapshot to tell them apart.</source>
+        <translation>Τρέχουσες → εισαγόμενες τιμές. Μια διαφορά μπορεί να οφείλεται σε τοπική επεξεργασία ή σε αλλαγή στον τεμαχιστή. Χωρίς στιγμιότυπο από την προηγούμενη εισαγωγή, η αιτία της διαφοράς δεν μπορεί να προσδιοριστεί.</translation>
+    </message>
+    <message>
+        <source>Print settings differences</source>
+        <translation>Διαφορές στις ρυθμίσεις εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>The selected print settings already match.</source>
+        <translation>Οι επιλεγμένες ρυθμίσεις εκτύπωσης ήδη συμπίπτουν.</translation>
+    </message>
+    <message>
+        <source>&amp;Update Print Settings</source>
+        <translation>Ε&amp;νημέρωση ρυθμίσεων εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>&amp;Back</source>
+        <translation>&amp;Πίσω</translation>
+    </message>
+    <message>
+        <source>Different print settings</source>
+        <translation>Διαφορετικές ρυθμίσεις εκτύπωσης</translation>
+    </message>
+    <message>
+        <source>Same print settings</source>
+        <translation>Ίδιες ρυθμίσεις εκτύπωσης</translation>
     </message>
     <message>
         <source>&amp;Merge</source>
@@ -69527,8 +70217,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Νέα στήλη μετά την τρέχουσα</translation>
     </message>
     <message>
-        <source>Re&amp;move Column</source>
-        <translation>Αφαίρεση σ&amp;τήλης</translation>
+        <source>Remove &amp;Column</source>
+        <translation>Αφαίρεση &amp;στήλης</translation>
     </message>
     <message>
         <source>Remove the current column (when no parameter uses it)</source>
@@ -69774,6 +70464,249 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     </message>
 </context>
 <context>
+    <name>mitcad::ThreadLibraryDialog</name>
+    <message>
+        <source>Thread Library</source>
+        <translation>Βιβλιοθήκη σπειρωμάτων</translation>
+    </message>
+    <message>
+        <source>Designation</source>
+        <translation>Ονομασία</translation>
+    </message>
+    <message>
+        <source>Based On</source>
+        <translation>Βασισμένο σε</translation>
+    </message>
+    <message>
+        <source>Major Diameter</source>
+        <translation>Μεγάλη διάμετρος</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <translation>Βήμα</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Έκδοση</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Κατάσταση</translation>
+    </message>
+    <message>
+        <source>Thread</source>
+        <translation>Σπείρωμα</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Μέγεθος</translation>
+    </message>
+    <message>
+        <source>New List</source>
+        <translation>Νέα λίστα</translation>
+    </message>
+    <message>
+        <source>An empty list of thread sizes in the selected place</source>
+        <translation>Μια κενή λίστα μεγεθών σπειρωμάτων στην επιλεγμένη θέση</translation>
+    </message>
+    <message>
+        <source>New Size</source>
+        <translation>Νέο μέγεθος</translation>
+    </message>
+    <message>
+        <source>A thread size of your own in the selected list</source>
+        <translation>Ένα δικό σας μέγεθος σπειρώματος στην επιλεγμένη λίστα</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Δημιουργία αντιγράφου</translation>
+    </message>
+    <message>
+        <source>A copy of the selected size, or of a built-in size, under a new id</source>
+        <translation>Ένα αντίγραφο του επιλεγμένου μεγέθους ή ενός ενσωματωμένου μεγέθους, με νέο αναγνωριστικό</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Επεξεργασία</translation>
+    </message>
+    <message>
+        <source>Change the selected size; a change of its values raises its version</source>
+        <translation>Αλλάξτε το επιλεγμένο μέγεθος· η αλλαγή των τιμών του αυξάνει την έκδοσή του</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Διαγραφή</translation>
+    </message>
+    <message>
+        <source>Delete the selected size or list; designs keep their copies</source>
+        <translation>Διαγράψτε το επιλεγμένο μέγεθος ή τη λίστα· τα μοντέλα κρατούν τα αντίγραφά τους</translation>
+    </message>
+    <message>
+        <source>Copy to Other Place</source>
+        <translation>Αντιγραφή σε άλλη θέση</translation>
+    </message>
+    <message>
+        <source>Copy the selected size with its id and version to the other place</source>
+        <translation>Αντιγράψτε το επιλεγμένο μέγεθος με το αναγνωριστικό και την έκδοσή του στην άλλη θέση</translation>
+    </message>
+    <message>
+        <source>Export List…</source>
+        <translation>Εξαγωγή λίστας…</translation>
+    </message>
+    <message>
+        <source>Write the selected list as stored to a file of your choice</source>
+        <translation>Γράψτε την επιλεγμένη λίστα όπως είναι αποθηκευμένη σε αρχείο της επιλογής σας</translation>
+    </message>
+    <message>
+        <source>Import List…</source>
+        <translation>Εισαγωγή λίστας…</translation>
+    </message>
+    <message>
+        <source>Read a list file into My library or This project</source>
+        <translation>Διαβάστε ένα αρχείο λίστας στη Βιβλιοθήκη μου ή σε Αυτό το έργο</translation>
+    </message>
+    <message>
+        <source>Show Folder</source>
+        <translation>Εμφάνιση φακέλου</translation>
+    </message>
+    <message>
+        <source>Open the folder of the selected place&apos;s thread lists</source>
+        <translation>Ανοίξτε το φάκελο με τις λίστες σπειρωμάτων της επιλεγμένης θέσης</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Ανανέωση</translation>
+    </message>
+    <message>
+        <source>Read the thread lists again, also those put in the folder by hand</source>
+        <translation>Διαβάστε ξανά τις λίστες σπειρωμάτων, και όσες τοποθετήθηκαν στο φάκελο με το χέρι</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Ενημέρωση</translation>
+    </message>
+    <message>
+        <source>Take the newer library size for the selected threads</source>
+        <translation>Χρήση του νεότερου μεγέθους βιβλιοθήκης για τα επιλεγμένα σπειρώματα</translation>
+    </message>
+    <message>
+        <source>Update All</source>
+        <translation>Ενημέρωση όλων</translation>
+    </message>
+    <message>
+        <source>Take the newer library sizes for every listed thread</source>
+        <translation>Χρήση των νεότερων μεγεθών βιβλιοθήκης για όλα τα σπειρώματα της λίστας</translation>
+    </message>
+    <message>
+        <source>Keep These</source>
+        <translation>Διατήρηση αυτών</translation>
+    </message>
+    <message>
+        <source>Keep the selected threads&apos; own values; this version is not offered again</source>
+        <translation>Διατηρήστε τις δικές τους τιμές των επιλεγμένων σπειρωμάτων· αυτή η έκδοση δεν θα προταθεί ξανά</translation>
+    </message>
+    <message>
+        <source>Newer library sizes for threads of this design</source>
+        <translation>Νεότερα μεγέθη βιβλιοθήκης για σπειρώματα αυτού του μοντέλου</translation>
+    </message>
+    <message>
+        <source>The design is in no project</source>
+        <translation>Το μοντέλο δεν ανήκει σε κανένα έργο</translation>
+    </message>
+    <message>
+        <source>No folder</source>
+        <translation>Χωρίς φάκελο</translation>
+    </message>
+    <message>
+        <source>Conflicting: correct its id or version</source>
+        <translation>Σε σύγκρουση: διορθώστε το αναγνωριστικό ή την έκδοσή του</translation>
+    </message>
+    <message>
+        <source>Shadowed by This project&apos;s size of the same id</source>
+        <translation>Επισκιάζεται από το μέγεθος του ίδιου αναγνωριστικού στο Αυτό το έργο</translation>
+    </message>
+    <message>
+        <source>%1: not loaded: %2</source>
+        <translation>%1: δεν φορτώθηκε: %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 έως %2</translation>
+    </message>
+    <message>
+        <source>Name of the list</source>
+        <translation>Όνομα της λίστας</translation>
+    </message>
+    <message>
+        <source>Built-in size</source>
+        <translation>Ενσωματωμένο μέγεθος</translation>
+    </message>
+    <message>
+        <source>Into the list</source>
+        <translation>Στη λίστα</translation>
+    </message>
+    <message>
+        <source>My Threads</source>
+        <translation>Τα σπειρώματά μου</translation>
+    </message>
+    <message>
+        <source>Edit Size</source>
+        <translation>Επεξεργασία μεγέθους</translation>
+    </message>
+    <message>
+        <source>Delete the thread size %1? Designs that use it keep their copies.</source>
+        <translation>Διαγραφή του μεγέθους σπειρώματος %1; Τα μοντέλα που το χρησιμοποιούν κρατούν τα αντίγραφά τους.</translation>
+    </message>
+    <message>
+        <source>Delete the thread list %1 and its sizes? Designs that use them keep their copies.</source>
+        <translation>Διαγραφή της λίστας σπειρωμάτων %1 και των μεγεθών της; Τα μοντέλα που τα χρησιμοποιούν κρατούν τα αντίγραφά τους.</translation>
+    </message>
+    <message>
+        <source>Export List</source>
+        <translation>Εξαγωγή λίστας</translation>
+    </message>
+    <message>
+        <source>Thread lists (*.json)</source>
+        <translation>Λίστες σπειρωμάτων (*.json)</translation>
+    </message>
+    <message>
+        <source>Import List</source>
+        <translation>Εισαγωγή λίστας</translation>
+    </message>
+    <message>
+        <source>Nothing was imported: %1</source>
+        <translation>Δεν εισήχθη τίποτα: %1</translation>
+    </message>
+    <message>
+        <source>Sizes of the file have the id of a size of %1 with other values (%2 in all). Keep the existing sizes, replace them with the file&apos;s, or keep both?</source>
+        <translation>Μεγέθη του αρχείου έχουν το αναγνωριστικό μεγέθους του %1 με άλλες τιμές (%2 συνολικά). Να διατηρηθούν τα υπάρχοντα μεγέθη, να αντικατασταθούν από αυτά του αρχείου ή να διατηρηθούν και τα δύο;</translation>
+    </message>
+    <message>
+        <source>Keep Existing</source>
+        <translation>Διατήρηση υπαρχόντων</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Αντικατάσταση</translation>
+    </message>
+    <message>
+        <source>Keep Both</source>
+        <translation>Διατήρηση και των δύο</translation>
+    </message>
+    <message>
+        <source>The design is in no project.</source>
+        <translation>Το μοντέλο δεν ανήκει σε κανένα έργο.</translation>
+    </message>
+    <message>
+        <source>There is no folder for My library.</source>
+        <translation>Δεν υπάρχει φάκελος για τη Βιβλιοθήκη μου.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::TimelineHistoryList</name>
     <message>
         <source>History list</source>
@@ -69814,6 +70747,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 </context>
 <context>
     <name>mitcad::TimelineStrip</name>
+    <message>
+        <source>Mount %1</source>
+        <translation>Στερέωση του %1</translation>
+    </message>
     <message numerus="yes">
         <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;%n feature(s); double-click to open</source>
         <translation>
@@ -69844,6 +70781,21 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>&lt;br&gt;Project Again (right-click) projects them again, keeping their constraints and dimensions</source>
         <translation>&lt;br&gt;Η «Επανάληψη προβολής» (δεξί κλικ) τα προβάλλει ξανά, διατηρώντας τους περιορισμούς και τις διαστάσεις τους</translation>
+    </message>
+    <message>
+        <source>Right-click it and choose Bring the Holes Along.</source>
+        <translation>Κάντε δεξί κλικ σε αυτό και επιλέξτε Μεταφορά των οπών μαζί.</translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to edit the mount</source>
+        <translation>
+            <numerusform>&lt;br&gt;%n λειτουργία. Κάντε κλικ για επεξεργασία της στερέωσης</numerusform>
+            <numerusform>&lt;br&gt;%n λειτουργίες. Κάντε κλικ για επεξεργασία της στερέωσης</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A mount&apos;s cell does not move: Mount Component keeps its features where they are.</source>
+        <translation>Το κελί μιας στερέωσης δεν μετακινείται: η Στερέωση εξαρτήματος κρατά τις λειτουργίες της εκεί που είναι.</translation>
     </message>
     <message>
         <source>It cannot go there.</source>
@@ -71550,6 +72502,58 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation> %</translation>
     </message>
     <message>
+        <source>In recently used order</source>
+        <translation>Με σειρά πρόσφατης χρήσης</translation>
+    </message>
+    <message>
+        <source>In tab order</source>
+        <translation>Με τη σειρά των καρτελών</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab shows the design shown before; held, it lists the designs in the order they were shown</source>
+        <translation>Το Ctrl+Tab δείχνει το σχέδιο που εμφανιζόταν πριν· πατημένο, εμφανίζει τα σχέδια με τη σειρά που εμφανίστηκαν</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab shows the next tab to the right, the last one the first</source>
+        <translation>Το Ctrl+Tab δείχνει την επόμενη καρτέλα δεξιά, η τελευταία γίνεται πρώτη</translation>
+    </message>
+    <message>
+        <source>The order Next Design and Previous Design go through the window&apos;s designs</source>
+        <translation>Η σειρά με την οποία τα Επόμενο σχέδιο και Προηγούμενο σχέδιο διατρέχουν τα σχέδια του παραθύρου</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab switches:</source>
+        <translation>Το Ctrl+Tab εναλλάσσει:</translation>
+    </message>
+    <message>
+        <source>Keep the selection after a constraint</source>
+        <translation>Διατήρηση της επιλογής μετά από έναν περιορισμό</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
+        <translation>Διατηρεί επιλεγμένη την επιλεγμένη γεωμετρία μετά από έναν περιορισμό, για τον επόμενο περιορισμό ή τη Βοηθητική γεωμετρία (X)</translation>
+    </message>
+    <message>
+        <source>The color every sketch&apos;s closed regions are filled with in the view</source>
+        <translation>Το χρώμα με το οποίο γεμίζονται στην προβολή οι κλειστές περιοχές κάθε σκίτσου</translation>
+    </message>
+    <message>
+        <source>How strongly the regions are filled; at 0 % only their outlines show</source>
+        <translation>Πόσο έντονα γεμίζονται οι περιοχές· στο 0 % φαίνονται μόνο τα περιγράμματά τους</translation>
+    </message>
+    <message>
+        <source>Profile fill:</source>
+        <translation>Γέμισμα προφίλ:</translation>
+    </message>
+    <message>
+        <source>Opacit&amp;y:</source>
+        <translation>&amp;Αδιαφάνεια:</translation>
+    </message>
+    <message>
+        <source>Profile Fill Color</source>
+        <translation>Χρώμα γεμίσματος προφίλ</translation>
+    </message>
+    <message>
         <source>100 % is Fit&apos;s view; less shows more around the sketch, more zooms in</source>
         <translation>Στο 100 % εμφανίζεται η όψη της προσαρμογής. Με μικρότερη τιμή φαίνεται περισσότερος χώρος γύρω από το σκίτσο, ενώ μεγαλύτερη τιμή μεγεθύνει το σκίτσο</translation>
     </message>
@@ -71616,6 +72620,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Constrained Curve Color</source>
         <translation>Χρώμα περιορισμένης καμπύλης</translation>
+    </message>
+    <message>
+        <source>How wide projected curves are drawn; Thin is as wide as other curves</source>
+        <translation>Πόσο πλατιές σχεδιάζονται οι προβεβλημένες καμπύλες· η Λεπτή είναι τόσο πλατιά όσο οι άλλες καμπύλες</translation>
+    </message>
+    <message>
+        <source>Projected line width:</source>
+        <translation>Πλάτος προβεβλημένων γραμμών:</translation>
     </message>
     <message>
         <source>How see-through Fade Bodies makes the bodies while you sketch</source>
@@ -72174,6 +73186,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Διάκενο γραμμών της Λίστας ιστορικού:</translation>
     </message>
     <message>
+        <source>Show hints in the message band</source>
+        <translation>Εμφάνιση συμβουλών στη γραμμή μηνυμάτων</translation>
+    </message>
+    <message>
+        <source>Off: the Floating layout&apos;s band leaves hints out; View › Message History lists them</source>
+        <translation>Ανενεργό: η γραμμή της αιωρούμενης διάταξης παραλείπει τις συμβουλές· το Προβολή › Ιστορικό μηνυμάτων τις απαριθμεί</translation>
+    </message>
+    <message>
         <source>Docked</source>
         <translation>Αγκυρωμένη</translation>
     </message>
@@ -72468,6 +73488,50 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Corner dot si&amp;ze:</source>
         <translation>Μέγεθος κουκκίδων &amp;γωνίας:</translation>
+    </message>
+    <message>
+        <source>Warnings at cursor</source>
+        <translation>Προειδοποιήσεις στον δρομέα</translation>
+    </message>
+    <message>
+        <source>Shows warnings and refused actions beside the pointer for a moment</source>
+        <translation>Εμφανίζει για λίγο προειδοποιήσεις και απορριφθείσες ενέργειες δίπλα στον δείκτη</translation>
+    </message>
+    <message>
+        <source> ms</source>
+        <translation> ms</translation>
+    </message>
+    <message>
+        <source>How long a warning shows beside the pointer</source>
+        <translation>Για πόση ώρα εμφανίζεται μια προειδοποίηση δίπλα στον δείκτη</translation>
+    </message>
+    <message>
+        <source>Show for:</source>
+        <translation>Εμφάνιση για:</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Κοντά</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Αυτόματα</translation>
+    </message>
+    <message>
+        <source>As close to the pointer as it fits</source>
+        <translation>Όσο πιο κοντά στον δείκτη χωράει</translation>
+    </message>
+    <message>
+        <source>Close to the pointer, clear of the row or item the action was for</source>
+        <translation>Κοντά στον δείκτη, μακριά από τη γραμμή ή το στοιχείο της ενέργειας</translation>
+    </message>
+    <message>
+        <source>Where a warning shows beside the pointer</source>
+        <translation>Πού εμφανίζεται μια προειδοποίηση δίπλα στον δείκτη</translation>
+    </message>
+    <message>
+        <source>Position of warning:</source>
+        <translation>Θέση προειδοποίησης:</translation>
     </message>
     <message>
         <source>Adaptive</source>
@@ -75265,6 +76329,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <source>Sent %1 %2 to MitCad Cloud.</source>
         <translation>Το %1 %2 στάλθηκε στο MitCad Cloud.</translation>
     </message>
+    <message>
+        <source>%1 (not downloaded)</source>
+        <translation>%1 (δεν έχει ληφθεί)</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::community</name>
@@ -75675,12 +76743,24 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Τομή προέκτασης ακμών</translation>
     </message>
     <message>
+        <source>Line of Edge Extension</source>
+        <translation>Γραμμή της προέκτασης ακμών</translation>
+    </message>
+    <message>
+        <source>Line in View</source>
+        <translation>Γραμμή στην προβολή</translation>
+    </message>
+    <message>
         <source>End of Center Mark</source>
         <translation>Άκρο σημαδιού κέντρου</translation>
     </message>
     <message>
         <source>End of Centerline</source>
         <translation>Άκρο κεντρικής γραμμής</translation>
+    </message>
+    <message>
+        <source>Thread %1 of %2</source>
+        <translation>Σπείρωμα %1 του %2</translation>
     </message>
     <message>
         <source>Seam of %1</source>
@@ -76969,6 +78049,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Επεξεργασία κειμένου…</translation>
     </message>
     <message>
+        <source>Flip to Supplementary Angle</source>
+        <translation>Εναλλαγή στη συμπληρωματική γωνία</translation>
+    </message>
+    <message>
         <source>Add Missing Balloons</source>
         <translation>Προσθήκη αριθμημένων δεικτών που λείπουν</translation>
     </message>
@@ -77320,12 +78404,16 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Τοποθετεί εικόνα PNG, JPEG ή SVG, όπως λογότυπο, σε πλαίσιο που ορίζεται με δύο κλικ</translation>
     </message>
     <message>
-        <source>The step that clicks and moves snap to</source>
-        <translation>Το βήμα προσκόλλησης για τα κλικ και τις μετακινήσεις</translation>
-    </message>
-    <message>
         <source>Grid</source>
         <translation>Κάνναβος</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Ανενεργό</translation>
+    </message>
+    <message>
+        <source>The step that clicks and moves snap to; near a line&apos;s end or a cell&apos;s edge they snap to it</source>
+        <translation>Το βήμα στο οποίο προσκολλώνται τα κλικ και οι μετακινήσεις· κοντά στο άκρο μιας γραμμής ή στην άκρη ενός κελιού προσκολλώνται σε αυτό</translation>
     </message>
     <message>
         <source>Height</source>
@@ -77348,6 +78436,66 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Σχεδιάζει το πλαίσιο τίτλου, τα πεδία του και τον πίνακα αναθεωρήσεων</translation>
     </message>
     <message>
+        <source>From the block&apos;s lower left corner</source>
+        <translation>Από την κάτω αριστερή γωνία του μπλοκ</translation>
+    </message>
+    <message>
+        <source>Start X</source>
+        <translation>Αρχή X</translation>
+    </message>
+    <message>
+        <source>Start Y</source>
+        <translation>Αρχή Y</translation>
+    </message>
+    <message>
+        <source>End X</source>
+        <translation>Τέλος X</translation>
+    </message>
+    <message>
+        <source>End Y</source>
+        <translation>Τέλος Y</translation>
+    </message>
+    <message>
+        <source>Its width</source>
+        <translation>Το πλάτος του</translation>
+    </message>
+    <message>
+        <source>Its height</source>
+        <translation>Το ύψος του</translation>
+    </message>
+    <message>
+        <source>Cell X</source>
+        <translation>Κελί X</translation>
+    </message>
+    <message>
+        <source>Cell Y</source>
+        <translation>Κελί Y</translation>
+    </message>
+    <message>
+        <source>Cell Width</source>
+        <translation>Πλάτος κελιού</translation>
+    </message>
+    <message>
+        <source>Cell Height</source>
+        <translation>Ύψος κελιού</translation>
+    </message>
+    <message>
+        <source>Image X</source>
+        <translation>Εικόνα X</translation>
+    </message>
+    <message>
+        <source>Image Y</source>
+        <translation>Εικόνα Y</translation>
+    </message>
+    <message>
+        <source>Image Width</source>
+        <translation>Πλάτος εικόνας</translation>
+    </message>
+    <message>
+        <source>Image Height</source>
+        <translation>Ύψος εικόνας</translation>
+    </message>
+    <message>
         <source>Written small in the cell&apos;s upper left corner</source>
         <translation>Εμφανίζεται με μικρά γράμματα στην επάνω αριστερή γωνία του κελιού</translation>
     </message>
@@ -77360,8 +78508,84 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Το ύψος των κεφαλαίων γραμμάτων του κειμένου, σε mm</translation>
     </message>
     <message>
+        <source>The height of the label&apos;s capitals, mm</source>
+        <translation>Το ύψος των κεφαλαίων της ετικέτας, mm</translation>
+    </message>
+    <message>
+        <source>A label height is a size in millimeters, not %1.</source>
+        <translation>Το ύψος ετικέτας είναι μέγεθος σε χιλιοστά, όχι %1.</translation>
+    </message>
+    <message>
+        <source>Label Height (mm)</source>
+        <translation>Ύψος ετικέτας (mm)</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Αριστερά</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Δεξιά</translation>
+    </message>
+    <message>
+        <source>Where the label and the text sit across the cell</source>
+        <translation>Πού τοποθετούνται η ετικέτα και το κείμενο κατά πλάτος του κελιού</translation>
+    </message>
+    <message>
+        <source>Align</source>
+        <translation>Ευθυγράμμιση</translation>
+    </message>
+    <message>
         <source>Deletes the selected line, field or image</source>
         <translation>Διαγράφει την επιλεγμένη γραμμή, το πεδίο ή την εικόνα</translation>
+    </message>
+    <message>
+        <source>Its name; a field shows it written in braces, such as {Checked By}</source>
+        <translation>Το όνομά της· ένα πεδίο την εμφανίζει γραμμένη σε άγκιστρα, όπως {Checked By}</translation>
+    </message>
+    <message>
+        <source>No default</source>
+        <translation>Χωρίς προεπιλογή</translation>
+    </message>
+    <message>
+        <source>What it shows until a sheet&apos;s Sheet… gives it a value</source>
+        <translation>Τι εμφανίζει μέχρι να της δώσει τιμή το Φύλλο… ενός φύλλου</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Αφαίρεση</translation>
+    </message>
+    <message>
+        <source>Removes this property from the template</source>
+        <translation>Αφαιρεί αυτή την ιδιότητα από το πρότυπο</translation>
+    </message>
+    <message>
+        <source>A property needs a name.</source>
+        <translation>Μια ιδιότητα χρειάζεται όνομα.</translation>
+    </message>
+    <message>
+        <source>A property&apos;s name cannot hold a brace.</source>
+        <translation>Το όνομα μιας ιδιότητας δεν μπορεί να περιέχει άγκιστρο.</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself; give the property another name.</source>
+        <translation>Το %1 συμπληρώνεται αυτόματα· δώστε στην ιδιότητα άλλο όνομα.</translation>
+    </message>
+    <message>
+        <source>The template has a property of that name already.</source>
+        <translation>Το πρότυπο έχει ήδη ιδιότητα με αυτό το όνομα.</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>Ιδιότητες</translation>
+    </message>
+    <message>
+        <source>Add Property</source>
+        <translation>Προσθήκη ιδιότητας</translation>
+    </message>
+    <message>
+        <source>Adds a property of the template&apos;s own, filled in per sheet in Sheet…</source>
+        <translation>Προσθέτει μια δική του ιδιότητα του προτύπου, που συμπληρώνεται ανά φύλλο στο Φύλλο…</translation>
     </message>
     <message>
         <source>Done</source>
@@ -78676,6 +79900,14 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>%1 does not match this MitCad (its protocol version is %2, MitCad&apos;s is %3); install them together</source>
         <translation>το %1 δεν είναι συμβατό με αυτήν την έκδοση του MitCad (έκδοση πρωτοκόλλου %2, έκδοση του MitCad %3). Εγκαταστήστε τα μαζί</translation>
+    </message>
+    <message>
+        <source>the render process crashed after writing the image</source>
+        <translation>η διεργασία απόδοσης τερμάτισε απροσδόκητα μετά την εγγραφή της εικόνας</translation>
+    </message>
+    <message>
+        <source>the render process ended with exit code %1 after writing the image</source>
+        <translation>η διεργασία απόδοσης τερμάτισε μετά την εγγραφή της εικόνας (κωδικός εξόδου %1)</translation>
     </message>
     <message>
         <source>the render process crashed</source>
@@ -81340,6 +82572,14 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>Selected curves become construction geometry, as X does; else new geometry does</source>
         <translation>Μετατρέπει τις επιλεγμένες καμπύλες σε βοηθητική γεωμετρία, όπως και το X. Χωρίς επιλογή, εφαρμόζεται στη νέα γεωμετρία</translation>
+    </message>
+    <message>
+        <source>Keep selection</source>
+        <translation>Διατήρηση επιλογής</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
+        <translation>Διατηρεί επιλεγμένη την επιλεγμένη γεωμετρία μετά από έναν περιορισμό, για τον επόμενο περιορισμό ή τη Βοηθητική γεωμετρία (X)</translation>
     </message>
     <message>
         <source>Signed distances</source>

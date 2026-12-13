@@ -7,6 +7,9 @@
 #      added; Delete Sheet from the first tab's menu: the editor stays on
 #      the sheet edited (now the second), Done writes the block onto that
 #      sheet, and the other (now the first) keeps its own.
+#      Before the delete, the panel's controls of mitcad#4505 (Align, Label
+#      Height, Cell Width, Grid Off, a property) go into the block Done
+#      writes.
 #   2. Edit Title Block on the second sheet, then Delete Sheet of that
 #      sheet: the editor ends, nothing is written.
 # Run by tools/ui-drawing-title-block-sheets-test.sh (Linux),
@@ -45,6 +48,50 @@ key Return
 wait-log '^Title block field [0-9]+: label EDITED, text yes'
 wait-idle
 
+# The panel's controls of mitcad#4505: the field's Align and Label
+# Height, its Cell Width typed, Grid Off and a property of the
+# template's own; Esc then clears the selection.
+mark
+qt-choice titleBlockFieldAlign Center
+wait-log '^Title block field [0-9]+: label EDITED, text yes, .*align center'
+wait-idle
+mark
+focus-widget titleBlockFieldLabelHeight
+key Ctrl+a
+type 1.8
+key Return
+wait-log '^Title block field [0-9]+: label EDITED, text yes, .*label height 1[.]8, align center'
+wait-idle
+mark
+focus-widget titleBlockItemWidth
+key Ctrl+a
+type 30
+key Return
+wait-log '^Title block field [0-9]+ typed: [0-9.]+,[0-9.]+ 30x[0-9.]+'
+wait-idle
+mark
+qt-choice titleBlockGrid Off
+wait-log '^Title block grid: off'
+wait-idle
+mark
+# Add Property lies below the panel's part in sight (the page scrolls):
+# pressed with the keyboard, as no click place of it is logged.
+focus-widget titleBlockPropertyAdd
+key Space
+wait-log '^Title block property added: Property 1'
+wait-idle
+focus-widget titleBlockPropertyName1
+key Ctrl+a
+type 'Checked By'
+key Return
+wait-log '^Title block property 1 renamed: Property 1 to Checked By'
+wait-idle
+mark
+focus-widget titleBlockPropertyName1
+key Escape
+wait-log '^Title block Esc: tool select'
+wait-idle
+
 mark
 context-menu-logged '^Drawing Sheet tab 1 at ' 'Delete Sheet'
 wait-log '^Drawing command: .*"cmd":"delete_drawing_sheet"'
@@ -53,8 +100,11 @@ wait-idle
 expect-no-log '^Title block editor: cancelled'
 
 mark
-click-logged '^Drawing panel titleBlockDone at '
+# Done may lie below the part in sight too (the properties' rows above it).
+focus-widget titleBlockDone
+key Space
 wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_title_block")(?=.*"sheet":1,)'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_title_block")(?=.*"align":"center")(?=.*"label_height":1[.]8)(?=.*"properties":\[\{"name":"Checked By"\}\])'
 wait-log '^Title block editor: done '
 wait-log '^Drawing title block [(].*EDITED=yes'
 expect-no-log '^Drawing command refused'

@@ -326,6 +326,24 @@ public:
   bool moveGroupToTab(const CommandLayout& defaults, const QString& from, const QString& to, const QString& group,
                       const QString& oldAfter);
 
+  // A layer saved before a version renamed a group of a tab (mitcad#4609:
+  // the Build tab's PROFILE is PLACE), upgraded: its changes of the group's
+  // place and its submenus ("BUILD/PROFILE", "BUILD/PROFILE/...") go to the
+  // new name's, the tab's group moves name the group by its new key, and
+  // the hidden groups, the submenus' button choices and the button orders
+  // follow. Done only while `defaults` has `to` on the tab and no `from`,
+  // so a layer already upgraded stays as it is. True when the layer
+  // changed.
+  bool renameGroup(const CommandLayout& defaults, const QString& tab, const QString& from, const QString& to);
+  // A layer saved before a version moved a command to another group
+  // (mitcad#4609: Mount Component from the Build tab's CONNECT to PLACE),
+  // upgraded: the user's hide and button change of the command at `from`
+  // go to `to` (a hide stays where the user also added the command at
+  // `to`: the user's own move there). Done only while `defaults` has the
+  // command at `to` (no submenu of it) and not at `from`, and the user
+  // did not add it to `from` again. True when the layer changed.
+  bool moveCommandChanges(const CommandLayout& defaults, const QString& id, const QString& from, const QString& to);
+
   // `base` with the changes applied, in order; a change of a place the
   // layout does not have is skipped with a log line.
   CommandLayout applied(const CommandLayout& base) const;

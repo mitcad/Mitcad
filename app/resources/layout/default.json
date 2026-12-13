@@ -189,19 +189,22 @@
         {
           "group": "INSERT",
           "entries": [
-            {"command": "insert.component", "button": true},
-            "insert.library_component",
-            "-",
-            {"command": "insert.mesh", "button": true},
-            {"command": "insert.dxf", "button": true},
-            "insert.svg",
-            "insert.points",
-            "insert.board",
+            {"command": "insert.library_component", "button": true},
+            "insert.component",
             "insert.open_design",
             "insert.component_web",
+            "insert.board",
+            "-",
             "file.import",
+            "insert.mesh",
+            "-",
+            "insert.dxf",
+            "insert.svg",
+            "insert.points",
+            "-",
             "insert.image_reference",
             "insert.point_cloud",
+            "-",
             "insert.decal"
           ]
         },
@@ -480,13 +483,14 @@
       "tab": "BUILD",
       "groups": [
         {
-          "group": "PROFILE",
+          "group": "PLACE",
           "entries": [
             {"command": "build.profile", "button": true},
             {"command": "build.panel", "button": true},
             {"command": "build.casework", "button": true},
             {"command": "build.linear", "button": true},
-            {"command": "build.gear_drive", "button": true}
+            {"command": "build.gear_drive", "button": true},
+            {"command": "build.mount", "button": true}
           ]
         },
         {
@@ -1276,6 +1280,7 @@
             "tools.submit_community_library",
             "-",
             "tools.material_library",
+            "tools.thread_library",
             "tools.printer_library",
             "tools.process_library",
             "tools.cam_machine_library",
@@ -1433,8 +1438,12 @@
     "view.selection_filter_only_sketch_curves",
     "view.selection_filter_only_sketch_points",
     "view.selection_filter_only_construction",
-    "build.mount",
-    "build.mount_setup"
+    "build.mount_setup",
+    "window.open_designs",
+    "window.next_design",
+    "window.previous_design",
+    "window.next_tab",
+    "window.previous_tab"
   ],
   "optional": [
     "file.render_image",

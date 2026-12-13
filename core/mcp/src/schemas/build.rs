@@ -27,6 +27,10 @@ pub(super) const COMMANDS: &[&str] = &[
     // Mount Component (mitcad#4345): the setup and the holes brought along.
     "build_mount_setup",
     "build_mount_refresh",
+    // A mount dissolved into separate features (mitcad#4578).
+    "build_mount_dissolve",
+    // A mount removed, its component kept (mitcad#4578).
+    "build_mount_remove",
 ];
 
 /// Where BUILD's reference describes the fields.
@@ -283,6 +287,24 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["component"],
             "examples": [{"cmd": "build_mount_refresh", "component": "Bracket"}]
+        }),
+        // A mount dissolved (mitcad#4578).
+        "build_mount_dissolve" => json!({
+            "description": "Dissolves a mount: the mounted component's Build record is dropped and everything the mount made is kept as it is (the component's joint, the linked points, the holes, the screws, washers and nuts as fasteners of their own), so that each can be edited on its own; Mount Component no longer edits them and build_mount_edit refuses the component. A mount of a repeated set dissolves the whole set. One undo step. Result: component, dissolved (the components), features (those kept), hardware. Refused in words for a component that is not mounted. model_reference {\"section\": \"Mount Component\"}.",
+            "properties": {
+                "component": id("The mounted component (uid or name)")
+            },
+            "required": ["component"],
+            "examples": [{"cmd": "build_mount_dissolve", "component": "Bracket"}]
+        }),
+        // A mount removed (mitcad#4578).
+        "build_mount_remove" => json!({
+            "description": "Removes a mount and keeps its component: everything the mount made goes (the joint that placed the component, the linked points, the holes cut into the profile, the screws, washers and nuts), with the features that depend on them; the component stays where it was, unmounted. A mount of a repeated set is removed for the whole set. One undo step. Result: component, unmounted (the components), removed {features, components}. Refused in words for a component that is not mounted. model_reference {\"section\": \"Mount Component\"}.",
+            "properties": {
+                "component": id("The mounted component (uid or name)")
+            },
+            "required": ["component"],
+            "examples": [{"cmd": "build_mount_remove", "component": "Bracket"}]
         }),
         _ => return None,
     };

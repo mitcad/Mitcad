@@ -291,10 +291,11 @@ private:
   };
   // The status badge and the pointer's place above it, as the overlay
   // draws them (view pixels); with Show viewport size (mitcad#3234) the
-  // view's size between them.
+  // view's size between them. Every row shown is as wide as the widest
+  // (mitcad#4493); the badge's rectangle is also where a click is its.
   struct BadgeLayout {
     QString status;
-    QColor color;
+    bool conflict = false; // the badge's outline in the error's color
     QString pointer; // empty: no place drawn
     QRectF badge;
     QRectF place;

@@ -436,6 +436,21 @@ pub mod text_numbers;
 #[cfg(test)]
 mod text_numbers_4328_tests;
 
+// A Coincident of a point with a circle, an arc or an ellipse puts the point
+// at the place on the curve nearest where it stood, the curve held still
+// (mitcad#4497, GitHub mitcad/Mitcad#1458).
+mod round_coincident;
+
+// Insert DXF joins two loose curve ends a hundredth of a micrometre apart
+// (mitcad#4514, GitHub mitcad/Mitcad#1562).
+#[cfg(test)]
+mod dxf_loose_ends_4514_tests;
+
+// Auto Constrain dimensions the free tangents of fit point splines
+// (mitcad#4567, GitHub mitcad/Mitcad#1597).
+#[cfg(test)]
+mod auto_constrain_handles_4567_tests;
+
 use std::collections::BTreeMap;
 use std::fmt;
 

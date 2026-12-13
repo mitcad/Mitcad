@@ -102,17 +102,27 @@ void WindowManager::setActiveWindow(MainWindow* window) {
   // Again when it is activated again: a new window is made active before it
   // shows its floating docks. The designs of other tabs of its window hide
   // theirs with their tabs (MainWindow::setPagePanelsShown).
-  if (!m_nativeUi) {
-    window->uncoverFloatingPanels();
-    const QList<QRect> frames = window->shownFloatingPanelFrames();
-    for (MainWindow* other : windows()) {
-      if (other != window && other->window() != window->window()) other->coverFloatingPanels(frames);
-    }
-  }
+  if (!m_nativeUi) coverFloatingPanelsBy(window);
   if (m_active == window) return;
   m_active = window;
   emit activeWindowChanged(window);
   emit windowsChanged();
+}
+
+void WindowManager::coverFloatingPanelsBy(MainWindow* window) {
+  window->uncoverFloatingPanels();
+  const QList<QRect> frames = window->shownFloatingPanelFrames();
+  for (MainWindow* other : windows()) {
+    if (other != window && other->window() != window->window()) other->coverFloatingPanels(frames);
+  }
+}
+
+void WindowManager::coverFloatingPanelsAgain() {
+  // As the active window has its floating docks now: a covering one moved
+  // away while the covered dock was off leaves its place free (mitcad#4544).
+  MainWindow* active = activeWindow();
+  if (m_nativeUi || active == nullptr) return;
+  coverFloatingPanelsBy(active);
 }
 
 MainWindow* WindowManager::createWindow(bool demo, MainWindow* source, bool separate) {
@@ -619,6 +629,12 @@ void WindowManager::installWindowMenu(MainWindow* window) {
     minimize->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_M));
     connect(minimize, &QAction::triggered, window, [window] { window->minimizeDocumentWindow(); });
     menu->addSeparator();
+    // Open Designs… above the designs (mitcad#4515): the list with a
+    // search.
+    if (QAction* list = window->m_registry->action(QStringLiteral("window.open_designs"))) {
+      menu->addAction(list);
+      menu->addSeparator();
+    }
     for (MainWindow* document : windows()) {
       // A window on the Start page with no design open names none
       // (mitcad#2142).

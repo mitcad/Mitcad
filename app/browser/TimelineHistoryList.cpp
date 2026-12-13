@@ -213,10 +213,19 @@ void TimelineHistoryList::rebuild() {
   }
   m_topRow.assign(static_cast<std::size_t>(count) + 1, nullptr);
   m_featureRows.assign(static_cast<std::size_t>(count), nullptr);
-  const auto topRow = [this](int i, QTreeWidgetItem* row) {
+  // The items a Build mount's row stands for (mitcad#4578), hidden: the
+  // boundary before each is at the next row shown.
+  std::vector<int> pendingHidden;
+  const auto topRow = [this, &pendingHidden](int i, QTreeWidgetItem* row) {
     if (m_topRow[static_cast<std::size_t>(i)] == nullptr) {
       m_topRow[static_cast<std::size_t>(i)] = row;
     }
+    for (const int hidden : pendingHidden) {
+      if (m_topRow[static_cast<std::size_t>(hidden)] == nullptr) {
+        m_topRow[static_cast<std::size_t>(hidden)] = row;
+      }
+    }
+    pendingHidden.clear();
   };
   // A feature's row: its icon and name, its state's colour and badge as
   // the Browser's rows have them, its fx badge, its component's bar and
@@ -341,7 +350,47 @@ void TimelineHistoryList::rebuild() {
       continue;
     }
     run = nullptr;
-    featureRow(group, i);
+    // A Build mount (mitcad#4578): one row, at its joint, for everything
+    // it made; the features it stands for have none.
+    if (m_owner.itemIsMountMember(i)) {
+      pendingHidden.push_back(i);
+      continue;
+    }
+    QTreeWidgetItem* row = featureRow(group, i);
+    if (m_owner.itemIsMountHead(i)) {
+      row->setText(0, m_owner.itemMountLabel(i));
+      row->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable); // no rename: the mount's name is its component's
+      row->setData(0, browserRows::kEyeRole, QVariant());
+      row->setData(0, browserRows::kEyeTipRole, QVariant());
+      row->setData(0, browserRows::kBindingsRole, QVariant());
+      // The worst state of what it made, grey when none is built, as the
+      // strip's cell.
+      FeatureState worst = FeatureState::Ok;
+      bool off = true;
+      for (const int k : m_owner.itemCellMembers(i)) {
+        const DocumentSnapshot::Feature& member = m_owner.itemFeature(k);
+        worst = std::max(worst, featureState(member.shownStatus()));
+        // Its points and holes out of date (mitcad#4374): a warning, as the
+        // strip's cell marks it.
+        if (!member.staleMount.isEmpty()) {
+          worst = std::max(worst, FeatureState::Warning);
+        }
+        off = off && (member.suppressed || k >= marker);
+      }
+      QIcon icon = themeIcon(QStringLiteral("build-mount"));
+      row->setData(0, browserRows::kTextRole, QVariant());
+      if (worst != FeatureState::Ok) {
+        const NoticeLevel level = featureStateLevel(worst);
+        icon = browserRows::levelIcon(icon, level);
+        row->setData(0, browserRows::kTextRole, static_cast<int>(levelTextRole(level)));
+      } else if (off) {
+        row->setData(0, browserRows::kTextRole, static_cast<int>(ColorRole::TextHidden));
+      }
+      row->setIcon(0, icon);
+      QFont font = row->font(0);
+      font.setStrikeOut(false);
+      row->setFont(0, font);
+    }
   }
   for (const auto& [row, open] : opened) {
     row->setExpanded(open);
@@ -435,6 +484,37 @@ void TimelineHistoryList::showMarked() {
   if (last != nullptr) {
     scrollToItem(last, QAbstractItemView::EnsureVisible);
   }
+}
+
+void TimelineHistoryList::showMarker(const QString& cause, const QString& after) {
+  // The row that shows item i: its own, else the filter's run's (or the
+  // group's, when the run starts the group), its folded group's in place of
+  // either.
+  const auto shownRow = [this](int i) -> QTreeWidgetItem* {
+    if (i < 0 || i >= static_cast<int>(m_featureRows.size())) {
+      return nullptr;
+    }
+    QTreeWidgetItem* row = m_featureRows[static_cast<std::size_t>(i)];
+    if (row == nullptr) {
+      row = m_topRow[static_cast<std::size_t>(i)];
+    }
+    if (row != nullptr && row->parent() != nullptr && !row->parent()->isExpanded()) {
+      row = row->parent();
+    }
+    return row;
+  };
+  const int marker = m_owner.markerPosition();
+  if (QTreeWidgetItem* next = shownRow(marker); next != nullptr) {
+    scrollToItem(next, QAbstractItemView::EnsureVisible);
+  }
+  if (QTreeWidgetItem* newest = shownRow(marker - 1); newest != nullptr) {
+    scrollToItem(newest, QAbstractItemView::EnsureVisible);
+  }
+  const QScrollBar* bar = verticalScrollBar();
+  qDebug().noquote() << QStringLiteral("History follow (%1): marker after %2, scrolled to %3 of %4")
+                            .arg(cause, after)
+                            .arg(bar->value())
+                            .arg(bar->maximum());
 }
 
 void TimelineHistoryList::startRename(const QString& uid) {
@@ -619,6 +699,13 @@ void TimelineHistoryList::toggleGroup(QTreeWidgetItem* row) {
 }
 
 void TimelineHistoryList::hoverRow(QTreeWidgetItem* row) {
+  // The pointer left a Build mount's row (mitcad#4578).
+  if (m_hover != nullptr && row != m_hover && kindOf(m_hover) == Kind::Feature) {
+    const int first = firstOf(m_hover);
+    if (first >= 0 && first < m_owner.itemCount() && m_owner.itemIsMountHead(first)) {
+      emit m_owner.mountHoverLeft();
+    }
+  }
   m_hover = row;
   QString uid;
   if (row != nullptr && kindOf(row) == Kind::Feature) {
@@ -868,6 +955,10 @@ void TimelineHistoryList::mouseMoveEvent(QMouseEvent* event) {
     return;
   }
   if (m_press >= 0 && (event->buttons() & Qt::LeftButton)) {
+    // A Build mount's row is not dragged (mitcad#4578), as the strip's cell.
+    if (m_owner.itemIsMountHead(m_press)) {
+      return;
+    }
     if (!m_dragItem && (at - m_pressAt).manhattanLength() > kDragPixels) {
       m_dragItem = true;
       setCursor(Qt::ClosedHandCursor);
@@ -911,6 +1002,8 @@ void TimelineHistoryList::mouseReleaseEvent(QMouseEvent* event) {
     logMarkerDragEnd(QStringLiteral("released"));
     emit m_owner.markerDragFinished(m_dragPosition);
     emit m_owner.listMarkerHeld(false);
+    // Released out of view: the marker comes into view (mitcad#4538).
+    m_owner.followMarker(QStringLiteral("drag"));
     return;
   }
   const int pressed = m_press;
@@ -1025,6 +1118,14 @@ bool TimelineHistoryList::viewportEvent(QEvent* event) {
     QString tip;
     const int first = firstOf(row);
     const bool current = first >= 0 && first < m_owner.itemCount() && m_owner.itemFeature(first).uid == uidOf(row);
+    // A Build mount's row: the list of what it contains, as the strip's
+    // cell (mitcad#4578).
+    if (kindOf(row) == Kind::Feature && current && m_owner.itemIsMountHead(first)) {
+      QToolTip::hideText();
+      const QRect rect = visualItemRect(row);
+      emit m_owner.mountListRequested(uidOf(row), QRect(viewport()->mapToGlobal(rect.topLeft()), rect.size()));
+      return true;
+    }
     switch (kindOf(row)) {
     case Kind::Feature:
       tip = current ? m_owner.itemToolTip(first) : QString();
@@ -1076,6 +1177,7 @@ void TimelineHistoryList::endGestures() {
     logMarkerDragEnd(QStringLiteral("interrupted"));
     emit m_owner.markerDragFinished(m_dragPosition);
     emit m_owner.listMarkerHeld(false);
+    m_owner.followMarker(QStringLiteral("drag"));
   }
 }
 

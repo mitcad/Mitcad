@@ -10,6 +10,7 @@
 # one spline with the readout of its deviation, the tolerance in use and
 # its control points, also with Keep Originals; Show Curvature combs the
 # previewed spline and takes the comb away again; Cancel changes nothing;
+# Start Tangent and End Position fit the spline independently at each end.
 # Keep Originals and OK keep the pieces as construction geometry, one undo
 # step; Undo and Redo.
 #
@@ -42,6 +43,6 @@ for layout in floating docked; do
   kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "sketch convert curve options driver timed out ($layout)"; exit 1; }
   wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
   UI_RUNNER=""
-  ui_expect_log 'TestDriver: done' "$layout: previewed with its readout, combed, cancelled, kept the originals, undone and redone"
+  ui_expect_log 'TestDriver: done' "$layout: previewed, combed, cancelled, fitted separate ends, kept the originals, undone and redone"
 done
 ui_finish 'UI sketch Convert to Curve options'

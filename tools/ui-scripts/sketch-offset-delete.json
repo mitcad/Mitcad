@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Sketch1 on XY for tools/ui-scripts/sketch-offset-delete.mitcad-ui (mitcad#4525): two free points that frame the view's fit at (-40, -30) and (40, 30) (p1, p2); a closed outline, counter-clockwise: a cubic B-spline arch c3 on the control points p4 (20, 10), p5 (20, 22), p6 (-20, 22), p7 (-20, 10), the line c8 from p7 down to p9 (-20, -10), the line c10 from p9 to p11 (20, -10) and the line c12 from p11 up to p4; its derived offset 1.5 mm outward, with round corners about p9 and p11 (the arch meets the side lines tangent). All geometry is synthetic."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [-40, -30]},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [40, 30]},
+  {"cmd": "sketch.spline", "sketch": "F1", "degree": 3, "points": [[20, 10], [20, 22], [-20, 22], [-20, 10]]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": "p7", "end": [-20, -10]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": "p9", "end": [20, -10]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": "p11", "end": "p4"},
+  {"cmd": "sketch.offset", "sketch": "F1", "curves": ["c3", "c8", "c10", "c12"], "distance": 1.5}
+]

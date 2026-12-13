@@ -244,8 +244,38 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }),
             _ => None,
         };
+        // Where the file's record of that face says it is (mitcad#4318):
+        // the component whose history holds its names and the placement
+        // of the occurrence it was selected in. They pick the face of
+        // another component among several in the sketch's plane that hold
+        // all of its points alike (none for a copy, whose faces are
+        // others). The placement is in the coordinates of the item's
+        // component in the file (the root's for a sketch the file gives
+        // the root as owner), taken here into the design's.
+        let face_owner = match &detail.reference_plane {
+            Some(Reference::Face(fp)) if copy.is_none() => {
+                fp.f3d
+                    .as_ref()
+                    .map_or_else(Default::default, |f| linked::FaceOwner {
+                        component: f.component.and_then(|c| self.components.of_object(c)),
+                        context: f
+                            .context
+                            .as_ref()
+                            .and_then(crate::components::transform)
+                            .and_then(|t| {
+                                if self.components.in_root_at(index).is_some() {
+                                    return Some(t);
+                                }
+                                let target = self.sketch_target()?;
+                                Some(self.doc.path_transform(&target).after(&t))
+                            }),
+                    })
+            }
+            _ => linked::FaceOwner::default(),
+        };
         let mut parts = sketch::translate(detail, &self.params);
         sketch::trace_off_plane(detail);
+        sketch::trace_fixed_points(detail);
         // The texts that follow the file's text parameters (mitcad#664).
         let doc_params = self.doc.parameters();
         parts.text_values = sketch::text_values(&parts, self.params.texts_of(index), &|name| {
@@ -269,6 +299,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             in_root,
             &parts.positions,
             face_point,
+            &face_owner,
         )?;
         // The curves on the edges of the face the sketch lies on within the
         // file's tolerance, exactly on them (a point two of them share where
@@ -533,8 +564,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // The touches the file's numbers hold and no constraint does (a
         // circle its sizes put on a line, mitcad#4168), numbered after the
         // sketch's own items. Held only those a solve within the geometric
-        // tolerance lost where its regions changed: level 0 again with
-        // them, after every variant without them.
+        // tolerance lost where its regions changed: each level 0 variant
+        // again with them, right after it without them. The smooth joins
+        // among them (a line ending where it runs on into an arc or circle)
+        // are held at level 0 from the first solve on: a solve meets them
+        // only as double roots, nearly singular, and moved the rest of a
+        // hook's sketch by up to 4e-4 mm on the way (mitcad#4391).
         let first_free = parts
             .constraints
             .iter()
@@ -563,14 +598,39 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .collect();
             eprintln!("import:   {name:?}: touches its numbers hold: {list:?}");
         }
+        let derived: Vec<Value> = parts
+            .offsets
+            .iter()
+            .chain(&parts.patterns)
+            .cloned()
+            .collect();
+        let joins = sketch::touches::joins(&touches, &parts.entities, &parts.constraints, &derived);
+        if crate::tracing() && !joins.is_empty() {
+            eprintln!(
+                "import:   {name:?}: smooth joins held: {:?}",
+                joins
+                    .iter()
+                    .map(|t| format!(
+                        "{}/{}",
+                        t["a"].as_str().unwrap_or_default(),
+                        t["b"].as_str().unwrap_or_default()
+                    ))
+                    .collect::<Vec<_>>()
+            );
+        }
         let held: std::cell::RefCell<Vec<Value>> = Default::default();
         for level in 0..3 {
             // Reference curves locked (with the linked ones that follow an
             // edge as projections, then without), then free with the points
             // that hold the own curves pinned, then free; offsets MitCad
             // derives from their chains (round corners), then without those.
-            // Then, at level 0 where a solve moved the points within the
-            // tolerance and changed the regions, the same with the touches.
+            // At level 0, where a solve moved the points within the tolerance
+            // and changed the regions, each variant again with the touches,
+            // before the next variant (mitcad#4391: a hook's sketch kept its
+            // regions with its reference curves free, the arc of a slot moved
+            // 1.2e-5 mm, and a cut whose tool touches that arc's face in the
+            // file left slivers of it; with its reference curves locked and
+            // the touches held it is the file's).
             let variants = [
                 (false, false, true, true),
                 (false, false, true, false),
@@ -581,10 +641,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 (true, true, false, false),
                 (true, false, false, false),
             ];
-            for ((unlocked, pin, keep_derived, project), touch) in variants
-                .iter()
-                .map(|v| (*v, false))
-                .chain(variants.iter().map(|v| (*v, true)))
+            for ((unlocked, pin, keep_derived, project), touch) in
+                variants.iter().flat_map(|v| [(*v, false), (*v, true)])
             {
                 if touch && (level > 0 || held.borrow().is_empty()) {
                     continue;
@@ -621,6 +679,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 let def_with = |off: &BTreeSet<String>| -> Value {
                     let left = |v: &Value| !v["id"].as_str().is_some_and(|id| off.contains(id));
                     let mut constraints = inactive::mark(&parts.constraints, off);
+                    if level == 0 {
+                        constraints.extend(joins.iter().cloned());
+                    }
                     if touch {
                         constraints.extend(held.borrow().iter().cloned());
                     }
@@ -734,13 +795,15 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                                             );
                                         }
                                     } else {
+                                        // (The smooth joins are held
+                                        // already.)
                                         let mut held = held.borrow_mut();
                                         for t in sketch::touches::lost(
                                             &touches,
                                             &o.solved.curves,
                                             &o.solved.points,
                                         ) {
-                                            if !held.contains(&t) {
+                                            if !held.contains(&t) && !joins.contains(&t) {
                                                 held.push(t);
                                             }
                                         }
@@ -795,6 +858,14 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                                     continue;
                                 }
                                 break;
+                            }
+                            if crate::tracing() {
+                                eprintln!(
+                                    "import:   {name:?}: kept at level {level} (unlocked \
+                                     {unlocked}, pinned {pin}, projections {project}, touches \
+                                     {touch}): the solve moved by {error:.3e} mm"
+                                );
+                                trace_worst(&def, &parts.positions, output);
                             }
                             self.sketches.insert(
                                 index,
@@ -1197,6 +1268,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         in_root: bool,
         points: &[(u32, [f64; 2])],
         face_point: Option<linked::FacePoint>,
+        face_owner: &linked::FaceOwner,
     ) -> Result<SketchPlaneChoice, String> {
         let moved = copy.is_some_and(|t| !t.is_identity());
         let component = (copy.is_some() || owned).then_some(self.component);
@@ -1321,7 +1393,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         if (owned || placed_apart)
             && copy.is_none()
             && let Some((plane, link, f, note)) =
-                self.linked_face_plane(frame, points, face_point, &occurrences)
+                self.linked_face_plane(frame, points, face_point, &occurrences, face_owner)
         {
             return Ok((plane, Some(link), f, vec![note]));
         }
@@ -7518,6 +7590,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         "distance2": self.value_or(&s.offset_two, "second offset")?,
                         "flip": s.is_flipped == Some(true)})
                 }
+                // A full round (mitcad#4375): MitCad's Full Round set
+                // (mitcad#2279) on the two side edges of the face it takes
+                // away; the geometry kernel works out its radius.
+                Some(mitcad_f3d_design::inputs::FULL_ROUND) => {
+                    sections.push(vec![Section::Fillet(1.0)]);
+                    json!({"type": "full_round"})
+                }
                 Some(t) if !t.starts_with("ConstantRadius") => {
                     return Err(format!("{t} is not supported"));
                 }
@@ -7576,7 +7655,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         };
         let inputs_read = read_constant_fillet_inputs(d)
             || read_variable_fillet_inputs(d, &sizes)
-            || read_asymmetric_fillet_inputs(d);
+            || read_asymmetric_fillet_inputs(d)
+            || read_full_round_fillet_inputs(d);
         let mut candidates = self.dressup(&sets, &sections, &make, inputs_read)?;
         // Asymmetric: the first offset on the face on the left of the file
         // edge's direction unless the set's flag (`decoded_sides`,
@@ -8841,6 +8921,24 @@ fn read_variable_fillet_inputs(d: &FilletDetail, sizes: &[Value]) -> bool {
     })
 }
 
+/// Whether every input of a full round fillet is a decoded field
+/// (mitcad#4375): its one set the full round, tangent continuous, with its
+/// tangent flag and its side edges proven by the item's history step (or
+/// named by the stream). A full round has no size.
+fn read_full_round_fillet_inputs(d: &FilletDetail) -> bool {
+    d.is_rolling_ball_corner.is_some()
+        && d.edge_sets.as_ref().is_some_and(|sets| {
+            sets.len() == 1
+                && sets.iter().all(|s| {
+                    s.edge_set_type.as_deref() == Some(mitcad_f3d_design::inputs::FULL_ROUND)
+                        && s.continuity.as_deref() == Some("TangentSurfaceContinuityType")
+                        && s.is_tangent_chain.is_some()
+                        && s.edges.as_ref().is_some_and(|e| e.len() >= 2)
+                        && named_edges_read(&s.edges)
+                })
+        })
+}
+
 /// Whether every input of a fillet of asymmetric sets is a decoded field
 /// (mitcad#3922), as [`read_constant_fillet_inputs`] for constant ones:
 /// the feature's corner flag, each set's two offsets as lengths, its side
@@ -8950,6 +9048,19 @@ fn named_edges_read(edges: &Option<Vec<Reference>>) -> bool {
     edges.as_ref().is_some_and(|edges| {
         !edges.is_empty()
             && edges.iter().all(|r| match r {
+                // An edge the item's history step proves (mitcad#4375): the
+                // file states it, as it does an edge its names find.
+                Reference::Edge(fp)
+                    if fp.f3d.as_ref().is_some_and(|f| {
+                        f.found
+                            .as_deref()
+                            .is_some_and(mitcad_f3d_design::inputs::proven_by_step)
+                    }) =>
+                {
+                    fp.mid_point
+                        .is_some_and(|p| p.iter().all(|v| v.is_finite()))
+                        && fp.length.is_some_and(|v| v.is_finite() && v > 0.0)
+                }
                 Reference::Edge(fp) if crate::side_faces::side_face_names(fp).is_some() => fp
                     .f3d
                     .as_ref()

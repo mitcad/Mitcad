@@ -6,7 +6,9 @@
 #include <cstddef>
 #include <iterator>
 #include <limits>
+#include <vector>
 
+#include <QFontMetricsF>
 #include <QObject>
 #include <QSettings>
 
@@ -241,6 +243,31 @@ bool measureOtherUnitSetting() {
 void setMeasureOtherUnitSetting(bool shown) {
   QSettings settings;
   settings.setValue(QStringLiteral("measure/show_other_unit"), shown);
+}
+
+CalloutRowsLayout layoutCalloutRows(const std::vector<MeasureReadoutRow>& rows, const QFont& font, double room,
+                                    double pad, double rowGap) {
+  CalloutRowsLayout laid;
+  const QFontMetricsF metrics(font);
+  laid.line = metrics.height() + 2.0 * pad;
+  double plain = 0.0; // the widest value as plain text: the stacked field
+  std::vector<AlignedWidths> values;
+  for (const MeasureReadoutRow& row : rows) {
+    laid.tagWidth = std::max(laid.tagWidth, metrics.horizontalAdvance(row.name) + 2.0 * pad);
+    plain = std::max(plain, metrics.horizontalAdvance(row.value) + 2.0 * pad);
+    values.push_back(measureAlignedValue(row.value, font));
+  }
+  laid.block = layoutAlignedBlock(values, metrics.horizontalAdvance(QLatin1Char(' ')));
+  laid.valueWidth = laid.block.width + 2.0 * pad;
+  const int count = static_cast<int>(rows.size());
+  const double gaps = rowGap * std::max(0, count - 1);
+  laid.size = QSizeF(laid.tagWidth + laid.valueWidth, count * laid.line + gaps);
+  if (laid.size.width() > room) {
+    laid.stacked = true;
+    laid.valueWidth = plain;
+    laid.size = QSizeF(std::max(laid.tagWidth, plain), 2.0 * count * laid.line + gaps);
+  }
+  return laid;
 }
 
 } // namespace mitcad

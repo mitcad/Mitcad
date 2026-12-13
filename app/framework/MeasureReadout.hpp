@@ -23,6 +23,7 @@
 #include <optional>
 #include <vector>
 
+#include <QFont>
 #include <QHash>
 #include <QPointF>
 #include <QRectF>
@@ -32,6 +33,7 @@
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 
+#include "AlignedValues.hpp"
 #include "LengthUnits.hpp"
 #include "Theme.hpp"
 
@@ -134,6 +136,24 @@ std::vector<QRectF> placeCallouts(const std::vector<CalloutBox>& boxes, const QR
 // How far `at` is from the segment `a`–`b` (the lines' hover,
 // MeasureReadoutOverlay).
 double distanceToSegment(const QPointF& at, const QPointF& a, const QPointF& b);
+
+// A callout's rows laid out in a font (mitcad#4540, the callouts of
+// MeasureReadoutOverlay): the names in a column of tags, the values beside
+// them in one field on one decimal axis (AlignedValues: tabular digits,
+// the units in a column of their own, a sign left of its digits). Where
+// `room` (the view's width for it) is too narrow for both, each value goes
+// under its name and is drawn as plain text, the box as wide as the wider
+// of a tag and a value (the stacked fallback, as before).
+struct CalloutRowsLayout {
+  double tagWidth = 0.0;   // the tags' column, `pad` on both sides included
+  double valueWidth = 0.0; // the values' field, `pad` on both sides included
+  double line = 0.0;       // a row's height: the font's and `pad` above and below
+  AlignedBlock block;      // the values on their axis, from the field's left edge plus `pad`
+  bool stacked = false;
+  QSizeF size;             // the callout's box
+};
+CalloutRowsLayout layoutCalloutRows(const std::vector<MeasureReadoutRow>& rows, const QFont& font, double room,
+                                    double pad, double rowGap);
 
 // Measure's "Also show in inches" ("… in millimeters" in an imperial
 // design; mitcad#4288, the check in Measure's panel under Show Δx Δy Δz in

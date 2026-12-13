@@ -513,11 +513,31 @@ vcpkg_from_github(
         4353-chfi3d-rounding-end-faces-along-the-cut-from-edges-away-from-the-vertex.patch
         4424-brepoffset-closed-offset-of-a-notched-surface-of-extrusion.patch
         4423-brepoffset-variable-rounding-loop-inward-offset.patch
+        4460-chfi3d-rounding-pieces-across-a-slight-crease-of-a-face-meet-where-the-ball-touches-both.patch
         4173-chfi3d-contact-circle-touching-its-faces-outer-edges-within-their-tolerance.patch
         4372-brepoffset-thick-solid-tangent-cap-crossed-inside-the-sides-offsets.patch
         4439-chfi3d-rounding-end-at-a-vertex-where-two-cut-outs-touch.patch
         4448-brepoffset-arc-join-pair-met-along-edges-apart-gets-each-piece.patch
         4457-draft-bspline-side-linear-along-a-direction.patch
+        4311-brepoffset-thick-solid-rounded-dome-through-a-slanted-side.patch
+        4473-brepoffset-arc-join-face-vanishing-beside-a-tube-or-tangent-cap-crossed-fails-named.patch
+        4480-chfi3d-rounding-chain-rolls-on-past-a-sliver-ending-at-it.patch
+        4316-brepoffset-thick-solid-rounded-outside-dome-through-a-slanted-side.patch
+        4483-brepoffset-thick-solid-tangent-cap-crossed-arc-join.patch
+        4527-shapeupgrade-unifysamedomain-cone-faces-moved-along-their-slant.patch
+        4489-chfi3d-end-cut-crossings-equally-past-the-edge-nearest-the-vertex.patch
+        4479-intwalk-closed-line-ended-across-the-closure-of-a-closed-surface.patch
+        4469-chfi3d-rounding-end-at-a-shallow-step-the-same-from-either-end.patch
+        4384-brepoffset-extended-section-keeps-its-range-on-its-curve.patch
+        4499-draft-free-form-neighbour-grown-past-its-edge.patch
+        4449-chfi3d-rounding-end-on-the-face-across-the-floor-where-the-wall-runs-on.patch
+        4470-brepoffset-pockets-piercing-a-bore-and-images-on-one-circle.patch
+        4508-chfikpart-chamfer-between-a-plane-and-a-coaxial-torus-is-a-cone.patch
+        4512-chfi3d-rounding-cut-past-its-last-section-where-both-contacts-reach-the-face-at-the-end.patch
+        4518-intwalk-walk-from-seam-crossings-of-a-section-narrower-than-the-first-step.patch
+        4526-chfi3d-slot-floor-rounding-through-round-posts.patch
+        4482-brepoffset-arc-join-face-vanishing-beside-a-tube-dropped.patch
+        4548-chfi3d-slot-full-round-meeting-at-a-point-inside-the-face-it-opens-onto.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

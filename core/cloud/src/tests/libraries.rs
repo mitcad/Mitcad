@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use super::feedback::control;
 use super::{cmd, ok, scratch, sign_in};
-use crate::fake::{FakeService, seeded_libraries};
+use crate::fake::{FakeService, seeded_libraries, seeded_library_versions};
 
 fn names(answer: &Value, field: &str) -> Vec<String> {
     answer["items"]
@@ -315,4 +315,52 @@ fn a_catalogue_component_names_its_preview() {
         .send()
         .expect("no preview");
     assert_eq!(none.status().as_u16(), 404);
+}
+
+/// A library got once and a newer version approved since (mitcad#4192):
+/// library_info lists both, newest first; the catalogue's component and
+/// the one-library catalogue name the newer one; getting it keeps a
+/// commit of its own beside the first, which stays as it was.
+#[test]
+fn a_newer_version_is_got_beside_the_kept_one() {
+    let fake = FakeService::start(seeded_library_versions());
+    let cache = scratch("library-versions-cache").join("libraries");
+    let fetch = |version: Option<&str>| {
+        let mut command = json!({"cmd": "community_library_fetch", "service": fake.address,
+                                 "library": "example-bolts", "cache": cache.to_string_lossy()});
+        if let Some(version) = version {
+            command["version"] = json!(version);
+        }
+        ok(command)
+    };
+    let first = fetch(Some("1.0.0"));
+    assert_eq!(first["cached"], false, "{first}");
+    assert_eq!(first["version"], "1.0.0");
+    let info =
+        ok(json!({"cmd": "library_info", "service": fake.address, "library": "example-bolts"}));
+    let versions: Vec<&str> = info["library"]["versions"]
+        .as_array()
+        .expect("versions")
+        .iter()
+        .map(|v| v["version"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(versions, ["1.1.0", "1.0.0"], "{info}");
+    assert_eq!(info["approved"], "1.1.0", "{info}");
+    let catalogue = ok(json!({"cmd": "library_components", "service": fake.address,
+                              "library": "example-bolts"}));
+    assert_eq!(names(&catalogue, "key"), ["hex-bolt"], "{catalogue}");
+    assert_eq!(
+        catalogue["items"][0]["library"]["version"], "1.1.0",
+        "{catalogue}"
+    );
+    // The current version: the newer one, downloaded as a commit of its own.
+    let newer = fetch(None);
+    assert_eq!(newer["cached"], false, "{newer}");
+    assert_eq!(newer["version"], "1.1.0");
+    assert_eq!(newer["url"], first["url"]);
+    assert_ne!(newer["rev"], first["rev"]);
+    // The first kept as it was: got again from the cache, the same commit.
+    let again = fetch(Some("1.0.0"));
+    assert_eq!(again["cached"], true, "{again}");
+    assert_eq!(again["rev"], first["rev"]);
 }

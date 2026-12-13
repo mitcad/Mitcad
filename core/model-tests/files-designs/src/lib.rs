@@ -47,3 +47,9 @@ mod sketch_text_numbers_reported_4328_tests;
 // The reporter's design of GitHub mitcad/Mitcad#1508: posing the second box
 // keeps the hole in place on it (mitcad#4340).
 mod posed_cut_reported_4340_tests;
+// The reporter's design of GitHub mitcad/Mitcad#1458: Coincident of a line's
+// end and a circle puts the end at the near crossing (mitcad#4497).
+mod sketch_coincident_round_reported_4497_tests;
+// The reporter's design of cloud report #1790: the second Extrude stays on
+// its cap when the first changes between one side and two (mitcad#4560).
+mod extrude_sides_reported_4560_tests;

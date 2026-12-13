@@ -200,6 +200,12 @@ not in that state is noted as in no state (`_f3d.found`
 component's history (an item suppressed before it would make it)`), and
 the import finds it on its replay by the curve the input stores
 (mitcad#3987) or by its names (mitcad#4003), as other edges in no state.
+Where an item of its component suppressed before it, since the last one
+with a state, may change bodies, an edge whose two faces are in that
+state but meet in no edge there is noted so too (mitcad#4363): a
+suppressed fillet of the edges between a suppressed cut's floor, named
+after the face the cut was sunk into, and the sides of an earlier cut,
+which meet only once the suppressed cut is made.
 A closed edge (where a hole meets a revolved face) whose stored curve is
 no circle, which the replay splits into pieces at the seams of its
 faces, is found by that curve itself (mitcad#4207): the edges of one
@@ -730,6 +736,11 @@ Each design's report now settles what its replay came to at its end
   the history state after it, or it took or kept a deviating result;
   absent where the file's history does not show it); `cut_short_at`, where
   a stop or low memory made the rest take the stored bodies.
+- `history.flat_patterns` (absent for none): the flat patterns the file
+  keeps in assets of their own, which are no bodies of the design and are
+  left out of the states and the stored bodies compared with the replay
+  (mitcad#4318, [sheet metal](f3d-sheet-metal.md), *Flat patterns kept
+  beside the design*).
 - `replay_message`: the same in words, by places, with no names, ids or
   coordinates: *Replayed, but the file's stored bodies replace results
   that differed: at the end, stored bodies 2 and 3 of 3 came in. The

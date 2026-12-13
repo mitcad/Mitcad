@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The designs of the open designs' list and the design switch (mitcad#4515), tools/ui-open-designs-list-test.sh and tools/ui-design-switch-keys-test.sh: a 60 x 40 x 10 box, saved under each design's name."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 60, "width": 40, "height": 10, "operation": "new_body"}}
+]

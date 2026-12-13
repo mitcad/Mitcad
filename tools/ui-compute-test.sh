@@ -248,7 +248,11 @@ ui_step "fit (F6)"                       ui_key F6
 echo "--- Edit Parameters: cancelled over the Parameters window, then done"
 ui_mark
 ui_step "Edit Parameters (search)"     ui_command "Edit Parameters"
-ui_expect_new "Parameters d1 expression at" "the Parameters window"
+ui_expect_new "Parameters tab Model Parameters at" "the Parameters window"
+# d1 is a model parameter: on Model Parameters (mitcad#4492).
+ui_focus_dialog '^Parameters$'
+ui_parameters_tab "Model Parameters"
+ui_expect_new "Parameters d1 expression at" "its cells"
 ui_mark
 ui_step "d1 = 70"                        edit_cell "d1 expression" "70"
 ui_expect_new "Computing set_parameter started" "the change is a job"
@@ -443,7 +447,11 @@ ui_expect_log "Bodies shown: F2.b0" "the design is shown"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a feature failed"
 ui_mark
 ui_step "Edit Parameters (search)"     ui_command "Edit Parameters"
-ui_expect_new "Parameters d1 expression at" "the Parameters window"
+ui_expect_new "Parameters tab Model Parameters at" "the Parameters window"
+# d1 is a model parameter: on Model Parameters (mitcad#4492).
+ui_focus_dialog '^Parameters$'
+ui_parameters_tab "Model Parameters"
+ui_expect_new "Parameters d1 expression at" "its cells"
 ui_mark
 ui_step "d1 = 61"                        edit_cell "d1 expression" "61"
 expect_volume_change 800 "the block computed from the stored results 1 mm wider"

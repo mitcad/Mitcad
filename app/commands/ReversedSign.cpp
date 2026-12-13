@@ -93,4 +93,14 @@ bool reverseValueSign(CommandState& state, const QString& key) {
   return true;
 }
 
+bool carrySignIntoFlip(CommandState& state, const QString& key, const QString& flip) {
+  const double value = state.value(key);
+  if (!std::isfinite(value) || !(value < 0.0) || !reverseValueSign(state, key)) {
+    return false;
+  }
+  state.setValue(key, -value);
+  state.setChecked(flip, !state.checked(flip));
+  return true;
+}
+
 } // namespace mitcad::cmd

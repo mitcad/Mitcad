@@ -24,6 +24,9 @@ inline QString featurePresentation(const DocumentSnapshot::Feature& feature,
     QJsonObject definition = model.queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
                                                 {QStringLiteral("uid"), feature.uid}})
                                  .value(QStringLiteral("def")).toObject();
+    // With its uid, for a command that edits the features it made
+    // (CommandDef::editsMade, mitcad#4533).
+    definition.insert(QStringLiteral("uid"), feature.uid);
     const CommandDef* editor = registry.editorOf(definition);
     if (editor != nullptr && editor->loadForHover) {
       kind = editor->name;

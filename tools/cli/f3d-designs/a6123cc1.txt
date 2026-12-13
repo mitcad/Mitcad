@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT
+# A lid (46 items, mitcad#4475, the thirteenth link of the fillet and
+# chamfer fallback chain): its rim's bottom edge with the outer wall,
+# four tangent chains of a straight piece, a corner arc and a straight
+# piece, rounded with 0.5 (#38). Each straight piece ends at a bead on
+# the wall whose lower face, a cylinder of radius 1, is tangent to the
+# bottom; beside one bead a recess in the bottom has its rim rounded,
+# and the rounding's contact on the bottom, extended past the edge's
+# end, runs into that rounding, which the kernel took for the rim
+# rounding's continuation: the fillet failed and fell back. The bead's
+# end cap, which reaches the edge's end and faces back along it, ends
+# the rounding now (port patch 4018, its convex case).
+# Two extrusions' profile records are older than their sketches' last
+# edits. #14's numbers the pieces of two lines lying on each other as they
+# were cut before one was lengthened; every reading of them that closes
+# the loop selects the same regions, so its profile is read (mitcad#4545).
+# #18's loop runs along two curves the sketch no longer has: no reading
+# closes without them, and its regions are inferred (mitcad#4267).
+# The replay matches the stored body (169 faces, within 7e-5 mm), but its
+# volume is 1.5e-5 larger: the rim's two roundings (#24, #25) each leave
+# more material than the file's (0.24 and 0.14 mm3), also when run on the
+# file's own state before them, while their new faces lie on the file's
+# within the import's 0.01 mm (mitcad#4545).
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45
+inferred: #18
+volume tolerance: 2e-5

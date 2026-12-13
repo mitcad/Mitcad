@@ -7,7 +7,7 @@ mitcad#2650), Ukrainian (`uk`, mitcad#2657), German (`de`, mitcad#2653), French 
 mitcad#2651), Polish (`pl`, mitcad#3005), Hungarian (`hu`), Czech (`cs`), Korean (`ko`),
 European Portuguese (`pt_PT`), Bulgarian (`bg`), Romanian (`ro`), Croatian (`hr`), Greek
 (`el`), Dutch (`nl`), Irish (`ga`), Latvian (`lv`), Maltese (`mt`), Lithuanian (`lt`),
-Swedish (`sv`), Slovak (`sk`), Slovenian (`sl`), Danish (`da`) and Estonian (`et`).
+Swedish (`sv`), Slovak (`sk`), Slovenian (`sl`), Danish (`da`), Estonian (`et`) and Turkish (`tr`, mitcad#4513).
 Users choose the language in Preferences › General › Language ([user guide](user-guide.md#language)).
 
 ## How it works
@@ -2406,7 +2406,7 @@ Flat Pattern View's and the Laser tab's Flat DXF *Abwicklung*. The
 Assembly tab's buttons (mitcad#2859) have short labels in every language:
 As-Built Joint *As-built*, Joint Origin *Ursprung*, Rigid Group *Starr*,
 Drive Joint *Antreiben*, Animate Joint *Animieren*, Insert from Library
-*Bibliothek*. Build › Connect's Mount Component (mitcad#4453; *Komponente
+*Bibliothek*. Build › Place's Mount Component (mitcad#4453; *Komponente
 montieren* was elided) has the short label Mount in every language,
 German *Montieren*. The
 Preferences search field is *Suchen* (it is as wide as the page list under
@@ -3982,3 +3982,72 @@ A catalogue provided by Qt takes precedence.
 | bill of materials | tükitabel |
 | toolpath | tööriistarada |
 | orientation cube | orientatsioonikuup; its faces, in capitals: EES, TAGA, VASAK, PAREM, ÜLAL, ALL (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
+
+### Turkish (tr)
+
+Use standard Turkish and sentence case, with short singular imperatives for
+instructions ("Bir kenar seç") and concise noun phrases for field labels.
+Keep dotted `İ` and dotless `ı` distinct. Qt uses one numerus form for
+Turkish. Keep the counted noun singular after a number, as in `%n yüz`.
+
+Use the CAD terms below consistently. The CAM terms follow the Turkish
+Ministry of National Education's
+[Computer-Controlled Manufacturing course](https://meslek.meb.gov.tr/upload/dersmateryali/pdf/B%C4%B0LG%C4%B0SAYAR%20KONTROLL%C3%9C%20%C3%9CRET%C4%B0M%2011%20%28CNC-CAM%29%20%28Makine%20ve%20Tasar%C4%B1m%20Tek%29.pdf).
+
+| English | Turkish (tr) |
+|---|---|
+| design | tasarım |
+| project | proje |
+| component | bileşen |
+| occurrence | bileşen örneği |
+| body | gövde |
+| solid body | katı gövde |
+| feature | unsur |
+| sketch | çizim |
+| face | yüz |
+| surface | yüzey |
+| edge | kenar |
+| vertex | köşe noktası |
+| profile | profil |
+| plane | düzlem |
+| axis | eksen |
+| constraint | kısıtlama |
+| dimension | ölçü |
+| parameter | parametre |
+| extrude | ekstrüzyon |
+| revolve | döndürme |
+| sweep | süpürme |
+| loft | kesitlerden oluştur |
+| fillet | radyus |
+| chamfer | pah |
+| shell | kabuk |
+| drawing | teknik resim |
+| annotation | açıklama |
+| sheet metal | sac metal |
+| flat pattern | sac açınımı |
+| assembly | montaj |
+| joint (assembly) | bağlantı |
+| preferences | tercihler |
+| settings | ayarlar |
+| command search | komut ara |
+| bill of materials | malzeme listesi |
+| setup (CAM) | işleme kurulumu |
+| operation (CAM) | işleme operasyonu |
+| stock (CAM) | ham parça |
+| workpiece | iş parçası |
+| work coordinate system | iş parçası koordinat sistemi |
+| fixture | bağlama düzeneği |
+| tool | takım |
+| tool holder | takım tutucu |
+| toolpath | takım yolu |
+| feed rate | ilerleme hızı |
+| spindle speed | iş mili devri |
+| stepdown | paso derinliği |
+| stepover | yanal adım |
+| roughing | kaba işleme |
+| finishing | finiş işleme |
+| pocketing | cep işleme |
+| drilling | delik delme |
+| stock to leave | işleme payı |
+| postprocessor | son işlemci |
+| orientation cube | yön küpü. Face labels in FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM order are ÖN, ARKA, SOL, SAĞ, ÜST, ALT. |

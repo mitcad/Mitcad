@@ -6,6 +6,11 @@ history state the entities that the design's feature inputs name by them
 (`NamedState`): faces, edges by the faces along them and at their ends
 (`EdgeTail`, the tail of an edge recipe, mitcad#106), vertices, with
 their geometry. `surface` finds points inside faces of any surface type.
+`transition` proves a fillet's or chamfer's edges from its history step
+(mitcad#4375); `recipe_program` reads an edge recipe's program (its side
+clauses and topology entries) and `recipe_proofs` runs the fallback proofs
+of an edge whose program is not the standard structured tail (mitcad#4386,
+[the import's notes](../import/docs/f3d-history.md)).
 
 It builds on `mitcad-asm` (the ASM bodies) and `mitcad-dump` (the names as
 the dump IR's recipes give them). Until mitcad#776 it was

@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. MitCad Cloud report #1794's design (mitcad#4563; opened with --open, never committed; tools/cli/chamfer-crossing-reported-test.cmake): a cylinder of diameter 30, 10 high, with a slot 6 wide cut into its side and mirrored; the slot's outer vertical edges rounded with 1 (Fillet1, F6), the top and bottom rims chamfered with 1.5 (Chamfer1, F7, d7, Tangent Chain on), so that the bevel runs on round each rounding, on the top and on the bottom face. 0.87.0 built it with the bevel folded over at every rounding, spikes out of the body and thin faces down the roundings. Now it is refused in words naming the largest distance that fits; at that distance and less it builds one closed solid without a warning."},
+  {"expect": {"feature": "Chamfer1", "status": "error",
+    "error_contains": "would cross itself there; at most 1 mm fits"}},
+  {"comment": "At the rounding's radius the bevel's line on the top ends in a point at each rounding's centre: it fits."},
+  {"cmd": "set_parameter", "name": "d7", "value": 1},
+  {"expect": {"feature": "Chamfer1", "status": "ok", "bodies": 1}},
+  {"expect": {"query": {"query": "bodies", "properties": true}, "some": {"uid": "F2.b0", "kind": "solid"}}},
+  {"cmd": "set_parameter", "name": "d7", "value": 0.8},
+  {"expect": {"feature": "Chamfer1", "status": "ok", "bodies": 1}},
+  {"expect": {"query": {"query": "bodies", "properties": true}, "some": {"uid": "F2.b0", "kind": "solid"}}},
+  {"expect": {"body": "F2.b0", "min_face_area": 0.01}}
+]

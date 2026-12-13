@@ -181,11 +181,80 @@ void originTests() {
   }
 }
 
+// mitcad#4478: Bolt (C1) placed three times, Bolt:1 (O1) where the root
+// is, Bolt:2 (O2) 40 mm and Bolt:3 (O3) 80 mm along x; Bolt active.
+DocumentSnapshot bolts() {
+  DocumentSnapshot snapshot;
+  snapshot.occurrences.append(occurrence(QStringLiteral("O1"), QStringLiteral("Bolt:1"), QStringLiteral("O1"),
+                                         QStringLiteral("C1"), true, world(0.0, 0.0, 0.0, false)));
+  snapshot.occurrences.append(occurrence(QStringLiteral("O2"), QStringLiteral("Bolt:2"), QStringLiteral("O2"),
+                                         QStringLiteral("C1"), true, world(40.0, 0.0, 0.0, false)));
+  snapshot.occurrences.append(occurrence(QStringLiteral("O3"), QStringLiteral("Bolt:3"), QStringLiteral("O3"),
+                                         QStringLiteral("C1"), true, world(80.0, 0.0, 0.0, false)));
+  snapshot.activeComponent = QStringLiteral("C1");
+  return snapshot;
+}
+
+// The active component's origin under Isolate (mitcad#4478): at the
+// occurrence a sketch of it without a place is drawn at
+// (sketch_place::drawnAt), so that a sketch on an origin plane is edited
+// where it will be drawn.
+void isolatedOriginTests() {
+  using namespace component_origin;
+  DocumentSnapshot snapshot = bolts();
+  const auto isolated = [](SelectKind kind, const QString& owner, const QString& occurrence) {
+    SelectionItem made;
+    made.kind = kind;
+    made.owner = owner;
+    made.occurrence = occurrence;
+    return made;
+  };
+
+  // Nothing isolated: Bolt:1, where the root is, as before.
+  CHECK(originOccurrence(snapshot) == QStringLiteral("O1"));
+  CHECK(drawnAt(snapshot).isEmpty());
+  CHECK(!rootOriginAside(snapshot));
+  CHECK(drawnFor(snapshot, QStringLiteral("C1"), QStringLiteral("O1")));
+
+  // Bolt:2 isolated (the reported case): drawn and picked there, not at
+  // Bolt:1, which Isolate hides; the root's set aside.
+  snapshot.isolation = Selection{isolated(SelectKind::Component, QStringLiteral("C1"), QStringLiteral("O2"))};
+  CHECK(originOccurrence(snapshot) == QStringLiteral("O2"));
+  CHECK(drawnAt(snapshot) == QStringLiteral("O2"));
+  CHECK(rootOriginAside(snapshot));
+  CHECK(drawnFor(snapshot, QStringLiteral("C1"), QStringLiteral("O2")));
+  CHECK(!drawnFor(snapshot, QStringLiteral("C1"), QStringLiteral("O1")));
+  CHECK(ownOrigin(snapshot, item(SelectKind::Plane, QStringLiteral("xy"), QStringLiteral("O2"))));
+
+  // A body of Bolt:3 isolated: Bolt:3.
+  snapshot.isolation = Selection{isolated(SelectKind::Body, QStringLiteral("F1.b0"), QStringLiteral("O3"))};
+  CHECK(drawnAt(snapshot) == QStringLiteral("O3"));
+
+  // Bolt:1 isolated: where the root is, as without an isolation.
+  snapshot.isolation = Selection{isolated(SelectKind::Component, QStringLiteral("C1"), QStringLiteral("O1"))};
+  CHECK(drawnAt(snapshot).isEmpty());
+  CHECK(drawnFor(snapshot, QStringLiteral("C1"), QStringLiteral("O1")));
+
+  // Bolt:2 isolated but its eye off: nothing of Bolt is drawn; its first
+  // shown occurrence, as before.
+  snapshot.isolation = Selection{isolated(SelectKind::Component, QStringLiteral("C1"), QStringLiteral("O2"))};
+  snapshot.occurrences[1].visible = false;
+  CHECK(originOccurrence(snapshot) == QStringLiteral("O1"));
+  CHECK(drawnAt(snapshot).isEmpty());
+  snapshot.occurrences[1].visible = true;
+
+  // The root active: the design's origin under any isolation.
+  snapshot.activeComponent = QStringLiteral("C0");
+  CHECK(originOccurrence(snapshot).isEmpty());
+  CHECK(drawnAt(snapshot).isEmpty());
+}
+
 } // namespace
 
 int componentOriginTests() {
   failures = 0;
   originTests();
+  isolatedOriginTests();
   return failures;
 }
 MITCAD_UNIT_TEST(componentOriginTests);

@@ -1,0 +1,22 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The library part of the Mount Component tools UI test (mitcad#4374; tools/ui-build-mount-tools-test.sh), added to the test library as bracket (Bracket): a plate 40 x 40 x 4 (F1.b0) with its mount setup, the face frame mount:base on its underside (z out of it) and four hole frames of 5.5 mm (M5's clearance) 12 from its middle each way. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-20, -20], "length": 40, "width": 40, "height": 4, "operation": "new_body"}},
+  {"cmd": "add_feature", "name": "mount:base", "def": {"type": "joint_origin",
+    "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "base", "kind": "face"}}},
+  {"cmd": "add_feature", "name": "mount:hole_1", "def": {"type": "joint_origin",
+    "geometry": {"origin": [-12, -12, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "hole_1", "kind": "hole", "diameter": 5.5}}},
+  {"cmd": "add_feature", "name": "mount:hole_2", "def": {"type": "joint_origin",
+    "geometry": {"origin": [12, -12, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "hole_2", "kind": "hole", "diameter": 5.5}}},
+  {"cmd": "add_feature", "name": "mount:hole_3", "def": {"type": "joint_origin",
+    "geometry": {"origin": [12, 12, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "hole_3", "kind": "hole", "diameter": 5.5}}},
+  {"cmd": "add_feature", "name": "mount:hole_4", "def": {"type": "joint_origin",
+    "geometry": {"origin": [-12, 12, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]},
+    "mount": {"name": "hole_4", "kind": "hole", "diameter": 5.5}}},
+  {"expect": {"bodies": 1}}
+]

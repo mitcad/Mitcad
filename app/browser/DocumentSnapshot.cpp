@@ -230,11 +230,16 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   // Mounted components whose holes a later step left behind (mitcad#4374).
   try {
     const QJsonObject mounts = model.queryObject({{QStringLiteral("query"), QStringLiteral("build_mounts")}});
+    snapshot.buildMounts = mounts.value(QStringLiteral("mounts")).toArray(); // mitcad#4578
     for (const QJsonValue& value : mounts.value(QStringLiteral("mounts")).toArray()) {
       const QJsonObject mount = value.toObject();
       if (mount.value(QStringLiteral("out_of_date")).toBool()) {
-        snapshot.staleMounts.insert(mount.value(QStringLiteral("component")).toString(),
-                                    mount.value(QStringLiteral("message")).toString());
+        const QString component = mount.value(QStringLiteral("component")).toString();
+        snapshot.staleMounts.insert(component, mount.value(QStringLiteral("message")).toString());
+        // Its linked points and holes, which the timeline marks.
+        for (const QJsonValue& feature : mount.value(QStringLiteral("features")).toArray()) {
+          snapshot.staleMountFeatures.insert(feature.toString(), component);
+        }
       }
     }
   } catch (const std::exception&) {
@@ -261,6 +266,14 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     if (!hidden.isEmpty()) {
       snapshot.hiddenFolders.insert(entry.key(), hidden);
     }
+    // The Joints folder, hidden unless the entry says so (mitcad#4351).
+    if (shown.value(folderKey(Folder::Joints)).toBool(false)) {
+      snapshot.jointFolders.insert(entry.key());
+    }
+  }
+  // The joints whose own eyes draw their frames (mitcad#4351).
+  for (const QJsonValue& joint : display.value(QStringLiteral("joints")).toArray()) {
+    snapshot.shownJoints.insert(joint.toString());
   }
   // The sketches whose dimensions are drawn outside sketch mode (mitcad#1772).
   for (const QJsonValue& sketch : display.value(QStringLiteral("sketch_dimensions")).toArray()) {
@@ -320,6 +333,11 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
                                           snapshot.decals, snapshot.explodeViews, snapshot.constructionSets,
                                           snapshot.assemblyPositions})
                      .toJson(QJsonDocument::Compact);
+  // The Build mounts (mitcad#4578): a dissolved mount changes only its
+  // record, and its timeline cell goes.
+  if (!snapshot.buildMounts.isEmpty()) {
+    snapshot.key += QJsonDocument(snapshot.buildMounts).toJson(QJsonDocument::Compact);
+  }
   // The values Show When conditions use (mitcad#863): a parameter changed
   // without changing what is shown still changes the light bulbs' tooltips.
   snapshot.conditionValues = conditionValuesOf(model, bodies, components);
@@ -405,12 +423,21 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     feature.sourceLink = text(f, "source_link");
     // Its warning acknowledged (mitcad#1935).
     feature.acknowledged = f.value(QStringLiteral("acknowledged")).toBool();
+    // A linked point or hole of a mount whose holes are out of date
+    // (mitcad#4374): the mounted component and the model's words.
+    if (const auto stale = snapshot.staleMountFeatures.constFind(feature.uid);
+        stale != snapshot.staleMountFeatures.cend()) {
+      feature.staleMountComponent = stale.value();
+      feature.staleMount = snapshot.staleMounts.value(stale.value());
+    }
     // Its references to other components' geometry (mitcad#3288).
     for (const QJsonValue& value : f.value(QStringLiteral("geometry_links")).toArray()) {
       const QJsonObject link = value.toObject();
       feature.geometryLinks.append({text(link, "feature"), text(link, "source"), text(link, "target"),
                                     text(link, "body")});
     }
+    // Where a sketch of a component was made (mitcad#4478).
+    feature.place = text(f, "place");
     // A joint origin's light bulb is construction geometry's (mitcad#55).
     if (feature.isAnySketch() || feature.isConstruction() || feature.type == QStringLiteral("joint_origin")) {
       snapshot.featureShown.insert(feature.uid, feature.visible);
@@ -503,6 +530,7 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     body.visible = b.value(QStringLiteral("visible")).toBool(true);
     body.transparent = b.value(QStringLiteral("transparent")).toBool();
     body.mesh = b.value(QStringLiteral("mesh")).toBool();
+    body.kind = b.value(QStringLiteral("kind")).toString(); // mitcad#4534
     body.folder = b.value(QStringLiteral("folder")).toString(); // mitcad#1802
     body.lastFeature = b.value(QStringLiteral("last_feature")).toString(); // mitcad#1704
     // The print bed face (mitcad#731).
@@ -644,6 +672,8 @@ QString DocumentSnapshot::folderKey(Folder folder) {
     return QStringLiteral("annotations");
   case Folder::Origins:
     return QStringLiteral("origins");
+  case Folder::Joints:
+    return QStringLiteral("joints");
   }
   return QString();
 }

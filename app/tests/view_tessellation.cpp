@@ -11,6 +11,12 @@
 #include <utility>
 #include <vector>
 
+#include <AIS_Shape.hxx>
+#include <BRep_Builder.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopoDS_Compound.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
@@ -341,6 +347,85 @@ void checkUnmeshable() {
   CHECK(!mitcad::drawerMeshes(body));
 }
 
+// A highlight of the faces of such a body (mitcad#4562, GitHub
+// mitcad/Mitcad#1592: the timeline's hover of a feature whose body had a
+// face the display job could not mesh ran OCCT's mesher over it on the UI
+// thread until the memory ran out): its presentation does not mesh,
+// wherever an occurrence places the faces, and the face is left unfilled.
+// As before: a highlight whose faces all have a triangulation does not
+// mesh either; one of a body no job meshed, or of a face of no body (a
+// sketch's profile), is still meshed by its presentation.
+void checkUnmeshableHighlight() {
+  // A box and a plane bounded by a wire that crosses itself, as one body.
+  BRepBuilderAPI_MakePolygon bowTie(gp_Pnt(0, 0, 0), gp_Pnt(10, 10, 0), gp_Pnt(10, 0, 0), gp_Pnt(0, 10, 0), true);
+  const TopoDS_Shape crossed = BRepBuilderAPI_MakeFace(gp_Pln(), bowTie.Wire(), true).Shape();
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  builder.Add(compound, BRepPrimAPI_MakeBox(gp_Pnt(20.0, 0.0, 0.0), 10.0, 20.0, 30.0).Shape());
+  builder.Add(compound, crossed);
+  CHECK(mitcad::io::mesh_all_in_place({compound}, mitcad::viewMeshOptions()) == 1);
+  CHECK(!mitcad::io::has_triangulation(compound));
+  const mitcad::geometry::Shape body(compound);
+  body.set_display_meshed();
+  CHECK(!mitcad::viewMeshes(body));
+
+  // A feature's faces as its highlight takes them from the body: every
+  // face (the bow tie without a triangulation), and the box's alone.
+  TopoDS_Compound all;
+  TopoDS_Compound triangulated;
+  builder.MakeCompound(all);
+  builder.MakeCompound(triangulated);
+  int bare = 0;
+  for (TopExp_Explorer it(compound, TopAbs_FACE); it.More(); it.Next()) {
+    builder.Add(all, it.Current());
+    TopLoc_Location location;
+    if (BRep_Tool::Triangulation(TopoDS::Face(it.Current()), location).IsNull()) {
+      ++bare;
+    } else {
+      builder.Add(triangulated, it.Current());
+    }
+  }
+  CHECK(bare == 1);
+  const std::vector<const mitcad::geometry::Shape*> shown{nullptr, &body};
+  CHECK(mitcad::unmeshableHighlightFaces(all, shown) == 1);
+  // Placed by an occurrence, as the view draws it there.
+  gp_Trsf move;
+  move.SetTranslation(gp_Vec(100.0, 0.0, 0.0));
+  const TopoDS_Shape placed = all.Moved(TopLoc_Location(move));
+  CHECK(mitcad::unmeshableHighlightFaces(placed, shown) == 1);
+  const occ::handle<AIS_Shape> highlight = new AIS_Shape(placed);
+  CHECK(highlight->Attributes()->IsAutoTriangulation());
+  mitcad::limitPresentationMeshing(highlight->Shape(), highlight->Attributes(),
+                                   mitcad::unmeshableHighlightFaces(highlight->Shape(), shown) == 0);
+  CHECK(!highlight->Attributes()->IsAutoTriangulation());
+  // Without the guard its presentation would mesh the bow tie (the drawing
+  // of mitcad#1553 alone keeps meshing a shape with a face without one).
+  const occ::handle<AIS_Shape> unguarded = new AIS_Shape(placed);
+  mitcad::limitPresentationMeshing(unguarded->Shape(), unguarded->Attributes());
+  CHECK(unguarded->Attributes()->IsAutoTriangulation());
+
+  // The box's faces alone: all with a triangulation, drawn from them.
+  CHECK(mitcad::unmeshableHighlightFaces(triangulated, shown) == 0);
+  const occ::handle<AIS_Shape> meshedFaces = new AIS_Shape(triangulated);
+  mitcad::limitPresentationMeshing(meshedFaces->Shape(), meshedFaces->Attributes(),
+                                   mitcad::unmeshableHighlightFaces(meshedFaces->Shape(), shown) == 0);
+  CHECK(!meshedFaces->Attributes()->IsAutoTriangulation());
+
+  // The same faces of a body no job meshed: meshed by the presentation.
+  const mitcad::geometry::Shape unmeshed(compound);
+  CHECK(mitcad::viewMeshes(unmeshed));
+  CHECK(mitcad::unmeshableHighlightFaces(all, {&unmeshed}) == 0);
+
+  // A sketch's profile, of no body: meshed by its presentation.
+  const TopoDS_Shape profile = BRepBuilderAPI_MakeFace(gp_Pln(), 0.0, 10.0, 0.0, 10.0).Shape();
+  CHECK(mitcad::unmeshableHighlightFaces(profile, shown) == 0);
+  const occ::handle<AIS_Shape> region = new AIS_Shape(profile);
+  mitcad::limitPresentationMeshing(region->Shape(), region->Attributes(),
+                                   mitcad::unmeshableHighlightFaces(region->Shape(), shown) == 0);
+  CHECK(region->Attributes()->IsAutoTriangulation());
+}
+
 // A body a job meshed for display to the end keeps its meshes in the
 // view's drawers (mitcad#878): the 9 m dome's sphere meshes within the face
 // bound, with a deviation coarser than the drawers' 0.01 mm, so a drawer
@@ -616,6 +701,7 @@ MITCAD_BUNDLED_TEST_ARGS(view_tessellation) {
     checkTank(drawer);
     checkHeldFace(drawer);
     checkUnmeshable();
+    checkUnmeshableHighlight();
     checkJobMeshesKept(drawer);
     checkFunnel();
   } catch (const Standard_Failure& error) {

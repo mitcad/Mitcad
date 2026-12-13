@@ -55,3 +55,6 @@ mod sheet_seam_tests;
 mod sheet_contour_options_tests;
 // Punch's forms of components and vertices as points (mitcad#3265).
 mod sheet_punch_form_tests;
+// A sheet metal body's and component's computed Thickness, and a property
+// that follows the parameter that drives it (mitcad#4504).
+mod sheet_thickness_4504_tests;

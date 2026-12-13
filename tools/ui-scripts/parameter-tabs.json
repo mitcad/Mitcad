@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/parameter-tabs.mitcad-ui (mitcad#4492): the user parameters of a shelf bracket's form (Width and Finish in the group Size, Holes and Hole_D in the group Holes, all published; Width's help says shelf modules), the ungrouped user parameter spare, Sketch1 (F1) with a 60 x 40 rectangle whose width d1 has the comment Bracket length, extruded 20 mm (F2), and the table Screws (comment Socket heads, columns Size and Head, rows M4 and M5). Each tab has a text of its own: spare on User Parameters, Bracket length on Model Parameters, shelf modules on Form, Socket heads and M5 on Tables; Width is on User Parameters and Form."},
+  {"cmd": "add_parameter", "name": "Width", "unit": "", "expression": "2", "min": "1", "max": "8", "step": "1", "group": "Size"},
+  {"cmd": "set_parameter", "name": "Width", "type": "integer", "published": true, "help": "The width in shelf modules"},
+  {"cmd": "add_parameter", "name": "Finish", "unit": "Text", "expression": "'Matte'", "values": ["'Matte'", "'Gloss'"], "group": "Size"},
+  {"cmd": "set_parameter", "name": "Finish", "published": true, "value_labels": {"'Matte'": "Matte finish", "'Gloss'": "Gloss finish"}},
+  {"cmd": "add_parameter", "name": "Holes", "unit": "", "expression": "1", "group": "Holes"},
+  {"cmd": "set_parameter", "name": "Holes", "type": "boolean", "published": true, "label": "Drill mounting holes"},
+  {"cmd": "add_parameter", "name": "Hole_D", "unit": "mm", "expression": "5 mm", "group": "Holes"},
+  {"cmd": "set_parameter", "name": "Hole_D", "published": true},
+  {"cmd": "add_parameter", "name": "spare", "unit": "mm", "expression": "3 mm"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 60, "height": 40},
+  {"cmd": "set_parameter", "name": "d1", "comment": "Bracket length"},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "set_table", "name": "Screws", "table": {
+    "comment": "Socket heads", "columns": [{"name": "Size", "unit": "Text"}, {"name": "Head", "unit": "mm"}],
+    "rows": [["M4", 7], ["M5", 8.5]]}}
+]

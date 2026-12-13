@@ -1195,7 +1195,10 @@ fn sketch_uid_of(profiles: &[ProfileRef]) -> Result<FeatureUid, String> {
 /// evaluation that a later edit could hand to another region. A reference
 /// that finds no region fails as Extrude does (`Sketch1 has no profile
 /// r{…}`). Two references that find the same region (an old key and the
-/// current one) use it once, under the one that names it exactly.
+/// current one) use it once, under the one that names it exactly. A stored
+/// piece of a face sketch's area that lies in an area another reference
+/// finds whole now is left out, as Extrude leaves it out (mitcad#4410,
+/// mitcad#4490).
 pub(crate) fn sheet_profile_regions<'a, K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     profiles: &'a [ProfileRef],
@@ -1255,8 +1258,14 @@ pub(crate) fn sheet_profile_regions<'a, K: Kernel>(
             }
         }
     }
+    // A stored piece of a face sketch's area inside an area another
+    // reference finds whole now is left out, as Extrude leaves it out
+    // (`extrude::without_pieces_within`, mitcad#4410, mitcad#4490).
+    let mut regions: Vec<ProfileRegion> = found.iter().map(|(_, r, _)| r.clone()).collect();
+    super::extrude::without_pieces_within(&sketch, &mut regions);
     let found = found
         .into_iter()
+        .filter(|(_, region, _)| regions.iter().any(|r| r.loops == region.loops))
         .map(|(profile, region, _)| (profile, region))
         .collect();
     Ok((sketch, found))

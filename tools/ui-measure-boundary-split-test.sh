@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/commands/InspectCommands.cpp app/framework/ResultRows.cpp
+# check-all sources: app/commands/InspectCommands.cpp app/framework/ResultRows.cpp app/framework/AlignedValues.cpp
 # check-all sources: core/model-api/src/analysis.rs core/cpp/bridge/analysis.cpp geometry/analysis tools/cli
 # A planar face's Outer and Inner under its Total boundary length in
 # Measure (mitcad#4132, GitHub mitcad/Mitcad#1367), through the real UI, on
@@ -9,8 +9,9 @@
 #   1. Floating layout, mm: the top face picked as Selection 1 and again as
 #      Selection 2; each group shows Total boundary length 137.699 mm, then
 #      Outer 100 mm and Inner 37.699 mm, in that order top to bottom, no
-#      row cut, Area, Outer and Inner on one line each (the long Total
-#      boundary length may have its value under its name, as before). A
+#      row cut, every row on one line with the pair's and both groups'
+#      numbers on one decimal axis, or every value under its name where the
+#      panel is too narrow for that, never some rows only (mitcad#4540). A
 #      side face (no holes) shows its Total boundary length 80 mm alone.
 #   2. The same pair in the Docked layout (--chrome=docked).
 #   3. Change Active Units to inches: Total boundary length 5.4212 in, Outer
@@ -67,22 +68,31 @@ expect_order() {
   echo "ok   Selection $1: Outer and Inner under Total boundary length"
 }
 
-# expect_fit layout: no result row cut; Area, Outer and Inner each on one
-# line in their groups' column. Total boundary length may have its value
-# under its name where the panel's line is too narrow for that long name
-# and its value even after it (docs/ui-conventions.md, "Name and value rows
-# keep their values on their lines", mitcad#3723: at the Floating panel's
-# default width "Total boundary length 137.699 mm" needs a few pixels more
-# than the line has, with or without Outer and Inner).
+# expect_fit layout: no result row cut; the card's rows either all on one
+# line, their numbers on one decimal axis, or all with their values under
+# their names, never some rows only (docs/ui-conventions.md, "Numbers on a
+# decimal axis", mitcad#4540: one name column and one axis for the whole
+# card; at the Floating panel's default width "Total boundary length"
+# wraps inside the name column, and a card too narrow even for that has
+# every value under its name).
 expect_fit() {
-  local fit row
+  local fit shown under count axis
   fit=$(grep -F "Panel Measure result: " "$UI_LOG" | tail -1)
   [ -n "$fit" ] || ui_fail "$1: the result rows' fit is not logged"
   [[ $fit == *"cut:"* ]] && ui_fail "$1: a result row is cut: $fit"
-  for row in "1 Area" "1 Outer" "1 Inner" "2 Area" "2 Outer" "2 Inner"; do
-    [[ $fit == *"under their names:"*"$row"* ]] && ui_fail "$1: $row's value is under its name: $fit"
-  done
-  echo "ok   $1: no row cut; Area, Outer and Inner on one line each (${fit#*: })"
+  shown=$(sed -n 's/^Panel Measure result: \([0-9]*\) rows, .*/\1/p' <<< "$fit")
+  if [[ $fit == *"under their names: "* ]]; then
+    under=${fit#*under their names: }
+    under=${under%%;*}
+    count=$(($(grep -o ", " <<< "$under" | wc -l) + 1))
+    [ "$count" = "$shown" ] || ui_fail "$1: only some rows have their values under their names: $fit"
+    echo "ok   $1: no row cut; every value under its name (${fit#*: })"
+    return
+  fi
+  axis=$(grep -F "Panel Measure result decimal axis x " "$UI_LOG" | tail -1)
+  [[ $axis =~ ^Panel\ Measure\ result\ decimal\ axis\ x\ [0-9]+,\ units\ x\ [0-9]+:\ .*1\ Area.*2\ Area ]] ||
+    ui_fail "$1: the rows are not on one decimal axis with one units' column: $axis"
+  echo "ok   $1: no row cut; one line each, the numbers on one axis (${axis#*: })"
 }
 
 # measure_pair layout total outer inner: Measure with the top face picked

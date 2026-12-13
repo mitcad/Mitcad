@@ -1778,6 +1778,14 @@ impl<K: Kernel> Document<K> {
         } else {
             None
         };
+        // Linked, the stored properties of its root, or of its one
+        // component (mitcad#4504); chosen parts take none.
+        let linked_properties = (options.link && options.parts.is_none()).then(|| {
+            super::linked_properties::design_properties(
+                &source,
+                single.as_ref().map_or(ComponentUid::ROOT, |t| t.component),
+            )
+        });
         let label = format!("Insert {}", file_label(path));
         // Read again from where it was read while the design has no folder
         // (mitcad#2691).
@@ -1867,6 +1875,9 @@ impl<K: Kernel> Document<K> {
             };
             if let Some(rows) = &purchased {
                 state.assembly.component_mut(made).expect("made").purchased = rows.clone();
+            }
+            if let Some(groups) = &linked_properties {
+                state.follow_source_properties(made, groups, crate::properties::Source::Linked);
             }
             // Linked with a mechanism that can move: Flexible (mitcad#3608).
             if options.link {
@@ -2278,6 +2289,8 @@ impl<K: Kernel> Document<K> {
         // Library parts with options linked before their materials came
         // with them take them once (mitcad#1923).
         sources.extend(self.options_library_look_updates(&mut messages)?);
+        // The properties of linked designs that changed (mitcad#4504).
+        let mut linked = Vec::new();
         updates.extend(self.file_link_updates(
             base,
             &|_| true,
@@ -2285,6 +2298,7 @@ impl<K: Kernel> Document<K> {
             &mut trees,
             &mut rows,
             &mut layers_left_out,
+            &mut linked,
         )?);
         let mut updated: Vec<ComponentUid> = Vec::new();
         let taken = sources
@@ -2305,11 +2319,12 @@ impl<K: Kernel> Document<K> {
         }
         // Part of opening the file: no undo step, but a new revision. The
         // new state is computed before it is taken.
-        if !updates.is_empty() || !sources.is_empty() || !trees.is_empty() {
+        if !updates.is_empty() || !sources.is_empty() || !trees.is_empty() || !linked.is_empty() {
             let mut state = self.state.clone();
             super::component_options::apply_file_updates(&mut state, sources)?;
             super::link_updates::apply_link_updates(&mut state, updates)?;
             messages.extend(super::link_tree::apply_tree_updates(&mut state, trees)?);
+            state.take_linked_properties(linked);
             // A file read again leaves its old source unused (mitcad#801).
             state.prune_library_sources(&self.state);
             // The references to the linked bodies' faces stay on their

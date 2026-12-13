@@ -157,6 +157,9 @@ qt_add_executable(mitcad
   commands/FilletCommands.cpp
   commands/HoleCommands.cpp
   commands/InspectCommands.cpp
+  # Measure's Thread row: the thread on a face or a piece of it (mitcad#4533).
+  commands/ThreadOfFace.cpp
+  commands/ThreadOfFace.hpp
   commands/JointCommands.cpp
   commands/ModifyCommands.cpp
   # Dragging components the joints move, animating joints (mitcad#55).
@@ -854,6 +857,11 @@ target_sources(mitcad PRIVATE
   browser/BindingsCard.hpp
   browser/ConfigurationBindingsPage.cpp
   browser/ConfigurationBindingsPage.hpp)
+# A Build mount's timeline cell (mitcad#4578): the list of what the mount
+# contains, above the cell.
+target_sources(mitcad PRIVATE
+  browser/MountCard.cpp
+  browser/MountCard.hpp)
 
 if(BUILD_TESTING)
   # Unit tests of the application's own helpers, on Qt's offscreen platform
@@ -3518,7 +3526,7 @@ target_sources(mitcad PRIVATE MainWindowComponentOptions.cpp commands/EditOption
 # inputs and preview until Measure closes.
 target_sources(mitcad PRIVATE MainWindowOverCommand.cpp)
 
-# Gear Drive in the Build tab's Profile group (mitcad#2608, app/COMMANDS.md
+# Gear Drive in the Build tab's Place group (mitcad#2608, app/COMMANDS.md
 # "Gear Drive"): a planetary set, a gear train, a rack and pinion or a bevel
 # pair placed as components on joints with motion links (add_gear_drive),
 # and opened again on a drive whose member is selected (edit_gear_drive).
@@ -3583,7 +3591,7 @@ target_sources(mitcad PRIVATE sketch/SketchPickList.cpp sketch/SketchPickList.hp
 # in the view is the command's (CommandDef::sketchPointer).
 target_sources(mitcad PRIVATE commands/TraceImageCommands.cpp)
 
-# Casework in the Build tab's Profile group (mitcad#2604, app/COMMANDS.md
+# Casework in the Build tab's Place group (mitcad#2604, app/COMMANDS.md
 # "Casework"): a cabinet, a box or a drawer of wooden panels joined by Wood
 # Joints, the model's add_casework.
 target_sources(mitcad PRIVATE commands/CaseworkCommand.cpp)
@@ -4233,3 +4241,80 @@ target_sources(mitcad PRIVATE sketch/SnapMarkers.cpp sketch/SnapMarkers.hpp)
 # app/COMMANDS.md "A finished sketch stays where it was made"): where it
 # was made, inside the isolation; read by the unit test sketch_place.
 target_sources(mitcad PRIVATE browser/SketchPlace.cpp browser/SketchPlace.hpp)
+
+# The eyes of joint rows and of Joints folders in the Browser (mitcad#4351,
+# GitHub mitcad/Mitcad#1497): the commands a click runs; plain Qt Core,
+# read by the unit test joint_eyes.
+target_sources(mitcad PRIVATE browser/JointEyes.cpp browser/JointEyes.hpp)
+
+# The 2D sketch editor's readouts at the view's lower corner (mitcad#4493,
+# GitHub mitcad/Mitcad#1573, app/COMMANDS.md "Sketch readouts in the app's
+# theme"): the app theme's colors and one shared width; read by the unit
+# test sketch_readouts.
+target_sources(mitcad PRIVATE sketch/SketchReadouts.cpp sketch/SketchReadouts.hpp)
+
+# Preferences › Sketch › Profile fill (mitcad#4496, GitHub mitcad/Mitcad#1507,
+# app/COMMANDS.md "Profile fill"): the colour and the opacity of every
+# sketch's regions in the view; read by the unit test profile_fill_look.
+target_sources(mitcad PRIVATE view/ProfileFillLook.cpp view/ProfileFillLook.hpp)
+
+# Dragged user parameters in the Parameters table (mitcad#4501, GitHub
+# mitcad/Mitcad#1570): the group a row takes them into, for the drop frame
+# and the move alike, and the frame's place; plain Qt Core, read by the
+# unit test parameter_drop.
+target_sources(mitcad PRIVATE browser/ParameterDrop.cpp browser/ParameterDrop.hpp)
+
+# Preferences › Display › Show hints in the message band (mitcad#4535,
+# GitHub mitcad/Mitcad#1486, app/COMMANDS.md "Hints in the message band"):
+# the saved choice and its notifier, which every window's MessageCenter
+# follows; plain Qt Core, read by the unit test message_band_hints.
+target_sources(mitcad PRIVATE framework/MessageBandHints.cpp framework/MessageBandHints.hpp)
+
+# Keep the selection after a constraint (mitcad#4537, GitHub
+# mitcad/Mitcad#1543, app/COMMANDS.md "The selection kept across sketch
+# constraints"): the setting the constraints and Construction (X) read;
+# plain Qt Core, read by the unit test sketch_keep_selection.
+target_sources(mitcad PRIVATE sketch/KeepSelection.cpp sketch/KeepSelection.hpp)
+
+# Every open design within reach (mitcad#4515, GitHub mitcad/Mitcad#1557,
+# app/COMMANDS.md "Open Designs and the design switch"): the open designs'
+# list after the design tabs, Next and Previous Design in recently used
+# order, Next and Previous Tab; the order, the keys and the preference
+# without widgets in framework/DesignSwitch, read by the unit test
+# design_switch.
+target_sources(mitcad PRIVATE OpenDesignsPopup.cpp OpenDesignsPopup.hpp files/MainWindowDesignSwitch.cpp
+               framework/DesignSwitch.cpp framework/DesignSwitch.hpp)
+
+# Warnings at the pointer and Show Warning History (mitcad#4510, GitHub
+# mitcad/Mitcad#1576, app/COMMANDS.md "Warnings at the pointer"): the
+# preference, the notice's place and the pointer's origin; read by the unit
+# test pointer_notice.
+target_sources(mitcad PRIVATE framework/PointerNotice.cpp framework/PointerNotice.hpp MainWindowPointerNotice.cpp)
+
+# Preferences › Sketch › Projected line width (mitcad#4536, GitHub
+# mitcad/Mitcad#1491, app/COMMANDS.md "Projected curves' line width"): how
+# wide projected sketch curves are drawn in every view; read by the unit
+# test projected_curve_width.
+target_sources(mitcad PRIVATE view/ProjectedCurveWidth.cpp view/ProjectedCurveWidth.hpp)
+
+# Numbers stacked in the rows of one card on a shared decimal axis
+# (mitcad#4540, docs/ui-conventions.md "18. Alignment"): Measure's result
+# card and its callouts in the view; read by the unit tests
+# result_rows_column and measure_readout.
+target_sources(mitcad PRIVATE framework/AlignedValues.cpp framework/AlignedValues.hpp)
+
+# Tools › Libraries › Thread Library… (mitcad#4520, app/COMMANDS.md "Thread
+# Library"): the thread lists of My library and This project, their sizes,
+# import and export, and the design's uses with newer sizes.
+target_sources(mitcad PRIVATE files/ThreadLibraryDialog.cpp files/ThreadLibraryDialog.hpp)
+
+# Isolate on a selection set's row and on the Browser rows selected with a
+# row (mitcad#4572): the items the menus take and what isolating them
+# shows; plain Qt, read by the unit test browser_set_menu_row.
+target_sources(mitcad PRIVATE browser/IsolationTargets.cpp browser/IsolationTargets.hpp)
+
+# The Parameters window's Search across its tabs (mitcad#4492, GitHub
+# mitcad/Mitcad#1572, app/COMMANDS.md "Edit Parameters: User Parameters and
+# Model Parameters tabs"): the Form's and the Tables' matches; plain Qt
+# Core, read by the unit test parameters_search.
+target_sources(mitcad PRIVATE browser/ParametersSearch.cpp browser/ParametersSearch.hpp)

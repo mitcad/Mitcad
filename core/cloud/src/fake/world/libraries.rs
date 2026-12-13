@@ -904,22 +904,26 @@ impl World {
         Response::json(200, &json!({"libraries": libraries, "groups": groups}))
     }
 
-    /// An approved library of `publisher` in a new project of their
-    /// personal space, its components placed by their paths.
-    pub fn add_approved_library(&mut self, publisher: &str, manifest: &Value) -> String {
-        let space = self
-            .accounts
-            .iter()
-            .find(|a| a.id == publisher)
-            .map(|a| a.personal_space.clone())
-            .expect("the publisher's account");
-        let name = manifest["name"].as_str().unwrap_or("Library").to_owned();
-        let project = self.add_resource(&space, "project", &name);
-        self.resources.get_mut(&project).expect("added").licence =
-            manifest["license"].as_str().map(str::to_owned);
+    /// A library version's files as versions of `project`'s files (a file
+    /// of the same path gets a new version): the manifest, the licence,
+    /// each component's design (`design`) and its preview picture.
+    fn put_library_files(
+        &mut self,
+        project: &str,
+        publisher: &str,
+        manifest: &Value,
+        design: &str,
+    ) -> Vec<VersionFile> {
         let mut files = Vec::new();
         let mut put = |world: &mut Self, path: &str, data: &[u8]| {
-            let file = world.add_resource(&project, "file", path);
+            let kept = world
+                .resources
+                .values()
+                .find(|r| {
+                    r.kind == "file" && r.parent.as_deref() == Some(project) && r.name == path
+                })
+                .map(|r| r.id.clone());
+            let file = kept.unwrap_or_else(|| world.add_resource(project, "file", path));
             world.put_version(&file, publisher, data, &[]);
             let sha = crate::workcopy::sha256_hex(data);
             files.push(VersionFile {
@@ -930,7 +934,6 @@ impl World {
         };
         put(self, LIBRARY_MANIFEST, manifest.to_string().as_bytes());
         put(self, "LICENSE", b"MIT\n");
-        let design = empty_design();
         for (seed, component) in manifest["components"]
             .as_array()
             .into_iter()
@@ -946,6 +949,59 @@ impl World {
                 put(self, path, &super::community::picture(128, 96, seed));
             }
         }
+        files
+    }
+
+    /// A newer version of the library `key`, approved at once (mitcad#4192,
+    /// the scenario `library-versions`): its files new versions of the
+    /// library's project's files, each component's design `design`. False
+    /// when there is no such library.
+    pub fn add_approved_version(&mut self, key: &str, manifest: &Value, design: &str) -> bool {
+        let Some(index) = self.library_index(key) else {
+            return false;
+        };
+        let project = self.libraries.libraries[index].project.clone();
+        let publisher = self.libraries.libraries[index].publisher.clone();
+        let files = self.put_library_files(&project, &publisher, manifest, design);
+        self.libraries.libraries[index]
+            .versions
+            .push(LibraryVersionRow {
+                version: manifest["library_version"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_owned(),
+                state: "approved".to_owned(),
+                reason: String::new(),
+                rejected: Vec::new(),
+                notes: "A newer version".to_owned(),
+                manifest: manifest.clone(),
+                files,
+                created: now(),
+                reviewed: Some(now()),
+            });
+        true
+    }
+
+    /// An approved library of `publisher` in a new project of their
+    /// personal space, its components placed by their paths, each
+    /// component's design `design`.
+    pub fn add_approved_library(
+        &mut self,
+        publisher: &str,
+        manifest: &Value,
+        design: &str,
+    ) -> String {
+        let space = self
+            .accounts
+            .iter()
+            .find(|a| a.id == publisher)
+            .map(|a| a.personal_space.clone())
+            .expect("the publisher's account");
+        let name = manifest["name"].as_str().unwrap_or("Library").to_owned();
+        let project = self.add_resource(&space, "project", &name);
+        self.resources.get_mut(&project).expect("added").licence =
+            manifest["license"].as_str().map(str::to_owned);
+        let files = self.put_library_files(&project, publisher, manifest, design);
         let parsed: Manifest = serde_json::from_value(manifest.clone()).unwrap_or_default();
         let key = parsed.id.clone();
         let mut placement = Vec::new();
@@ -1000,6 +1056,40 @@ impl World {
 ///   bolts", MIT) with the Hex bolt in Fasteners/Screws and its preview
 ///   picture, in his project "Example bolts".
 pub fn seeded_libraries() -> World {
+    library_world(&empty_design(), &["1.0.0"])
+}
+
+/// A design with one body, a 20 x 10 x 5 mm block (design file format 1,
+/// read as any design): what the scenario `library-versions` serves as
+/// the Hex bolt's design, so that Insert from Library places it.
+const BLOCK_DESIGN: &str = r#"{
+  "format": "mitcad",
+  "version": 1,
+  "parameters": [
+    { "name": "d1", "value": 20.0 },
+    { "name": "d2", "value": 10.0 },
+    { "name": "d3", "value": 5.0 }
+  ],
+  "features": [
+    { "type": "sketch", "name": "Sketch1", "shapes": [
+      { "type": "rectangle", "corner": [0.0, 0.0], "width": "d1", "height": "d2" }
+    ] },
+    { "type": "extrude", "name": "Extrude1", "sketch": "Sketch1", "profile": 0,
+      "distance": "d3", "operation": "new_body" }
+  ]
+}
+"#;
+
+/// The scenario `libraries` with two approved versions of `example-bolts`
+/// (mitcad#4192): 1.0.0 and the newer 1.1.0, the catalogue's current; the
+/// Hex bolt's design a block that can be placed.
+pub fn seeded_library_versions() -> World {
+    library_world(BLOCK_DESIGN, &["1.0.0", "1.1.0"])
+}
+
+/// The scenarios' world: the tree of groups and Ben Example's library
+/// `example-bolts` approved at each of `versions` (oldest first).
+fn library_world(design: &str, versions: &[&str]) -> World {
     let mut world = super::seeded();
     world.add_community_group("", "Fasteners", &["hardware"]);
     world.add_community_group("Fasteners", "Screws", &["bolts"]);
@@ -1011,16 +1101,20 @@ pub fn seeded_libraries() -> World {
         .expect("Ben")
         .id
         .clone();
-    world.add_approved_library(
-        &ben,
-        &json!({"format": "mitcad-library", "version": 1, "id": "example-bolts",
-                "name": "Example bolts", "license": "MIT", "library_version": "1.0.0",
-                "categories": [{"id": "screws", "name": "Fasteners/Screws"}],
-                "components": [{"id": "hex-bolt", "path": "screws/hex-bolt.mitcad",
-                                "name": "Hex bolt", "standard": "ISO 4017",
-                                "category": "screws", "keywords": ["bolt", "hexagon"],
-                                "preview": "previews/hex-bolt.png"}]}),
-    );
+    let manifest = |version: &str| {
+        json!({"format": "mitcad-library", "version": 1, "id": "example-bolts",
+               "name": "Example bolts", "license": "MIT", "library_version": version,
+               "categories": [{"id": "screws", "name": "Fasteners/Screws"}],
+               "components": [{"id": "hex-bolt", "path": "screws/hex-bolt.mitcad",
+                               "name": "Hex bolt", "standard": "ISO 4017",
+                               "category": "screws", "keywords": ["bolt", "hexagon"],
+                               "preview": "previews/hex-bolt.png"}]})
+    };
+    let (first, newer) = versions.split_first().expect("a version");
+    world.add_approved_library(&ben, &manifest(first), design);
+    for version in newer {
+        world.add_approved_version("example-bolts", &manifest(version), design);
+    }
     world.log.clear();
     world
 }

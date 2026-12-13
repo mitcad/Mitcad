@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MIT
+# Edit Parameters after a restart (mitcad#4492): the tab order dragged in
+# parameter-tabs.mitcad-ui (Tables first) is restored, Tables is the tab
+# shown, and each tab's key, page and actions follow it. Run by
+# tools/ui-parameter-tabs-test.sh after parameter-tabs.mitcad-ui.
+expect-ever 'View area'
+wait-idle
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+wait-log '^Parameters tab order: Tables, User Parameters, Model Parameters, Form$'
+focus-dialog '^Parameters$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 0
+expect-widget-property tablesPage visible true
+expect-widget-property parametersImport visible false
+expect-mnemonics-unique
+mark
+key alt+u
+wait-log '^Parameters tab shown: User Parameters$'
+wait-log '^Parameters bottom row: Import, Export, Edit Formula, OK$'
+wait-log '^Parameters spare name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 1
+expect-widget-property parametersAddParameter visible true
+mark
+key alt+m
+wait-log '^Parameters tab shown: Model Parameters$'
+wait-log '^Parameters d1 name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 2
+mark
+key alt+f
+wait-log '^Parameters tab shown: Form$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 3
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-never 'TestDriver: FAIL'

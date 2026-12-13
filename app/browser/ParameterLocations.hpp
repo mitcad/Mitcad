@@ -17,7 +17,7 @@ namespace mitcad {
 // (core/model-api/src/commands.md, "Parameters by model location"), apart
 // from the window so that a unit test reads it.
 
-// How the table is grouped: No grouping (the default, the table as it
+// How the table is grouped: Standard view (the default, the table as it
 // was, with the user's own groups), by model location (each place that
 // uses parameters a heading over them, a parameter under each place that
 // uses it) or by parameter name (each parameter a heading over the places

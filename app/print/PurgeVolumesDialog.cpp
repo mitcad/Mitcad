@@ -35,6 +35,7 @@
 #include <QtLogging>
 
 #include "../browser/DocumentHost.hpp"
+#include "../framework/AlignedValues.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -111,6 +112,14 @@ public:
     // The text as typed, as the AppKit table commits it: the cell and the
     // window take it from there.
     model->setData(index, static_cast<QLineEdit*>(editor)->text(), Qt::EditRole);
+  }
+
+protected:
+  // The volumes in tabular digits (mitcad#4540): right-aligned in one unit,
+  // their digits stand under each other.
+  void initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const override {
+    QStyledItemDelegate::initStyleOption(option, index);
+    option->font = tabularDigits(option->font);
   }
 };
 

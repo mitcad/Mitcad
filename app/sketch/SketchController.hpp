@@ -70,6 +70,11 @@ public:
   // A message on the status line at its level (mitcad#1051; the main
   // window's DocumentHost::showStatus).
   virtual void showStatus(const QString& message, NoticeLevel level) = 0;
+  // A notice (notice(), and the prompt that follows it at its level): what
+  // an action did, which the message band shows at a Hint level too while
+  // Preferences › Display › Show hints in the message band is off
+  // (mitcad#4535; MessageCenter::post's `notice`). Otherwise as showStatus.
+  virtual void showNotice(const QString& message, NoticeLevel level) { showStatus(message, level); }
   // An error raised by a source that lasts only while it is open
   // (mitcad#1621, MessageEntry::source): `sketch/editor` (a value editor's
   // own check), `sketch/tool` (the running tool), `sketch` (sketch mode).

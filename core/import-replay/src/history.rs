@@ -121,6 +121,15 @@ pub trait StoredGeometry<S> {
         let _ = source;
         None
     }
+    // Flat patterns (mitcad#4318).
+    /// The flat patterns the file keeps in assets of their own, beside the
+    /// design: the developed blank of a sheet-metal component, each with
+    /// a history of its own. Their bodies are in no state and among no
+    /// final bodies: they are no bodies of the design (MitCad derives a
+    /// sheet-metal body's Flat Pattern from the body when it is asked for).
+    fn flat_patterns(&mut self) -> usize {
+        0
+    }
 }
 
 /// A mesh body the file stores (mitcad#1366): triangles that no history
@@ -938,6 +947,11 @@ impl<'g, S: Clone> Oracle<'g, S> {
     /// See [`StoredGeometry::stored_copy`] (mitcad#4069).
     pub fn stored_copy(&mut self, source: &str) -> Option<StoredBody<S>> {
         self.geometry.stored_copy(source)
+    }
+
+    /// See [`StoredGeometry::flat_patterns`] (mitcad#4318).
+    pub fn flat_patterns(&mut self) -> usize {
+        self.geometry.flat_patterns()
     }
 }
 

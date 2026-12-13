@@ -72,9 +72,9 @@ $menus = [ordered]@{
   'SOLID/ASSEMBLE' = $assemble
   'SOLID/CONSTRUCT' = $construct
   'SOLID/INSPECT' = 'Measure | Interference | Section Analysis | Print Analysis | Draft Analysis | Symmetry Check | Point Cloud Deviation | Minimum Radius | Continuity Analysis | Minimum Distance | Accessibility Analysis | Thickness Analysis | Zebra | Curvature Map | Isocurve Analysis | Environment Map | Curvature Comb | Check Geometry | Physical Properties | Center of Mass | Add Comment'
-  'SOLID/INSERT' = ('Insert Component | Insert from Library' +
-    ' | - | Insert Mesh | Insert DXF | Insert SVG | Insert Points | Insert Board... | From an Open Design... | Component from Web... | Import...' +
-    ' | Image Reference | Point Cloud | Decal').Replace('...', $e)
+  'SOLID/INSERT' = ('Insert from Library | Insert Component | From an Open Design... | Component from Web... | Insert Board...' +
+    ' | - | Import... | Insert Mesh | - | Insert DXF | Insert SVG | Insert Points' +
+    ' | - | Image Reference | Point Cloud | - | Decal').Replace('...', $e)
   'SURFACE/CREATE' = 'Create Sketch | - | Surface Extrude | Surface Revolve | Surface Sweep | Surface Loft | Surface Helix' +
     ' | - | Patch | Ruled Surface | Boundary Surface | Blend Surface | - | Offset Surface | Midsurface' +
     ' | - | Reference Geometry | Reference Edges'
@@ -103,7 +103,7 @@ $buttons = [ordered]@{
   'SOLID/ASSEMBLE' = 'solid.new_component, assemble.joint, assemble.constraint_one'
   'SOLID/CONSTRUCT' = 'construct.offset_plane, construct.plane_angle, construct.midplane'
   'SOLID/INSPECT' = 'inspect.measure, inspect.section'
-  'SOLID/INSERT' = 'insert.component, insert.mesh, insert.dxf'
+  'SOLID/INSERT' = 'insert.library_component'
   'SURFACE/CREATE' = 'sketch.create, surface.extrude, surface.patch'
   'SURFACE/MODIFY' = 'surface.trim, surface.thicken'
   'SURFACE/CONSTRUCT' = 'construct.offset_plane, construct.plane_angle, construct.midplane'

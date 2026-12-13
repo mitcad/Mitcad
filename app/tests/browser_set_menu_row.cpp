@@ -8,8 +8,17 @@
 // the Floating Card and the Floating Rows layout, without selecting it, and
 // an invalid node paints it plain again with Base still selected. A click on
 // the set's row afterwards still selects its member Lid.
+//
+// Isolate in the set's menu and on the rows (mitcad#4572, cloud report
+// #1722; browser/IsolationTargets): a set of two bodies, a placed component
+// and a sketch among other bodies isolates those two bodies and the
+// component; a set of sketches only and an empty set isolate nothing (the
+// entry is disabled with its reason). A row's Isolate takes the body and
+// component rows selected with it, a set's member rows as the items' own,
+// and the row alone when it is not selected.
 #include "UnitTests.hpp"
 #include "browser/BrowserPanel.hpp"
+#include "browser/IsolationTargets.hpp"
 #include "framework/ChromeStyle.hpp"
 
 #include <cstdio>
@@ -233,6 +242,150 @@ void layoutTests(ChromeStyle style, bool rows, const char* name) {
   setChromeStyle(was);
 }
 
+QJsonObject setMember(const char* kind, const char* key, const char* reference, const char* name,
+                      const char* type = "", const char* occurrence = "", const char* component = "C0") {
+  QJsonObject made{{QStringLiteral("kind"), QString::fromLatin1(kind)},
+                   {QStringLiteral("name"), QString::fromLatin1(name)},
+                   {QStringLiteral("occurrence"), QString::fromLatin1(occurrence)},
+                   {QStringLiteral("component"), QString::fromLatin1(component)},
+                   {QStringLiteral("exists"), true},
+                   {QStringLiteral("active"), true}};
+  if (key[0] != '\0') {
+    made.insert(QString::fromLatin1(key), QString::fromLatin1(reference));
+  }
+  if (type[0] != '\0') {
+    made.insert(QStringLiteral("type"), QString::fromLatin1(type));
+  }
+  return made;
+}
+
+// Root (C0) with the bodies Lid (F1.b0), Base (F2.b0) and Cover (F3.b0)
+// and Sketch1 (F4); Rail:1 (O1) places C1. Parts holds Lid, Base, Rail:1
+// and Sketch1; Profiles holds Sketch1 alone; Zeta is empty.
+DocumentSnapshot isolationDesign() {
+  DocumentSnapshot snapshot;
+  DocumentSnapshot::Component root;
+  root.uid = QStringLiteral("C0");
+  root.name = QStringLiteral("Root");
+  root.bodies << QStringLiteral("F1.b0") << QStringLiteral("F2.b0") << QStringLiteral("F3.b0");
+  snapshot.components.append(root);
+  DocumentSnapshot::Component rail;
+  rail.uid = QStringLiteral("C1");
+  rail.name = QStringLiteral("Rail");
+  snapshot.components.append(rail);
+  snapshot.bodies.insert(QStringLiteral("F1.b0"), body("F1.b0", "Lid"));
+  snapshot.bodies.insert(QStringLiteral("F2.b0"), body("F2.b0", "Base"));
+  snapshot.bodies.insert(QStringLiteral("F3.b0"), body("F3.b0", "Cover"));
+  DocumentSnapshot::Feature sketch;
+  sketch.uid = QStringLiteral("F4");
+  sketch.name = QStringLiteral("Sketch1");
+  sketch.type = QStringLiteral("sketch");
+  sketch.component = QStringLiteral("C0");
+  sketch.status = QStringLiteral("ok");
+  snapshot.features.append(sketch);
+  DocumentSnapshot::Occurrence placed;
+  placed.uid = QStringLiteral("O1");
+  placed.path = QStringLiteral("O1");
+  placed.name = QStringLiteral("Rail:1");
+  placed.component = QStringLiteral("C1");
+  snapshot.occurrences.append(placed);
+  snapshot.activeComponent = QStringLiteral("C0");
+  const QJsonArray parts{setMember("body", "body", "F1.b0", "Lid"), setMember("body", "body", "F2.b0", "Base"),
+                         setMember("component", "", "", "Rail:1", "", "O1", "C1"),
+                         setMember("feature", "feature", "F4", "Sketch1", "sketch")};
+  const QJsonArray profiles{setMember("feature", "feature", "F4", "Sketch1", "sketch")};
+  snapshot.selectionSets =
+      QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("Parts")}, {QStringLiteral("members"), parts}},
+                 QJsonObject{{QStringLiteral("name"), QStringLiteral("Profiles")},
+                             {QStringLiteral("members"), profiles}},
+                 QJsonObject{{QStringLiteral("name"), QStringLiteral("Zeta")},
+                             {QStringLiteral("members"), QJsonArray()}}};
+  return snapshot;
+}
+
+SelectionItem bodyItem(const char* uid) {
+  SelectionItem item;
+  item.kind = SelectKind::Body;
+  item.owner = QString::fromLatin1(uid);
+  return item;
+}
+
+bool hasBody(const Selection& items, const char* uid) {
+  for (const SelectionItem& item : items) {
+    if (item.kind == SelectKind::Body && item.owner == QString::fromLatin1(uid) && item.occurrence.isEmpty()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool hasOccurrence(const Selection& items, const char* path) {
+  for (const SelectionItem& item : items) {
+    if (item.kind == SelectKind::Component && item.occurrence == QString::fromLatin1(path)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The member row of `set` named `name`.
+BrowserNode memberNamed(const BrowserPanel& panel, const QString& set, const QString& name) {
+  for (const BrowserNode& node : panel.setMemberNodes(set)) {
+    if (node.name == name) {
+      return node;
+    }
+  }
+  return BrowserNode();
+}
+
+void isolationTests() {
+  BrowserPanel panel;
+  panel.rebuild(isolationDesign(), false);
+
+  // The set's Isolate: Lid, Base and Rail:1, not Cover nor the sketch.
+  const Selection parts = isolationTargetsOf(setMemberItems(panel.setMemberNodes(QStringLiteral("Parts"))));
+  CHECK(parts.size() == 3);
+  CHECK(hasBody(parts, "F1.b0"));
+  CHECK(hasBody(parts, "F2.b0"));
+  CHECK(hasOccurrence(parts, "O1"));
+  CHECK(!hasBody(parts, "F3.b0"));
+
+  // A set of sketches only has members but nothing to isolate (Isolate
+  // disabled, "The set has no bodies or components"); an empty set has no
+  // members ("The set is empty").
+  const Selection profiles = setMemberItems(panel.setMemberNodes(QStringLiteral("Profiles")));
+  CHECK(profiles.size() == 1 && profiles.first().kind == SelectKind::Sketch);
+  CHECK(isolationTargetsOf(profiles).isEmpty());
+  CHECK(panel.setMemberNodes(QStringLiteral("Zeta")).isEmpty());
+  CHECK(isolationTargetsOf(setMemberItems(panel.setMemberNodes(QStringLiteral("Zeta")))).isEmpty());
+
+  // Two member rows of Parts selected (their items, as a click on them
+  // picks them): Isolate on one of them takes both, also on the items' own
+  // rows, which have the same items.
+  const SelectionItem lid = memberNamed(panel, QStringLiteral("Parts"), QStringLiteral("Lid")).item();
+  const SelectionItem base = memberNamed(panel, QStringLiteral("Parts"), QStringLiteral("Base")).item();
+  CHECK(lid.kind == SelectKind::Body && lid.owner == QStringLiteral("F1.b0"));
+  CHECK(base.kind == SelectKind::Body && base.owner == QStringLiteral("F2.b0"));
+  const Selection selected{lid, base};
+  const Selection onMember = isolationTargetsOf(menuRowItems(selected, lid));
+  CHECK(onMember.size() == 2 && hasBody(onMember, "F1.b0") && hasBody(onMember, "F2.b0"));
+  const Selection onOwnRow = isolationTargetsOf(menuRowItems(selected, bodyItem("F2.b0")));
+  CHECK(onOwnRow.size() == 2 && hasBody(onOwnRow, "F1.b0") && hasBody(onOwnRow, "F2.b0"));
+
+  // A selected component row goes with them; a selected sketch is left out.
+  const SelectionItem rail = memberNamed(panel, QStringLiteral("Parts"), QStringLiteral("Rail:1")).item();
+  const SelectionItem sketch = memberNamed(panel, QStringLiteral("Parts"), QStringLiteral("Sketch1")).item();
+  CHECK(rail.kind == SelectKind::Component && rail.occurrence == QStringLiteral("O1"));
+  const Selection mixed = isolationTargetsOf(menuRowItems({lid, rail, sketch}, rail));
+  CHECK(mixed.size() == 2 && hasBody(mixed, "F1.b0") && hasOccurrence(mixed, "O1"));
+
+  // A row that is not selected: the row alone, as before.
+  const Selection alone = isolationTargetsOf(menuRowItems(selected, bodyItem("F3.b0")));
+  CHECK(alone.size() == 1 && hasBody(alone, "F3.b0"));
+  const Selection nothingSelected = isolationTargetsOf(menuRowItems(Selection(), bodyItem("F1.b0")));
+  CHECK(nothingSelected.size() == 1 && hasBody(nothingSelected, "F1.b0"));
+}
+
 } // namespace
 
 int browserSetMenuRowTests() {
@@ -240,6 +393,7 @@ int browserSetMenuRowTests() {
   layoutTests(ChromeStyle::Docked, false, "Docked");
   layoutTests(ChromeStyle::Floating, false, "Floating Card");
   layoutTests(ChromeStyle::Floating, true, "Floating Rows");
+  isolationTests();
   return failures;
 }
 MITCAD_UNIT_TEST(browserSetMenuRowTests);

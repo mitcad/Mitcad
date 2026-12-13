@@ -276,7 +276,7 @@ fn a_grids_free_height_is_checked_and_kept_in_the_file() {
         ),
         (
             json!({"name": "base", "kind": "face", "height": 10}),
-            "a face frame has no height (a grid's or a foot's)",
+            "a face frame has no height (a grid's, a foot's or a shaft's)",
         ),
     ] {
         let error = refused(

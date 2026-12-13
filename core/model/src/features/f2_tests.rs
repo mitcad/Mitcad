@@ -711,6 +711,13 @@ fn a_split_previews_its_extended_tool_past_the_bodies() {
                              "tool": {"type": "body", "body": BodyUid::new(other, 0)}}));
     b.doc.preview_add(&by_body, None).unwrap();
     assert!(b.doc.preview_tool().is_none());
+    // Open sketch curves (mitcad#4509): swept through the body as Extend
+    // Splitting Tool lengthens them, clipped as a face's.
+    let (lines, ids) = line_sketch(&mut b, &[([-5.0, 20.0], [65.0, 20.0])], false);
+    let by_line = def(json!({"type": "split_body", "bodies": [b.body],
+                             "tool": {"sketch": lines, "curves": [ids[0].curve_name()]}}));
+    b.doc.preview_add(&by_line, None).unwrap();
+    assert_eq!(reaches(&b), "extended_tool(body,true)");
     // A kernel that cannot extend a tool still splits.
     b.doc.kernel().fail.borrow_mut().insert("extended_tool");
     let split = def(json!({"type": "split_body", "bodies": [b.body], "tool": face}));
@@ -1444,4 +1451,43 @@ fn closed_curves_split_by_their_regions_and_missing_curves_fail_in_words() {
         .to_owned();
         assert!(error.contains(&format!("has no curve {curve}")), "{error}");
     }
+}
+
+#[test]
+fn offset_face_carrying_its_tangent_chain_reaches_the_kernel_and_stays_out_of_old_files() {
+    // mitcad#4531: Offset Face with `carry_tangent` (the `.f3d` import's
+    // reading) goes to the kernel's offset that carries the chain, before
+    // `tangent_chain`; a definition without it is written back without it.
+    let mut b = block();
+    let carried = add!(
+        b,
+        json!({"type": "offset_face", "body": b.body, "faces": [top(&b)], "distance": -0.1,
+               "carry_tangent": true, "tangent_chain": true}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, carried), FeatureStatus::Ok);
+    assert!(
+        history(&b, b.body).ends_with(",-0.1,carry_tangent)"),
+        "{}",
+        history(&b, b.body)
+    );
+    let alone = add!(
+        b,
+        json!({"type": "offset_face", "body": b.body, "faces": [top(&b)], "distance": 1.0}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, alone), FeatureStatus::Ok);
+    let carries = |uid| {
+        let crate::features::FeatureDef::OffsetFace(def) = &b.doc.feature(uid).unwrap().def else {
+            panic!("an offset face");
+        };
+        def.carry_tangent
+    };
+    assert!(carries(carried));
+    assert!(!carries(alone));
+    let json = b.doc.to_json();
+    assert_eq!(json.to_string().matches("carry_tangent").count(), 1);
+    let loaded = crate::Document::from_json(&json, crate::testing::MockKernel::default()).unwrap();
+    assert_eq!(loaded.state(), b.doc.state());
+    assert_eq!(loaded.to_json(), json);
 }

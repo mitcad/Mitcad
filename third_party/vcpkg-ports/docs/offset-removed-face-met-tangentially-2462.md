@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
-# A removed face beside roundings: the arc join (2463), the wall strips (2462) and the top crossed past its edges (4166, 4372)
+# A removed face beside roundings: the arc join (2463), the wall strips (2462) and the top crossed past its edges (4166, 4372, 4473, 4483, 4482)
 
-mitcad#2463, mitcad#2462, mitcad#4166 and mitcad#4372, GitHub mitcad/Mitcad#645.
+mitcad#2463, mitcad#2462, mitcad#4166, mitcad#4372, mitcad#4473, mitcad#4483 and mitcad#4482, GitHub mitcad/Mitcad#645.
 Follow-ups of [2433](offset-vanishing-beside-removed-face-2433.md). Back
 to the [port's README](../README.md).
 
@@ -38,6 +38,28 @@ to the [port's README](../README.md).
   rounding's offset past the top only along the middle of their edge; and
   on bodies hundreds of millimetres across. Sharp: before, done and invalid
   or not done; now one valid solid of the expected volume.
+- **4473** makes the arc join fail, named, where it cannot build such a
+  wall: the same cylinder Rounded, whose shallow notch's sides and bottom
+  vanish beside the tubes along their edges, or whose top the back wall's
+  offset crosses. Before, done and invalid (and a pocket of that kind
+  in a plain cylinder done and valid without the pocket); now not done,
+  with BRepOffset_VanishingBesideTube or BRepOffset_TangentCapCrossed.
+  Building those walls is left to mitcad#4482 and mitcad#4483.
+- **4483** builds the crossed top's wall in the arc join: the cylinder at
+  back 17.0, inside, Rounded, failed (4473; before that done and invalid,
+  9286.59 mm3). Now it gives one valid solid of the expected 8237.354 mm3.
+  The top stays the wall's end over the notch. The back wall's offset and
+  the tubes along the notch's inner corner edges, carried on past those
+  edges' ends, end on the top's plane. Elsewhere the wall ends in the strip
+  along the top's edge, which ends on the tubes.
+- **4482** drops a face whose offset vanishes beside a tube in the arc
+  join: the cylinder's shallow notch at back 18.5 (inside and outside) and
+  17.6 (inside), the same notch as a pocket in a plain cylinder, and
+  4166's block at 18.5, which 4473 refused. The tube along the face's edge
+  is cut by the offset of the face across it instead. Now each gives one
+  valid solid of the expected volume. A face beside a tube that vanishes
+  otherwise (a thin neck's sides, two slivers meeting at a corner) is still
+  refused, named.
 
 ## The cases
 
@@ -236,6 +258,218 @@ What changed:
   there, oriented as `EdgeInter` orients it, so that the section is cut
   there and its piece past the notch dropped.
 
+### 4473: what the arc join cannot build fails, named
+
+The cylinder of 4372 (radius 20, rounded 4, the notch 4.8 wide and 12.5
+deep, its back wall at y = b), its top removed, by 2: inside with the arc
+join, outside with both joins. The notch reaches only 1.5 (b 18.5) to 3
+(b 17.0) into the cylinder's side at its middle.
+
+- Inside, Rounded, b 18.5: the notch's sides (their offsets at x +-4.4,
+  between the tube along their edge to the back wall at y 18.5 and the
+  cylinder's offset, radius 18, at y 17.45: turned inside out by 1.05)
+  and its bottom (its offset at z 10.5, between that tube's line at
+  y 18.5 and the cylinder's offset at y 18 at its middle, 17.84 at its
+  ends: by 0.5 to 0.66)
+  vanish. The arc join keeps every face with a tube along an edge
+  (`FindVanishingFaces`: "the tube would lose a side"): the faces' offsets
+  stayed with their own outlines, the cylinder's offset got no edge at
+  its top (z 21) and the result was done and invalid, 8151.65 mm3 (the
+  wall's volume 8153.148: the body less the plain cavity less the notch
+  grown by 2 with round edges and corners).
+- Inside, Rounded, b 17.6: the sides vanish (by 0.15), the bottom stays
+  (a strip 0.24 to 0.4 wide); the back wall's offset (y 15.6) crosses the top
+  too. Done and invalid, 9211.36 mm3 (expected 8199.571).
+- Inside, Rounded, b 17.0: no face vanishes (the sides' offsets a strip
+  0.45 wide); the back wall's offset (y 15) crosses the top, which only
+  the intersection join keeps as the wall's end (4166): the top's strip
+  (from 2462) stayed open where the tubes along the notch's inner corner
+  edges (ending at z 24.83, where those edges meet the rounding) and the
+  back wall's offset cut the rounding's offset under it. Done and invalid,
+  9286.59 mm3 (expected 8237.354).
+- Outside, Rounded, b 18.5: the notch's bottom (its offset at z 14.5,
+  between the back wall's offset at y 20.5 and the tube along its edge to
+  the cylinder's side at y 20.0: by 0.5) and sides (between y 20.5 and
+  the tube along their edge to the side at y 19.86: by 0.64) vanish. Done
+  and invalid, 10489.88 mm3 (the closed offset of the same body, outside,
+  is not done either).
+- Outside, Sharp at 18.5, 17.6 and 17.0, and Rounded at 17.6 and 17.0:
+  valid, the closed offset's volume less the body's less the slab over the
+  top (10543.43, 10586.93, 10616.71; 10444.14, 10472.09 mm3).
+
+The same notch as a pocket in a plain cylinder (z 12.5 to 20), closed,
+inside, Rounded, at b 18.5 and 17.6: done and valid, 21375.4 mm3, the
+volume of the plain cylinder's offset (radius 18, 21 tall): the pocket's
+faces left out with their tubes. At b 17.0: 21128.38 mm3, exactly the
+cylinder less the pocket grown by 2.
+
+`FindVanishingFaces` now judges, with the arc join, the faces with a
+tube along an edge as it judges the others (`VanishesBetween`: the images
+at the tube's edge moved along the normal, at the other edges where the
+offsets meet); one vanishing between two opposite edges of kept faces is
+not taken as vanishing but fails the offset
+(`BRepOffset_VanishingBesideTube`, a new value of `BRepOffset_Error`).
+Not across an edge of a removed face (the face is extended to it, and the
+removed face gets no offset to vanish against: the branch of two pipes
+joined, its end removed), nor between a seam and itself (the sides of a
+closed face in chains of edges: the main pipe there, lab cases
+`2770-equal-pipes-joined`, `2850-equal-pipes-joined-rounded` and
+`2418-pipe-shell`, whose Rounded walls stay valid). A cap met only
+tangentially whose tangent faces have neighbours whose offsets meet
+theirs past its edges
+(`FindOffsetsPastTangentEdges`) fails an inward offset with the arc join
+(`BRepOffset_TangentCapCrossed`). Removed faces are not judged. The
+intersection join is untouched, and so is the complete intersection
+(`Inter` true, which intersects every offset with every other and builds
+OCCT's `offset/shape_type_a/A2`, a closed arc join offset of that kind;
+MitCad's Shell does not ask for it).
+
+| case | before | after |
+| --- | --- | --- |
+| inside, Rounded, 18.5 | done, invalid, 8151.65 | not done, VanishingBesideTube |
+| inside, Rounded, 17.6 | done, invalid, 9211.36 | not done, VanishingBesideTube |
+| inside, Rounded, 17.0 | done, invalid, 9286.59 | not done, TangentCapCrossed |
+| outside, Rounded, 18.5 | done, invalid, 10489.88 | not done, VanishingBesideTube |
+| outside, Rounded, 17.6 and 17.0; Sharp | valid | the same |
+| pocket, closed, inside, Rounded, 18.5 and 17.6 | done, valid, 21375.4 (no pocket) | not done, VanishingBesideTube |
+| pocket, closed, inside, Rounded, 17.0 | valid, 21128.38 | the same |
+| pocket, open, inside, Rounded, 18.5 and 17.6 | done, valid, 7952.51 and 7920.11, 10 faces (no pocket) | not done, VanishingBesideTube |
+| 4166's block, inside, Rounded, 17.6, 17.0, 17.9 | done, invalid | not done, TangentCapCrossed |
+| 4166's block, inside, Rounded, 18.5 | done, invalid, 13196.91 | not done, VanishingBesideTube |
+| lab case 3384, the neck at 0.24, Rounded | done, invalid | not done, VanishingBesideTube |
+
+What building them would need (mitcad#4482 and mitcad#4483): for a face
+vanishing beside a tube, the tube's edge on the face's offset replaced by
+the tube's section
+with the offset of the face across (patch 2433's `ConnexIntByArcAcrossVanished`
+taking a tube as a face across), and the tubes of two vanished faces'
+edges meeting where they met at a vertex of no sphere; for the crossed
+top, 4166's cap and strips in the arc join (`ContextIntByArc` with the
+crossing faces' and tubes' sections), the tubes along the notch's inner
+corner edges carried on past those edges' ends to the top's plane
+(built by [4483](#4483-the-top-crossed-past-its-edges-in-the-arc-join)
+and [4482](#4482-a-face-vanishing-beside-a-tube-dropped)).
+
+### 4483: the top crossed past its edges in the arc join
+
+The cylinder of 4473 at b 17.0, and 4166's notched block (60 x 40 x 25,
+its top edges rounded 4), inside by 2 with the arc join, the top removed.
+Expected: the body less the cavity. The cavity is the plain body's: the
+cylinder of radius 18 from z 2 (or the box 2 in), its top edges rounded
+2, with the top's prism down to z 23. The notch grown by 2 with round
+edges and corners is taken out of it.
+
+| case | before (4473) | after | expected |
+| --- | --- | --- | --- |
+| cylinder, b 17.0 | not done, TangentCapCrossed (before 4473: done, invalid, 9286.59) | valid, 8237.354, 25 faces | 8237.354 |
+| block, b 17.6 | not done, TangentCapCrossed | valid, 13931.52, 40 faces | 13931.52 |
+| block, b 17.0 | not done, TangentCapCrossed | valid, 13970.45, 40 faces | 13970.45 |
+| block, b 17.9 | not done, TangentCapCrossed | valid, 13912.51, 40 faces | 13912.51 |
+
+The wall ends on the top's plane over the notch. There the cap is
+bounded by its edge's piece between the tubes, the tubes' sections and
+the back wall's offset's. The back wall's offset and the tubes along the
+notch's inner corner edges reach the top's plane. Those edges end at
+z 24.83, where they meet the rounding; their tubes are carried on past
+those ends. Elsewhere the wall ends in the strip along the top's edge.
+The strip is cut where the tubes cross it and ends at the rounding's
+offset (z 23).
+
+Three things stood in the way once those faces were extended and
+intersected:
+
+- the points where three faces meet (the cap, its strip and a tube; the
+  strip, a tube and the rounding's offset) came onto the edges there
+  with one orientation, or with the wrong one, and the loops dropped
+  pieces;
+- the rounding's offset's closed edge at z 23 was held twice at its
+  closure, and its piece from there to the first tube was lost;
+- with every piece of the top's edge, the cap closed the whole disc and
+  the strip no loop.
+
+### 4482: a face vanishing beside a tube dropped
+
+The cylinder of 4473 (radius 20, its top edge rounded 4, the notch 4.8
+wide and 12.5 deep at y = b), its top removed, by 2 inside and outside with
+the arc join; the same notch as a pocket in a plain cylinder (z 12.5 to
+20), closed and open, inside; 4166's notched block at b 18.5, inside.
+Expected inside: the body less the cavity (as in
+[4483](#4483-the-top-crossed-past-its-edges-in-the-arc-join), the plain
+body's cavity less the notch grown by 2 with round edges and corners; for
+the pocket the cylinder of radius 18 from z 2 to 23, or to 25 with the top
+open, less the pocket grown by 2). Outside: the closed offset less the
+body less the slab over the top.
+
+| case | before (4473, 4483) | after | expected |
+| --- | --- | --- | --- |
+| cylinder, b 18.5, inside | not done, VanishingBesideTube | valid, 8153.148, 17 faces | 8153.148 |
+| cylinder, b 17.6, inside | not done, VanishingBesideTube | valid, 8199.571, 23 faces | 8199.571 |
+| cylinder, b 18.5, outside | not done, VanishingBesideTube (closed: not done) | valid, 10404.19, 19 faces (closed: valid, 42942.24) | 10404.19 |
+| pocket, b 18.5, closed / open | not done, VanishingBesideTube | valid, 21272.8 / 8055.11 | 21272.8 / 8055.11 |
+| pocket, b 17.6, closed / open | not done, VanishingBesideTube | valid, 21187.03 / 8108.477 | 21187.03 / 8108.475 |
+| block, b 18.5, inside | not done, VanishingBesideTube | valid, 13881.29, 32 faces | 13881.29 |
+| cylinder, b 17.6, outside | valid, 10444.14 (closed: valid, 42930.83) | the same | 10444.14 |
+| pocket, b 18.5, outside, closed / open | not done, VanishingBesideTube | valid, 43846.6 / 9558.129 | 43846.62 / 9558.144 |
+| pocket, b 17.6, outside, closed / open | valid, 43843.9 / 9587.83 | the same | 43843.92 / 9587.845 |
+
+The pocket's outside volumes are expected from booleans: the cylinder
+grown by 2 (with a ball's edges) less the pocket's region where the
+offset does not reach (the pocket eroded by 2, built from boxes and
+cylinders); they agree to 2e-6 relative, the closed offsets to 5e-7.
+
+Inside at b 18.5 the notch's sides (their offsets at x +-4.4, between the
+tube along their edge to the back wall at y 18.5 and the cylinder's offset
+at y 17.45) and its bottom (z 10.5) vanish. Their offsets are dropped,
+and so is the tube along the edge between them, which lies past both. The
+tubes along the back wall's edges and the spheres at its corners are cut
+by the cylinder's offset (radius 18) and, above z 21, by the rounding's.
+At 17.6 the sides vanish and the bottom stays; the back wall's offset
+crosses the top too, and the cap's strip is then crossed only by those
+tubes. Outside at 18.5 the bottom's and the sides' offsets vanish
+between the back wall's offset (y 20.5) and the tubes along their edges
+to the cylinder's side, which the back wall's offset cuts and which meet
+each other at the notch's lower outer corners (no sphere there).
+
+Three things stood in the way:
+
+- the arc join kept every face with a tube along an edge, and the faces
+  across it were found only by the shared edge's other face (the back
+  wall), not the tube;
+- in the rounded body a side's edge to the back wall runs on up the
+  rounding (to z 24), its edge on the cylinder only to z 21; the station
+  past that end was compared with the end point, where the images do not
+  cross, and the side was taken as vanishing in parts only;
+- at 17.6 the vertices where the tubes cross the top's edge came onto it
+  one way only: the strips crossed only by tubes (the sides' offsets no
+  longer cross them) left it so in their 2D intersections, the piece of
+  the top's edge between the tubes was lost, and the cap closed the rest
+  of the disc (done, invalid, -51386.42 mm3);
+- outside with the top open, the cylinder's offset is extended to the
+  removed top (`ToContext`), and there its edges to the tubes beside the
+  pocket's vanished faces were left out as edges to vanished faces: the
+  offset had no dent at the pocket's mouth (valid, 9574.426, 16.3 mm3 too
+  much).
+
+Dropping is held to what the arc join builds right; otherwise the offset
+still fails with BRepOffset_VanishingBesideTube:
+
+- a face is dropped only where each pair it vanishes between is a tube's
+  edge and an edge where the offsets meet by intersection, the tube's
+  other face kept (lab case 3384's neck at 0.24, whose sides vanish
+  between their edges to each other, and lab case 2383's round notch's
+  0.01 mm slivers stay refused: dropping them left invalid solids);
+- a face whose offset vanishes at some stations and turns inside out at
+  others is refused (lab case 4372's cylinder at b 17.9, inside: its
+  bottom; dropped it left an invalid solid), unless it shares an edge
+  with a removed face or is next to such a face (the cylinder at 17.0,
+  whose sides turn partly inside out near the rounding, built by 4483);
+- when faces were dropped and a kept face got no offset (it turned inside
+  out), the walls collapse and the offset is refused (lab case 4517's
+  boss thinner than twice the offset, Rounded: three shells
+  otherwise);
+- a side is judged a second time, with the stations past the opposite
+  edge's end left out, only where the stations do not all vanish.
+
 ## Not covered
 
 (Follow-up: [2494](offset-chained-rounding-and-seam-run-2494.md) builds
@@ -260,14 +494,29 @@ MitCad's words, and opens the loft without its rounding Rounded.)
 - A cap met tangentially by some neighbours and at a crease by others
   stays a cap (the strips would have to be cut by the walls of the creased
   edges).
-- **The top crossed past its edges in the arc join (Rounded) or outward**
-  (4166): only the intersection join inward keeps such a cap; the arc join
-  and outward offsets take the strips alone, as before (mitcad#4372 left
-  them as they were: on the round top of the cylinder below the arc join
-  gives invalid results at every depth tried, 17.0, 17.6 and 18.5, the
-  last already without the notch's crossing). The cap must be planar.
+- **The top crossed past its edges** (4166): the intersection join
+  inward, and since [4483](#4483-the-top-crossed-past-its-edges-in-the-arc-join)
+  the arc join inward, keep such a cap. Where the strips cannot be made
+  the arc join fails, named (BRepOffset_TangentCapCrossed, patch
+  [4473](#4473-what-the-arc-join-cannot-build-fails-named)). Only
+  the cylinder and 4166's block are tried with the arc join; the rest of
+  4372's stress bodies (the spline extrusions, the bodies hundreds of
+  millimetres across) are not. Outward the offsets
+  past the edges do not cross the top (the cylinder below: the
+  intersection join outward valid at 17.0, 17.6 and 18.5, the arc join
+  at 17.0 and 17.6). The cap must be planar.
   (The same notch on a cylinder, which 4166 left invalid, is closed by
   [4372](#4372-the-top-crossed-only-between-the-sides-offsets).)
+- **A face whose offset vanishes beside a tube** (the arc join): since
+  [4482](#4482-a-face-vanishing-beside-a-tube-dropped) such a face is
+  dropped where each pair of edges it vanishes between is a tube's edge
+  and an edge where the offsets meet by intersection, the tube's other
+  face kept. Otherwise it still fails, named
+  (BRepOffset_VanishingBesideTube, [4473](#4473-what-the-arc-join-cannot-build-fails-named)).
+  Two cases fail that way: lab case 3384's thin neck at 0.24, whose sides
+  vanish between their edges to each other in a ring, and lab case 2383's
+  round notch, Rounded, whose 0.01 mm slivers at the notch's corner
+  vanish on both sides of one tube.
 - A failed thick solid may leave its input's edges with changed
   tolerances and curves; MitCad offsets a copy. The lab's case
   `2462-top-open-met-tangentially` takes a fresh copy per run;
@@ -337,6 +586,100 @@ MitCad's words, and opens the loft without its rounding Rounded.)
   (the sections with no vertex made on them); `PutMadeOnStripSections`
   after `FuseVertices` in `BuildOffsetByInter`.
 
+## 4473: what the arc join cannot build fails, named
+
+### 4473-brepoffset-arc-join-face-vanishing-beside-a-tube-or-tangent-cap-crossed-fails-named
+
+- `BRepOffset_Error.hxx`: `BRepOffset_VanishingBesideTube` and
+  `BRepOffset_TangentCapCrossed` at the end of the enumeration;
+  `BRepTest_FeatureCommands.cxx` reports them.
+- `BRepOffset_MakeOffset.cxx`: `FindVanishingFaces` (a new optional
+  argument, the faces beside a tube whose offset vanishes; given with the
+  arc join without the complete intersection, which then judges those
+  faces instead of leaving them out);
+  `MakeOffsetShape` fails with the first error where such a face is kept
+  (removed faces not counted), and with the second where an inward arc
+  join offset (not the complete intersection) has a cap met only
+  tangentially that `FindOffsetsPastTangentEdges` finds crossed.
+
+## 4483: the top crossed past its edges in the arc join
+
+### 4483-brepoffset-thick-solid-tangent-cap-crossed-arc-join
+
+- `BRepOffset_MakeOffset.cxx`, `MakeOffsetShape`: 4166's cap and strips
+  with the arc join inward too (not the complete intersection). Each face
+  past the cap's edges is recorded with the edge it is extended across to
+  the cap, and so is each tube along a concave edge of such a face from an
+  end of that edge (a vertex with no sphere), with that vertex
+  (`myExtendedToCap`). The tubes join the faces crossing the strips. 4473's
+  refusal stays only where the strips cannot be made (a cap that is not
+  planar).
+- `ToContext`: the faces and tubes recorded are extended to the cap
+  (`ExtentFace` with the cap bound to the edge's or vertex's image, so the
+  tubes run on past the edges' ends to the cap's plane), and so are the
+  faces beside those tubes. Their sections with the cap are kept for the cap
+  (`myCapSections`: the section and the face it bounds). Sections on one
+  cap that share a vertex are kept out of each other's 2D intersection,
+  which would put a second vertex at their common end.
+- `BRepOffset_Inter3d` (`SetSectionsOnCaps`): `ContextIntByArc` skips
+  the strips' far edges, stores the cap's tangent edges with the cap and
+  its strip (with a curve of the edge's image on the strip), stores the
+  cap's sections with it (oriented with `OrientSection`, against the face
+  they bound), and intersects each strip with the offsets of the faces and
+  tubes crossing it (the sections reversed, as in 4166).
+- After the 2D intersections, `CutPointsRoundTangentCaps` puts the points
+  where three faces meet (the cap, its strip and a tube; the strip, a tube
+  and the tangent face's offset) on the edges there as the loops need them:
+  - a vertex the 2D intersections made at another edge's end becomes that
+    edge's own vertex;
+  - a vertex inside a section crossing a cap or strip is held both ways,
+    and one at an edge's end with that end's orientation only;
+  - the closure of a closed edge is held once;
+  - inside a strip's edge running to the strip's end (its seam), the piece
+    toward that end is dropped.
+  The cap's tangent edges are then cut once into all their pieces
+  (`myImageOffset`).
+- `MakeLoops`: the strips are built before the other caps
+  (`BRepOffset_MakeLoops::SetStripsFirst`). `BuildOnContext` gives a strip
+  only the pieces of the cap's edge along which it goes on from the
+  sections crossing it (`stripLeftPieces`), and the cap only the pieces
+  the strips did not take. With all of them, the cap's edge and its
+  sections close two loops, the cap's part and the whole of its outline,
+  and the strip gets no loop.
+
+## 4482: a face vanishing beside a tube dropped
+
+### 4482-brepoffset-arc-join-face-vanishing-beside-a-tube-dropped
+
+- `BRepOffset_MakeOffset.cxx`, `FindVanishingFaces`: with the arc join
+  (not the complete intersection) a face beside a tube keeps the pairs it
+  vanishes between (not a removed face, nor across an edge of one, nor
+  between a seam and itself), judged with `VanishesBetween`'s new
+  `theSkipPastEnds` where the stations do not all vanish: a station whose
+  nearest point of the opposite edge is one of its ends is not counted (at
+  least three counted). It is dropped (`theDropped`) where each pair is a
+  tube's edge (`IsTubeEdge`) and an edge where the offsets meet by
+  intersection, the tube's other face kept; otherwise it stays in the set
+  that fails the offset with `BRepOffset_VanishingBesideTube` (4473), and
+  so does a face whose offset vanishes at some stations and turns inside
+  out at others (`VanishesBetween`'s `thePartlyInsideOut`), unless it
+  shares an edge with a removed face or is next to such a face. Across a
+  tube's edge the face across is the tube (its key, the edge).
+- `MakeOffsetShape`: where faces were dropped, a kept face without an
+  offset image after the build fails the offset with
+  `BRepOffset_VanishingBesideTube` (the walls collapse).
+- `BuildOffsetByArc`: a tube's edge on a vanished face's offset is not
+  stored; a tube between two vanished faces is not stored; a kept face's
+  edge to a tube stays where the face across the tube vanishes, and so
+  does it in `ToContext` on a face extended to a removed face.
+- `BRepOffset_Inter3d::ConnexIntByArcAcrossVanished`: a tube across a
+  vanished face is intersected with the offset of the face across (no
+  reference edge, as at a vertex of no sphere), and so are the spheres at
+  the tube's ends. `ConnexIntByArc` skips faces with no offset at a vertex
+  of no sphere.
+- `CutPointsRoundTangentCaps` (4483): a vertex inside an edge a cap shares
+  with its strip is held both ways.
+
 ## Reports and tests
 
 - `geometry.port.2463` (`p2463-arc-join-face-vanishing-beside-a-removed-face.cpp`),
@@ -383,3 +726,30 @@ MitCad's words, and opens the loft without its rounding Rounded.)
   17.9 and 18.5 (Sharp and Rounded), the stress corpus's other bodies of
   the kind (the cylinder small, the spline extrusions normal, huge and
   thin, the block huge), as in the table above.
+- `geometry.port.4473` (`p4473-arc-join-face-vanishing-beside-a-tube-or-tangent-cap-crossed.cpp`),
+  OCCT alone: the cylinder at 18.5, 17.6 and 17.0, inside Rounded and
+  outside Rounded at 18.5 not done with the named errors; outside Sharp
+  and Rounded at 17.6 and 17.0 one valid solid of the closed offset's
+  volume less the body's less the slab over the top (1e-6 relative); the
+  pocket closed inside Rounded at 18.5 not done, at 17.0 of the exact
+  cavity's volume.
+- OCCT lab case `4473-round-top-notch-arc-join`: the cylinder inside
+  Rounded and outside with both joins, the pocket open and closed inside
+  and outside Rounded, and 4166's block inside Rounded, as in the table
+  of [4473](#4473-what-the-arc-join-cannot-build-fails-named) (since 4483
+  as in the table of [4483](#4483-the-top-crossed-past-its-edges-in-the-arc-join)).
+  `geometry.port.4473` checks the cylinder at 17.0 inside Rounded as a
+  valid solid of the body less the cavity since 4483. Since 4482 it
+  expects one valid solid of the expected volume (1e-6 relative) for every
+  case it named as refused: the cylinder inside Rounded at 18.5, 17.6 and
+  17.0, outside Rounded at 18.5 (with its closed offset), the pocket closed
+  and open inside Rounded at 18.5, 17.6 and 17.0, and 4166's block at 18.5
+  inside Rounded; and the pocket open outside Rounded at every back as the
+  closed offset less the body less what it holds above the top (1e-5).
+- OCCT lab case `4482-shallow-notch-vanishing-beside-tubes`: the cases of
+  the table of [4482](#4482-a-face-vanishing-beside-a-tube-dropped) with
+  their expected volumes.
+- `geometry.port.4483` (`p4483-thick-solid-tangent-cap-crossed-arc-join.cpp`),
+  OCCT alone: the cylinder at 17.0, inside, Rounded, the top removed:
+  one valid solid of the body's volume less the cavity's, built by
+  booleans (1e-6 relative).

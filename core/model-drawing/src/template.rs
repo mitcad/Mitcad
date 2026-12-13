@@ -140,19 +140,23 @@ fn title_block(filled: &Filled, width: f64, height: f64) -> Vec<Group> {
     for (field, value) in t.title_block.fields.iter().zip(&filled.values) {
         let lo = at(field.at);
         let top = lo[1] + field.size[1];
+        // Across the cell (mitcad#4505): 1.5 mm off its left or right
+        // edge, or in its middle; the label as the value.
+        let (x, anchor) = field_x(field, lo[0]);
         if !field.label.is_empty() {
+            let letters = field.label_height.unwrap_or(LABEL_TEXT);
             block.text(
-                [lo[0] + 1.5, top - 1.5 - LABEL_TEXT],
-                LABEL_TEXT,
+                [x, top - 1.5 - letters],
+                letters,
                 0.0,
-                Anchor::Start,
+                anchor,
                 field.label.clone(),
             );
         }
         if !value.trim().is_empty() {
             let letters = field.height.unwrap_or(VALUE_TEXT);
             let (text, h) = fitted(value, letters, field.size[0] - 3.0);
-            block.text([lo[0] + 1.5, lo[1] + 2.0], h, 0.0, Anchor::Start, text);
+            block.text([x, lo[1] + 2.0], h, 0.0, anchor, text);
         }
     }
     if let Some(p) = t.title_block.projection_symbol {
@@ -170,6 +174,16 @@ fn title_block(filled: &Filled, width: f64, height: f64) -> Vec<Group> {
         ));
     }
     out
+}
+
+/// Where a field's texts start across its cell whose left edge is at
+/// `left` on the sheet, and how they hang from there (mitcad#4505).
+fn field_x(field: &TemplateField, left: f64) -> (f64, Anchor) {
+    match field.align {
+        FieldAlign::Left => (left + 1.5, Anchor::Start),
+        FieldAlign::Center => (left + field.size[0] / 2.0, Anchor::Middle),
+        FieldAlign::Right => (left + field.size[0] - 1.5, Anchor::End),
+    }
 }
 
 /// A revision table from `corner` (its lower left corner) to `right`: its

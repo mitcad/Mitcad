@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+# A support bracket (23 items, mitcad#4436, the eleventh link of the
+# fillet and chamfer fallback chain): Fillet4 (#11) rounds the foot of a
+# U-shaped tongue standing on a plate with 2, and three holes of radius
+# 2.1 in the plate reach 0.1 under the rounding. Over each hole the
+# rounding's contact leaves the plate and comes back, the hole's wall
+# cutting the rounding in between; at one hole the wall's seam runs up
+# from the rim there, and its prolongation above the plate bounded only
+# one of its sides: the wall was left open and the item fell back (the
+# replay's other build 50 % off the file's volume). The prolongation
+# bounds both sides now (port patch 3996). Extrude6 (#20) cuts through
+# all with its direction taken from the history (its profile record not
+# read).
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22
+inferred: #20
+volume tolerance: 1e-5

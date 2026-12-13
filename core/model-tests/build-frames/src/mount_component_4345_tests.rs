@@ -26,6 +26,11 @@
 //! - screws of a given part go in every hole, added by the bracket;
 //! - the screw size and length rules, and a component without bodies or a
 //!   mount setup refused in words.
+//!
+//! Mount Component's follow-up (mitcad#4533): the points the holes stand on
+//! and the setup's frames are hidden as they are made; the preview tells
+//! the move from where the component is to where it goes; a slot's centre
+//! is halfway between its arcs.
 
 use std::collections::BTreeSet;
 
@@ -258,7 +263,9 @@ fn a_bracket_mounted_on_a_side_gets_four_linked_holes_in_the_profile() {
 }
 
 #[test]
-fn a_tapped_mount_cuts_the_screw_size_at_its_tap_drill() {
+/// A tapped hole is the thread's bore, its minor diameter D1, as the Hole
+/// command cuts it (mitcad#4533).
+fn a_tapped_mount_cuts_the_screw_sizes_thread_at_its_minor_diameter() {
     let (mut doc, profile, made) = setup(5.5);
     let answer = command(
         &mut doc,
@@ -558,4 +565,264 @@ fn the_screw_size_and_length_follow_the_hole() {
     // A 4 mm plate, a 1 mm washer and 1.5 d of an M5 thread: 12.5, so 16.
     assert_eq!(screw_length(4.0 + 1.0 + 7.5), Some(16.0));
     assert_eq!(screw_length(20.0), Some(20.0));
+}
+
+// mitcad#4533.
+
+#[test]
+fn the_points_the_holes_stand_on_are_hidden() {
+    let (mut doc, profile, made) = setup(5.5);
+    let answer = command(&mut doc, mount_fields(&profile, made, 100.0, json!({}))).unwrap();
+    let points = uids(&answer["points"]);
+    assert_eq!(points.len(), 4, "{answer}");
+    for p in &points {
+        assert_eq!(doc.feature_shown(*p), Some(false), "point {p} is shown");
+    }
+}
+
+#[test]
+fn the_preview_tells_the_move_to_where_the_component_goes() {
+    let (doc, profile, made) = setup(5.5);
+    let mut fields = mount_fields(&profile, made, 100.0, json!({}));
+    fields.as_object_mut().unwrap().remove("cmd");
+    fields["query"] = json!("build_mount_preview");
+    let preview = query(&doc, fields);
+    // The bracket stands at the identity: the move is its placement.
+    let moved = preview["moved"].as_array().expect("moved");
+    assert_eq!(moved.len(), 3, "{preview}");
+    for (axis, row) in moved.iter().enumerate() {
+        let to = preview["placement"]["origin"][axis].as_f64().unwrap();
+        assert!((row[3].as_f64().unwrap() - to).abs() < EPS, "{preview}");
+    }
+    assert!(
+        !preview["occurrence"]
+            .as_str()
+            .unwrap_or_default()
+            .is_empty(),
+        "{preview}"
+    );
+}
+
+#[test]
+fn the_previews_move_starts_where_a_turned_component_is() {
+    // A copy turned and moved before its mount (mitcad#4533: the second
+    // copy's ghost floated off the profile): the move takes it from where
+    // it is drawn to where it goes.
+    let (mut doc, profile, made) = setup(5.5);
+    let mut fields = mount_fields(&profile, made, 100.0, json!({}));
+    fields.as_object_mut().unwrap().remove("cmd");
+    fields["query"] = json!("build_mount_preview");
+    let first = query(&doc, fields.clone());
+    let occurrence = first["occurrence"]
+        .as_str()
+        .expect("its occurrence")
+        .to_string();
+    command(
+        &mut doc,
+        json!({"cmd": "set_occurrence_transform", "occurrence": occurrence,
+               "transform": [[0, -1, 0, 10], [1, 0, 0, 20], [0, 0, 1, 30]]}),
+    )
+    .unwrap();
+    let preview = query(&doc, fields);
+    let moved = preview["moved"].as_array().expect("moved");
+    let row = |r: usize, c: usize| moved[r][c].as_f64().unwrap();
+    // Its origin, now at (10, 20, 30), goes to the placement's.
+    for r in 0..3 {
+        let at = row(r, 0) * 10.0 + row(r, 1) * 20.0 + row(r, 2) * 30.0 + row(r, 3);
+        let to = preview["placement"]["origin"][r].as_f64().unwrap();
+        assert!((at - to).abs() < 1e-6, "{preview}");
+    }
+    // Its X axis, now along Y, goes along the placement's.
+    for r in 0..3 {
+        let to = preview["placement"]["x"][r].as_f64().unwrap();
+        assert!((row(r, 1) - to).abs() < 1e-6, "{preview}");
+    }
+}
+
+#[test]
+fn a_mount_refuses_the_previews_setup() {
+    let (mut doc, profile, made) = setup(5.5);
+    let mut fields = mount_fields(&profile, made, 100.0, json!({}));
+    fields["setup"] = json!({"face": {"origin": [0, 0, 0], "normal": [0, 0, -1]}, "holes": []});
+    let refused = command(&mut doc, fields).unwrap_err();
+    assert!(refused.contains("preview only"), "{refused}");
+}
+
+/// The picks of a plate without its setup (`bracket` without frames): its
+/// underside and one round edge standing for a 5.5 mm hole's rim at
+/// (12, 12) on it, as `build_mount_setup` takes them (the mock kernel's
+/// box faces turned on).
+fn plate_picks(doc: &mut Document<MockKernel>, made: ComponentUid) -> (Value, Value) {
+    use mitcad_model::datum::CurveGeometry;
+    use mitcad_model::ids::BodyUid;
+    use mitcad_model::kernel::Kernel;
+    use mitcad_model::topo::EdgeName;
+
+    doc.kernel().box_faces.set(true);
+    doc.kernel().box_face_outlines.set(true);
+    doc.recompute();
+    // The plate's box, the first feature of its component.
+    let body: BodyUid = doc
+        .state()
+        .features
+        .iter()
+        .find(|e| e.component == made)
+        .and_then(|e| format!("{}.b0", e.uid).parse().ok())
+        .expect("the plate's body");
+    let shape = doc.body_shape(body).expect("its shape");
+    let edge: EdgeName = doc
+        .kernel()
+        .edges(shape)
+        .unwrap()
+        .into_iter()
+        .filter_map(|e| e.name?.parse().ok())
+        .next()
+        .expect("an edge");
+    doc.kernel().edge_curves.borrow_mut().insert(
+        edge.to_string(),
+        CurveGeometry::Circle {
+            center: [12.0, 12.0, 0.0],
+            normal: [0.0, 0.0, 1.0],
+            radius: 2.75,
+            start: [14.75, 12.0, 0.0],
+            end: [14.75, 12.0, 0.0],
+        },
+    );
+    (
+        json!({"body": body.to_string(), "face": format!("{}:bottom", body.feature)}),
+        json!({"body": body.to_string(), "edge": edge.to_string()}),
+    )
+}
+
+#[test]
+fn a_setups_frames_are_hidden() {
+    let mut doc = design();
+    let made = bracket(&mut doc, "Plate", 5.5, false);
+    let (face, hole) = plate_picks(&mut doc, made);
+    let done = command(
+        &mut doc,
+        json!({"cmd": "build_mount_setup", "component": made.to_string(),
+               "face": face, "holes": [hole]}),
+    )
+    .unwrap();
+    assert_eq!(
+        doc.feature_shown(uid(&done["face"]["feature"])),
+        Some(false)
+    );
+    let holes = done["holes"].as_array().unwrap();
+    assert_eq!(holes.len(), 1, "{done}");
+    for h in holes {
+        assert_eq!(doc.feature_shown(uid(&h["feature"])), Some(false));
+        assert!(
+            (h["diameter"].as_f64().unwrap() - 5.5).abs() < EPS,
+            "{done}"
+        );
+    }
+}
+
+#[test]
+fn a_component_set_up_and_mounted_in_one_go_gets_its_screws() {
+    // The preview with the setup still to be made, then Mount's two steps
+    // (the setup, the mount) and the screws as their own step, as the
+    // panel runs them (mitcad#4533: the preview's screws read frames the
+    // setup had not made yet: "the hole frame hole_1 is gone").
+    let mut doc = design();
+    let profile = first(&mut doc, "p40", [0.0, 0.0, 0.0], 1000.0);
+    let made = bracket(&mut doc, "Plate", 5.5, false);
+    let (face, hole) = plate_picks(&mut doc, made);
+    let screw = json!({"library": "test-fasteners", "url": URL, "rev": "v1.0.0",
+                       "component": "screw6-seat"});
+    let hardware = json!({"hardware": {"screw_part": screw, "length": 16}});
+    let mut preview = mount_fields(&profile, made, 100.0, hardware.clone());
+    preview.as_object_mut().unwrap().remove("cmd");
+    preview["query"] = json!("build_mount_preview");
+    preview["setup"] = json!({"face": face, "holes": [hole]});
+    let answer = query(&doc, preview);
+    let holes = answer["holes"].as_array().expect("the preview's holes");
+    assert_eq!(holes.len(), 1, "{answer}");
+    assert!(
+        !holes[0]["hardware"].as_array().unwrap().is_empty(),
+        "{answer}"
+    );
+    // Mount: the setup, the mount without screws, then the screws.
+    command(
+        &mut doc,
+        json!({"cmd": "build_mount_setup", "component": made.to_string(),
+               "face": face, "holes": [hole]}),
+    )
+    .unwrap();
+    let mounted = command(&mut doc, mount_fields(&profile, made, 100.0, json!({}))).unwrap();
+    assert_eq!(uids(&mounted["holes"]).len(), 1, "{mounted}");
+    let screwed = command(
+        &mut doc,
+        json!({"cmd": "build_mount_edit", "component": made.to_string(),
+               "hardware": hardware["hardware"]}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    assert_eq!(
+        screwed["hardware"].as_array().unwrap().len(),
+        1,
+        "{screwed}"
+    );
+}
+
+#[test]
+fn a_slots_centre_is_halfway_between_its_arcs() {
+    use mitcad_model::datum::CurveGeometry;
+    use mitcad_model::slot_centre;
+
+    // A 5.5 mm wide slot from x = -5 to 5 (its arcs' centres) on the XY
+    // plane, and a round hole beside it.
+    let arc_a = CurveGeometry::Circle {
+        center: [-5.0, 0.0, 0.0],
+        normal: [0.0, 0.0, 1.0],
+        radius: 2.75,
+        start: [-5.0, 2.75, 0.0],
+        end: [-5.0, -2.75, 0.0],
+    };
+    let arc_b = CurveGeometry::Circle {
+        center: [5.0, 0.0, 0.0],
+        normal: [0.0, 0.0, 1.0],
+        radius: 2.75,
+        start: [5.0, -2.75, 0.0],
+        end: [5.0, 2.75, 0.0],
+    };
+    let top = CurveGeometry::Line {
+        start: [-5.0, 2.75, 0.0],
+        end: [5.0, 2.75, 0.0],
+    };
+    let bottom = CurveGeometry::Line {
+        start: [5.0, -2.75, 0.0],
+        end: [-5.0, -2.75, 0.0],
+    };
+    let round = CurveGeometry::Circle {
+        center: [20.0, 0.0, 0.0],
+        normal: [0.0, 0.0, 1.0],
+        radius: 2.75,
+        start: [22.75, 0.0, 0.0],
+        end: [22.75, 0.0, 0.0],
+    };
+    let curves = vec![
+        arc_a.clone(),
+        top.clone(),
+        arc_b.clone(),
+        bottom.clone(),
+        round.clone(),
+    ];
+    // The face's normal either way.
+    for normal in [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]] {
+        for seed in [&arc_a, &arc_b, &top, &bottom] {
+            let (centre, width) = slot_centre(&curves, normal, seed).expect("the slot");
+            assert!(
+                centre.iter().all(|c| c.abs() < EPS),
+                "{centre:?} from {seed:?}"
+            );
+            assert!((width - 5.5).abs() < EPS);
+        }
+        // A round hole is no slot.
+        assert!(slot_centre(&curves, normal, &round).is_none());
+    }
+    // Two arcs without the straight edges between them are no slot.
+    assert!(slot_centre(&[arc_a.clone(), arc_b], [0.0, 0.0, 1.0], &arc_a).is_none());
 }

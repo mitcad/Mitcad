@@ -8,8 +8,12 @@
 #      far side: Operation Cut, the cut previewed; the distance is past the
 #      plate's 4 mm.
 #   3. Dragged back up out of the face: Join again.
-#   4. Dragged down through the plate again: Cut; OK cuts a hole through
-#      the plate (160000 - 400 pi = 158743.36 mm3).
+#   4. Dragged down through the plate again: Cut.
+#   5. Extent All (mitcad#4566, GitHub #1595): the negative distance goes
+#      into Flip, All goes down as the distance did, still Cut.
+#   6. Back to Distance: positive with Flip on, still Cut.
+#   7. All again: still Cut; OK cuts a hole through the plate
+#      (160000 - 400 pi = 158743.36 mm3).
 # Run by tools/ui-auto-operation-through-test.sh (Linux).
 expect-ever 'View area'
 wait-idle 30
@@ -69,6 +73,38 @@ wait-log '^Extrude: automatic Operation = Cut' 30
 wait-log '^Preview Extrude: ok' 30
 wait-idle 30
 expect-choice-text operation '^Cut$'
+
+# 5. Extent All (mitcad#4566, GitHub #1595): the negative distance goes
+#    into Flip, so All goes down through the plate as the distance did and
+#    the automatic Operation stays Cut.
+mark
+qt-choice input_extent 'All'
+wait-log '^Extrude: Extent = All' 20
+wait-log '^Extrude: Extent kept the side, Distance [0-9.]*[1-9][0-9.]* mm, Flip on$' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-choice-text operation '^Cut$'
+expect-no-log '^Extrude: automatic Operation = (?!Cut)|^Preview Extrude: failed|^Panel Extrude error'
+
+# 6. Back to Distance: positive with Flip on, still down, still Cut.
+mark
+qt-choice input_extent 'Distance'
+wait-log '^Extrude: Extent = Distance' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-input-text distance '^[0-9.]*[1-9][0-9.]* mm$'
+expect-choice-text operation '^Cut$'
+expect-no-log '^Extrude: Extent kept the side|^Extrude: automatic Operation = (?!Cut)|^Preview Extrude: failed|^Panel Extrude error'
+
+# 7. All again: nothing more to carry, still Cut; OK cuts the hole through
+#    the plate.
+mark
+qt-choice input_extent 'All'
+wait-log '^Extrude: Extent = All' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-choice-text operation '^Cut$'
+expect-no-log '^Extrude: Extent kept the side|^Extrude: automatic Operation = (?!Cut)|^Preview Extrude: failed|^Panel Extrude error'
 mark
 button '^OK$'
 wait-log '^Added extrude \(Cut\)' 30

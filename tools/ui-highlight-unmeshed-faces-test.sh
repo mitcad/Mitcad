@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/ViewTessellation.hpp
+# check-all sources: app/framework/DisplayMeshes.cpp app/MainWindow.cpp tools/cli
+# check-all sources: tools/ui-scripts/highlight-unmeshed-faces.mitcad-ui tools/ui-scripts/highlight-unmeshed-faces.json
+# Highlights of faces the display job could not mesh (mitcad#4562; GitHub
+# mitcad/Mitcad#1592: the timeline's hover of a feature whose body had such
+# a face ran OCCT's mesher over it on the UI thread, and the window stopped
+# answering while the memory ran out) through the real UI, with the input
+# script tools/ui-scripts/highlight-unmeshed-faces.mitcad-ui on the
+# cylinder mitcad-cli makes (tools/ui-scripts/highlight-unmeshed-faces.json).
+# MITCAD_TEST_DISPLAY_MESH_FAIL=cylinder leaves its side without a
+# triangulation, as OCCT's mesher leaves a face it fails on:
+#   - the opening's display meshing says a body has faces that could not
+#     be meshed;
+#   - the timeline's hover of Extrude1 highlights its 3 faces, and its
+#     selection the whole body, the side left unfilled both times;
+#   - the view meshes no cylinder in a presentation (MITCAD_MESH_TRACE=1:
+#     no "mesh-trace: presentation" line that meshed one);
+#   - no line of the hang watchdog (on at 15 s) all along.
+#
+# Runs headless on Xvfb (see ui-test-lib.sh).
+# Usage: tools/ui-highlight-unmeshed-faces-test.sh
+set -uo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+root=$(cd "$here/.." && pwd)
+. "$here/ui-test-lib.sh"
+cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+mkdir -p "$root/build"
+work=$(mktemp -d "$root/build/ui-highlight-unmeshed-faces.XXXXXX")
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
+export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_INPUT=$here/ui-scripts/highlight-unmeshed-faces.mitcad-ui
+export MITCAD_TEST_DISPLAY_MESH_FAIL=cylinder MITCAD_MESH_TRACE=1
+export MITCAD_HANG_WATCHDOG_MS=15000
+"$cli" run "$here/ui-scripts/highlight-unmeshed-faces.json" --save "$work/cylinder.mitcad" > "$work/cli.log" 2>&1 ||
+  { cat "$work/cli.log"; ui_fail "mitcad-cli"; }
+echo "ok   a cylinder made"
+ui_start_display
+ui_start_app --ui=qt --no-mcp --open "$work/cylinder.mitcad"
+for _ in $(seq 1 900); do
+  kill -0 "$UI_RUNNER" 2> /dev/null || break
+  sleep 0.2
+done
+kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'unmeshed faces driver timed out'; exit 1; }
+wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
+ui_expect_log 'faces that could not be meshed (not drawn)' 'the cylinder drawn without its side'
+ui_expect_log 'Timeline hover highlighted: F2 3' "the timeline's hover highlights the 3 faces"
+ui_expect_log 'View highlight faces without a mesh left unfilled: 1' 'the side left unfilled'
+ui_expect_log 'View body highlights: F2.b0' 'the selection highlights the body'
+if grep -E 'mesh-trace: presentation .*; meshed [^;]*cylinder' "$UI_LOG"; then
+  ui_fail "the view meshed the side on the UI thread"
+fi
+echo "ok   no cylinder meshed by the view"
+if grep -F '[hang watchdog]' "$UI_LOG"; then
+  ui_fail "the window stopped answering"
+fi
+echo "ok   no line of the hang watchdog"
+ui_expect_log 'TestDriver: done' 'hover, selection and the hover of its body done, the window answering'
+ui_finish "UI highlights of faces the display job could not mesh"

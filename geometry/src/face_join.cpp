@@ -1841,6 +1841,65 @@ std::vector<SurfaceGroup> same_surface_groups(const Shape& body, const ShapeMap*
     return f;
   };
   std::vector<std::pair<int, int>> joints; // edge, one of its faces
+  // (mitcad#4542) Two pieces of a rounding (faces named `…:fillet(…)`) on
+  // one surface stay apart where, at an end of the edge between them, two
+  // other faces meet that do not lie on one surface: there the rounding's
+  // contact passes from one face of the body onto another, and the
+  // geometry kernel starts a new face of the rounding, as the bodies the
+  // files store have it (a rail's end rounded where its contact on the end
+  // face runs onto the wall the rail stands on; a later rounding along the
+  // pieces then crosses the edge between them too, making two faces where
+  // it would make one on the joined face).
+  // Only pieces of one rounding feature (a name `…:fillet(…)` with the same
+  // feature, the text before its first `:`, on both faces): two roundings
+  // of different features that continue one another on one surface are
+  // joined as before (mitcad#4317: a rim's rounding made by
+  // two features, joined across the stem's wall, is what a later rounding
+  // along the stem's walls builds its ends on, as on the file's state).
+  std::optional<AncestorMap> vertex_faces;
+  const auto rounding_features = [&body](int f) {
+    std::vector<std::string> features;
+    for (const std::string& name : body.face_names(f)) {
+      if (name.find(":fillet(") != std::string::npos) {
+        features.push_back(name.substr(0, name.find(':')));
+      }
+    }
+    return features;
+  };
+  const auto pieces_of_one_rounding = [&rounding_features](int a, int b) {
+    const std::vector<std::string> fa = rounding_features(a);
+    const std::vector<std::string> fb = rounding_features(b);
+    return std::any_of(fa.begin(), fa.end(),
+                       [&fb](const std::string& f) { return std::find(fb.begin(), fb.end(), f) != fb.end(); });
+  };
+  const auto contact_changes_face = [&](const TopoDS_Edge& edge, int a, int b) {
+    if (!vertex_faces) {
+      vertex_faces.emplace();
+      TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_VERTEX, TopAbs_FACE, *vertex_faces);
+    }
+    for (const TopoDS_Vertex& vertex : {TopExp::FirstVertex(edge), TopExp::LastVertex(edge)}) {
+      if (vertex.IsNull() || !vertex_faces->Contains(vertex)) {
+        continue;
+      }
+      std::vector<int> others;
+      for (const TopoDS_Shape& face : vertex_faces->FindFromKey(vertex)) {
+        const int f = body.face_index(face);
+        if (f >= 0 && f != a && f != b && std::find(others.begin(), others.end(), f) == others.end()) {
+          others.push_back(f);
+        }
+      }
+      for (std::size_t p = 0; p < others.size(); ++p) {
+        for (std::size_t q = p + 1; q < others.size(); ++q) {
+          const BRepAdaptor_Surface& sp = surface_of(others[p]);
+          const BRepAdaptor_Surface& sq = surface_of(others[q]);
+          if (!elementary(sp.GetType()) || !one_elementary_surface(sp, sq)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
   for (int i = 1; i <= edge_faces.Extent(); ++i) {
     const TopoDS_Edge& edge = TopoDS::Edge(edge_faces.FindKey(i));
     const NCollection_List<TopoDS_Shape>& faces = edge_faces.FindFromIndex(i);
@@ -1894,6 +1953,9 @@ std::vector<SurfaceGroup> same_surface_groups(const Shape& body, const ShapeMap*
     const std::optional<gp_Dir> na = elementary_pair ? normal_at(fa, surface_of(a), middle) : normal_on_edge(fa, edge);
     const std::optional<gp_Dir> nb = elementary_pair ? normal_at(fb, surface_of(b), middle) : normal_on_edge(fb, edge);
     if (!na || !nb || na->Dot(*nb) < 0.5) {
+      continue;
+    }
+    if (elementary_pair && pieces_of_one_rounding(a, b) && contact_changes_face(edge, a, b)) {
       continue;
     }
     parent[static_cast<std::size_t>(root(a))] = root(b);

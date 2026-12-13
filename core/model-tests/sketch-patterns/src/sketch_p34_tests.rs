@@ -1693,11 +1693,26 @@ fn a_line_extended_to_a_derived_offset_gets_a_plain_end() {
 #[test]
 fn a_part_of_a_derived_offset_cannot_be_removed_alone() {
     let (mut d, _, result) = spline_offset_and_a_line();
+    // A point the offset computes, without its curve (mitcad#4525: the
+    // whole result, its one curve, may go; see below).
+    let s = sketch(&d);
+    let point = s["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == result.as_str())
+        .and_then(|e| e["control"][1].as_str())
+        .unwrap_or_else(|| panic!("no control point of {result} in {s}"))
+        .to_owned();
     let error = rejected(
         &mut d,
-        json!({"cmd": "sketch.remove", "sketch": "F1", "items": [result]}),
+        json!({"cmd": "sketch.remove", "sketch": "F1", "items": [point]}),
     );
     assert!(error.contains("follows offset k"), "{error}");
+    assert!(
+        error.contains("select all of the offset's curves"),
+        "{error}"
+    );
     // The source can go, and the offset with it.
     let s = sketch(&d);
     let source = s["offsets"][0]["curves"][0].as_str().unwrap().to_owned();
@@ -1706,6 +1721,22 @@ fn a_part_of_a_derived_offset_cannot_be_removed_alone() {
         json!({"cmd": "sketch.remove", "sketch": "F1", "items": [source]}),
     );
     assert_eq!(sketch(&d)["offsets"], json!([]));
+    // The whole result, its one curve, goes with the offset (mitcad#4525).
+    let (mut d, _, result) = spline_offset_and_a_line();
+    command(
+        &mut d,
+        json!({"cmd": "sketch.remove", "sketch": "F1", "items": [result]}),
+    );
+    let s = sketch(&d);
+    assert!(s["offsets"].as_array().is_none_or(Vec::is_empty), "{s}");
+    assert!(
+        s["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["id"] != result.as_str()),
+        "{s}"
+    );
 }
 
 /// Copies are bound through their neighbours (mitcad#677): every copy of a

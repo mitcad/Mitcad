@@ -1015,21 +1015,31 @@ impl<K: Kernel> Document<K> {
 
     /// Any owner's own stored text `key` (`Key` in any set but the
     /// Library set): a text or a whole number, trimmed; none when empty
-    /// (mitcad#3538: a body listed on its own has its own Part number).
+    /// (mitcad#3538: a body listed on its own has its own Part number). A
+    /// text that refers to other values filled in (mitcad#4504).
     pub(crate) fn owner_stored_text(
         &self,
         owner: crate::properties::PropertyOwner,
         key: &str,
     ) -> Option<String> {
-        use crate::properties::{LIBRARY_SET, same_name};
-        self.state
+        use crate::properties::{LIBRARY_SET, PropertyValue, same_name};
+        let value = &self
+            .state
             .properties
             .sets(owner)
             .iter()
             .filter(|group| !same_name(&group.name, LIBRARY_SET))
             .flat_map(|group| group.properties.iter())
-            .find(|p| same_name(&p.key, key))
-            .and_then(|p| plain_text(&p.value))
+            .find(|p| same_name(&p.key, key))?
+            .value;
+        match value {
+            PropertyValue::Text(text) if super::property_references::refers(value) => {
+                let filled =
+                    self.fill_property_text(owner, text, crate::drawing::DecimalSeparator::Point);
+                plain_text(&PropertyValue::Text(filled.text))
+            }
+            _ => plain_text(value),
+        }
     }
 }
 

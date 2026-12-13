@@ -392,7 +392,7 @@ fn role(
 ) -> Role {
     if let Some(k) = panels
         .iter()
-        .position(|p| names.contains(&p.name.to_string()))
+        .position(|p| p.names().any(|name| names.contains(&name.to_string())))
     {
         return Role::Front(k);
     }

@@ -49,6 +49,15 @@ TopoDS_Shape sectionHatch(const TopoDS_Shape& caps, const gp_Ax3& plane, bool mi
   BRep_Builder builder;
   builder.MakeCompound(lines);
   bool any = false;
+  // Caps of meshed clips (mitcad#4530): a face without a triangulation
+  // among them is one the view's mesher failed on or gave up on, which the
+  // view does not draw; it gets no lines and is not meshed here (that
+  // could take without end, on the UI thread when the view hatches).
+  bool meshedCaps = false;
+  for (TopExp_Explorer faces(caps, TopAbs_FACE); faces.More() && !meshedCaps; faces.Next()) {
+    TopLoc_Location location;
+    meshedCaps = !BRep_Tool::Triangulation(TopoDS::Face(faces.Current()), location).IsNull();
+  }
   for (TopExp_Explorer faces(caps, TopAbs_FACE); faces.More(); faces.Next()) {
     const TopoDS_Face& face = TopoDS::Face(faces.Current());
     Bnd_Box faceBox;
@@ -67,6 +76,9 @@ TopoDS_Shape sectionHatch(const TopoDS_Shape& caps, const gp_Ax3& plane, bool mi
     TopLoc_Location location;
     occ::handle<Poly_Triangulation> mesh = BRep_Tool::Triangulation(face, location);
     if (mesh.IsNull()) {
+      if (meshedCaps) {
+        continue;
+      }
       BRepMesh_IncrementalMesh(face, size * 1e-3, false, 0.5);
       mesh = BRep_Tool::Triangulation(face, location);
       if (mesh.IsNull()) {

@@ -9,8 +9,10 @@
 # mitcad-cli makes (tools/ui-scripts/auto-operation-through.json): a new
 # Extrude of a circle on a plate's top face is Join going up; its arrow
 # dragged down through the plate and out of its far side makes it Cut with
-# the cut previewed, dragged back up Join again, down again Cut, and OK cuts
-# a hole through the plate.
+# the cut previewed, dragged back up Join again, down again Cut; Extent All
+# keeps the side (the negative distance goes into Flip, mitcad#4566) and
+# stays Cut, Distance again and All again too, and OK cuts a hole through
+# the plate.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-auto-operation-through-test.sh
@@ -33,5 +35,5 @@ for _ in $(seq 1 1500); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'Extrude auto operation through driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'TestDriver: done' 'A new Extrude dragged through a plate: Join up, Cut through, Join back, Cut and OK'
+ui_expect_log 'TestDriver: done' 'A new Extrude dragged through a plate: Join up, Cut through, Join back, Cut, Extent All keeps Cut, and OK'
 ui_finish 'UI Extrude auto operation through'

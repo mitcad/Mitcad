@@ -337,6 +337,9 @@ void MainWindow::registerFileCommands() {
   newWindow.mode = CommandDef::Mode::Any;
   newWindow.duringCommands = true;
   m_registry->add(newWindow);
+  // Open Designs…, Next and Previous Design, Next and Previous Tab
+  // (mitcad#4515, files/MainWindowDesignSwitch.cpp).
+  registerDesignSwitchCommands();
   CommandDef mesh = def("insert.mesh", tr("Insert Mesh"), "insert-mesh",
                         tr("Brings an STL or OBJ mesh in as a mesh body"), [this] { insertMesh(); });
   mesh.keywords = {QStringLiteral("stl"), QStringLiteral("obj"), QStringLiteral("mesh")};

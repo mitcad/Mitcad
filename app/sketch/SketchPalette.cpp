@@ -61,6 +61,7 @@
 #include "PaletteFamilyButton.hpp"
 #include "PaletteWarnings.hpp"
 #include "SketchController.hpp"
+#include "SketchPreferences.hpp"
 #include "../framework/UiSizes.hpp"
 
 namespace mitcad::sketch {
@@ -445,6 +446,26 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   // for new geometry.
   m_construction = check(tr("Construction (X)"), QStringLiteral("paletteConstruction"),
                          tr("Selected curves become construction geometry, as X does; else new geometry does"));
+  // Keep selection (mitcad#4537, GitHub mitcad/Mitcad#1543) on
+  // Construction (X)'s row, at its right: the settings take no taller a
+  // section for it, so that the Create buttons below stay in sight in a
+  // 1024x768 window (mitcad#1705, mitcad#2035). It is the saved setting
+  // itself (Preferences › Sketch › Keep the selection after a constraint),
+  // not a starting value, so it has no settings button after it.
+  m_keepSelection = check(tr("Keep selection"), QStringLiteral("paletteKeepSelection"),
+                          tr("Keep the selected geometry selected after a constraint, for the next constraint or "
+                             "Construction (X)"));
+  m_keepSelection->setChecked(keepSelectionAfterConstraint());
+  {
+    auto* row = new QHBoxLayout;
+    row->setContentsMargins(0, 0, 0, 0);
+    optionLayout->removeWidget(m_construction);
+    optionLayout->removeWidget(m_keepSelection);
+    row->addWidget(m_construction);
+    row->addWidget(m_keepSelection);
+    row->addStretch(1);
+    optionLayout->addLayout(row);
+  }
   m_signed = check(tr("Signed distances"), QStringLiteral("paletteSignedDistances"),
                    tr("Sketch Dimension makes horizontal and vertical distances signed"));
   m_grid = check(tr("Grid"), QStringLiteral("paletteGrid"),
@@ -644,6 +665,19 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
     // A click never leaves the box partly checked: it shows the state again.
     refreshConstruction();
   });
+  // Keep selection (mitcad#4537): saved at once, so that the open sketch's
+  // next constraint follows it; every palette and Preferences › Sketch
+  // show the change (keepSelectionChanged).
+  connect(m_keepSelection, &QCheckBox::clicked, this, [](bool on) {
+    qDebug().noquote() << QStringLiteral("Palette: Keep selection %1").arg(on ? QStringLiteral("checked")
+                                                                             : QStringLiteral("unchecked"));
+    saveKeepSelectionAfterConstraint(on);
+  });
+  connect(&SketchPreferenceNotifier::instance(), &SketchPreferenceNotifier::keepSelectionChanged, this,
+          [this](bool on) {
+            const QSignalBlocker block(m_keepSelection);
+            m_keepSelection->setChecked(on);
+          });
   connect(m_signed, &QCheckBox::toggled, &m_c, &SketchController::setSignedDistances);
   connect(m_grid, &QCheckBox::toggled, &m_c, &SketchController::setGridSnap);
   connect(m_extensions, &QCheckBox::toggled, &m_c, &SketchController::setExtensionSnap);
@@ -1696,8 +1730,9 @@ bool SketchPalette::eventFilter(QObject* watched, QEvent* event) {
 
 void SketchPalette::logLayout() const {
   for (const QCheckBox* box :
-       {m_construction, m_signed, m_grid, m_extensions, m_alignment, m_dimensions, m_axes, m_constraints, m_points,
-        m_profiles, m_comb, m_hideAbove, m_hideBodies, m_spatial, m_rememberVariants, m_shareVariants}) {
+       {m_construction, m_keepSelection, m_signed, m_grid, m_extensions, m_alignment, m_dimensions, m_axes,
+        m_constraints, m_points, m_profiles, m_comb, m_hideAbove, m_hideBodies, m_spatial, m_rememberVariants,
+        m_shareVariants}) {
     // The box's indicator: a click there toggles it whatever the width of
     // the label, which a click on the widget's middle may miss.
     QStyleOptionButton option;
@@ -1836,8 +1871,8 @@ void SketchPalette::logRows() const {
     }
   }
   for (const QWidget* row : std::initializer_list<const QWidget*>{
-           m_construction, m_signed, m_grid, m_extensions, m_alignment, m_dimensions, m_axes, m_constraints, m_points,
-           m_profiles, m_comb, m_hideAbove, m_hideBodies, m_spatial, m_snapLabel, m_dimensionLabel, m_dimensionText,
+           m_construction, m_keepSelection, m_signed, m_grid, m_extensions, m_alignment, m_dimensions, m_axes,
+           m_constraints, m_points, m_profiles, m_comb, m_hideAbove, m_hideBodies, m_spatial, m_snapLabel, m_dimensionLabel, m_dimensionText,
            m_lookAt, m_projectAgain, m_cleanUp, m_autoFirst, m_autoLast, m_status, m_showUnconstrained, m_symbolFilter,
            m_symbolFilterClear, m_title, m_plane}) {
     check(row, view);

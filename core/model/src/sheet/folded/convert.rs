@@ -112,6 +112,23 @@ struct Face {
     origin: V3,
     normal: V3,
     curves: Vec<Curve3>,
+    /// The other faces of one panel in the same plane (mitcad#4602): a
+    /// cut-out across the whole panel and the formed bends on both its
+    /// sides splits it into pieces, each a face of the body. `curves` holds
+    /// all their edges; the panel's outline is one region per piece.
+    pieces: Vec<FaceName>,
+}
+
+impl Face {
+    /// Whether `name` is this panel's face or one of its pieces.
+    fn is(&self, name: &FaceName) -> bool {
+        self.name == *name || self.pieces.contains(name)
+    }
+
+    /// The panel's face and its pieces.
+    fn names(&self) -> impl Iterator<Item = &FaceName> {
+        std::iter::once(&self.name).chain(&self.pieces)
+    }
 }
 
 fn face<K: Kernel>(
@@ -144,6 +161,7 @@ fn face<K: Kernel>(
         origin,
         normal: unit(normal)?,
         curves,
+        pieces: Vec::new(),
     })
 }
 
@@ -174,6 +192,33 @@ fn outline(
     feature: FeatureUid,
     slot: &mut u32,
 ) -> Result<MaterialRegion, String> {
+    let mut regions = outlines(face, frame, feature, slot)?;
+    if regions.len() != 1 {
+        return Err(placed_at(
+            vec![NoticePlace::face(face.name.to_string())],
+            format!(
+                "the outline of a face is not one region ({} found)",
+                regions.len()
+            ),
+            format!(
+                "the outline of face {} is not one region ({} found)",
+                face.name,
+                regions.len()
+            ),
+        ));
+    }
+    Ok(regions.remove(0))
+}
+
+/// The outline of the panel `face` in `frame` (on its plane): one region
+/// for its face and one for each of its pieces (mitcad#4602), exteriors
+/// counter-clockwise.
+fn outlines(
+    face: &Face,
+    frame: &SketchFrame,
+    feature: FeatureUid,
+    slot: &mut u32,
+) -> Result<Vec<MaterialRegion>, String> {
     let n = frame.normal();
     if dot(sub(face.origin, frame.origin), n).abs() > 1e-6 || dot(face.normal, n).abs() < 1.0 - 1e-9
     {
@@ -194,23 +239,39 @@ fn outline(
         .map(|c| crate::sheet::rederive::planar_curve(c, frame))
         .collect::<Result<Vec<_>, _>>()?;
     let mut regions = crate::sheet::rederive::regions(feature, slot, curves)?;
-    if regions.len() != 1 {
-        return Err(placed_at(
-            vec![NoticePlace::face(face.name.to_string())],
-            format!(
-                "the outline of a face is not one region ({} found)",
-                regions.len()
-            ),
-            format!(
-                "the outline of face {} is not one region ({} found)",
-                face.name,
-                regions.len()
-            ),
-        ));
+    let wanted = 1 + face.pieces.len();
+    if regions.len() != wanted {
+        let found = regions.len();
+        return Err(if face.pieces.is_empty() {
+            placed_at(
+                vec![NoticePlace::face(face.name.to_string())],
+                format!("the outline of a face is not one region ({found} found)"),
+                format!(
+                    "the outline of face {} is not one region ({found} found)",
+                    face.name
+                ),
+            )
+        } else {
+            placed_at(
+                face.names()
+                    .map(|name| NoticePlace::face(name.to_string()))
+                    .collect(),
+                format!(
+                    "the faces of a panel that a cut-out splits into {wanted} pieces do not \
+                     make one region each ({found} found)"
+                ),
+                format!(
+                    "the faces of the panel of face {} that a cut-out splits into {wanted} \
+                     pieces do not make one region each ({found} found)",
+                    face.name
+                ),
+            )
+        });
     }
-    let mut region = regions.remove(0);
-    orient(&mut region)?;
-    Ok(region)
+    for region in &mut regions {
+        orient(region)?;
+    }
+    Ok(regions)
 }
 
 fn chart_point(frame: &SketchFrame, p: V3) -> [f64; 2] {
@@ -279,14 +340,18 @@ fn into_face(face: &Face, start: V3, end: V3, feature: FeatureUid) -> Result<Opt
     let across = unit(cross(face.normal, along))?;
     let probe = frame_on(start, face.normal, along)?;
     let mut probe_slot = 0;
-    let region = outline(face, &probe, feature, &mut probe_slot)?;
+    // A panel split into pieces (mitcad#4602): the piece the edge is on.
+    let regions = outlines(face, &probe, feature, &mut probe_slot)?;
     let length = dot(sub(end, start), along);
     let middle: V3 = std::array::from_fn(|i| start[i] + along[i] * length / 2.0);
     Ok([1e-3, -1e-3]
         .into_iter()
         .find(|s| {
             let p: V3 = std::array::from_fn(|i| middle[i] + across[i] * s);
-            crate::sheet::flat::contains(&region, chart_point(&probe, p))
+            let at = chart_point(&probe, p);
+            regions
+                .iter()
+                .any(|region| crate::sheet::flat::contains(region, at))
         })
         .map(|s| scale(across, s.signum())))
 }

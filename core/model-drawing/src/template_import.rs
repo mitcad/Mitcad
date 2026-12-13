@@ -866,6 +866,8 @@ fn fields(
             at: c.lo,
             size: [c.width(), c.height()],
             height: (height > 0.0 && (height - 3.5).abs() > 1e-6).then(|| round(height)),
+            label_height: None,
+            align: Default::default(),
         });
     }
     out
@@ -1057,6 +1059,7 @@ fn from_drawing(flat: &Flat, name: &str, id: &str) -> Result<Imported, String> {
         title_block,
         revision_table: (header.is_some() && block.is_some()).then_some(RevisionLayout { rows }),
         show_frame: lay.show_frame,
+        properties: Vec::new(),
     };
     template.check().map_err(|_| NO_FIT.to_owned())?;
     Ok(Imported {

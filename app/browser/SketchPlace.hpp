@@ -5,8 +5,9 @@
 // app/COMMANDS.md "A finished sketch stays where it was made"). A
 // component placed several times has one sketch, drawn at one of its
 // occurrences: the one it was made on (its plane link's `target`, or the
-// occurrence sketch mode showed it at, which the main window remembers)
-// when that is shown and inside the isolation, else the first occurrence
+// occurrence sketch mode showed it at, which Finish Sketch saves with the
+// design, mitcad#4478) when that is shown and inside the isolation, else
+// the first occurrence
 // that is both, else (nothing of the component shown) the component's
 // first occurrence as before, which the view then leaves out (drawnHere).
 // The sketch being edited is placed by sketch mode (mitcad#505), not here.
@@ -41,5 +42,23 @@ bool drawnHere(const DocumentSnapshot& snapshot, const Selection& isolation, con
 // nowhere.
 QString drawnAt(const DocumentSnapshot& snapshot, const Selection& isolation, const QString& component,
                 const QStringList& made);
+
+// Where a sketch was made, best first (mitcad#4455, mitcad#4478): the
+// targets of its links (the timeline's geometry_links: the occurrence its
+// component was seen at), then the place saved with the design (the
+// timeline's `place`, which Finish Sketch keeps: placeToKeep).
+QStringList madeAt(const DocumentSnapshot::Feature& sketch);
+
+// Whether a component is placed more than once in the design (counting
+// each occurrence path, also inside hidden occurrences).
+bool placedSeveralTimes(const DocumentSnapshot& snapshot, const QString& component);
+
+// The place Finish Sketch saves for a sketch with the design (mitcad#4478,
+// the model's set_sketch_place): `editedAt`, where sketch mode showed it,
+// for a sketch without links of a component placed several times; empty
+// otherwise (a root's sketch, one that its links place, a component placed
+// once, where it is drawn anyway), when nothing is to be saved.
+QString placeToKeep(const DocumentSnapshot& snapshot, const DocumentSnapshot::Feature& sketch,
+                    const QString& editedAt);
 
 } // namespace mitcad::sketch_place

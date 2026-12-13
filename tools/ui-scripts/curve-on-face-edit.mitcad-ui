@@ -14,7 +14,10 @@
 #   5. OK adds CurveOnFace2 (F4) with its three points and the held start
 #      (the feature query: start tangent, its curve F3).
 #   6. CurveOnFace2 reopened from the timeline: its three points and the
-#      Tangent start loaded, the preview again; Cancel.
+#      Tangent start loaded, the preview again; the Face row clicked and
+#      point 2 dragged along the top to (40, 22) (mitcad#4559); OK keeps
+#      it, the start still Tangent.
+#   7. Reopened again: point 2 loaded and marked at (40, 22, 20); Cancel.
 # Run by tools/ui-curve-on-face-edit-test.sh (Linux) and
 # tools/ui-windows-curve-on-face-edit-test.ps1 (Windows).
 expect-ever 'View area'
@@ -81,12 +84,38 @@ expect-near ${startX} 12 1e-6 1e-6
 capture-model-number midY '{"query":"feature","uid":"F4"}' def.points.1.1
 expect-near ${midY} 30 0.5 0.5
 
-# 6. Reopened with them; Cancel.
+# 6. Reopened with them; point 2 dragged in the edit (mitcad#4559), OK.
 mark
 dblclick-logged '^Timeline CurveOnFace2 at '
 wait-log '^Editing F4 with Curve on Face' 30
 wait-log '^Curve on Face: loaded 3 points, start tangent, end free$' 30
 wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+click-logged '^Panel Curve on Face input face at '
+wait-idle 30
+mark
+drag-view-points 35,30,20 40,22,20
+wait-log '^Curve on Face: point 2 dragged to (39[.][5-9][0-9]*|40([.][0-4][0-9]*)?), (21[.][5-9][0-9]*|22([.][0-4][0-9]*)?), (19[.]9[0-9]*|20([.][0-9]*)?)$' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F4$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.start.condition' '^tangent$'
+capture-model-number movedX '{"query":"feature","uid":"F4"}' def.points.1.0
+expect-near ${movedX} 40 0.5 0.5
+capture-model-number movedY '{"query":"feature","uid":"F4"}' def.points.1.1
+expect-near ${movedY} 22 0.5 0.5
+
+# 7. Reopened again: the moved point loaded and marked there; Cancel.
+mark
+dblclick-logged '^Timeline CurveOnFace2 at '
+wait-log '^Editing F4 with Curve on Face' 30
+wait-log '^Curve on Face: loaded 3 points, start tangent, end free$' 30
+wait-log '^Preview Curve on Face: ok' 60
+wait-log '^Pick marker Curve on Face 2 world (39[.][5-9][0-9]*|40[.][0-4][0-9]*),(21[.][5-9][0-9]*|22[.][0-4][0-9]*),[-0-9.]+ at ' 30
 wait-idle 30
 mark
 button '^Cancel$'

@@ -130,7 +130,11 @@ dependent. `MITCAD_DRESSUP_TRACE` (set by the `f3d.corpus_designs`
 check, `tools/cli/f3d-designs.cmake`) prints a `dressup-trace:` line on
 standard error, so into the saved trace, when a chamfer at its size
 gives way (with the error) and when the build past the narrow faces
-builds nothing or is not sound where it reaches exactly to a far edge.
+builds nothing or is not sound where it reaches exactly to a far edge,
+and, for a fillet whose edges fall into groups apart, each step of the
+groups (one of a kind alone, all together at their exact size, each
+group one by one, all at once with every way) with its outcome, time
+and error (mitcad#4396).
 
 **Stop.** `Options::stop` is a `RecomputeMonitor` that another thread
 cancels. `mitcad-ffi` passes the document's job (`import_f3d` under
@@ -1189,3 +1193,120 @@ each with the same cause as above. The blade assembly's Delete Face,
 which since mitcad#3108's prism check fell back (the matching cut before
 it was not tried, [f3d-history.md](f3d-history.md), *Not tried*), is
 parametric again in 0.4 s; no document has a fallback.
+
+## Ribs rounded against a wall on a large floor (mitcad#4396)
+
+A box's floor (design `7b638e0c`, and `e79e1d36`, an earlier version)
+has ribs 3 mm thick standing against its walls; one rounding of 10
+(item 69) rounds the twelve short edges where the ribs' tops meet the
+walls. The rounding ends on the ribs' sides, which stop below its
+section, so the geometry kernel cannot end it there (its narrow-face
+and vertex steps fail). MitCad builds it with the end planes continued
+past the narrow faces (`ended_on_end_planes`, `fill_overflow`), as the
+file has it (the item is verified). It came in parametric or fell back
+on the item's time from run to run: 54 to 60 s of its 60 s.
+
+A sampling profile (gdb, one sample a second) put a third of that time
+in `fill_overflow`'s tries: each region it tries, past a face's far
+edge, was cut out of the whole floor, and the geometry kernel set up
+the floor's 900 faces (400 of them a dozen modelled threads', a turn
+each) again for every region. Every region lies within the face's box
+(`near`: `side_of` and `side_holding` keep to it, and the boxes past
+the rims hold ends of the face's own edges, as far from them as `near`
+reaches), so the floor is cut to a box round it once per face and the
+regions are tried against that part: the same spaces, a part of a few
+dozen faces set up for each. Where that part cannot be cut, the whole
+body is used as before.
+
+On the nodes (the design three times and the earlier version once, in
+one batch): item 69 48 s instead of 54 to 55 s, the earlier version's
+32 s instead of 40 s; the outcomes and
+the final bodies the same. The rest is the end planes' cut of the whole
+floor and the merge of its faces after it (a sixth), whose named result
+the dressup goes on with, and the floor's volume, measured on each new
+body for the size below which a piece is taken for nothing (a tenth).
+Test: `f3d.corpus_designs` (the two designs' row files in
+`tools/cli/f3d-designs/`).
+
+Two thirds of that profile's samples were in the rounding of all twelve
+edges at once with every way round a failure, which comes only after the
+groups one by one (`groups_one_by_one`, the rib tops being far apart)
+gave up. In a later bundle check, with the groups' numbered edges found
+where they lie (mitcad#4450), the first definition still ran past the
+item's 60 s on the check's loaded machine, while the per-chain definition
+(twelve one-edge roundings) builds and is verified in about 19 s: the
+groups one by one still gave up. `edge_lying_where` looked for a later
+group's edge only among the edges between the faces its name names, and
+the ways past narrow faces rebuild the body by booleans (the end planes'
+material cut away and joined again), so that the wall an earlier group's
+rounding ran onto, which the later groups' edges lie on too, may come
+out under another name. Where no edge of its name lies there, it now
+takes the edge lying there among all the body's edges: two edges of a
+valid body do not lie in one place, so that is the input's edge, left
+where it was by the earlier groups. That is the most likely cause found
+from the traces at hand (no new run); the same design rows test it.
+
+It did not settle it. The design checked alone on the branch with that
+change and the current dev (the corpus check in a development build)
+still fell back: the first definition gave way at its share and was cut
+short at 59.9 s, and the per-chain definition, started at 20 s, had not
+finished when the item's time ran out at 60 s (it built in 18.75 s in
+the same kind of run before). In release builds on the nodes the
+per-chain definition builds in about 2 s, while the first definition
+took 31 to 60 s from run to run: the twelve rib tops at once take ten to
+thirty times as long as the twelve one by one, so the groups one by one
+still give up somewhere. The trace did not say where: only chamfers
+printed `dressup-trace:` lines. A fillet whose edges fall into more than
+one group apart now prints each step of the groups (one of a kind alone
+and all together at their exact size, each group one by one with the
+edge not found or the error it failed with, all of them at once with
+every way, and the step a cancel stopped), each with its time, so the
+next check's trace of the design says which group gives up and why.
+
+That trace (the corpus check in a development build): twelve groups;
+the first alone at its exact size built in 0.68 s, all together failed
+in 0.38 s (the geometry kernel cannot end the rounding at a vertex of
+one wall's rib tops); one by one, groups 1 to 4 built in 0.66 to 0.72 s
+each, group 5 took 8.40 s and group 6 failed after 3.98 s ("wider than
+the face beside its edge ... cannot meet the faces beyond it", the end
+planes finding no ends on a body of 902 faces), and the rounding of all
+twelve at once with every way then ran until the item's time cancelled
+it after 58.85 s. Groups 4 to 6 are the three rib tops of one wall.
+
+Two tries that did not settle it, both taken back:
+- Each group's result tidied before the next group (`canonical`, then
+  `join_same_surfaces`, as the fillet tidies its own result): each tidying
+  took 0.01 to 0.12 s, and group 5 still took 7.96 s and group 6 still
+  failed.
+- The groups in the order the file lists their edges: on the box, that
+  order's fourth group (the rib top at 245 mm on that wall, the one the
+  file's rounding fits only within 0.016 mm) failed in the same way, though
+  it came first on its wall. On another design (`36f79fb9`, Fillet44, two
+  groups) the other order left three of the new faces 0.645 mm off the
+  file's, so its definitions were no longer verified and its inputs were
+  inferred. The groups apart give the same body in any order only where
+  their roundings really do not touch, and the body's order is the one
+  the designs were checked with.
+
+In that check the box's item was verified after all, at 59.4 s of its
+60: the rounding of all twelve at once with every way failed after
+53.8 s, and only then did its last step, the faces' cut-outs cleared
+and put back (`over_cutouts`, mitcad#311), build it. The one rib top that
+fails rounds over a cut-out of its faces: it needs that step, which a
+feature of its own for that rib top gets too. So `groups_one_by_one`
+now builds a group the geometry kernel cannot build over the cut-outs of
+its faces, as the rounding of all the groups at once does, before giving
+up. The groups stay in the body's order with nothing tidied between them,
+as before, so designs whose groups all build come out as they did. Each
+group's trace line names the input's index of its first edge and says
+when the cut-out step was tried and how it ended.
+
+The send-back run of the corpus check (a development build) with that
+change: on the box, groups 1 to 4 built in 1.1 to 1.2 s each, group 5 in
+9.3 s, group 6 (the rib top at 245 mm) failed after 4.0 s and built over
+the cut-outs in 6.0 s, groups 7 to 12 in 0.7 to 0.9 s each; the first
+definition built in 27.3 s and the item was parametric in 43.1 s of its
+60 (59.4 s before; the run's time ran out before the design's report). `36f79fb9`'s Fillet44 was verified
+again, its groups in the body's order as on dev. Group 5's 9 s, the
+second rib top of that wall rounded on the body the first one's end
+planes rebuilt, is the largest part left.

@@ -153,6 +153,8 @@ pub mod vertex_chamfer;
 pub mod face_rulings;
 // Replace face carrying its tangent chain (mitcad#4429).
 pub mod replace_carried;
+// Offset face carrying its tangent chain (mitcad#4531).
+pub mod offset_carried;
 
 use std::sync::Arc;
 
@@ -4422,6 +4424,31 @@ impl Kernel for OcctKernel {
             &target.shapes,
         )
         .map_err(failed)
+    }
+
+    // Offset face carrying its tangent chain (mitcad#4531;
+    // offset_carried.rs).
+    fn offset_faces_carrying_tangent(
+        &self,
+        feature: FeatureUid,
+        body: &Self::Shape,
+        faces: &[FaceName],
+        distance: f64,
+    ) -> Result<Self::Shape, KernelError> {
+        // As offset_faces': abandonable (mitcad#1922).
+        occt(body)?;
+        let body = body.clone();
+        let feature = feature.to_string();
+        let faces = face_names(faces);
+        abandon::abandonable(move || {
+            offset_carried::ffi::offset_faces_carrying_tangent(
+                &feature,
+                occt(&body)?,
+                &faces,
+                distance,
+            )
+            .map_err(failed)
+        })
     }
 }
 

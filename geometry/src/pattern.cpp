@@ -3,6 +3,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdarg>
+#include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <numeric>
 #include <optional>
@@ -23,14 +27,30 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepGProp.hxx>
+#include <BRepLib.hxx>
+#include <BRepTools_WireExplorer.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <ElCLib.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAPI.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomAbs_SurfaceType.hxx>
+#include <GeomAdaptor_Surface.hxx>
+#include <GeomProjLib.hxx>
 #include <Geom2d_Curve.hxx>
+#include <Geom2d_Line.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_Plane.hxx>
+#include <Precision.hxx>
+#include <ShapeAnalysis_Surface.hxx>
+#include <Standard_Type.hxx>
+#include <TopoDS_Vertex.hxx>
+#include <gp_Dir2d.hxx>
+#include <gp_Pnt2d.hxx>
+#include <gp_Vec2d.hxx>
 #include <NCollection_List.hxx>
 #include <ShapeAnalysis_FreeBounds.hxx>
 #include <ShapeFix_Face.hxx>
@@ -236,6 +256,530 @@ std::optional<TopoDS_Face> cap_on_body(const TopoDS_Wire& wire, const EdgeMap& o
   return cap;
 }
 
+// Whether MITCAD_TRACE_FACE_TOOL is set (not empty): face_tool then says on
+// the standard error how it closes an opening that runs over several faces
+// of the body (lines `face tool: ...`: the opening's edges with the body's
+// face beside each, where the curve between two of those faces came from,
+// and what the kernel's removal of the faces from the body gives, with the
+// faces and edges it names); nothing else changes (mitcad#4476).
+bool tracing_face_tool() {
+#ifdef _WIN32
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "MITCAD_TRACE_FACE_TOOL") != 0 || value == nullptr) {
+    return false;
+  }
+  const bool on = value[0] != '\0';
+  std::free(value);
+  return on;
+#else
+  const char* value = std::getenv("MITCAD_TRACE_FACE_TOOL");
+  return value != nullptr && value[0] != '\0';
+#endif
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 1, 2)))
+#endif
+void trace_face_tool(const char* format, ...) {
+  if (!tracing_face_tool()) {
+    return;
+  }
+  char line[1024];
+  va_list args;
+  va_start(args, format);
+  std::vsnprintf(line, sizeof line, format, args);
+  va_end(args);
+  std::fprintf(stderr, "face tool: %s\n", line);
+}
+
+// The names of the body's face `face`, for the trace.
+std::string names_of(const Shape& body, const TopoDS_Shape& face) {
+  for (int i = 0; i < body.face_count(); ++i) {
+    if (!body.face(i).IsSame(face)) {
+      continue;
+    }
+    std::string all;
+    for (const std::string& name : body.face_names(i)) {
+      all += (all.empty() ? "" : " ") + name;
+    }
+    return all.empty() ? "an unnamed one, index " + std::to_string(i) : all;
+  }
+  return "a face not of the body";
+}
+
+// An edge's ends, for the trace.
+std::string ends_of(const TopoDS_Shape& edge) {
+  TopoDS_Vertex first;
+  TopoDS_Vertex last;
+  TopExp::Vertices(TopoDS::Edge(edge), first, last);
+  char text[160];
+  const gp_Pnt a = first.IsNull() ? gp_Pnt() : BRep_Tool::Pnt(first);
+  const gp_Pnt b = last.IsNull() ? gp_Pnt() : BRep_Tool::Pnt(last);
+  std::snprintf(text, sizeof text, "(%.6f %.6f %.6f)-(%.6f %.6f %.6f)", a.X(), a.Y(), a.Z(), b.X(), b.Y(),
+                b.Z());
+  return text;
+}
+
+// What the kernel's removal of the faces from the body gives (the trace
+// only, mitcad#4476): done or not, and its errors and warnings with the
+// faces (by their names where they are the body's) and edges they name.
+void trace_removal(const Shape& body, const std::vector<int>& indices) {
+  if (!tracing_face_tool()) {
+    return;
+  }
+  BRepAlgoAPI_Defeaturing removal;
+  removal.SetShape(body.occt());
+  for (int f : indices) {
+    removal.AddFaceToRemove(body.face(f));
+  }
+  removal.SetRunParallel(false);
+  removal.SetToFillHistory(false);
+  try {
+    detail::build(removal);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::exception& error) {
+    trace_face_tool("removal of the faces threw: %s", error.what());
+    return;
+  }
+  const bool done = removal.IsDone() && !removal.HasErrors();
+  trace_face_tool("removal of the faces from the body: %s", done ? "done" : "failed");
+  for (const Message_Gravity gravity : {Message_Warning, Message_Fail}) {
+    for (const occ::handle<Message_Alert>& alert : removal.GetReport()->GetAlerts(gravity)) {
+      std::string shapes;
+      const occ::handle<TopoDS_AlertWithShape> with = occ::down_cast<TopoDS_AlertWithShape>(alert);
+      if (!with.IsNull()) {
+        for (TopExp_Explorer face(with->GetShape(), TopAbs_FACE); face.More(); face.Next()) {
+          shapes += " [" + names_of(body, face.Current()) + "]";
+        }
+        for (TopExp_Explorer edge(with->GetShape(), TopAbs_EDGE); edge.More(); edge.Next()) {
+          shapes += " an edge at " + ends_of(edge.Current());
+        }
+      }
+      trace_face_tool("removal %s: %s%.800s", gravity == Message_Fail ? "error" : "warning",
+                      alert->DynamicType()->Name(), shapes.c_str());
+    }
+  }
+  if (done) {
+    GProp_GProps before;
+    BRepGProp::VolumeProperties(body.occt(), before);
+    GProp_GProps after;
+    BRepGProp::VolumeProperties(removal.Shape(), after);
+    trace_face_tool("removal: volume %.6f before, %.6f after", before.Mass(), after.Mass());
+  }
+}
+
+// An edge of an opening and the body's face beside it (caps_on_two).
+struct Side {
+  TopoDS_Edge edge;     // the copy, oriented as the opening's wire runs
+  TopoDS_Edge original; // the body's edge
+  TopoDS_Face beside;   // the body's face at it that is not selected
+  Handle(Geom_Surface) surface;
+  TopLoc_Location location;
+};
+
+// The most the curve between two faces of the body that closes an opening
+// over both (caps_on_two) may lie off either of them (mm): the curve is the
+// body's own (an edge's, a surface's isoparametric line), off only by the
+// rounding of the surfaces built along it.
+constexpr double kDivideGap = 1.0e-3;
+
+// The curve between the two faces beside an opening (caps_on_two), from
+// the point p to the point q: in the body's coordinates, with its curves on
+// the two surfaces (a and b), its parameters at p and q and how far it lies
+// off the surfaces at most.
+struct Divide {
+  Handle(Geom_Curve) curve;
+  double at_p = 0.0;
+  double at_q = 0.0;
+  Handle(Geom2d_Curve) on_a;
+  Handle(Geom2d_Curve) on_b;
+  double gap = 0.0;
+  const char* from = "";
+};
+
+bool on_surface(const TopoDS_Shape& face, const Handle(Geom_Surface)& surface, const TopLoc_Location& location) {
+  TopLoc_Location at;
+  const Handle(Geom_Surface)& on = BRep_Tool::Surface(TopoDS::Face(face), at);
+  return on == surface && at.IsEqual(location);
+}
+
+// The point of a vertex of an opening's edge on the surface beside it, by
+// the body's curve of the edge on that surface (the copy has the body's
+// curve and parameters).
+std::optional<gp_Pnt2d> uv_at(const Side& side, const TopoDS_Vertex& vertex) {
+  double first = 0.0;
+  double last = 0.0;
+  const Handle(Geom2d_Curve) pcurve = BRep_Tool::CurveOnSurface(side.original, side.beside, first, last);
+  if (pcurve.IsNull()) {
+    return std::nullopt;
+  }
+  return pcurve->Value(BRep_Tool::Parameter(vertex, side.edge));
+}
+
+// A copy of the curve on the surface moved by whole periods of the surface
+// so that it passes `wanted` at `t` (the opening's own curves there).
+Handle(Geom2d_Curve) aligned(const Handle(Geom2d_Curve)& pcurve, double t, const gp_Pnt2d& wanted,
+                             const Handle(Geom_Surface)& surface) {
+  const gp_Pnt2d at = pcurve->Value(t);
+  double du = 0.0;
+  double dv = 0.0;
+  if (surface->IsUPeriodic()) {
+    du = std::round((wanted.X() - at.X()) / surface->UPeriod()) * surface->UPeriod();
+  }
+  if (surface->IsVPeriodic()) {
+    dv = std::round((wanted.Y() - at.Y()) / surface->VPeriod()) * surface->VPeriod();
+  }
+  const Handle(Geom2d_Curve) copy = Handle(Geom2d_Curve)::DownCast(pcurve->Copy());
+  if (du != 0.0 || dv != 0.0) {
+    copy->Translate(gp_Vec2d(du, dv));
+  }
+  return copy;
+}
+
+// The curve between the faces from the body's edge they still share beyond
+// the opening (a cut along part of their edge): the edge's curve through p
+// and q, between them where the edge is not.
+std::optional<Divide> divide_by_edge(const AncestorMap& owners, const Side& a, const Side& b, const gp_Pnt& p,
+                                     const gp_Pnt& q) {
+  for (int i = 1; i <= owners.Extent(); ++i) {
+    const NCollection_List<TopoDS_Shape>& faces = owners(i);
+    if (faces.Extent() != 2) {
+      continue;
+    }
+    TopoDS_Face on_a;
+    TopoDS_Face on_b;
+    if (on_surface(faces.First(), a.surface, a.location) && on_surface(faces.Last(), b.surface, b.location)) {
+      on_a = TopoDS::Face(faces.First());
+      on_b = TopoDS::Face(faces.Last());
+    } else if (on_surface(faces.Last(), a.surface, a.location) &&
+               on_surface(faces.First(), b.surface, b.location)) {
+      on_a = TopoDS::Face(faces.Last());
+      on_b = TopoDS::Face(faces.First());
+    } else {
+      continue;
+    }
+    const TopoDS_Edge& edge = TopoDS::Edge(owners.FindKey(i));
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    double first = 0.0;
+    double last = 0.0;
+    const Handle(Geom_Curve) curve = BRep_Tool::Curve(edge, first, last);
+    if (curve.IsNull()) {
+      continue;
+    }
+    GeomAPI_ProjectPointOnCurve to_p(p, curve);
+    GeomAPI_ProjectPointOnCurve to_q(q, curve);
+    if (to_p.NbPoints() == 0 || to_q.NbPoints() == 0) {
+      continue;
+    }
+    const double gap = std::max(to_p.LowerDistance(), to_q.LowerDistance());
+    double tp = to_p.LowerDistanceParameter();
+    double tq = to_q.LowerDistanceParameter();
+    if (gap > kDivideGap || std::abs(tp - tq) <= Precision::PConfusion()) {
+      continue;
+    }
+    // The part between p and q that the edge does not cover.
+    const auto overlaps = [&](double lo, double hi) {
+      if (curve->IsPeriodic()) {
+        const double mid = ElCLib::InPeriod(0.5 * (lo + hi), first, first + curve->Period());
+        return mid > first && mid < last;
+      }
+      return std::min(hi, last) - std::max(lo, first) > Precision::PConfusion();
+    };
+    if (overlaps(std::min(tp, tq), std::max(tp, tq))) {
+      if (!curve->IsPeriodic()) {
+        continue;
+      }
+      if (tp < tq) {
+        tp += curve->Period();
+      } else {
+        tq += curve->Period();
+      }
+      if (overlaps(std::min(tp, tq), std::max(tp, tq))) {
+        continue;
+      }
+    }
+    double from = 0.0;
+    double to = 0.0;
+    const Handle(Geom2d_Curve) pa = BRep_Tool::CurveOnSurface(edge, on_a, from, to);
+    const Handle(Geom2d_Curve) pb = BRep_Tool::CurveOnSurface(edge, on_b, from, to);
+    if (pa.IsNull() || pb.IsNull()) {
+      continue;
+    }
+    Divide divide;
+    // Copies: the body's geometry is not shared with the tool.
+    divide.curve = Handle(Geom_Curve)::DownCast(curve->Copy());
+    divide.at_p = tp;
+    divide.at_q = tq;
+    divide.on_a = pa;
+    divide.on_b = pb;
+    divide.gap = gap;
+    divide.from = "the faces' edge beyond the opening";
+    return divide;
+  }
+  return std::nullopt;
+}
+
+// The curve between the faces as an isoparametric line of the surface of
+// `on` through p and q (its parameters there `uv_p` and `uv_q`) that lies on
+// the surface of `other` (mitcad#4476: a swept face whose first section is
+// its edge with a flat face, where a cut along that edge left nothing of
+// it). `on_is_a` says which of the two is a.
+std::optional<Divide> divide_by_iso(const Side& on, const gp_Pnt2d& uv_p, const gp_Pnt2d& uv_q, const Side& other,
+                                    const gp_Pnt& p, const gp_Pnt& q, bool on_is_a) {
+  const Handle(Geom_Surface) surface = BRep_Tool::Surface(on.beside);
+  if (surface.IsNull()) {
+    return std::nullopt;
+  }
+  const GeomAdaptor_Surface adaptor(surface);
+  Handle(Geom_Curve) iso;
+  Handle(Geom2d_Curve) line;
+  double tp = 0.0;
+  double tq = 0.0;
+  if (std::abs(uv_p.X() - uv_q.X()) <= adaptor.UResolution(kDivideGap)) {
+    const double u = 0.5 * (uv_p.X() + uv_q.X());
+    iso = surface->UIso(u);
+    line = new Geom2d_Line(gp_Pnt2d(u, 0.0), gp_Dir2d(0.0, 1.0));
+    tp = uv_p.Y();
+    tq = uv_q.Y();
+  } else if (std::abs(uv_p.Y() - uv_q.Y()) <= adaptor.VResolution(kDivideGap)) {
+    const double v = 0.5 * (uv_p.Y() + uv_q.Y());
+    iso = surface->VIso(v);
+    line = new Geom2d_Line(gp_Pnt2d(0.0, v), gp_Dir2d(1.0, 0.0));
+    tp = uv_p.X();
+    tq = uv_q.X();
+  } else {
+    return std::nullopt;
+  }
+  if (iso.IsNull() || std::abs(tp - tq) <= Precision::PConfusion()) {
+    return std::nullopt;
+  }
+  double gap = std::max(iso->Value(tp).Distance(p), iso->Value(tq).Distance(q));
+  if (gap > kDivideGap) {
+    return std::nullopt;
+  }
+  const Handle(Geom_Surface) beyond = BRep_Tool::Surface(other.beside);
+  ShapeAnalysis_Surface analysis(beyond);
+  constexpr int kSamples = 32;
+  for (int k = 0; k <= kSamples; ++k) {
+    analysis.ValueOfUV(iso->Value(tp + (tq - tp) * k / kSamples), kDivideGap);
+    gap = std::max(gap, analysis.Gap());
+    if (gap > kDivideGap) {
+      return std::nullopt;
+    }
+  }
+  Handle(Geom2d_Curve) across;
+  if (const std::optional<gp_Pln> plane = plane_of(other.beside)) {
+    across = GeomAPI::To2d(iso, *plane);
+  } else {
+    double reached = kDivideGap;
+    across = GeomProjLib::Curve2d(iso, std::min(tp, tq), std::max(tp, tq), beyond, reached);
+  }
+  if (across.IsNull()) {
+    return std::nullopt;
+  }
+  Divide divide;
+  divide.curve = iso;
+  divide.at_p = tp;
+  divide.at_q = tq;
+  divide.on_a = on_is_a ? line : across;
+  divide.on_b = on_is_a ? across : line;
+  divide.gap = gap;
+  divide.from = on_is_a ? "an isoparametric line of the first face" : "an isoparametric line of the second face";
+  return divide;
+}
+
+// The caps across an opening that runs over two faces of the body
+// (mitcad#4476: a cut along the edge between a flat face and a swept face
+// that is tangent to it where the cut ends): the parts of the two faces'
+// surfaces that the opening bounds, as the body held them before the faces
+// were cut into it, meeting along the curve between the two faces: the
+// body's edge between them where some of it is left beyond the opening, or
+// an isoparametric line of one surface that lies on the other. The opening
+// must run over the one face from p to q and over the other back to p.
+// Empty when it runs over more faces or over those more than once, when no
+// such curve is found, or when a cap is not valid; the faces' removal
+// (tool_by_removal) then closes it.
+std::optional<std::vector<TopoDS_Face>> caps_on_two(const TopoDS_Wire& wire, const EdgeMap& original_of,
+                                                    const AncestorMap& owners, const ShapeSet& selected,
+                                                    const Shape& body) {
+  std::vector<Side> sides;
+  for (BRepTools_WireExplorer it(wire); it.More(); it.Next()) {
+    Side side;
+    side.edge = it.Current();
+    const TopoDS_Shape* original = original_of.Seek(side.edge);
+    if (original == nullptr || !owners.Contains(*original)) {
+      return std::nullopt;
+    }
+    side.original = TopoDS::Edge(*original);
+    for (NCollection_List<TopoDS_Shape>::Iterator face(owners.FindFromKey(*original)); face.More();
+         face.Next()) {
+      if (!selected.Contains(face.Value())) {
+        side.beside = TopoDS::Face(face.Value());
+        break;
+      }
+    }
+    if (side.beside.IsNull() || BRep_Tool::IsClosed(side.original, side.beside)) {
+      return std::nullopt;
+    }
+    side.surface = BRep_Tool::Surface(side.beside, side.location);
+    trace_face_tool("opening edge %s beside [%s] (surface type %d)", ends_of(side.edge).c_str(),
+                    names_of(body, side.beside).c_str(),
+                    static_cast<int>(BRepAdaptor_Surface(side.beside, false).GetType()));
+    sides.push_back(side);
+  }
+  int edges = 0;
+  for (TopExp_Explorer it(wire, TopAbs_EDGE); it.More(); it.Next()) {
+    ++edges;
+  }
+  const std::size_t n = sides.size();
+  if (n < 2 || static_cast<int>(n) != edges) {
+    trace_face_tool("the opening's %d edges are not one chain", edges);
+    return std::nullopt;
+  }
+  const auto same = [](const Side& x, const Side& y) {
+    return x.surface == y.surface && x.location.IsEqual(y.location);
+  };
+  // The first edge on the first surface, and the first on the second.
+  std::size_t start = n;
+  for (std::size_t k = 0; k < n; ++k) {
+    if (!same(sides[k], sides[(k + n - 1) % n])) {
+      start = k;
+      break;
+    }
+  }
+  if (start == n) {
+    return std::nullopt;
+  }
+  std::rotate(sides.begin(), sides.begin() + static_cast<std::ptrdiff_t>(start), sides.end());
+  std::size_t split = 0;
+  for (std::size_t k = 1; k < n; ++k) {
+    if (!same(sides[k], sides[k - 1])) {
+      if (split != 0) {
+        trace_face_tool("the opening runs over more than two faces of the body, or over one twice");
+        return std::nullopt;
+      }
+      split = k;
+    }
+  }
+  if (split == 0) {
+    return std::nullopt;
+  }
+  const Side& first_a = sides.front();
+  const Side& last_a = sides[split - 1];
+  const Side& first_b = sides[split];
+  const Side& last_b = sides.back();
+  const TopoDS_Vertex p = TopExp::FirstVertex(first_a.edge, true);
+  const TopoDS_Vertex q = TopExp::LastVertex(last_a.edge, true);
+  if (p.IsNull() || q.IsNull() || p.IsSame(q) || !q.IsSame(TopExp::FirstVertex(first_b.edge, true)) ||
+      !p.IsSame(TopExp::LastVertex(last_b.edge, true))) {
+    trace_face_tool("the opening's runs over the two faces do not meet at two points");
+    return std::nullopt;
+  }
+  const std::optional<gp_Pnt2d> a_p = uv_at(first_a, p);
+  const std::optional<gp_Pnt2d> a_q = uv_at(last_a, q);
+  const std::optional<gp_Pnt2d> b_q = uv_at(first_b, q);
+  const std::optional<gp_Pnt2d> b_p = uv_at(last_b, p);
+  if (!a_p || !a_q || !b_q || !b_p) {
+    return std::nullopt;
+  }
+  const gp_Pnt pp = BRep_Tool::Pnt(p);
+  const gp_Pnt pq = BRep_Tool::Pnt(q);
+  trace_face_tool("the opening runs over [%s] from (%.6f %.6f %.6f) to (%.6f %.6f %.6f) and back over [%s]",
+                  names_of(body, first_a.beside).c_str(), pp.X(), pp.Y(), pp.Z(), pq.X(), pq.Y(), pq.Z(),
+                  names_of(body, first_b.beside).c_str());
+  std::optional<Divide> divide = divide_by_edge(owners, first_a, first_b, pp, pq);
+  if (!divide) {
+    divide = divide_by_iso(first_b, *b_p, *b_q, first_a, pp, pq, false);
+  }
+  if (!divide) {
+    divide = divide_by_iso(first_a, *a_p, *a_q, first_b, pp, pq, true);
+  }
+  if (!divide) {
+    trace_face_tool("no curve of the body between the two faces from the one point to the other");
+    return std::nullopt;
+  }
+  trace_face_tool("the curve between the two faces: %s, %.3g mm off them at most", divide->from, divide->gap);
+  divide->on_a = aligned(divide->on_a, divide->at_p, *a_p, BRep_Tool::Surface(first_a.beside));
+  divide->on_b = aligned(divide->on_b, divide->at_p, *b_p, BRep_Tool::Surface(first_b.beside));
+
+  BRep_Builder builder;
+  const double tolerance = std::max(kTolerance, 1.01 * divide->gap);
+  const bool p_first = divide->at_p < divide->at_q;
+  const double lo = std::min(divide->at_p, divide->at_q);
+  const double hi = std::max(divide->at_p, divide->at_q);
+  const TopoDS_Vertex& from = p_first ? p : q;
+  const TopoDS_Vertex& to = p_first ? q : p;
+  TopoDS_Edge divider;
+  builder.MakeEdge(divider, divide->curve, tolerance);
+  builder.Add(divider, from.Oriented(TopAbs_FORWARD));
+  builder.Add(divider, to.Oriented(TopAbs_REVERSED));
+  TopoDS_Face cap_a;
+  builder.MakeFace(cap_a, first_a.surface, first_a.location, kTolerance);
+  TopoDS_Face cap_b;
+  builder.MakeFace(cap_b, first_b.surface, first_b.location, kTolerance);
+  // The opening's edges on the caps as on the body's faces beside them;
+  // only the copies are changed.
+  for (std::size_t k = 0; k < n; ++k) {
+    double first = 0.0;
+    double last = 0.0;
+    const Handle(Geom2d_Curve) pcurve = BRep_Tool::CurveOnSurface(sides[k].original, sides[k].beside, first, last);
+    if (pcurve.IsNull()) {
+      return std::nullopt;
+    }
+    builder.UpdateEdge(sides[k].edge, pcurve, k < split ? cap_a : cap_b,
+                       std::max(kTolerance, BRep_Tool::Tolerance(sides[k].edge)));
+  }
+  builder.UpdateEdge(divider, divide->on_a, cap_a, tolerance);
+  builder.UpdateEdge(divider, divide->on_b, cap_b, tolerance);
+  builder.Range(divider, lo, hi);
+  builder.UpdateVertex(from, lo, divider,
+                       std::max(BRep_Tool::Tolerance(from), 1.01 * divide->curve->Value(lo).Distance(BRep_Tool::Pnt(from))));
+  builder.UpdateVertex(to, hi, divider,
+                       std::max(BRep_Tool::Tolerance(to), 1.01 * divide->curve->Value(hi).Distance(BRep_Tool::Pnt(to))));
+  builder.SameParameter(divider, false);
+  BRepLib::SameParameter(divider, tolerance);
+  if (!BRep_Tool::SameParameter(divider)) {
+    trace_face_tool("the curve between the two faces does not run as its curves on them");
+    return std::nullopt;
+  }
+  // Each cap: its run of the opening and the curve back, the face on the
+  // side of the loop that is finite.
+  const auto finish = [&](const TopoDS_Face& cap, std::size_t begin, std::size_t end,
+                          bool forward) -> std::optional<TopoDS_Face> {
+    TopoDS_Wire loop;
+    builder.MakeWire(loop);
+    for (std::size_t k = begin; k < end; ++k) {
+      builder.Add(loop, sides[k].edge);
+    }
+    builder.Add(loop, forward ? divider : TopoDS::Edge(divider.Reversed()));
+    loop.Closed(true);
+    TopoDS_Face face = TopoDS::Face(cap.EmptyCopied());
+    builder.Add(face, loop);
+    BRepTopAdaptor_FClass2d classifier(face, kTolerance);
+    if (classifier.PerformInfinitePoint() == TopAbs_IN) {
+      face = TopoDS::Face(cap.EmptyCopied());
+      builder.Add(face, loop.Reversed());
+    }
+    if (!detail::is_valid(face)) {
+      return std::nullopt;
+    }
+    return face;
+  };
+  // The opening runs over a from p to q, the curve back from q to p.
+  const std::optional<TopoDS_Face> on_a = finish(cap_a, 0, split, !p_first);
+  const std::optional<TopoDS_Face> on_b = finish(cap_b, split, n, p_first);
+  if (!on_a || !on_b) {
+    trace_face_tool("a cap on the two faces is not valid");
+    return std::nullopt;
+  }
+  trace_face_tool("closed by caps on the two faces");
+  return std::vector<TopoDS_Face>{*on_a, *on_b};
+}
+
 double volume_of(const TopoDS_Shape& shape) {
   GProp_GProps props;
   BRepGProp::VolumeProperties(shape, props);
@@ -259,7 +803,9 @@ constexpr const char* kFacesAdvice =
 // neighbours do not close the gap: faces of the body's outside (nothing
 // beside them closes it), or neighbours whose extensions do not cross (the
 // kernel's removal needs neighbours that intersect; tangent ones do not,
-// mitcad#4409), with what Pattern Type Faces copies and what to use else.
+// mitcad#4409; an opening over two of them is closed by caps_on_two
+// before, mitcad#4476), with what Pattern Type Faces copies and what to
+// use else.
 FaceTool tool_by_removal(const Shape& body, const std::vector<int>& indices) {
   BRepAlgoAPI_Defeaturing removal;
   removal.SetShape(body.occt());
@@ -1034,6 +1580,9 @@ FaceTool face_tool(const Shape& body, const std::vector<std::string>& names) {
       }
     }
     std::vector<TopoDS_Face> caps;
+    // Whether an opening over two faces of the body is closed by caps on
+    // both (caps_on_two, mitcad#4476).
+    bool on_two = false;
     if (!open_edges->IsEmpty()) {
       const Handle(NCollection_HSequence<TopoDS_Shape>) wires =
           ShapeAnalysis_FreeBounds::ConnectEdgesToWires(open_edges, kTolerance, true);
@@ -1050,22 +1599,38 @@ FaceTool face_tool(const Shape& body, const std::vector<std::string>& names) {
         // Not planar: the body's surface beside the opening closes it
         // (mitcad#3002), as the body was before the faces were cut into it.
         std::optional<TopoDS_Face> cap = cap_on_body(wire, original_of, body_owners, selected);
-        if (!cap) {
-          // Over several faces of the body: they close it, extended.
+        if (cap) {
+          caps.push_back(*cap);
+          continue;
+        }
+        // Over two faces of the body: caps on both, meeting along the curve
+        // between them (mitcad#4476; their removal needs neighbours whose
+        // extensions cross, and tangent ones do not).
+        trace_removal(body, indices);
+        std::optional<std::vector<TopoDS_Face>> two =
+            caps_on_two(wire, original_of, body_owners, selected, body);
+        if (!two) {
+          // Over more faces of the body: they close it, extended.
           return tool_by_removal(body, indices);
         }
-        caps.push_back(*cap);
+        caps.insert(caps.end(), two->begin(), two->end());
+        on_two = true;
       }
       caps = nest(std::move(caps));
     }
-    // Each cap uses its edges the other way round from the face next to it.
+    // Each cap uses its edges the other way round from the face next to it
+    // (the first of its edges that a face has: the edge between two caps on
+    // the body's faces has none).
     for (TopoDS_Face& cap : caps) {
-      TopExp_Explorer edge(cap, TopAbs_EDGE);
-      if (edge.More() && owners.Contains(edge.Current())) {
+      for (TopExp_Explorer edge(cap, TopAbs_EDGE); edge.More(); edge.Next()) {
+        if (!owners.Contains(edge.Current())) {
+          continue;
+        }
         const TopoDS_Shape& neighbour = owners.FindFromKey(edge.Current()).First();
         if (orientation_in(cap, edge.Current()) == orientation_in(neighbour, edge.Current())) {
           cap.Reverse();
         }
+        break;
       }
       builder.Add(shell, cap);
     }
@@ -1134,6 +1699,10 @@ FaceTool face_tool(const Shape& body, const std::vector<std::string>& names) {
       if (!material) {
         builder.MakeSolid(solid);
         builder.Add(solid, part.Reversed());
+      }
+      if (on_two && !detail::is_valid(solid)) {
+        trace_face_tool("the solid with caps on two faces is not valid");
+        return tool_by_removal(body, indices);
       }
       detail::require_valid(solid, "the solid of the faces");
       builder.Add(solids, solid);

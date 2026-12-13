@@ -2490,16 +2490,20 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
         <translation>Skrz profil</translation>
     </message>
     <message>
-        <source>Socket head ISO 4762</source>
-        <translation>Válcová hlava ISO 4762</translation>
+        <source>Auto: from the hole</source>
+        <translation>Automaticky: podle otvoru</translation>
     </message>
     <message>
-        <source>Hexagon head ISO 4017</source>
-        <translation>Šestihranná hlava ISO 4017</translation>
+        <source>Socket head ISO 4762 / DIN 912</source>
+        <translation>Válcová hlava s vnitřním šestihranem ISO 4762 / DIN 912</translation>
     </message>
     <message>
-        <source>Countersunk ISO 10642</source>
-        <translation>Zápustná hlava ISO 10642</translation>
+        <source>Hexagon head ISO 4017 / DIN 933</source>
+        <translation>Šestihranná hlava ISO 4017 / DIN 933</translation>
+    </message>
+    <message>
+        <source>Countersunk ISO 10642 / DIN 7991</source>
+        <translation>Zápustná hlava ISO 10642 / DIN 7991</translation>
     </message>
     <message>
         <source>Rivet nut</source>
@@ -4084,6 +4088,50 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
     <message>
         <source>By Plane</source>
         <translation>Rovinou</translation>
+    </message>
+    <message>
+        <source>M3</source>
+        <translation>M3</translation>
+    </message>
+    <message>
+        <source>M4</source>
+        <translation>M4</translation>
+    </message>
+    <message>
+        <source>M5</source>
+        <translation>M5</translation>
+    </message>
+    <message>
+        <source>M6</source>
+        <translation>M6</translation>
+    </message>
+    <message>
+        <source>M8</source>
+        <translation>M8</translation>
+    </message>
+    <message>
+        <source>M10</source>
+        <translation>M10</translation>
+    </message>
+    <message>
+        <source>M12</source>
+        <translation>M12</translation>
+    </message>
+    <message>
+        <source>M14</source>
+        <translation>M14</translation>
+    </message>
+    <message>
+        <source>M16</source>
+        <translation>M16</translation>
+    </message>
+    <message>
+        <source>M20</source>
+        <translation>M20</translation>
+    </message>
+    <message>
+        <source>M24</source>
+        <translation>M24</translation>
     </message>
 </context>
 <context>
@@ -16033,6 +16081,42 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
         <translation>Objekt je v %1. Otvor končí u roviny, stěny, tělesa, bodu nebo čáry ve vlastní komponentě.</translation>
     </message>
     <message>
+        <source>%1 in</source>
+        <translation>%1 in</translation>
+    </message>
+    <message>
+        <source>From the thread library of %1, version %2.</source>
+        <translation>Z knihovny závitů %1, verze %2.</translation>
+    </message>
+    <message>
+        <source>These values detach the thread from the library size; Undo takes it back.</source>
+        <translation>Tyto hodnoty odpojí závit od velikosti z knihovny; Zpět to vrátí.</translation>
+    </message>
+    <message>
+        <source>Save as Size…</source>
+        <translation>Uložit jako velikost…</translation>
+    </message>
+    <message>
+        <source>Save as Size</source>
+        <translation>Uložit jako velikost</translation>
+    </message>
+    <message>
+        <source>A library size needs a designation</source>
+        <translation>Velikost v knihovně potřebuje označení</translation>
+    </message>
+    <message>
+        <source>Save into</source>
+        <translation>Uložit do</translation>
+    </message>
+    <message>
+        <source>Into the list</source>
+        <translation>Do seznamu</translation>
+    </message>
+    <message>
+        <source>My Threads</source>
+        <translation>Moje závity</translation>
+    </message>
+    <message>
         <source>The number of starts: grooves evenly spaced round the axis, the lead that many pitches</source>
         <translation>Počet chodů: drážky jsou rovnoměrně rozložené kolem osy, stoupání šroubovice odpovídá rozteči násobené počtem chodů</translation>
     </message>
@@ -16141,16 +16225,44 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
         <translation>Toleranční třída: 6g vnější, 6H vnitřní</translation>
     </message>
     <message>
+        <source>Based On</source>
+        <translation>Vychází z</translation>
+    </message>
+    <message>
+        <source>The standard whose profile, flank angle and classes the custom thread takes</source>
+        <translation>Norma, z jejíhož profilu, úhlu boku a tříd vlastní závit vychází</translation>
+    </message>
+    <message>
         <source>Major Diameter</source>
         <translation>Velký průměr</translation>
     </message>
     <message>
-        <source>The custom thread&apos;s major diameter, on the 60-degree profile</source>
-        <translation>Velký průměr vlastního závitu na profilu s úhlem 60 stupňů</translation>
-    </message>
-    <message>
         <source>The distance from one tooth to the next along the axis</source>
         <translation>Osová vzdálenost mezi sousedními zuby</translation>
+    </message>
+    <message>
+        <source>Diameter x pitch</source>
+        <translation>Průměr x rozteč</translation>
+    </message>
+    <message>
+        <source>A name for the size, such as M10x0.5, without class, hand or starts</source>
+        <translation>Název velikosti, například M10x0.5, bez třídy, směru a počtu chodů</translation>
+    </message>
+    <message>
+        <source>Suggest</source>
+        <translation>Navrhnout</translation>
+    </message>
+    <message>
+        <source>Use Suggested Designation: a name from the basis, the major diameter and the pitch</source>
+        <translation>Použít navržené označení: název z normy, velký průměr a rozteč</translation>
+    </message>
+    <message>
+        <source>The tolerance class of the tapped hole, a label only</source>
+        <translation>Toleranční třída závitového otvoru, pouze popisek</translation>
+    </message>
+    <message>
+        <source>The tolerance class, a label only: 6g outside, 6H inside</source>
+        <translation>Toleranční třída, pouze popisek: 6g vnější, 6H vnitřní</translation>
     </message>
     <message>
         <source>Extra clearance</source>
@@ -16509,6 +16621,10 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
         <translation>Špička vrtáku</translation>
     </message>
     <message>
+        <source>The custom thread&apos;s major diameter, on the profile it is based on</source>
+        <translation>Velký průměr vlastního závitu na profilu, z něhož vychází</translation>
+    </message>
+    <message>
         <source>Simple, Tapped, Clearance (for a screw), Press Fit (grips a pin), Heat-Set Insert or Rivet Nut</source>
         <translation>Jednoduchý, Se závitem, S vůlí (pro šroub), S přesahem (drží kolík), Závitová vložka pro zatavení nebo Nýtovací matice</translation>
     </message>
@@ -16593,8 +16709,28 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
         <translation>Strana profilu</translation>
     </message>
     <message>
+        <source>Click the flat face of the component that lies on the profile</source>
+        <translation>Klepněte na rovnou stěnu komponenty, která leží na profilu</translation>
+    </message>
+    <message>
+        <source>Click its mount holes</source>
+        <translation>Klepněte na její montážní otvory</translation>
+    </message>
+    <message>
+        <source>Its holes on that face: a rim, a hole&apos;s wall or a slot&apos;s edge; same-size holes are marked</source>
+        <translation>Její otvory v této stěně: okraj nebo stěna otvoru, drážka kteroukoli svou hranou; otvory stejné velikosti se označí</translation>
+    </message>
+    <message>
+        <source>Click a side of the profile, not its end.</source>
+        <translation>Klepněte na stranu profilu, ne na jeho konec.</translation>
+    </message>
+    <message>
         <source>Click a side of a profile; Shift+click mounts at once</source>
         <translation>Klepněte na stranu profilu; Shift+klepnutí namontuje hned</translation>
+    </message>
+    <message>
+        <source>The end the Offset is measured from; a click on the side takes the nearest</source>
+        <translation>Konec, od kterého se měří Odsazení; klepnutím na stranu se vezme nejbližší</translation>
     </message>
     <message>
         <source>Along the profile, to the component&apos;s near side from End A or End B</source>
@@ -16625,12 +16761,36 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
         <translation>Hlava nýtovací matice: plochá příruba nebo tenká snížená</translation>
     </message>
     <message>
+        <source>How deep the profile&apos;s holes go: through its first wall, through the whole profile, or the Distance</source>
+        <translation>Jak hluboko vedou otvory v profilu: skrz jeho první stěnu, skrz celý profil, nebo na Vzdálenost</translation>
+    </message>
+    <message>
         <source>Screws</source>
         <translation>Šrouby</translation>
     </message>
     <message>
         <source>Library screws in the holes, their length chosen for the component and hole</source>
         <translation>Šrouby z knihovny v otvorech, jejich délka se zvolí podle komponenty a otvoru</translation>
+    </message>
+    <message>
+        <source>ISO screw</source>
+        <translation>Šroub ISO</translation>
+    </message>
+    <message>
+        <source>Sized to the holes; its length worked out</source>
+        <translation>Velikost podle otvorů; délka se dopočítá</translation>
+    </message>
+    <message>
+        <source>Opens the component picker: the library screws as pictures</source>
+        <translation>Otevře výběr komponent s obrázky šroubů z knihovny</translation>
+    </message>
+    <message>
+        <source>An ISO screw, or a screw from your component libraries</source>
+        <translation>Šroub ISO, nebo šroub z vašich knihoven komponent</translation>
+    </message>
+    <message>
+        <source>Auto: the size the component&apos;s holes clear; or a size for the profile&apos;s holes and screws</source>
+        <translation>Automaticky: velikost, jejíž otvor s vůlí je otvorem komponenty; nebo velikost pro otvory v profilu a šrouby</translation>
     </message>
     <message>
         <source>Washer</source>
@@ -16655,6 +16815,14 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
     <message>
         <source>Mount</source>
         <translation>Namontovat</translation>
+    </message>
+    <message>
+        <source>Pick the component&apos;s mount face.</source>
+        <translation>Vyberte montážní stěnu komponenty.</translation>
+    </message>
+    <message>
+        <source>The component is mounted; its screws were left out: %1</source>
+        <translation>Komponenta je namontována; její šrouby byly vynechány: %1</translation>
     </message>
     <message>
         <source>Click one of its holes on that face: all holes of its size are marked</source>
@@ -17175,6 +17343,18 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
     <message>
         <source>The boundaries of all the face&apos;s holes added together</source>
         <translation>Součet hranic všech otvorů stěny</translation>
+    </message>
+    <message>
+        <source>, modeled</source>
+        <translation>, modelovaný</translation>
+    </message>
+    <message>
+        <source>, cosmetic</source>
+        <translation>, kosmetický</translation>
+    </message>
+    <message>
+        <source>The thread on this face: its size and pitch, drawn as rings (cosmetic) or modeled</source>
+        <translation>Závit na této stěně: jeho velikost a stoupání, kreslený jako kroužky (kosmetický) nebo modelovaný</translation>
     </message>
     <message>
         <source>The length of a picked edge or curve could not be measured.</source>
@@ -20627,6 +20807,10 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
     <message>
         <source>Repeat Mounted Component</source>
         <translation>Opakovat namontovanou komponentu</translation>
+    </message>
+    <message>
+        <source>Pattern Mounted Component</source>
+        <translation>Pole z namontované komponenty</translation>
     </message>
     <message>
         <source>Rectangular Pattern</source>
@@ -25133,8 +25317,16 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
         <translation>Spoj, který zatáčí o více než toto, zůstane rohem</translation>
     </message>
     <message>
-        <source>Tangent keeps the direction of the end pieces; Auto where a piece is tangent to other geometry</source>
-        <translation>Tečně zachová směr koncových částí; Automaticky tam, kde je část tečná k jiné geometrii</translation>
+        <source>The start of the path in the first picked piece&apos;s direction. Tangent keeps the direction there</source>
+        <translation>Začátek dráhy podle směru prvního vybraného úseku. Volba „Tečnost“ v tomto bodě zachová směr</translation>
+    </message>
+    <message>
+        <source>The end of the path in the first picked piece&apos;s direction. Tangent keeps the direction there</source>
+        <translation>Konec dráhy podle směru prvního vybraného úseku. Volba „Tečnost“ v tomto bodě zachová směr</translation>
+    </message>
+    <message>
+        <source>Start and End apply to an open path whose pieces share their end points.</source>
+        <translation>Volby „Začátek“ a „Konec“ platí pro otevřenou dráhu, jejíž úseky mají společné koncové body.</translation>
     </message>
     <message>
         <source>Show Curvature</source>
@@ -25159,10 +25351,6 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
     <message>
         <source>The corner angle must be from 0 to 180 degrees.</source>
         <translation>Úhel rohu musí být od 0 do 180 stupňů.</translation>
-    </message>
-    <message>
-        <source>Ends applies to an open path whose pieces share their end points.</source>
-        <translation>Konce se týkají otevřené dráhy, jejíž části sdílejí koncové body.</translation>
     </message>
     <message>
         <source>Convert to Curve in %1</source>
@@ -28046,6 +28234,98 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
         <translation>Filtrovat podle názvu</translation>
     </message>
     <message>
+        <source>The sheet&apos;s title, else the property Title, else the design&apos;s name</source>
+        <translation>Název listu, jinak vlastnost Název, jinak název modelu</translation>
+    </message>
+    <message>
+        <source>The design&apos;s or the component&apos;s name</source>
+        <translation>Název modelu nebo komponenty</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s name</source>
+        <translation>Název výkresu</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s drawing number, else the part number</source>
+        <translation>Číslo výkresu listu, jinak číslo dílu</translation>
+    </message>
+    <message>
+        <source>The property Part number</source>
+        <translation>Vlastnost Číslo dílu</translation>
+    </message>
+    <message>
+        <source>The property Description, else the design&apos;s comments</source>
+        <translation>Vlastnost Popis, jinak komentáře k modelu</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s Drawn By, else the property Author</source>
+        <translation>Údaj Nakreslil na listu, jinak vlastnost Autor</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s date, else today&apos;s</source>
+        <translation>Datum listu, jinak dnešní datum</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s scale</source>
+        <translation>Měřítko listu</translation>
+    </message>
+    <message>
+        <source>The sheet and the number of sheets, such as 1/2</source>
+        <translation>List a počet listů, například 1/2</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s number</source>
+        <translation>Číslo listu</translation>
+    </message>
+    <message>
+        <source>The number of sheets</source>
+        <translation>Počet listů</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s size</source>
+        <translation>Velikost listu</translation>
+    </message>
+    <message>
+        <source>The unit of the sheet&apos;s dimensions</source>
+        <translation>Jednotka rozměrů listu</translation>
+    </message>
+    <message>
+        <source>The projection method</source>
+        <translation>Způsob promítání</translation>
+    </message>
+    <message>
+        <source>The latest revision&apos;s letter</source>
+        <translation>Písmeno poslední revize</translation>
+    </message>
+    <message>
+        <source>The release of the version history the design is</source>
+        <translation>Vydání historie verzí, kterému odpovídá model</translation>
+    </message>
+    <message>
+        <source>The property Material, else the bodies&apos; materials</source>
+        <translation>Vlastnost Materiál, jinak materiály těles</translation>
+    </message>
+    <message>
+        <source>The property Mass, else the bodies&apos; mass</source>
+        <translation>Vlastnost Hmotnost, jinak hmotnost těles</translation>
+    </message>
+    <message>
+        <source>The template&apos;s own property, filled in per sheet</source>
+        <translation>Vlastní vlastnost šablony, vyplňovaná pro každý list zvlášť</translation>
+    </message>
+    <message>
+        <source>Insert Property</source>
+        <translation>Vložit vlastnost</translation>
+    </message>
+    <message>
+        <source>Shows</source>
+        <translation>Zobrazí</translation>
+    </message>
+    <message>
+        <source>Any other name in braces shows the component&apos;s property of that name.</source>
+        <translation>Jakýkoli jiný název ve složených závorkách zobrazí vlastnost komponenty tohoto názvu.</translation>
+    </message>
+    <message>
         <source>User parameter</source>
         <translation>Uživatelský parametr</translation>
     </message>
@@ -28060,6 +28340,10 @@ Zkontrolujte připojení k internetu a znovu otevřete výukovou lekci.</transla
     <message>
         <source>Insert</source>
         <translation>Vložit</translation>
+    </message>
+    <message>
+        <source>Insert Pr&amp;operty…</source>
+        <translation>Vložit vlast&amp;nost…</translation>
     </message>
     <message>
         <source>This design has no parameter %1: the sheet shows its reference as written.</source>
@@ -31194,6 +31478,18 @@ Pokud komponenty zůstanou pohromadě, získají: %2</translation>
         <translation>Aktualizuje stávající položku podle zadaných hodnot</translation>
     </message>
     <message>
+        <source>Update print settings only</source>
+        <translation>Aktualizovat pouze nastavení tisku</translation>
+    </message>
+    <message>
+        <source>Preserves the material and its appearances</source>
+        <translation>Zachová materiál a jeho vzhledy</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Nenastaveno</translation>
+    </message>
+    <message>
         <source>Row %1, column %2 (page %3 of %4)</source>
         <translation>Řádek %1, sloupec %2 (stránka %3 z %4)</translation>
     </message>
@@ -31776,6 +32072,10 @@ Pokud komponenty zůstanou pohromadě, získají: %2</translation>
     <message>
         <source>pick a line, a circle or an arc</source>
         <translation>vyberte úsečku, kružnici nebo oblouk</translation>
+    </message>
+    <message>
+        <source>%1 added.</source>
+        <translation>%1 přidáno.</translation>
     </message>
     <message>
         <source>two lines, a line and a circle, arc or spline, two circles or arcs, or a spline handle and a line or another handle</source>
@@ -33509,6 +33809,38 @@ Pokud komponenty zůstanou pohromadě, získají: %2</translation>
         <source>Drag: the %1 follows in steps of the grid (Shift or Alt: freely).</source>
         <translation>Tažení: %1 sleduje ukazatel po krocích mřížky (Shift nebo Alt: volně).</translation>
     </message>
+    <message>
+        <source>Unified</source>
+        <translation>Unified</translation>
+    </message>
+    <message>
+        <source>Whitworth</source>
+        <translation>Whitworth</translation>
+    </message>
+    <message>
+        <source>Trapezoidal</source>
+        <translation>Lichoběžníkový</translation>
+    </message>
+    <message>
+        <source>ISO Metric</source>
+        <translation>ISO metrický</translation>
+    </message>
+    <message>
+        <source>%1 TPI</source>
+        <translation>%1 TPI</translation>
+    </message>
+    <message>
+        <source>The standard whose profile and classes the size takes</source>
+        <translation>Norma, jejíž profil a třídy velikost přebírá</translation>
+    </message>
+    <message>
+        <source>The size&apos;s name, unique within its list, such as RMS 0.8 in - 36</source>
+        <translation>Název velikosti, jedinečný v rámci seznamu, například RMS 0.8 in - 36</translation>
+    </message>
+    <message>
+        <source>threads per inch</source>
+        <translation>závitů na palec</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -34054,12 +34386,12 @@ Pokud komponenty zůstanou pohromadě, získají: %2</translation>
         <translation>Dokončit náčrt</translation>
     </message>
     <message>
-        <source>Profile</source>
-        <translation>Profil</translation>
-    </message>
-    <message>
         <source>Timber</source>
         <translation>Dřevo</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>Umístit</translation>
     </message>
     <message>
         <source>Connect</source>
@@ -39412,6 +39744,10 @@ Pokud komponenty zůstanou pohromadě, získají: %2</translation>
         <translation>Vytvořit výkres…</translation>
     </message>
     <message>
+        <source>Show Warning History</source>
+        <translation>Zobrazit historii varování</translation>
+    </message>
+    <message>
         <source>Hide</source>
         <translation>Skrýt</translation>
     </message>
@@ -40187,6 +40523,10 @@ Pokud komponenty zůstanou pohromadě, získají: %2</translation>
         <translation>Vybrat</translation>
     </message>
     <message>
+        <source>The set has no bodies or components</source>
+        <translation>Sada neobsahuje žádná tělesa ani komponenty</translation>
+    </message>
+    <message>
         <source>Add Selection</source>
         <translation>Přidat výběr</translation>
     </message>
@@ -40405,6 +40745,62 @@ Pokud komponenty zůstanou pohromadě, získají: %2</translation>
     <message>
         <source>The results have no bodies to give an appearance.</source>
         <translation>Mezi výsledky nejsou žádná tělesa, kterým lze přiřadit vzhled.</translation>
+    </message>
+    <message>
+        <source>Point: %1</source>
+        <translation>Bod: %1</translation>
+    </message>
+    <message>
+        <source>Hole: %1</source>
+        <translation>Otvor: %1</translation>
+    </message>
+    <message>
+        <source>Joint: %1</source>
+        <translation>Spoj: %1</translation>
+    </message>
+    <message>
+        <source>Component: %1</source>
+        <translation>Komponenta: %1</translation>
+    </message>
+    <message>
+        <source>Mount setup: %1</source>
+        <translation>Nastavení montáže: %1</translation>
+    </message>
+    <message>
+        <source>Copied feature: %1</source>
+        <translation>Kopírovaná operace: %1</translation>
+    </message>
+    <message>
+        <source>Fastener: %1</source>
+        <translation>Spojovací prvek: %1</translation>
+    </message>
+    <message>
+        <source>Mount %1</source>
+        <translation>Montáž %1</translation>
+    </message>
+    <message>
+        <source>Edit on Its Own</source>
+        <translation>Upravit samostatně</translation>
+    </message>
+    <message>
+        <source>Edit %1 on its own?</source>
+        <translation>Upravit %1 samostatně?</translation>
+    </message>
+    <message>
+        <source>%1 is part of the mount of %2. Editing it on its own turns the mount into separate features: the joint, the points, the holes and the fasteners stay as they are, but Mount Component no longer edits them, and a change to the mount is then made to each of them on its own.
+
+Undo takes back the edit and the separation together.</source>
+        <translation>%1 je součástí montáže %2. Samostatnou úpravou se montáž rozdělí na samostatné operace: spoj, body, otvory a spojovací prvky zůstanou, jak jsou, ale příkaz Namontovat komponentu je již nebude upravovat a změnu montáže pak bude nutné provést u každé z nich zvlášť.
+
+Příkaz Zpět vrátí úpravu i rozdělení najednou.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Pokračovat</translation>
+    </message>
+    <message>
+        <source>The mount of %1 is now separate features: Undo takes that back as a step of its own.</source>
+        <translation>Montáž %1 je nyní rozdělena na samostatné operace: příkaz Zpět to vrátí jako samostatný krok.</translation>
     </message>
     <message>
         <source>Select the component to replace, in the Browser or the view.</source>
@@ -40650,6 +41046,22 @@ Pokud komponenty zůstanou pohromadě, získají: %2</translation>
         <translation>Obálka</translation>
     </message>
     <message>
+        <source>%1, a mesh body, made by %2</source>
+        <translation>%1, síťové těleso, vytvořené prvkem %2</translation>
+    </message>
+    <message>
+        <source>%1, a mesh body</source>
+        <translation>%1, síťové těleso</translation>
+    </message>
+    <message>
+        <source>%1, a surface body, made by %2</source>
+        <translation>%1, plošné těleso, vytvořené prvkem %2</translation>
+    </message>
+    <message>
+        <source>%1, a surface body</source>
+        <translation>%1, plošné těleso</translation>
+    </message>
+    <message>
         <source>%1, made by %2</source>
         <translation>%1, vytvořeno operací %2</translation>
     </message>
@@ -40768,6 +41180,26 @@ Pokud komponenty zůstanou pohromadě, získají: %2</translation>
     <message>
         <source>, conflicting joints</source>
         <translation>, kolidující sestavové vazby</translation>
+    </message>
+    <message>
+        <source>Hide the joints in the view</source>
+        <translation>Skrýt spoje v zobrazení</translation>
+    </message>
+    <message>
+        <source>Show every joint in the view</source>
+        <translation>Zobrazit všechny spoje v zobrazení</translation>
+    </message>
+    <message>
+        <source>Shown with the Joints folder: click to hide this joint only</source>
+        <translation>Zobrazeno se složkou Sestavové vazby: kliknutím skryjete pouze tento spoj</translation>
+    </message>
+    <message>
+        <source>Hide the joint in the view</source>
+        <translation>Skrýt spoj v zobrazení</translation>
+    </message>
+    <message>
+        <source>Show the joint in the view</source>
+        <translation>Zobrazit spoj v zobrazení</translation>
     </message>
     <message>
         <source>Motion Links</source>
@@ -45318,6 +45750,10 @@ Pokud komponenty zůstanou pohromadě, získají: %2</translation>
         <translation>Zrušit</translation>
     </message>
     <message>
+        <source>%1 (Enter; Shift-click: %1 and keep the panel for the next one)</source>
+        <translation>%1 (Enter; Shift+klepnutí: %1 a ponechat panel pro další)</translation>
+    </message>
+    <message>
         <source>%1 (Enter)</source>
         <translation>%1 (Enter)</translation>
     </message>
@@ -47194,6 +47630,14 @@ Kliknutí: %2</translation>
     <message>
         <source>Close Tab</source>
         <translation>Zavřít kartu</translation>
+    </message>
+    <message>
+        <source>Open designs: every open design in a list, with a search</source>
+        <translation>Otevřené návrhy: všechny otevřené návrhy v seznamu, s hledáním</translation>
+    </message>
+    <message>
+        <source>Open Designs</source>
+        <translation>Otevřené návrhy</translation>
     </message>
     <message>
         <source>Close</source>
@@ -49083,6 +49527,30 @@ Kliknutí: %2</translation>
         <translation>bez licence</translation>
     </message>
     <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Newer versions in the Community library:
+%1
+
+Choose one in Version; Insert gets it. Components already in a design keep their versions.</source>
+        <translation>Novější verze v komunitní knihovně:
+%1
+
+Vyberte jednu v poli Verze; Vložit ji získá. Komponenty, které už jsou v modelu, si své verze ponechají.</translation>
+    </message>
+    <message>
+        <source>The Community libraries on this computer have no newer versions.</source>
+        <translation>Komunitní knihovny v tomto počítači nemají novější verze.</translation>
+    </message>
+    <message>
+        <source>Could not check:
+%1</source>
+        <translation>Kontrolu se nepodařilo provést:
+%1</translation>
+    </message>
+    <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;</source>
         <translation>&lt;h3&gt;%1&lt;/h3&gt;</translation>
     </message>
@@ -49557,6 +50025,10 @@ Poté zvolte velikost a volby komponenty; příkaz Vložit ji umístí.</transla
         <translation>k aktualizaci</translation>
     </message>
     <message>
+        <source>a newer version in the Community library: %1 (not downloaded)</source>
+        <translation>novější verze v komunitní knihovně: %1 (nestaženo)</translation>
+    </message>
+    <message>
         <source>newest version</source>
         <translation>nejnovější verze</translation>
     </message>
@@ -49583,6 +50055,50 @@ Poté zvolte velikost a volby komponenty; příkaz Vložit ji umístí.</transla
     <message>
         <source>No changes chosen.</source>
         <translation>Nejsou vybrány žádné změny.</translation>
+    </message>
+    <message>
+        <source>Check for Newer Versions</source>
+        <translation>Zkontrolovat novější verze</translation>
+    </message>
+    <message>
+        <source>Could not read the newer versions of a Community library in MitCad Cloud: %1</source>
+        <translation>Novější verze komunitní knihovny se v MitCad Cloud nepodařilo přečíst: %1</translation>
+    </message>
+    <message>
+        <source>Get Library</source>
+        <translation>Získat knihovnu</translation>
+    </message>
+    <message>
+        <source>Getting a library of the Community library needs a MitCad Cloud account.
+
+Sign in now?</source>
+        <translation>Získání knihovny z komunitní knihovny vyžaduje účet MitCad Cloud.
+
+Přihlásit se nyní?</translation>
+    </message>
+    <message>
+        <source>%1 %2 (%3)</source>
+        <translation>%1 %2 (%3)</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Get the library %1 from the MitCad Cloud Community library?
+
+The component changes to it only with Update.</source>
+        <translation>Získat knihovnu %1 z komunitní knihovny MitCad Cloud?
+
+Komponenta se na ni změní až příkazem Aktualizovat.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>Získávání %1 z MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not get %1: %2</source>
+        <translation>Nelze získat %1: %2</translation>
     </message>
     <message>
         <source>Get Missing Libraries</source>
@@ -58263,6 +58779,14 @@ Vybrat její soubor a opravit projekce?</translation>
         <translation>Vyhledá a vloží komponenty z komunitní knihovny MitCad Cloudu</translation>
     </message>
     <message>
+        <source>Thread Library…</source>
+        <translation>Knihovna závitů…</translation>
+    </message>
+    <message>
+        <source>Your own thread sizes: create, edit, import, export and update them</source>
+        <translation>Vlastní velikosti závitů: vytváření, úpravy, import, export a aktualizace</translation>
+    </message>
+    <message>
         <source>&amp;Insert from Library…</source>
         <translation>V&amp;ložit z knihovny…</translation>
     </message>
@@ -58285,6 +58809,10 @@ Vybrat její soubor a opravit projekce?</translation>
     <message>
         <source>&amp;Material Library…</source>
         <translation>Knihovna &amp;materiálů…</translation>
+    </message>
+    <message>
+        <source>Thr&amp;ead Library…</source>
+        <translation>Knihovna &amp;závitů…</translation>
     </message>
     <message>
         <source>P&amp;rinter Library…</source>
@@ -60357,6 +60885,50 @@ Přesto odstranit? Tyto změny se ztratí.</translation>
         <source>Whether the view picks the selected components; off, it passes them by</source>
         <translation>Zda zobrazení vybírá vybrané komponenty; když je vypnuto, přeskočí je</translation>
     </message>
+    <message>
+        <source>Show Warning History</source>
+        <translation>Zobrazit historii varování</translation>
+    </message>
+    <message>
+        <source>Open Designs…</source>
+        <translation>Otevřené návrhy…</translation>
+    </message>
+    <message>
+        <source>Lists every open design, with a search, and shows the one chosen</source>
+        <translation>Vypíše všechny otevřené návrhy s hledáním a zobrazí vybraný</translation>
+    </message>
+    <message>
+        <source>Next Design</source>
+        <translation>Další návrh</translation>
+    </message>
+    <message>
+        <source>Shows the design shown before this one, or the next tab in tab order</source>
+        <translation>Zobrazí návrh zobrazený před tímto nebo další kartu v pořadí karet</translation>
+    </message>
+    <message>
+        <source>Previous Design</source>
+        <translation>Předchozí návrh</translation>
+    </message>
+    <message>
+        <source>Shows the design shown least recently, or the previous tab in tab order</source>
+        <translation>Zobrazí návrh zobrazený nejdéle před tímto nebo předchozí kartu v pořadí karet</translation>
+    </message>
+    <message>
+        <source>Next Tab</source>
+        <translation>Další karta</translation>
+    </message>
+    <message>
+        <source>Shows the design of the tab on the right</source>
+        <translation>Zobrazí návrh karty vpravo</translation>
+    </message>
+    <message>
+        <source>Previous Tab</source>
+        <translation>Předchozí karta</translation>
+    </message>
+    <message>
+        <source>Shows the design of the tab on the left</source>
+        <translation>Zobrazí návrh karty vlevo</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -61206,6 +61778,18 @@ Kliknutím zobrazíte zprávy z této relace.</translation>
     <message>
         <source>Messages</source>
         <translation>Zprávy</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Upozornění</translation>
+    </message>
+    <message>
+        <source>Drag to move the list</source>
+        <translation>Přetažením seznam přesunete</translation>
+    </message>
+    <message>
+        <source>No warnings yet in this session.</source>
+        <translation>V této relaci zatím nejsou žádná varování.</translation>
     </message>
     <message>
         <source>No messages yet in this session.</source>
@@ -62105,6 +62689,21 @@ Kliknutím zobrazíte zprávy z této relace.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::OpenDesignsPopup</name>
+    <message>
+        <source>Open designs</source>
+        <translation>Otevřené návrhy</translation>
+    </message>
+    <message>
+        <source>Switch designs</source>
+        <translation>Přepnout návrh</translation>
+    </message>
+    <message>
+        <source>Search open designs</source>
+        <translation>Hledat v otevřených návrzích</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::OpeningsWindow</name>
     <message>
         <source>Openings</source>
@@ -62739,10 +63338,6 @@ Kliknutím zobrazíte zprávy z této relace.</translation>
         <translation>Exportovat parametry do souboru CSV</translation>
     </message>
     <message>
-        <source>Search parameters</source>
-        <translation>Hledat parametry</translation>
-    </message>
-    <message>
         <source>Search</source>
         <translation>Hledat</translation>
     </message>
@@ -62751,20 +63346,12 @@ Kliknutím zobrazíte zprávy z této relace.</translation>
         <translation>Seskupení</translation>
     </message>
     <message>
-        <source>No grouping</source>
-        <translation>Bez seskupení</translation>
-    </message>
-    <message>
         <source>Group by model location</source>
         <translation>Seskupit podle umístění v modelu</translation>
     </message>
     <message>
         <source>Group by parameter name</source>
         <translation>Seskupit podle názvu parametru</translation>
-    </message>
-    <message>
-        <source>Group the parameters by the places that use them, or list each one&apos;s uses</source>
-        <translation>Seskupit parametry podle míst použití nebo u každého parametru vypsat jeho použití</translation>
     </message>
     <message>
         <source>Parameters grouped</source>
@@ -62863,24 +63450,44 @@ Kliknutím zobrazíte zprávy z této relace.</translation>
         <translation>Mezi minimem a maximem</translation>
     </message>
     <message>
-        <source>&amp;Parameters</source>
-        <translation>&amp;Parametry</translation>
-    </message>
-    <message>
-        <source>No published parameters yet. Click a parameter&apos;s ★ in the Parameters tab to put it on the form.</source>
-        <translation>Zatím nejsou žádné zveřejněné parametry. Kliknutím na ★ u parametru na kartě Parametry ho přidáte do formuláře.</translation>
-    </message>
-    <message>
-        <source>For&amp;m</source>
-        <translation>&amp;Formulář</translation>
-    </message>
-    <message>
         <source>&amp;Tables</source>
         <translation>&amp;Tabulky</translation>
     </message>
     <message>
-        <source>Edit &amp;Formula…</source>
-        <translation>Upravit &amp;vzorec…</translation>
+        <source>Search the parameters, the form and the tables</source>
+        <translation>Hledat v parametrech, formuláři a tabulkách</translation>
+    </message>
+    <message>
+        <source>Find text on every tab: the tabs with a match are marked</source>
+        <translation>Hledat text na všech kartách: karty s nalezenou shodou jsou označeny</translation>
+    </message>
+    <message>
+        <source>Standard view</source>
+        <translation>Standardní zobrazení</translation>
+    </message>
+    <message>
+        <source>Saved groups on User Parameters, each owner&apos;s parameters on Model Parameters</source>
+        <translation>Uložené skupiny na kartě Uživatelské parametry, parametry každého vlastníka na kartě Parametry modelu</translation>
+    </message>
+    <message>
+        <source>Each place in the model with the parameters it uses</source>
+        <translation>Každé místo v modelu s parametry, které používá</translation>
+    </message>
+    <message>
+        <source>Each parameter with the places that use it</source>
+        <translation>Každý parametr s místy, která jej používají</translation>
+    </message>
+    <message>
+        <source>Standard view shows saved groups and owners; the other two show where parameters are used</source>
+        <translation>Standardní zobrazení ukazuje uložené skupiny a vlastníky; zbylé dva ukazují, kde se parametry používají</translation>
+    </message>
+    <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters or Model Parameters tab to put it on the form.</source>
+        <translation>Zatím nejsou žádné publikované parametry. Kliknutím na ★ u parametru na kartě Uživatelské parametry nebo Parametry modelu jej umístíte do formuláře.</translation>
+    </message>
+    <message>
+        <source>&amp;Edit Formula…</source>
+        <translation>&amp;Upravit vzorec…</translation>
     </message>
     <message>
         <source>Edit the selected parameter&apos;s formula and limits</source>
@@ -62969,6 +63576,10 @@ Kliknutím zobrazíte zprávy z této relace.</translation>
     <message>
         <source>A new user parameter: its name, Tab, its expression, Enter</source>
         <translation>Nový uživatelský parametr: zadejte název, stiskněte Tab, zadejte výraz a stiskněte Enter</translation>
+    </message>
+    <message>
+        <source>A new user parameter in %1: its name, Tab, its expression, Enter</source>
+        <translation>Nový uživatelský parametr v %1: jeho název, Tab, jeho výraz, Enter</translation>
     </message>
     <message>
         <source>Give the new parameter a name.</source>
@@ -63115,16 +63726,28 @@ Kliknutím zobrazíte zprávy z této relace.</translation>
         <translation>Upravit skupinu parametrů %1</translation>
     </message>
     <message>
-        <source>Group the user parameters alone, or all parameters</source>
-        <translation>Seskupit pouze uživatelské parametry nebo všechny parametry</translation>
+        <source>User parameters groups User Parameters alone; All parameters groups both tabs</source>
+        <translation>„Uživatelské parametry“ seskupuje jen kartu Uživatelské parametry; „Všechny parametry“ seskupuje obě karty</translation>
+    </message>
+    <message>
+        <source>Choose Standard view to make and see groups of user parameters</source>
+        <translation>Zvolte Standardní zobrazení, chcete-li vytvářet a zobrazovat skupiny uživatelských parametrů</translation>
+    </message>
+    <message>
+        <source>&amp;User Parameters</source>
+        <translation>&amp;Uživatelské parametry</translation>
+    </message>
+    <message>
+        <source>&amp;Model Parameters</source>
+        <translation>&amp;Parametry modelu</translation>
+    </message>
+    <message>
+        <source>&amp;Form</source>
+        <translation>&amp;Formulář</translation>
     </message>
     <message>
         <source>Choose a grouping to group the user parameters or all parameters</source>
         <translation>Vyberte způsob seskupení uživatelských parametrů nebo všech parametrů</translation>
-    </message>
-    <message>
-        <source>Choose No grouping to make and see groups of user parameters</source>
-        <translation>Skupiny uživatelských parametrů lze vytvořit a zobrazit při volbě Bez seskupení</translation>
     </message>
     <message>
         <source>Nothing in the design uses %1</source>
@@ -63318,6 +63941,13 @@ Kliknutím zobrazíte zprávy z této relace.</translation>
     <message>
         <source>Component Picker - %1</source>
         <translation>Výběr komponent - %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PointerNotice</name>
+    <message>
+        <source>Message</source>
+        <translation>Zpráva</translation>
     </message>
 </context>
 <context>
@@ -64441,8 +65071,8 @@ Kliknutím zobrazíte zprávy z této relace.</translation>
         <translation>Vypočtené hodnoty</translation>
     </message>
     <message>
-        <source>Also the values worked out from the design: volume, area, mass, a member&apos;s length</source>
-        <translation>Zobrazí i hodnoty vypočtené z modelu, například objem, plochu, hmotnost nebo délku prvku</translation>
+        <source>Also the values worked out from the design: volume, area, mass, length, thickness</source>
+        <translation>Také hodnoty vypočtené z modelu: objem, plocha, hmotnost, délka, tloušťka</translation>
     </message>
     <message>
         <source>Property</source>
@@ -64511,6 +65141,10 @@ Kliknutím zobrazíte zprávy z této relace.</translation>
     <message>
         <source>%1 gave %2</source>
         <translation>%1 určuje %2</translation>
+    </message>
+    <message>
+        <source>Written as %1</source>
+        <translation>Zapsáno jako %1</translation>
     </message>
     <message>
         <source>Own type, based on %1</source>
@@ -68037,6 +68671,10 @@ Co se neodešle do %n sekund, odešle se při příštím otevření projektu.</
         <translation>Zobrazí předvolby, jejichž název obsahuje hledaný text</translation>
     </message>
     <message>
+        <source>Select Changed Presets</source>
+        <translation>Vybrat změněné předvolby</translation>
+    </message>
+    <message>
         <source>Presets</source>
         <translation>Předvolby</translation>
     </message>
@@ -68141,6 +68779,58 @@ Co se neodešle do %n sekund, odešle se při příštím otevření projektu.</
     <message>
         <source>One material, a variant per printer and nozzle</source>
         <translation>Jeden materiál s variantou pro každou kombinaci tiskárny a trysky</translation>
+    </message>
+    <message>
+        <source>Material defaults</source>
+        <translation>Výchozí nastavení materiálu</translation>
+    </message>
+    <message>
+        <source>%1 — %2 — %3</source>
+        <translation>%1 — %2 — %3</translation>
+    </message>
+    <message>
+        <source>This design: %1</source>
+        <translation>Tento návrh: %1</translation>
+    </message>
+    <message>
+        <source>%1: %2 → %3</source>
+        <translation>%1: %2 → %3</translation>
+    </message>
+    <message>
+        <source>Kept to preserve the other variants</source>
+        <translation>Ponecháno kvůli zachování ostatních variant</translation>
+    </message>
+    <message>
+        <source>Review Print Settings</source>
+        <translation>Zkontrolovat nastavení tisku</translation>
+    </message>
+    <message>
+        <source>Current → incoming values. A difference may be a local edit or a slicer change. There is no previous import snapshot to tell them apart.</source>
+        <translation>Aktuální hodnoty → hodnoty z importu. Rozdíl může být způsoben místní úpravou nebo změnou ve sliceru. Bez záznamu o předchozím importu nelze tyto případy rozlišit.</translation>
+    </message>
+    <message>
+        <source>Print settings differences</source>
+        <translation>Rozdíly v nastavení tisku</translation>
+    </message>
+    <message>
+        <source>The selected print settings already match.</source>
+        <translation>Vybraná nastavení tisku se již shodují.</translation>
+    </message>
+    <message>
+        <source>&amp;Update Print Settings</source>
+        <translation>&amp;Aktualizovat nastavení tisku</translation>
+    </message>
+    <message>
+        <source>&amp;Back</source>
+        <translation>&amp;Zpět</translation>
+    </message>
+    <message>
+        <source>Different print settings</source>
+        <translation>Odlišná nastavení tisku</translation>
+    </message>
+    <message>
+        <source>Same print settings</source>
+        <translation>Shodná nastavení tisku</translation>
     </message>
     <message>
         <source>&amp;Merge</source>
@@ -69832,8 +70522,8 @@ Co se neodešle do %n sekund, odešle se při příštím otevření projektu.</
         <translation>Nový sloupec za aktuálním sloupcem</translation>
     </message>
     <message>
-        <source>Re&amp;move Column</source>
-        <translation>Odebrat s&amp;loupec</translation>
+        <source>Remove &amp;Column</source>
+        <translation>Odstranit &amp;sloupec</translation>
     </message>
     <message>
         <source>Remove the current column (when no parameter uses it)</source>
@@ -70080,6 +70770,249 @@ Co se neodešle do %n sekund, odešle se při příštím otevření projektu.</
     </message>
 </context>
 <context>
+    <name>mitcad::ThreadLibraryDialog</name>
+    <message>
+        <source>Thread Library</source>
+        <translation>Knihovna závitů</translation>
+    </message>
+    <message>
+        <source>Designation</source>
+        <translation>Označení</translation>
+    </message>
+    <message>
+        <source>Based On</source>
+        <translation>Vychází z</translation>
+    </message>
+    <message>
+        <source>Major Diameter</source>
+        <translation>Velký průměr</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <translation>Stoupání</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Verze</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Stav</translation>
+    </message>
+    <message>
+        <source>Thread</source>
+        <translation>Závit</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Velikost</translation>
+    </message>
+    <message>
+        <source>New List</source>
+        <translation>Nový seznam</translation>
+    </message>
+    <message>
+        <source>An empty list of thread sizes in the selected place</source>
+        <translation>Prázdný seznam velikostí závitů na vybraném místě</translation>
+    </message>
+    <message>
+        <source>New Size</source>
+        <translation>Nová velikost</translation>
+    </message>
+    <message>
+        <source>A thread size of your own in the selected list</source>
+        <translation>Vlastní velikost závitu ve vybraném seznamu</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplikovat</translation>
+    </message>
+    <message>
+        <source>A copy of the selected size, or of a built-in size, under a new id</source>
+        <translation>Kopie vybrané velikosti nebo vestavěné velikosti pod novým ID</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Upravit</translation>
+    </message>
+    <message>
+        <source>Change the selected size; a change of its values raises its version</source>
+        <translation>Změnit vybranou velikost; změna jejích hodnot zvýší její verzi</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Odstranit</translation>
+    </message>
+    <message>
+        <source>Delete the selected size or list; designs keep their copies</source>
+        <translation>Odstranit vybranou velikost nebo seznam; modely si ponechají své kopie</translation>
+    </message>
+    <message>
+        <source>Copy to Other Place</source>
+        <translation>Kopírovat na druhé místo</translation>
+    </message>
+    <message>
+        <source>Copy the selected size with its id and version to the other place</source>
+        <translation>Zkopírovat vybranou velikost s jejím ID a verzí na druhé místo</translation>
+    </message>
+    <message>
+        <source>Export List…</source>
+        <translation>Exportovat seznam…</translation>
+    </message>
+    <message>
+        <source>Write the selected list as stored to a file of your choice</source>
+        <translation>Zapsat vybraný seznam tak, jak je uložen, do souboru podle vašeho výběru</translation>
+    </message>
+    <message>
+        <source>Import List…</source>
+        <translation>Importovat seznam…</translation>
+    </message>
+    <message>
+        <source>Read a list file into My library or This project</source>
+        <translation>Načíst soubor seznamu do Mé knihovny nebo Tohoto projektu</translation>
+    </message>
+    <message>
+        <source>Show Folder</source>
+        <translation>Zobrazit složku</translation>
+    </message>
+    <message>
+        <source>Open the folder of the selected place&apos;s thread lists</source>
+        <translation>Otevřít složku se seznamy závitů vybraného místa</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Obnovit</translation>
+    </message>
+    <message>
+        <source>Read the thread lists again, also those put in the folder by hand</source>
+        <translation>Znovu načíst seznamy závitů, i ty, které byly do složky vloženy ručně</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aktualizovat</translation>
+    </message>
+    <message>
+        <source>Take the newer library size for the selected threads</source>
+        <translation>Převzít novější velikost z knihovny pro vybrané závity</translation>
+    </message>
+    <message>
+        <source>Update All</source>
+        <translation>Aktualizovat vše</translation>
+    </message>
+    <message>
+        <source>Take the newer library sizes for every listed thread</source>
+        <translation>Převzít novější velikosti z knihovny pro každý uvedený závit</translation>
+    </message>
+    <message>
+        <source>Keep These</source>
+        <translation>Ponechat tyto</translation>
+    </message>
+    <message>
+        <source>Keep the selected threads&apos; own values; this version is not offered again</source>
+        <translation>Ponechat vlastní hodnoty vybraných závitů; tato verze se už nenabídne</translation>
+    </message>
+    <message>
+        <source>Newer library sizes for threads of this design</source>
+        <translation>Novější velikosti z knihovny pro závity tohoto modelu</translation>
+    </message>
+    <message>
+        <source>The design is in no project</source>
+        <translation>Model není v žádném projektu</translation>
+    </message>
+    <message>
+        <source>No folder</source>
+        <translation>Žádná složka</translation>
+    </message>
+    <message>
+        <source>Conflicting: correct its id or version</source>
+        <translation>Konflikt: opravte jeho ID nebo verzi</translation>
+    </message>
+    <message>
+        <source>Shadowed by This project&apos;s size of the same id</source>
+        <translation>Zastíněno velikostí se stejným ID z Tohoto projektu</translation>
+    </message>
+    <message>
+        <source>%1: not loaded: %2</source>
+        <translation>%1: nenačteno: %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 → %2</translation>
+    </message>
+    <message>
+        <source>Name of the list</source>
+        <translation>Název seznamu</translation>
+    </message>
+    <message>
+        <source>Built-in size</source>
+        <translation>Vestavěná velikost</translation>
+    </message>
+    <message>
+        <source>Into the list</source>
+        <translation>Do seznamu</translation>
+    </message>
+    <message>
+        <source>My Threads</source>
+        <translation>Moje závity</translation>
+    </message>
+    <message>
+        <source>Edit Size</source>
+        <translation>Upravit velikost</translation>
+    </message>
+    <message>
+        <source>Delete the thread size %1? Designs that use it keep their copies.</source>
+        <translation>Odstranit velikost závitu %1? Modely, které ji používají, si ponechají své kopie.</translation>
+    </message>
+    <message>
+        <source>Delete the thread list %1 and its sizes? Designs that use them keep their copies.</source>
+        <translation>Odstranit seznam závitů %1 a jeho velikosti? Modely, které je používají, si ponechají své kopie.</translation>
+    </message>
+    <message>
+        <source>Export List</source>
+        <translation>Exportovat seznam</translation>
+    </message>
+    <message>
+        <source>Thread lists (*.json)</source>
+        <translation>Seznamy závitů (*.json)</translation>
+    </message>
+    <message>
+        <source>Import List</source>
+        <translation>Importovat seznam</translation>
+    </message>
+    <message>
+        <source>Nothing was imported: %1</source>
+        <translation>Nic nebylo importováno: %1</translation>
+    </message>
+    <message>
+        <source>Sizes of the file have the id of a size of %1 with other values (%2 in all). Keep the existing sizes, replace them with the file&apos;s, or keep both?</source>
+        <translation>Velikosti ze souboru mají stejné ID jako velikost v umístění %1, ale jiné hodnoty (celkem: %2). Ponechat stávající velikosti, nahradit je velikostmi ze souboru, nebo ponechat obě?</translation>
+    </message>
+    <message>
+        <source>Keep Existing</source>
+        <translation>Ponechat stávající</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Nahradit</translation>
+    </message>
+    <message>
+        <source>Keep Both</source>
+        <translation>Ponechat obě</translation>
+    </message>
+    <message>
+        <source>The design is in no project.</source>
+        <translation>Model není v žádném projektu.</translation>
+    </message>
+    <message>
+        <source>There is no folder for My library.</source>
+        <translation>Moje knihovna nemá složku.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::TimelineHistoryList</name>
     <message>
         <source>History list</source>
@@ -70124,6 +71057,10 @@ Co se neodešle do %n sekund, odešle se při příštím otevření projektu.</
 </context>
 <context>
     <name>mitcad::TimelineStrip</name>
+    <message>
+        <source>Mount %1</source>
+        <translation>Montáž %1</translation>
+    </message>
     <message numerus="yes">
         <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;%n feature(s); double-click to open</source>
         <translation>
@@ -70155,6 +71092,22 @@ Co se neodešle do %n sekund, odešle se při příštím otevření projektu.</
     <message>
         <source>&lt;br&gt;Project Again (right-click) projects them again, keeping their constraints and dimensions</source>
         <translation>&lt;br&gt;Příkaz Znovu promítnout (pravé tlačítko) zopakuje promítnutí a zachová jejich vazby a kóty</translation>
+    </message>
+    <message>
+        <source>Right-click it and choose Bring the Holes Along.</source>
+        <translation>Klikněte na ni pravým tlačítkem a zvolte Vyřezávat otvory s sebou.</translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to edit the mount</source>
+        <translation>
+            <numerusform>&lt;br&gt;%n operace; klepnutím upravíte montáž</numerusform>
+            <numerusform>&lt;br&gt;%n operace; klepnutím upravíte montáž</numerusform>
+            <numerusform>&lt;br&gt;%n operací; klepnutím upravíte montáž</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A mount&apos;s cell does not move: Mount Component keeps its features where they are.</source>
+        <translation>Buňka montáže se nepřesouvá: Namontovat komponentu ponechává její operace tam, kde jsou.</translation>
     </message>
     <message>
         <source>It cannot go there.</source>
@@ -71864,6 +72817,58 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation> %</translation>
     </message>
     <message>
+        <source>In recently used order</source>
+        <translation>V pořadí posledního použití</translation>
+    </message>
+    <message>
+        <source>In tab order</source>
+        <translation>V pořadí karet</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab shows the design shown before; held, it lists the designs in the order they were shown</source>
+        <translation>Ctrl+Tab zobrazí dříve zobrazený návrh; při podržení vypíše návrhy v pořadí, v jakém byly zobrazeny</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab shows the next tab to the right, the last one the first</source>
+        <translation>Ctrl+Tab zobrazí další kartu vpravo, z poslední první</translation>
+    </message>
+    <message>
+        <source>The order Next Design and Previous Design go through the window&apos;s designs</source>
+        <translation>Pořadí, v jakém Další návrh a Předchozí návrh procházejí návrhy okna</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab switches:</source>
+        <translation>Ctrl+Tab přepíná:</translation>
+    </message>
+    <message>
+        <source>Keep the selection after a constraint</source>
+        <translation>Ponechat výběr po vazbě</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
+        <translation>Ponechá vybranou geometrii vybranou po vazbě, pro další vazbu nebo Konstrukční (X)</translation>
+    </message>
+    <message>
+        <source>The color every sketch&apos;s closed regions are filled with in the view</source>
+        <translation>Barva, kterou se v zobrazení vyplňují uzavřené oblasti každého náčrtu</translation>
+    </message>
+    <message>
+        <source>How strongly the regions are filled; at 0 % only their outlines show</source>
+        <translation>Jak silně se oblasti vyplňují; při 0 % se zobrazí jen jejich obrysy</translation>
+    </message>
+    <message>
+        <source>Profile fill:</source>
+        <translation>Výplň profilu:</translation>
+    </message>
+    <message>
+        <source>Opacit&amp;y:</source>
+        <translation>&amp;Neprůhlednost:</translation>
+    </message>
+    <message>
+        <source>Profile Fill Color</source>
+        <translation>Barva výplně profilu</translation>
+    </message>
+    <message>
         <source>100 % is Fit&apos;s view; less shows more around the sketch, more zooms in</source>
         <translation>Při 100 % odpovídá pohled příkazu Zobrazit celý model. Menší hodnota zobrazí více okolí náčrtu, větší hodnota náčrt přiblíží</translation>
     </message>
@@ -71930,6 +72935,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Constrained Curve Color</source>
         <translation>Barva zavazbených křivek</translation>
+    </message>
+    <message>
+        <source>How wide projected curves are drawn; Thin is as wide as other curves</source>
+        <translation>Jak široce se kreslí promítnuté křivky; Tenká je stejně široká jako ostatní křivky</translation>
+    </message>
+    <message>
+        <source>Projected line width:</source>
+        <translation>Šířka promítnutých čar:</translation>
     </message>
     <message>
         <source>How see-through Fade Bodies makes the bodies while you sketch</source>
@@ -72488,6 +73501,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Rozestupy řádků v seznamu Historie operací:</translation>
     </message>
     <message>
+        <source>Show hints in the message band</source>
+        <translation>Zobrazovat tipy v pruhu zpráv</translation>
+    </message>
+    <message>
+        <source>Off: the Floating layout&apos;s band leaves hints out; View › Message History lists them</source>
+        <translation>Vypnuto: pruh plovoucího rozložení tipy vynechává; Pohled › Historie zpráv je vypisuje</translation>
+    </message>
+    <message>
         <source>Docked</source>
         <translation>Ukotvené</translation>
     </message>
@@ -72782,6 +73803,50 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Corner dot si&amp;ze:</source>
         <translation>&amp;Velikost bodů v rozích:</translation>
+    </message>
+    <message>
+        <source>Warnings at cursor</source>
+        <translation>Varování u kurzoru</translation>
+    </message>
+    <message>
+        <source>Shows warnings and refused actions beside the pointer for a moment</source>
+        <translation>Na chvíli zobrazí varování a odmítnuté akce vedle ukazatele</translation>
+    </message>
+    <message>
+        <source> ms</source>
+        <translation> ms</translation>
+    </message>
+    <message>
+        <source>How long a warning shows beside the pointer</source>
+        <translation>Jak dlouho se varování zobrazuje vedle ukazatele</translation>
+    </message>
+    <message>
+        <source>Show for:</source>
+        <translation>Zobrazit na:</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Blízko</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Automaticky</translation>
+    </message>
+    <message>
+        <source>As close to the pointer as it fits</source>
+        <translation>Co nejblíže ukazateli, jak se vejde</translation>
+    </message>
+    <message>
+        <source>Close to the pointer, clear of the row or item the action was for</source>
+        <translation>Blízko ukazatele, mimo řádek nebo položku, které se akce týkala</translation>
+    </message>
+    <message>
+        <source>Where a warning shows beside the pointer</source>
+        <translation>Kde se varování zobrazuje vedle ukazatele</translation>
+    </message>
+    <message>
+        <source>Position of warning:</source>
+        <translation>Poloha varování:</translation>
     </message>
     <message>
         <source>Adaptive</source>
@@ -75600,6 +76665,10 @@ Odhlášením odhlásíte také ostatní programy Codex v tomto počítači, kte
         <source>Sent %1 %2 to MitCad Cloud.</source>
         <translation>%1 %2 odesláno do MitCad Cloudu.</translation>
     </message>
+    <message>
+        <source>%1 (not downloaded)</source>
+        <translation>%1 (nestaženo)</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::community</name>
@@ -76013,12 +77082,24 @@ Odhlášením odhlásíte také ostatní programy Codex v tomto počítači, kte
         <translation>Průsečík prodloužení hrany</translation>
     </message>
     <message>
+        <source>Line of Edge Extension</source>
+        <translation>Čára prodloužení hrany</translation>
+    </message>
+    <message>
+        <source>Line in View</source>
+        <translation>Čára v pohledu</translation>
+    </message>
+    <message>
         <source>End of Center Mark</source>
         <translation>Konec značky středu</translation>
     </message>
     <message>
         <source>End of Centerline</source>
         <translation>Konec střednice</translation>
+    </message>
+    <message>
+        <source>Thread %1 of %2</source>
+        <translation>Závit %1 z %2</translation>
     </message>
     <message>
         <source>Seam of %1</source>
@@ -77313,6 +78394,10 @@ Odhlášením odhlásíte také ostatní programy Codex v tomto počítači, kte
         <translation>Upravit text…</translation>
     </message>
     <message>
+        <source>Flip to Supplementary Angle</source>
+        <translation>Přepnout na doplňkový úhel</translation>
+    </message>
+    <message>
         <source>Add Missing Balloons</source>
         <translation>Přidat chybějící poziční značky</translation>
     </message>
@@ -77665,12 +78750,16 @@ Odhlášením odhlásíte také ostatní programy Codex v tomto počítači, kte
         <translation>Vloží obrázek PNG, JPEG nebo SVG, například logo, do rámečku určeného dvěma kliknutími</translation>
     </message>
     <message>
-        <source>The step that clicks and moves snap to</source>
-        <translation>Krok mřížky, ke které se přichytává kliknutí a posun</translation>
-    </message>
-    <message>
         <source>Grid</source>
         <translation>Mřížka</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Vypnuto</translation>
+    </message>
+    <message>
+        <source>The step that clicks and moves snap to; near a line&apos;s end or a cell&apos;s edge they snap to it</source>
+        <translation>Krok, ke kterému se přichytávají kliknutí a přesuny; blízko konce čáry nebo okraje buňky se přichytávají přímo k nim</translation>
     </message>
     <message>
         <source>Height</source>
@@ -77693,6 +78782,66 @@ Odhlášením odhlásíte také ostatní programy Codex v tomto počítači, kte
         <translation>Vykreslí popisové pole, jeho údaje a tabulku revizí</translation>
     </message>
     <message>
+        <source>From the block&apos;s lower left corner</source>
+        <translation>Od levého dolního rohu bloku</translation>
+    </message>
+    <message>
+        <source>Start X</source>
+        <translation>Počátek X</translation>
+    </message>
+    <message>
+        <source>Start Y</source>
+        <translation>Počátek Y</translation>
+    </message>
+    <message>
+        <source>End X</source>
+        <translation>Konec X</translation>
+    </message>
+    <message>
+        <source>End Y</source>
+        <translation>Konec Y</translation>
+    </message>
+    <message>
+        <source>Its width</source>
+        <translation>Šířka</translation>
+    </message>
+    <message>
+        <source>Its height</source>
+        <translation>Výška</translation>
+    </message>
+    <message>
+        <source>Cell X</source>
+        <translation>X buňky</translation>
+    </message>
+    <message>
+        <source>Cell Y</source>
+        <translation>Y buňky</translation>
+    </message>
+    <message>
+        <source>Cell Width</source>
+        <translation>Šířka buňky</translation>
+    </message>
+    <message>
+        <source>Cell Height</source>
+        <translation>Výška buňky</translation>
+    </message>
+    <message>
+        <source>Image X</source>
+        <translation>X obrázku</translation>
+    </message>
+    <message>
+        <source>Image Y</source>
+        <translation>Y obrázku</translation>
+    </message>
+    <message>
+        <source>Image Width</source>
+        <translation>Šířka obrázku</translation>
+    </message>
+    <message>
+        <source>Image Height</source>
+        <translation>Výška obrázku</translation>
+    </message>
+    <message>
         <source>Written small in the cell&apos;s upper left corner</source>
         <translation>Drobný text v levém horním rohu buňky</translation>
     </message>
@@ -77705,8 +78854,84 @@ Odhlášením odhlásíte také ostatní programy Codex v tomto počítači, kte
         <translation>Výška velkých písmen textu, v milimetrech</translation>
     </message>
     <message>
+        <source>The height of the label&apos;s capitals, mm</source>
+        <translation>Výška velkých písmen popisku, mm</translation>
+    </message>
+    <message>
+        <source>A label height is a size in millimeters, not %1.</source>
+        <translation>Výška popisku je rozměr v milimetrech, ne %1.</translation>
+    </message>
+    <message>
+        <source>Label Height (mm)</source>
+        <translation>Výška popisku (mm)</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Vlevo</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Vpravo</translation>
+    </message>
+    <message>
+        <source>Where the label and the text sit across the cell</source>
+        <translation>Vodorovné umístění popisku a textu v buňce</translation>
+    </message>
+    <message>
+        <source>Align</source>
+        <translation>Zarovnat</translation>
+    </message>
+    <message>
         <source>Deletes the selected line, field or image</source>
         <translation>Odstraní vybranou úsečku, pole nebo obrázek</translation>
+    </message>
+    <message>
+        <source>Its name; a field shows it written in braces, such as {Checked By}</source>
+        <translation>Její název; pole ji zobrazí zapsanou ve složených závorkách, například {Checked By}</translation>
+    </message>
+    <message>
+        <source>No default</source>
+        <translation>Bez výchozí hodnoty</translation>
+    </message>
+    <message>
+        <source>What it shows until a sheet&apos;s Sheet… gives it a value</source>
+        <translation>Co zobrazuje, dokud jí příkaz List… listu nepřiřadí hodnotu</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message>
+        <source>Removes this property from the template</source>
+        <translation>Odebere tuto vlastnost ze šablony</translation>
+    </message>
+    <message>
+        <source>A property needs a name.</source>
+        <translation>Vlastnost potřebuje název.</translation>
+    </message>
+    <message>
+        <source>A property&apos;s name cannot hold a brace.</source>
+        <translation>Název vlastnosti nesmí obsahovat složenou závorku.</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself; give the property another name.</source>
+        <translation>%1 se vyplňuje samo; dejte vlastnosti jiný název.</translation>
+    </message>
+    <message>
+        <source>The template has a property of that name already.</source>
+        <translation>Šablona už vlastnost s tímto názvem má.</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>Vlastnosti</translation>
+    </message>
+    <message>
+        <source>Add Property</source>
+        <translation>Přidat vlastnost</translation>
+    </message>
+    <message>
+        <source>Adds a property of the template&apos;s own, filled in per sheet in Sheet…</source>
+        <translation>Přidá vlastní vlastnost šablony, vyplňovanou pro každý list v příkazu List…</translation>
     </message>
     <message>
         <source>Done</source>
@@ -79034,6 +80259,14 @@ Odhlášením odhlásíte také ostatní programy Codex v tomto počítači, kte
     <message>
         <source>%1 does not match this MitCad (its protocol version is %2, MitCad&apos;s is %3); install them together</source>
         <translation>%1 neodpovídá této verzi aplikace MitCad (verze protokolu %2, v aplikaci MitCad %3). Nainstalujte je společně</translation>
+    </message>
+    <message>
+        <source>the render process crashed after writing the image</source>
+        <translation>proces vykreslování se po zapsání obrázku zhroutil</translation>
+    </message>
+    <message>
+        <source>the render process ended with exit code %1 after writing the image</source>
+        <translation>proces vykreslování po zapsání obrázku skončil (návratový kód %1)</translation>
     </message>
     <message>
         <source>the render process crashed</source>
@@ -81718,6 +82951,14 @@ Potvrzením prvek %1 ponecháte bez nich. Zrušením jej odeberete.</translation
     <message>
         <source>Selected curves become construction geometry, as X does; else new geometry does</source>
         <translation>Převede vybrané křivky na konstrukční geometrii stejně jako klávesa X. Bez výběru se tato volba použije na novou geometrii</translation>
+    </message>
+    <message>
+        <source>Keep selection</source>
+        <translation>Ponechat výběr</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
+        <translation>Ponechá vybranou geometrii vybranou po vazbě, pro další vazbu nebo Konstrukční (X)</translation>
     </message>
     <message>
         <source>Signed distances</source>

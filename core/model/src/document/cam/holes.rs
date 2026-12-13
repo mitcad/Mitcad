@@ -943,7 +943,8 @@ impl<K: Kernel> Document<K> {
         let t = def.thread.as_ref()?;
         let value = |id| self.parameters().value(id);
         let data = match &t.custom {
-            Some(c) => ThreadData::custom(value(c.major)?, value(c.pitch)?).ok()?,
+            // (Its basis's diameters; its numerical name, mitcad#4503.)
+            Some(c) => ThreadData::custom_on(c.basis, value(c.major)?, value(c.pitch)?, "").ok()?,
             None => t.size().data().ok()?,
         };
         let mut designation = data.designation.clone();

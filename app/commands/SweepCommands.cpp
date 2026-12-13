@@ -3851,6 +3851,18 @@ CommandDef curveOnFaceCommand(const CommandContext& context) {
       home.insert(QStringLiteral("target"), str(datumLinks.constBegin().value().toObject(), "target"));
     }
     state.setObject(kCurveHome, home);
+    // A face of the curve's own component has no link (isoFaceLinks):
+    // it is seen where the curve's component is (mitcad#4559), the
+    // occurrence the view's picks of it carry, so that the markers show
+    // on it and a drag or a click on it is on the points' face. In the
+    // root, or when the occurrences are unknown, none.
+    if (!links.contains(face.owner)) {
+      try {
+        face.occurrence = isoHome(state, context, kCurveHome).occurrence;
+      } catch (const std::exception&) {
+        face.occurrence.clear();
+      }
+    }
     state.setItems(kCurveFace, {face});
     QJsonArray points;
     for (const QJsonValue& point : feature.value(QStringLiteral("points")).toArray()) {

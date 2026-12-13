@@ -15,8 +15,8 @@
 use mitcad_vec3::{cross, scale, sub, unit};
 
 use super::bends::{
-    BendMetrics, PortFrame, add_face_bend, construction, cut_back, outline_overreach,
-    port_frame_between, relief_tool,
+    BendMetrics, PortFrame, add_face_bend, construction, cut_back, cut_crosses_bend,
+    outline_overreach, port_frame_between, relief_meets_seam, relief_tool,
 };
 use super::*;
 use crate::features::sheet::{SheetFaceDef, SplitProfile, sheet_profile_regions};
@@ -497,6 +497,24 @@ fn bend_part<K: Kernel>(
         } else {
             -reach.1
         };
+        // A relief beside an end of the face's edge that reaches into the
+        // seam of a bend with the panel beside it (a neighbouring flange's
+        // bend past its Tear slit, or the bend of another part of the
+        // face, mitcad#4484) would cut that bend's seam: refused in words,
+        // before anything is cut. (Where the cut itself crosses a bend's
+        // seam, it goes on through that bend, mitcad#211.)
+        let (w, back) = (relief.cut_width(), tangent - relief.cut_depth());
+        if !cut_crosses_bend(state, panel, &port, tangent, [start, port.width - end])
+            && ((relieved.0 && relief_meets_seam(state, panel, &port, back, [f0 - w, f0]))
+                || (relieved.1 && relief_meets_seam(state, panel, &port, back, [f1, f1 + w])))
+        {
+            return Err(
+                "the bend relief beside an end of the face's bend reaches into a bend beside it \
+                 on the sheet's edge: a face whose edge stops further from that bend, or a \
+                 narrower bend relief in the sheet's rules, leaves that bend whole"
+                    .into(),
+            );
+        }
         let uid = ctx.uid;
         cut_back(
             ctx,

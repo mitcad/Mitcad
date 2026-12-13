@@ -1996,10 +1996,17 @@ int runBatch(const QString& jobPath, bool control) {
              {QStringLiteral("protocol"), static_cast<int>(render::kProtocolVersion)},
              {QStringLiteral("version"), QStringLiteral(MITCAD_VERSION)},
              {QStringLiteral("mode"), QStringLiteral("batch")}});
-  QFile jobFile(jobPath);
+  // The job file is read and closed at once (mitcad#4556): an open handle
+  // kept through the render stops Windows from replacing the file, and the
+  // application writes the next job into the same file.
   QJsonParseError parsed;
-  const QJsonDocument document =
-      jobFile.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(jobFile.readAll(), &parsed) : QJsonDocument();
+  QJsonDocument document;
+  {
+    QFile jobFile(jobPath);
+    if (jobFile.open(QIODevice::ReadOnly)) {
+      document = QJsonDocument::fromJson(jobFile.readAll(), &parsed);
+    }
+  }
   if (!document.isObject()) {
     emitError(QStringLiteral("cannot read the render job %1").arg(jobPath));
     return 2;

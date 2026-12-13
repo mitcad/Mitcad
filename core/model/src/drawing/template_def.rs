@@ -93,6 +93,72 @@ pub struct SheetTemplate {
     /// put back.)
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub show_title_block: bool,
+    /// Its own named properties with their defaults (mitcad#4505:
+    /// `Checked By`, `Customer`): a field's `{Checked By}` shows the
+    /// sheet's value (Sheet…, the sheet's `title_block.properties`), else
+    /// the default here, else the component's property of that name.
+    /// Left out while there are none, so that older templates read and
+    /// write as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub properties: Vec<TemplateProperty>,
+}
+
+/// A template's own property (mitcad#4505): its name, as a field's braces
+/// write it, and the value it shows while a sheet gives it none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TemplateProperty {
+    pub name: String,
+    /// Empty: the component's property of that name, as without the
+    /// declaration.
+    #[serde(default, rename = "default", skip_serializing_if = "String::is_empty")]
+    pub default_value: String,
+}
+
+/// The names a title block's field fills in by itself (mitcad#4505: the
+/// user guide's table and the title block editor's Insert Property…), in
+/// the order the list shows them; besides them `param:Name`, a template's
+/// own properties and any property of the component.
+/// `model-api/src/drawing_templates.rs` works their values out.
+pub const TITLE_NAMES: [&str; 19] = [
+    "title",
+    "name",
+    "drawing",
+    "number",
+    "part_number",
+    "description",
+    "author",
+    "date",
+    "scale",
+    "sheet",
+    "sheet_number",
+    "sheets",
+    "size",
+    "units",
+    "projection",
+    "revision",
+    "release",
+    "material",
+    "mass",
+];
+
+/// How a field's label and value sit across its cell (mitcad#4505).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FieldAlign {
+    /// From the cell's left edge, as every field before.
+    #[default]
+    Left,
+    /// In the cell's middle.
+    Center,
+    /// To the cell's right edge.
+    Right,
+}
+
+impl FieldAlign {
+    pub fn is_left(&self) -> bool {
+        *self == Self::Left
+    }
 }
 
 /// A title block in the frame's lower right corner.
@@ -318,6 +384,13 @@ pub struct TemplateField {
     /// wide for the cell is made smaller, then cut.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<f64>,
+    /// The label's height of capitals, mm (2 when left out; mitcad#4505).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label_height: Option<f64>,
+    /// Where its label and value sit across the cell (left when left out;
+    /// mitcad#4505).
+    #[serde(default, skip_serializing_if = "FieldAlign::is_left")]
+    pub align: FieldAlign,
 }
 
 /// A revision table.
@@ -415,6 +488,26 @@ impl SheetTemplate {
                 && !(h.is_finite() && h > 0.0)
             {
                 return Err(format!("{at}: the field {} has no height", field.text));
+            }
+            if let Some(h) = field.label_height
+                && !(h.is_finite() && h > 0.0)
+            {
+                return Err(format!(
+                    "{at}: the label of the field {} has no height",
+                    field.text
+                ));
+            }
+        }
+        for (i, property) in self.properties.iter().enumerate() {
+            property_name_problem(&property.name).map_err(|e| format!("{at}: {e}"))?;
+            if self.properties[..i]
+                .iter()
+                .any(|p| p.name.trim().eq_ignore_ascii_case(property.name.trim()))
+            {
+                return Err(format!(
+                    "{at}: it has two properties named {}",
+                    property.name.trim()
+                ));
             }
         }
         if let Some(table) = &self.revision_table
@@ -522,6 +615,15 @@ impl SheetTemplate {
         out
     }
 
+    /// Its own property of this name (mitcad#4505), its case as typed or
+    /// not.
+    pub fn property(&self, name: &str) -> Option<&TemplateProperty> {
+        let name = name.trim();
+        self.properties
+            .iter()
+            .find(|p| p.name.trim().eq_ignore_ascii_case(name))
+    }
+
     /// What a drawing's sheet keeps of it: without its file's format.
     pub fn for_sheet(mut self) -> Self {
         self.format = None;
@@ -536,6 +638,31 @@ impl SheetTemplate {
             Some(library) => format!("{library}:{}", self.id),
         }
     }
+}
+
+/// Why a name cannot be a template's own property or a sheet's value of
+/// one (mitcad#4505), if it cannot: it is empty, holds a brace, is a name
+/// a field fills in by itself ([`TITLE_NAMES`]) or a parameter's
+/// reference (`param:…`).
+pub fn property_name_problem(name: &str) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("a property needs a name".to_owned());
+    }
+    if name.contains(['{', '}']) {
+        return Err(format!("the property name {name} holds a brace"));
+    }
+    if TITLE_NAMES.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+        return Err(format!(
+            "{name} is filled in by itself and cannot be a property of the template"
+        ));
+    }
+    if name.to_ascii_lowercase().starts_with("param:") {
+        return Err(format!(
+            "{name} refers to a parameter and cannot be a property of the template"
+        ));
+    }
+    Ok(())
 }
 
 /// A text with the names in its braces filled in by `value`; a brace that

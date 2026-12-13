@@ -635,7 +635,14 @@ impl PointPatternDef {
             }
             PatternObjects::Features { features } => {
                 for uid in features {
-                    if !super::dressup_copies::is_dressup(&ctx.feature_entry(*uid)?.def) {
+                    let entry = ctx.feature_entry(*uid)?;
+                    let def = &entry.def;
+                    if super::pattern::makes_surfaces(def) {
+                        // A Patch's or Boundary Surface's bodies as it made
+                        // them: it leaves no tool (mitcad#4557).
+                        let made = super::pattern::made_surfaces(ctx, *uid)?;
+                        shapes.extend(made.into_iter().map(|(_, shape)| shape));
+                    } else if !super::dressup_copies::is_dressup(def) {
                         shapes.push(ctx.feature_tool(*uid)?);
                     }
                 }

@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: MIT
+# The timeline follows the marker (mitcad#4538, GitHub mitcad/Mitcad#1550)
+# on a design longer than the window (tools/ui-timeline-follow-test.sh
+# makes it: Base (F1), a 40 x 40 x 5 box, then 80 empty sketches Step1 to
+# Step80; the marker at the end):
+#   0. Opened: the strip starts at its beginning, the marker out of view to
+#      the right; nothing followed.
+#   1. A feature added at the marker (Added1): the strip scrolls to its end,
+#      Added1 and the marker in view.
+#   2. A face of Base picked: the owner's mark scrolls the strip back to
+#      Base (as before). Undo takes Added1 back: the marker, out of view,
+#      comes into view again; Redo brings Added1 back, in view.
+#   3. Looking back again (Base's face picked): Base edited from its cell
+#      and OK. Its command's roll back and forward move the marker, but
+#      nothing follows: Base stays where it was.
+#   4. The playback buttons: Move to Beginning and Move to End, the marker
+#      in view each time.
+#   5. The History list (Preferences › Display › Timeline): Added2 added
+#      at the marker scrolls the list to its end; wheeled back to the top,
+#      Base edited from its row and OK: the list stays at the top; Move to
+#      End scrolls it down again. 6. The strip again, for the next run.
+# Run by tools/ui-timeline-follow-test.sh in the Floating and the Docked
+# layout.
+expect-ever 'View area'
+wait-idle
+window-resize 1260 860
+wait-idle
+sleep 300
+command view.fit
+wait-idle
+
+# 0. Opened: the start in view, the marker beyond the window's right edge.
+expect-ever '^Timeline marker at ' 30
+expect-ever '^Timeline Base at ' 30
+capture markerX '^Timeline marker at (-?[0-9]+),'
+expect-less 1260 ${markerX}
+expect-no-log '^Timeline follow '
+
+# 1. A feature added at the marker.
+mark
+model-command '{"cmd":"sketch.create","name":"Added1"}'
+wait-log '^Timeline follow \(added\): marker after Added1, scrolled to [0-9]+ of [0-9]+$'
+capture value '^Timeline follow \(added\): marker after Added1, scrolled to ([0-9]+) of '
+capture maximum '^Timeline follow \(added\): marker after Added1, scrolled to [0-9]+ of ([0-9]+)$'
+expect-less 0 ${maximum}
+expect-near ${value} ${maximum} 0 0
+wait-idle
+sleep 300
+capture markerX '^Timeline marker at (-?[0-9]+),'
+capture addedX '^Timeline Added1 at (-?[0-9]+),'
+expect-less 0 ${addedX}
+expect-less ${addedX} ${markerX}
+expect-less ${markerX} 1260
+
+# 2. Looked back by a pick; Undo and Redo bring the marker into view.
+mark
+idle-pick-places
+wait-log '^Pick .*face F1[.]b0/' 20
+click-pick 'face F1[.]b0/'
+wait-log '^Timeline owner marks: F1 Base$'
+wait-idle
+sleep 300
+capture baseX '^Timeline Base at (-?[0-9]+),'
+expect-less 0 ${baseX}
+expect-less ${baseX} 1260
+key Escape
+wait-log '^Timeline owner marks: none$'
+expect-no-log '^Timeline follow '
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-log '^Timeline follow \(undo\): marker after Step80, scrolled to [0-9]+ of [0-9]+$'
+capture value '^Timeline follow \(undo\): marker after Step80, scrolled to ([0-9]+) of '
+capture maximum '^Timeline follow \(undo\): marker after Step80, scrolled to [0-9]+ of ([0-9]+)$'
+expect-less 0 ${maximum}
+expect-near ${value} ${maximum} 0 0
+mark
+command edit.redo
+wait-log '^Redo: '
+wait-log '^Timeline follow \(redo\): marker after Added1, scrolled to [0-9]+ of [0-9]+$'
+capture value '^Timeline follow \(redo\): marker after Added1, scrolled to ([0-9]+) of '
+capture maximum '^Timeline follow \(redo\): marker after Added1, scrolled to [0-9]+ of ([0-9]+)$'
+expect-near ${value} ${maximum} 0 0
+
+# 3. Looking back, an older feature edited: no follow.
+mark
+idle-pick-places
+wait-log '^Pick .*face F1[.]b0/' 20
+click-pick 'face F1[.]b0/'
+wait-log '^Timeline owner marks: F1 Base$'
+wait-idle
+sleep 300
+capture baseX '^Timeline Base at (-?[0-9]+),'
+key Escape
+wait-log '^Timeline owner marks: none$'
+dblclick-logged '^Timeline Base at '
+wait-log '^Editing F1 with ' 30
+wait-idle 30
+focus-main
+button '^OK$'
+wait-log '^Edited F1' 60
+wait-idle
+sleep 300
+expect-no-log '^Timeline follow '
+capture baseAfter '^Timeline Base at (-?[0-9]+),'
+expect-near ${baseAfter} ${baseX} 0 0
+
+# 4. The playback buttons.
+mark
+click-logged '^Timeline button start at '
+wait-log '^Timeline follow \(playback\): marker after the start, scrolled to 0 of [0-9]+$'
+wait-idle
+mark
+click-logged '^Timeline button end at '
+wait-log '^Timeline follow \(playback\): marker after Added1, scrolled to [0-9]+ of [0-9]+$'
+capture value '^Timeline follow \(playback\): marker after Added1, scrolled to ([0-9]+) of '
+capture maximum '^Timeline follow \(playback\): marker after Added1, scrolled to [0-9]+ of ([0-9]+)$'
+expect-near ${value} ${maximum} 0 0
+wait-idle
+
+# 5. The History list.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+wait-log '^Timeline presentation: history list$'
+wait-idle
+sleep 500
+mark
+model-command '{"cmd":"sketch.create","name":"Added2"}'
+wait-log '^History follow \(added\): marker after Added2, scrolled to [0-9]+ of [0-9]+$'
+capture value '^History follow \(added\): marker after Added2, scrolled to ([0-9]+) of '
+capture maximum '^History follow \(added\): marker after Added2, scrolled to [0-9]+ of ([0-9]+)$'
+expect-less 0 ${maximum}
+expect-near ${value} ${maximum} 0 0
+wait-idle
+sleep 300
+wait-log '^History row Added2 at '
+# Wheeled back to the top, a page at a time over the lowest row in sight.
+# A short list (eight rows in sight on the hidden display) moves seven rows
+# a step, so 16 steps cover the 83 rows; steps at the top do nothing.
+mark
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+wheel-logged '^History row ' 40
+wait-idle
+sleep 300
+wait-log '^History row Base at '
+mark
+dblclick-logged '^History row Base at '
+wait-log '^Editing F1 with ' 30
+wait-idle 30
+focus-main
+button '^OK$'
+wait-log '^Edited F1' 60
+wait-idle
+sleep 300
+expect-no-log '^History follow '
+expect-no-log '^History row (Step7[0-9]|Step80|Added1|Added2) at '
+mark
+click-logged '^Timeline button end at '
+wait-log '^History follow \(playback\): marker after Added2, scrolled to [0-9]+ of [0-9]+$'
+capture value '^History follow \(playback\): marker after Added2, scrolled to ([0-9]+) of '
+capture maximum '^History follow \(playback\): marker after Added2, scrolled to [0-9]+ of ([0-9]+)$'
+expect-less 0 ${maximum}
+expect-near ${value} ${maximum} 0 0
+wait-idle
+
+# 6. The strip again, for the next run's settings.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'Strip'
+key Return
+wait-log '^Preferences: timeline strip$'
+focus-main
+wait-log '^Timeline presentation: strip$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

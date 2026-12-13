@@ -594,12 +594,27 @@ pub(super) fn value_text(
     value: f64,
     units: Units,
 ) -> (mitcad_model_drawing::annotate::ValueText, Option<String>) {
+    value_text_as(kind, format, tolerance, value, units, None)
+}
+
+/// [`value_text`], its value written as `thread` when given (mitcad#4573:
+/// a thread's designation, `M40x3`, in place of its major diameter's
+/// number), with no prefix of its own (no Ø) while the format chooses
+/// none.
+pub(super) fn value_text_as(
+    kind: MeasureKind,
+    format: &AnnotationFormat,
+    tolerance: Option<&Tolerance>,
+    value: f64,
+    units: Units,
+    thread: Option<&str>,
+) -> (mitcad_model_drawing::annotate::ValueText, Option<String>) {
     let mut annotation = Annotation::new("", kind, "#000000", MeasurePick::default());
     annotation.format = format.clone();
     annotation.tolerance = tolerance.cloned();
     // A drawing's dimension keeps its own texts' line breaks (mitcad#3664):
     // the sheet writes it on several lines.
-    let label = dimension_label_with(&annotation, value, units, true);
+    let label = dimension_label_as(&annotation, value, units, true, thread);
     let mut words = mitcad_model_drawing::annotate::ValueText {
         text: label.text,
         main: label.main,
@@ -3045,6 +3060,19 @@ fn dimension_label(annotation: &Annotation, value: f64, units: Units) -> Label {
 /// below the value); without, they are trimmed, as the 3D view's
 /// annotations have them. Breaks inside its texts are kept either way.
 fn dimension_label_with(annotation: &Annotation, value: f64, units: Units, breaks: bool) -> Label {
+    dimension_label_as(annotation, value, units, breaks, None)
+}
+
+/// [`dimension_label_with`], its value written as `thread` when given (a
+/// thread's designation, mitcad#4573), after no prefix unless the format
+/// has one of its own.
+fn dimension_label_as(
+    annotation: &Annotation,
+    value: f64,
+    units: Units,
+    breaks: bool,
+    thread: Option<&str>,
+) -> Label {
     let format = &annotation.format;
     let angle = annotation.kind.is_angle();
     let millimetres = if units.millimetres > 0.0 {
@@ -3092,11 +3120,18 @@ fn dimension_label_with(annotation: &Annotation, value: f64, units: Units, break
             format!("{}{deviation_unit}", lead(signed(lower, Some(decimals)))),
         )
     };
-    let prefix = format
-        .prefix
-        .clone()
-        .unwrap_or_else(|| annotation.kind.default_prefix().to_owned());
-    let nominal = format!("{prefix}{}{unit_text}", number(shown));
+    // A thread's designation names its size itself: no Ø before it.
+    let prefix = format.prefix.clone().unwrap_or_else(|| {
+        if thread.is_some() {
+            String::new()
+        } else {
+            annotation.kind.default_prefix().to_owned()
+        }
+    });
+    let nominal = match thread {
+        Some(designation) => format!("{prefix}{designation}"),
+        None => format!("{prefix}{}{unit_text}", number(shown)),
+    };
     let mut label = Label::default();
     match (&format.replace, &annotation.tolerance) {
         (Some(replace), _) => replace.clone_into(&mut label.main),

@@ -36,8 +36,8 @@ use std::time::Duration;
 
 pub use world::{
     Action, Rule, Trigger, World, seeded, seeded_activity, seeded_community, seeded_feedback,
-    seeded_groups, seeded_groups_pro, seeded_journeys, seeded_libraries, seeded_links,
-    seeded_troubles,
+    seeded_groups, seeded_groups_pro, seeded_journeys, seeded_libraries, seeded_library_versions,
+    seeded_links, seeded_troubles,
 };
 
 use self::http::{Response, read_request};

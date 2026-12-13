@@ -3221,6 +3221,30 @@ pub trait Kernel: Send {
             "replace face carrying its tangent faces",
         ))
     }
+
+    // Offset face carrying its tangent chain (mitcad#4531;
+    // `features/offset_face.rs`).
+
+    /// Offsets the faces as [`Kernel::offset_faces`] does, and with them the
+    /// faces joined to them through smooth edges that run along the
+    /// direction every chosen face runs along (the walls round a pocket's
+    /// corners beside a chosen wall and its corner roundings). The
+    /// roundings across that direction beside them (along a pocket's rim
+    /// and at its foot) stay roundings of their own radius between the
+    /// moved face and the face that stays: they are made again there.
+    /// Where the faces share no such direction they move alone. The faces
+    /// keep their names.
+    fn offset_faces_carrying_tangent(
+        &self,
+        _feature: FeatureUid,
+        _body: &Self::Shape,
+        _faces: &[FaceName],
+        _distance: f64,
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported(
+            "offset faces carrying their tangent faces",
+        ))
+    }
 }
 
 /// What holds one end of a curve on a face (mitcad#4145,

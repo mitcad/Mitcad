@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's Keep selection off (mitcad#4537, GitHub
+# mitcad/Mitcad#1543), the first start. The wrapper replaces ENTER_SKETCH
+# with the frontend's ordinary timeline activation on the fixture's
+# Sketch1 (sketch-keep-selection.json): a nearly vertical line A (mid
+# (11, -10)) with an arc beside its top end (its top at (22, 10)), two
+# nearly vertical lines B (mid (-25, -15)) and C (mid (-13, -15)), and two
+# slanted lines E from (-28, 18) to (-20, 20) and F from (-16, 20) to
+# (-6, 22). The clicks stay within x -30..30 mm, y -25..25 mm.
+# Run by tools/ui-sketch-clear-selection-test.sh (Linux); the second start
+# is sketch-clear-selection-restart.mitcad-ui.
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+
+# 1. On by default; unchecked on the palette, saved at once, and shown so
+# in Preferences › Sketch.
+expect-widget-property paletteKeepSelection checked true
+mark
+button '^Keep selection$' paletteKeepSelection
+wait-log '^Palette: Keep selection unchecked$'
+expect-widget-property paletteKeepSelection checked false
+expect-setting sketch/keepSelectionAfterConstraint false
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property keepSelectionAfterConstraint checked false
+# And the reverse: checked in Preferences, the palette shows it at once.
+focus-widget keepSelectionAfterConstraint
+key space
+expect-widget-property keepSelectionAfterConstraint checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: keep the selection after a constraint on$'
+wait-idle
+expect-setting sketch/keepSelectionAfterConstraint true
+expect-widget-property paletteKeepSelection checked true
+# Off again on the palette for the cases below.
+mark
+button '^Keep selection$' paletteKeepSelection
+wait-log '^Palette: Keep selection unchecked$'
+expect-setting sketch/keepSelectionAfterConstraint false
+
+# 2. The reported case: lines B and C selected, Shift+E makes them equal
+# and nothing is selected; the next click starts a new selection.
+mark
+sketch-click -25 -15
+expect-selection 1 0
+sketch-click -13 -15 ctrl
+expect-selection 2 0
+mark
+key shift+e
+wait-log '^Added constraint equal '
+wait-log '^Equal added: the selection is cleared \(Keep selection off\)$'
+wait-idle
+expect-selection 0 0
+expect-no-log '^Sketch tool Equal$'
+sketch-click 11 -10
+expect-selection 1 0
+key Escape
+expect-selection 0 0
+
+# 3. The same with Click adds to the selection in sketches on: lines E and
+# F selected by plain clicks, Equal from the command, nothing selected;
+# the next plain click selects line A alone.
+set-setting sketch/clickAddsToSelection true
+mark
+sketch-click -24 19
+expect-selection 1 0
+sketch-click -11 21
+expect-selection 2 0
+mark
+command sketch.constraint.equal
+wait-log '^Added constraint equal '
+wait-log '^Equal added: the selection is cleared \(Keep selection off\)$'
+wait-idle
+expect-selection 0 0
+sketch-click 11 -10
+expect-selection 1 0
+set-setting sketch/clickAddsToSelection false
+
+# 4. A constraint tool started from part of what it takes: Tangent takes
+# line A as its first pick, one click on the arc adds it, and nothing is
+# given back; the next click starts a new selection.
+mark
+key shift+t
+wait-log '^Tangent takes the selection as its picks: c\d+$'
+expect-selection 0 0
+sketch-click 22 10
+wait-log '^Added constraint tangent '
+wait-log '^Tangent gives back the selection: none$'
+wait-log '^Sketch tool ended: Tangent$'
+wait-idle
+expect-selection 0 0
+sketch-click -13 -15
+expect-selection 1 0
+
+# 5. Construction (X) on the selected line C: converted, then nothing is
+# selected.
+mark
+key x
+wait-log '^Construction on: \["c\d+"\]$'
+wait-log '^Construction: the selection is cleared \(Keep selection off\)$'
+expect-selection 0 0
+screenshot '${MITCAD_TEST_WORK}/sketch-clear-selection.png'
+
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

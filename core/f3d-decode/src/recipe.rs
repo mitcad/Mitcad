@@ -223,9 +223,76 @@ pub fn owner_guid(seg: &Segment, input: u64) -> Option<String> {
     })
 }
 
+/// A feature input's lineage key (mitcad#4386): the asset and the context
+/// GUID of its reference object (lower case), its first two GUID texts
+/// after the root part (36 UTF-16 units, or 38 with braces round the same
+/// 36). `None` without two.
+pub fn lineage_key(seg: &Segment, input: u64) -> Option<[String; 2]> {
+    let d = seg.data_of(input);
+    let start = seg.root_part(d)?.end;
+    let mut found = Vec::new();
+    let mut p = start;
+    while p + 4 <= d.len() && found.len() < 2 {
+        let n = u32_at(d, p)?;
+        if (n == 36 || n == 38)
+            && let Some((s, end)) = str16_at(d, p)
+        {
+            let inner = match s.len() {
+                38 => s.strip_prefix('{').and_then(|s| s.strip_suffix('}')),
+                _ => Some(s.as_str()),
+            };
+            if let Some(g) = inner.filter(|g| is_guid(g)) {
+                found.push(g.to_lowercase());
+                p = end;
+                continue;
+            }
+        }
+        p += 1;
+    }
+    let [asset, context]: [String; 2] = found.try_into().ok()?;
+    Some([asset, context])
+}
+
+/// The program of an edge recipe whose names do not decode (mitcad#4386):
+/// the words after its type string `edge_recipe_data`, from the recipe
+/// object the input refers to. `None` without one, or when the bytes after
+/// it are not whole words.
+pub fn edge_program_of_input(seg: &Segment, input: u64) -> Option<Vec<i32>> {
+    let r = seg
+        .ref_ids(seg.data_of(input))
+        .into_iter()
+        .find(|&r| seg.guid_of(r) == Some(RECIPE))?;
+    edge_program_after_type(seg.data_of(r))
+}
+
+/// [`edge_program_of_input`] of a recipe object's data: the last
+/// `edge_recipe_data` type string (with its length) and the words after it.
+fn edge_program_after_type(d: &[u8]) -> Option<Vec<i32>> {
+    const KIND: &[u8] = b"edge_recipe_data";
+    let mut key = (KIND.len() as u32).to_le_bytes().to_vec();
+    key.extend_from_slice(KIND);
+    let at = d.windows(key.len()).rposition(|w| w == key.as_slice())?;
+    mitcad_f3d_names::recipe_program::words(&d[at + key.len()..])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_an_edge_program_after_its_type() {
+        // Names that do not decode, then the type and two words.
+        let mut d = vec![1, 2, 3, 0xff, 0xff];
+        d.extend(16u32.to_le_bytes());
+        d.extend(b"edge_recipe_data");
+        d.extend((-1i32).to_le_bytes());
+        d.extend(2i32.to_le_bytes());
+        assert_eq!(edge_program_after_type(&d), Some(vec![-1, 2]));
+        // Not whole words, no type.
+        d.push(0);
+        assert_eq!(edge_program_after_type(&d), None);
+        assert_eq!(edge_program_after_type(b"face_recipe_data"), None);
+    }
 
     fn name(tag: &str, ops: &[i32]) -> Vec<u8> {
         let mut b = Vec::new();

@@ -1103,4 +1103,76 @@ TopAbs_State PointSide::state(const gp_Pnt& point, double tolerance) {
   return classifier_->State();
 }
 
+std::optional<double> PointSide::entry(const gp_Pnt& point, const gp_Dir& direction, double reach) {
+  if (!(reach > 0.0)) {
+    return std::nullopt;
+  }
+  if (!rays_) {
+    rays_ = std::make_unique<BoundaryRays>(body_, Precision::Confusion());
+    through_ = length_through(body_);
+  }
+  const gp_Vec along(direction);
+  const auto at = [&](double w) { return point.Translated(along * w); };
+  rays_->PerformNearest(gp_Lin(point, direction), 0.0, reach);
+  if (rays_->IsDone()) {
+    if (rays_->NbPnt() == 0) {
+      return std::nullopt;
+    }
+    int first = 1;
+    for (int i = 2; i <= rays_->NbPnt(); ++i) {
+      if (rays_->WParameter(i) < rays_->WParameter(first)) {
+        first = i;
+      }
+    }
+    const double w = rays_->WParameter(first);
+    if (w <= Precision::Confusion()) {
+      // (On the boundary.)
+      return std::nullopt;
+    }
+    // (On an edge or a vertex, two faces' crossings at once.)
+    bool clean = rays_->State(first) == TopAbs_IN;
+    for (int i = 1; i <= rays_->NbPnt() && clean; ++i) {
+      clean = i == first || rays_->WParameter(i) - w > Precision::Confusion();
+    }
+    if (clean) {
+      const std::optional<gp_Dir> normal =
+          outward_normal_at(rays_->Face(first), rays_->UParameter(first), rays_->VParameter(first));
+      if (normal && std::abs(normal->Dot(direction)) >= kRayTransverse) {
+        if (normal->Dot(direction) < 0.0) {
+          return w;
+        }
+        return std::nullopt;
+      }
+    }
+    // (Nothing crosses the ray before `w`: the point halfway there lies on
+    // the side `point` does.)
+    if (state(at(0.5 * w), Precision::Confusion()) == TopAbs_OUT) {
+      return w;
+    }
+    return std::nullopt;
+  }
+  constexpr int kSteps = 40;
+  constexpr int kHalvings = 20;
+  if (state(point, Precision::Confusion()) != TopAbs_OUT) {
+    return std::nullopt;
+  }
+  double clear = 0.0;
+  for (int k = 1; k <= kSteps; ++k) {
+    double met = reach * k / kSteps;
+    if (state(at(met), Precision::Confusion()) != TopAbs_OUT) {
+      for (int i = 0; i < kHalvings; ++i) {
+        const double middle = 0.5 * (clear + met);
+        if (state(at(middle), Precision::Confusion()) == TopAbs_OUT) {
+          clear = middle;
+        } else {
+          met = middle;
+        }
+      }
+      return clear;
+    }
+    clear = met;
+  }
+  return std::nullopt;
+}
+
 } // namespace mitcad::geometry::detail

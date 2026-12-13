@@ -74,6 +74,14 @@ DockShapes dockShapesFromText(const QStringList& lines);
 // smaller one's area, not only an edge or a corner.
 bool floatingFrameCovered(const QRect& frame, const QList<QRect>& over);
 
+// Where a dock goes that is shown again while no page (the Start page,
+// Render, a drawing) keeps it hidden (MainWindow::showDocksAgain,
+// mitcad#4494): a floating one under the active design's floating panels
+// stays covered, a floating one of a design whose tab is not shown waits
+// for its tab, as its Browser and Command windows do; the rest is shown.
+enum class DockShownAgain { Shown, Covered, WithTab };
+DockShownAgain dockShownAgain(bool floating, bool covered, bool tabShown);
+
 struct PanelLayout {
   QString id;
   QString name;

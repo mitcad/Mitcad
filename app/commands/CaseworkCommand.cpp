@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Casework (mitcad#2604, step 3; commands.md and app/COMMANDS.md,
-// "Casework"): the Build tab's command, in the Profile group beside Panel,
+// "Casework"): the Build tab's command, in the Place group beside Panel,
 // that makes a cabinet, a box or a drawer of wooden panels joined by Wood
 // Joints. A model command: OK sends the model's add_casework with the
 // fields of the chosen Type, and the model makes the panels, their joints

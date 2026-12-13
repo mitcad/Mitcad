@@ -783,12 +783,9 @@ fn a_nut_seen_end_on_keeps_its_bore() {
     };
     let bore = of(1, arc([0.0, 0.0], MINOR / 2.0, 0.0, TAU));
     let outline = of(1, arc([0.0, 0.0], 7.0, 0.0, TAU));
-    let edges = vec![
-        of(0, hidden_crest),
-        of(0, arc([0.0, 0.0], 3.0, 0.0, TAU)),
-        bore.clone(),
-        outline.clone(),
-    ];
+    let bolt = vec![of(0, hidden_crest), of(0, arc([0.0, 0.0], 3.0, 0.0, TAU))];
+    let mut edges = bolt.clone();
+    edges.extend([bore.clone(), outline.clone()]);
     let thread = ThreadInput {
         start: [30.0, 0.0, 0.0],
         end: [10.0, 0.0, 0.0],
@@ -806,16 +803,32 @@ fn a_nut_seen_end_on_keeps_its_bore() {
     // The nut's lines stay as they were.
     assert!(drawn.contains(&bore), "{drawn:?}");
     assert!(drawn.contains(&outline), "{drawn:?}");
-    // The bolt's crest circle, hidden behind the nut, as such.
+    // The bolt's crest circle, hidden behind the nut, as such: the bolt's
+    // line (mitcad#4573: with its body's pen where it is seen).
     assert!(
         drawn.iter().any(|e| e.kind == ViewEdgeKind::Sharp
             && !e.visible
-            && e.source.is_none()
+            && e.source == Some(0)
             && matches!(e.curve, ViewCurve::Arc { radius, .. } if same(radius, MAJOR / 2.0))),
         "{drawn:?}"
     );
-    // None of the bolt's own circles is left.
-    assert!(drawn.iter().all(|e| e.source != Some(0)), "{drawn:?}");
+    // None of the bolt's own circles is left: of the bolt, only the
+    // convention's circles, a whole crest and the root's arc. The crest,
+    // carrying the bolt's source, equals the bolt's own hidden circle, so
+    // the count shows that it is drawn once.
+    assert!(!drawn.contains(&bolt[1]), "{drawn:?}");
+    assert_eq!(
+        drawn.iter().filter(|e| e.source == Some(0)).count(),
+        1,
+        "{drawn:?}"
+    );
+    assert!(
+        drawn.iter().filter(|e| e.source == Some(0)).all(
+            |e| matches!(e.curve, ViewCurve::Arc { radius, start, end, .. }
+                if same(radius, MAJOR / 2.0) && same(end - start, TAU))
+        ),
+        "{drawn:?}"
+    );
 }
 
 #[test]
@@ -1046,7 +1059,7 @@ fn a_bore_below_a_tapped_hole_stays_end_on() {
     .into_iter()
     .map(|(a, b)| of(0, line(a, b)))
     .collect();
-    let mut edges = vec![tapped.clone(), below.clone()];
+    let mut edges = vec![tapped, below.clone()];
     edges.extend(outline.iter().cloned());
     let thread = ThreadInput {
         start: [30.0, 0.0, 0.0],
@@ -1063,15 +1076,17 @@ fn a_bore_below_a_tapped_hole_stays_end_on() {
     };
     let drawn = with_threads(&projection, &right(), &[thread]).edges;
     assert!(drawn.contains(&below), "{drawn:?}");
-    assert!(!drawn.contains(&tapped), "{drawn:?}");
+    // The tapped bore's own circle gives way to the convention's crest
+    // circle, which carries the block's source (mitcad#4573) and so may
+    // equal it: the two arcs counted below show it is drawn once.
     for kept in &outline {
         assert!(drawn.contains(kept), "{kept:?} in {drawn:?}");
     }
     // The crest circle (the minor diameter) whole and wide, the root (the
-    // major) a narrow three-quarter arc.
+    // major) a narrow three-quarter arc: what the convention added.
     let arcs: Vec<(f64, f64, Pen)> = drawn
         .iter()
-        .filter(|e| e.source.is_none())
+        .filter(|e| **e != below && !outline.contains(e))
         .filter_map(|e| match e.curve {
             ViewCurve::Arc {
                 radius, start, end, ..
@@ -2133,4 +2148,119 @@ fn a_shafts_end_face_as_a_straight_polyline_ends_its_thread() {
     // The plain part's three lines, the end face, four thread lines and
     // the end line at 10.
     assert_eq!(drawn.len(), 3 + 1 + 4 + 1, "{drawn:?}");
+}
+
+#[test]
+fn a_threads_crests_and_end_take_its_bodys_pen_and_its_roots_stay_thin() {
+    // mitcad#4573: the M8 shaft (shape 0) in a view whose line style draws
+    // its body's lines extra wide. The thread's crests and its end line are
+    // the shaft's lines and are drawn as extra wide as its other lines (the
+    // end line was left at the plain wide pen, and read as a thin line among
+    // them); its roots stay thin. Without a style the plain pens, as before.
+    let projection = ViewProjection {
+        edges: threaded_shaft().into_iter().map(|e| of(0, e)).collect(),
+        ..ViewProjection::default()
+    };
+    let drawn = with_threads(&projection, &front(), &[shaft_thread()]).edges;
+    let styled = crate::compose::LinePens {
+        bodies: vec![(0, Pen::ExtraThick)],
+        ..crate::compose::LinePens::default()
+    };
+    let plain = crate::compose::LinePens::default();
+    let pens_of = |pens: &crate::compose::LinePens, a: P2, b: P2| {
+        drawn
+            .iter()
+            .filter(|e| match e.curve {
+                ViewCurve::Line(p, q) => (near(p, a) && near(q, b)) || (near(p, b) && near(q, a)),
+                _ => false,
+            })
+            .map(|e| pens.pen(e))
+            .collect::<Vec<_>>()
+    };
+    let (crest, root) = (MAJOR / 2.0, MINOR / 2.0);
+    // The end line across the major diameter at 10.
+    let end = ([10.0, -crest], [10.0, crest]);
+    assert_eq!(
+        pens_of(&styled, end.0, end.1),
+        [Pen::ExtraThick],
+        "{drawn:?}"
+    );
+    assert_eq!(pens_of(&plain, end.0, end.1), [Pen::Thick], "{drawn:?}");
+    // The shaft's own lines beside it, as wide.
+    assert_eq!(
+        pens_of(&styled, [0.0, 4.0], [10.0, 4.0]),
+        [Pen::ExtraThick],
+        "{drawn:?}"
+    );
+    for side in [-1.0, 1.0] {
+        let (a, b) = ([10.0, side * crest], [30.0, side * crest]);
+        assert_eq!(pens_of(&styled, a, b), [Pen::ExtraThick], "{drawn:?}");
+        assert_eq!(pens_of(&plain, a, b), [Pen::Thick], "{drawn:?}");
+        let (a, b) = ([10.0, side * root], [30.0, side * root]);
+        assert_eq!(pens_of(&styled, a, b), [Pen::Thin], "{drawn:?}");
+        assert_eq!(pens_of(&plain, a, b), [Pen::Thin], "{drawn:?}");
+    }
+    // On the sheet as drawn: the details pass keeps the end line's pen.
+    let sheet = simplified(&drawn, 1.0);
+    assert_eq!(
+        sheet
+            .iter()
+            .filter(|e| matches!(e.curve, ViewCurve::Line(p, q)
+                if (near(p, [10.0, -crest]) && near(q, [10.0, crest]))
+                    || (near(p, [10.0, crest]) && near(q, [10.0, -crest]))))
+            .map(|e| styled.pen(e))
+            .collect::<Vec<_>>(),
+        [Pen::ExtraThick],
+        "{sheet:?}"
+    );
+}
+
+#[test]
+fn a_threads_crest_circle_end_on_takes_its_bodys_pen() {
+    // mitcad#4573: the M8 shaft (shape 0) seen from its threaded end, its
+    // body's lines extra wide by the view's line style: the crest circle
+    // as wide as they are, the root's three-quarter circle thin.
+    let points = |radius: f64| -> Vec<P2> {
+        (0..=32)
+            .map(|i| {
+                let a = TAU * f64::from(i) / 32.0;
+                [radius * a.cos(), radius * a.sin()]
+            })
+            .collect()
+    };
+    let projection = ViewProjection {
+        edges: vec![
+            of(0, polyline(ViewEdgeKind::Sharp, points(MAJOR / 2.0))),
+            of(0, polyline(ViewEdgeKind::Sharp, points(MINOR / 2.0))),
+        ],
+        ..ViewProjection::default()
+    };
+    let thread = ThreadInput {
+        start: [30.0, 0.0, 0.0],
+        end: [10.0, 0.0, 0.0],
+        ..shaft_thread()
+    };
+    let drawn = with_threads(&projection, &right(), &[thread]).edges;
+    let styled = crate::compose::LinePens {
+        bodies: vec![(0, Pen::ExtraThick)],
+        ..crate::compose::LinePens::default()
+    };
+    let arcs: Vec<(f64, Pen)> = drawn
+        .iter()
+        .filter_map(|e| match e.curve {
+            ViewCurve::Arc { radius, .. } => Some((radius, styled.pen(e))),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(arcs.len(), 2, "{drawn:?}");
+    assert!(
+        arcs.iter()
+            .any(|(r, pen)| same(*r, MAJOR / 2.0) && *pen == Pen::ExtraThick),
+        "{arcs:?}"
+    );
+    assert!(
+        arcs.iter()
+            .any(|(r, pen)| same(*r, MINOR / 2.0) && *pen == Pen::Thin),
+        "{arcs:?}"
+    );
 }

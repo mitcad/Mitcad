@@ -16,6 +16,7 @@
 #include <QApplication>
 #include <QJsonArray>
 
+#include "commands/BuildMountCommand.hpp"
 #include "commands/Commands.hpp"
 #include "flex/FlexEditController.hpp"
 #include "framework/CommandSession.hpp"
@@ -124,11 +125,19 @@ bool MainWindow::featureDoubleClicked(const Selection& items, Qt::KeyboardModifi
   // asked on the second click (a model query, not one for every click).
   QString uid;
   bool flex = false;
+  // An edge or a vertex names no feature: its body (with its occurrence)
+  // tells the two clicks apart, for the mount route only (mitcad#4533: a
+  // double-click on any item of a mounted component edits its mount).
+  bool byBody = false;
   if (items.size() == 1 && modifiers == Qt::NoModifier) {
     uid = flexItemOf(items.front());
     flex = !uid.isEmpty();
     if (!flex) {
       uid = items.front().creatingFeature();
+    }
+    if (uid.isEmpty() && !items.front().owner.isEmpty()) {
+      uid = QStringLiteral("body:%1|%2").arg(items.front().occurrence, items.front().owner);
+      byBody = true;
     }
   }
   // The second click of a double click as the system classed the mouse
@@ -149,6 +158,18 @@ bool MainWindow::featureDoubleClicked(const Selection& items, Qt::KeyboardModifi
     qDebug().noquote() << QStringLiteral("Flex: double-click on %1 opens its edit session").arg(uid);
     editFeature(uid);
     return true;
+  }
+  // An item of a mounted component, or of a screw its mount added: Mount
+  // Component with that mount (mitcad#4533), by the mount's joint.
+  const QString mount = mountFeatureOfItem(items.front(), model());
+  if (!mount.isEmpty() && editorOf(mount) != nullptr) {
+    qDebug().noquote() << QStringLiteral("Double-click on a mounted component opens the edit of its mount (%1)").arg(mount);
+    editFeature(mount);
+    return true;
+  }
+  if (byBody) {
+    qDebug().noquote() << QStringLiteral("Double-click on an edge or vertex: no edit to open");
+    return false;
   }
   // As the context menu's Edit <feature> (editableFeatureOf): a feature
   // with no editor is not opened, and the second click selects as any

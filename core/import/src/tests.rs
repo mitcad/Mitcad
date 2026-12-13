@@ -166,3 +166,6 @@ mod put_back_4303_tests;
 // A face lying on another one that faces the other way: the one facing
 // the way the file's does (mitcad#4383).
 mod split_face_side_4383_tests;
+// The flat patterns a file keeps in assets of their own, counted and kept
+// out of the design's bodies (mitcad#4318).
+mod flat_pattern_assets_4318_tests;

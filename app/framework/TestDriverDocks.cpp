@@ -48,9 +48,9 @@ QString entryText(QString text) {
   return text.trimmed();
 }
 
-// The panel's own name, as its View › Panels entry shows it: a floating
-// panel's title also names its design ("Browser — Bracket", mitcad#3634,
-// MainWindow::updateDesignCue), its entry does not.
+// The panel's own name, as its View › Panels entry shows it. Frameless
+// floating panels include the design name in their title row (mitcad#3634,
+// MainWindow::updateDesignCue).
 QString panelEntryTitle(const QDockWidget& dock) {
   const QString title = dock.windowTitle();
   const QString plain = dock.property("mitcadPanelTitle").toString();
@@ -110,9 +110,43 @@ bool TestDriver::runDockStep(const QString& name, const QStringList& a, int line
   const bool matches = name == QLatin1String("dock-title-context") || name == QLatin1String("expect-popup-entries") ||
                        name == QLatin1String("dock-close") || name == QLatin1String("expect-dock") ||
                        name == QLatin1String("dock-float") || name == QLatin1String("expect-dock-float") ||
-                       name == QLatin1String("dock-area") || name == QLatin1String("expect-dock-area");
+                       name == QLatin1String("dock-area") || name == QLatin1String("expect-dock-area") ||
+                       name == QLatin1String("expect-floating-docks");
   if (!matches) {
     return false;
+  }
+
+  if (name == QLatin1String("expect-floating-docks")) {
+    // <dock> <count>: the floated docks of that name in sight, of every
+    // design (mitcad#4494): one per design window, those of designs behind
+    // another's tab or under the active design's hidden.
+    int count = 0;
+    if (!toInt(a.at(1), count) || count < 0) {
+      fail(line, QStringLiteral("expect-floating-docks <dock> <count>"));
+      return true;
+    }
+    const QString dockName = a.at(0);
+    whenReady(
+        [this, dockName, count] {
+          QStringList seen;
+          // Also a panel's window of its own by its name, as the Floating
+          // layout's Timeline window, `timelineWindow` (mitcad#4544).
+          for (QWidget* widget : QApplication::topLevelWidgets()) {
+            const auto* dock = qobject_cast<QDockWidget*>(widget);
+            if (widget->objectName() == dockName && widget->isVisible() && (dock == nullptr || dock->isFloating())) {
+              seen << QStringLiteral("'%1'").arg(widget->windowTitle());
+            }
+          }
+          m_waitDetail = QStringLiteral("%1 in sight%2")
+                             .arg(seen.size())
+                             .arg(seen.isEmpty() ? QString() : QStringLiteral(": ") + seen.join(QStringLiteral(", ")));
+          return seen.size() == count;
+        },
+        6, QStringLiteral("not %1 floating '%2' docks in sight").arg(count).arg(dockName),
+        [this, dockName] {
+          qInfo().noquote() << QStringLiteral("TestDriver: floating %1 %2").arg(dockName, m_waitDetail);
+        });
+    return true;
   }
 
   if (name == QLatin1String("expect-popup-entries")) {
@@ -388,6 +422,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-dock-float", 5, 5, TestDriver::kIdle},
     {"dock-area", 2, 2, TestDriver::kInputOfMain},
     {"expect-dock-area", 2, 2, TestDriver::kIdle},
+    // The floated docks of a name in sight across the designs (mitcad#4494).
+    {"expect-floating-docks", 2, 2, TestDriver::kIdle},
 };
 
 } // namespace

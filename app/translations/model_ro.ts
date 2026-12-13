@@ -14348,6 +14348,10 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
         <translation>O operație nouă necesită tipul ei.</translation>
     </message>
     <message>
+        <source>A newer version</source>
+        <translation>O versiune mai nouă</translation>
+    </message>
+    <message>
         <source>A part changed since it was nested: nest the parts again before writing the PDF.</source>
         <translation>O piesă s-a modificat după dispunere. Refaceți dispunerea pieselor înainte de a scrie documentul PDF.</translation>
     </message>
@@ -23162,6 +23166,14 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
         <translation>o gaură teșită conic se desfășoară ca gaură rotundă la diametrul ei minim din tablă: găurile unei table se taie perpendicular pe ea</translation>
     </message>
     <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the Whitworth profile leaves no core (the pitch must be under %3 mm)</source>
+        <translation>pasul de %1 mm al unui filet personalizat este prea mare pentru diametrul de %2 mm: profilul Whitworth nu lasă miez (pasul trebuie să fie sub %3 mm)</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the trapezoidal profile with its crest clearance leaves no core</source>
+        <translation>pasul de %1 mm al unui filet personalizat este prea mare pentru diametrul de %2 mm: profilul trapezoidal cu jocul său la vârf nu lasă miez</translation>
+    </message>
+    <message>
         <source>a flange with both widths and offsets: not seen</source>
         <translation>o flanșă cu lățimi și decalaje: nedetectată</translation>
     </message>
@@ -23180,6 +23192,14 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
     <message>
         <source>a rip edge must lie where two walls of the sheet meet without a bend between them</source>
         <translation>o muchie de despicare trebuie să se afle unde se întâlnesc doi pereți ai tablei fără o îndoire între ei</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s designation may have at most %1 characters, got %2</source>
+        <translation>denumirea unui filet poate avea cel mult %1 caractere, primite %2</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s designation must be one line of text without control characters</source>
+        <translation>denumirea unui filet trebuie să fie o singură linie de text, fără caractere de control</translation>
     </message>
     <message>
         <source>an edge of it has no width of its own</source>
@@ -23216,6 +23236,10 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
     <message>
         <source>formed bend %1: a rip where walls meet without a bend would take all of it; make the corner gap smaller</source>
         <translation>îndoire formată %1: o despicare unde pereții se întâlnesc fără îndoire ar ocupa-o în întregime; micșorați rostul la colț</translation>
+    </message>
+    <message>
+        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries or library-versions</source>
+        <translation>niciun scenariu %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries sau library-versions</translation>
     </message>
     <message>
         <source>nothing was copied to paste: copy bodies or components first</source>
@@ -23304,6 +23328,10 @@ O bibliotecă de componente Mitcad (%2). Descărcați-o în Mitcad din Bibliotec
     <message>
         <source>where walls of the sheet meet without a bend, the rip would take all of a formed bend; make the Corner Gap smaller</source>
         <translation>unde pereții tablei se întâlnesc fără îndoire, despicarea ar ocupa o îndoire formată în întregime; micșorați Rostul la colț</translation>
+    </message>
+    <message>
+        <source>“%1” is no choice for a preset of a name the target has: copy, override or update_print_settings</source>
+        <translation>„%1” nu este o opțiune validă dacă la destinație există deja o presetare cu acest nume. Opțiunile sunt copy, override sau update_print_settings</translation>
     </message>
     <message>
         <source>“%1” is no map: base_color, normal, roughness, metalness, occlusion or displacement</source>
@@ -27312,10 +27340,6 @@ Textul licenței: https://spdx.org/licenses/%2.html
         <translation>un reper de tipul %1 nu are amprentă (specifică tălpii)</translation>
     </message>
     <message>
-        <source>a %1 frame has no height (a grid&apos;s or a foot&apos;s)</source>
-        <translation>un reper de tipul %1 nu are înălțime (specifică grilei sau tălpii)</translation>
-    </message>
-    <message>
         <source>a %1 frame has no pitch (a grid&apos;s or a foot&apos;s)</source>
         <translation>un reper de tipul %1 nu are pas (specific grilei sau tălpii)</translation>
     </message>
@@ -30150,10 +30174,6 @@ Textul licenței: https://spdx.org/licenses/%2.html
     <message>
         <source>a custom thread has no designation: its major diameter and pitch are given (`custom`)</source>
         <translation>un filet personalizat nu are desemnare. Se specifică diametrul mare și pasul (`custom`)</translation>
-    </message>
-    <message>
-        <source>a custom thread has no tolerance class</source>
-        <translation>un filet personalizat nu are clasă de toleranță</translation>
     </message>
     <message>
         <source>a custom thread needs its size: `custom` with its `major` diameter and `pitch`</source>
@@ -49114,8 +49134,44 @@ ament_package()
         <translation>alta de același tip are aceeași dimensiune: muchiile lor nu se pot deosebi</translation>
     </message>
     <message>
+        <source>%1 (major diameter %2 mm, pitch %3 mm)</source>
+        <translation>%1 (diametru exterior %2 mm, pas %3 mm)</translation>
+    </message>
+    <message>
+        <source>%1 cannot be patterned or mirrored as a feature: a %2 has no tool body to repeat; to copy what it made, choose Bodies as the type and select its bodies</source>
+        <translation>%1 nu poate fi multiplicat în model sau oglindit ca operație: %2 nu are un corp-sculă de repetat; pentru a copia ce a creat, alegeți Corpuri ca tip și selectați corpurile sale</translation>
+    </message>
+    <message>
+        <source>%1 conflicts: version %2 of its id is known with other values (%3); nothing was imported</source>
+        <translation>%1 este în conflict: versiunea %2 a id-ului său este cunoscută cu alte valori (%3); nu s-a importat nimic</translation>
+    </message>
+    <message>
+        <source>%1 follows an offset; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>%1 urmează un decalaj; selectați toate curbele decalajului pentru a le șterge împreună sau folosiți Convertiți în geometrie de schiță fără legătură</translation>
+    </message>
+    <message>
+        <source>%1 follows offset %2; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>%1 urmează decalajul %2; selectați toate curbele decalajului pentru a le șterge împreună sau folosiți Convertiți în geometrie de schiță fără legătură</translation>
+    </message>
+    <message>
         <source>%1 has a mount frame %2 already: give the face another name</source>
         <translation>%1 are deja un reper de montare %2: dați feței alt nume</translation>
+    </message>
+    <message>
+        <source>%1 has a thread list of that name already</source>
+        <translation>%1 are deja o listă de filete cu acest nume</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size %2 already</source>
+        <translation>%1 are deja dimensiunea de filet %2</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already</source>
+        <translation>%1 are deja o dimensiune de filet cu acest id</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already: an id is unique within its place</source>
+        <translation>%1 are deja o dimensiune de filet cu acest id: un id este unic în cadrul locului său</translation>
     </message>
     <message>
         <source>%1 has no bodies: %2</source>
@@ -49146,8 +49202,36 @@ ament_package()
         <translation>%1 nu are pregătirea montării: selectați fața pe care stă și găurile ei de montare, apoi înlocuiți din nou</translation>
     </message>
     <message>
+        <source>%1 has no newer library size to take</source>
+        <translation>%1 nu are o dimensiune mai nouă din bibliotecă de preluat</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread list</source>
+        <translation>%1 nu are o astfel de listă de filete</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread size</source>
+        <translation>%1 nu are o astfel de dimensiune de filet</translation>
+    </message>
+    <message>
+        <source>%1 has no thread list “%2”</source>
+        <translation>%1 nu are lista de filete „%2”</translation>
+    </message>
+    <message>
+        <source>%1 has no thread size %2</source>
+        <translation>%1 nu are dimensiunea de filet %2</translation>
+    </message>
+    <message>
         <source>%1 holds the component the Build parts go in: mount another component</source>
         <translation>%1 conține componenta în care intră piesele din fila Fabricație: montați altă componentă</translation>
+    </message>
+    <message>
+        <source>%1 is a copy of a set of mounts: pattern the set&apos;s first mount</source>
+        <translation>%1 este o copie a unui set de montaje: repetați primul montaj al setului</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself and cannot be a property of the template</source>
+        <translation>%1 se completează automat și nu poate fi proprietate a șablonului</translation>
     </message>
     <message>
         <source>%1 is mounted already: repeat it, or mount a copy</source>
@@ -49162,8 +49246,56 @@ ament_package()
         <translation>%1 nu este o componentă montată</translation>
     </message>
     <message>
+        <source>%1 is not a joint whose frames can be shown</source>
+        <translation>%1 nu este o articulație ale cărei cadre pot fi afișate</translation>
+    </message>
+    <message>
+        <source>%1 is not mounted by Mount Component: there is no mount to %2</source>
+        <translation>%1 nu este montată cu Montați componenta: nu există nicio montare (%2)</translation>
+    </message>
+    <message>
+        <source>%1 is not placed in the component the Build parts go in</source>
+        <translation>%1 nu este plasat în componenta în care intră piesele din Fabricație</translation>
+    </message>
+    <message>
+        <source>%1 is the first of a repeated set: this pattern puts its copies elsewhere than along its profile; change the set&apos;s count and distance, or pattern a mount of its own</source>
+        <translation>%1 este primul dintr-un set repetat: această repetare își pune copiile în altă parte decât de-a lungul profilului său; schimbați numărul și distanța setului sau repetați un montaj propriu</translation>
+    </message>
+    <message>
+        <source>%1 library thread sizes have this designation: %2; name the basis, or choose by library and id</source>
+        <translation>%1 dimensiuni de filet din bibliotecă au această denumire: %2; indicați baza sau alegeți după bibliotecă și id</translation>
+    </message>
+    <message>
+        <source>%1 made no surface body to copy</source>
+        <translation>%1 nu a creat niciun corp de suprafață de copiat</translation>
+    </message>
+    <message>
         <source>%1 reaches past an end of %2</source>
         <translation>%1 depășește un capăt al lui %2</translation>
+    </message>
+    <message>
+        <source>%1 refers to a parameter and cannot be a property of the template</source>
+        <translation>%1 se referă la un parametru și nu poate fi proprietate a șablonului</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself through %2: a value cannot refer back to itself</source>
+        <translation>%1 se referă la sine prin %2: o valoare nu se poate referi la sine</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself: a value cannot refer back to itself</source>
+        <translation>%1 se referă la sine: o valoare nu se poate referi la sine</translation>
+    </message>
+    <message>
+        <source>%1 sews its patch onto the body it fills, which a copy of the feature cannot repeat: to copy that body with its patch, choose Bodies as the type and select the body</source>
+        <translation>%1 coase petecul de suprafață pe corpul pe care îl umple, ceea ce o copie a operației nu poate repeta: pentru a copia acel corp cu petecul său, alegeți Corpuri ca tip și selectați corpul</translation>
+    </message>
+    <message>
+        <source>%1 sizes of the file have the id of a size of %2 with other values (%3): choose Keep existing, Replace or Keep both</source>
+        <translation>%1 dimensiuni din fișier au id-ul unei dimensiuni din %2, dar cu alte valori (%3): alegeți Păstrare existente, Înlocuire sau Păstrare ambele</translation>
+    </message>
+    <message>
+        <source>%1 would fail with the newer library size, so none was updated: %2</source>
+        <translation>%1 ar eșua cu dimensiunea mai nouă din bibliotecă, deci nu s-a actualizat nimic: %2</translation>
     </message>
     <message>
         <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
@@ -49174,12 +49306,24 @@ ament_package()
         <translation>regulile modelului lui %1 împiedică alte componente să facă referire la ea: găurile profilului nu o pot urma; permiteți referințele din partea altora</translation>
     </message>
     <message>
+        <source>%1: it has two properties named %2</source>
+        <translation>%1: are două proprietăți cu numele %2</translation>
+    </message>
+    <message>
         <source>%1: mount frame %2: diameter %3</source>
         <translation>%1: reper de montare %2: diametru %3</translation>
     </message>
     <message>
         <source>%1: mount frame %2: diameter is %3 mm; it must be above 0</source>
         <translation>%1: reper de montare %2: diametrul este %3 mm; trebuie să fie peste 0</translation>
+    </message>
+    <message>
+        <source>%1: the label of the field %2 has no height</source>
+        <translation>%1: eticheta câmpului %2 nu are înălțime</translation>
+    </message>
+    <message>
+        <source>%1: the newer library size cannot be taken: %2</source>
+        <translation>%1: dimensiunea mai nouă din bibliotecă nu poate fi preluată: %2</translation>
     </message>
     <message>
         <source>%1: unknown field `%2`; a placement is %3</source>
@@ -49218,8 +49362,44 @@ ament_package()
         <translation>Șterge direcția fibrei pentru</translation>
     </message>
     <message>
+        <source>Copy Thread Size %1</source>
+        <translation>Copiere dimensiune de filet %1</translation>
+    </message>
+    <message>
+        <source>Delete Thread List %1</source>
+        <translation>Ștergere listă de filete %1</translation>
+    </message>
+    <message>
+        <source>Delete Thread Size %1</source>
+        <translation>Ștergere dimensiune de filet %1</translation>
+    </message>
+    <message>
+        <source>Dissolve the mount of %1</source>
+        <translation>Desfacerea montării %1</translation>
+    </message>
+    <message>
+        <source>Duplicate Thread Size %1</source>
+        <translation>Duplicare dimensiune de filet %1</translation>
+    </message>
+    <message>
+        <source>Edit Thread Size %1</source>
+        <translation>Editare dimensiune de filet %1</translation>
+    </message>
+    <message>
+        <source>Hide Joints</source>
+        <translation>Ascundeți articulațiile</translation>
+    </message>
+    <message>
         <source>Holes of %1 that its mount no longer needs stay: other features use them.</source>
         <translation>Găurile lui %1 de care montarea ei nu mai are nevoie rămân: alte operații le folosesc.</translation>
+    </message>
+    <message>
+        <source>Import Thread List %1</source>
+        <translation>Importare listă de filete %1</translation>
+    </message>
+    <message>
+        <source>Keep Thread Sizes</source>
+        <translation>Păstrare dimensiuni de filete</translation>
     </message>
     <message>
         <source>Lies wholly inside the cut, so it is left as it is.</source>
@@ -49234,12 +49414,40 @@ ament_package()
         <translation>Mutați montarea lui %1</translation>
     </message>
     <message>
+        <source>My library</source>
+        <translation>Biblioteca mea</translation>
+    </message>
+    <message>
+        <source>New Thread List %1</source>
+        <translation>Listă nouă de filete %1</translation>
+    </message>
+    <message>
+        <source>New Thread Size %1</source>
+        <translation>Dimensiune nouă de filet %1</translation>
+    </message>
+    <message>
+        <source>Refers to nothing in this design: %1; shown as written</source>
+        <translation>Nu se referă la nimic din acest model: %1; afișat așa cum este scris</translation>
+    </message>
+    <message>
+        <source>Remove the mount of %1</source>
+        <translation>Eliminarea montării %1</translation>
+    </message>
+    <message>
+        <source>Rename Thread List %1</source>
+        <translation>Redenumire listă de filete %1</translation>
+    </message>
+    <message>
         <source>Replace with %1</source>
         <translation>Înlocuiți cu %1</translation>
     </message>
     <message>
         <source>Set Grain Direction of</source>
         <translation>Setează direcția fibrei pentru</translation>
+    </message>
+    <message>
+        <source>Show Joints</source>
+        <translation>Afișați articulațiile</translation>
     </message>
     <message>
         <source>The cut would only take away whole bodies of other components, so they are left as they are and nothing is cut.</source>
@@ -49266,12 +49474,36 @@ ament_package()
         <translation>Înălțimea corecției de lungime a postprocesorului trebuie să fie un număr.</translation>
     </message>
     <message>
+        <source>This project</source>
+        <translation>Acest proiect</translation>
+    </message>
+    <message>
+        <source>Thread Sizes</source>
+        <translation>Dimensiuni de filete</translation>
+    </message>
+    <message>
         <source>Trim Walls to Bend needs a corner of two edges of one flat face whose bends leave the face on either side of the corner; choose another shape for that corner.</source>
         <translation>Decupează pereții până la îndoitură necesită un colț format din două muchii ale unei fețe plane ale cărei îndoituri părăsesc fața de ambele părți ale colțului; alegeți o altă formă pentru acel colț.</translation>
     </message>
     <message>
+        <source>Update Filament Print Settings</source>
+        <translation>Actualizați setările de imprimare ale filamentului</translation>
+    </message>
+    <message>
+        <source>Update Thread Size from Library</source>
+        <translation>Actualizare dimensiune de filet din bibliotecă</translation>
+    </message>
+    <message>
+        <source>Update Thread Sizes from Library</source>
+        <translation>Actualizare dimensiuni de filete din bibliotecă</translation>
+    </message>
+    <message>
         <source>a %1 frame has no diameter (a hole&apos;s or a shaft&apos;s)</source>
         <translation>un reper %1 nu are diametru (al unei găuri sau al unui arbore)</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no height (a grid&apos;s, a foot&apos;s or a shaft&apos;s)</source>
+        <translation>un reper de tipul %1 nu are înălțime (specifică grilei, tălpii sau arborelui)</translation>
     </message>
     <message>
         <source>a blend curve joins ends of sketch curves, model edges or curve features: pick one curve of a sketch or a 3D sketch, one edge of a body or a curve feature</source>
@@ -49284,6 +49516,10 @@ ament_package()
     <message>
         <source>a centerline is picked whole or by its start or its end</source>
         <translation>o linie mediană se alege întreagă sau după începutul ori sfârșitul ei</translation>
+    </message>
+    <message>
+        <source>a chosen thread has no newer library size to take</source>
+        <translation>un filet ales nu are o dimensiune mai nouă din bibliotecă de preluat</translation>
     </message>
     <message>
         <source>a component of its new one is the image of several mirrored ones</source>
@@ -49310,8 +49546,32 @@ ament_package()
         <translation>o decalcomanie se aplică pe o față ale cărei drepte se întâlnesc într-un punct sau merg în paralel; dreptele acestei fețe nu fac niciuna dintre cele două</translation>
     </message>
     <message>
+        <source>a formed bend split by a hole or cut-out across it cannot be developed from its faces: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>o îndoire formată împărțită de o gaură sau o decupare care o traversează nu poate fi desfășurată din fețele ei: bucățile cilindrului ei nu se termină unde se termină muchiile fețelor ei plane</translation>
+    </message>
+    <message>
         <source>a glyph a text lays out</source>
         <translation>un glif pe care îl așază un text</translation>
+    </message>
+    <message>
+        <source>a library thread size gives the thread&apos;s size: leave out `custom.%1`</source>
+        <translation>o dimensiune de filet din bibliotecă stabilește dimensiunea filetului: omiteți `custom.%1`</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`, or by its `designation` (and `basis`): %1</source>
+        <translation>o dimensiune de filet din bibliotecă se indică prin `library` și `id` sau prin `designation` (și `basis`): %1</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`: %1</source>
+        <translation>o dimensiune de filet din bibliotecă se indică prin `library` și `id`: %1</translation>
+    </message>
+    <message>
+        <source>a line drawn in the view or an edge extension&apos;s line is a reference of an angle dimension only</source>
+        <translation>o linie desenată în vedere sau linia unei prelungiri de muchie este doar o referință a unei cote unghiulare</translation>
+    </message>
+    <message>
+        <source>a mount frame&apos;s body is not in the component</source>
+        <translation>corpul unui reper de montare nu se află în componentă</translation>
     </message>
     <message>
         <source>a mount hole is a round edge or a hole&apos;s round face of the component</source>
@@ -49338,6 +49598,10 @@ ament_package()
         <translation>o componentă montată se măsoară de la capătul A, capătul B sau de la mijloc</translation>
     </message>
     <message>
+        <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
+        <translation>o componentă montată se repetă printr-o Repetare dreptunghiulară, circulară sau pe traseu ori printr-o Oglindire, nu prin %1</translation>
+    </message>
+    <message>
         <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
         <translation>o componentă montată se rotește din sfert în sfert de tură: 0, 90, 180 sau 270 de grade</translation>
     </message>
@@ -49350,8 +49614,24 @@ ament_package()
         <translation>un număr în radiani sau un unghi cu unitatea sa (&quot;90 deg&quot;)</translation>
     </message>
     <message>
+        <source>a pattern of a mounted component patterns it alone: leave the other components out of the pattern of %1</source>
+        <translation>repetarea unei componente montate o repetă doar pe ea: lăsați celelalte componente în afara repetării lui %1</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component takes no other fields</source>
+        <translation>repetarea unei componente montate nu acceptă alte câmpuri</translation>
+    </message>
+    <message>
         <source>a piece of a cut is picked by a point on it</source>
         <translation>o bucată a unei tăieturi se alege printr-un punct de pe ea</translation>
+    </message>
+    <message>
+        <source>a print settings update needs one filament preset</source>
+        <translation>actualizarea setărilor de imprimare necesită o singură presetare de filament</translation>
+    </message>
+    <message>
+        <source>a property needs a name</source>
+        <translation>o proprietate are nevoie de un nume</translation>
     </message>
     <message>
         <source>a repeat makes at most 1000 copies</source>
@@ -49370,6 +49650,14 @@ ament_package()
         <translation>gaura unei piulițe de nituire este o gaură simplă: fără lărgire cilindrică, teșire conică, lărgire cu fund conic sau locaș pentru piuliță</translation>
     </message>
     <message>
+        <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
+        <translation>o dimensiune cu un pas elicoidal cu mai multe începuturi nu poate fi duplicată într-o bibliotecă de filete</translation>
+    </message>
+    <message>
+        <source>a taper thread cannot be duplicated into a thread library</source>
+        <translation>un filet conic nu poate fi duplicat într-o bibliotecă de filete</translation>
+    </message>
+    <message>
         <source>a tapered loop on the face has a top curve for each of its curves</source>
         <translation>o buclă cu conicitate de pe față are o curbă superioară pentru fiecare dintre curbele ei</translation>
     </message>
@@ -49378,12 +49666,84 @@ ament_package()
         <translation>o regiune cu conicitate de pe față are o parte superioară pentru fiecare dintre buclele ei</translation>
     </message>
     <message>
+        <source>a thread library is My library (`user`) or This project (`project`)</source>
+        <translation>o bibliotecă de filete este Biblioteca mea (`user`) sau Acest proiect (`project`)</translation>
+    </message>
+    <message>
+        <source>a thread list needs a name</source>
+        <translation>o listă de filete are nevoie de un nume</translation>
+    </message>
+    <message>
+        <source>a thread list needs its schema version</source>
+        <translation>o listă de filete are nevoie de versiunea schemei sale</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name may have at most %1 characters</source>
+        <translation>numele unei liste de filete poate avea cel mult %1 caractere</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name must be one line of text</source>
+        <translation>numele unei liste de filete trebuie să fie o singură linie de text</translation>
+    </message>
+    <message>
+        <source>a thread size needs its designation, major diameter and pitch</source>
+        <translation>o dimensiune de filet are nevoie de denumire, diametru exterior și pas</translation>
+    </message>
+    <message>
+        <source>a thread size of a library needs a designation</source>
+        <translation>o dimensiune de filet dintr-o bibliotecă are nevoie de o denumire</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s id is 1 to %1 letters, digits, hyphens, underscores or dots</source>
+        <translation>id-ul unei dimensiuni de filet are de la 1 la %1 litere, cifre, cratime, liniuțe de subliniere sau puncte</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s major diameter must be greater than zero</source>
+        <translation>diametrul exterior al unei dimensiuni de filet trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin is a thread library, `user` or `project`, not `%1`</source>
+        <translation>originea unei dimensiuni de filet este o bibliotecă de filete, `user` sau `project`, nu `%1`</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the id of the library&apos;s size</source>
+        <translation>originea unei dimensiuni de filet are nevoie de id-ul dimensiunii din bibliotecă</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the version copied, 1 or more</source>
+        <translation>originea unei dimensiuni de filet are nevoie de versiunea copiată, 1 sau mai mare</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s pitch must be greater than zero</source>
+        <translation>pasul unei dimensiuni de filet trebuie să fie mai mare decât zero</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s version is 1 or more</source>
+        <translation>versiunea unei dimensiuni de filet este 1 sau mai mare</translation>
+    </message>
+    <message>
+        <source>a thread would fail with the newer library size, so none was updated: %1</source>
+        <translation>un filet ar eșua cu dimensiunea mai nouă din bibliotecă, deci nu s-a actualizat nimic: %1</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are measured by a diameter dimension</source>
+        <translation>liniile unui filet se cotează cu o cotă de diametru</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are picked by its threaded face alone</source>
+        <translation>liniile unui filet se aleg numai prin fața sa filetată</translation>
+    </message>
+    <message>
         <source>a value of a text is not a finite number</source>
         <translation>o valoare a unui text nu este un număr finit</translation>
     </message>
     <message>
         <source>a view label&apos;s letters are %1 to %2 mm high</source>
         <translation>literele unei etichete de vedere au între %1 și %2 mm înălțime</translation>
+    </message>
+    <message>
+        <source>an edge extension&apos;s line or a line drawn in the view is picked whole</source>
+        <translation>linia unei prelungiri de muchie sau o linie desenată în vedere se alege întreagă</translation>
     </message>
     <message>
         <source>an extension line&apos;s gap is 0 to %1 mm</source>
@@ -49396,6 +49756,10 @@ ament_package()
     <message>
         <source>an object with axis and angle</source>
         <translation>un obiect cu axă și unghi</translation>
+    </message>
+    <message>
+        <source>another size of the list has this designation: a designation is unique within its list</source>
+        <translation>o altă dimensiune din listă are această denumire: o denumire este unică în cadrul listei sale</translation>
     </message>
     <message>
         <source>appearance %1: not on a body</source>
@@ -49546,6 +49910,22 @@ ament_package()
         <translation>conturul %1 nu este dispus din nou</translation>
     </message>
     <message>
+        <source>copy %1 of %2 cannot be mounted where the pattern puts it: %3 mm or a turn off</source>
+        <translation>copia %1 a lui %2 nu poate fi montată unde o pune repetarea: abatere de %3 mm sau o rotație</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 is turned by %3° on its side: a mounted component turns in quarter turns</source>
+        <translation>copia %1 a lui %2 este rotită cu %3° pe latura ei: o componentă montată se rotește în sferturi de tur</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no side of a profile: a mounted component&apos;s pattern puts each copy on a profile&apos;s side (turned about a profile&apos;s axis, mirrored across a plane of the frame or repeated along a profile)</source>
+        <translation>copia %1 a lui %2 nu ajunge pe nicio latură a unui profil: repetarea unei componente montate pune fiecare copie pe o latură a unui profil (rotită în jurul axei unui profil, oglindită față de un plan al reperului sau repetată de-a lungul unui profil)</translation>
+    </message>
+    <message>
+        <source>copy the size to the other place</source>
+        <translation>copiați dimensiunea în celălalt loc</translation>
+    </message>
+    <message>
         <source>corner_relief.type: the rule&apos;s %1 corner has no MitCad relief type</source>
         <translation>corner_relief.type: colțul %1 din regulă nu are un tip de degajare în MitCad</translation>
     </message>
@@ -49588,6 +49968,10 @@ ament_package()
     <message>
         <source>creation date</source>
         <translation>data creării</translation>
+    </message>
+    <message>
+        <source>cross-clause triplet</source>
+        <translation>triplet între clauze</translation>
     </message>
     <message>
         <source>curve %1 bounds none of the extrusion&apos;s profiles</source>
@@ -49678,6 +50062,10 @@ ament_package()
         <translation>capetele curbelor sunt prea apropiate în punctul marcat pentru a determina care dintre ele se unesc</translation>
     </message>
     <message>
+        <source>every copy of the faces lands where the faces are, so the body does not change</source>
+        <translation>fiecare copie a fețelor ajunge unde sunt fețele, deci corpul nu se modifică</translation>
+    </message>
+    <message>
         <source>every join of the path is a sharp corner: there is no stretch of two or more pieces to convert</source>
         <translation>fiecare îmbinare a traseului este un colț ascuțit: nu există un tronson de două sau mai multe piese de convertit</translation>
     </message>
@@ -49762,6 +50150,10 @@ ament_package()
         <translation>îndoirea formată %1 întâlnește pe partea opusă mai multe fețe plane și nu formează o îndoire între două flanșe</translation>
     </message>
     <message>
+        <source>formed bend %1, split by a hole or cut-out across it: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>îndoirea formată %1, împărțită de o gaură sau o decupare care o traversează: bucățile cilindrului ei nu se termină unde se termină muchiile fețelor ei plane</translation>
+    </message>
+    <message>
         <source>formed bend %1: %2</source>
         <translation>îndoitura formată %1: %2</translation>
     </message>
@@ -49772,6 +50164,10 @@ ament_package()
     <message>
         <source>formed bend %1: a face does not run from it</source>
         <translation>îndoitura formată %1: o față nu continuă din acea îndoitură</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend would shorten it, and a hole or cut-out across it splits it</source>
+        <translation>îndoirea formată %1: o tăietură acolo unde pereții se întâlnesc fără îndoire ar scurta-o, iar o gaură sau o decupare care o traversează o împarte</translation>
     </message>
     <message>
         <source>formed bend %1: cylindrical face %2 covers %3 mm², the strip between the edges of its flat faces %4 mm²: a hole or a cut-out in the bend, or ends not cut square across the sheet</source>
@@ -52978,6 +53374,10 @@ ament_package()
         <translation>modelul său nu conține corpuri de afișat</translation>
     </message>
     <message>
+        <source>its designation is also the designation of %1 in the same list</source>
+        <translation>denumirea ei este și denumirea lui %1 din aceeași listă</translation>
+    </message>
+    <message>
         <source>its diameter was not read</source>
         <translation>diametrul său nu a fost citit</translation>
     </message>
@@ -53080,6 +53480,10 @@ ament_package()
     <message>
         <source>its edge is not on a panel&apos;s surface</source>
         <translation>muchia sa nu se află pe suprafața unui panou</translation>
+    </message>
+    <message>
+        <source>its edge is not one of its edge extension&apos;s</source>
+        <translation>muchia ei nu este una dintre muchiile prelungirii ei de muchie</translation>
     </message>
     <message>
         <source>its edge is not straight</source>
@@ -53508,6 +53912,14 @@ ament_package()
     <message>
         <source>its host %1</source>
         <translation>gazda sa %1</translation>
+    </message>
+    <message>
+        <source>its id is also the id of %1 in the same list</source>
+        <translation>id-ul ei este și id-ul lui %1 din aceeași listă</translation>
+    </message>
+    <message>
+        <source>its id is also used by the list “%1” (%2): neither list is loaded</source>
+        <translation>id-ul ei este folosit și de lista „%1” (%2): niciuna dintre liste nu este încărcată</translation>
     </message>
     <message>
         <source>its import did not run</source>
@@ -54508,6 +54920,10 @@ ament_package()
     <message>
         <source>its size was not read</source>
         <translation>dimensiunea sa nu a fost citită</translation>
+    </message>
+    <message>
+        <source>its sizes must be a list</source>
+        <translation>dimensiunile ei trebuie să fie o listă</translation>
     </message>
     <message>
         <source>its sketch (item %1) was not imported</source>
@@ -57542,6 +57958,10 @@ ament_package()
         <translation>nu există surse de bibliotecă de modificat</translation>
     </message>
     <message>
+        <source>no library thread size is designated %1</source>
+        <translation>nicio dimensiune de filet din bibliotecă nu are denumirea %1</translation>
+    </message>
+    <message>
         <source>no license</source>
         <translation>nicio licență</translation>
     </message>
@@ -57946,6 +58366,10 @@ ament_package()
         <translation>nicio proiecție din acest model nu este asociată cu acel ansamblu</translation>
     </message>
     <message>
+        <source>no proof of the edge recipe&apos;s topology names one edge</source>
+        <translation>nicio dovadă a topologiei rețetei muchiei nu numește o muchie</translation>
+    </message>
+    <message>
         <source>no quantity</source>
         <translation>lipsește cantitatea</translation>
     </message>
@@ -58008,10 +58432,6 @@ ament_package()
     <message>
         <source>no save of that file waits</source>
         <translation>nu există nicio salvare în așteptare pentru acel fișier</translation>
-    </message>
-    <message>
-        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links or libraries</source>
-        <translation>scenariul %1 nu există. Valori acceptate: journeys, troubles, feedback, community, groups, groups-pro, activity, links sau libraries</translation>
     </message>
     <message>
         <source>no screw size fits the hole %1 of %2 mm: give the rivet nut&apos;s size</source>
@@ -58354,8 +58774,16 @@ ament_package()
         <translation>lipsește lungimea filetului</translation>
     </message>
     <message>
+        <source>no thread of the design has a newer library size</source>
+        <translation>niciun filet al modelului nu are o dimensiune mai nouă din bibliotecă</translation>
+    </message>
+    <message>
         <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
         <translation>nicio mărime de filet nu se potrivește găurii %1 de %2 mm: dați filetul</translation>
+    </message>
+    <message>
+        <source>no thread size of the libraries has that designation</source>
+        <translation>nicio dimensiune de filet din biblioteci nu are această denumire</translation>
     </message>
     <message>
         <source>no thread type</source>
@@ -58642,6 +59070,10 @@ ament_package()
         <translation>nu este o comandă JSON: %1</translation>
     </message>
     <message>
+        <source>not a JSON file: %1</source>
+        <translation>nu este un fișier JSON: %1</translation>
+    </message>
+    <message>
         <source>not a MitCad Cloud command: %1</source>
         <translation>nu este o comandă MitCad Cloud: %1</translation>
     </message>
@@ -58840,6 +59272,14 @@ ament_package()
     <message>
         <source>not a text or a list of texts, which the slicer reads: left out</source>
         <translation>nu este un text sau o listă de texte, pe care programul de feliere le citește: omis</translation>
+    </message>
+    <message>
+        <source>not a thread list</source>
+        <translation>nu este o listă de filete</translation>
+    </message>
+    <message>
+        <source>not a thread list (its format is not %1)</source>
+        <translation>nu este o listă de filete (formatul ei nu este %1)</translation>
     </message>
     <message>
         <source>not a tool library: %1</source>
@@ -59746,6 +60186,10 @@ ament_package()
         <translation>fețe decalate</translation>
     </message>
     <message>
+        <source>offset faces carrying their tangent faces</source>
+        <translation>decalare de fețe care le poartă după ele pe cele tangente</translation>
+    </message>
+    <message>
         <source>offset from %1 by its attachment offset</source>
         <translation>decalat față de %1 cu decalajul de atașare</translation>
     </message>
@@ -60022,6 +60466,10 @@ ament_package()
         <translation>doar un filet personalizat (standardul `custom`) are o dimensiune `custom`</translation>
     </message>
     <message>
+        <source>only a custom thread can be saved as a library size</source>
+        <translation>doar un filet personalizat poate fi salvat ca dimensiune din bibliotecă</translation>
+    </message>
+    <message>
         <source>only a cut chooses the walls it leaves in sheet metal</source>
         <translation>numai un decupaj poate alege ce pereți lasă în tablă</translation>
     </message>
@@ -60280,6 +60728,14 @@ ament_package()
     <message>
         <source>only a weld symbol has welds</source>
         <translation>numai un simbol de sudură are suduri</translation>
+    </message>
+    <message>
+        <source>only an ISO Metric, Unified, Whitworth or trapezoidal size can be duplicated into a thread library</source>
+        <translation>doar o dimensiune ISO metric, unificată, Whitworth sau trapezoidală poate fi duplicată într-o bibliotecă de filete</translation>
+    </message>
+    <message>
+        <source>only an angle dimension measures another corner of its lines</source>
+        <translation>doar o cotă unghiulară măsoară alt colț al liniilor ei</translation>
     </message>
     <message>
         <source>only an annotation on a view is hidden or shown again</source>
@@ -61814,6 +62270,10 @@ ament_package()
         <translation>profiluri de imprimare șterse: %1</translation>
     </message>
     <message>
+        <source>print settings can only be updated in My library without merging separate materials</source>
+        <translation>setările de imprimare pot fi actualizate numai în „Biblioteca mea”, fără a combina materiale separate</translation>
+    </message>
+    <message>
         <source>print_colors must be true or false</source>
         <translation>print_colors trebuie să fie true sau false</translation>
     </message>
@@ -62020,6 +62480,10 @@ ament_package()
     <message>
         <source>property_types[%1]: the type %2 is defined twice</source>
         <translation>property_types[%1]: tipul %2 este definit de două ori</translation>
+    </message>
+    <message>
+        <source>proven by the item&apos;s history step</source>
+        <translation>dovedit de pasul din istoricul elementului</translation>
     </message>
     <message>
         <source>published on the form</source>
@@ -62568,6 +63032,10 @@ ament_package()
         <translation>fețe inversate</translation>
     </message>
     <message>
+        <source>review the filament&apos;s print settings before updating</source>
+        <translation>examinați setările de imprimare ale filamentului înainte de actualizare</translation>
+    </message>
+    <message>
         <source>revolution extent %1 is not known</source>
         <translation>limita de revoluție %1 este necunoscută</translation>
     </message>
@@ -63060,6 +63528,10 @@ ament_package()
         <translation>segmente pe circumferință</translation>
     </message>
     <message>
+        <source>select a material to update in My library</source>
+        <translation>selectați un material de actualizat în „Biblioteca mea”</translation>
+    </message>
+    <message>
         <source>select an occurrence for the %1&apos;s component</source>
         <translation>selectați o instanță pentru componenta din care face parte %1</translation>
     </message>
@@ -63078,6 +63550,10 @@ ament_package()
     <message>
         <source>select features or bodies</source>
         <translation>selectați operații sau corpuri</translation>
+    </message>
+    <message>
+        <source>select one preset per material, printer and nozzle</source>
+        <translation>selectați câte o presetare pentru fiecare combinație de material, imprimantă și duză</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -63170,6 +63646,10 @@ ament_package()
     <message>
         <source>settings by height ranges of objects</source>
         <translation>setări după intervalele de înălțime ale obiectelor</translation>
+    </message>
+    <message>
+        <source>setup is for the preview only: give the component its mount setup first (build_mount_setup)</source>
+        <translation>setup este doar pentru previzualizare: creați mai întâi configurarea de montare a componentei (build_mount_setup)</translation>
     </message>
     <message>
         <source>several annotations change together without a new name or picks</source>
@@ -64960,6 +65440,14 @@ ament_package()
         <translation>îndoitura respectivă</translation>
     </message>
     <message>
+        <source>that is no valid thread size id</source>
+        <translation>acesta nu este un id valid de dimensiune de filet</translation>
+    </message>
+    <message>
+        <source>that size of My library is shadowed by the size of the same id in This project: choose the project&apos;s</source>
+        <translation>acea dimensiune din Biblioteca mea este umbrită de dimensiunea cu același id din Acest proiect: alegeți-o pe cea a proiectului</translation>
+    </message>
+    <message>
         <source>that version deleted the design: it has nothing to release</source>
         <translation>acea versiune a șters modelul, deci nu are ce publica</translation>
     </message>
@@ -66704,6 +67192,10 @@ ament_package()
         <translation>raza de îndoire peste muchie</translation>
     </message>
     <message>
+        <source>the bend relief beside an end of the face&apos;s bend reaches into a bend beside it on the sheet&apos;s edge: a face whose edge stops further from that bend, or a narrower bend relief in the sheet&apos;s rules, leaves that bend whole</source>
+        <translation>degajarea de îndoire de lângă un capăt al îndoirii feței ajunge într-o îndoire vecină de pe marginea tablei: o față a cărei muchie se oprește mai departe de acea îndoire, sau o degajare de îndoire mai îngustă în regulile tablei, lasă acea îndoire întreagă</translation>
+    </message>
+    <message>
         <source>the bend reliefs at the ends of a %1 mm boundary leave no flange</source>
         <translation>degajările de îndoire de la capetele conturului de %1 mm nu mai lasă loc pentru flanșă</translation>
     </message>
@@ -67600,6 +68092,10 @@ ament_package()
         <translation>grosimea părții de jos trebuie să fie mai mare decât zero</translation>
     </message>
     <message>
+        <source>the bound history step does not treat exactly one edge</source>
+        <translation>pasul de istoric legat nu tratează exact o muchie</translation>
+    </message>
+    <message>
         <source>the bound length changes its own placement</source>
         <translation>lungimea asociată își modifică propria poziționare</translation>
     </message>
@@ -67822,6 +68318,10 @@ ament_package()
     <message>
         <source>the build has no items</source>
         <translation>construcția nu are elemente</translation>
+    </message>
+    <message>
+        <source>the built-in thread sizes are MitCad&apos;s and cannot change: duplicate a size into My library or This project</source>
+        <translation>dimensiunile de filet încorporate aparțin MitCad și nu pot fi modificate: duplicați o dimensiune în Biblioteca mea sau în Acest proiect</translation>
     </message>
     <message>
         <source>the built-in transfer stopped unexpectedly</source>
@@ -68270,6 +68770,18 @@ ament_package()
     <message>
         <source>the chosen parts of %1 have no bodies to show</source>
         <translation>piesele alese din %1 nu au corpuri de afișat</translation>
+    </message>
+    <message>
+        <source>the chosen screw comes in no row of %1: the hole %2 gets it as it is</source>
+        <translation>șurubul ales nu are niciun rând pentru %1: gaura %2 îl primește așa cum este</translation>
+    </message>
+    <message>
+        <source>the chosen screw has no mounting frame or no sizes and lengths: choose another screw</source>
+        <translation>șurubul ales nu are reper de montare sau nu are dimensiuni și lungimi: alegeți alt șurub</translation>
+    </message>
+    <message>
+        <source>the chosen screw is %1 mm thick and the hole %2 is for %3: it is not resized</source>
+        <translation>șurubul ales are grosimea de %1 mm, iar gaura %2 este pentru %3: nu este redimensionat</translation>
     </message>
     <message>
         <source>the chunk %1 at an offset has a length of %2, %3 bytes left</source>
@@ -68954,6 +69466,10 @@ ament_package()
     <message>
         <source>the copies could not be taken out: %1</source>
         <translation>copiile nu au putut fi extrase: %1</translation>
+    </message>
+    <message>
+        <source>the copies of %1 were mounted by a pattern, not repeated along its profile: edit each mount, or remove the copies and pattern it again</source>
+        <translation>copiile lui %1 au fost montate printr-o repetare, nu repetate de-a lungul profilului său: editați fiecare montaj sau eliminați copiile și repetați din nou</translation>
     </message>
     <message>
         <source>the copies of %1: %2</source>
@@ -70068,6 +70584,10 @@ ament_package()
         <translation>modelul nu se află în niciun proiect</translation>
     </message>
     <message>
+        <source>the design is in no project: save it in a project folder first</source>
+        <translation>modelul nu este în niciun proiect: salvați-l mai întâi într-un folder de proiect</translation>
+    </message>
+    <message>
         <source>the design is larger than the %1 MB a library&apos;s component may hold</source>
         <translation>modelul depășește limita de %1 MB pentru o componentă de bibliotecă</translation>
     </message>
@@ -70146,6 +70666,10 @@ ament_package()
     <message>
         <source>the design&apos;s SHA-256 is %1, not %2</source>
         <translation>suma SHA-256 a modelului este %1, iar valoarea așteptată era %2</translation>
+    </message>
+    <message>
+        <source>the design&apos;s copy of the same id and version has other values (%1): correct the size&apos;s id or version</source>
+        <translation>copia din model cu același id și aceeași versiune are alte valori (%1): corectați id-ul sau versiunea dimensiunii</translation>
     </message>
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
@@ -70778,6 +71302,10 @@ ament_package()
     <message>
         <source>the edge does not run along the face: pick an edge of the face&apos;s plane</source>
         <translation>muchia nu urmează fața. Alegeți o muchie din planul feței</translation>
+    </message>
+    <message>
+        <source>the edge extension whose line it is is gone</source>
+        <translation>prelungirea de muchie a cărei linie este nu mai există</translation>
     </message>
     <message>
         <source>the edge faces into a hollow the part closes round</source>
@@ -71928,6 +72456,10 @@ ament_package()
         <translation>fețele din %1: %2</translation>
     </message>
     <message>
+        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>fețele unui panou pe care o decupare îl împarte în %1 bucăți nu formează fiecare o singură regiune (s-au găsit %2)</translation>
+    </message>
+    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>fețele unui filet trebuie să fie toate interioare sau toate exterioare</translation>
     </message>
@@ -71942,6 +72474,14 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>fețele desfășurate nu pot fi toate orientate în același sens (suprafața lor are o singură parte)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>fețele panoului unei fețe pe care o decupare îl împarte în %1 bucăți nu formează fiecare o singură regiune (s-au găsit %2)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
+        <translation>fețele panoului feței %1 pe care o decupare îl împarte în %2 bucăți nu formează fiecare o singură regiune (s-au găsit %3)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>
@@ -72062,6 +72602,10 @@ ament_package()
     <message>
         <source>the feature is gone</source>
         <translation>operația nu mai există</translation>
+    </message>
+    <message>
+        <source>the feature is not a custom thread</source>
+        <translation>operația nu este un filet personalizat</translation>
     </message>
     <message>
         <source>the feature name is empty</source>
@@ -72196,6 +72740,10 @@ ament_package()
         <translation>schimbările de filament la anumite înălțimi se salvează într-un proiect de feliere. Specificați programul de feliere prin dialect</translation>
     </message>
     <message>
+        <source>the filament does not match the selected material</source>
+        <translation>filamentul nu corespunde materialului selectat</translation>
+    </message>
+    <message>
         <source>the filament&apos;s density is the material&apos;s density</source>
         <translation>densitatea filamentului este densitatea materialului</translation>
     </message>
@@ -72238,6 +72786,10 @@ ament_package()
     <message>
         <source>the file could not be imported because it needs more memory than the system has left%1: the import was stopped at %2 before the system would end the process, and the design is as it was before the import</source>
         <translation>fișierul nu a putut fi importat deoarece necesită mai multă memorie decât mai are sistemul%1: importul a fost oprit la %2 înainte ca sistemul să închidă procesul, iar modelul a rămas în starea dinaintea importului</translation>
+    </message>
+    <message>
+        <source>the file could not be read: %1</source>
+        <translation>fișierul nu a putut fi citit: %1</translation>
     </message>
     <message>
         <source>the file could not be written: %1</source>
@@ -72470,6 +73022,10 @@ ament_package()
     <message>
         <source>the file is read-only</source>
         <translation>fișierul poate fi doar citit</translation>
+    </message>
+    <message>
+        <source>the file is too large</source>
+        <translation>fișierul este prea mare</translation>
     </message>
     <message>
         <source>the file is version %1 of the document; the design uses version %2</source>
@@ -73074,6 +73630,10 @@ ament_package()
     <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>interogarea Flex necesită identificatorul unic al elementului</translation>
+    </message>
+    <message>
+        <source>the fold&apos;s bend relief at an end of its line reaches into a bend beside that end: a fold line that stops further from that bend, or a narrower relief, leaves the bend whole</source>
+        <translation>degajarea de îndoire a pliului la un capăt al liniei sale ajunge într-o îndoire de lângă acel capăt: o linie de pliere care se oprește mai departe de acea îndoire, sau o degajare mai îngustă, lasă îndoirea întreagă</translation>
     </message>
     <message>
         <source>the fold&apos;s bend runs through a bead: fold clear of the bead by half its width</source>
@@ -73908,10 +74468,6 @@ ament_package()
         <translation>gaura a fost ajustată la filet: %1</translation>
     </message>
     <message>
-        <source>the hole frame %1 is gone</source>
-        <translation>reperul găurii %1 a dispărut</translation>
-    </message>
-    <message>
         <source>the hole has no position</source>
         <translation>gaura nu are o poziție</translation>
     </message>
@@ -74200,6 +74756,10 @@ ament_package()
         <translation>importul a fost oprit înainte de rotirea modelului</translation>
     </message>
     <message>
+        <source>the import would give the list “%1” two sizes designated %2; nothing was imported</source>
+        <translation>importul ar da listei „%1” două dimensiuni cu denumirea %2; nu s-a importat nimic</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>limita de memorie a importului</translation>
     </message>
@@ -74390,6 +74950,10 @@ ament_package()
     <message>
         <source>the item&apos;s fixed length is too short to reach between its ends</source>
         <translation>lungimea fixă a elementului este prea mică pentru a uni extremitățile sale</translation>
+    </message>
+    <message>
+        <source>the item&apos;s history step rounds no two edges of the face</source>
+        <translation>pasul din istoricul elementului nu rotunjește două muchii ale feței</translation>
     </message>
     <message>
         <source>the item&apos;s nodes are all at one point</source>
@@ -75016,6 +75580,10 @@ ament_package()
         <translation>limitele sau ținta elementului %1 nu sunt valide</translation>
     </message>
     <message>
+        <source>the line drawn in the view is gone</source>
+        <translation>linia desenată în vedere nu mai există</translation>
+    </message>
+    <message>
         <source>the line has no direction</source>
         <translation>linia nu are direcție</translation>
     </message>
@@ -75066,6 +75634,10 @@ ament_package()
     <message>
         <source>the line&apos;s offset is a number</source>
         <translation>decalajul liniei este un număr</translation>
+    </message>
+    <message>
+        <source>the lineage key of its reference</source>
+        <translation>cheia de descendență a referinței sale</translation>
     </message>
     <message>
         <source>the lines and arcs drawn there branch: a boundary is one closed loop</source>
@@ -75134,6 +75706,14 @@ ament_package()
     <message>
         <source>the lip&apos;s side draft needs a draft angle, or a plastic rule to take it from</source>
         <translation>demularea laterală a buzei necesită un unghi de demulare sau o regulă pentru plastic care să-l stabilească</translation>
+    </message>
+    <message>
+        <source>the list could not be read: %1</source>
+        <translation>lista nu a putut fi citită: %1</translation>
+    </message>
+    <message>
+        <source>the list has a size designated %1 already</source>
+        <translation>lista are deja o dimensiune cu denumirea %1</translation>
     </message>
     <message>
         <source>the list of releases is not GitHub&apos;s (%1)</source>
@@ -76138,6 +76718,10 @@ ament_package()
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>noua valoare ar supraconstrânge schița: nu elimină niciun grad de libertate, deoarece celelalte constrângeri fixează deja tot ce afectează</translation>
+    </message>
+    <message>
+        <source>the newer library size cannot be taken: %1</source>
+        <translation>dimensiunea mai nouă din bibliotecă nu poate fi preluată: %1</translation>
     </message>
     <message>
         <source>the next part number is a whole number from 1 on</source>
@@ -77412,8 +77996,16 @@ ament_package()
         <translation>repetarea creează %1 copii, mai multe decât cele %2 luate în calcul de scalare</translation>
     </message>
     <message>
+        <source>the pattern makes no copies of %1: pattern its occurrence, with the Pattern Type Components</source>
+        <translation>repetarea nu face copii ale lui %1: repetați apariția acestuia, cu Tip de repetare Componente</translation>
+    </message>
+    <message>
         <source>the pattern needs a direction</source>
         <translation>repetarea necesită o direcție</translation>
+    </message>
+    <message>
+        <source>the pattern of %1 fails: %2</source>
+        <translation>repetarea lui %1 a eșuat: %2</translation>
     </message>
     <message>
         <source>the pattern offset must be finite</source>
@@ -77478,6 +78070,10 @@ ament_package()
     <message>
         <source>the pattern&apos;s guide curve is gone: its copies are plain copies again</source>
         <translation>curba de ghidare a repetării nu mai există. Copiile sale sunt din nou copii simple</translation>
+    </message>
+    <message>
+        <source>the pattern: %1</source>
+        <translation>repetarea: %1</translation>
     </message>
     <message>
         <source>the patterned item</source>
@@ -77786,6 +78382,10 @@ ament_package()
     <message>
         <source>the place must be finite, got %1 at %2</source>
         <translation>poziția trebuie să aibă coordonate finite; s-a primit %1 la %2</translation>
+    </message>
+    <message>
+        <source>the place of %1 is not an occurrence of the sketch&apos;s component</source>
+        <translation>locul lui %1 nu este o apariție a componentei schiței</translation>
     </message>
     <message>
         <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
@@ -78408,6 +79008,10 @@ ament_package()
         <translation>numărul de puncte afișate ale unui nor de puncte trebuie să fie între 1 și %1, dar este %2</translation>
     </message>
     <message>
+        <source>the points the line drawn in the view refers to are no longer in the view</source>
+        <translation>punctele la care se referă linia desenată în vedere nu mai sunt în vedere</translation>
+    </message>
+    <message>
         <source>the points to draw must be at least 1</source>
         <translation>trebuie desenat cel puțin 1 punct</translation>
     </message>
@@ -78566,6 +79170,10 @@ ament_package()
     <message>
         <source>the print plates write the bodies they hold: leave out visible</source>
         <translation>plăcile de imprimare scriu corpurile pe care le conțin. Omiteți visible</translation>
+    </message>
+    <message>
+        <source>the print settings changed since the review; reopen Import Presets to review them again</source>
+        <translation>setările de imprimare s-au schimbat după examinare. Deschideți din nou „Importați presetări” și reexaminați-le</translation>
     </message>
     <message>
         <source>the print settings were imported before their templates were read, so the printer&apos;s start and end G-code and other template values may be the base preset&apos;s: import the printer and its materials again with Import from Slicer…, the first row of Send to Slicer</source>
@@ -79300,8 +79908,20 @@ ament_package()
         <translation>proiecțiile ansamblului sunt actualizate</translation>
     </message>
     <message>
+        <source>the proofs name an edge in several histories</source>
+        <translation>dovezile numesc o muchie în mai multe istorice</translation>
+    </message>
+    <message>
+        <source>the proofs of the edge recipe&apos;s topology name different edges</source>
+        <translation>dovezile topologiei rețetei muchiei numesc muchii diferite</translation>
+    </message>
+    <message>
         <source>the property forms file is from a newer version of MitCad</source>
         <translation>fișierul de formulare pentru proprietăți provine dintr-o versiune mai nouă a MitCad</translation>
+    </message>
+    <message>
+        <source>the property name %1 holds a brace</source>
+        <translation>numele de proprietate %1 conține o acoladă</translation>
     </message>
     <message>
         <source>the pull direction has no length</source>
@@ -80360,6 +80980,10 @@ ament_package()
         <translation>aceeași curbă este preluată de mai multe ori. Eliminați selecția repetată</translation>
     </message>
     <message>
+        <source>the same id and version were seen with other values (%1): correct the size&apos;s id or version</source>
+        <translation>același id și aceeași versiune au fost văzute cu alte valori (%1): corectați id-ul sau versiunea dimensiunii</translation>
+    </message>
+    <message>
         <source>the same on the remote</source>
         <translation>identic în depozitul la distanță</translation>
     </message>
@@ -81286,6 +81910,10 @@ ament_package()
         <translation>schița se află în altă componentă</translation>
     </message>
     <message>
+        <source>the sketch is not in the design</source>
+        <translation>schița nu este în proiect</translation>
+    </message>
+    <message>
         <source>the sketch is not on a curved face</source>
         <translation>schița nu se află pe o față curbată</translation>
     </message>
@@ -81974,6 +82602,10 @@ ament_package()
         <translation>roata solară trebuie să aibă un număr întreg de dinți, de cel puțin 5</translation>
     </message>
     <message>
+        <source>the supplementary angle is flipped from the sector it measures: give it without the rays&apos; ways</source>
+        <translation>unghiul suplementar este comutat față de sectorul pe care îl măsoară: dați-l fără sensurile razelor</translation>
+    </message>
+    <message>
         <source>the support has no normal at the end</source>
         <translation>suportul nu are normală la capăt</translation>
     </message>
@@ -82506,8 +83138,24 @@ ament_package()
         <translation>al treilea lanț: %1</translation>
     </message>
     <message>
+        <source>the thread came from no thread library</source>
+        <translation>filetul nu provine dintr-o bibliotecă de filete</translation>
+    </message>
+    <message>
+        <source>the thread has no designation: give the library size one</source>
+        <translation>filetul nu are denumire: dați una dimensiunii din bibliotecă</translation>
+    </message>
+    <message>
         <source>the thread length must be greater than zero, got %1</source>
         <translation>lungimea filetului trebuie să fie mai mare decât zero, dar este %1</translation>
+    </message>
+    <message>
+        <source>the thread library has no such size</source>
+        <translation>biblioteca de filete nu are o astfel de dimensiune</translation>
+    </message>
+    <message>
+        <source>the thread list was changed outside MitCad since it was shown: refresh the Thread Library and try again</source>
+        <translation>lista de filete a fost modificată în afara MitCad după ce a fost afișată: reîmprospătați Biblioteca de filete și încercați din nou</translation>
     </message>
     <message>
         <source>the thread offset must not be negative, got %1</source>
@@ -82520,6 +83168,10 @@ ament_package()
     <message>
         <source>the thread reaches the end of the wall where it is to fade out: a fade needs wall past the thread</source>
         <translation>filetul ajunge la capătul peretelui unde ar trebui să aibă ieșirea progresivă. Pentru ieșire este necesar perete și dincolo de filet</translation>
+    </message>
+    <message>
+        <source>the thread whose lines the dimension was picked on is gone</source>
+        <translation>filetul pe ale cărui linii a fost aleasă cota nu mai există</translation>
     </message>
     <message>
         <source>the thread&apos;s %1 must be a finite length of 0 or more, got %2</source>
@@ -82576,6 +83228,10 @@ ament_package()
     <message>
         <source>the thread&apos;s undercut runs past the end of the wall: narrow the undercut or shorten the thread</source>
         <translation>degajarea filetului depășește capătul peretelui. Îngustați degajarea sau scurtați filetul</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s values could not be read</source>
+        <translation>valorile filetului nu au putut fi citite</translation>
     </message>
     <message>
         <source>the three planes do not meet in one point</source>
@@ -82768,6 +83424,10 @@ ament_package()
     <message>
         <source>the tools do not close off the region of a cell: it is open where the surfaces end; extend them or add a surface or a plane across the gap</source>
         <translation>sculele nu închid regiunea celulei: ea rămâne deschisă unde se termină suprafețele; prelungiți-le sau traversați golul cu o suprafață ori un plan</translation>
+    </message>
+    <message>
+        <source>the topology of its edge recipe (%1)</source>
+        <translation>topologia rețetei sale de muchie (%1)</translation>
     </message>
     <message>
         <source>the torus section is too large for its diameter</source>
@@ -83234,6 +83894,10 @@ ament_package()
         <translation>vederea nu afișează corpul %1%2</translation>
     </message>
     <message>
+        <source>the view does not show the body of the thread&apos;s lines</source>
+        <translation>vederea nu afișează corpul liniilor filetului</translation>
+    </message>
+    <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>vederea nu afișează corpul pe care a fost ales conturul</translation>
     </message>
@@ -83272,6 +83936,10 @@ ament_package()
     <message>
         <source>the view sees no tangent point of the circle that way</source>
         <translation>Nici un punct tangent de pe cerc nu este vizibil în acea direcție</translation>
+    </message>
+    <message>
+        <source>the view sees the thread at a slant: its diameter is measured from the side or end on</source>
+        <translation>vederea vede filetul oblic: diametrul lui se cotează din lateral sau din capăt</translation>
     </message>
     <message>
         <source>the view shows no edge of the %1 joint of %2 and %3</source>
@@ -84294,8 +84962,16 @@ ament_package()
         <translation>această tablă nu are panou</translation>
     </message>
     <message>
+        <source>this thread size is conflicting: its id and version were seen with other values. Correct its id or version in the Thread Library first</source>
+        <translation>această dimensiune de filet este în conflict: id-ul și versiunea ei au fost văzute cu alte valori. Corectați mai întâi id-ul sau versiunea în Biblioteca de filete</translation>
+    </message>
+    <message>
         <source>those points are not kept on the sketch plane</source>
         <translation>acele puncte nu sunt păstrate în planul schiței</translation>
+    </message>
+    <message>
+        <source>thread library command</source>
+        <translation>comandă a bibliotecii de filete</translation>
     </message>
     <message>
         <source>thread mill</source>
@@ -84304,6 +84980,10 @@ ament_package()
     <message>
         <source>thread type %1 is not supported</source>
         <translation>tipul de filet %1 nu este acceptat</translation>
+    </message>
+    <message>
+        <source>thread_library.save_size takes a custom thread (`feature`) or its `major` diameter and `pitch` (and `basis`)</source>
+        <translation>thread_library.save_size primește un filet personalizat (`feature`) sau diametrul său `major` și `pitch` (și `basis`)</translation>
     </message>
     <message>
         <source>threading at a constant surface speed</source>
@@ -85794,6 +86474,10 @@ ament_package()
         <translation>unde l-a salvat ansamblul</translation>
     </message>
     <message>
+        <source>where walls of the sheet meet without a bend, a rip would shorten a formed bend that a hole or cut-out across it splits; the conversion cannot end such a bend at a rip</source>
+        <translation>acolo unde pereții tablei se întâlnesc fără îndoire, o tăietură ar scurta o îndoire formată pe care o împarte o gaură sau o decupare care o traversează; conversia nu poate încheia o astfel de îndoire la o tăietură</translation>
+    </message>
+    <message>
         <source>whether it scales alike along every axis was not decoded</source>
         <translation>nu s-a putut decoda dacă se scalează la fel pe toate axele</translation>
     </message>
@@ -85892,6 +86576,10 @@ ament_package()
         <translation>se scriu fișierele</translation>
     </message>
     <message>
+        <source>written by a newer MitCad (schema version %1; this MitCad reads up to %2): not loaded</source>
+        <translation>scris de un MitCad mai nou (versiunea schemei %1; acest MitCad citește până la %2): neîncărcat</translation>
+    </message>
+    <message>
         <source>yes or no</source>
         <translation>yes sau no</translation>
     </message>
@@ -85970,10 +86658,6 @@ ament_package()
     <message>
         <source>“%1” is no body</source>
         <translation>„%1” nu este un corp</translation>
-    </message>
-    <message>
-        <source>“%1” is no choice for a preset of a name the target has: copy or override</source>
-        <translation>„%1” nu este o opțiune validă pentru o presetare cu nume deja prezent la destinație. Alegeți copy sau override</translation>
     </message>
     <message>
         <source>“%1” is no color #RRGGBB</source>

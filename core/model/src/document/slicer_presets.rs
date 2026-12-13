@@ -29,6 +29,8 @@ use crate::print_library::{ItemData, ItemKind, Libraries, LibraryKind};
 use crate::print_profile::{ProfileChange, free_id, slug};
 use crate::properties::same_name;
 
+mod update;
+
 /// What a ticked preset does when its target has an item of its kind and
 /// name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -38,6 +40,8 @@ pub enum SameName {
     Copy,
     /// The existing item takes its values.
     Override,
+    /// Apply only the reviewed print settings to a material in My library.
+    UpdatePrintSettings,
 }
 
 /// A preset ticked for the import.
@@ -45,6 +49,7 @@ pub enum SameName {
 pub struct PresetChoice {
     pub path: PathBuf,
     pub same: SameName,
+    pub review: Option<Value>,
 }
 
 /// The item a target has of a kind and name: its id, name and place
@@ -121,6 +126,30 @@ struct Plan {
     report: Value,
 }
 
+fn read_preset(
+    dialect: Dialect,
+    path: &Path,
+    reader: impl FnOnce(&Path) -> Result<installed::ResolvedPreset, ModelError>,
+) -> Result<print_files::Imported, ModelError> {
+    let file = path.file_name().unwrap_or_default().to_string_lossy();
+    // A panic of the installed-file reader is an import error (mitcad#922).
+    crate::reader_guard::catch_panic(
+        &path.to_string_lossy(),
+        || {
+            let resolved = reader(path)?;
+            let text = Value::Object(resolved.map).to_string();
+            let mut imported = print_files::read_file(&file, text.as_bytes(), Some(dialect))
+                .map_err(|e| invalid(format!("{file}: {e}")))?;
+            for note in &mut imported.report.filaments {
+                note.inherits.clone_from(&resolved.chain);
+                note.missing.clone_from(&resolved.missing);
+            }
+            Ok(imported)
+        },
+        ModelError::Invalid,
+    )
+}
+
 impl<K: Kernel> Document<K> {
     /// The item of `kind` and `name` the target has: the design's own
     /// (`into` None) or the library's.
@@ -183,11 +212,13 @@ impl<K: Kernel> Document<K> {
         folders: &[SlicerFolder],
         into: Option<LibraryKind>,
         project: Option<&Path>,
+        review_updates: bool,
     ) -> Value {
         let libraries = self.print_libraries(project);
         let slicers: Vec<Value> = folders
             .iter()
             .map(|slicer| {
+                let mut reader = installed::PresetReader::new(&slicer.folder);
                 // The user's, then the slicer's own the user enabled
                 // (mitcad#871).
                 let found: Vec<installed::FoundPreset> = installed::user_presets(&slicer.folder)
@@ -259,6 +290,22 @@ impl<K: Kernel> Document<K> {
                                     .map(|(p, n)| json!({"printer": p, "nozzle": n}))
                                     .collect::<Vec<_>>()
                             );
+                            if review_updates && into == Some(LibraryKind::User) {
+                                let target = self
+                                    .same_named(&libraries, into, kind, &preset.name)
+                                    .or_else(|| self.same_named(&libraries, into, kind, &filament));
+                                if let Some(target) = target
+                                    && let Ok(review) = self.review_preset_update(
+                                        &libraries,
+                                        &target.id,
+                                        slicer.dialect,
+                                        &preset.path,
+                                        |path| reader.resolve(path).map_err(invalid),
+                                    )
+                                {
+                                    entry["update"] = review;
+                                }
+                            }
                         }
                         entry["same"] = self
                             .same_named(&libraries, into, kind, &same_as)
@@ -313,6 +360,7 @@ impl<K: Kernel> Document<K> {
         printers: Option<&[PrinterChoice]>,
         merge_separate: bool,
     ) -> Result<Value, ModelError> {
+        let mut reader = installed::PresetReader::new(folder);
         self.import_slicer_presets_with_reader(
             dialect,
             presets,
@@ -320,7 +368,7 @@ impl<K: Kernel> Document<K> {
             project,
             printers,
             merge_separate,
-            |path| installed::resolve_preset(folder, path).map_err(invalid),
+            |path| reader.resolve(path).map_err(invalid),
         )
     }
 
@@ -345,6 +393,28 @@ impl<K: Kernel> Document<K> {
         }
         if presets.is_empty() && !merge_separate {
             return Err(invalid("no presets to import"));
+        }
+        let (updates, regular): (Vec<_>, Vec<_>) = presets
+            .iter()
+            .cloned()
+            .partition(|preset| preset.same == SameName::UpdatePrintSettings);
+        if !updates.is_empty() {
+            if into != Some(LibraryKind::User) || merge_separate {
+                return Err(invalid(
+                    "print settings can only be updated in My library without merging separate materials",
+                ));
+            }
+            return self.as_one_step(|doc| {
+                let mut answer = if regular.is_empty() {
+                    json!({"dialect": dialect.id(), "into": "user", "items": [], "copied": [], "overridden": []})
+                } else {
+                    doc.import_presets_now(dialect, &regular, into, project, printers, &mut reader)?
+                };
+                let updated = doc.update_preset_settings(project, dialect, &updates, printers, &mut reader)?;
+                answer["items"].as_array_mut().expect("library import items").extend(updated.iter().cloned());
+                answer["updated"] = json!(updated);
+                Ok(answer)
+            });
         }
         if !merge_separate {
             return self.import_presets_now(dialect, presets, into, project, printers, &mut reader);
@@ -386,23 +456,7 @@ impl<K: Kernel> Document<K> {
             // The installed preset (and those it inherits from) read in the
             // application's process: a panic of the reader is its error
             // (mitcad#922), not an abort of the application.
-            let imported = crate::reader_guard::catch_panic(
-                &choice.path.to_string_lossy(),
-                || {
-                    let resolved = reader(&choice.path)?;
-                    let text = Value::Object(resolved.map).to_string();
-                    let mut imported =
-                        print_files::read_file(&file, text.as_bytes(), Some(dialect))
-                            .map_err(|e| invalid(format!("{file}: {e}")))?;
-                    // The chain its values came from (mitcad#1053).
-                    for note in &mut imported.report.filaments {
-                        note.inherits.clone_from(&resolved.chain);
-                        note.missing.clone_from(&resolved.missing);
-                    }
-                    Ok(imported)
-                },
-                ModelError::Invalid,
-            )?;
+            let imported = read_preset(dialect, &choice.path, &mut *reader)?;
             report.mapped.extend(imported.report.mapped);
             report.kept.extend(imported.report.kept);
             report.left_out.extend(imported.report.left_out);

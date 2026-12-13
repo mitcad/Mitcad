@@ -17,7 +17,9 @@
 //! multi-start one by its lead and pitch `Tr10x4(P2)`; the 30-degree
 //! profile of ISO 2901). A custom thread
 //! (mitcad#893) is not in the table: its major diameter and pitch are given
-//! ([`ThreadData::custom`]), on the 60-degree profile.
+//! ([`ThreadData::custom`]), on the 60-degree profile, or on the profile of
+//! the standard it is based on ([`ThreadBasis`], mitcad#4503:
+//! [`ThreadData::custom_on`]), with a designation of its own.
 
 use std::sync::OnceLock;
 
@@ -58,6 +60,9 @@ pub enum ThreadStandard {
     /// not in the table, the 60-degree profile of ISO 68-1 at that size
     /// (3D-printed parts often want a longer pitch than any standard has).
     /// The feature gives the size (`custom`); no designation, no classes.
+    /// Since mitcad#4503 the size may be based on another standard's
+    /// profile ([`ThreadBasis`]), and have a designation and a class of
+    /// that standard, both only labels.
     Custom,
 }
 
@@ -65,6 +70,11 @@ pub enum ThreadStandard {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ThreadData {
     pub standard: ThreadStandard,
+    /// The standard whose profile rules the size follows (its depths, its
+    /// flank angle, a trapezoidal thread's crest clearance, a Whitworth
+    /// thread's rounding): its own standard, a custom thread's basis
+    /// (mitcad#4503; ISO metric for a custom thread without one).
+    pub family: ThreadStandard,
     /// The canonical designation: `M10x1.5`, `1/4-20 UNC`.
     pub designation: String,
     /// The basic major diameter D (NPT: the pipe's outside diameter).
@@ -140,9 +150,10 @@ impl ThreadData {
     /// external thread's root d3 = d - 2 (H1 + ac), an internal thread's
     /// root D4 = d + 2 ac, the crests and the pitch diameter the basic
     /// ones, so that a nut and a screw of a size clear each other at the
-    /// roots.
+    /// roots. A custom thread based on the trapezoidal profile has it too
+    /// (mitcad#4503), applied once.
     pub fn profile(&self, internal: bool) -> (f64, f64, f64) {
-        if self.standard != ThreadStandard::Trapezoidal {
+        if self.family != ThreadStandard::Trapezoidal {
             return (self.major, self.minor, self.pitch_diameter);
         }
         let ac = trapezoidal_crest_clearance(self.pitch);
@@ -155,9 +166,10 @@ impl ThreadData {
 
     /// The flanks' angle to the radial direction, radians: half the
     /// profile's included angle (30 degrees for the 60-degree profile, 15
-    /// for the trapezoidal one, 27.5 for the 55-degree Whitworth one).
+    /// for the trapezoidal one, 27.5 for the 55-degree Whitworth one; a
+    /// custom thread's basis's, mitcad#4503).
     pub fn flank_angle(&self) -> f64 {
-        self.standard.flank_angle()
+        self.family.flank_angle()
     }
 
     /// A custom thread's size (mitcad#893): a major diameter and a pitch of
@@ -165,6 +177,24 @@ impl ThreadData {
     /// D - 3H/4), designated `<major>x<pitch>` (`12x3`). The pitch must
     /// leave the profile a minor diameter (P < 0.9238 D).
     pub fn custom(major: f64, pitch: f64) -> Result<Self, String> {
+        Self::custom_on(ThreadBasis::IsoMetric, major, pitch, "")
+    }
+
+    /// A custom thread's size on the profile of the standard it is based on
+    /// (mitcad#4503): the basis's formulas at the given major diameter and
+    /// pitch (`ThreadData::new`), its flank angle, a trapezoidal basis's
+    /// crest clearance ([`ThreadData::profile`]) and a Whitworth basis's
+    /// rounding; the ISO metric basis is [`ThreadData::custom`]'s 60-degree
+    /// profile. The size is never looked up by its designation, which is
+    /// only its name: `designation` without its outer spaces when it is not
+    /// empty, else `<major>x<pitch>` (`12x3`). The pitch must leave the
+    /// basis's profile a core past its allowances.
+    pub fn custom_on(
+        basis: ThreadBasis,
+        major: f64,
+        pitch: f64,
+        designation: &str,
+    ) -> Result<Self, String> {
         if !(major.is_finite() && major > 0.0) {
             return Err(format!(
                 "a custom thread's major diameter must be greater than zero, got {major}"
@@ -175,17 +205,127 @@ impl ThreadData {
                 "a custom thread's pitch must be greater than zero, got {pitch}"
             ));
         }
-        let designation = format!("{}x{}", short(major), short(pitch));
-        let data = Self::new(ThreadStandard::Custom, designation, major, pitch);
-        if data.minor <= 0.0 {
-            return Err(format!(
-                "a custom thread's pitch of {pitch} mm is too coarse for its diameter of {major} \
-                 mm: the 60-degree profile leaves no core (the pitch must be under {:.4} mm)",
-                major / (1.25 * 3f64.sqrt() / 2.0)
-            ));
+        let designation = match designation.trim() {
+            "" => format!("{}x{}", short(major), short(pitch)),
+            given => given.to_owned(),
+        };
+        let mut data = Self::new(basis.standard(), designation, major, pitch);
+        data.standard = ThreadStandard::Custom;
+        // The deepest root of the profile: an external thread's, below the
+        // minor diameter by a trapezoidal thread's crest clearance.
+        let (_, root, _) = data.profile(false);
+        if data.minor <= 0.0 || root <= 0.0 {
+            return Err(match basis {
+                ThreadBasis::IsoMetric | ThreadBasis::Unified => format!(
+                    "a custom thread's pitch of {pitch} mm is too coarse for its diameter of \
+                     {major} mm: the 60-degree profile leaves no core (the pitch must be under \
+                     {:.4} mm)",
+                    major / (1.25 * 3f64.sqrt() / 2.0)
+                ),
+                ThreadBasis::Whitworth => format!(
+                    "a custom thread's pitch of {pitch} mm is too coarse for its diameter of \
+                     {major} mm: the Whitworth profile leaves no core (the pitch must be under \
+                     {:.4} mm)",
+                    major / (2.0 * WHITWORTH_DEPTH)
+                ),
+                ThreadBasis::Trapezoidal => format!(
+                    "a custom thread's pitch of {pitch} mm is too coarse for its diameter of \
+                     {major} mm: the trapezoidal profile with its crest clearance leaves no core"
+                ),
+            });
         }
         Ok(data)
     }
+}
+
+/// The Whitworth profile's depth h in pitches (0.640327 P).
+const WHITWORTH_DEPTH: f64 = 0.640_327;
+
+/// The standard a custom thread is based on (mitcad#4503, the panels'
+/// Based On): it gives the thread its profile's rules (the depths, the
+/// flank angle, a trapezoidal thread's crest clearance, a Whitworth
+/// thread's Rounded Crests and Roots) and its class labels. ISO metric
+/// without (custom threads saved before, whose 60-degree profile it is).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadBasis {
+    #[default]
+    IsoMetric,
+    Unified,
+    Whitworth,
+    Trapezoidal,
+}
+
+impl ThreadBasis {
+    /// The bases in the order the panels offer them, ISO metric first.
+    pub const ALL: [Self; 4] = [
+        Self::IsoMetric,
+        Self::Unified,
+        Self::Whitworth,
+        Self::Trapezoidal,
+    ];
+
+    /// The standard whose rules and classes it takes.
+    pub fn standard(self) -> ThreadStandard {
+        match self {
+            Self::IsoMetric => ThreadStandard::IsoMetric,
+            Self::Unified => ThreadStandard::Unified,
+            Self::Whitworth => ThreadStandard::Whitworth,
+            Self::Trapezoidal => ThreadStandard::Trapezoidal,
+        }
+    }
+
+    /// Whether it is the default, ISO metric (not written to a design).
+    pub fn is_iso(&self) -> bool {
+        *self == Self::IsoMetric
+    }
+
+    /// The designation the panels' Use Suggested Designation fills in from
+    /// a major diameter and a pitch (mm): `M10x0.5` on the ISO metric
+    /// basis, `Tr12x3` on the trapezoidal one; none on the Unified and the
+    /// Whitworth basis, whose designations name inch sizes and series.
+    pub fn suggested_designation(self, major: f64, pitch: f64) -> Option<String> {
+        if !(major.is_finite() && major > 0.0 && pitch.is_finite() && pitch > 0.0) {
+            return None;
+        }
+        let prefix = self.designation_prefix()?;
+        Some(format!("{prefix}{}x{}", short(major), short(pitch)))
+    }
+
+    /// What a suggested designation starts with, before `<major>x<pitch>`
+    /// in millimetres with up to four decimals: `M`, `Tr`; none where none
+    /// is suggested.
+    pub fn designation_prefix(self) -> Option<&'static str> {
+        match self {
+            Self::IsoMetric => Some("M"),
+            Self::Trapezoidal => Some("Tr"),
+            Self::Unified | Self::Whitworth => None,
+        }
+    }
+}
+
+/// The most characters a custom thread's designation may have
+/// (mitcad#4503).
+pub const MAX_DESIGNATION_CHARS: usize = 128;
+
+/// Checks a custom thread's designation (mitcad#4503): one line of text
+/// without control characters, at most [`MAX_DESIGNATION_CHARS`] characters
+/// without its outer spaces (which a command takes off). Its case is kept;
+/// nothing is read from it.
+pub fn check_designation(text: &str) -> Result<(), String> {
+    if text.chars().any(char::is_control) {
+        return Err(
+            "a thread's designation must be one line of text without control characters".to_owned(),
+        );
+    }
+    let count = text.trim().chars().count();
+    if count > MAX_DESIGNATION_CHARS {
+        return Err(format!(
+            "a thread's designation may have at most {MAX_DESIGNATION_CHARS} characters, got \
+             {count}"
+        ));
+    }
+    Ok(())
 }
 
 /// A length as a designation writes it: up to four decimals, no trailing
@@ -229,7 +369,7 @@ impl ThreadData {
                 (1.25 * h, 0.75 * h, 0.625 * h)
             }
             ThreadStandard::Whitworth | ThreadStandard::IsoTaper => {
-                let h = 0.640_327 * pitch;
+                let h = WHITWORTH_DEPTH * pitch;
                 (2.0 * h, h, h)
             }
             ThreadStandard::Npt => {
@@ -241,6 +381,7 @@ impl ThreadData {
         };
         Self {
             standard,
+            family: standard,
             designation,
             major,
             pitch,
@@ -1307,6 +1448,146 @@ mod tests {
         assert!(ThreadStandard::Custom.check_modeled(false).is_ok());
         assert!(!ThreadStandard::ALL.contains(&ThreadStandard::Custom));
         assert_eq!(ThreadStandard::Custom.title(), "Custom");
+        // Without a basis: the ISO metric family, as before mitcad#4503.
+        assert_eq!(custom.family, ThreadStandard::IsoMetric);
+        assert_eq!(
+            custom,
+            ThreadData::custom_on(ThreadBasis::IsoMetric, 12.0, 3.0, "").unwrap()
+        );
+    }
+
+    /// Within 0.000001 mm, the ticket's tolerance (mitcad#4503).
+    fn within(value: f64, wanted: f64) -> bool {
+        (value - wanted).abs() < 1e-6
+    }
+
+    #[test]
+    fn custom_threads_take_the_rules_of_their_basis() {
+        // ISO metric: M10x0.5, the 60-degree profile; the designation only
+        // names it.
+        let iso = ThreadData::custom_on(ThreadBasis::IsoMetric, 10.0, 0.5, "M10x0.5").unwrap();
+        assert_eq!(iso.standard, ThreadStandard::Custom);
+        assert_eq!(iso.family, ThreadStandard::IsoMetric);
+        assert_eq!(iso.designation, "M10x0.5");
+        assert!(within(iso.minor, 9.458734), "{}", iso.minor);
+        assert!(
+            within(iso.pitch_diameter, 9.675240),
+            "{}",
+            iso.pitch_diameter
+        );
+        assert!(close(iso.flank_angle(), 30f64.to_radians()));
+        let plain = ThreadData::custom(10.0, 0.5).unwrap();
+        assert_eq!(
+            (iso.minor, iso.pitch_diameter, iso.depth, iso.profile(true)),
+            (
+                plain.minor,
+                plain.pitch_diameter,
+                plain.depth,
+                plain.profile(true)
+            )
+        );
+        assert_eq!(plain.designation, "10x0.5");
+
+        // Whitworth: the RMS thread, 0.8 in, 36 threads per inch, the
+        // 55-degree profile and its rounding.
+        let pitch = 25.4 / 36.0;
+        let rms = ThreadData::custom_on(ThreadBasis::Whitworth, 20.32, pitch, " RMS 0.8 in - 36 ")
+            .unwrap();
+        assert_eq!(rms.designation, "RMS 0.8 in - 36");
+        assert_eq!(rms.family, ThreadStandard::Whitworth);
+        assert!(within(rms.depth, 0.451786), "{}", rms.depth);
+        assert!(within(rms.minor, 19.416427), "{}", rms.minor);
+        assert!(
+            within(rms.pitch_diameter, 19.868214),
+            "{}",
+            rms.pitch_diameter
+        );
+        let radius = rms.family.rounding().unwrap() * rms.pitch;
+        assert!(within(radius, 0.096893), "{radius}");
+        assert!(close(rms.flank_angle(), 27.5f64.to_radians()));
+
+        // Trapezoidal: Tr12x3, the crest clearance applied once, as the
+        // table's Tr12x3.
+        let tr = ThreadData::custom_on(ThreadBasis::Trapezoidal, 12.0, 3.0, "Tr12x3").unwrap();
+        assert!(within(tr.pitch_diameter, 10.5));
+        let (crest, root, _) = tr.profile(false);
+        assert!(within(crest, 12.0) && within(root, 8.5), "{crest} {root}");
+        let (root, crest, _) = tr.profile(true);
+        assert!(within(crest, 9.0) && within(root, 12.5), "{crest} {root}");
+        let table = lookup(ThreadStandard::Trapezoidal, "Tr12x3").unwrap();
+        for internal in [false, true] {
+            assert_eq!(tr.profile(internal), table.profile(internal));
+        }
+        assert_eq!(tr.flank_angle(), table.flank_angle());
+        assert_eq!((tr.depth, tr.starts), (table.depth, table.starts));
+
+        // Unified: 1-32 UN.
+        let un = ThreadData::custom_on(ThreadBasis::Unified, 25.4, 25.4 / 32.0, "1-32 UN").unwrap();
+        assert!(within(un.minor, 24.540740), "{}", un.minor);
+        assert!(
+            within(un.pitch_diameter, 24.884444),
+            "{}",
+            un.pitch_diameter
+        );
+        assert!(check_class(ThreadStandard::Unified, "2A", Some(false)).is_ok());
+        let error = check_class(ThreadStandard::Unified, "2B", Some(false)).unwrap_err();
+        assert!(error.contains("use 2A for a shaft"), "{error}");
+
+        // The name is only a name: `M10x1` at a pitch of 0.5 is 0.5.
+        let named = ThreadData::custom_on(ThreadBasis::IsoMetric, 10.0, 0.5, "M10x1").unwrap();
+        assert_eq!(named.pitch, 0.5);
+        assert_eq!(named.minor, plain.minor);
+
+        // A pitch that leaves no core after the basis's allowances.
+        let error = ThreadData::custom_on(ThreadBasis::Whitworth, 10.0, 8.0, "").unwrap_err();
+        assert!(
+            error.contains("Whitworth profile leaves no core"),
+            "{error}"
+        );
+        let error = ThreadData::custom_on(ThreadBasis::Trapezoidal, 10.0, 9.6, "").unwrap_err();
+        assert!(error.contains("trapezoidal profile"), "{error}");
+        assert!(ThreadData::custom_on(ThreadBasis::Trapezoidal, 10.0, 8.5, "").is_ok());
+    }
+
+    #[test]
+    fn custom_designations_are_one_line_of_at_most_128_characters() {
+        assert!(check_designation("RMS 0.8 in - 36").is_ok());
+        assert!(check_designation(&"x".repeat(128)).is_ok());
+        assert!(check_designation(&format!("  {}  ", "x".repeat(128))).is_ok());
+        let error = check_designation(&"x".repeat(129)).unwrap_err();
+        assert!(error.contains("at most 128"), "{error}");
+        for text in ["M10\nx1", "M10\tx1", "M10\u{7}"] {
+            assert!(check_designation(text).is_err(), "{text:?}");
+        }
+        // Suggested from the values: ISO metric and trapezoidal only.
+        assert_eq!(
+            ThreadBasis::IsoMetric
+                .suggested_designation(10.0, 0.5)
+                .as_deref(),
+            Some("M10x0.5")
+        );
+        assert_eq!(
+            ThreadBasis::Trapezoidal
+                .suggested_designation(12.0, 3.0)
+                .as_deref(),
+            Some("Tr12x3")
+        );
+        assert_eq!(
+            ThreadBasis::Unified.suggested_designation(25.4, 0.79375),
+            None
+        );
+        assert_eq!(
+            ThreadBasis::Whitworth.suggested_designation(20.32, 0.7),
+            None
+        );
+        assert_eq!(ThreadBasis::IsoMetric.suggested_designation(0.0, 0.5), None);
+        // Its serde names are the standards'.
+        for basis in ThreadBasis::ALL {
+            assert_eq!(
+                serde_json::to_value(basis).unwrap(),
+                serde_json::to_value(basis.standard()).unwrap()
+            );
+        }
     }
 
     #[test]

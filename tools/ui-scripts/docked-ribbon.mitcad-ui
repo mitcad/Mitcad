@@ -43,7 +43,7 @@ expect-design-chrome
 # Build > Profile: a member placed at the origin (Enter).
 mark
 click-logged '^Ribbon tab BUILD at '
-wait-log '^Ribbon BUILD/PROFILE at ' 10
+wait-log '^Ribbon BUILD/PLACE at ' 10
 command build.profile
 wait-log '^Command Profile started' 30
 wait-log '^Inspect Profile: place grounded' 30

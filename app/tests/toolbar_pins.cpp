@@ -72,7 +72,7 @@ mitcad::ToolbarPins::Command resolve(const QString& id) {
     return Command{id, kMake, QStringLiteral("MATERIALS"), {}};
   }
   if (id == kProfile) {
-    return Command{id, kBuild, QStringLiteral("PROFILE"), {}};
+    return Command{id, kBuild, QStringLiteral("PLACE"), {}};
   }
   if (id == QStringLiteral("solid.old_loft")) {
     return Command{kLoft, kSolid, kCreate, {}};

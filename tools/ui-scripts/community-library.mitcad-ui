@@ -1,19 +1,27 @@
 # SPDX-License-Identifier: MIT
-# Community Library in Insert from Library (mitcad#4070), the steps against
-# the stand-in service (mitcad-cli cloud test-server --scenario libraries:
-# Ben Example's approved library example-bolts 1.0.0 with the Hex bolt and
-# its picture; MITCAD_CLOUD_SERVICE, MITCAD_TEST_CLOUD_BROWSER,
-# MITCAD_TEST_KEYCHAIN=off and MITCAD_LIBRARIES_DIR set by the wrapper,
+# Community Library in Insert from Library (mitcad#4070, mitcad#4192), the
+# steps against the stand-in service (mitcad-cli cloud test-server
+# --scenario library-versions: Ben Example's library example-bolts with the
+# Hex bolt and its picture, approved at 1.0.0 and at the newer 1.1.0;
+# MITCAD_CLOUD_SERVICE, MITCAD_TEST_CLOUD_BROWSER, MITCAD_TEST_KEYCHAIN=off
+# and MITCAD_LIBRARIES_DIR set by the wrapper,
 # tools/ui-community-library-test.sh):
 #   1. Sign In to MitCad Cloud.
 #   2. Community Library opens Insert from Library with the Source
 #      Community: the catalogue's Hex bolt before its library is got, its
-#      picture fetched, its library's versions read (the Version row).
-#   3. Insert asks before getting the library (its size named); Yes gets
-#      it, and the Hex bolt is then selected as an installed component to
-#      configure: nothing is placed yet.
-#   4. Opened again: the got library is listed as installed, once, and
-#      nothing is got again.
+#      picture fetched, its library's versions read (the Version row, the
+#      newest chosen); the older 1.0.0 chosen.
+#   3. Insert asks before getting 1.0.0 (its size named); Yes gets it, and
+#      the Hex bolt is then selected as an installed component at 1.0.0 to
+#      configure; a second Insert places it.
+#   4. Components in This Design: Check for Newer Versions names 1.1.0 of
+#      the Community library for the part, not downloaded; nothing is got.
+#   5. Opened again: the got library is listed as installed, once; its
+#      Version row offers 1.1.0 (not downloaded), chosen as the newest;
+#      Insert asks and gets it, selected as installed; a second Insert
+#      places it.
+#   6. Components in This Design: the first part keeps 1.0.0, the second
+#      has 1.1.0.
 expect-ever 'View area'
 wait-idle
 
@@ -28,7 +36,8 @@ focus-main
 wait-log '^Cloud: signed in as '
 wait-idle
 
-# 2. Community Library: the Source Community, the catalogue's Hex bolt.
+# 2. Community Library: the Source Community, the catalogue's Hex bolt at
+# its newest version; 1.0.0 chosen.
 mark
 command tools.community_library
 focus-dialog '^Insert from Library$'
@@ -36,14 +45,16 @@ wait-log '^Library browser sources: All sources \| Installed \| My own \| Commun
 wait-log '^Library browser source: community$' 10
 wait-log '^Library browser: Community catalog "" in all groups$' 10
 wait-log '^Library browser: 1 Community components$' 30
-wait-log '^Library browser selected example-bolts/hex-bolt of the Community library 1\.0\.0, licence ' 30
+wait-log '^Library browser selected example-bolts/hex-bolt of the Community library 1\.1\.0, licence ' 30
 wait-log '^Library preview fetched: example-bolts/hex-bolt$' 30
-wait-log '^Library browser versions of the Community library example-bolts: 1\.0\.0; chosen 1\.0\.0$' 30
+wait-log '^Library browser versions of the Community library example-bolts: 1\.1\.0, 1\.0\.0; chosen 1\.1\.0$' 30
 wait-log '^Library browser button: Insert$' 10
 expect-no-log '^Library browser: getting '
+wait-idle
+qt-choice libraryVersion '1.0.0'
 
-# 3. Insert: the question, then the library got and the Hex bolt selected
-# as an installed component; nothing placed.
+# 3. Insert: the question, then 1.0.0 got and the Hex bolt selected as an
+# installed component at it; a second Insert places it.
 wait-idle
 sleep 300
 mark
@@ -52,23 +63,68 @@ focus-dialog '^Get Library$'
 button '^Yes$'
 focus-dialog '^Insert from Library$'
 wait-log '^Library browser: getting example-bolts 1\.0\.0 from the Community library$' 10
-wait-log '^Library browser got example-bolts .* from the Community library' 60
+wait-log '^Library browser got example-bolts 1\.0\.0 from the Community library$' 60
 wait-log '^Library browser fetched example-bolts: selected example-bolts/hex-bolt$' 30
-wait-log '^Library browser selected example-bolts/hex-bolt: version ' 30
-wait-log '^Library browser button: Insert$' 10
+wait-log '^Library browser selected example-bolts/hex-bolt: version v1\.0\.0 ' 30
 expect-no-log '^Inserted component'
+wait-idle
+sleep 300
+mark
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Inserted component .* [(]linked[)] from example-bolts v1[.]0[.]0 ' 60
+wait-idle
+
+# 4. Components in This Design: the newer version named, nothing got.
+mark
+command tools.library_parts
+focus-dialog '^Components in This Design$'
+wait-log '^Library part .*: example-bolts v1\.0\.0 [(][0-9a-f]+[)], size -, newest version$' 10
+button '^Check for Newer Versions$'
+wait-log '^Components in This Design: asking for the versions of example-bolts$' 10
+wait-log '^Components in This Design: .* of example-bolts: newer version 1\.1\.0 in the Community library, not downloaded$' 30
+wait-log '^Library part .*: example-bolts v1\.0\.0 [(][0-9a-f]+[)], size -, a newer version in the Community library: 1\.1\.0 [(]not downloaded[)]$' 30
+expect-no-log '^Components in This Design: getting '
 key Escape
 focus-main
 wait-idle
 
-# 4. Again: the got library listed as installed, nothing got again.
+# 5. Again: the got library listed as installed, its newer version offered
+# as not downloaded and chosen; Insert gets it, a second Insert places it.
 mark
 command tools.community_library
 focus-dialog '^Insert from Library$'
 wait-log '^Library browser: 1 Community components$' 30
-wait-log '^Library browser selected example-bolts/hex-bolt: version ' 30
+wait-log '^Library browser versions of the installed Community library example-bolts: 1\.1\.0 [(]not downloaded[)], v1\.0\.0 [(][0-9a-f]+[)]; chosen 1\.1\.0 [(]not downloaded[)]$' 30
+wait-log '^Library browser selected example-bolts/hex-bolt: version 1\.1\.0 not downloaded$' 30
 expect-no-log '^Library browser selected example-bolts/hex-bolt of the Community library'
 expect-no-log '^Library browser: getting '
+wait-idle
+sleep 300
+mark
+button '^Insert$' libraryPrimary
+focus-dialog '^Get Library$'
+button '^Yes$'
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser: getting example-bolts 1\.1\.0 from the Community library$' 10
+wait-log '^Library browser got example-bolts 1\.1\.0 from the Community library$' 60
+wait-log '^Library browser fetched example-bolts: selected example-bolts/hex-bolt$' 30
+wait-log '^Library browser selected example-bolts/hex-bolt: version v1\.1\.0 ' 30
+expect-no-log '^Inserted component'
+wait-idle
+sleep 300
+mark
+button '^Insert$' libraryPrimary
+focus-main
+wait-log '^Inserted component .* [(]linked[)] from example-bolts v1[.]1[.]0 ' 60
+wait-idle
+
+# 6. Components in This Design: each part keeps its version.
+mark
+command tools.library_parts
+focus-dialog '^Components in This Design$'
+wait-log '^Library part .*: example-bolts v1\.0\.0 [(][0-9a-f]+[)], size -, a newer version is fetched$' 10
+wait-log '^Library part .*: example-bolts v1\.1\.0 [(][0-9a-f]+[)], size -, newest version$' 10
 key Escape
 focus-main
 expect-never 'TestDriver: FAIL'

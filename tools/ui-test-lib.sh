@@ -787,7 +787,13 @@ ui_panel_reveal() {
   # A row's note action and value mark too ("Panel <command> action
   # purge.0", "Panel <command> mark <id>", mitcad#1440): they move with
   # their row when a row above it is laid out again.
-  if [[ $1 =~ ^Panel\ (.+)\ (input|action|mark)\ [^\ ]+$ ]] || [[ $1 =~ ^Panel\ (.+)\ result\  ]]; then
+  # And the title row's Edit Parameters button ("Panel <command>
+  # parameters", CommandPanel::addHeaderAction): the title row is the
+  # panel's first row and scrolls with it, so a message revealed at the
+  # panel's end (an expression typed letter by letter, an error on each
+  # name not yet whole) can leave it above the view.
+  if [[ $1 =~ ^Panel\ (.+)\ (input|action|mark)\ [^\ ]+$ ]] || [[ $1 =~ ^Panel\ (.+)\ result\  ]] ||
+    [[ $1 =~ ^Panel\ (.+)\ parameters$ ]]; then
     panel=${BASH_REMATCH[1]}
   elif [[ $1 == "Measure "* ]]; then
     panel=Measure
@@ -859,8 +865,9 @@ ui_sketch3d_reveal() {
 
 # ui_logged_at "text": screen position of the last "<text> at x,y" line. A
 # row of the browser that is not in sight is scrolled into sight first
-# (ui_browser_reveal), and so is an input, a note action or a mark of a
-# long panel scrolled away, after a sync (ui_panel_reveal); the place of anything else that "<text> out of sight"
+# (ui_browser_reveal), and so is an input, a note action, a mark or the
+# Edit Parameters button of a long panel scrolled away, after a sync
+# (ui_panel_reveal); the place of anything else that "<text> out of sight"
 # says has gone is not given: the test fails instead of clicking where it
 # was. A place not logged at all yet is waited for up to 5 s: a widget logs
 # a new row or control when it lays it out, which can come after the
@@ -870,7 +877,7 @@ ui_logged_at() {
   local last at px py
   case $1 in
     "Browser "*) ui_browser_reveal "$1" ;;
-    "Panel "*" input "*|"Panel "*" action "*|"Panel "*" mark "*|"Panel "*" result "*|"Measure "*)
+    "Panel "*" input "*|"Panel "*" action "*|"Panel "*" mark "*|"Panel "*" result "*|"Panel "*" parameters"|"Measure "*)
       ui_panel_reveal "$1" ;;
     "3D sketch item "*|"3D sketch reference "*|"3D sketch edit control "*) ui_sketch3d_reveal "$1" ;;
   esac
@@ -1866,4 +1873,26 @@ with open(sys.argv[1], "rb") as image:
 if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
     sys.exit(1)
 print("%d %d" % struct.unpack(">II", head[16:24]))' "$1" 2> /dev/null
+}
+
+# ui_parameters_tab TITLE: the Parameters window's tab of that title shown
+# by a click on it (mitcad#4492: User Parameters, Model Parameters, Form,
+# Tables; the two parameter tabs share the table, each with its own kind of
+# rows, whose places are logged again once the tab shows). The window is
+# kept with its tab: when the last tab it showed or opened on is TITLE,
+# there is nothing to click and the caller's mark stays; otherwise the mark
+# is set before the click.
+ui_parameters_tab() {
+  local last
+  last=$(grep -a -E "^Parameters (tab shown: |opened on the )" "$UI_LOG" | tail -1)
+  last=${last#Parameters tab shown: }
+  last=${last#Parameters opened on the }
+  last=${last% tab}
+  if [ "$last" = "$1" ]; then
+    echo "ok   the $1 tab is shown already"
+    return 0
+  fi
+  ui_mark
+  ui_step "the $1 tab" ui_click_logged "Parameters tab $1"
+  ui_expect_new "Parameters tab shown: $1" "the $1 tab"
 }

@@ -143,6 +143,7 @@ class MessageBand;
 class MessageCenter;
 class LinkWatcher;
 class MessageHistory;
+class PointerNotice; // framework/PointerNotice.hpp (mitcad#4510)
 class ProjectIndicator;
 class AccountIndicator;
 class ProjectsPanel;
@@ -340,11 +341,16 @@ public:
   QColor designDotColor(const QPalette& palette) const;
   QString designDotDescription() const;
   // The design's name as its tab shows it (no file extension), for the
-  // floating panels' titles ("Browser — Bracket").
+  // floating panels' title rows.
   QString designCueName() const;
+  // A command's keys as its action has them now (mitcad#4515: the document
+  // frame takes the keys of Open Designs…, Next and Previous Design, Next
+  // and Previous Tab itself): none when removed, or disabled by a
+  // conflict. Read from the action, not the settings, at every key.
+  QList<QKeySequence> installedCommandKeys(const QString& id) const;
   // The design's name, tag and override on its docks (PanelTitleBar
-  // paints the dot and the name on a floating one), each floating dock's
-  // title "<panel> — <design>", and the design's tab; logs "Design cue:
+  // paints the dot and the name on a floating system-framed panel), the
+  // frameless floating docks' titles, and the design's tab; logs "Design cue:
   // 'Bracket' teal; floating: browserDock" when it changed.
   void updateDesignCue();
   // A saved design's own arrangement as it closes (another design in the
@@ -603,6 +609,7 @@ public:
   void refreshScene() override;
   void inputActivated(SelectFilter filter) override;
   void setConstructionHidden(bool hidden) override;
+  void setOccurrencesHidden(const QStringList& occurrences) override;
   void showHint(const QString& message) override;
   // A warning on the status line: the warning colour (mitcad#655).
   void showWarning(const QString& message);
@@ -713,9 +720,13 @@ public:
   // Its file, for Edit Parameters' grouping per design (mitcad#3255).
   QString designFile() const override { return m_filePath; }
   void showStatus(const QString& message, NoticeLevel level) override;
+  // A sketch's notice (mitcad#4535, SketchHost::showNotice): shown in the
+  // message band also while hints are kept out of it.
+  void showNotice(const QString& message, NoticeLevel level) override;
   // A message about a feature (mitcad#1042): its history row selects it.
   void showFeatureStatus(const QString& message, NoticeLevel level, const QString& feature) override;
   void editFeature(const QString& uid) override;
+  void editFeatureThen(const QString& uid, std::function<void(bool committed)> finished) override;
   void startCommand(const QString& id, const Selection& preselection,
                     std::function<void(bool committed)> finished) override;
   bool offersCommand(const QString& id, const Selection& items) const override;
@@ -725,6 +736,7 @@ public:
   // webbrowser/MainWindowComponentWeb.cpp).
   QString insertLibraryCopyForMount() override;
   void openComponentWebForMount() override;
+  void endMountIsolation() override;
   bool takesFeatures() const override;
   bool takesFeature(const SelectionItem& item) const override;
   void lookAt(const SelectionItem& item) override;
@@ -742,6 +754,7 @@ public:
   void animatePanelMotion(const PanelMotion& motion) override; // mitcad#1790
   void previewJoint(const QString& uid, const QString& occurrence) override;
   void previewBodies(const QString& row, const QString& body, const QString& occurrence) override;
+  void previewDatum(const BrowserNode& node) override;
   // The places a notice names, painted while the pointer is over it
   // (mitcad#1327; MainWindowNoticeHover.cpp): from the command panel's
   // message (CommandHost), a feature's notices from the Browser's row, the
@@ -1304,10 +1317,15 @@ private:
   // sketch where it was made, inside the isolation, mitcad#4455:
   // sketch_place::drawnAt), or empty: the root's.
   QString placingOccurrence(const QString& feature) const;
-  // Where a sketch was made, best first (mitcad#4455): its links' target
-  // (the occurrence its component is seen at), then the occurrence sketch
-  // mode last showed it at in this session.
+  // Where a sketch was made, best first (mitcad#4455, mitcad#4478,
+  // sketch_place::madeAt): its links' target (the occurrence its component
+  // is seen at), then the place saved with the design.
   QStringList sketchMadeAt(const QString& uid) const;
+  // Finish Sketch (mitcad#4478): saves where sketch mode showed a sketch
+  // without links of a component placed several times with the design
+  // (set_sketch_place, sketch_place::placeToKeep), before the edit's steps
+  // are merged into one.
+  void keepSketchPlace(const QString& uid);
   // Whether the view draws a component's sketch at its placing occurrence
   // (mitcad#4455, sketch_place::drawnHere): shown by the eyes and kept by
   // the isolation; always the root's.
@@ -1458,6 +1476,29 @@ private:
   // takes clicks on); its log lines go to `lines`.
   void appendJointHighlight(const JointHighlight& joint, bool preview, std::vector<HighlightDisplay>& highlights,
                             QStringList& lines) const;
+  // Joints drawn by their eyes (mitcad#4351, MainWindowJointHighlight.cpp):
+  // the frames of every joint whose eye or Joints folder is on, as the
+  // highlight's triads, in each occurrence that places its component, as
+  // datums a click selects the joint by; the view's pointer on one marks
+  // its Browser row (viewHoveredJoint). The triads' length as the
+  // highlight's, from the joined occurrences' box.
+  void appendDrawnJoints(std::vector<DatumDisplay>& datums);
+  double jointTriadSize(const JointHighlight& joint) const;
+  void viewHoveredJoint(const SelectionItem& item);
+  // For UI tests (MITCAD_LOG_PICKS, logDatumPlaces): where a click or the
+  // pointer takes each drawn joint's frame, "Drawn joint Joint1 frame b at
+  // x,y" (" in O1" before " at" for one placed by an occurrence), on its Z
+  // line clear of other items when it can.
+  QStringList drawnJointPlaces() const;
+  struct DrawnJointFrame {
+    QString uid;
+    QString name;
+    QString key;        // the side: a, b, origin
+    QString occurrence; // the placing occurrence, "" in the root
+    gp_Pnt origin;      // in the design
+    gp_Pnt zEnd;        // the end of its Z line
+  };
+  std::vector<DrawnJointFrame> m_drawnJointFrames;
   // Move Face in the selection (mitcad#531, MainWindowMoveFace.cpp): the
   // faces a Move Face moved (null for other features), and the selection
   // card's block naming it (empty for other items).
@@ -2565,6 +2606,11 @@ private:
   // board linked as a component with its footprints' components;
   // `interactive` asks the Insert Board dialog (else the choices made last).
   void registerBoardCommand();
+  // Open Designs…, Next Design, Previous Design, Next Tab and Previous Tab
+  // (mitcad#4515, files/MainWindowDesignSwitch.cpp): their runs are the
+  // document frame's (DocumentFrame::openDesignsList, switchDesign,
+  // stepTab).
+  void registerDesignSwitchCommands();
   void insertBoard();
   bool importBoard(const QString& path, bool interactive, QString* error);
   void insertMesh();
@@ -2629,6 +2675,11 @@ private:
   // The next download opens Mount Component on it instead of Move
   // (mitcad#4374, openComponentWebForMount).
   bool m_webMountNext = false;
+  // A component brought in for Mount Component (mitcad#4533): its box's
+  // centre moved to the view's middle, and isolated while it has no mount
+  // setup (m_mountIsolated: endMountIsolation shows the rest again).
+  void arriveForMount(const QString& component, const QString& occurrence, const QString& path);
+  bool m_mountIsolated = false;
   bool m_webMoveWaits = false;
   QString m_webMoveComponent;
   QString m_webMoveOccurrence;
@@ -3568,6 +3619,9 @@ private:
   // The details the next status message takes (mitcad#4397,
   // showDetailedStatus; MessageEntry::details).
   MessageDetails m_nextStatusDetails;
+  // The next status message is a sketch's notice (mitcad#4535,
+  // showNotice; MessageCenter::post's `notice`).
+  bool m_nextStatusNotice = false;
   QLabel* m_statusIcon = nullptr;
   // What the status shows is a hint (showHint), not a warning or an error:
   // an open drawing clears it (mitcad#1008, updateDrawingChrome).
@@ -3787,7 +3841,17 @@ private:
   // The browser row whose bodies the view highlights (mitcad#1022,
   // previewBodies; its path, empty: none).
   QString m_browserHoverRow;
+  // The datums query supplies the Browser overlay even when a datum is hidden.
+  QHash<QString, QJsonObject> m_browserDatums;
+  BrowserNode m_browserHoveredDatum;
+  QString m_loggedBrowserDatum = QStringLiteral("none");
+  void refreshBrowserDatumHover();
   QString m_loggedJointHighlight = QStringLiteral("none");
+  // The joints drawn by their eyes as last logged, and the drawn joint the
+  // view's pointer is on (its uid and placing occurrence; an invalid item:
+  // none), mitcad#4351.
+  QString m_loggedDrawnJoints; // empty until the first is logged, "none" too
+  SelectionItem m_viewJointHover;
   QString m_loggedJointCard;
   // The idle card's text as last logged ("Idle card: …", for UI tests:
   // mitcad#1741).
@@ -3812,6 +3876,9 @@ private:
   bool m_originClearMoving = false;
   bool m_originClearLogPicks = false;
   bool m_constructionHidden = false; // an input hides it (mitcad#394)
+  // Occurrences an inspection draws elsewhere, left out of the view
+  // (Inspection::hides, mitcad#4533; setOccurrencesHidden).
+  QStringList m_occurrencesHidden;
   std::vector<SketchEntityDisplay> m_sketchDisplay;
   QString m_loggedSketches; // the sketches whose curves are shown (UI tests)
   QString m_loggedSketchPlaces; // and the occurrences of components' finished ones (mitcad#4455)
@@ -3838,6 +3905,17 @@ private:
   // The shown bodies' middles ("F3.b0 in O1"), and those of their shapes.
   QVector<QPair<QString, gp_Pnt>> m_bodyCenters;
   QHash<const void*, gp_Pnt> m_localCenters;
+  // How long the last refreshScene's parts took, in ms (mitcad#4561): the
+  // bodies shown, the sketches' profiles, their entities, the datums and
+  // the browser; an open's line names them within its view time.
+  struct RefreshTimes {
+    qint64 bodies = 0;
+    qint64 profiles = 0;
+    qint64 sketches = 0;
+    qint64 datums = 0;
+    qint64 browser = 0;
+  };
+  RefreshTimes m_refreshTimes;
   QString m_loggedBodies;
   QString m_loggedBodyPlaces;
   // What the places logged last were worked out for (mitcad#2997): the
@@ -4047,9 +4125,6 @@ private:
   // The occurrence path sketch mode shows the sketch at (mitcad#505;
   // empty: the root): its frame and curves are placed by it once.
   QString& m_sketchOccurrence = m_documentSession->state().sketchOccurrence;
-  // Where each sketch was last edited (mitcad#4455): a finished sketch of a
-  // component placed several times stays drawn there.
-  QHash<QString, QString>& m_sketchMadeAt = m_documentSession->state().sketchMadeAt;
   // The revision as the sketch was entered, and Esc's hint given
   // (mitcad#1623, escapeSketch).
   qint64& m_sketchEnterRevision = m_documentSession->state().sketchEnterRevision;
@@ -5076,6 +5151,8 @@ private:
   void keepOriginClearOfCards();
   // An origin datum's shape as the view draws it (originDatumShape).
   TopoDS_Shape originShape(const QJsonObject& datum) const;
+  static SelectKind datumKind(const QString& type);
+  void placeDatumDisplay(DatumDisplay& display, const QString& occurrence, bool origin) const;
   // A construction datum's size from the datums query: its
   // `display_size`, else kDefaultDatumSize.
   static double datumDisplaySize(const QJsonObject& datum);
@@ -5211,7 +5288,13 @@ private:
   // Start page shown, Render open, a drawing open for the model's docks)
   // goes to that page's list instead, so that the pages never show a dock
   // the other hid.
+  // A floating dock of a design whose tab is not shown goes to
+  // m_pageHiddenDocks, one under the active design's floating docks stays
+  // in m_coveredDocks (mitcad#4494).
   void showDocksAgain(const QStringList& names);
+  // A dock hidden for good (its View › Panels entry off) taken off every
+  // list above, so that nothing shows it again (mitcad#4494).
+  void keepDockHidden(const QString& name);
   QStringList m_drawingHiddenDocks; // the docks a drawing hid
   bool m_drawingDocksHidden = false; // a drawing holds the model's docks hidden
 
@@ -5335,6 +5418,9 @@ private:
   // that hides the docks keeps it hidden until it closes), the Timeline's
   // own window shown with this window, the band, the check marks.
   void applyTimelineHidden();
+  // View › Panels › Timeline's check mark: on while the setting shows the
+  // Timeline and the system has not minimized its window (mitcad#4555).
+  void updateTimelineEntry();
   // Hidden as the strip at the bottom with a design shown: the edge shows
   // it.
   bool timelineRevealable() const;
@@ -5516,6 +5602,29 @@ private:
 
 public:
   LibraryTextures* libraryTextures() override { return m_libraryTextures; }
+
+  // Warnings at the pointer (mitcad#4510, GitHub mitcad/Mitcad#1576,
+  // MainWindowPointerNotice.cpp, framework/PointerNotice.hpp): with
+  // Preferences › Display › Warnings at cursor on, a warning, or an action
+  // refused while a command or a sketch is open, also shows beside the
+  // pointer that asked for it; Show Warning History in the 3D view's, the
+  // Browser's and the Timeline's context menus opens the warning history
+  // at the click.
+  bool warningHistoryOffered() const override;
+  void openWarningHistory(const QPoint& global, QWidget* invoker) override;
+
+private:
+  // After showFeatureStatus posted `message`: a warning or a refusal also
+  // beside the pointer, when the preference is on and there is an origin
+  // and room for it; a warning shown there leaves the band its stub.
+  void presentAtPointer(const QString& message, NoticeLevel level, bool refusal);
+  // Whether an error is an action refused by the edit guard: the window's
+  // changeBlockedReason or readOnlyReason.
+  bool isActionRefusal(const QString& given, NoticeLevel level) const;
+  // Adds Show Warning History to the 3D view's context menu at `global`.
+  void addWarningHistoryEntry(QMenu& menu, QStringList& entries, const QPoint& global);
+  PointerNotice* m_pointerNotice = nullptr;
+  MessageHistory* m_warningHistory = nullptr;
 };
 
 } // namespace mitcad

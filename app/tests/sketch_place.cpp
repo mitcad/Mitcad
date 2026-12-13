@@ -130,11 +130,74 @@ void placeTests() {
   CHECK(drawnAt(snapshot, none, QStringLiteral("C7"), QStringList()).isEmpty());
 }
 
+DocumentSnapshot::Feature sketchOf(const QString& component, const QString& place = QString()) {
+  DocumentSnapshot::Feature sketch;
+  sketch.uid = QStringLiteral("F2");
+  sketch.name = QStringLiteral("Sketch1");
+  sketch.type = QStringLiteral("sketch");
+  sketch.component = component;
+  sketch.place = place;
+  return sketch;
+}
+
+// mitcad#4478: where a sketch without links was made is saved with the
+// design (the timeline's `place`), so that a design opened again draws it
+// there; Finish Sketch keeps it for a component placed several times.
+void savedPlaceTests() {
+  using namespace sketch_place;
+  const DocumentSnapshot snapshot = design();
+  const QString bolt = QStringLiteral("C1");
+  const QString plate = QStringLiteral("C3");
+  const Selection none;
+  const Selection second{isolated(SelectKind::Component, bolt, QStringLiteral("O2"))};
+  const Selection third{isolated(SelectKind::Component, bolt, QStringLiteral("O3"))};
+
+  // An origin-plane sketch made on Bolt:2, the design opened again: its
+  // saved place is where it was made, isolated or not.
+  const DocumentSnapshot::Feature onSecond = sketchOf(bolt, QStringLiteral("O2"));
+  CHECK(madeAt(onSecond) == QStringList{QStringLiteral("O2")});
+  CHECK(drawnAt(snapshot, none, bolt, madeAt(onSecond)) == QStringLiteral("O2"));
+  CHECK(drawnAt(snapshot, second, bolt, madeAt(onSecond)) == QStringLiteral("O2"));
+  // Bolt:3 isolated: drawn there, where the isolation keeps it.
+  CHECK(drawnAt(snapshot, third, bolt, madeAt(onSecond)) == QStringLiteral("O3"));
+  // A design saved without a place: the first shown, as before.
+  const DocumentSnapshot::Feature older = sketchOf(bolt);
+  CHECK(madeAt(older).isEmpty());
+  CHECK(drawnAt(snapshot, none, bolt, madeAt(older)) == QStringLiteral("O1"));
+
+  // Links come first: their targets, then the saved place.
+  DocumentSnapshot::Feature linked = sketchOf(bolt, QStringLiteral("O2"));
+  linked.geometryLinks.append({QStringLiteral("F2"), QStringLiteral("O6"), QStringLiteral("O3"), QString()});
+  linked.geometryLinks.append({QStringLiteral("F2"), QStringLiteral("O6"), QStringLiteral("O3"), QString()});
+  CHECK(madeAt(linked) == (QStringList{QStringLiteral("O3"), QStringLiteral("O2")}));
+  CHECK(drawnAt(snapshot, none, bolt, madeAt(linked)) == QStringLiteral("O3"));
+
+  // How often a component is placed: each path, hidden ones too.
+  CHECK(placedSeveralTimes(snapshot, bolt));
+  CHECK(placedSeveralTimes(snapshot, plate)); // Plate:1 in the hidden Assembly:1, and Plate:2
+  CHECK(!placedSeveralTimes(snapshot, QStringLiteral("C2")));
+  CHECK(!placedSeveralTimes(snapshot, QStringLiteral("C0")));
+  CHECK(!placedSeveralTimes(snapshot, QStringLiteral("C7")));
+
+  // What Finish Sketch keeps: where sketch mode showed a sketch without
+  // links of a component placed several times.
+  CHECK(placeToKeep(snapshot, older, QStringLiteral("O2")) == QStringLiteral("O2"));
+  CHECK(placeToKeep(snapshot, onSecond, QStringLiteral("O3")) == QStringLiteral("O3"));
+  // Not one its links place, nor a root's sketch, nor a component placed
+  // once, nor an occurrence of another component.
+  CHECK(placeToKeep(snapshot, linked, QStringLiteral("O2")).isEmpty());
+  CHECK(placeToKeep(snapshot, sketchOf(QStringLiteral("C0")), QString()).isEmpty());
+  CHECK(placeToKeep(snapshot, sketchOf(QStringLiteral("C2")), QStringLiteral("O4")).isEmpty());
+  CHECK(placeToKeep(snapshot, older, QStringLiteral("O6")).isEmpty());
+  CHECK(placeToKeep(snapshot, older, QString()).isEmpty());
+}
+
 } // namespace
 
 int sketchPlaceTests() {
   failures = 0;
   placeTests();
+  savedPlaceTests();
   return failures;
 }
 

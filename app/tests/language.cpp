@@ -171,6 +171,14 @@ int languageTests() {
   choice = chooseLanguage(estonianTag, {}, {}, englishSystem, withEstonian);
   CHECK(choice.code == QStringLiteral("et") && choice.reason == QStringLiteral("--language"));
 
+  const QStringList withTurkish{QStringLiteral("fi"), QStringLiteral("tr")};
+  const QString turkishTag = QStringLiteral("tr-TR");
+  const QStringList turkishSystem{turkishTag, QStringLiteral("en-GB")};
+  choice = chooseLanguage({}, {}, {}, turkishSystem, withTurkish);
+  CHECK(choice.code == QStringLiteral("tr") && choice.reason.startsWith(QStringLiteral("automatic: ")));
+  choice = chooseLanguage({}, {}, QStringLiteral("tr"), englishSystem, withTurkish);
+  CHECK(choice.code == QStringLiteral("tr") && choice.reason == QStringLiteral("preference"));
+
   const QStringList regionalLanguages{QStringLiteral("bg"), QStringLiteral("el"), QStringLiteral("hr"),
                                       QStringLiteral("hu"), QStringLiteral("ro")};
   for (const char* locale : {"bg-BG", "el-GR", "hr-HR", "hu-HU", "ro-RO"}) {
@@ -816,6 +824,24 @@ int languageTests() {
           !qt.translate("QFileDialog", "Files of &type:").isEmpty());
     const QString cancel = qt.translate("QPlatformTheme", "Cancel");
     CHECK(!cancel.isEmpty() && cancel != QStringLiteral("Cancel"));
+  }
+  // Turkish (mitcad#4513) uses one form for every count and ships Qt's own dialogs.
+  {
+    const QString file = folder.filePath(QStringLiteral("mitcad_tr.qm"));
+    CHECK(mitcad::catalogueText(file, "LanguageName", "English") == QStringLiteral("Türkçe"));
+    CHECK(mitcad::catalogueText(file, "QObject", "Extrude") == QStringLiteral("Ekstrüzyon"));
+    CHECK(mitcad::catalogueText(file, "ViewCube", "RIGHT") == QStringLiteral("SAĞ"));
+    CHECK(mitcad::catalogueText(file, "ViewCube", "TOP") == QStringLiteral("ÜST"));
+    QTranslator catalogue;
+    CHECK(catalogue.load(file));
+    for (const int count : {0, 1, 2, 17}) {
+      CHECK(catalogue.translate("mitcad::BrowserPanel", "%n point(s)", nullptr, count) == QStringLiteral("%n nokta"));
+    }
+    QTranslator qt;
+    CHECK(qt.load(folder.filePath(QStringLiteral("qtbase_tr.qm"))));
+    CHECK(qt.translate("QFileDialog", "File &name:") == QStringLiteral("Dosya a&dı:"));
+    CHECK(!qt.translate("QFileDialog", "Look in:").isEmpty());
+    CHECK(!qt.translate("QFileDialog", "Files of type:").isEmpty());
   }
   // English's plural forms (mitcad#1756): a count says "1 degree of
   // freedom" and "17 degrees of freedom", never "degree(s)"; the other

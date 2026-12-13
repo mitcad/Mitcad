@@ -8,11 +8,12 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include <vector>
 
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QEvent>
-#include <QFontMetricsF>
+#include <QFont>
 #include <QGuiApplication>
 #include <QHelpEvent>
 #include <QMenu>
@@ -25,6 +26,7 @@
 #include <QtLogging>
 
 #include "../OcctViewer.hpp"
+#include "../framework/AlignedValues.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Theme.hpp"
 #include "ViewToolTip.hpp"
@@ -226,10 +228,10 @@ MeasureReadoutOverlay::Layout MeasureReadoutOverlay::layout() {
     laid.second = m_viewer->toWidgetF(*m_readout.second);
   }
   // Each callout's size at the app font: the names in a column of tags,
-  // the values beside them; each value under its name where the view is
-  // too narrow for both (nothing is dropped).
-  const QFontMetricsF metrics(font());
-  const double line = metrics.height() + 2.0 * kPad;
+  // the values beside them on one decimal axis (mitcad#4540); each value
+  // under its name where the view is too narrow for both (nothing is
+  // dropped).
+  const QFont font = this->font();
   std::vector<CalloutBox> boxes;
   for (std::size_t c = 0; c < m_readout.callouts.size(); ++c) {
     const MeasureCallout& callout = m_readout.callouts[c];
@@ -239,27 +241,22 @@ MeasureReadoutOverlay::Layout MeasureReadoutOverlay::layout() {
     LaidCallout placed;
     placed.callout = c;
     placed.anchor = m_viewer->toWidgetF(callout.anchor);
-    double tagWidth = 0.0;
-    double valueWidth = 0.0;
-    int rows = 0;
+    std::vector<MeasureReadoutRow> rows;
     for (std::size_t r = 0; r < callout.rows.size(); ++r) {
       if (!shown(callout.rows[r])) {
         continue;
       }
-      tagWidth = std::max(tagWidth, metrics.horizontalAdvance(callout.rows[r].name) + 2.0 * kPad);
-      valueWidth = std::max(valueWidth, metrics.horizontalAdvance(callout.rows[r].value) + 2.0 * kPad);
+      rows.push_back(callout.rows[r]);
       LaidRow row;
       row.row = r;
       placed.rows.push_back(row);
-      ++rows;
     }
-    const double gaps = kRowGap * std::max(0, rows - 1);
-    QSizeF size(tagWidth + valueWidth, rows * line + gaps);
-    if (size.width() > area.width() - 8.0) {
-      placed.stacked = true;
-      size = QSizeF(std::max(tagWidth, valueWidth), 2.0 * rows * line + gaps);
-    }
-    boxes.push_back({callout.key, placed.anchor, size});
+    const CalloutRowsLayout rowsLaid = layoutCalloutRows(rows, font, area.width() - 8.0, kPad, kRowGap);
+    placed.stacked = rowsLaid.stacked;
+    placed.tagWidth = rowsLaid.tagWidth;
+    placed.line = rowsLaid.line;
+    placed.block = rowsLaid.block;
+    boxes.push_back({callout.key, placed.anchor, rowsLaid.size});
     laid.callouts.push_back(placed);
   }
   // Off the part: away from the middle of the measured points.
@@ -281,11 +278,8 @@ MeasureReadoutOverlay::Layout MeasureReadoutOverlay::layout() {
   for (std::size_t i = 0; i < laid.callouts.size() && i < rects.size(); ++i) {
     LaidCallout& placed = laid.callouts[i];
     placed.box = rects[i];
-    const MeasureCallout& callout = m_readout.callouts[placed.callout];
-    double tagWidth = 0.0;
-    for (const LaidRow& row : placed.rows) {
-      tagWidth = std::max(tagWidth, metrics.horizontalAdvance(callout.rows[row.row].name) + 2.0 * kPad);
-    }
+    const double tagWidth = placed.tagWidth;
+    const double line = placed.line;
     double y = placed.box.top();
     for (LaidRow& row : placed.rows) {
       if (placed.stacked) {
@@ -643,7 +637,13 @@ void MeasureReadoutOverlay::paintEvent(QPaintEvent* /*event*/) {
       painter.setPen(textOn(tag));
       painter.drawText(row.tag.adjusted(kPad, 0.0, -kPad, 0.0), Qt::AlignLeft | Qt::AlignVCenter, shownRow.name);
       painter.setPen(ink);
-      painter.drawText(row.value.adjusted(kPad, 0.0, -kPad, 0.0), Qt::AlignLeft | Qt::AlignVCenter, shownRow.value);
+      if (laid.stacked) {
+        painter.drawText(row.value.adjusted(kPad, 0.0, -kPad, 0.0), Qt::AlignLeft | Qt::AlignVCenter,
+                         shownRow.value);
+      } else {
+        // On the callout's decimal axis (mitcad#4540).
+        drawAlignedValue(&painter, row.value.adjusted(kPad, 0.0, -kPad, 0.0), shownRow.value, font(), laid.block);
+      }
       if (!m_hovered.isEmpty() && shownRow.key == m_hovered) {
         painter.setPen(QPen(hover, 2.0));
         painter.setBrush(Qt::NoBrush);

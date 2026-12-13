@@ -2056,6 +2056,13 @@ void SketchController::toggleConstruction() {
   qDebug().noquote() << QStringLiteral("Construction %1: %2")
                             .arg(allConstruction ? QStringLiteral("off") : QStringLiteral("on"),
                                  QJsonDocument(curves).toJson(QJsonDocument::Compact));
+  // Keep selection off (mitcad#4537, GitHub mitcad/Mitcad#1543): as after
+  // a constraint, the converted curves are no longer selected.
+  if (!keepSelectionAfterConstraint()) {
+    keepConstraintSelection(QString(), Selection());
+    m_host.setSelection({});
+    qDebug().noquote() << QStringLiteral("Construction: the selection is cleared (Keep selection off)");
+  }
 }
 
 void SketchController::toggleCenterline() {
@@ -4768,7 +4775,7 @@ void SketchController::hint(const QString& message) {
   }
   // The prompt that follows a notice keeps it in front, once, at the
   // notice's level (mitcad#1051).
-  m_host.showStatus(QStringLiteral("%1 %2").arg(m_notice, message), m_noticeLevel);
+  m_host.showNotice(QStringLiteral("%1 %2").arg(m_notice, message), m_noticeLevel);
   m_notice.clear();
   m_noticeLevel = NoticeLevel::Hint;
 }
@@ -4780,7 +4787,7 @@ void SketchController::notice(const QString& message, NoticeLevel level) {
   if (level != NoticeLevel::Hint) {
     qDebug().noquote() << QStringLiteral("Sketch notice level: %1").arg(noticeLevelName(level));
   }
-  m_host.showStatus(m_notice, level);
+  m_host.showNotice(m_notice, level);
 }
 
 void SketchController::error(const QString& message) {

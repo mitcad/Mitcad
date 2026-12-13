@@ -12536,12 +12536,24 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 %2: den navngiver intet legeme</translation>
     </message>
     <message>
+        <source>%1 (major diameter %2 mm, pitch %3 mm)</source>
+        <translation>%1 (største diameter %2 mm, stigning %3 mm)</translation>
+    </message>
+    <message>
         <source>%1 Move it within them, or take it out of the pattern.</source>
         <translation>%1 Flyt det indenfor dem, eller tag det ud af mønsteret.</translation>
     </message>
     <message>
         <source>%1 appearances made, expected %2</source>
         <translation>%1 udseender oprettet, %2 forventet</translation>
+    </message>
+    <message>
+        <source>%1 cannot be patterned or mirrored as a feature: a %2 has no tool body to repeat; to copy what it made, choose Bodies as the type and select its bodies</source>
+        <translation>%1 kan ikke mønstres eller spejles som en feature: %2 har intet værktøjslegeme at gentage; for at kopiere det, den lavede, skal du vælge Legemer som type og vælge dens legemer</translation>
+    </message>
+    <message>
+        <source>%1 conflicts: version %2 of its id is known with other values (%3); nothing was imported</source>
+        <translation>%1 er i konflikt: version %2 af dets id er kendt med andre værdier (%3); intet blev importeret</translation>
     </message>
     <message>
         <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount</source>
@@ -12592,8 +12604,32 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 følger %2, som er uden for værktøjsbanemønsteret, og kopier af det ville skære i ubearbejdet materiale. Tilføj %3 til mønstret eller fjern %4.</translation>
     </message>
     <message>
+        <source>%1 follows an offset; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>%1 følger en forskydning; vælg alle forskydningens kurver for at slette dem sammen, eller brug Konverter til ikke-linket skitsegeometri</translation>
+    </message>
+    <message>
+        <source>%1 follows offset %2; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>%1 følger forskydning %2; vælg alle forskydningens kurver for at slette dem sammen, eller brug Konverter til ikke-linket skitsegeometri</translation>
+    </message>
+    <message>
         <source>%1 has a mount frame %2 already: give the face another name</source>
         <translation>%1 har allerede en monteringsramme %2: giv fladen et andet navn</translation>
+    </message>
+    <message>
+        <source>%1 has a thread list of that name already</source>
+        <translation>%1 har allerede en gevindliste med det navn</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size %2 already</source>
+        <translation>%1 har allerede en gevindstørrelse %2</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already</source>
+        <translation>%1 har allerede en gevindstørrelse med det id</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already: an id is unique within its place</source>
+        <translation>%1 har allerede en gevindstørrelse med det id: et id er entydigt inden for sit sted</translation>
     </message>
     <message>
         <source>%1 has an operation the setup does not have.</source>
@@ -12636,12 +12672,32 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 har ingen monteringsopsætning: vælg den flade, den ligger på, og dens monteringshuller, og erstat derefter igen</translation>
     </message>
     <message>
+        <source>%1 has no newer library size to take</source>
+        <translation>%1 har ingen nyere biblioteksstørrelse at tage</translation>
+    </message>
+    <message>
         <source>%1 has no operations.</source>
         <translation>%1 har ingen operationer.</translation>
     </message>
     <message>
         <source>%1 has no result before the sketch</source>
         <translation>%1 har intet resultat før skitsen</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread list</source>
+        <translation>%1 har ingen sådan gevindliste</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread size</source>
+        <translation>%1 har ingen sådan gevindstørrelse</translation>
+    </message>
+    <message>
+        <source>%1 has no thread list “%2”</source>
+        <translation>%1 har ingen gevindliste “%2”</translation>
+    </message>
+    <message>
+        <source>%1 has no thread size %2</source>
+        <translation>%1 har ingen gevindstørrelse %2</translation>
     </message>
     <message>
         <source>%1 holds the component the Build parts go in: mount another component</source>
@@ -12652,8 +12708,16 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 er et legeme i %2, ikke i %3</translation>
     </message>
     <message>
+        <source>%1 is a copy of a set of mounts: pattern the set&apos;s first mount</source>
+        <translation>%1 er en kopi af et sæt monteringer: lav mønster af sættets første montering</translation>
+    </message>
+    <message>
         <source>%1 is an open edge of a surface, which a 3D sketch does not keep linked (it keeps named edges, vertices and sketch entities one by one)</source>
         <translation>%1 er en åben kant på en flade, som en 3D-skitse ikke holder forbundet (den holder navngivne kanter, hjørner og skitseelementer én ad gangen)</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself and cannot be a property of the template</source>
+        <translation>%1 udfyldes af sig selv og kan ikke være en egenskab i skabelonen</translation>
     </message>
     <message>
         <source>%1 is in %2 and %3: an operation is in one pattern only.</source>
@@ -12676,6 +12740,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 er ingen monteret komponent</translation>
     </message>
     <message>
+        <source>%1 is not a joint whose frames can be shown</source>
+        <translation>%1 er ikke et led, hvis rammer kan vises</translation>
+    </message>
+    <message>
         <source>%1 is not a model edge: a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or an edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
         <translation>%1 er ikke en modelkant: en overgangs ende er en kurve i skitsen (&quot;c3&quot;) eller en kant, {&quot;body&quot;, &quot;edge&quot;} eller {&quot;body&quot;, &quot;free_edges&quot;}</translation>
     </message>
@@ -12684,12 +12752,28 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 er hverken én kurve i skitsen eller én kant på et legeme</translation>
     </message>
     <message>
+        <source>%1 is not placed in the component the Build parts go in</source>
+        <translation>%1 er ikke placeret i den komponent, som Byg-delene går i</translation>
+    </message>
+    <message>
+        <source>%1 is the first of a repeated set: this pattern puts its copies elsewhere than along its profile; change the set&apos;s count and distance, or pattern a mount of its own</source>
+        <translation>%1 er den første i et gentaget sæt: dette mønster placerer dets kopier andre steder end langs dets profil; ændr sættets antal og afstand, eller lav mønster af en montering for sig</translation>
+    </message>
+    <message>
         <source>%1 items on the sheet are set aside as forming operations: hardware pressed into it, or features formed into it; the sheet and the Flat Pattern keep the hole each leaves through the sheet</source>
         <translation>%1 elementer på pladen sættes til side som formningsoperationer: beslag presset ind i den eller funktioner formet ind i den; pladen og Udfoldningen beholder det hul, som hver efterlader gennem pladen</translation>
     </message>
     <message>
         <source>%1 items set aside are fused into the sheet with no trace of the holes they are mounted in: the sheet and the Flat Pattern keep their bores, which may be smaller; cut each mounting hole there with a Hole of its diameter</source>
         <translation>%1 elementer sat til side er smeltet ind i pladen uden spor af de huller, de er monteret i: pladen og Udfoldningen beholder deres boringer, som kan være mindre; skær hvert monteringshul der med et Hul med dets diameter</translation>
+    </message>
+    <message>
+        <source>%1 library thread sizes have this designation: %2; name the basis, or choose by library and id</source>
+        <translation>%1 gevindstørrelser i biblioteket har denne betegnelse: %2; angiv grundlaget, eller vælg efter bibliotek og id</translation>
+    </message>
+    <message>
+        <source>%1 made no surface body to copy</source>
+        <translation>%1 lavede intet fladelegeme at kopiere</translation>
     </message>
     <message>
         <source>%1 must be written in one of G54 to G59.</source>
@@ -12736,8 +12820,32 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 rækker ud over en ende af %2</translation>
     </message>
     <message>
+        <source>%1 refers to a parameter and cannot be a property of the template</source>
+        <translation>%1 henviser til en parameter og kan ikke være en egenskab i skabelonen</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself through %2: a value cannot refer back to itself</source>
+        <translation>%1 henviser til sig selv via %2: en værdi kan ikke henvise tilbage til sig selv</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself: a value cannot refer back to itself</source>
+        <translation>%1 henviser til sig selv: en værdi kan ikke henvise tilbage til sig selv</translation>
+    </message>
+    <message>
+        <source>%1 sews its patch onto the body it fills, which a copy of the feature cannot repeat: to copy that body with its patch, choose Bodies as the type and select the body</source>
+        <translation>%1 syr sin patch på det legeme, den fylder; en kopi af featuren kan ikke gentage det: for at kopiere det legeme med sin patch skal du vælge Legemer som type og vælge legemet</translation>
+    </message>
+    <message>
         <source>%1 sides were read, not two</source>
         <translation>%1 sider blev læst, ikke to</translation>
+    </message>
+    <message>
+        <source>%1 sizes of the file have the id of a size of %2 with other values (%3): choose Keep existing, Replace or Keep both</source>
+        <translation>%1 størrelser i filen har id&apos;et på en størrelse i %2, men andre værdier (%3): vælg Behold eksisterende, Erstat eller Behold begge</translation>
+    </message>
+    <message>
+        <source>%1 would fail with the newer library size, so none was updated: %2</source>
+        <translation>%1 ville fejle med den nyere biblioteksstørrelse, så intet blev opdateret: %2</translation>
     </message>
     <message>
         <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
@@ -12772,6 +12880,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: en del refererer ingen filer</translation>
     </message>
     <message>
+        <source>%1: it has two properties named %2</source>
+        <translation>%1: den har to egenskaber med navnet %2</translation>
+    </message>
+    <message>
         <source>%1: its component list names no assembly</source>
         <translation>%1: komponentlisten nævner ingen samling</translation>
     </message>
@@ -12790,6 +12902,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1: reading configuration %2</source>
         <translation>%1: læser konfiguration %2</translation>
+    </message>
+    <message>
+        <source>%1: the label of the field %2 has no height</source>
+        <translation>%1: etiketten på feltet %2 har ingen højde</translation>
     </message>
     <message>
         <source>%1: the license %2 is not one MitCad accepts for shared libraries</source>
@@ -12826,6 +12942,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1: the name is used by another row</source>
         <translation>%1: navnet bruges af en anden række</translation>
+    </message>
+    <message>
+        <source>%1: the newer library size cannot be taken: %2</source>
+        <translation>%1: den nyere biblioteksstørrelse kan ikke tages: %2</translation>
     </message>
     <message>
         <source>%1: the nozzle diameter must be greater than zero</source>
@@ -17226,6 +17346,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Kopier %1 fra biblioteket</translation>
     </message>
     <message>
+        <source>Copy Thread Size %1</source>
+        <translation>Kopiér gevindstørrelse %1</translation>
+    </message>
+    <message>
         <source>Copy in %1</source>
         <translation>Kopier i %1</translation>
     </message>
@@ -17686,6 +17810,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Slet tabel %1</translation>
     </message>
     <message>
+        <source>Delete Thread List %1</source>
+        <translation>Slet gevindliste %1</translation>
+    </message>
+    <message>
+        <source>Delete Thread Size %1</source>
+        <translation>Slet gevindstørrelse %1</translation>
+    </message>
+    <message>
         <source>Delete a profile</source>
         <translation>Sletning af en profil</translation>
     </message>
@@ -17826,6 +17958,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Dupliker CAM-operation</translation>
     </message>
     <message>
+        <source>Duplicate Thread Size %1</source>
+        <translation>Duplikér gevindstørrelse %1</translation>
+    </message>
+    <message>
         <source>Each strain and stress of the stress–strain curve must be a number</source>
         <translation>Hver belastning og spænding i spænding-tøjningskurven skal være et tal</translation>
     </message>
@@ -17952,6 +18088,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Edit Text in %1</source>
         <translation>Rediger tekst i %1</translation>
+    </message>
+    <message>
+        <source>Edit Thread Size %1</source>
+        <translation>Redigér gevindstørrelse %1</translation>
     </message>
     <message>
         <source>Edit hatching on %1 of %2</source>
@@ -19036,6 +19176,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Skjul Dimensioner af %1</translation>
     </message>
     <message>
+        <source>Hide Joints</source>
+        <translation>Skjul led</translation>
+    </message>
+    <message>
         <source>Hide Origin</source>
         <translation>Skjul oprindelse</translation>
     </message>
@@ -19290,6 +19434,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Import Table %1</source>
         <translation>Importtabel %1</translation>
+    </message>
+    <message>
+        <source>Import Thread List %1</source>
+        <translation>Importér gevindliste %1</translation>
     </message>
     <message>
         <source>Import levels and grids</source>
@@ -19698,6 +19846,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Keep %1 model annotations in %2</source>
         <translation>Hold %1 model anmærkninger i %2</translation>
+    </message>
+    <message>
+        <source>Keep Thread Sizes</source>
+        <translation>Behold gevindstørrelser</translation>
     </message>
     <message>
         <source>Keep a formula result within bounds</source>
@@ -20614,6 +20766,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Multi-værktøj ramming volumen</translation>
     </message>
     <message>
+        <source>My library</source>
+        <translation>Mit bibliotek</translation>
+    </message>
+    <message>
         <source>Name Bodies</source>
         <translation>Navneorganer</translation>
     </message>
@@ -20668,6 +20824,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>New Component %1</source>
         <translation>Ny komponent %1</translation>
+    </message>
+    <message>
+        <source>New Thread List %1</source>
+        <translation>Ny gevindliste %1</translation>
+    </message>
+    <message>
+        <source>New Thread Size %1</source>
+        <translation>Ny gevindstørrelse %1</translation>
     </message>
     <message>
         <source>Newer on the remote</source>
@@ -22342,6 +22506,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Reference%1 er i et andet dokument</translation>
     </message>
     <message>
+        <source>Refers to nothing in this design: %1; shown as written</source>
+        <translation>Henviser ikke til noget i dette design: %1; vist som skrevet</translation>
+    </message>
+    <message>
         <source>Refreshing the index</source>
         <translation>Opdatering af indekset</translation>
     </message>
@@ -22516,6 +22684,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Rename Table %1 to %2</source>
         <translation>Omdøb tabel %1 til %2</translation>
+    </message>
+    <message>
+        <source>Rename Thread List %1</source>
+        <translation>Omdøb gevindliste %1</translation>
     </message>
     <message>
         <source>Renamed from %1</source>
@@ -23308,6 +23480,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Show Folded Body</source>
         <translation>Vis foldet legeme</translation>
+    </message>
+    <message>
+        <source>Show Joints</source>
+        <translation>Vis led</translation>
     </message>
     <message>
         <source>Show Origin</source>
@@ -26710,6 +26886,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Dette indlæg blev reddet af en nyere MitCad, som skriver programmer på måder denne MitCad ikke ved: den nægter at skrive med det snarere end at skrive programmet anderledes.</translation>
     </message>
     <message>
+        <source>This project</source>
+        <translation>Dette projekt</translation>
+    </message>
+    <message>
         <source>This remote does not accept MitCad&apos;s lock references</source>
         <translation>Denne fjernbetjening accepterer ikke MitCad&apos;s låsereferencer</translation>
     </message>
@@ -26756,6 +26936,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>Thread Angle (deg)</source>
         <translation>Gevindvinkel (grader)</translation>
+    </message>
+    <message>
+        <source>Thread Sizes</source>
+        <translation>Gevindstørrelser</translation>
     </message>
     <message>
         <source>Thread depth</source>
@@ -27496,12 +27680,24 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>Opdater CAM Værktøjer</translation>
     </message>
     <message>
+        <source>Update Filament Print Settings</source>
+        <translation>Opdater filamentets udskriftsindstillinger</translation>
+    </message>
+    <message>
         <source>Update Library Components</source>
         <translation>Opdater bibliotekskomponenter</translation>
     </message>
     <message>
         <source>Update Link %1</source>
         <translation>Opdater link %1</translation>
+    </message>
+    <message>
+        <source>Update Thread Size from Library</source>
+        <translation>Opdatér gevindstørrelse fra bibliotek</translation>
+    </message>
+    <message>
+        <source>Update Thread Sizes from Library</source>
+        <translation>Opdatér gevindstørrelser fra bibliotek</translation>
     </message>
     <message>
         <source>Update the proposed weld symbols of %1</source>
@@ -28018,10 +28214,6 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 frame has no footprint (a foot&apos;s)</source>
         <translation>en %1 ramme har ingen footprint (en fod&apos;s)</translation>
-    </message>
-    <message>
-        <source>a %1 frame has no height (a grid&apos;s or a foot&apos;s)</source>
-        <translation>en %1 ramme har ingen højde (et gitter eller en fod)</translation>
     </message>
     <message>
         <source>a %1 frame has no pitch (a grid&apos;s or a foot&apos;s)</source>
@@ -29968,6 +30160,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>et valgt legeme er ikke lavet af designets funktioner: fjern afkrydsningen</translation>
     </message>
     <message>
+        <source>a chosen thread has no newer library size to take</source>
+        <translation>et valgt gevind har ingen nyere biblioteksstørrelse at tage</translation>
+    </message>
+    <message>
         <source>a chunk %1 where its name was expected</source>
         <translation>et stykke %1, hvor dens navn blev forventet</translation>
     </message>
@@ -31230,10 +31426,6 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a custom thread has no designation: its major diameter and pitch are given (`custom`)</source>
         <translation>et brugerdefineret gevind har ingen betegnelse: dens hoveddiameter og pitch er givet (`custom`)</translation>
-    </message>
-    <message>
-        <source>a custom thread has no tolerance class</source>
-        <translation>en brugerdefineret tråd har ingen toleranceklasse</translation>
     </message>
     <message>
         <source>a custom thread needs its size: `custom` with its `major` diameter and `pitch`</source>
@@ -33176,6 +33368,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>en dannet bøjning er ikke, hvor dens flade sider sætter den: de rører ikke det langs sine tangentlinjer</translation>
     </message>
     <message>
+        <source>a formed bend split by a hole or cut-out across it cannot be developed from its faces: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>en formet bøjning, der deles af et hul eller en udskæring på tværs af den, kan ikke foldes ud fra sine flader: stykkerne af dens cylinder ender ikke, hvor kanterne på dens plane flader ender</translation>
+    </message>
+    <message>
         <source>a formed bend&apos;s wall is %1 mm thick between its two cylindrical faces, but the rules&apos; thickness is %2 mm: choose rules of the body&apos;s thickness</source>
         <translation>en formet bøjnings væg er %1 mm tyk mellem sine to cylindriske flader, men reglernes tykkelse er %2 mm: vælg regler af legemets tykkelse</translation>
     </message>
@@ -34156,6 +34352,18 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>en biblioteksstruktur har brug for komponentens nøjagtige commit</translation>
     </message>
     <message>
+        <source>a library thread size gives the thread&apos;s size: leave out `custom.%1`</source>
+        <translation>en gevindstørrelse i biblioteket angiver gevindets størrelse: udelad `custom.%1`</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`, or by its `designation` (and `basis`): %1</source>
+        <translation>en gevindstørrelse i biblioteket angives med sit `library` og `id` eller med sin `designation` (og `basis`): %1</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`: %1</source>
+        <translation>en gevindstørrelse i biblioteket angives med sit `library` og `id`: %1</translation>
+    </message>
+    <message>
         <source>a library&apos;s item keeps its own version and origin</source>
         <translation>Et biblioteks element bevarer sin egen version og oprindelse</translation>
     </message>
@@ -34182,6 +34390,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a line does not start at its anchor</source>
         <translation>en linje starter ikke ved sit anker</translation>
+    </message>
+    <message>
+        <source>a line drawn in the view or an edge extension&apos;s line is a reference of an angle dimension only</source>
+        <translation>en linje tegnet i visningen eller en kantudvidelses linje er kun en reference for et vinkelmål</translation>
     </message>
     <message>
         <source>a line has a length</source>
@@ -35080,6 +35292,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>en monteret komponent måles fra ende A, ende B eller midten</translation>
     </message>
     <message>
+        <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
+        <translation>en monteret komponent mønstres med et Rektangulært, Cirkulært eller Mønster langs bane eller med Spejl, ikke med %1</translation>
+    </message>
+    <message>
         <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
         <translation>en monteret komponent drejer i kvartomdrejninger: 0, 90, 180 eller 270 grader</translation>
     </message>
@@ -35830,6 +36046,14 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a pattern of %1 places %2</source>
         <translation>et mønster af %1 steder %2</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component patterns it alone: leave the other components out of the pattern of %1</source>
+        <translation>et mønster af en monteret komponent mønstrer kun den: lad de andre komponenter ude af mønsteret for %1</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component takes no other fields</source>
+        <translation>et mønster af en monteret komponent tager ingen andre felter</translation>
     </message>
     <message>
         <source>a pattern of components is spaced by Spacing or Extent</source>
@@ -36812,6 +37036,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>en trykplade</translation>
     </message>
     <message>
+        <source>a print settings update needs one filament preset</source>
+        <translation>Opdatering af udskriftsindstillinger kræver én filamentforudindstilling</translation>
+    </message>
+    <message>
         <source>a printed ball of %1 mm does not reach the print bed in a %2 mm wide bearing: %3 mm at least</source>
         <translation>en trykt kugle på %1 mm når ikke frem til printbrættet i et %2 mm bredt leje: mindst %3 mm</translation>
     </message>
@@ -37030,6 +37258,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a property needs a key</source>
         <translation>en ejendom har brug for en nøgle</translation>
+    </message>
+    <message>
+        <source>a property needs a name</source>
+        <translation>en egenskab skal have et navn</translation>
     </message>
     <message>
         <source>a property set needs a name</source>
@@ -38452,6 +38684,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>En størrelse ud over hukommelsen</translation>
     </message>
     <message>
+        <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
+        <translation>en størrelse med et flergænget gevind kan ikke duplikeres til et gevindbibliotek</translation>
+    </message>
+    <message>
         <source>a sketch curve</source>
         <translation>en skitsekurve</translation>
     </message>
@@ -39440,6 +39676,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>en konus på en overflade ekstrudering af kurver</translation>
     </message>
     <message>
+        <source>a taper thread cannot be duplicated into a thread library</source>
+        <translation>et konisk gevind kan ikke duplikeres til et gevindbibliotek</translation>
+    </message>
+    <message>
         <source>a tapered curved face: FreeCAD tapers by offsetting planar wires (its own extrusion fails)</source>
         <translation>en tilspidset buet overflade: FreeCAD tilspidser ved at forskyde planære ledninger (dets egen ekstrudering fejler)</translation>
     </message>
@@ -39672,6 +39912,26 @@ Licenstekst: https://spdx.org/licenses/%2.html
         <translation>en tråd, hvorfra værktøjet ikke er kendt</translation>
     </message>
     <message>
+        <source>a thread library is My library (`user`) or This project (`project`)</source>
+        <translation>et gevindbibliotek er Mit bibliotek (`user`) eller Dette projekt (`project`)</translation>
+    </message>
+    <message>
+        <source>a thread list needs a name</source>
+        <translation>en gevindliste skal have et navn</translation>
+    </message>
+    <message>
+        <source>a thread list needs its schema version</source>
+        <translation>en gevindliste skal have sin skemaversion</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name may have at most %1 characters</source>
+        <translation>en gevindlistes navn må højst have %1 tegn</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name must be one line of text</source>
+        <translation>en gevindlistes navn skal være én linje tekst</translation>
+    </message>
+    <message>
         <source>a thread of several starts is not made with rounded crests and roots</source>
         <translation>et gevind med flere gange laves ikke med afrundede toppe og bunde</translation>
     </message>
@@ -39690,6 +39950,42 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread over the whole wall has no room to fade out: give it a depth</source>
         <translation>en tråd over hele væggen har ingen plads til at falme ud: give det en dybde</translation>
+    </message>
+    <message>
+        <source>a thread size needs its designation, major diameter and pitch</source>
+        <translation>en gevindstørrelse skal have sin betegnelse, største diameter og stigning</translation>
+    </message>
+    <message>
+        <source>a thread size of a library needs a designation</source>
+        <translation>en gevindstørrelse i et bibliotek skal have en betegnelse</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s id is 1 to %1 letters, digits, hyphens, underscores or dots</source>
+        <translation>en gevindstørrelses id er 1 til %1 bogstaver, cifre, bindestreger, understreger eller punktummer</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s major diameter must be greater than zero</source>
+        <translation>en gevindstørrelses største diameter skal være større end nul</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin is a thread library, `user` or `project`, not `%1`</source>
+        <translation>en gevindstørrelses oprindelse er et gevindbibliotek, `user` eller `project`, ikke `%1`</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the id of the library&apos;s size</source>
+        <translation>en gevindstørrelses oprindelse skal have id&apos;et på bibliotekets størrelse</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the version copied, 1 or more</source>
+        <translation>en gevindstørrelses oprindelse skal have den kopierede version, 1 eller højere</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s pitch must be greater than zero</source>
+        <translation>en gevindstørrelses stigning skal være større end nul</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s version is 1 or more</source>
+        <translation>en gevindstørrelses version er 1 eller højere</translation>
     </message>
     <message>
         <source>a thread with rounded crests and roots takes no extra clearance</source>
@@ -39714,6 +40010,18 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread without its lead</source>
         <translation>en tråd uden sin ledning</translation>
+    </message>
+    <message>
+        <source>a thread would fail with the newer library size, so none was updated: %1</source>
+        <translation>et gevind ville fejle med den nyere biblioteksstørrelse, så intet blev opdateret: %1</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are measured by a diameter dimension</source>
+        <translation>et gevinds linjer måles med et diametermål</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are picked by its threaded face alone</source>
+        <translation>et gevinds linjer plukkes kun via dets gevindflade</translation>
     </message>
     <message>
         <source>a thread&apos;s major diameter must be greater than zero, got %1</source>
@@ -41294,6 +41602,10 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge extension takes one or two straight edges</source>
         <translation>En kantforlængelse tager en eller to lige kanter</translation>
+    </message>
+    <message>
+        <source>an edge extension&apos;s line or a line drawn in the view is picked whole</source>
+        <translation>en kantudvidelses linje eller en linje tegnet i visningen vælges hel</translation>
     </message>
     <message>
         <source>an edge flange on a sheet no contour base flange read made is not translated yet</source>
@@ -42918,6 +43230,26 @@ Licenstekst: https://spdx.org/licenses/%2.html
     <message>
         <source>another of its kind has the same size: their edges are not told apart</source>
         <translation>en anden af samme art har samme størrelse: deres kanter skelnes ikke</translation>
+    </message>
+    <message>
+        <source>%1 is not mounted by Mount Component: there is no mount to %2</source>
+        <translation>%1 er ikke monteret med Montér komponent: der er ingen montering (%2)</translation>
+    </message>
+    <message>
+        <source>Dissolve the mount of %1</source>
+        <translation>Opløs monteringen af %1</translation>
+    </message>
+    <message>
+        <source>Remove the mount of %1</source>
+        <translation>Fjern monteringen af %1</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no height (a grid&apos;s, a foot&apos;s or a shaft&apos;s)</source>
+        <translation>en %1-ramme har ingen højde (kun en gitter-, fod- eller skaftramme har det)</translation>
+    </message>
+    <message>
+        <source>a mount frame&apos;s body is not in the component</source>
+        <translation>en monteringsrammes legeme er ikke i komponenten</translation>
     </message>
     <message>
         <source>another reference</source>
@@ -57506,10 +57838,6 @@ ament_package()
         <translation>ingen gemme af denne fil venter</translation>
     </message>
     <message>
-        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links or libraries</source>
-        <translation>ingen scenarie %1: rejser, problemer, feedback, fællesskab, grupper, grupper-pro, aktivitet, links eller biblioteker</translation>
-    </message>
-    <message>
         <source>no second direction</source>
         <translation>ingen anden retning</translation>
     </message>
@@ -58558,6 +58886,10 @@ ament_package()
         <translation>rivekant %1 ligger, hvor ingen to vægge i pladen mødes uden en bøjning imellem dem</translation>
     </message>
     <message>
+        <source>setup is for the preview only: give the component its mount setup first (build_mount_setup)</source>
+        <translation>setup er kun til forhåndsvisningen: giv først komponenten dens monteringsopsætning (build_mount_setup)</translation>
+    </message>
+    <message>
         <source>several stored bodies carry the moved body&apos;s faces</source>
         <translation>flere lagrede legemer bærer det flyttede legemes flader</translation>
     </message>
@@ -59290,6 +59622,10 @@ ament_package()
         <translation>hvor samlingen gemte den</translation>
     </message>
     <message>
+        <source>“%1” is no choice for a preset of a name the target has: copy, override or update_print_settings</source>
+        <translation>”%1” er ikke et valg for en forudindstilling med et navn, der allerede findes i målet: copy, override eller update_print_settings</translation>
+    </message>
+    <message>
         <source>“%1” is no map: base_color, normal, roughness, metalness, occlusion or displacement</source>
         <translation>“%1” er intet map: base_color, normal, roughness, metalness, occlusion eller displacement</translation>
     </message>
@@ -59426,8 +59762,20 @@ ament_package()
         <translation>%1; dens parametre gør den til %2, adskilt ved filens resultat</translation>
     </message>
     <message>
+        <source>A newer version</source>
+        <translation>En nyere version</translation>
+    </message>
+    <message>
         <source>a blend curve joins ends of sketch curves, model edges or curve features: pick one curve of a sketch or a 3D sketch, one edge of a body or a curve feature</source>
         <translation>en blandingskurve forbinder ender af skitsekurver, modelkanter eller kurvefunktioner: vælg én kurve i en skitse eller 3D-skitse, én kant på et legeme eller en kurvefunktion</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the Whitworth profile leaves no core (the pitch must be under %3 mm)</source>
+        <translation>et tilpasset gevinds stigning på %1 mm er for grov til dets diameter på %2 mm: Whitworth-profilen levner ingen kerne (stigningen skal være under %3 mm)</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the trapezoidal profile with its crest clearance leaves no core</source>
+        <translation>et tilpasset gevinds stigning på %1 mm er for grov til dets diameter på %2 mm: trapezprofilen med dens topfrigang levner ingen kerne</translation>
     </message>
     <message>
         <source>a decal goes on a face that unrolls flat; this face bends in two directions</source>
@@ -59462,6 +59810,14 @@ ament_package()
         <translation>et tilspidset område på fladen har en top for hver af sine løkker</translation>
     </message>
     <message>
+        <source>a thread&apos;s designation may have at most %1 characters, got %2</source>
+        <translation>et gevinds betegnelse må højst have %1 tegn, fik %2</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s designation must be one line of text without control characters</source>
+        <translation>et gevinds betegnelse skal være én tekstlinje uden kontroltegn</translation>
+    </message>
+    <message>
         <source>a value of a text is not a finite number</source>
         <translation>en værdi i en tekst er ikke et endeligt tal</translation>
     </message>
@@ -59490,6 +59846,10 @@ ament_package()
         <translation>en forskydning af dens vægende blev ikke afkodet</translation>
     </message>
     <message>
+        <source>another size of the list has this designation: a designation is unique within its list</source>
+        <translation>en anden størrelse i listen har denne betegnelse: en betegnelse er entydig inden for sin liste</translation>
+    </message>
+    <message>
         <source>bend position %1: MitCad&apos;s flange has no such position (inside, outside, bend line, edge, side tangent)</source>
         <translation>bukkeposition %1: MitCads flange har ingen sådan position (inderside, yderside, bukkelinje, kant, sidetangent)</translation>
     </message>
@@ -59500,6 +59860,38 @@ ament_package()
     <message>
         <source>bodies[%1]: grain must be a direction with a length</source>
         <translation>bodies[%1]: kornet skal være en retning med en længde</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 cannot be mounted where the pattern puts it: %3 mm or a turn off</source>
+        <translation>kopi %1 af %2 kan ikke monteres, hvor mønsteret placerer den: afviger %3 mm eller en drejning</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 is turned by %3° on its side: a mounted component turns in quarter turns</source>
+        <translation>kopi %1 af %2 er drejet %3° på siden: en monteret komponent drejes i kvartomdrejninger</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no side of a profile: a mounted component&apos;s pattern puts each copy on a profile&apos;s side (turned about a profile&apos;s axis, mirrored across a plane of the frame or repeated along a profile)</source>
+        <translation>kopi %1 af %2 havner ikke på nogen side af en profil: mønsteret af en monteret komponent placerer hver kopi på en profils side (drejet om en profils akse, spejlet over et plan i rammen eller gentaget langs en profil)</translation>
+    </message>
+    <message>
+        <source>copy the size to the other place</source>
+        <translation>kopiér størrelsen til det andet sted</translation>
+    </message>
+    <message>
+        <source>cross-clause triplet</source>
+        <translation>tripel på tværs af klausuler</translation>
+    </message>
+    <message>
+        <source>every copy of the faces lands where the faces are, so the body does not change</source>
+        <translation>hver kopi af fladerne havner, hvor fladerne er, så legemet ændres ikke</translation>
+    </message>
+    <message>
+        <source>formed bend %1, split by a hole or cut-out across it: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>formet bøjning %1, delt af et hul eller en udskæring på tværs af den: stykkerne af dens cylinder ender ikke, hvor kanterne på dens plane flader ender</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend would shorten it, and a hole or cut-out across it splits it</source>
+        <translation>formet bøjning %1: et rivsnit, hvor vægge mødes uden en bøjning, ville forkorte den, og et hul eller en udskæring på tværs af den deler den</translation>
     </message>
     <message>
         <source>give the holes&apos; depth: a distance above 0</source>
@@ -59514,6 +59906,14 @@ ament_package()
         <translation>dens centermarkering er ikke længere på en rund flade set fra siden</translation>
     </message>
     <message>
+        <source>its designation is also the designation of %1 in the same list</source>
+        <translation>dens betegnelse er også betegnelsen for %1 i samme liste</translation>
+    </message>
+    <message>
+        <source>its edge is not one of its edge extension&apos;s</source>
+        <translation>dens kant er ikke en af dens kantudvidelses kanter</translation>
+    </message>
+    <message>
         <source>its edge&apos;s length was not found</source>
         <translation>længden af dens kant blev ikke fundet</translation>
     </message>
@@ -59522,12 +59922,24 @@ ament_package()
         <translation>dens vendebyte er ikke kendt</translation>
     </message>
     <message>
+        <source>its id is also the id of %1 in the same list</source>
+        <translation>dens id er også id&apos;et for %1 i samme liste</translation>
+    </message>
+    <message>
+        <source>its id is also used by the list “%1” (%2): neither list is loaded</source>
+        <translation>dens id bruges også af listen “%1” (%2): ingen af listerne er indlæst</translation>
+    </message>
+    <message>
         <source>its parameters are those of no hem form</source>
         <translation>dens parametre er ingen omlægsforms</translation>
     </message>
     <message>
         <source>its round face is no longer seen from the side: no centerline runs along it</source>
         <translation>dens runde flade ses ikke længere fra siden: ingen midterlinje løber langs den</translation>
+    </message>
+    <message>
+        <source>its sizes must be a list</source>
+        <translation>dens størrelser skal være en liste</translation>
     </message>
     <message>
         <source>its stored form (%1) is not the form of its parameters</source>
@@ -59546,8 +59958,20 @@ ament_package()
         <translation>dens vægs ender er forskudt fra valgte flader, punkter eller planer: MitCads flange løber kun mellem valgte objekter uden forskydning</translation>
     </message>
     <message>
+        <source>no library thread size is designated %1</source>
+        <translation>ingen gevindstørrelse i biblioteket har betegnelsen %1</translation>
+    </message>
+    <message>
+        <source>no proof of the edge recipe&apos;s topology names one edge</source>
+        <translation>intet bevis for kantopskriftens topologi udpeger én kant</translation>
+    </message>
+    <message>
         <source>no rivet nut for the screw size %1: the sizes are %2</source>
         <translation>ingen nitmøtrik til skruestørrelsen %1: størrelserne er %2</translation>
+    </message>
+    <message>
+        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries or library-versions</source>
+        <translation>intet scenarie %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries eller library-versions</translation>
     </message>
     <message>
         <source>no screw size fits the hole %1 of %2 mm: give the rivet nut&apos;s size</source>
@@ -59558,8 +59982,28 @@ ament_package()
         <translation>ingen skruestørrelse passer til hullet %1 på %2 mm: det får ingen skrue</translation>
     </message>
     <message>
+        <source>no thread of the design has a newer library size</source>
+        <translation>intet gevind i designet har en nyere biblioteksstørrelse</translation>
+    </message>
+    <message>
         <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
         <translation>ingen gevindstørrelse passer til hullet %1 på %2 mm: angiv gevindet</translation>
+    </message>
+    <message>
+        <source>no thread size of the libraries has that designation</source>
+        <translation>ingen gevindstørrelse i bibliotekerne har den betegnelse</translation>
+    </message>
+    <message>
+        <source>not a JSON file: %1</source>
+        <translation>ikke en JSON-fil: %1</translation>
+    </message>
+    <message>
+        <source>not a thread list</source>
+        <translation>ikke en gevindliste</translation>
+    </message>
+    <message>
+        <source>not a thread list (its format is not %1)</source>
+        <translation>ikke en gevindliste (dens format er ikke %1)</translation>
     </message>
     <message>
         <source>not an object</source>
@@ -60342,6 +60786,10 @@ ament_package()
         <translation>forskudte flader</translation>
     </message>
     <message>
+        <source>offset faces carrying their tangent faces</source>
+        <translation>forskydning af flader, der tager deres tangentflader med</translation>
+    </message>
+    <message>
         <source>offset from %1 by its attachment offset</source>
         <translation>offset fra %1 ved dens vedhæftning offset</translation>
     </message>
@@ -60610,6 +61058,10 @@ ament_package()
         <translation>kun en brugerdefineret tråd (standard `custom`) har en `custom` størrelse</translation>
     </message>
     <message>
+        <source>only a custom thread can be saved as a library size</source>
+        <translation>kun et brugerdefineret gevind kan gemmes som en biblioteksstørrelse</translation>
+    </message>
+    <message>
         <source>only a cut chooses the walls it leaves in sheet metal</source>
         <translation>kun et snit vælger de vægge, det efterlader i metalplader</translation>
     </message>
@@ -60864,6 +61316,14 @@ ament_package()
     <message>
         <source>only a weld symbol has welds</source>
         <translation>kun et svejsesymbol har svejsninger</translation>
+    </message>
+    <message>
+        <source>only an ISO Metric, Unified, Whitworth or trapezoidal size can be duplicated into a thread library</source>
+        <translation>kun en ISO-metrisk, Unified-, Whitworth- eller trapezstørrelse kan duplikeres til et gevindbibliotek</translation>
+    </message>
+    <message>
+        <source>only an angle dimension measures another corner of its lines</source>
+        <translation>kun et vinkelmål måler et andet hjørne af sine linjer</translation>
     </message>
     <message>
         <source>only an annotation on a view is hidden or shown again</source>
@@ -62366,6 +62826,10 @@ ament_package()
         <translation>Udskriftsprofiler slettet: %1</translation>
     </message>
     <message>
+        <source>print settings can only be updated in My library without merging separate materials</source>
+        <translation>Udskriftsindstillinger kan kun opdateres i Mit bibliotek uden at flette separate materialer</translation>
+    </message>
+    <message>
         <source>print_colors must be true or false</source>
         <translation>print_colors skal være sand eller falsk</translation>
     </message>
@@ -62560,6 +63024,10 @@ ament_package()
     <message>
         <source>property_types[%1]: the type %2 is defined twice</source>
         <translation>property_types [%1]: Typen %2 er defineret to gange</translation>
+    </message>
+    <message>
+        <source>proven by the item&apos;s history step</source>
+        <translation>bevist af elementets historiktrin</translation>
     </message>
     <message>
         <source>published on the form</source>
@@ -63100,6 +63568,10 @@ ament_package()
         <translation>vendte flader</translation>
     </message>
     <message>
+        <source>review the filament&apos;s print settings before updating</source>
+        <translation>Gennemgå filamentets udskriftsindstillinger før opdateringen</translation>
+    </message>
+    <message>
         <source>revolution extent %1 is not known</source>
         <translation>revolution omfang %1 er ikke kendt</translation>
     </message>
@@ -63588,6 +64060,10 @@ ament_package()
         <translation>segmenter rundt om</translation>
     </message>
     <message>
+        <source>select a material to update in My library</source>
+        <translation>Vælg et materiale, der skal opdateres i Mit bibliotek</translation>
+    </message>
+    <message>
         <source>select an occurrence for the %1&apos;s component</source>
         <translation>Vælg en forekomst for %1&apos;s komponent</translation>
     </message>
@@ -63606,6 +64082,10 @@ ament_package()
     <message>
         <source>select features or bodies</source>
         <translation>Vælg funktioner eller organer</translation>
+    </message>
+    <message>
+        <source>select one preset per material, printer and nozzle</source>
+        <translation>Vælg én forudindstilling pr. materiale, printer og dyse</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -65420,6 +65900,14 @@ ament_package()
         <translation>der bøjer sig</translation>
     </message>
     <message>
+        <source>that is no valid thread size id</source>
+        <translation>det er ikke et gyldigt id for en gevindstørrelse</translation>
+    </message>
+    <message>
+        <source>that size of My library is shadowed by the size of the same id in This project: choose the project&apos;s</source>
+        <translation>den størrelse i Mit bibliotek er skygget af størrelsen med samme id i Dette projekt: vælg projektets</translation>
+    </message>
+    <message>
         <source>that version deleted the design: it has nothing to release</source>
         <translation>den version slettede designet: det har intet at frigive</translation>
     </message>
@@ -67140,6 +67628,10 @@ ament_package()
         <translation>bøjningsradius over kanten</translation>
     </message>
     <message>
+        <source>the bend relief beside an end of the face&apos;s bend reaches into a bend beside it on the sheet&apos;s edge: a face whose edge stops further from that bend, or a narrower bend relief in the sheet&apos;s rules, leaves that bend whole</source>
+        <translation>bøjningsaflastningen ved en ende af fladens bøjning når ind i en nabobøjning på pladens kant: en flade, hvis kant stopper længere fra den bøjning, eller en smallere bøjningsaflastning i pladens regler, lader den bøjning være hel</translation>
+    </message>
+    <message>
         <source>the bend reliefs at the ends of a %1 mm boundary leave no flange</source>
         <translation>bøjningsaflastningerne i enderne af en %1 mm grænse efterlader ingen flange</translation>
     </message>
@@ -68036,6 +68528,10 @@ ament_package()
         <translation>bundens tykkelse skal være større end nul</translation>
     </message>
     <message>
+        <source>the bound history step does not treat exactly one edge</source>
+        <translation>det bundne historiktrin behandler ikke præcis én kant</translation>
+    </message>
+    <message>
         <source>the bound length changes its own placement</source>
         <translation>den bundne længde ændrer sin egen placering</translation>
     </message>
@@ -68258,6 +68754,10 @@ ament_package()
     <message>
         <source>the build has no items</source>
         <translation>Bygningen har ingen elementer</translation>
+    </message>
+    <message>
+        <source>the built-in thread sizes are MitCad&apos;s and cannot change: duplicate a size into My library or This project</source>
+        <translation>de indbyggede gevindstørrelser tilhører MitCad og kan ikke ændres: duplikér en størrelse til Mit bibliotek eller Dette projekt</translation>
     </message>
     <message>
         <source>the built-in transfer stopped unexpectedly</source>
@@ -68702,6 +69202,18 @@ ament_package()
     <message>
         <source>the chosen parts of %1 have no bodies to show</source>
         <translation>de valgte dele af %1 har ingen organer til at vise</translation>
+    </message>
+    <message>
+        <source>the chosen screw comes in no row of %1: the hole %2 gets it as it is</source>
+        <translation>den valgte skrue findes ikke i nogen række af %1: hullet %2 får den, som den er</translation>
+    </message>
+    <message>
+        <source>the chosen screw has no mounting frame or no sizes and lengths: choose another screw</source>
+        <translation>den valgte skrue har ingen monteringsramme eller ingen størrelser og længder: vælg en anden skrue</translation>
+    </message>
+    <message>
+        <source>the chosen screw is %1 mm thick and the hole %2 is for %3: it is not resized</source>
+        <translation>den valgte skrue er %1 mm tyk, og hullet %2 er til %3: dens størrelse ændres ikke</translation>
     </message>
     <message>
         <source>the chunk %1 at an offset has a length of %2, %3 bytes left</source>
@@ -69358,6 +69870,10 @@ ament_package()
     <message>
         <source>the copies could not be taken out: %1</source>
         <translation>Kopierne kunne ikke tages ud: %1</translation>
+    </message>
+    <message>
+        <source>the copies of %1 were mounted by a pattern, not repeated along its profile: edit each mount, or remove the copies and pattern it again</source>
+        <translation>kopierne af %1 blev monteret af et mønster, ikke gentaget langs dens profil: redigér hver montering, eller fjern kopierne og lav mønsteret igen</translation>
     </message>
     <message>
         <source>the copies of %1: %2</source>
@@ -70468,6 +70984,10 @@ ament_package()
         <translation>Designet er ikke i noget projekt</translation>
     </message>
     <message>
+        <source>the design is in no project: save it in a project folder first</source>
+        <translation>designet er ikke i noget projekt: gem det først i en projektmappe</translation>
+    </message>
+    <message>
         <source>the design is larger than the %1 MB a library&apos;s component may hold</source>
         <translation>designet er større end de %1 MB, som et biblioteks komponent kan indeholde</translation>
     </message>
@@ -70546,6 +71066,10 @@ ament_package()
     <message>
         <source>the design&apos;s SHA-256 is %1, not %2</source>
         <translation>designets SHA-256 er %1, ikke %2</translation>
+    </message>
+    <message>
+        <source>the design&apos;s copy of the same id and version has other values (%1): correct the size&apos;s id or version</source>
+        <translation>designets kopi med samme id og version har andre værdier (%1): ret størrelsens id eller version</translation>
     </message>
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
@@ -71178,6 +71702,10 @@ ament_package()
     <message>
         <source>the edge does not run along the face: pick an edge of the face&apos;s plane</source>
         <translation>kanten løber ikke langs fladen: vælg en kant af fladens plan</translation>
+    </message>
+    <message>
+        <source>the edge extension whose line it is is gone</source>
+        <translation>kantudvidelsen, hvis linje det er, er væk</translation>
     </message>
     <message>
         <source>the edge faces into a hollow the part closes round</source>
@@ -72292,6 +72820,10 @@ ament_package()
         <translation>fladerne på %1: %2</translation>
     </message>
     <message>
+        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>fladerne af et panel, som en udskæring deler i %1 stykker, danner ikke hver en region (%2 fundet)</translation>
+    </message>
+    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>fladerne på et gevind skal alle være interne eller alle eksterne</translation>
     </message>
@@ -72306,6 +72838,14 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>Nettets sider kan ikke alle vende den ene vej (dets overflade er ensidig)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>fladerne af panelet for en flade, som en udskæring deler i %1 stykker, danner ikke hver en region (%2 fundet)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
+        <translation>fladerne af panelet for flade %1, som en udskæring deler i %2 stykker, danner ikke hver en region (%3 fundet)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>
@@ -72422,6 +72962,10 @@ ament_package()
     <message>
         <source>the feature is gone</source>
         <translation>funktionen er væk</translation>
+    </message>
+    <message>
+        <source>the feature is not a custom thread</source>
+        <translation>funktionen er ikke et brugerdefineret gevind</translation>
     </message>
     <message>
         <source>the feature name is empty</source>
@@ -72548,6 +73092,10 @@ ament_package()
         <translation>filamentændringerne ved printhøjder går ind i en slicer&apos;s projekt: giv slicer (dialekt) for at skrive dem</translation>
     </message>
     <message>
+        <source>the filament does not match the selected material</source>
+        <translation>Filamentet svarer ikke til det valgte materiale</translation>
+    </message>
+    <message>
         <source>the filament&apos;s density is the material&apos;s density</source>
         <translation>Filamentets densitet er materialets densitet</translation>
     </message>
@@ -72586,6 +73134,10 @@ ament_package()
     <message>
         <source>the file could not be imported because it needs more memory than the system has left%1: the import was stopped at %2 before the system would end the process, and the design is as it was before the import</source>
         <translation>filen kunne ikke importeres, fordi den har brug for mere hukommelse end systemet har tilbage%1: Importen blev stoppet ved %2 før systemet ville afslutte processen, og designet er som det var før import</translation>
+    </message>
+    <message>
+        <source>the file could not be read: %1</source>
+        <translation>filen kunne ikke læses: %1</translation>
     </message>
     <message>
         <source>the file could not be written: %1</source>
@@ -72810,6 +73362,10 @@ ament_package()
     <message>
         <source>the file is outside the project, so the link is not followed; to follow it, move the file into the project, or make the folder that holds both a project (File › New Project…), then Update Link</source>
         <translation>filen er uden for projektet, så linket følges ikke; for at følge det skal du flytte filen ind i projektet eller oprette den mappe, der indeholder både et projekt (Filer › Nyt projekt…) og derefter Opdater Link</translation>
+    </message>
+    <message>
+        <source>the file is too large</source>
+        <translation>filen er for stor</translation>
     </message>
     <message>
         <source>the file is version %1 of the document; the design uses version %2</source>
@@ -73386,6 +73942,10 @@ ament_package()
     <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>flex-forespørgslen har brug for elementets uid</translation>
+    </message>
+    <message>
+        <source>the fold&apos;s bend relief at an end of its line reaches into a bend beside that end: a fold line that stops further from that bend, or a narrower relief, leaves the bend whole</source>
+        <translation>bøjningsaflastningen for folden ved en ende af dens linje når ind i en bøjning ved siden af den ende: en foldelinje, der stopper længere fra den bøjning, eller en smallere aflastning, lader bøjningen være hel</translation>
     </message>
     <message>
         <source>the fold&apos;s bend runs through a bead: fold clear of the bead by half its width</source>
@@ -74196,10 +74756,6 @@ ament_package()
         <translation>hullet monteret på gevindet: %1</translation>
     </message>
     <message>
-        <source>the hole frame %1 is gone</source>
-        <translation>hulrammen %1 er væk</translation>
-    </message>
-    <message>
         <source>the hole has no position</source>
         <translation>hullet har ingen position</translation>
     </message>
@@ -74488,6 +75044,10 @@ ament_package()
         <translation>Importen blev stoppet, før designet blev vendt</translation>
     </message>
     <message>
+        <source>the import would give the list “%1” two sizes designated %2; nothing was imported</source>
+        <translation>importen ville give listen “%1” to størrelser med betegnelsen %2; intet blev importeret</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>Importens hukommelsesgrænse</translation>
     </message>
@@ -74654,6 +75214,10 @@ ament_package()
     <message>
         <source>the item&apos;s fixed length is too short to reach between its ends</source>
         <translation>Varens faste længde er for kort til at nå mellem enderne</translation>
+    </message>
+    <message>
+        <source>the item&apos;s history step rounds no two edges of the face</source>
+        <translation>elementets historiktrin afrunder ikke to kanter på fladen</translation>
     </message>
     <message>
         <source>the item&apos;s nodes are all at one point</source>
@@ -75272,6 +75836,10 @@ ament_package()
         <translation>grænserne eller målet for %1 er ugyldige</translation>
     </message>
     <message>
+        <source>the line drawn in the view is gone</source>
+        <translation>linjen tegnet i visningen er væk</translation>
+    </message>
+    <message>
         <source>the line has no direction</source>
         <translation>linjen har ingen retning</translation>
     </message>
@@ -75322,6 +75890,10 @@ ament_package()
     <message>
         <source>the line&apos;s offset is a number</source>
         <translation>linjens forskydning er et tal</translation>
+    </message>
+    <message>
+        <source>the lineage key of its reference</source>
+        <translation>afstamningsnøglen for dens reference</translation>
     </message>
     <message>
         <source>the lines and arcs drawn there branch: a boundary is one closed loop</source>
@@ -75390,6 +75962,14 @@ ament_package()
     <message>
         <source>the lip&apos;s side draft needs a draft angle, or a plastic rule to take it from</source>
         <translation>læbens sideudkast har brug for en udkastvinkel eller en plastlineal til at tage den fra</translation>
+    </message>
+    <message>
+        <source>the list could not be read: %1</source>
+        <translation>listen kunne ikke læses: %1</translation>
+    </message>
+    <message>
+        <source>the list has a size designated %1 already</source>
+        <translation>listen har allerede en størrelse med betegnelsen %1</translation>
     </message>
     <message>
         <source>the list of releases is not GitHub&apos;s (%1)</source>
@@ -76358,6 +76938,10 @@ ament_package()
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>den nye værdi ville over-begrænse skitsen: det tager ingen frihed væk, de andre allerede løser alt det begrænser</translation>
+    </message>
+    <message>
+        <source>the newer library size cannot be taken: %1</source>
+        <translation>den nyere biblioteksstørrelse kan ikke tages: %1</translation>
     </message>
     <message>
         <source>the next part number is a whole number from 1 on</source>
@@ -77600,8 +78184,16 @@ ament_package()
         <translation>mønsteret laver %1 kopier, mere end de %2 dets skala tæller</translation>
     </message>
     <message>
+        <source>the pattern makes no copies of %1: pattern its occurrence, with the Pattern Type Components</source>
+        <translation>mønsteret laver ingen kopier af %1: lav mønster af dens forekomst med Mønstertype Komponenter</translation>
+    </message>
+    <message>
         <source>the pattern needs a direction</source>
         <translation>mønsteret har brug for en retning</translation>
+    </message>
+    <message>
+        <source>the pattern of %1 fails: %2</source>
+        <translation>mønsteret af %1 mislykkes: %2</translation>
     </message>
     <message>
         <source>the pattern offset must be finite</source>
@@ -77666,6 +78258,10 @@ ament_package()
     <message>
         <source>the pattern&apos;s guide curve is gone: its copies are plain copies again</source>
         <translation>mønsterets guidekurve er væk: dets kopier er almindelige kopier igen</translation>
+    </message>
+    <message>
+        <source>the pattern: %1</source>
+        <translation>mønsteret: %1</translation>
     </message>
     <message>
         <source>the patterned item</source>
@@ -77974,6 +78570,10 @@ ament_package()
     <message>
         <source>the place must be finite, got %1 at %2</source>
         <translation>stedet skal være endeligt, fik %1 på %2</translation>
+    </message>
+    <message>
+        <source>the place of %1 is not an occurrence of the sketch&apos;s component</source>
+        <translation>stedet for %1 er ikke en forekomst af skitsens komponent</translation>
     </message>
     <message>
         <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
@@ -78588,6 +79188,10 @@ ament_package()
         <translation>de viste punkter i en punktsky skal være fra 1 til %1, fik %2</translation>
     </message>
     <message>
+        <source>the points the line drawn in the view refers to are no longer in the view</source>
+        <translation>punkterne, som linjen tegnet i visningen henviser til, er ikke længere i visningen</translation>
+    </message>
+    <message>
         <source>the points to draw must be at least 1</source>
         <translation>pointene til at trække skal være mindst 1</translation>
     </message>
@@ -78746,6 +79350,10 @@ ament_package()
     <message>
         <source>the print plates write the bodies they hold: leave out visible</source>
         <translation>trykpladerne skriver de organer, de holder: udelade synlige</translation>
+    </message>
+    <message>
+        <source>the print settings changed since the review; reopen Import Presets to review them again</source>
+        <translation>Udskriftsindstillingerne er ændret efter gennemgangen. Åbn Importer forudindstillinger igen for at gennemgå dem.</translation>
     </message>
     <message>
         <source>the print settings were imported before their templates were read, so the printer&apos;s start and end G-code and other template values may be the base preset&apos;s: import the printer and its materials again with Import from Slicer…, the first row of Send to Slicer</source>
@@ -79472,8 +80080,20 @@ ament_package()
         <translation>fremskrivningerne af forsamlingen er opdaterede</translation>
     </message>
     <message>
+        <source>the proofs name an edge in several histories</source>
+        <translation>beviserne udpeger en kant i flere historikker</translation>
+    </message>
+    <message>
+        <source>the proofs of the edge recipe&apos;s topology name different edges</source>
+        <translation>beviserne for kantopskriftens topologi udpeger forskellige kanter</translation>
+    </message>
+    <message>
         <source>the property forms file is from a newer version of MitCad</source>
         <translation>filen med egenskabsformularer er fra en nyere version af MitCad</translation>
+    </message>
+    <message>
+        <source>the property name %1 holds a brace</source>
+        <translation>egenskabsnavnet %1 indeholder en tuborgklamme</translation>
     </message>
     <message>
         <source>the pull direction has no length</source>
@@ -80484,6 +81104,10 @@ ament_package()
         <translation>den samme kurve er taget mere end én gang: fjern det gentagne valg</translation>
     </message>
     <message>
+        <source>the same id and version were seen with other values (%1): correct the size&apos;s id or version</source>
+        <translation>samme id og version er set med andre værdier (%1): ret størrelsens id eller version</translation>
+    </message>
+    <message>
         <source>the same on the remote</source>
         <translation>det samme på fjernbetjeningen</translation>
     </message>
@@ -81402,6 +82026,10 @@ ament_package()
         <translation>Skitsen er i en anden komponent</translation>
     </message>
     <message>
+        <source>the sketch is not in the design</source>
+        <translation>skitsen er ikke i konstruktionen</translation>
+    </message>
+    <message>
         <source>the sketch is not on a curved face</source>
         <translation>Skitsen er ikke på et buet flade</translation>
     </message>
@@ -82046,6 +82674,10 @@ ament_package()
         <translation>Solens tænder skal være et helt tal på mindst 5</translation>
     </message>
     <message>
+        <source>the supplementary angle is flipped from the sector it measures: give it without the rays&apos; ways</source>
+        <translation>den supplerende vinkel vendes fra den sektor, den måler: angiv den uden strålernes retninger</translation>
+    </message>
+    <message>
         <source>the support plane has no frame (its axes are parallel)</source>
         <translation>støtteplanet har ingen ramme (dets akser er parallelle)</translation>
     </message>
@@ -82550,8 +83182,24 @@ ament_package()
         <translation>den tredje kæde: %1</translation>
     </message>
     <message>
+        <source>the thread came from no thread library</source>
+        <translation>gevindet kom ikke fra noget gevindbibliotek</translation>
+    </message>
+    <message>
+        <source>the thread has no designation: give the library size one</source>
+        <translation>gevindet har ingen betegnelse: giv biblioteksstørrelsen en</translation>
+    </message>
+    <message>
         <source>the thread length must be greater than zero, got %1</source>
         <translation>trådlængden skal være større end nul, fik %1</translation>
+    </message>
+    <message>
+        <source>the thread library has no such size</source>
+        <translation>gevindbiblioteket har ingen sådan størrelse</translation>
+    </message>
+    <message>
+        <source>the thread list was changed outside MitCad since it was shown: refresh the Thread Library and try again</source>
+        <translation>gevindlisten blev ændret uden for MitCad, siden den blev vist: opdatér Gevindbibliotek, og prøv igen</translation>
     </message>
     <message>
         <source>the thread offset must not be negative, got %1</source>
@@ -82564,6 +83212,10 @@ ament_package()
     <message>
         <source>the thread reaches the end of the wall where it is to fade out: a fade needs wall past the thread</source>
         <translation>tråden når enden af væggen, hvor den skal falme ud: en fade skal vægge forbi tråden</translation>
+    </message>
+    <message>
+        <source>the thread whose lines the dimension was picked on is gone</source>
+        <translation>gevindet, hvis linjer målet blev plukket på, er væk</translation>
     </message>
     <message>
         <source>the thread&apos;s %1 must be a finite length of 0 or more, got %2</source>
@@ -82620,6 +83272,10 @@ ament_package()
     <message>
         <source>the thread&apos;s undercut runs past the end of the wall: narrow the undercut or shorten the thread</source>
         <translation>trådens underskæring løber forbi enden af væggen: indsnævre underskæringen eller forkorte tråden</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s values could not be read</source>
+        <translation>gevindets værdier kunne ikke læses</translation>
     </message>
     <message>
         <source>the three planes do not meet in one point</source>
@@ -82808,6 +83464,10 @@ ament_package()
     <message>
         <source>the tools do not close off the region of a cell: it is open where the surfaces end; extend them or add a surface or a plane across the gap</source>
         <translation>værktøjerne lukker ikke området af en celle: det er åbent, hvor overfladerne slutter; udvide dem eller tilføje en overflade eller et plan på tværs af mellemrummet</translation>
+    </message>
+    <message>
+        <source>the topology of its edge recipe (%1)</source>
+        <translation>topologien for dens kantopskrift (%1)</translation>
     </message>
     <message>
         <source>the torus section is too large for its diameter</source>
@@ -83266,6 +83926,10 @@ ament_package()
         <translation>visningen viser ikke legemet %1%2</translation>
     </message>
     <message>
+        <source>the view does not show the body of the thread&apos;s lines</source>
+        <translation>visningen viser ikke legemet med gevindets linjer</translation>
+    </message>
+    <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>visningen viser ikke legemet, som konturen blev plukket på</translation>
     </message>
@@ -83304,6 +83968,10 @@ ament_package()
     <message>
         <source>the view sees no tangent point of the circle that way</source>
         <translation>ingen tangent punkt på cirklen er synlig i den retning</translation>
+    </message>
+    <message>
+        <source>the view sees the thread at a slant: its diameter is measured from the side or end on</source>
+        <translation>visningen ser gevindet på skrå: dets diameter måles fra siden eller fra enden</translation>
     </message>
     <message>
         <source>the view shows no edge of the %1 joint of %2 and %3</source>
@@ -84286,8 +84954,16 @@ ament_package()
         <translation>Dette ark har ingen panel</translation>
     </message>
     <message>
+        <source>this thread size is conflicting: its id and version were seen with other values. Correct its id or version in the Thread Library first</source>
+        <translation>denne gevindstørrelse er i konflikt: dens id og version er set med andre værdier. Ret først dens id eller version i Gevindbibliotek</translation>
+    </message>
+    <message>
         <source>those points are not kept on the sketch plane</source>
         <translation>disse punkter holdes ikke på skitseplanet</translation>
+    </message>
+    <message>
+        <source>thread library command</source>
+        <translation>gevindbibliotekskommando</translation>
     </message>
     <message>
         <source>thread mill</source>
@@ -84296,6 +84972,10 @@ ament_package()
     <message>
         <source>thread type %1 is not supported</source>
         <translation>Trådtype %1 understøttes ikke</translation>
+    </message>
+    <message>
+        <source>thread_library.save_size takes a custom thread (`feature`) or its `major` diameter and `pitch` (and `basis`)</source>
+        <translation>thread_library.save_size tager et brugerdefineret gevind (`feature`) eller dets `major`-diameter og `pitch` (og `basis`)</translation>
     </message>
     <message>
         <source>threading at a constant surface speed</source>
@@ -85786,6 +86466,10 @@ ament_package()
         <translation>hvor dens tykkelse ligger blev ikke læst</translation>
     </message>
     <message>
+        <source>where walls of the sheet meet without a bend, a rip would shorten a formed bend that a hole or cut-out across it splits; the conversion cannot end such a bend at a rip</source>
+        <translation>hvor pladens vægge mødes uden en bøjning, ville et rivsnit forkorte en formet bøjning, som et hul eller en udskæring på tværs af den deler; konverteringen kan ikke lade en sådan bøjning ende ved et rivsnit</translation>
+    </message>
+    <message>
         <source>where walls of the sheet meet without a bend, the rip leaves no room for a formed bend; make the Corner Gap smaller</source>
         <translation>hvor vægge i pladen mødes uden bøjning, levner rivningen ikke plads til en formet bøjning; gør Hjørnespalten mindre</translation>
     </message>
@@ -85892,6 +86576,10 @@ ament_package()
         <translation>Skrivning af filer</translation>
     </message>
     <message>
+        <source>written by a newer MitCad (schema version %1; this MitCad reads up to %2): not loaded</source>
+        <translation>skrevet af en nyere MitCad (skemaversion %1; denne MitCad læser op til %2): ikke indlæst</translation>
+    </message>
+    <message>
         <source>yes or no</source>
         <translation>Ja eller nej</translation>
     </message>
@@ -85970,10 +86658,6 @@ ament_package()
     <message>
         <source>“%1” is no body</source>
         <translation>“%1” er ingen legeme</translation>
-    </message>
-    <message>
-        <source>“%1” is no choice for a preset of a name the target has: copy or override</source>
-        <translation>&quot;%1&quot; er ikke et valg for en forudindstilling af et navn, som målet har: kopier eller tilsidesæt</translation>
     </message>
     <message>
         <source>“%1” is no color #RRGGBB</source>

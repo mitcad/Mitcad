@@ -114,7 +114,7 @@ ui_mark
 libraries_entry m
 menu=$(logged_after "Libraries menu: " 's/.*Libraries menu: //')
 expected="Insert from Library… | - | Components in This Design… | Publish to Library… | Library Manager… | \
-Submit to Community Library… | - | Material Library… | Printer Library… | Process Library… | Machine Library… | Tool Library… | - | Library Sources…"
+Submit to Community Library… | - | Material Library… | Thread Library… | Printer Library… | Process Library… | Machine Library… | Tool Library… | - | Library Sources…"
 [ "$menu" = "$expected" ] || ui_fail "the Libraries menu is '$menu', expected '$expected'"
 echo "ok   the Libraries menu in its four groups: $menu"
 

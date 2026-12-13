@@ -19,8 +19,11 @@
 // the roundings were again, each with its own radius, its faces named as
 // the rounding's were.
 
+#include <functional>
 #include <optional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <TopoDS_Face.hxx>
@@ -48,12 +51,18 @@ struct DraftRounds {
   ShapePtr sharp;
   // The selected faces in `sharp` (indices).
   std::vector<int> faces;
+  // The chain's faces in `sharp` (indices; rounds_taken_away).
+  std::vector<int> chain;
   struct Round {
     // The rounding's face names, and its radius (mm).
     NameList names;
     double radius = 0.0;
     // The names of the faces on its two sides (each face's names).
     std::vector<NameList> sides;
+    // 0 for a rounding between faces that are no roundings taken away; k
+    // for one between such a face and a rounding of a layer below k, made
+    // again after it (mitcad#4531).
+    int layer = 0;
   };
   std::vector<Round> rounds;
 };
@@ -68,12 +77,38 @@ struct DraftRounds {
 // rounding of one radius, or the roundings cannot be taken away.
 std::optional<DraftRounds> draft_rounds(const Shape& body, const std::vector<int>& faces, const gp_Dir& pull);
 
+// The operation whose words the failures below use: a draft's, or an
+// offset's of faces carrying its tangent chain (mitcad#4531,
+// offset_faces_carrying_tangent).
+enum class RoundsFor { Draft, Offset };
+
+// With MITCAD_IMPORT_TRACE set, writes the line to stderr as the offset of
+// faces carrying its tangent chain traces its steps (offset_carried.cpp).
+void offset_carried_trace(const std::string& line);
+
+// The chain grown from `faces` through smooth edges into the faces `runs`
+// takes (indices, the faces included), and the faces beyond its smooth
+// edges it does not take (indices): draft_rounds' growth with a test of
+// its own (mitcad#4531).
+std::pair<std::set<int>, std::set<int>> chain_and_rounds_along(const Shape& body, const std::vector<int>& faces,
+                                                               const std::function<bool(const TopoDS_Face&)>& runs);
+
+// The body with `rounds` taken away (chain_and_rounds_along's): each a
+// rounding of one radius between two faces it meets smoothly along its
+// sides, as draft_rounds takes them away; `faces` and `chain` mapped into
+// the body without them. Throws a std::runtime_error saying why in words
+// where such a face is no rounding of one radius, or the roundings cannot
+// be taken away.
+DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, const std::set<int>& chain,
+                              const std::set<int>& rounds, RoundsFor what);
+
 // The drafted body (`drafted`, the draft of `rounds.sharp`) with the edges
 // where the roundings were rounded again: each rounding's edges between
 // the faces named as its two sides, at its radius, the new faces named
 // as the rounding was. Throws a std::runtime_error saying why in words
-// where they cannot be rounded.
-ShapePtr round_again(const Shape& drafted, const DraftRounds& rounds);
+// where they cannot be rounded. An offset of faces carrying its tangent
+// chain rounds its moved body again the same way (mitcad#4531).
+ShapePtr round_again(const Shape& drafted, const DraftRounds& rounds, RoundsFor what = RoundsFor::Draft);
 
 // The faces a draft of `faces` of `body` along `pull` moves through its
 // tangent chain: the chain (the selected faces and the faces joined

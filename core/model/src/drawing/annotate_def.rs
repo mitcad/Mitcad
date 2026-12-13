@@ -266,7 +266,8 @@ pub enum Want {
     Round,
     /// What an angle is between (mitcad#1693): a straight edge, or a
     /// centre line the view draws (a centre mark's line, a centre
-    /// pattern's radial line, a centreline).
+    /// pattern's radial line, a centreline); an edge extension's line or a
+    /// straight line drawn in the view too (mitcad#4500).
     Straight,
 }
 
@@ -309,6 +310,30 @@ pub enum Drawn {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mark: Option<u32>,
     },
+    /// The line of the edge extension annotation `extension` of the same
+    /// view along the pick's edge, one of the extension's edges
+    /// (mitcad#4500): the edge's line from the edge on as far as the
+    /// extension runs it, as the sheet draws it, a straight line an angle
+    /// measures from. Found again on every draw from the extension's edges,
+    /// so it follows the model.
+    ExtensionLine { extension: u32 },
+    /// The straight line `line` drawn in the same view (mitcad#4500, a
+    /// Line of the Geometry group drawn in the view), a straight line an
+    /// angle measures from; the pick (its body, its edge or face) is that
+    /// of one of the line's points' references to the model, so a line
+    /// none of whose points refers to the model is not picked. Found again
+    /// on every draw where its references take it, so it follows the
+    /// model.
+    ViewLine { line: u32 },
+    /// A thread's lines as the view draws them by ISO 6410 (mitcad#4573):
+    /// its crest and root lines seen from the side, its crest circle and
+    /// its root's three-quarter circle seen end on. The pick is its
+    /// threaded face (the face the `threads` query names), picked whole,
+    /// and stands for the thread: a diameter on its major diameter, written
+    /// as its designation. Found again on every draw from the thread on
+    /// that face, so it follows the thread's size and length; gone with
+    /// the thread.
+    Thread,
 }
 
 impl Drawn {
@@ -504,6 +529,15 @@ impl ViewPick {
         self.occurrence.as_ref().map_or(&[], |p| p.0.as_slice())
     }
 
+    /// Whether it is an edge extension's line or a line drawn in its view
+    /// (mitcad#4500, [`Drawn::ExtensionLine`], [`Drawn::ViewLine`]).
+    pub fn drawn_sheet_line(&self) -> bool {
+        matches!(
+            self.drawn,
+            Some(Drawn::ExtensionLine { .. } | Drawn::ViewLine { .. })
+        )
+    }
+
     /// Whether the point of a pick of a center line is one it has
     /// (mitcad#4289): a center mark's line has its outer end, a centerline
     /// its start and its end, a round face's centerline seen from the side
@@ -570,6 +604,19 @@ impl ViewPick {
             }
             return Ok(());
         }
+        // A thread's lines (mitcad#4573): its threaded face, picked whole.
+        if matches!(self.drawn, Some(Drawn::Thread))
+            && (self.face.is_none()
+                || self.edge.is_some()
+                || self.point.is_some()
+                || self.on_face.is_some()
+                || self.on_cut.is_some()
+                || self.side.is_some()
+                || self.outline.is_some()
+                || self.extreme.is_some())
+        {
+            return Err("a thread's lines are picked by its threaded face alone".to_owned());
+        }
         // Where an edge extension's lines cross (mitcad#4117) is a point
         // of its own, not of its first edge.
         if matches!(self.drawn, Some(Drawn::EdgeExtension { .. }))
@@ -578,6 +625,20 @@ impl ViewPick {
             return Err(
                 "where an edge extension's lines cross is picked by its first edge alone"
                     .to_owned(),
+            );
+        }
+        // An edge extension's line or a line drawn in the view
+        // (mitcad#4500): picked whole, by its edge or face alone.
+        if self.drawn_sheet_line()
+            && (self.point.is_some()
+                || self.on_face.is_some()
+                || self.on_cut.is_some()
+                || self.side.is_some()
+                || self.outline.is_some()
+                || self.extreme.is_some())
+        {
+            return Err(
+                "an edge extension's line or a line drawn in the view is picked whole".to_owned(),
             );
         }
         // The end of a center mark's line or of a centreline (mitcad#4289):
@@ -1298,6 +1359,17 @@ pub struct ViewAnnotation {
     /// too short for two arrows (a circle's diameter too), else inside.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arrows: Option<ArrowSide>,
+    /// An angle's sector (mitcad#4500): of the four the lines of its two
+    /// picks make, the one between the ray from their crossing towards
+    /// its first pick's far end (`reverse_a`: away from it, along the
+    /// line's extension beyond the crossing) and the ray towards its
+    /// second pick's far end (`reverse_b`). Both false (older files): the
+    /// sector towards both far ends, as always. Set by the placing click's
+    /// sector and by Flip to Supplementary Angle; a drag keeps it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reverse_a: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reverse_b: bool,
 }
 
 /// Where a dimension's arrows are drawn (mitcad#4120): inside, between its
@@ -1592,6 +1664,8 @@ impl ViewAnnotation {
             pattern: None,
             edge_break: None,
             arrows: None,
+            reverse_a: false,
+            reverse_b: false,
         }
     }
 
@@ -1674,6 +1748,19 @@ impl ViewAnnotation {
                     .to_owned(),
             );
         }
+        // An angle's sector (mitcad#4500).
+        if (self.reverse_a || self.reverse_b) && kind != AnnotationType::Angle {
+            return Err("only an angle dimension measures another corner of its lines".to_owned());
+        }
+        // A line drawn in the view or an edge extension's line as a
+        // reference (mitcad#4500): what an angle measures from.
+        if kind != AnnotationType::Angle && self.picks.iter().any(|p| p.drawn_sheet_line()) {
+            return Err(
+                "a line drawn in the view or an edge extension's line is a reference of an \
+                 angle dimension only"
+                    .to_owned(),
+            );
+        }
         // Its own reach and pattern (mitcad#3466).
         if !self.takes_reach() && (!self.reach.is_default() || self.pattern.is_some()) {
             return Err(
@@ -1701,6 +1788,16 @@ impl ViewAnnotation {
                  center line or a center pattern's circle"
                     .to_owned(),
             );
+        }
+        // A thread's lines (mitcad#4573) are measured across, as its
+        // major diameter.
+        if kind != AnnotationType::Diameter
+            && self
+                .picks
+                .iter()
+                .any(|p| matches!(p.drawn, Some(Drawn::Thread)))
+        {
+            return Err("a thread's lines are measured by a diameter dimension".to_owned());
         }
         // The crossing of an edge extension's lines is a point
         // (mitcad#4117): what measures from or to points takes it.

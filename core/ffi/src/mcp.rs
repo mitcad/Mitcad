@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -22,7 +22,8 @@ use crate::kernel::OcctKernel;
 mod raytrace;
 // model_render's fast picture, headless and live (mitcad#1486, mitcad#1487).
 mod render;
-// Workspace-only, design-only print profile sources.
+// Workspace-only, design-only print profile sources; the preparation and
+// its folder rules are mitcad-mcp's (mitcad#4488).
 mod print_import;
 // model_export's plan (mitcad#689, mitcad#4333), with its tests in
 // mitcad-mcp (mitcad#4444).
@@ -32,11 +33,12 @@ mod model_import;
 pub use model_import::{mcp_import_done, mcp_import_plan};
 // A live agent's print import from the folders for designs (mitcad#4404).
 pub(crate) use print_import::is_folder_print_import;
-#[cfg(test)]
-mod print_import_tests;
+// The folders a server reads and writes in, with their tests in mitcad-mcp
+// (mitcad#4488).
+use mitcad_mcp::print_import::validate_live_print_import;
+use mitcad_mcp::workspace::{MAX_DOCUMENT_BYTES, Workspace, path_text, read_bounded};
 
 const MAX_DOCUMENTS: usize = 64;
-const MAX_DOCUMENT_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_BLOB_BYTES: u64 = 256 * 1024 * 1024;
 /// The most edges or faces of a failed fillet or chamfer that MCP tries
 /// one at a time to say which fail (mitcad#1587).
@@ -733,25 +735,6 @@ impl Document {
     }
 }
 
-/// A live agent's print import (mitcad#4404) before the application adds
-/// its folders for designs ([`print_import::FOLDERS_FIELD`]): into the
-/// design only (`into` left out or `design`, no `project`), with the
-/// import's own fields only, and without references to earlier entries,
-/// as the headless server takes it.
-fn validate_live_print_import(request: &Value) -> Result<(), String> {
-    let mut plain = request.clone();
-    if let Some(map) = plain.as_object_mut() {
-        map.remove("as");
-    }
-    if mitcad_mcp::has_refs(&plain) {
-        return Err(
-            "a print import reads the files it names, so it takes no references to earlier entries"
-                .to_owned(),
-        );
-    }
-    mitcad_model_api::validate_print_import_command(&plain).map_err(|error| error.to_string())
-}
-
 fn opened_document_validation(
     document: &mitcad_model::Document<OcctKernel>,
     request: &Value,
@@ -1192,7 +1175,7 @@ impl Backend for CadBackend {
                 let mut command = json!({
                     "cmd": "insert_board",
                     "path": path_text(&path)?,
-                    "model_folders": [path_text(&self.workspace.root)?],
+                    "model_folders": [path_text(self.workspace.root())?],
                 });
                 for field in [
                     "holes",
@@ -1859,213 +1842,9 @@ fn geometry_failed(value: &Value) -> bool {
         })
 }
 
-struct Workspace {
-    /// Where a relative path starts: the headless workspace, or the first
-    /// folder for designs as the live application lists it.
-    root: PathBuf,
-    /// The folders a path must lie in, with their links resolved: the
-    /// headless workspace alone, or the live application's folders for
-    /// designs that exist (mitcad#4404).
-    roots: Vec<PathBuf>,
-    /// The live application's folders for designs as its refusals name
-    /// them (`app/mcp/AgentFolders.cpp`); `None` headless.
-    listed: Option<String>,
-}
-
-impl Workspace {
-    fn new(path: &str) -> Result<Self, String> {
-        let root = fs::canonicalize(path).map_err(|e| format!("cannot open workspace: {e}"))?;
-        path_text(&root)?;
-        if !root.is_dir() {
-            return Err("workspace must be an existing directory".to_owned());
-        }
-        Ok(Self {
-            roots: vec![root.clone()],
-            root,
-            listed: None,
-        })
-    }
-
-    /// The live application's folders for designs (mitcad#4404,
-    /// `app/mcp/AgentFolders.cpp#agentFolders`) as a workspace, by the rules
-    /// `document_open` reads with: a path is inside one when it is that
-    /// folder or below it with its links resolved, `..` is refused and a
-    /// relative path is relative to the first folder. The refusals are in
-    /// the application's words.
-    fn for_folders(folders: &[String]) -> Result<Self, String> {
-        let Some(first) = folders.first() else {
-            return Err(
-                "No folder for designs is allowed: add one in Preferences › AI Assistants."
-                    .to_owned(),
-            );
-        };
-        // A folder that is not there now allows nothing, as in the
-        // application.
-        let roots = folders
-            .iter()
-            .filter_map(|folder| fs::canonicalize(folder).ok())
-            .filter(|folder| folder.is_dir())
-            .collect();
-        let listed = folders
-            .iter()
-            .map(|folder| shown(Path::new(folder)))
-            .collect::<Vec<_>>()
-            .join(", ");
-        Ok(Self {
-            root: PathBuf::from(first),
-            roots,
-            listed: Some(listed),
-        })
-    }
-
-    /// Whether `path` (links resolved) is a workspace folder or below one.
-    fn contains(&self, path: &Path) -> bool {
-        self.roots.iter().any(|root| path.starts_with(root))
-    }
-
-    /// The live refusal of `path` outside the folders for designs.
-    fn outside(&self, path: &Path) -> String {
-        format!(
-            "{} is not in a folder for designs ({}).",
-            shown(path),
-            self.listed.as_deref().unwrap_or_default()
-        )
-    }
-
-    fn candidate(&self, path: &str) -> Result<PathBuf, String> {
-        let path = Path::new(if self.listed.is_some() {
-            path.trim()
-        } else {
-            path
-        });
-        if path.as_os_str().is_empty()
-            || path.components().any(|c| matches!(c, Component::ParentDir))
-        {
-            return Err(if self.listed.is_some() {
-                "Paths must be nonempty and cannot contain '..'.".to_owned()
-            } else {
-                "paths must be nonempty and cannot contain '..'".to_owned()
-            });
-        }
-        Ok(if path.is_absolute() {
-            path.to_owned()
-        } else {
-            self.root.join(path)
-        })
-    }
-
-    fn confined(&self, path: PathBuf) -> Result<PathBuf, String> {
-        path_text(&path)?;
-        if self.contains(&path) {
-            Ok(path)
-        } else if self.listed.is_some() {
-            Err(self.outside(&path))
-        } else {
-            Err("path leaves the MCP workspace".to_owned())
-        }
-    }
-
-    /// A file the live application's agent reads (mitcad#4404), checked in
-    /// the order and words of `app/mcp/AgentFolders.cpp#agentPath`: its
-    /// folder must exist and be in a folder for designs, then the file,
-    /// a link followed, must exist there.
-    fn live_read_path(&self, candidate: &Path) -> Result<PathBuf, String> {
-        let parent = candidate.parent().unwrap_or(candidate);
-        match fs::canonicalize(parent) {
-            Ok(folder) if folder.is_dir() => {
-                if !self.contains(&folder) {
-                    return Err(self.outside(candidate));
-                }
-            }
-            _ => return Err(format!("The folder {} does not exist.", shown(parent))),
-        }
-        let resolved = fs::canonicalize(candidate)
-            .map_err(|_| format!("{} does not exist.", shown(candidate)))?;
-        if !self.contains(&resolved) {
-            return Err(self.outside(candidate));
-        }
-        if !resolved.is_file() {
-            return Err(format!("{} is not a file.", shown(candidate)));
-        }
-        path_text(&resolved)?;
-        Ok(resolved)
-    }
-
-    fn read_path(&self, path: &str) -> Result<PathBuf, String> {
-        let path = self.candidate(path)?;
-        if self.listed.is_some() {
-            return self.live_read_path(&path);
-        }
-        let path = self.confined(
-            fs::canonicalize(&path).map_err(|e| format!("cannot open {}: {e}", path.display()))?,
-        )?;
-        if !path.is_file() {
-            return Err("input must be a regular file".to_owned());
-        }
-        Ok(path)
-    }
-
-    fn write_path(&self, path: &str, overwrite: bool) -> Result<PathBuf, String> {
-        let candidate = self.candidate(path)?;
-        let name = candidate
-            .file_name()
-            .ok_or_else(|| "output must have a file name".to_owned())?;
-        let parent = candidate
-            .parent()
-            .ok_or_else(|| "output must have a parent directory".to_owned())?;
-        let parent = self.confined(
-            fs::canonicalize(parent).map_err(|e| format!("output directory must exist: {e}"))?,
-        )?;
-        if !parent.is_dir() {
-            return Err("output parent must be a directory".to_owned());
-        }
-        let path = parent.join(name);
-        match fs::symlink_metadata(&path) {
-            Ok(_) => {
-                // Canonicalize even if overwrite is refused, so dangling
-                // symlinks cannot be mistaken for absent output files.
-                let resolved = self.confined(
-                    fs::canonicalize(&path).map_err(|e| format!("cannot resolve output: {e}"))?,
-                )?;
-                if !resolved.is_file() {
-                    return Err("output must be a regular file".to_owned());
-                }
-                if !overwrite {
-                    return Err(
-                        "output already exists; document_save requires overwrite: true".to_owned(),
-                    );
-                }
-                Ok(resolved)
-            }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(path),
-            Err(e) => Err(format!("cannot inspect output: {e}")),
-        }
-    }
-
-    fn project_for(&self, file: &Path) -> Result<Option<PathBuf>, String> {
-        let mut parent = file.parent();
-        while let Some(directory) = parent {
-            if !directory.starts_with(&self.root) {
-                break;
-            }
-            let marker = directory.join(mitcad_model::file::PROJECT_MARKER);
-            match fs::symlink_metadata(&marker) {
-                Ok(_) => {
-                    self.read_path(path_text(&marker)?)?;
-                    return Ok(Some(directory.to_owned()));
-                }
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => return Err(format!("cannot inspect project marker: {e}")),
-            }
-            if directory == self.root {
-                break;
-            }
-            parent = directory.parent();
-        }
-        Ok(None)
-    }
-}
-
+/// A project's B-rep store as a design opened from the workspace reads it:
+/// read-only, each file through the workspace's rules
+/// (`mitcad_mcp::workspace`, mitcad#4488).
 struct ConfinedStore<'a> {
     workspace: &'a Workspace,
     project: PathBuf,
@@ -2097,22 +1876,6 @@ impl BlobStore for ConfinedStore<'_> {
             "the MCP project store is read-only",
         ))
     }
-}
-
-fn read_bounded(path: &Path, maximum: u64) -> io::Result<Vec<u8>> {
-    let file = fs::File::open(path)?;
-    if file.metadata()?.len() > maximum {
-        return Err(io::Error::other(format!(
-            "{} exceeds the MCP file size limit",
-            path.display()
-        )));
-    }
-    let mut bytes = Vec::new();
-    file.take(maximum + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > maximum {
-        return Err(io::Error::other("file exceeds the MCP file size limit"));
-    }
-    Ok(bytes)
 }
 
 fn save_single(path: &Path, text: &str) -> io::Result<()> {
@@ -2160,23 +1923,6 @@ fn save_bytes(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(temporary);
     }
     written
-}
-
-/// A path as the live application's refusals show it: with the system's
-/// separators, and without Windows' verbatim prefix of a resolved path.
-fn shown(path: &Path) -> String {
-    let text = path.display().to_string();
-    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
-    if cfg!(windows) {
-        text.replace('/', "\\")
-    } else {
-        text.to_owned()
-    }
-}
-
-fn path_text(path: &Path) -> Result<&str, String> {
-    path.to_str()
-        .ok_or_else(|| "MCP paths must be valid UTF-8".to_owned())
 }
 
 fn require_extension(path: &Path, expected: &str) -> Result<(), String> {

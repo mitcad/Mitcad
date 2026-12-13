@@ -173,8 +173,13 @@ fn remap_pick(pick: &mut ViewPick, ids: &HashMap<u32, u32>) {
         Drawn::PatternCircle { pattern } | Drawn::PatternLine { pattern } => pattern,
         Drawn::Centerline { centerline } => centerline,
         Drawn::EdgeExtension { extension } => extension,
+        // An edge extension's line, a line drawn in the view (mitcad#4500).
+        Drawn::ExtensionLine { extension } => extension,
+        Drawn::ViewLine { line } => line,
         Drawn::AxisCenterline { mark: Some(mark) } => mark,
         Drawn::CenterMark { .. } | Drawn::AxisCenterline { mark: None } => return,
+        // A thread's lines (mitcad#4573): of the model, no annotation's.
+        Drawn::Thread => return,
     };
     if let Some(new) = ids.get(owner) {
         *owner = *new;

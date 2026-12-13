@@ -13,9 +13,10 @@
 
 use serde_json::{Value, json};
 
+use super::property_references::{FilledText, missing_warning, refers};
 use super::{DocState, Document, MaterialSource, ModelError, PartsListRow, invalid};
 use crate::drawing::DecimalSeparator;
-use crate::ids::ComponentUid;
+use crate::ids::{BodyUid, ComponentUid};
 use crate::kernel::Kernel;
 use crate::properties::{
     BOM_SET, BOM_STRUCTURE_KEY, BaseType, COMPUTED_SET, DisplayUnit, LIBRARY_SET, Property,
@@ -25,8 +26,17 @@ use crate::properties::{
 };
 
 /// The keys the document works out (in [`COMPUTED_SET`]); `Kind` a
-/// component's form and origin (mitcad#1980).
-const COMPUTED_KEYS: [&str; 6] = ["Volume", "Area", "Mass", "Length", "Material", "Kind"];
+/// component's form and origin (mitcad#1980); `Thickness` a sheet metal
+/// body's and its component's (mitcad#4504).
+const COMPUTED_KEYS: [&str; 7] = [
+    "Volume",
+    "Area",
+    "Mass",
+    "Length",
+    "Material",
+    "Kind",
+    "Thickness",
+];
 
 /// The set of a component's standing rows (mitcad#2138), the one a
 /// component brought in from the web stores its part number in
@@ -67,6 +77,9 @@ pub(crate) struct ShownProperty {
     /// Where `library` comes from: a library, or worked out (a BOM
     /// Structure the user chose over the one worked out, mitcad#1985).
     pub library_source: Source,
+    /// A stored value that refers to other values, filled in
+    /// (mitcad#4504); none for any other.
+    pub filled: Option<FilledText>,
 }
 
 /// A change of an own type: what is given changes.
@@ -371,6 +384,9 @@ impl<K: Kernel> Document<K> {
         } else {
             value
         };
+        // A value that refers to other values (mitcad#4504) never back to
+        // itself.
+        self.check_reference_circle(owner, set, key, &value)?;
         // A plain number's label: the one given, else the property's.
         let label = if base == BaseType::Number {
             unit.map(str::to_owned)
@@ -649,6 +665,7 @@ impl<K: Kernel> Document<K> {
                     overrides: false,
                     library: None,
                     library_source: Source::Library,
+                    filled: None,
                 });
             };
         let number = PropertyValue::Number;
@@ -695,6 +712,17 @@ impl<K: Kernel> Document<K> {
                         Source::Computed,
                     );
                 }
+                // A sheet metal body has its Sheet Rules' thickness
+                // (mitcad#4504).
+                if let Some(thickness) = self.sheet_thickness(b) {
+                    push(
+                        COMPUTED_SET,
+                        "Thickness",
+                        BaseType::Length,
+                        number(thickness),
+                        Source::Computed,
+                    );
+                }
             }
             PropertyOwner::Component(c) => {
                 self.component_library_values(c, row, &mut push);
@@ -720,9 +748,52 @@ impl<K: Kernel> Document<K> {
                 overrides: false,
                 library: None,
                 library_source: Source::Library,
+                filled: None,
             });
         }
         out
+    }
+
+    /// The values the document works out for an owner, alone (no library
+    /// data, no BOM Structure): what a property's reference to a computed
+    /// value reads (mitcad#4504). An occurrence's are its component's.
+    pub(super) fn computed_values(&self, owner: PropertyOwner) -> Vec<Property> {
+        let owner = match owner {
+            PropertyOwner::Occurrence(o) => match self.assembly().occurrence(o) {
+                Some(occurrence) => PropertyOwner::Component(occurrence.component),
+                None => return Vec::new(),
+            },
+            other => other,
+        };
+        match owner {
+            PropertyOwner::Component(c) => {
+                let mut out = Vec::new();
+                self.component_computed_values(c, None, &mut |_, key, base, value, source| {
+                    out.push(Property::new(key, base, value, source));
+                });
+                out
+            }
+            _ => self
+                .derived_properties(owner, true, None)
+                .into_iter()
+                .filter(|shown| shown.property.source == Source::Computed)
+                .map(|shown| shown.property)
+                .collect(),
+        }
+    }
+
+    /// The thickness of a sheet metal body at the marker (mitcad#4504): its
+    /// Sheet Rules'; none for another body.
+    fn sheet_thickness(&self, body: BodyUid) -> Option<f64> {
+        if !self.is_sheet_metal_body(body) {
+            return None;
+        }
+        let result = self.last_result();
+        let state = result.sheets.get(&body)?;
+        result
+            .sheet_rules
+            .get(&state.value.rules)
+            .map(|rules| rules.value.thickness)
     }
 
     /// A component's computed values: its volume and mass (its own
@@ -738,9 +809,17 @@ impl<K: Kernel> Document<K> {
         let mut kg = 0.0;
         let mut measured = 0;
         let mut without_material = 0;
+        // Its sheet metal bodies' thicknesses (mitcad#4504): one when they
+        // all have the same.
+        let mut thicknesses: Vec<f64> = Vec::new();
         for body in self.bodies() {
             if self.body_component(body.uid) != Some(c) {
                 continue;
+            }
+            if let Some(thickness) = self.sheet_thickness(body.uid)
+                && !thicknesses.iter().any(|t| (t - thickness).abs() < 1e-9)
+            {
+                thicknesses.push(thickness);
             }
             let Ok(mass) = self.kernel().mass_properties(body.shape) else {
                 continue;
@@ -770,6 +849,15 @@ impl<K: Kernel> Document<K> {
                 BaseType::Length,
                 number(length.1),
                 s,
+            );
+        }
+        if let [thickness] = thicknesses.as_slice() {
+            push(
+                COMPUTED_SET,
+                "Thickness",
+                BaseType::Length,
+                number(*thickness),
+                Source::Computed,
             );
         }
         push(
@@ -874,6 +962,14 @@ impl<K: Kernel> Document<K> {
         let mut shown: Vec<ShownProperty> = Vec::new();
         for group in self.state.properties.sets(owner) {
             for property in &group.properties {
+                // A value that refers to other values, filled in
+                // (mitcad#4504).
+                let filled = match &property.value {
+                    PropertyValue::Text(text) if refers(&property.value) => {
+                        Some(self.fill_property_text(owner, text, DecimalSeparator::Point))
+                    }
+                    _ => None,
+                };
                 shown.push(ShownProperty {
                     set: group.name.clone(),
                     property: property.clone(),
@@ -882,6 +978,7 @@ impl<K: Kernel> Document<K> {
                     overrides: false,
                     library: None,
                     library_source: Source::Library,
+                    filled,
                 });
             }
         }
@@ -963,13 +1060,19 @@ impl<K: Kernel> Document<K> {
             .as_deref()
             .or_else(|| own.and_then(|t| t.unit.as_deref()));
         let text = |v: &PropertyValue| format_value(base, v, unit, label);
+        // A value that refers to other values shows them filled in
+        // (mitcad#4504).
+        let shown_text = match &shown.filled {
+            Some(filled) => filled.text.clone(),
+            None => text(&p.value),
+        };
         let mut value = json!({
             "set": shown.set,
             "key": p.key,
             "type": p.ty,
             "base": base.as_str(),
             "value": p.value.to_json(),
-            "text": text(&p.value),
+            "text": shown_text,
             "source": p.source.as_str(),
             "read_only": shown.read_only,
             "inherited": shown.inherited,
@@ -982,6 +1085,15 @@ impl<K: Kernel> Document<K> {
                 if let Some(label) = label.filter(|_| base == BaseType::Number) {
                     value["unit"] = json!(label);
                 }
+            }
+        }
+        // The value as written, and the names it refers to that name
+        // nothing (mitcad#4504).
+        if let Some(filled) = &shown.filled {
+            value["written"] = json!(text(&p.value));
+            if !filled.missing.is_empty() {
+                value["missing"] = json!(filled.missing);
+                value["warning"] = json!(missing_warning(&filled.missing));
             }
         }
         // What the source gave, where the value differs from it.
@@ -1178,6 +1290,7 @@ impl<K: Kernel> Document<K> {
                 overrides: false,
                 library: None,
                 library_source: Source::Library,
+                filled: None,
             };
             let mut value = self.property_json(&shown);
             value["standing"] = json!(true);
@@ -1254,7 +1367,13 @@ impl<K: Kernel> Document<K> {
                 }
                 let base = store.base_of(&p.ty).unwrap_or(BaseType::Text);
                 let unit = self.property_unit(&p.ty);
-                if !filter.matches(base, &p.value, unit, &context) {
+                // A value that refers to others by what it shows
+                // (mitcad#4504).
+                let filled = shown
+                    .filled
+                    .as_ref()
+                    .map(|f| PropertyValue::Text(f.text.clone()));
+                if !filter.matches(base, filled.as_ref().unwrap_or(&p.value), unit, &context) {
                     continue;
                 }
                 let mut found = self.property_level_header(owner);
@@ -1440,6 +1559,11 @@ impl<K: Kernel> Document<K> {
                 let p = &s.property;
                 let base = store.base_of(&p.ty).unwrap_or(BaseType::Text);
                 let text = match (&p.value, decimals) {
+                    // A value that refers to others, its numbers with the
+                    // separator (mitcad#4504).
+                    (PropertyValue::Text(written), _) if s.filled.is_some() => {
+                        return self.fill_property_text(owner, written, separator).text;
+                    }
                     (PropertyValue::Number(_), Some(_)) if is_physical_quantity(base) => {
                         format_value_with_decimals(
                             base,

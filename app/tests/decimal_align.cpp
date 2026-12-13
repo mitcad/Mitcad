@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Numbers on a shared decimal axis in the parameter table (mitcad#566): a
 // text split into its integer part, fraction and unit; the layout of a
-// column's numbers; the table delegate's placement of them.
+// column's numbers; the table delegate's placement of them, on any view and
+// model (mitcad#4540: a table's right-aligned numbers, a tree model's child rows).
 #include "UnitTests.hpp"
 #include "browser/DecimalAlign.hpp"
 #include "browser/DecimalAlignDelegate.hpp"
@@ -12,8 +13,12 @@
 #include <vector>
 
 #include <QString>
+#include <QStandardItem>
+#include <QStandardItemModel>
 #include <QStringList>
+#include <QTableView>
 #include <QTreeWidget>
+#include <QTreeView>
 #include <QTreeWidgetItem>
 
 #ifdef MITCAD_MAC_UI
@@ -214,6 +219,78 @@ void delegateTests() {
   CHECK(tree.topLevelItem(tree.topLevelItemCount() - 2)->text(1) == s("d1 * 2"));
 }
 
+// Any view and model (mitcad#4540): a table's numeric column of mixed
+// decimals and signs, aligned right as Design Tables' are, and a tree
+// model's child rows, measured like the top-level ones.
+void modelTests() {
+  using mitcad::DecimalAlignDelegate;
+  QStandardItemModel model(0, 2);
+  const QStringList numbers{s("12.5"), s("-3"), s("0.125"), s("100"), s("-0.75"), s("7")};
+  for (const QString& text : numbers) {
+    model.appendRow({new QStandardItem(s("row")), new QStandardItem(text)});
+  }
+  model.appendRow({new QStandardItem(s("row")), new QStandardItem(s("n/a"))});
+  QTableView table;
+  table.setModel(&model);
+  DecimalAlignDelegate delegate(&table, {});
+  const int wide = 400;
+  // No columns yet: nothing aligned.
+  CHECK(!delegate.placement(s("12.5"), 1, table.font(), wide).has_value());
+  delegate.setColumns({1});
+  std::vector<DecimalAlignDelegate::Placement> places;
+  for (const QString& text : numbers) {
+    const std::optional<DecimalAlignDelegate::Placement> place =
+        delegate.placement(text, 1, table.font(), wide, Qt::AlignRight | Qt::AlignVCenter);
+    CHECK(place.has_value());
+    if (place) {
+      places.push_back(*place);
+    }
+  }
+  CHECK(static_cast<qsizetype>(places.size()) == numbers.size());
+  if (static_cast<qsizetype>(places.size()) == numbers.size()) {
+    for (const DecimalAlignDelegate::Placement& place : places) {
+      CHECK(place.axisX == places.front().axisX);
+      CHECK(place.unitX == -1);
+      CHECK(place.integerX <= place.axisX);
+    }
+    CHECK(places[3].integerX < places[0].integerX); // 100 before 12
+    CHECK(places[1].integerX < places[5].integerX); // -3's sign before 7
+    // At the cell's right edge: the axis right of where it stands aligned
+    // left.
+    const std::optional<DecimalAlignDelegate::Placement> left = delegate.placement(numbers[0], 1, table.font(), wide);
+    CHECK(left.has_value() && left->axisX < places.front().axisX);
+  }
+  CHECK(!delegate.placement(s("n/a"), 1, table.font(), wide).has_value());
+
+  // A wider number added to the model moves the axis (of a block at the
+  // cell's left edge) once measured again.
+  const std::optional<DecimalAlignDelegate::Placement> before = delegate.placement(numbers[0], 1, table.font(), wide);
+  model.appendRow({new QStandardItem(s("row")), new QStandardItem(s("123456.5"))});
+  delegate.invalidate();
+  const std::optional<DecimalAlignDelegate::Placement> after = delegate.placement(numbers[0], 1, table.font(), wide);
+  CHECK(before.has_value() && after.has_value());
+  if (before && after) {
+    CHECK(after->axisX > before->axisX);
+  }
+
+  // A tree model: a child row's wider number counts too.
+  QStandardItemModel tree(0, 2);
+  auto* parent = new QStandardItem(s("group"));
+  tree.appendRow({parent, new QStandardItem(s("3 mm"))});
+  parent->appendRow({new QStandardItem(s("child")), new QStandardItem(s("33333 mm"))});
+  QTreeView treeView;
+  treeView.setModel(&tree);
+  DecimalAlignDelegate inTree(&treeView, {1});
+  const std::optional<DecimalAlignDelegate::Placement> top = inTree.placement(s("3 mm"), 1, treeView.font(), wide);
+  const std::optional<DecimalAlignDelegate::Placement> child =
+      inTree.placement(s("33333 mm"), 1, treeView.font(), wide);
+  CHECK(top.has_value() && child.has_value());
+  if (top && child) {
+    CHECK(top->axisX == child->axisX);
+    CHECK(child->integerX < top->integerX);
+  }
+}
+
 #ifdef MITCAD_MAC_UI
 // Observe the actual installed column delegate's paint options, including
 // its standard fallback, without depending on native rasterisation details.
@@ -251,6 +328,7 @@ void macRejectedCellTests() {
   }
   tree.setItemDelegate(new mitcad::mac::parameters::RowDelegate(&tree));
   auto* aligned = new mitcad::DecimalAlignDelegate(&tree, {1, 2});
+  aligned->setCellStyle(mitcad::mac::styleParameterCell); // the Parameters cells' look
   tree.setItemDelegateForColumn(1, aligned);
   tree.setItemDelegateForColumn(2, aligned);
   const auto before = aligned->placement(numeric->text(1), 1, tree.font(), 240);
@@ -338,6 +416,7 @@ int decimalAlignTests() {
   splitTests();
   layoutTests();
   delegateTests();
+  modelTests();
 #ifdef MITCAD_MAC_UI
   macRejectedCellTests();
 #endif

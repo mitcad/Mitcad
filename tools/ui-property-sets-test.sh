@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser app/build app/MainWindow.cpp app/MainWindowContextMenu.cpp tools/cli core/model-base/src/properties.rs core/model/src/document/properties.rs core/model-api/src/properties.rs
 # check-all sources: app/files/MainWindowFiles.cpp core/model/src/document/design_summary.rs core/model/src/file core/model-api/src/design_properties.rs
+# check-all sources: core/model/src/document/property_references.rs
 # Property Sets (mitcad#496) through the real UI, on a design with a
 # component Wall placed twice (Wall:1, Wall:2) holding the body Panel, and
 # an own type FireRating (EI30 / EI60 / EI90):
@@ -17,6 +18,9 @@
 #   - The component's standing Part number and Description rows (empty,
 #     mitcad#2138): the Part number typed in place is stored, the empty
 #     Description is not.
+#   - A value that refers to a parameter (mitcad#4504): stored as written,
+#     shown filled in, edited again as written; one that names nothing
+#     stays as written, with a warning.
 #   - The body's menu shows the body's level too: an imported value (ifc)
 #     edited shows that it differs from its source; the computed volume is
 #     listed, read-only, and never saved.
@@ -56,7 +60,9 @@ cat > "$WORK/model.json" << EOF
   {"cmd": "set_property", "owner": "C1", "set": "Identity", "key": "Mark", "value": "W-12"},
   {"cmd": "set_property", "owner": "O1", "set": "Identity", "key": "Mark", "value": "W-13"},
   {"cmd": "set_property", "owner": "F2.b0", "set": "Identity", "key": "Reference", "value": "R-1",
-   "source": "ifc"}
+   "source": "ifc"},
+  {"cmd": "add_parameter", "name": "WallHeight", "value": "10 mm"},
+  {"cmd": "set_property", "owner": "C1", "set": "Dimensions", "key": "Height", "value": "H0"}
 ]
 EOF
 "$CLI" run "$WORK/model.json" --save "$FILE" > "$WORK/cli.log" 2>&1 || { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
@@ -142,6 +148,26 @@ ui_step "Part number = WP-100"           edit_value "component Identity/Part num
 ui_expect_new "Property component Identity/Part number set: WP-100" "the standing row's edit is a model command"
 ui_expect_new "Property sets row: component Identity/Part number = WP-100 (user)" "stored, in its own row"
 ui_expect_new "Property sets row: component Identity/Description =  ()" "the Description still stands empty"
+
+echo "--- A value that refers to a parameter, shown filled in (mitcad#4504)"
+# Wall:1's own Height over the component's: its row stays near the top of
+# the window, the component's further down out of view by now.
+ui_mark
+ui_step "Height = {param:WallHeight}"    edit_value "occurrence Dimensions/Height" "{param:WallHeight}"
+ui_expect_new "Property occurrence Dimensions/Height set: {param:WallHeight}" "stored as written"
+ui_expect_new "Property sets row: occurrence Dimensions/Height = 10 mm (user, overrides) written {param:WallHeight}" \
+  "shown filled in, the text as written beside it"
+# (Its cell stays where it was logged: the layout is logged only when it
+# changes.)
+ui_mark
+ui_focus_dialog '^Property Sets$'
+ui_step "edit it again"                  ui_double_click_logged "Property sets occurrence Dimensions/Height value"
+ui_expect_new "Property sets editing as written: {param:WallHeight}" "edited as written, not as filled in"
+ui_step "leave it (Escape)"              ui_key Escape
+ui_mark
+ui_step "Height = {param:Nothing}"       edit_value "occurrence Dimensions/Height" "{param:Nothing}"
+ui_expect_new "Property sets row: occurrence Dimensions/Height = {param:Nothing} (user, overrides) written {param:Nothing}, missing" \
+  "a name that names nothing stays as written, with a warning"
 
 echo "--- An own type's value picked as a choice"
 ui_mark

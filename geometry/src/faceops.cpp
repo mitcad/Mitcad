@@ -59,6 +59,10 @@
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomLProp_SLProps.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <Geom_BezierSurface.hxx>
+#include <Geom_SurfaceOfLinearExtrusion.hxx>
+#include <Geom_SurfaceOfRevolution.hxx>
+#include <GeomAdaptor_Surface.hxx>
 #include <Geom_Curve.hxx>
 #include <Geom_Line.hxx>
 #include <Geom_OffsetSurface.hxx>
@@ -106,11 +110,13 @@
 #include "face_join.hpp"
 #include "face_select.hpp"
 #include "history.hpp"
+#include "moved_seams.hpp"
 #include "mitcad/geometry/cancel.hpp"
 #include "mitcad/geometry/split.hpp"
 #include "mitcad/geometry/user_error.hpp"
 #include "replace.hpp"
 #include "shell_cavity.hpp"
+#include "sphere_poles.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -210,6 +216,15 @@ std::string offset_failure(const BRepOffset_MakeOffset& offset) {
     return "shell failed; the offset faces' edges cannot be extended";
   case BRepOffset_MixedConnectivity:
     return "shell failed; faces meet partly smoothly and partly at an angle along an edge";
+  // (port patch 4473, mitcad#4473) What the kernel's Rounded join cannot
+  // build, said so instead of a wall that would come out invalid.
+  case BRepOffset_VanishingBesideTube:
+    return "shell failed; with Rounded joins the geometry kernel cannot build the wall where a face narrower than "
+           "the wall meets an edge the wall rounds (the face's offset vanishes there)";
+  case BRepOffset_TangentCapCrossed:
+    return "shell failed; with Rounded joins the geometry kernel cannot end the wall at a removed face that the body "
+           "meets only smoothly when the inside of the wall crosses that face (a cut across its rounded edge comes "
+           "within the wall's thickness of it)";
   case BRepOffset_UnknownError:
     // The offset faces leave gaps or do not close up the wall: mostly a
     // face that vanishes in the wall (a strip narrower, or a convex
@@ -1554,9 +1569,9 @@ ShapePtr wall_past_the_edge(const std::string& feature, const Shape& body, const
 // its edge, an inside wall with sharp joins is built part by part
 // (wall_past_the_edge, mitcad#4425; not again within a part,
 // `past_the_edge` false).
-ShapePtr thick_solid(const std::string& feature, const Shape& input, const std::set<int>& removed_faces,
-                     double offset, GeomAbs_JoinType join, const FaceOffsets& own_offsets = {},
-                     bool tangent_chain = true, bool past_the_edge = true) {
+ShapePtr thick_solid_as_given(const std::string& feature, const Shape& input, const std::set<int>& removed_faces,
+                              double offset, GeomAbs_JoinType join, const FaceOffsets& own_offsets,
+                              bool tangent_chain, bool past_the_edge) {
   // OCCT's offset widens the tolerances of its input's sub-shapes.
   ShapePtr copy = detail::working_copy(input);
   cut_end_slivers(copy->occt());
@@ -1598,6 +1613,72 @@ ShapePtr thick_solid(const std::string& feature, const Shape& input, const std::
     return wall_by_groups(feature, body, removed, groups, offset, join, own);
   }
   return thick_wall(feature, body, removed, {}, offset, join, own);
+}
+
+// (mitcad#4498) What `make` builds of `body`, or where the geometry kernel
+// fails on it and the body has faces on a sphere holding a pole or a piece
+// of its seam (a revolved dome cut to a slab: the cut edge split where the
+// seam ends on it, the seam an edge inside the face), what it builds of the
+// same body with those faces on the sphere turned so that the pole and the
+// seam lie off them (detail::spheres_turned_off_poles): the same faces,
+// exactly, in the same order with their names. Where that fails too, no
+// face is such or the first try took longer than kTurnedRetryWithin, the
+// first failure stands. `trace` says that it was tried.
+constexpr double kTurnedRetryWithin = 10.0; // s
+
+template <class Make>
+ShapePtr with_spheres_turned(const Shape& body, const char* what, void (*trace)(const std::string&),
+                             Make&& make) {
+  std::exception_ptr failure;
+  std::string reason;
+  const auto began = std::chrono::steady_clock::now();
+  try {
+    return make(body);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const std::exception& error) {
+    failure = std::current_exception();
+    reason = error.what();
+  }
+  // The second try builds everything again. Where the first took long (the
+  // offset of eight pockets of a ball retainer: the kernel's offset of the
+  // body, then the regions the faces enclose, both failing after 48 s), a
+  // second would run past the time an item of an import has (60 s) and the
+  // panel's preview would wait as long again: there the first failure
+  // stands.
+  const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+  if (took > kTurnedRetryWithin) {
+    std::rethrow_exception(failure);
+  }
+  const ShapePtr turned = detail::spheres_turned_off_poles(body);
+  if (!turned) {
+    std::rethrow_exception(failure);
+  }
+  trace(std::string(what) + " failed (" + reason +
+        "); again with the faces on spheres turned so that their poles and seams lie off them");
+  try {
+    return make(*turned);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const std::exception& error) {
+    trace(std::string(what) + " with the spheres turned failed too: " + error.what());
+  }
+  std::rethrow_exception(failure);
+}
+
+// The wall of thick_solid_as_given, again with the faces on spheres turned
+// off their poles and seams where it fails (with_spheres_turned).
+ShapePtr thick_solid(const std::string& feature, const Shape& input, const std::set<int>& removed_faces,
+                     double offset, GeomAbs_JoinType join, const FaceOffsets& own_offsets = {},
+                     bool tangent_chain = true, bool past_the_edge = true) {
+  return with_spheres_turned(input, "the thick solid", &detail::shell_trace, [&](const Shape& body) {
+    return thick_solid_as_given(feature, body, removed_faces, offset, join, own_offsets, tangent_chain,
+                                past_the_edge);
+  });
 }
 
 // Refusal of a wall built part by part (wall_past_the_edge) whose walls do
@@ -1926,13 +2007,172 @@ ShapePtr wall_past_the_edge(const std::string& feature, const Shape& body, const
       return nullptr;
     }
     try {
-      walls.push_back(thick_solid(feature, part, part_removed, offset, join, {}, tangent_chain, false));
+      walls.push_back(thick_solid_as_given(feature, part, part_removed, offset, join, {}, tangent_chain, false));
     } catch (const std::exception& error) {
       detail::shell_trace(std::string("past the edge: the piece's wall failed: ") + error.what());
       throw;
     }
   }
   return joined_within_body(body, removed, walls, offset, kPartWallApart);
+}
+
+// (mitcad#4486) Neighbouring faces on one plane, facing the same way, made
+// one face before the kernel's offset of the whole body. The edge between
+// them is no crease: the kernel takes it as an edge between faces meeting
+// smoothly and moves it along the plane's normal as it is, while the
+// plane's own edges, where it meets a sphere or a slanted side, are drawn
+// in by the wall. A split along a notch's floor leaves the floor and the
+// split's face side by side on one plane; at a wall of 120 mm the floor's
+// circle, 1075 mm from the axis at its far side, reached 57 mm past the rim
+// of the moved plane (1018 mm from the axis), and the offset's plane face
+// came out with a wire that does not close. Faces with offsets of their own
+// (`own`, by index; carried over to the merged body) are merged only with
+// faces of the same offset. Each merged face keeps the names of the faces
+// it is made of, in their order; `sources` gets, for each face made of
+// several (by its first name), the first names of those faces, for the
+// names of its offset. Null where no faces lie so, or where the merge fails
+// or leaves an invalid shape: the body is then offset as it is.
+ShapePtr merged_on_planes(const Shape& body, FaceOffsets* own, std::map<std::string, NameList>& sources) {
+  const auto own_of = [&](int f) -> std::optional<double> {
+    if (own == nullptr) {
+      return std::nullopt;
+    }
+    const auto it = own->find(f);
+    return it == own->end() ? std::nullopt : std::optional<double>(it->second);
+  };
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of_edge;
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of_edge);
+  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> keep;
+  int across = 0;
+  double linear = Precision::Confusion();
+  for (int e = 1; e <= faces_of_edge.Extent(); ++e) {
+    const TopoDS_Edge& edge = TopoDS::Edge(faces_of_edge.FindKey(e));
+    const NCollection_List<TopoDS_Shape>& faces = faces_of_edge(e);
+    bool merge = false;
+    if (faces.Extent() == 2 && !faces.First().IsSame(faces.Last()) && !BRep_Tool::Degenerated(edge)) {
+      const int a = body.face_index(faces.First());
+      const int b = body.face_index(faces.Last());
+      if (a >= 0 && b >= 0 && own_of(a) == own_of(b)) {
+        const std::optional<gp_Pln> first = outward_plane(body.face(a));
+        const std::optional<gp_Pln> second = outward_plane(body.face(b));
+        const double tolerance = std::max(10.0 * kTolerance, BRep_Tool::Tolerance(edge));
+        merge = first && second && first->Axis().Direction().IsEqual(second->Axis().Direction(), 1.0e-9) &&
+                first->Distance(second->Location()) <= tolerance &&
+                second->Distance(first->Location()) <= tolerance;
+        if (merge) {
+          linear = std::max(linear, tolerance);
+        }
+      }
+    }
+    if (merge) {
+      ++across;
+    } else {
+      keep.Add(edge);
+    }
+  }
+  if (across == 0) {
+    return nullptr;
+  }
+  try {
+    OCC_CATCH_SIGNALS
+    ShapeUpgrade_UnifySameDomain unify(body.occt(), false, true, false);
+    unify.KeepShapes(keep);
+    unify.SetSafeInputMode(true);
+    unify.AllowInternalEdges(false);
+    unify.SetLinearTolerance(linear);
+    unify.Build();
+    const TopoDS_Shape merged = unify.Shape();
+    const occ::handle<BRepTools_History> history = unify.History();
+    if (merged.IsNull() || history.IsNull() || !detail::is_valid(merged)) {
+      detail::shell_trace("offset: the faces on one plane could not be merged; the body is offset as it is");
+      return nullptr;
+    }
+    ShapeMap merged_faces;
+    TopExp::MapShapes(merged, TopAbs_FACE, merged_faces);
+    if (merged_faces.Extent() >= body.face_count()) {
+      return nullptr;
+    }
+    // The body's faces each merged face is made of, in the body's order.
+    std::vector<std::vector<int>> from(static_cast<std::size_t>(merged_faces.Extent()));
+    for (int f = 0; f < body.face_count(); ++f) {
+      if (history->IsRemoved(body.face(f))) {
+        return nullptr;
+      }
+      std::vector<TopoDS_Shape> images;
+      for (const TopoDS_Shape& image : history->Modified(body.face(f))) {
+        images.push_back(image);
+      }
+      if (images.empty()) {
+        images.push_back(body.face(f));
+      }
+      for (const TopoDS_Shape& image : images) {
+        const int at = merged_faces.FindIndex(image);
+        if (at == 0) {
+          return nullptr;
+        }
+        from[static_cast<std::size_t>(at - 1)].push_back(f);
+      }
+    }
+    std::vector<Shape::NamedFace> named;
+    // (The faces made of several, keyed below by the merged face's first
+    // name as the shape keeps it: a Shape sorts each face's names.)
+    std::vector<std::pair<TopoDS_Shape, NameList>> made_of;
+    std::vector<std::pair<TopoDS_Shape, double>> own_faces_merged;
+    for (int m = 1; m <= merged_faces.Extent(); ++m) {
+      const std::vector<int>& parts = from[static_cast<std::size_t>(m - 1)];
+      if (parts.empty()) {
+        return nullptr;
+      }
+      NameList names;
+      NameList firsts;
+      for (const int f : parts) {
+        for (const std::string& name : body.face_names(f)) {
+          if (std::find(names.begin(), names.end(), name) == names.end()) {
+            names.push_back(name);
+          }
+        }
+        const std::string first = detail::primary_name(body, f);
+        if (!first.empty() && std::find(firsts.begin(), firsts.end(), first) == firsts.end()) {
+          firsts.push_back(first);
+        }
+      }
+      if (parts.size() > 1 && !names.empty()) {
+        made_of.emplace_back(merged_faces(m), firsts);
+      }
+      named.push_back({merged_faces(m), names});
+      if (const std::optional<double> distance = own_of(parts.front())) {
+        own_faces_merged.emplace_back(merged_faces(m), *distance);
+      }
+    }
+    ShapePtr out = std::make_shared<Shape>(merged, named);
+    FaceOffsets offsets;
+    for (const auto& [face, distance] : own_faces_merged) {
+      const int index = out->face_index(face);
+      if (index < 0) {
+        return nullptr;
+      }
+      offsets[index] = distance;
+    }
+    std::map<std::string, NameList> by_name;
+    for (const auto& [face, firsts] : made_of) {
+      const int index = out->face_index(face);
+      if (index < 0 || out->face_names(index).empty()) {
+        return nullptr;
+      }
+      by_name[out->face_names(index).front()] = firsts;
+    }
+    if (own != nullptr) {
+      *own = offsets;
+    }
+    sources = by_name;
+    detail::shell_trace("offset: " + std::to_string(body.face_count() - out->face_count()) +
+                        " faces merged into a neighbour on the same plane (" + std::to_string(across) +
+                        " edges between them)");
+    return out;
+  } catch (const Standard_Failure&) {
+    detail::shell_trace("offset: the merge of the faces on one plane raised; the body is offset as it is");
+    return nullptr;
+  }
 }
 
 // The body offset by `offset` as a closed solid, with each face named after
@@ -1963,8 +2203,12 @@ ShapePtr offset_body(const std::string& feature, const Shape& input, double offs
   phase("the copy of " + std::to_string(input.face_count()) + " faces and its slivers");
   std::set<int> none;
   FaceOffsets own = own_offsets;
-  const ShapePtr split = split_at_creases(*copy, none, &own);
-  const Shape& body = split ? *split : *copy;
+  // (mitcad#4486) Neighbouring faces on one plane as one face.
+  std::map<std::string, NameList> merged_from;
+  const ShapePtr merged = merged_on_planes(*copy, &own, merged_from);
+  const Shape& start = merged ? *merged : *copy;
+  const ShapePtr split = split_at_creases(start, none, &own);
+  const Shape& body = split ? *split : start;
   spread_own_offsets(body, none, offset, join == GeomAbs_Arc, tangent_chain, own);
   const TopoDS_Shape solid = offset_input(body.occt());
   phase(std::string("the faces split at creases (") + (split ? "some" : "none") +
@@ -1990,8 +2234,15 @@ ShapePtr offset_body(const std::string& feature, const Shape& input, double offs
     if (names.empty()) {
       continue;
     }
+    // (A face merged from neighbours on one plane, merged_on_planes: the
+    // offset of each of them.)
+    const auto made_of = merged_from.find(names.front());
     for (const TopoDS_Shape& face : generated_faces(maker, body.face(i))) {
-      if (inner) {
+      if (inner && made_of != merged_from.end()) {
+        for (const std::string& part : made_of->second) {
+          namer.add(face, face_name(feature, "offset", part));
+        }
+      } else if (inner) {
         namer.add(face, face_name(feature, "offset", names.front()));
       } else {
         add_names(namer, face, names);
@@ -2091,8 +2342,51 @@ double split_volume(const TopoDS_Shape& shape) {
   return props.Mass();
 }
 
+// The words of a shell's invalid result where they can be told
+// (mitcad#4316): an edge of the wall whose range runs past the end of its
+// curve. The geometry kernel's rounded wall extends the offsets of the
+// faces along a removed face down to it. A section of two such offsets can
+// end short of the removed face, and the kernel gave the edge the range
+// down to it without extending its curve (the reported design's whole
+// body, Rounded outside: the cut side's offset where it meets the sweep's
+// tight end, 1 mm short of the open bottom). The place is the edge's end
+// past its curve.
+detail::InvalidCause shell_invalid_cause(const detail::CheckFinding& finding) {
+  detail::InvalidCause cause;
+  if (finding.status != BRepCheck_InvalidRange || finding.shape.IsNull() ||
+      finding.shape.ShapeType() != TopAbs_EDGE) {
+    return cause;
+  }
+  const TopoDS_Edge edge = TopoDS::Edge(finding.shape.Oriented(TopAbs_FORWARD));
+  cause.words = "where the geometry kernel carried the offsets of the faces down to the removed face, it made an "
+                "edge of the wall reach past the end of the curve it lies on";
+  double first = 0.0;
+  double last = 0.0;
+  const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+  TopoDS_Vertex from;
+  TopoDS_Vertex to;
+  TopExp::Vertices(edge, from, to);
+  if (!curve.IsNull() && !curve->IsPeriodic()) {
+    const bool past_start = first < curve->FirstParameter();
+    cause.detail = "the edge's range runs past its curve's " + std::string(past_start ? "start" : "end");
+    const TopoDS_Vertex& end = past_start ? from : to;
+    if (!end.IsNull()) {
+      cause.places.push_back(point_place(BRep_Tool::Pnt(end)));
+    }
+  } else if (!from.IsNull()) {
+    cause.places.push_back(point_place(BRep_Tool::Pnt(from)));
+  }
+  return cause;
+}
+
 void check_result(const ShapePtr& shape, const char* operation) {
-  detail::require_valid(shape->occt(), operation);
+  if (std::string(operation) == "the shell") {
+    if (const std::optional<detail::CheckFinding> finding = detail::check_finding(shape->occt())) {
+      throw std::runtime_error(detail::invalid_error(operation, *finding, shell_invalid_cause));
+    }
+  } else {
+    detail::require_valid(shape->occt(), operation);
+  }
   GProp_GProps props;
   BRepGProp::VolumeProperties(shape->occt(), props);
   // Measured again with its faces split where the first measure says empty
@@ -2165,6 +2459,120 @@ ShapePtr or_by_cavity(Primary&& primary, Fallback&& fallback, Refused&& refused)
   return result;
 }
 
+// The body with its faces on one plane made one face where they meet (both
+// kept, or both removed), the edges cut where those faces met made whole,
+// each merged face named with the names of the faces it comes from; null
+// where no two such faces meet, or they cannot be merged (mitcad#4422).
+// `removed` becomes the merged faces of the removed ones.
+//
+// A blind hole whose floor lies on a Split Body's plane leaves the body
+// below it with its top on two faces: the plane's section and the hole's
+// floor. Where the hole breaks through the side by a slit, the floor's rim
+// meets the side at a knife-edge angle (about 7 degrees), and with the two
+// faces the geometry kernel's inward offset failed (the offset faces did
+// not close up) for a plain slab, both the shell's and the cavity's.
+ShapePtr coplanar_faces_merged(const Shape& body, std::set<int>& removed) {
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of_edge;
+  TopExp::MapShapesAndAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of_edge);
+  // (Within the body's own tolerance, as the merge past the edge does.)
+  double tolerance = Precision::Confusion();
+  for (const TopAbs_ShapeEnum kind : {TopAbs_VERTEX, TopAbs_EDGE}) {
+    for (TopExp_Explorer it(body.occt(), kind); it.More(); it.Next()) {
+      tolerance = std::max(tolerance, kind == TopAbs_VERTEX ? BRep_Tool::Tolerance(TopoDS::Vertex(it.Current()))
+                                                            : BRep_Tool::Tolerance(TopoDS::Edge(it.Current())));
+    }
+  }
+  ShapeUpgrade_UnifySameDomain unify(body.occt(), true, true, true);
+  unify.SetLinearTolerance(tolerance);
+  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> joined_ends;
+  for (int e = 1; e <= faces_of_edge.Extent(); ++e) {
+    const NCollection_List<TopoDS_Shape>& faces = faces_of_edge(e);
+    bool join = false;
+    if (faces.Extent() == 2 && !faces.First().IsSame(faces.Last())) {
+      const int a = body.face_index(faces.First());
+      const int b = body.face_index(faces.Last());
+      const std::optional<gp_Pln> pa = detail::face_plane(TopoDS::Face(faces.First()));
+      const std::optional<gp_Pln> pb = detail::face_plane(TopoDS::Face(faces.Last()));
+      join = a >= 0 && b >= 0 && (removed.count(a) > 0) == (removed.count(b) > 0) && pa && pb &&
+             pa->Axis().Direction().IsParallel(pb->Axis().Direction(), 1.0e-9) &&
+             pa->Distance(pb->Location()) <= tolerance;
+    }
+    if (join) {
+      for (TopExp_Explorer v(faces_of_edge.FindKey(e), TopAbs_VERTEX); v.More(); v.Next()) {
+        joined_ends.Add(v.Current());
+      }
+    } else {
+      unify.KeepShape(faces_of_edge.FindKey(e));
+    }
+  }
+  if (joined_ends.IsEmpty()) {
+    return nullptr;
+  }
+  // Only the edges that meet where the merged faces met are made whole.
+  for (TopExp_Explorer v(body.occt(), TopAbs_VERTEX); v.More(); v.Next()) {
+    if (!joined_ends.Contains(v.Current())) {
+      unify.KeepShape(v.Current());
+    }
+  }
+  unify.Build();
+  if (unify.Shape().IsNull() || !detail::is_valid(unify.Shape())) {
+    return nullptr;
+  }
+  const occ::handle<BRepTools_History> history = unify.History();
+  ShapeMap merged_faces;
+  TopExp::MapShapes(unify.Shape(), TopAbs_FACE, merged_faces);
+  std::vector<NameList> names(static_cast<std::size_t>(merged_faces.Extent()));
+  std::vector<bool> opened(static_cast<std::size_t>(merged_faces.Extent()), false);
+  for (int f = 0; f < body.face_count(); ++f) {
+    if (history->IsRemoved(body.face(f))) {
+      continue;
+    }
+    std::vector<TopoDS_Shape> images;
+    const NCollection_List<TopoDS_Shape>& modified = history->Modified(body.face(f));
+    if (modified.IsEmpty()) {
+      images.push_back(body.face(f));
+    } else {
+      images.insert(images.end(), modified.begin(), modified.end());
+    }
+    for (const TopoDS_Shape& image : images) {
+      const int at = merged_faces.FindIndex(image);
+      if (at == 0) {
+        continue;
+      }
+      const std::size_t m = static_cast<std::size_t>(at - 1);
+      for (const std::string& name : body.face_names(f)) {
+        if (std::find(names[m].begin(), names[m].end(), name) == names[m].end()) {
+          names[m].push_back(name);
+        }
+      }
+      opened[m] = opened[m] || removed.count(f) > 0;
+    }
+  }
+  std::vector<Shape::NamedFace> named;
+  for (int m = 1; m <= merged_faces.Extent(); ++m) {
+    if (!names[static_cast<std::size_t>(m - 1)].empty()) {
+      named.push_back({merged_faces(m), names[static_cast<std::size_t>(m - 1)]});
+    }
+  }
+  ShapePtr merged = std::make_shared<Shape>(unify.Shape(), named);
+  std::set<int> merged_removed;
+  for (int m = 1; m <= merged_faces.Extent(); ++m) {
+    if (opened[static_cast<std::size_t>(m - 1)]) {
+      const int at = merged->face_index(merged_faces(m));
+      if (at < 0) {
+        return nullptr;
+      }
+      merged_removed.insert(at);
+    }
+  }
+  if (merged_removed.size() > removed.size() || (merged_removed.empty() && !removed.empty()) ||
+      merged->face_count() >= body.face_count()) {
+    return nullptr;
+  }
+  removed = std::move(merged_removed);
+  return merged;
+}
+
 // The body hollowed inside by the cavity: `outer` the shape it is cut out
 // of (null: the body); null when it cannot be built.
 ShapePtr cavity_shell(const std::string& feature, const Shape& input, const std::set<int>& removed_faces,
@@ -2181,6 +2589,20 @@ ShapePtr cavity_shell(const std::string& feature, const Shape& input, const std:
   const Shape& body = split ? *split : *copy;
   detail::shell_dump("cavity-input", body.occt());
   ShapePtr result = detail::shell_by_cavity(feature, body, removed, inside, join, outer ? *outer : body);
+  if (!result) {
+    // (mitcad#4422) The body's faces on one plane made one where they meet:
+    // the same body, on which the inward offset no longer meets the
+    // knife-edge corners where they met (coplanar_faces_merged). The body
+    // as it is stays the first, so that a cavity it builds keeps its faces.
+    std::set<int> merged_removed = removed;
+    const ShapePtr merged = coplanar_faces_merged(body, merged_removed);
+    if (merged) {
+      detail::shell_trace("cavity: the body's faces on one plane made one: " + std::to_string(merged->face_count()) +
+                          " faces of " + std::to_string(body.face_count()));
+      detail::shell_dump("cavity-input-merged", merged->occt());
+      result = detail::shell_by_cavity(feature, *merged, merged_removed, inside, join, outer ? *outer : *merged);
+    }
+  }
   if (result) {
     detail::shell_dump("cavity-result", result->occt());
     try {
@@ -2572,7 +2994,22 @@ std::vector<UnmetEdge> unmet_edges(const Shape& body, const std::set<int>& remov
   return found;
 }
 
-std::optional<UnmetCorner> unmet_sharp_corner(const Shape& body, const std::set<int>& removed, double thickness) {
+// A vertex where three or more kept faces meet, not all planar, whose
+// surfaces, moved into the material, stay apart near it.
+struct UnmetVertex {
+  TopoDS_Vertex vertex;
+  std::vector<int> faces;
+  double apart = 0.0;
+};
+
+// The vertices of the body where three or more kept faces meet, not all
+// planar, whose surfaces, moved `thickness` into the material, stay further
+// apart than a twentieth of the wall near the vertex: the inside of the
+// wall has no corner to meet in there (mitcad#2699). With `first_only`, the
+// first such vertex alone.
+std::vector<UnmetVertex> unmet_vertices(const Shape& body, const std::set<int>& removed, double thickness,
+                                        bool first_only) {
+  std::vector<UnmetVertex> found;
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_at;
   TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_VERTEX, TopAbs_FACE, faces_at);
   for (int i = 1; i <= faces_at.Extent(); ++i) {
@@ -2603,11 +3040,22 @@ std::optional<UnmetCorner> unmet_sharp_corner(const Shape& body, const std::set<
     if (all_planes) {
       continue;
     }
-    const std::optional<double> apart =
-        moved_surfaces_apart(body, faces, BRep_Tool::Pnt(TopoDS::Vertex(faces_at.FindKey(i))), thickness);
+    const TopoDS_Vertex& vertex = TopoDS::Vertex(faces_at.FindKey(i));
+    const std::optional<double> apart = moved_surfaces_apart(body, faces, BRep_Tool::Pnt(vertex), thickness);
     if (apart && *apart > 0.05 * thickness) {
-      return UnmetCorner{faces, *apart};
+      found.push_back(UnmetVertex{vertex, faces, *apart});
+      if (first_only) {
+        break;
+      }
     }
+  }
+  return found;
+}
+
+std::optional<UnmetCorner> unmet_sharp_corner(const Shape& body, const std::set<int>& removed, double thickness) {
+  const std::vector<UnmetVertex> vertices = unmet_vertices(body, removed, thickness, true);
+  if (!vertices.empty()) {
+    return UnmetCorner{vertices.front().faces, vertices.front().apart};
   }
   // The same along an edge between two faces, not both planar (unmet_edges).
   const std::vector<UnmetEdge> edges = unmet_edges(body, removed, thickness, true);
@@ -2748,9 +3196,22 @@ std::vector<UnmetSharpEdge> unmet_sharp_edges(const Shape& body, const std::set<
   return edges;
 }
 
+std::vector<UnmetSharpCorner> unmet_sharp_corners(const Shape& body, const std::set<int>& removed,
+                                                  double thickness) {
+  std::vector<UnmetSharpCorner> corners;
+  for (const UnmetVertex& unmet : unmet_vertices(body, removed, thickness, false)) {
+    corners.push_back(UnmetSharpCorner{unmet.vertex, unmet.faces});
+  }
+  return corners;
+}
+
 } // namespace detail
 
-ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& spec) {
+namespace {
+
+// The shell of `body` as shell() makes it, once the seams are where the
+// kernel's offset can take them.
+ShapePtr shell_built(const std::string& feature, const Shape& body, const ShellSpec& spec) {
   require_not_negative("the inside thickness", spec.inside);
   require_not_negative("the outside thickness", spec.outside);
   if (spec.inside == 0.0 && spec.outside == 0.0) {
@@ -2971,6 +3432,24 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
     whole->done();
   }
   return shelled;
+}
+
+} // namespace
+
+ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& spec) {
+  // (mitcad#4417) A cylinder or cone cut flat along its seam's line down to
+  // a step keeps the seam below the step and the cut's edge on the same
+  // line above it. The kernel's wall of that body failed with the top or
+  // the cut face removed ("the offset faces do not close up"): the offsets
+  // of the step and the cut face move their corner off the line, and the
+  // wall's edges crossed the seam at the vertex the seam, the cut's edge
+  // and the step's edges share. The same body with the seam turned away
+  // from the cut (the same points, the faces' names kept) is shelled.
+  if (const ShapePtr away = detail::seams_moved_from_lone_edges(body)) {
+    detail::shell_trace("a seam running on into an edge along its line moved away from it");
+    return shell_built(feature, *away, spec);
+  }
+  return shell_built(feature, body, spec);
 }
 
 namespace {
@@ -3438,6 +3917,151 @@ void refuse_feature_on_seam(const Shape& body, const std::vector<int>& tilted) {
   }
 }
 
+// How far past the free-form face's own end the drafted face meets it, mm
+// (mitcad#4499): where `edge` runs along a bound of the free-form (B-spline
+// or Bezier) or swept (revolution, extrusion) surface of `face` (the face
+// reaches the surface's own end there: a sweep's or a loft's top at its
+// side, a nose turned from the profile's arc, its curve on the face at the
+// bound at seven points, a bound where the surface neither closes nor
+// repeats) and `drafted`, the face across the edge, is tilted by `angle`
+// about `neutral` in the pull direction. At each point p of the edge the
+// surface runs on past the bound along its tangent w across it; the drafted
+// face's outward normal becomes cos(angle) n + sin(angle) pull (n its
+// normal made square to the pull), and it stays on its line on the fixed
+// plane, so p lies h sin(angle) outside it (h: p's height above the fixed
+// plane along the pull), and the line p + s w meets it at
+// s = -h sin(angle) / (w . n'). The largest s; nothing where the edge is on
+// no such bound.
+std::optional<double> past_free_form_end(const TopoDS_Edge& edge, const TopoDS_Face& face, const TopoDS_Face& drafted,
+                                         const gp_Dir& pull, double angle, const gp_Pln& neutral) {
+  if (BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, face)) {
+    return std::nullopt;
+  }
+  occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  if (surface.IsNull()) {
+    return std::nullopt;
+  }
+  if (const auto trimmed = occ::down_cast<Geom_RectangularTrimmedSurface>(surface)) {
+    surface = trimmed->BasisSurface();
+  }
+  if (!surface->IsKind(STANDARD_TYPE(Geom_BSplineSurface)) && !surface->IsKind(STANDARD_TYPE(Geom_BezierSurface)) &&
+      !surface->IsKind(STANDARD_TYPE(Geom_SurfaceOfRevolution)) &&
+      !surface->IsKind(STANDARD_TYPE(Geom_SurfaceOfLinearExtrusion))) {
+    return std::nullopt;
+  }
+  double first = 0.0;
+  double last = 0.0;
+  const occ::handle<Geom2d_Curve> curve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+  double drafted_first = 0.0;
+  double drafted_last = 0.0;
+  const occ::handle<Geom2d_Curve> on_drafted =
+      BRep_Tool::CurveOnSurface(edge, drafted, drafted_first, drafted_last);
+  const occ::handle<Geom_Surface> drafted_surface = BRep_Tool::Surface(drafted);
+  if (curve.IsNull() || on_drafted.IsNull() || drafted_surface.IsNull()) {
+    return std::nullopt;
+  }
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  surface->Bounds(u0, u1, v0, v1);
+  const GeomAdaptor_Surface adaptor(surface);
+  const double tolerance = std::max(BRep_Tool::Tolerance(edge), Precision::Confusion());
+  const double u_resolution = adaptor.UResolution(tolerance);
+  const double v_resolution = adaptor.VResolution(tolerance);
+  const bool u_open = !surface->IsUClosed() && !surface->IsUPeriodic();
+  const bool v_open = !surface->IsVClosed() && !surface->IsVPeriodic();
+  constexpr int kSamples = 7;
+  std::array<bool, 4> on = {u_open, u_open, v_open, v_open};
+  for (int i = 0; i < kSamples; ++i) {
+    const gp_Pnt2d p = curve->Value(first + (last - first) * i / (kSamples - 1));
+    on[0] = on[0] && std::abs(p.X() - u0) <= u_resolution;
+    on[1] = on[1] && std::abs(p.X() - u1) <= u_resolution;
+    on[2] = on[2] && std::abs(p.Y() - v0) <= v_resolution;
+    on[3] = on[3] && std::abs(p.Y() - v1) <= v_resolution;
+  }
+  const auto bound = std::find(on.begin(), on.end(), true);
+  if (bound == on.end()) {
+    return std::nullopt;
+  }
+  const auto side = static_cast<int>(bound - on.begin());
+  // (The surfaces come placed where the faces are.)
+  const bool reversed = drafted.Orientation() == TopAbs_REVERSED;
+  double furthest = -std::numeric_limits<double>::infinity();
+  for (int i = 0; i < kSamples; ++i) {
+    const double t = static_cast<double>(i) / (kSamples - 1);
+    const gp_Pnt2d uv = curve->Value(first + (last - first) * t);
+    gp_Pnt p;
+    gp_Vec du;
+    gp_Vec dv;
+    surface->D1(uv.X(), uv.Y(), p, du, dv);
+    gp_Vec w = side < 2 ? du : dv;
+    if (side == 0 || side == 2) {
+      w.Reverse();
+    }
+    const gp_Pnt2d at = on_drafted->Value(drafted_first + (drafted_last - drafted_first) * t);
+    gp_Pnt q;
+    gp_Vec qu;
+    gp_Vec qv;
+    drafted_surface->D1(at.X(), at.Y(), q, qu, qv);
+    gp_Vec n = qu.Crossed(qv);
+    if (reversed) {
+      n.Reverse();
+    }
+    // The normal square to the pull.
+    n -= gp_Vec(pull) * n.Dot(gp_Vec(pull));
+    if (w.Magnitude() <= gp::Resolution() || n.Magnitude() <= gp::Resolution()) {
+      continue;
+    }
+    w.Normalize();
+    n.Normalize();
+    const gp_Vec tilted = n * std::cos(angle) + gp_Vec(pull) * std::sin(angle);
+    const double across = w.Dot(tilted);
+    if (std::abs(across) < 1.0e-3) {
+      continue;
+    }
+    const double h = gp_Vec(neutral.Location(), p).Dot(gp_Vec(pull));
+    furthest = std::max(furthest, -h * std::sin(angle) / across);
+  }
+  if (!std::isfinite(furthest)) {
+    return std::nullopt;
+  }
+  return furthest;
+}
+
+// Refuses in words, on the face that limits it, a draft the geometry
+// kernel could not make where a drafted face leans out past the end of a
+// free-form face the draft keeps (mitcad#4499): the drafted face meets the
+// free-form face only past its end, where the kernel continues it straight
+// on along its tangents (port patch 4499); where even the continued face
+// does not meet the drafted face, the draft cannot close the body there.
+// Asked after the ways past cut-outs and features failed too. Returns where
+// no such face is found.
+void refuse_free_form_neighbour(const Shape& body, const std::vector<int>& tilted, const gp_Dir& pull, double angle,
+                                const gp_Pln& neutral) {
+  const std::set<int> moved(tilted.begin(), tilted.end());
+  for (int e = 0; e < body.edge_count(); ++e) {
+    const std::array<int, 2> at = body.edge_faces(e);
+    if (at[0] < 0 || at[1] < 0 || at[0] == at[1] || (moved.count(at[0]) > 0) == (moved.count(at[1]) > 0)) {
+      continue;
+    }
+    const int face = moved.count(at[0]) > 0 ? at[0] : at[1];
+    const int other = face == at[0] ? at[1] : at[0];
+    const std::optional<double> past =
+        past_free_form_end(body.edge(e), body.face(other), body.face(face), pull, angle, neutral);
+    if (!past || *past <= Precision::Confusion()) {
+      continue;
+    }
+    const std::string why = "; the drafted face beside it leans out past the end of this curved face, and continued "
+                            "past its end the curved face does not meet the drafted face; draft by a smaller angle "
+                            "or the other way";
+    const std::string limiting = detail::primary_name(body, other);
+    throw std::runtime_error(face_error(limiting, "draft failed on a face" + why,
+                                        "draft failed on face " + limiting + " beside drafted face " +
+                                            detail::primary_name(body, face) + why));
+  }
+}
+
 } // namespace
 
 ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& spec) {
@@ -3523,6 +4147,9 @@ ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& s
             // A feature's edge along a drafted face's seam (mitcad#3724).
             if (unworded) {
               refuse_feature_on_seam(from, tilted);
+              // A free-form face the drafted faces lean out past
+              // (mitcad#4499).
+              refuse_free_form_neighbour(from, tilted, pull, spec.angle, neutral);
             }
             std::rethrow_exception(failure);
           };
@@ -3901,6 +4528,7 @@ bool offset_creases_only(const Shape& body) {
 }
 
 void offset_trace(const std::string& line);
+void dump_offset_input(const TopoDS_Shape& solid, const std::vector<std::pair<int, double>>& moves);
 
 // Moves each face by its own offset; the other faces stay on their surfaces.
 // `except` are faces not to carry the names of.
@@ -3949,6 +4577,7 @@ detail::FaceNamer move_faces(const Shape& input, const std::vector<std::pair<int
     except.assign(kept_unnamed.begin(), kept_unnamed.end());
   }
   BRepOffset_MakeOffset maker;
+  dump_offset_input(offset_input(body.occt()), moves);
   maker.Initialize(offset_input(body.occt()), 0.0, kTolerance, BRepOffset_Skin, false, false,
                    GeomAbs_Intersection, false, false);
   for (const auto& [face, distance] : moves) {
@@ -4419,6 +5048,12 @@ TopoDS_Shape cell_of(const Shape& body, const detail::InputCopy& copy, const std
   return solid;
 }
 
+// How many times the cells' volume an offset across seams may change the
+// body's volume by (mitcad#4498): the cells and the strips at the removed
+// walls, where a face that stays meets a moved face at a shallow angle
+// (a strip a few times as wide as the distance), stay well within it.
+constexpr double kCellsChangeAtMost = 5.0;
+
 ShapePtr offset_across_seams(const std::string& feature, const Shape& body,
                              const std::vector<int>& chosen, const std::vector<Seam>& seams,
                              double distance) {
@@ -4427,6 +5062,10 @@ ShapePtr offset_across_seams(const std::string& feature, const Shape& body,
   std::vector<Shape::NamedFace> offsets;
   for (const std::vector<int>& group : sharing_edges(body, chosen)) {
     cells.push_back(cell_of(body, copy, group, distance, offsets));
+    // (mitcad#4498) Each step's volume in the trace (MITCAD_IMPORT_TRACE).
+    offset_trace("across seams: the cell of " + names_of(body, group) + " has the volume " +
+                 std::to_string(detail::volume_of(cells.back())) + " (the body " +
+                 std::to_string(detail::volume_of(body.occt())) + ")");
   }
   BRep_Builder builder;
   TopoDS_Compound together;
@@ -4461,6 +5100,8 @@ ShapePtr offset_across_seams(const std::string& feature, const Shape& body,
         places_of(body, chosen)));
   }
   operation.SimplifyResult();
+  offset_trace(std::string("across seams: the body ") + (inward ? "less" : "with") + " the cells has the volume " +
+               std::to_string(detail::volume_of(operation.Shape())));
   detail::FaceNamer namer(operation.Shape());
   namer.carry(operation, body, copy);
   // The faces without a name take those of the moved face whose offset they
@@ -4506,6 +5147,8 @@ ShapePtr offset_across_seams(const std::string& feature, const Shape& body,
   }
   namer.finish();
   ShapePtr moved = namer.shape();
+  offset_trace("across seams: " + std::to_string(walls.size()) + " walls at sharp edges to remove, " +
+               std::to_string(moved->face_count()) + " faces");
   // The walls removed: the faces around them (the face that stays, the
   // moved face's new position, the steps at its ends) extend or trim along
   // their own surfaces until they close the gap, as when whole faces move.
@@ -4542,10 +5185,35 @@ ShapePtr offset_across_seams(const std::string& feature, const Shape& body,
   // though the gap to close is only the offset's width (mitcad#2457).
   // Extending its neighbours by the arc's bounding-box diagonal lets
   // them intersect distant faces. Try a local extension first.
+  // (mitcad#4498) So too beside a moved face on a sphere: extended by the
+  // walls' span, its new position runs round the whole sphere (a dome of a
+  // slab whose seam lies inside it spans the whole turn already), and the
+  // gap closed with it was a whole half ball, the slab's planes no longer
+  // trimming it. Extended by a few times the distance, a face that does not
+  // span the whole turn (the dome on its sphere turned off its pole and
+  // seam, with_spheres_turned) meets the planes beside it.
+  const bool on_sphere = std::any_of(chosen.begin(), chosen.end(), [&body](int f) {
+    return BRepAdaptor_Surface(body.face(f)).GetType() == GeomAbs_Sphere;
+  });
   const bool local_extension =
-      chosen.size() == 1 && walls.size() == 1 &&
-      BRepAdaptor_Surface(body.face(chosen.front())).GetType() == GeomAbs_Torus &&
-      BRepAdaptor_Surface(TopoDS::Face(walls.front())).GetType() == GeomAbs_BSplineSurface;
+      on_sphere ||
+      (chosen.size() == 1 && walls.size() == 1 &&
+       BRepAdaptor_Surface(body.face(chosen.front())).GetType() == GeomAbs_Torus &&
+       BRepAdaptor_Surface(TopoDS::Face(walls.front())).GetType() == GeomAbs_BSplineSurface);
+  // (mitcad#4498) The result differs from the body by the cells and, where
+  // the walls are removed, by the strips where the faces that stay extend
+  // or trim to the moved faces' new positions, each as wide as the distance
+  // or a few times that at a slanted edge. A result that grew or shrank by
+  // several times the cells did not come from them (the half ball above).
+  double cells_volume = 0.0;
+  for (const TopoDS_Shape& cell : cells) {
+    cells_volume += std::abs(detail::volume_of(cell));
+  }
+  const double body_volume = detail::volume_of(body.occt());
+  const auto change_of = [&](const TopoDS_Shape& shape) { return std::abs(detail::volume_of(shape) - body_volume); };
+  const auto plausible = [&](const TopoDS_Shape& shape) {
+    return change_of(shape) <= kCellsChangeAtMost * cells_volume + kTolerance;
+  };
   for (std::size_t i = 0; i < groups.size(); ++i) {
     if (groups[i].empty()) {
       continue; // removed with an earlier group
@@ -4573,10 +5241,12 @@ ShapePtr offset_across_seams(const std::string& feature, const Shape& body,
         // of a long wall's span. The default search can still close gaps
         // that need a greater reach.
         Bnd_Box gap;
-        BRepBndLib::Add(walls.front(), gap);
+        for (const TopoDS_Shape& wall : groups[i]) {
+          BRepBndLib::Add(wall, gap);
+        }
         const double local_span = std::min(3.0 * std::abs(distance), std::sqrt(gap.SquareExtent()) / 16.0);
-        removed_locally = remove(local_span) &&
-                          !removal->Shape().IsNull() && BRepCheck_Analyzer(removal->Shape()).IsValid();
+        removed_locally = remove(local_span) && !removal->Shape().IsNull() &&
+                          BRepCheck_Analyzer(removal->Shape()).IsValid() && plausible(removal->Shape());
       } catch (const Standard_OutOfMemory&) {
         throw;
       } catch (const Standard_Failure&) {
@@ -4612,6 +5282,18 @@ ShapePtr offset_across_seams(const std::string& feature, const Shape& body,
     extended.carry(remover, *moved);
     extended.finish();
     moved = extended.shape();
+    offset_trace("across seams: " + std::to_string(groups[i].size()) + " walls removed" +
+                 (removed_locally ? " locally" : "") + ", the volume " + std::to_string(detail::volume_of(moved->occt())) +
+                 " in " + std::to_string(moved->face_count()) + " faces");
+  }
+  // (mitcad#4498) Refused where the change is far off the cells (above).
+  if (!plausible(moved->occt())) {
+    throw std::runtime_error(placed_error(
+        "the moved faces' new positions could not be closed with the faces around them",
+        "offset across seams of " + names_of(body, chosen) + " changed the volume by " +
+            std::to_string(change_of(moved->occt())) + ", more than " + std::to_string(kCellsChangeAtMost) +
+            " times the cells' " + std::to_string(cells_volume),
+        places_of(body, chosen)));
   }
   return moved;
 }
@@ -4990,6 +5672,44 @@ std::string traced_surface(const TopoDS_Face& face) {
   return std::string(text) + (face.Orientation() == TopAbs_REVERSED ? " reversed" : "");
 }
 
+// With MITCAD_OFFSET_DUMP naming a folder (mitcad#4470), writes the
+// kernel offset's exact input (`solid`, the shape given to
+// BRepOffset_MakeOffset, its faces those of `body`) there as BREP and traces
+// its path and each moved face's number as DRAW's `explode <shape> f`
+// numbers them (the order of TopExp::MapShapes, one based) with its
+// distance, so that the offset can be run alone in DRAW on the exact body.
+void dump_offset_input(const TopoDS_Shape& solid, const std::vector<std::pair<int, double>>& moves) {
+  std::string folder;
+#ifdef _MSC_VER
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "MITCAD_OFFSET_DUMP") == 0 && value != nullptr) {
+    folder = value;
+    std::free(value);
+  }
+#else
+  if (const char* value = std::getenv("MITCAD_OFFSET_DUMP")) {
+    folder = value;
+  }
+#endif
+  if (folder.empty()) {
+    return;
+  }
+  static const std::string stamp = std::to_string(
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+          .count());
+  static int count = 0;
+  const std::string path = folder + "/offset-" + stamp + "-" + std::to_string(++count) + "-input.brep";
+  const bool written = BRepTools::Write(solid, path.c_str());
+  std::string numbers;
+  for (const auto& [face, distance] : moves) {
+    numbers += (numbers.empty() ? "" : " ") + std::to_string(face + 1) + " " + std::to_string(distance);
+  }
+  std::fprintf(stderr, "offset faces trace: %s %s, moved faces (explode f, distance): %s\n",
+               written ? "wrote" : "could not write", path.c_str(), numbers.c_str());
+  std::fflush(stderr);
+}
+
 // Traces an offset of faces (offset_trace_on, mitcad#4443): the distance,
 // each moved face's surface, and each of its edges with the face beyond it,
 // that face's surface, whether it moves too and how the two meet there by
@@ -5053,24 +5773,13 @@ void trace_offset(const Shape& body, const std::vector<int>& chosen, double dist
   }
 }
 
-} // namespace
-
-ShapePtr offset_faces(const std::string& feature, const Shape& body,
-                      const std::vector<std::string>& faces, double distance,
-                      bool tangent_chain) {
-  detail::require_finite("offset distance", distance);
-  if (distance == 0.0) {
-    throw std::invalid_argument("the offset distance must not be zero");
-  }
-  detail::require_surfaces(body.occt(), "offset faces");
-  std::vector<int> chosen = detail::resolve_faces(body, faces, "faces to offset");
-  if (tangent_chain) {
-    // As Replace Face's: the faces the hover's chain shows (mitcad#2438).
-    chosen = detail::tangent_closure(body, chosen);
-  }
-  require_reach_of_neighbours(body, chosen, distance);
-  trace_offset(body, chosen, distance);
-  return detail::run("offset faces", [&] {
+// The faces `chosen` of `body` offset by `distance`: offset_faces once the
+// chain is closed and the neighbours' reach checked, on the body or on the
+// body with its faces on spheres turned off their poles and seams
+// (with_spheres_turned, mitcad#4498).
+ShapePtr offset_chosen(const std::string& feature, const Shape& body, const std::vector<int>& chosen,
+                       double distance) {
+  {
     // Where a moved face continues smoothly into a face that stays (the
     // pieces of a split face, a face tangent to a rounding that stays), the
     // geometry kernel's offset of the body cannot move it: it gives faces
@@ -5200,6 +5909,32 @@ ShapePtr offset_faces(const std::string& feature, const Shape& body,
       return detail::first_of(removed, own_first, 1);
     }
     return own_first();
+  }
+}
+
+} // namespace
+
+ShapePtr offset_faces(const std::string& feature, const Shape& body,
+                      const std::vector<std::string>& faces, double distance,
+                      bool tangent_chain) {
+  detail::require_finite("offset distance", distance);
+  if (distance == 0.0) {
+    throw std::invalid_argument("the offset distance must not be zero");
+  }
+  detail::require_surfaces(body.occt(), "offset faces");
+  std::vector<int> chosen = detail::resolve_faces(body, faces, "faces to offset");
+  if (tangent_chain) {
+    // As Replace Face's: the faces the hover's chain shows (mitcad#2438).
+    chosen = detail::tangent_closure(body, chosen);
+  }
+  require_reach_of_neighbours(body, chosen, distance);
+  trace_offset(body, chosen, distance);
+  return detail::run("offset faces", [&] {
+    // (mitcad#4498) Again with the faces on spheres turned off their poles
+    // and seams where the offset fails (a revolved dome cut to a slab).
+    return with_spheres_turned(body, "the offset of the faces", &offset_trace, [&](const Shape& on) {
+      return offset_chosen(feature, on, chosen, distance);
+    });
   });
 }
 

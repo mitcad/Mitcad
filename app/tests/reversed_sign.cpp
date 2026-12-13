@@ -120,6 +120,73 @@ void stateTests() {
   CHECK(invalid.text(key) == QStringLiteral("2 *"));
 }
 
+// Extrude's Distance when Extent leaves it for All or To Next (mitcad#4566,
+// GitHub mitcad/Mitcad#1595): a negative distance becomes positive with
+// Flip toggled, Flip off or on, a linked one keeps its parameter, and a
+// round trip toggles once each way.
+void carryTests() {
+  using mitcad::cmd::carrySignIntoFlip;
+  const QString key = QStringLiteral("distance");
+  const QString flip = QStringLiteral("flip");
+  // The reported case: -19.4 mm, Flip off.
+  mitcad::CommandState state;
+  state.setText(key, QStringLiteral("-19.4 mm"));
+  state.setExpression(key, QStringLiteral("-19.4 mm"));
+  state.setValue(key, -19.4);
+  CHECK(carrySignIntoFlip(state, key, flip));
+  CHECK(state.text(key) == QStringLiteral("19.4 mm"));
+  CHECK(state.expression(key) == QStringLiteral("19.4 mm"));
+  CHECK(state.value(key) == 19.4);
+  CHECK(state.checked(flip));
+  // Positive now: a second change of Extent keeps it as it is.
+  CHECK(!carrySignIntoFlip(state, key, flip));
+  CHECK(state.text(key) == QStringLiteral("19.4 mm"));
+  CHECK(state.checked(flip));
+
+  // Flip on at first: turned off.
+  mitcad::CommandState flipped;
+  flipped.setText(key, QStringLiteral("-5 mm"));
+  flipped.setValue(key, -5.0);
+  flipped.setChecked(flip, true);
+  CHECK(carrySignIntoFlip(flipped, key, flip));
+  CHECK(flipped.text(key) == QStringLiteral("5 mm"));
+  CHECK(!flipped.checked(flip));
+
+  // A linked distance keeps its parameter: "-depth" (depth 8) gives
+  // "depth", "2 * depth" (depth -4) gives "-(2 * depth)".
+  mitcad::CommandState linked;
+  linked.setText(key, QStringLiteral("-depth"));
+  linked.setValue(key, -8.0);
+  CHECK(carrySignIntoFlip(linked, key, flip));
+  CHECK(linked.text(key) == QStringLiteral("depth"));
+  CHECK(linked.expression(key) == QStringLiteral("depth"));
+  CHECK(linked.value(key) == 8.0);
+  CHECK(linked.checked(flip));
+  mitcad::CommandState formula;
+  formula.setText(key, QStringLiteral("2 * depth"));
+  formula.setValue(key, -8.0);
+  CHECK(carrySignIntoFlip(formula, key, flip));
+  CHECK(formula.text(key) == QStringLiteral("-(2 * depth)"));
+  CHECK(formula.checked(flip));
+
+  // Positive, zero and invalid values change nothing.
+  mitcad::CommandState positive;
+  positive.setText(key, QStringLiteral("5 mm"));
+  positive.setValue(key, 5.0);
+  CHECK(!carrySignIntoFlip(positive, key, flip));
+  CHECK(positive.text(key) == QStringLiteral("5 mm"));
+  CHECK(!positive.checked(flip));
+  mitcad::CommandState zero;
+  zero.setText(key, QStringLiteral("0 mm"));
+  zero.setValue(key, 0.0);
+  CHECK(!carrySignIntoFlip(zero, key, flip));
+  CHECK(!zero.checked(flip));
+  mitcad::CommandState invalid;
+  invalid.setText(key, QStringLiteral("2 *"));
+  CHECK(!carrySignIntoFlip(invalid, key, flip));
+  CHECK(!invalid.checked(flip));
+}
+
 } // namespace
 
 int reversedSignTests() {
@@ -128,6 +195,7 @@ int reversedSignTests() {
   formulaTests();
   roundTripTests();
   stateTests();
+  carryTests();
   return failures;
 }
 MITCAD_UNIT_TEST(reversedSignTests);

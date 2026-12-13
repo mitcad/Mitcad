@@ -94,11 +94,28 @@ if [ -n "${MITCAD_RVT_CORPUS:-}" ] && [ -f "$MITCAD_RVT_CORPUS/index.tsv" ]; the
       ui_step "skip $link (Escape)"        ui_key Escape
       ui_expect_new "Links dialog: skipped" "the link is skipped"
     done
-    ui_expect_new "Import report: $NAME: " "the project's report" 600
+    # The import's own time, from the links skipped to its report (it builds
+    # the project's 12,000 and more elements as features in the import
+    # process), is CPU time and grows with the machine's load (mitcad#4524,
+    # mitcad#4523):
+    # about 190 s at the fastest in the checks of December 2026, 250 s
+    # usually, about 570 s when the test ran again on a check's busy machine
+    # (passing at 700-710 s in all) and more than the earlier 600 s in the
+    # failures at 730-775 s; the same project's import in the corpus ctest
+    # took 222 s to 925 s, 4.2 times its fastest, in the same checks. 1200 s:
+    # that ratio on the fastest import phase (about 800 s) with half of it
+    # again as headroom, within the check's 1800 s for a UI test.
+    import_start=$SECONDS
+    ui_expect_new "Import report: $NAME: " "the project's report" 1200
+    echo "ok   the project's import took $((SECONDS - import_start)) s"
     report=$(grep "Import report: $NAME: " "$UI_LOG" | tail -1)
     echo "ok   ${report#*: }"
     close_report
     ui_expect_new "Imported $NAME: " "the elements' bodies" 300
+    # Where the window's own part of the open went, the view's parts too
+    # (mitcad#4561), for the check's log; no time is asserted.
+    opened=$(tail -n +"$((UI_MARK + 1))" "$UI_LOG" | grep -E "Open .*: [0-9]+ ms: read " | tail -1)
+    echo "ok   window: ${opened#*Open }"
     bodies=$(grep -E "Imported $NAME: [0-9]+ bodies" "$UI_LOG" | tail -1 | sed 's/.*: \([0-9]*\) bodies.*/\1/')
     [ "${bodies:-0}" -ge 854 ] || ui_fail "only ${bodies:-0} bodies of the project's building elements"
     components=$(grep "Imported $NAME: components " "$UI_LOG" | tail -1)

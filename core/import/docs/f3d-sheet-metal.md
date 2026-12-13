@@ -336,3 +336,39 @@ Not translated yet, with the reason in each item's note:
 - `.f3d` widths other than those above (an `EdgeOffset_1`), the `adjacent`
   position, bends and folds.
 
+## Flat patterns kept beside the design (mitcad#4318)
+
+A file may keep the flat pattern of each sheet-metal component in an asset
+folder of its own beside the design's (`FlatPatternAssetSubType`, the
+next ones `FlatPatternAssetSubType_2`, `_3`, ...; the asset's manifest
+gives that type): the developed blank as a body, with a design segment and
+a body history of its own. No body record of the design names these
+bodies and no timeline item makes them. Until mitcad#4318 the stored
+geometry read every asset's body blobs (`StoredFile::new`,
+`core/ffi/src/f3d_import.rs`), so the flat patterns' bodies were among
+the history's states and the stored design's final bodies; the replay
+makes nothing for them, and the last fallback brought them in as stored
+bodies at the end, so a design whose every item replayed counted as
+`replaced` (GitHub #1473's metal case: four flat patterns, bodies 17 to
+20 of 20).
+
+They are now kept out of the bodies the replay must give: the blobs of a
+flat pattern's asset (`BodyBlob::in_flat_pattern`,
+`core/f3d-file/src/container.rs`) are not read, and the report counts
+the flat patterns (`history.flat_patterns`). The decision, rather than
+MitCad's unfold standing for them and compared with them: a flat pattern
+is no body of the design but a view derived from a sheet-metal body, and
+MitCad has the same as a Flat Pattern item derived from the body's sheet
+state when it is asked for, which occurrences, body lists and physical
+properties never see (`core/model/src/document/flat_patterns.rs`). A
+stored flat pattern among the design's bodies would be a body that no
+MitCad design has; and comparing MitCad's unfold with it needs the link
+from the asset to its sheet-metal body and the fixed face and side the
+file unfolds from, which the decoder does not read yet (the assets'
+design segments are not decoded: `find_design_streams` takes the design's
+asset only). The design corpus has no other file with such assets, so the
+corpus results do not change. Tests: `core.f3d-file`
+(`tells_the_flat_patterns_blobs_from_the_designs`), `core.import`
+(`the_flat_patterns_are_counted_and_kept_out_of_the_bodies`),
+`cli.f3d_reported_metal_flanges`.
+

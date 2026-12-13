@@ -8,7 +8,9 @@
 #include <iterator>
 #include <optional>
 #include <utility>
+#include <vector>
 
+#include <QAbstractItemModel>
 #include <QAbstractItemView>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -47,6 +49,7 @@
 #include "../platform/MacDialogs.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "ConfigurationsData.hpp"
+#include "DecimalAlignDelegate.hpp"
 #include "DocumentHost.hpp"
 
 namespace mitcad {
@@ -656,7 +659,8 @@ TablesPage::TablesPage(DocumentHost& host, QWidget* parent) : QWidget(parent), m
   m_rowUp = button(QStringLiteral("▲"), "tablesRowUp", tr("Move the current row up"));
   m_rowDown = button(QStringLiteral("▼"), "tablesRowDown", tr("Move the current row down"));
   m_addColumn = button(tr("Add Co&lumn"), "tablesAddColumn", tr("A new column after the current one"));
-  m_removeColumn = button(tr("Re&move Column"), "tablesRemoveColumn",
+  // Alt+C: Alt+M is the Parameters window's Model Parameters tab (mitcad#4492).
+  m_removeColumn = button(tr("Remove &Column"), "tablesRemoveColumn",
                           tr("Remove the current column (when no parameter uses it)"));
   m_columnLeft = button(QStringLiteral("◀"), "tablesColumnLeft", tr("Move the current column left"));
   m_columnRight = button(QStringLiteral("▶"), "tablesColumnRight", tr("Move the current column right"));
@@ -682,6 +686,20 @@ TablesPage::TablesPage(DocumentHost& host, QWidget* parent) : QWidget(parent), m
                           QAbstractItemView::AnyKeyPressed);
   m_grid->setSelectionMode(QAbstractItemView::SingleSelection);
   m_grid->setAlternatingRowColors(true);
+  // The numeric columns' numbers on one decimal axis per column, in
+  // tabular digits, at the cells' right edge (mitcad#4540); a text column
+  // and a refused entry as standard. Measured again whenever the cells
+  // change.
+  m_align = new DecimalAlignDelegate(m_grid, {});
+  m_grid->setItemDelegate(m_align);
+  QAbstractItemModel* cells = m_grid->model();
+  const auto remeasure = [this] { m_align->invalidate(); };
+  connect(cells, &QAbstractItemModel::dataChanged, this, remeasure);
+  connect(cells, &QAbstractItemModel::rowsInserted, this, remeasure);
+  connect(cells, &QAbstractItemModel::rowsRemoved, this, remeasure);
+  connect(cells, &QAbstractItemModel::columnsInserted, this, remeasure);
+  connect(cells, &QAbstractItemModel::columnsRemoved, this, remeasure);
+  connect(cells, &QAbstractItemModel::modelReset, this, remeasure);
   m_grid->installEventFilter(this);
   editor->addWidget(m_grid, 1);
   m_usedBy = new QLabel;
@@ -881,6 +899,14 @@ void TablesPage::showTable() {
     labels << columnLabel(value.toObject());
   }
   m_grid->setHorizontalHeaderLabels(labels);
+  // One unit per column: the columns that are not Text hold numbers.
+  std::vector<int> numeric;
+  for (int c = 0; c < static_cast<int>(cols.size()); ++c) {
+    if (!isText(cols.at(c).toObject().value(QStringLiteral("unit")).toString())) {
+      numeric.push_back(c);
+    }
+  }
+  m_align->setColumns(numeric);
   QStringList refusedCells;
   for (int r = 0; r < static_cast<int>(rs.size()); ++r) {
     const QJsonArray cells = rs.at(r).toArray();
@@ -1560,6 +1586,27 @@ bool TablesPage::eventFilter(QObject* watched, QEvent* event) {
     }
   }
   return QWidget::eventFilter(watched, event);
+}
+
+void TablesPage::reveal(const QString& table, int row, int column) {
+  if (table != m_current) {
+    const QList<QListWidgetItem*> found = m_list->findItems(table, Qt::MatchExactly);
+    if (found.isEmpty()) {
+      return;
+    }
+    m_list->setCurrentItem(found.first()); // shows the table (currentTextChanged)
+    m_list->scrollToItem(found.first());
+  }
+  if (column < 0 || column >= m_grid->columnCount() || m_grid->rowCount() == 0) {
+    return;
+  }
+  // A cell made current, a column's header in view with its first row's
+  // cell; the keyboard stays where it is (the window's Search).
+  const int shown = row >= 0 && row < m_grid->rowCount() ? row : 0;
+  m_grid->setCurrentCell(shown, column);
+  if (QTableWidgetItem* item = m_grid->item(shown, column)) {
+    m_grid->scrollToItem(item);
+  }
 }
 
 void TablesPage::takeFocus() {

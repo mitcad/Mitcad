@@ -1,0 +1,159 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntWalk_PWalking: a closed intersection line that starts on the closure of
+a surface closed but not periodic in a parameter ends at the other end of
+that parameter's range (mitcad#4479, a follow-up of mitcad#4457).
+
+The case: a closed spline prism (p2971's outline, 25 up), its top rim
+rounded with 3 and four pins on its top, with every face and edge
+converted to B-splines (BRepBuilderAPI_NurbsConvert, as some files store
+a whole body: the top a planar B-spline patch, the side a B-spline surface
+closed but not periodic along the outline, its seam a B-spline curve).
+Defeaturing of the rounding left the body as it was (twelve faces).
+
+Where it stopped: BOPAlgo_RemoveFeatures grows the side and the top
+(BRepLib::ExtendFace) and intersects them; the face/face intersection
+found the closed section at z 25, but with the point where the side's seam
+crosses the top as its start point (the pave filler's edge/face points) the
+walking line went round from u = 0 to u = 1 and was then closed by the
+walk's 3D closure check with its first point as it was, at u = 0: the
+line's last span ran back across the whole side. The section's p-curve on
+the side did so too, and the 3D tolerance computed from it was 120 mm (the
+outline's size) instead of 4e-6; its one vertex's tolerance then covered
+the whole closed curve, the pave filler dropped it as a micro block, the
+grown faces were not split, nothing closed the gap, and the removal
+refused the feature. Without the start point (the walk starting inside)
+the same intersection ends at the boundary and is exact.
+
+- ClosingPoint: the first point of a closed line taken as its end, each of
+  its parameters on a surface closed and not periodic in it (the adaptor's
+  IsUClosed/IsVClosed, not periodic) moved to the twin at the other end of
+  the range when the point lies on the closure (within a thousandth of the
+  range of an end) and the twin is nearer the line's last point. Used
+  where the walk closes a line: the 3D closure check, the closure found by
+  TestArret, and ExtendLineInCommonZone's line end.
+
+Periodic parameters and points off the closure are as before: a line
+closed inside the range ends at its first point unchanged.
+
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+index f843b1c5..483fb34a 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+@@ -105,6 +105,76 @@ void IntWalk_PWalking::ComputePasInit(const double theDeltaU1,
+   }
+ }
+ 
++//=======================================================================
++// function : ClosingPoint
++// purpose  : The first point of a closed line, as the line's end after
++//            theLast (mitcad#4479). On a surface closed but not periodic
++//            in a parameter (a B-spline surface whose first and last rows
++//            of poles coincide, as a closed extruded side is stored), a
++//            first point on the closure has the same 3D point at both
++//            ends of the parameter's range; a line that started at one
++//            end and walked round to the other is closed at that other
++//            end, else its last span runs back across the whole surface
++//            and so does every curve made of the line (its p-curve, and
++//            the 3D tolerance computed from it, as large as the surface).
++//=======================================================================
++static IntSurf_PntOn2S ClosingPoint(const IntSurf_PntOn2S&                theFirst,
++                                    const IntSurf_PntOn2S&                theLast,
++                                    const occ::handle<Adaptor3d_Surface>& theS1,
++                                    const occ::handle<Adaptor3d_Surface>& theS2)
++{
++  double aPar[4], aLastPar[4];
++  theFirst.Parameters(aPar[0], aPar[1], aPar[2], aPar[3]);
++  theLast.Parameters(aLastPar[0], aLastPar[1], aLastPar[2], aLastPar[3]);
++  bool isMoved = false;
++  for (int k = 0; k < 4; ++k)
++  {
++    const occ::handle<Adaptor3d_Surface>& aS  = k < 2 ? theS1 : theS2;
++    const bool                            isU = (k % 2) == 0;
++    if (aS.IsNull())
++    {
++      continue;
++    }
++    const bool isClosed   = isU ? aS->IsUClosed() : aS->IsVClosed();
++    const bool isPeriodic = isU ? aS->IsUPeriodic() : aS->IsVPeriodic();
++    if (!isClosed || isPeriodic)
++    {
++      continue;
++    }
++    const double aFirst = isU ? aS->FirstUParameter() : aS->FirstVParameter();
++    const double aLast  = isU ? aS->LastUParameter() : aS->LastVParameter();
++    const double aRange = aLast - aFirst;
++    if (aRange <= Precision::PConfusion())
++    {
++      continue;
++    }
++    // Only a point on the closure (within a thousandth of the range of
++    // either end) has a twin at the other end, kept within the range.
++    const double aNear = 1.e-3 * aRange;
++    double       aTwin = aPar[k];
++    if (aPar[k] - aFirst < aNear)
++    {
++      aTwin = std::min(aPar[k] + aRange, aLast);
++    }
++    else if (aLast - aPar[k] < aNear)
++    {
++      aTwin = std::max(aPar[k] - aRange, aFirst);
++    }
++    if (std::abs(aLastPar[k] - aTwin) < std::abs(aLastPar[k] - aPar[k]))
++    {
++      aPar[k] = aTwin;
++      isMoved = true;
++    }
++  }
++  if (!isMoved)
++  {
++    return theFirst;
++  }
++  IntSurf_PntOn2S aClosing = theFirst;
++  aClosing.SetValue(aPar[0], aPar[1], aPar[2], aPar[3]);
++  return aClosing;
++}
++
+ //=======================================================================
+ // function : IsParallel
+ // purpose  : Checks if theLine is parallel of some boundary of given
+@@ -1405,7 +1475,10 @@ void IntWalk_PWalking::Perform(const NCollection_Array1<double>& ParDep,
+                     {
+                       close  = true;
+                       Arrive = true;
+-                      AddAPoint(line->Value(1));
++                      AddAPoint(ClosingPoint(line->Value(1),
++                                             line->Value(line->NbPoints()),
++                                             myIntersectionOn2S.Function().AuxillarSurface1(),
++                                             myIntersectionOn2S.Function().AuxillarSurface2()));
+                       LevelOfIterWithoutAppend = 0;
+                       break;
+                     }
+@@ -1454,7 +1527,10 @@ void IntWalk_PWalking::Perform(const NCollection_Array1<double>& ParDep,
+               if (close)
+               {
+                 //================= la ligne est fermee ===============
+-                AddAPoint(line->Value(1)); // ligne fermee
++                AddAPoint(ClosingPoint(line->Value(1),
++                                       line->Value(line->NbPoints()),
++                                       myIntersectionOn2S.Function().AuxillarSurface1(),
++                                       myIntersectionOn2S.Function().AuxillarSurface2())); // ligne fermee
+                 LevelOfIterWithoutAppend = 0;
+               }
+               else //$$$
+@@ -2150,7 +2226,12 @@ bool IntWalk_PWalking::ExtendLineInCommonZone(const IntImp_ConstIsoparametric th
+ 
+               if (!bOutOfTangentZone)
+               {
+-                aSeqOfNewPoint.Append(line->Value(1)); // line end
++                aSeqOfNewPoint.Append(
++                  ClosingPoint(line->Value(1),
++                               aSeqOfNewPoint.IsEmpty() ? line->Value(line->NbPoints())
++                                                        : aSeqOfNewPoint.Last(),
++                               myIntersectionOn2S.Function().AuxillarSurface1(),
++                               myIntersectionOn2S.Function().AuxillarSurface2())); // line end
+               }
+               nbIterWithoutAppend = 0;
+             }

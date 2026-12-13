@@ -5,12 +5,13 @@
 # the group Pegs; width shared by both placements of Peg's Sketch1, Plate's
 # Sketch2 and Extrude2 and the plane Datum; base used only in gap's
 # formula; depth, gap and free unused):
-#   1. The default is No grouping: the plain table with the group Pegs.
+#   1. The default is Standard view: the plain table with the group Pegs.
 #   2. Group by model location, user parameters: a heading per place, the
 #      formulas, Not Used; width under each of its places; New Group…
 #      disabled.
-#   3. All parameters: one section, Parameters, the model parameters under
-#      their features' places too.
+#   3. All parameters: each parameter tab grouped on its own (mitcad#4492):
+#      User Parameters' rows under their places, and Model Parameters' under
+#      their features' places.
 #   4. Group by parameter name, all and then user parameters: each
 #      parameter's uses under it, a model parameter of the peg's sketch
 #      under both placements; No uses offers no navigation.
@@ -27,7 +28,7 @@
 #      replaced in the sketch (width * 2 -> base * 16) and removed (80 mm)
 #      moves the rows of both groupings without reopening the window.
 #   8. A user parameter added from the grouped view goes under Not Used.
-#   9. No grouping again: the user's group Pegs as it was; the design is
+#   9. Standard view again: the user's group Pegs as it was; the design is
 #      left grouped by model location, all parameters, for the restart.
 # Run by tools/ui-parameter-grouping-test.sh (Linux),
 # tools/ui-windows-parameter-grouping-test.ps1 (Windows) and
@@ -40,7 +41,7 @@ set peg1 'Sketch1 – Extrude1 – Pin – Peg:1 – Asm:1'
 set peg2 'Sketch1 – Extrude1 – Pin – Peg:2 – Frame:1'
 set plate 'Sketch2 – Extrude2 – Plate – Plate:1'
 
-# 1. The default: No grouping, the plain table.
+# 1. The default: Standard view, the plain table.
 mark
 command solid.parameters
 wait-log '^Parameters dialog opened$'
@@ -66,7 +67,7 @@ expect-parameter-rows base 2 '^5$' 1
 expect-widget-property parametersGroupScope enabled true
 expect-widget-property parametersNewGroup enabled false
 
-# 3. All parameters: one section, the model parameters under their places.
+# 3. All parameters: each tab's own kind grouped (mitcad#4492).
 mark
 focus-widget parametersGroupScope
 key Down
@@ -74,24 +75,26 @@ wait-log '^Parameters grouping: location all [(]from the scope list[)]$'
 # Datum and Sketch1's width hold width itself; the model parameters are
 # Sketch1's height (d1), Extrude1's distance (d2), Sketch2's width and
 # height (d3 = width * 2, d4) and Extrude2's distance (d5 = width / 8).
-wait-log '^Parameters grouped by model location [(]all parameters[)]: [[]Datum[]] width; [[]${peg1:re}[]] width, d1, d2; [[]${peg2:re}[]] width, d1, d2; [[]${plate:re}[]] width, d3, d4, d5; [[]Formula of depth[]] width; [[]Formula of gap[]] base; [[]Not Used[]] depth, gap, free$'
-wait-log '^Parameters order: [[]Parameters[]] [[]Datum[]] '
+wait-log '^Parameters grouped by model location [(]all parameters[)]: User Parameters: [[]Datum[]] width; [[]${peg1:re}[]] width; [[]${peg2:re}[]] width; [[]${plate:re}[]] width; [[]Formula of depth[]] width; [[]Formula of gap[]] base; [[]Not Used[]] depth, gap, free; Model Parameters: [[]${peg1:re}[]] d1, d2; [[]${peg2:re}[]] d1, d2; [[]${plate:re}[]] d3, d4, d5$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Datum[]] .* [[]Model Parameters[]] [[]${peg1:re}[]] d1, d2 '
 wait-idle
-expect-no-log '^Parameters order: .*[[]Model Parameters[]]'
+expect-no-log '^Parameters order: [[]Parameters[]]'
 
 # 4. Group by parameter name: all parameters, then user parameters.
 mark
 focus-widget parametersGrouping
 key Down
 wait-log '^Parameters grouping: name all [(]from the grouping list[)]$'
-wait-log '^Parameters grouped by parameter name [(]all parameters[)]: width: Datum [|] ${peg1:re} [|] ${peg2:re} [|] ${plate:re} [|] Formula of depth; depth: no uses; base: Formula of gap; gap: no uses; free: no uses; d1: ${peg1:re} [|] ${peg2:re}; d2: ${peg1:re} [|] ${peg2:re}; d3: ${plate:re}; d4: ${plate:re}; d5: ${plate:re}$'
+wait-log '^Parameters grouped by parameter name [(]all parameters[)]: User Parameters: width: Datum [|] ${peg1:re} [|] ${peg2:re} [|] ${plate:re} [|] Formula of depth; depth: no uses; base: Formula of gap; gap: no uses; free: no uses; Model Parameters: d1: ${peg1:re} [|] ${peg2:re}; d2: ${peg1:re} [|] ${peg2:re}; d3: ${plate:re}; d4: ${plate:re}; d5: ${plate:re}$'
 wait-idle
 mark
 focus-widget parametersGroupScope
 key Up
 wait-log '^Parameters grouping: name user [(]from the scope list[)]$'
 wait-log '^Parameters grouped by parameter name [(]user parameters[)]: width: Datum [|] ${peg1:re} [|] ${peg2:re} [|] ${plate:re} [|] Formula of depth; depth: no uses; base: Formula of gap; gap: no uses; free: no uses$'
-wait-log '^Parameters heading No uses at '
+# User Parameters looks the same in both scopes (mitcad#4492: the model
+# rows are on Model Parameters), so its places, logged above, are not
+# logged again.
 wait-idle
 expect-parameter-rows width 2 '^40$' 1
 # A row without a model place offers no navigation.
@@ -314,7 +317,7 @@ key Escape
 focus-dialog '^Parameters$'
 wait-idle
 
-# 9. No grouping again: the user's own group as it was.
+# 9. Standard view again: the user's own group as it was.
 mark
 focus-widget parametersGrouping
 key Up

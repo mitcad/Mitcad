@@ -129,6 +129,14 @@ void CommandRegistry::alias(const QString& oldId, const QString& id) {
 
 const CommandDef* CommandRegistry::editorOf(const QJsonObject& feature) const {
   const QString type = feature.value(QStringLiteral("type")).toString();
+  // A command that made the feature first (CommandDef::editsMade,
+  // mitcad#4533: a mount's hole opens Mount Component, not Hole).
+  for (const auto& def : m_commands) {
+    if (def->kind == CommandDef::Kind::Feature && !type.isEmpty() && def->load && def->editsMade &&
+        def->editsMade(feature)) {
+      return def.get();
+    }
+  }
   for (const auto& def : m_commands) {
     if (def->kind == CommandDef::Kind::Feature && !type.isEmpty() &&
         (def->featureType == type || def->editsAlso.contains(type)) && def->load &&

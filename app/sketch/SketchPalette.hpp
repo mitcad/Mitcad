@@ -189,6 +189,9 @@ private:
   QLabel* m_tool = nullptr;
   QCheckBox* m_construction = nullptr;
   QString m_loggedConstruction; // its state last logged (UI tests)
+  // Keep selection, on Construction (X)'s row (mitcad#4537): the saved
+  // setting sketch/keepSelectionAfterConstraint.
+  QCheckBox* m_keepSelection = nullptr;
   QCheckBox* m_signed = nullptr; // Signed distances for Sketch Dimension (mitcad#409)
   QCheckBox* m_grid = nullptr;
   QCheckBox* m_extensions = nullptr; // Snap to line extensions (mitcad#2035)

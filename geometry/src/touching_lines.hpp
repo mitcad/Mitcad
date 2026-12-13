@@ -46,6 +46,20 @@ struct TouchingApart {
 // also bounds another face; none otherwise.
 std::optional<TouchingApart> touching_lines_apart(const Shape& input);
 
+// Whether a dressup of `edges` (indices of the input's edges) meets a
+// touching line (mitcad#4363): one of the edges, or of the geometry
+// kernel's contours laid out from them along the edges they run on into,
+// ends where a line does or has a face that holds one (the dressup changes
+// that face), or the kernel meets an edge of more than two faces there (it
+// refuses those with "only 2 faces" before it builds anything). With
+// MITCAD_DRESSUP_TRACE a "dressup-trace:" line says what it decided.
+// Elsewhere the dressup works on the body as it is: taken apart, a body
+// whose touching line bounds two faces of one surface (a slot's end
+// touching a rounded corner's band from inside, the band split there) had
+// them joined into one face after the dressup, far from its edges, and
+// the line was lost with it.
+bool contours_meet_touching_lines(const Shape& input, const std::vector<int>& edges);
+
 // A dressup's result on `apart.body` with the touching lines put back: each
 // edge of the result that runs along a line left out and lies on the plane
 // face that holds the line's face's name, not being an edge of that face,

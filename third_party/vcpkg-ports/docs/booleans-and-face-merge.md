@@ -1,4 +1,4 @@
-# Booleans and the face merge: 0110, 0220, 0360, 0590, 0680, 1040, 1285, 1695, 2170, 2284, 2384, 2623, 2934, 2979, 3382
+# Booleans and the face merge: 0110, 0220, 0360, 0590, 0680, 1040, 1285, 1695, 2170, 2284, 2384, 2623, 2934, 2979, 3382, 4527
 
 OCCT's face merge after booleans (`ShapeUpgrade_UnifySameDomain`) and the
 boolean's wire splitter, and the volume integration that measures a
@@ -82,6 +82,14 @@ boolean's result (2284). The face merge's speed-ups are 0006 in
   boundary in 3D: a hole leaving a 1e-7 mm wall on a rounded cylinder's
   seam and a notch across a spline plate's closing point were invalid
   (mitcad#3382, after mitcad#3157).
+- **4527** lets the face merge after booleans move the faces of one cone
+  whose surfaces have their origins at different places on the axis onto
+  the reference face's parameters along the cone's slant line, not along
+  its axis: a gear chamfered by a full Revolve Cut whose chamfer line a
+  reference line split got each tooth's chamfer merged with its boundary
+  1.16 mm off its edges, edges with tolerances longer than themselves, 3 %
+  of the volume missing and the shaded chamfers open at the tooth tips
+  (mitcad#4527, GitHub mitcad/Mitcad#1578).
 
 ## 0110: a chain that cannot be concatenated
 
@@ -1030,6 +1038,119 @@ closer to the exact volume) and an offset case (the same shape, its
 edges in another order) change; OCCT's boolean, blend, chamfer and
 offset groups fix and break nothing (details in the patch tests document).
 
+## 4527: cone faces moved along their slant line
+
+The patch 4527 comes from mitcad#4527 (GitHub mitcad/Mitcad#1578): a spur
+gear (13 teeth, module 1, 5 mm wide, its axis along x) whose end was
+chamfered by a full Revolve Cut of a triangle about the gear's axis. The
+sketch also held a reference line projected from a tooth's tip edge, which
+crossed the triangle's 45 degree side 2.8 mm along the axis from the
+side's start, so the profile's side was two edges, and the revolution two
+faces of one cone, each with its origin at its own piece (MitCad's
+revolve, `geometry/src/revolve.cpp`, sweeps the region's face as it is).
+
+### 4527-shapeupgrade-unifysamedomain-cone-faces-moved-along-their-slant
+
+The Cut split each tooth's chamfer into a piece of either cone, and the
+face merge after it (SimplifyResult) joined the two pieces into one face.
+`TransformPCurves` gave the second piece's edges pcurves on the reference
+face's surface by translating them in v by the distance between the two
+surfaces' origins measured along the axis. That is a cylinder's v; a
+cone's v runs along its slant line, a point's distance along the axis
+being v times the cosine of the semi-angle. The pcurves lay
+2.8 x (sqrt(2) - 1) = 1.16 mm along the cone from their edges: the edges
+across the tooth tips got tolerances of about that size, longer than the
+edges themselves (0.52 mm; Check Geometry: twelve collapsed edges, on
+twelve of the thirteen teeth), the gear measured
+566.66 mm3 instead of 584.24 mm3 (the same Cut by one cone face) with its
+centre of mass 0.023 mm off its axis, and the shaded view, triangulated on
+the pcurves, left triangles of the chamfers open at the tips. A
+reference line crossing anywhere below the tip radius did the same (at
+radius 7.0, 7.3, 7.45 and 7.49 of the 7.5 tip, MitCad 0.88.0); above it,
+the chamfer lies on one piece and nothing was merged.
+
+The patch divides the distance along the axis by the cosine of the face's
+semi-angle where the face's surface is a cone. With the axis reversed
+against the reference's, the translation is mirrored as before (1040);
+cylinders, spheres, tori and planes, and cone faces whose origins
+coincide, are moved as before. The comment in `revolve.cpp` about
+touching regions revolved apart and fused, whose shared cone face the
+fuse's merge built 2.6 % too big, fits the same fault (not run again
+here); regions that touch are still merged before the revolution.
+
+## 4518: a section across a seam narrower than the walk's first step
+
+The patch 4518 comes from mitcad#4518 (follow-up of mitcad#4487): two thin
+half-torus stress items of mitcad#4369, a torus 1000 across with a tube 1
+across, the part above z = 0, with a hole 0.12 across and 0.25 deep whose
+side lies 0.02 or 0.1 micrometres inside the outer rim, on the +x axis.
+Their Rounded shells failed; the first thing that went wrong was the Cut of
+that hole, before any offset.
+
+### 4518-intwalk-walk-from-seam-crossings-of-a-section-narrower-than-the-first-step
+
+The torus's seam meridian lies on its frame's x axis, through the hole.
+The hole's side meets the torus along two closed curves (one above the
+flat face, one below it, before the half is taken), each crossing the
+seam twice and lying within 0.06 / 500 = 1.2e-4 rad of it in u. The
+face/face step (`IntPatch_ImpPrmIntersection`, the cylinder as the
+quadric, the torus as the parametric surface) found the eight crossing
+points on the seam's two sides (u = 0 and u = 2 pi) but no interior point
+(each lay within the resolution of the seam), and its walk
+(`IntWalk_IWalking::ComputeOpenLine`) walked no line from them:
+
+- The first step from a crossing point goes along the section's tangent
+  there, which is along u, by a thousandth of the parameter range,
+  0.00628 in u: 3.1 mm on the ring, while the whole section is 0.12 mm
+  across. In the parameters the torus's u runs a thousand times faster
+  than its v (ring 500, tube 0.5), so Newton's correction from the step's
+  point moved it back along u onto the only root at its v, the start
+  itself, and the line was dropped as lost ("the main uv is probably
+  lost"). The walk now takes its start points in two passes. The first
+  walks as before and notes each start whose line was dropped because its
+  first step's point fell back onto it (within the surface's resolution of
+  the 3D confusion). The second walks those of them that no line has
+  reached by then, halving the first step while its point falls back onto
+  the start, up to `MaxDivision` times and while the step stays above the
+  tolerance; then as before. The section's lines start with steps of about
+  1e-8 and grow from there as the walk's deflection test lets them. A
+  first version halved the step in the one pass: the lab's case 3157 (a
+  hole along a cylinder's seam under its rounding, 1e-7 from the side)
+  then walked the half of its section with the rounding from the
+  rounding's seam point, where before that start was dropped and the same
+  half walked from the top, and its cut, wrong either way (valid, removing
+  more than with the seam turned away), changed its volume. Two passes keep
+  every line the first pass finds as it was.
+- The two halves of each curve, on either side of the seam, are two lines
+  that share their ends a period apart. Once the half on one side was
+  walked, `IsPointOnLine` found the other side's crossing point on that
+  line (the same point in space) and marked it as done, and that half was
+  never walked. In the second pass a start point found on a walked line
+  only as the twin of that line's end across the seam (the same point, a
+  whole period apart in a parameter, and no line ending there on its own
+  side) starts its own line.
+
+Before, the section was empty for a ring of 10 across and more (the
+surfaces' own intersection and the faces' alike), and the Cut of the half
+torus left the torus face whole and part of the hole's floor outside it,
+an edge of three faces (one face too many: 17 faces for the item with six
+more holes instead of 16). With the ring 5 across the same first step is
+0.03 mm and the section was found through interior points; with the torus
+turned so that its seam misses the hole, always. Now the section's curves
+are found with the seam through the hole as with the seam turned away
+(the same length), and the Cut is valid, of the faces and the volume it
+has with the seam turned away.
+
+With the body right, the first item (the hole 0.02 micrometres inside the
+rim and a groove 0.2 across along the tube at the centre circle) hollows
+0.06 inside with the arc join as one valid solid, its cavity 789.980803
+mm3, the set of points 0.06 or more inside the body (counted on a grid,
+789.98087); the hole's floor, a strip narrower than the wall whose offset
+vanishes beside the tube along its edge, needs nothing more. The second
+item (the same hole 0.1 micrometres inside, six holes 0.1 across round the
+centre circle's point) still fails in the offset: the six holes alone
+crash it and with the hole near the rim it raises
+`NCollection_DataMap::Find`, mitcad#4517's two failures.
 
 ## Reports and tests
 
@@ -1194,3 +1315,23 @@ offset groups fix and break nothing (details in the patch tests document).
   3638-notch-places-cut-non-destructively,
   3638-notch-with-the-closing-point-just-outside and
   3638-offset-arc-join-volume.
+- 4527: mitcad#4527 (GitHub mitcad/Mitcad#1578) and
+  `geometry/tests/port/p4527-cone-faces-merged-along-their-slant.cpp`
+  (ctest `geometry.port.4527`): a ring revolved from a triangle whose
+  slanted side is two edges, merged alone and as the merge after its cut
+  from a cylinder, with OCCT alone: one cone face, the volume of the same
+  with the side one edge, small tolerances. The reported gear in
+  `tools/cli/gear-chamfer-revolve-reported-test.py` (ctest
+  `cli.gear_chamfer_revolve_reported`): valid, the volume of the same Cut
+  by one cone face, its centre of mass on its axis, as opened, edited and
+  reopened, the excluded motor's bodies as before the Cut.
+- 4518: mitcad#4518 and
+  `geometry/tests/port/p4518-section-across-a-torus-seam-narrower-than-the-first-step.cpp`
+  (ctest `geometry.port.4518`): the section of a torus 1000 across (tube 1)
+  with the side of a hole 0.12 across on its seam meridian, the same length
+  as with the torus turned away, and the Cut of the half torus by the hole
+  (40 and 0.02 micrometres inside the outer rim) valid, of 4 faces and the
+  volume of the turned cut, with OCCT alone. MitCad's Cut of the two stress
+  items' bodies in `geometry/tests/test_torus_seam_hole_cut.cpp` (ctest
+  `geometry.torus_seam_hole_cut`). In the OCCT lab, the case
+  4518-section-across-a-torus-seam-narrower-than-the-first-step.

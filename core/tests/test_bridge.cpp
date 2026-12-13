@@ -345,7 +345,7 @@ void test_cut_hole_lost_edge_and_split_body() {
   CHECK(near(body_volume(*document, "F2.b0"), 45.0 * 40.0 * 20.0));
   CHECK(near(body_volume(*document, "F4.b0"), 10.0 * 40.0 * 20.0));
   CHECK(contains(std::string(document->query(R"({"query": "bodies"})")),
-                 R"({"name":"Body2","uid":"F4.b0"})"));
+                 R"({"kind":"solid","name":"Body2","uid":"F4.b0"})"));
   // The fillet's corner is on the new body now, so the fillet fails.
   CHECK(contains(std::string(document->query(R"({"query": "timeline"})")), "no longer exists"));
 }

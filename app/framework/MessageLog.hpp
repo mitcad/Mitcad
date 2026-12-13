@@ -3,6 +3,7 @@
 
 #include <deque>
 #include <optional>
+#include <vector>
 
 #include <QDateTime>
 #include <QJsonArray>
@@ -56,7 +57,13 @@ struct MessageDetails {
 // the message as the user read it, in the interface language, is found
 // among the log's lines around it; 0 for an entry not recorded by add.
 // `details`: what its row in the history opens (mitcad#4397: a send's
-// warnings behind the count of its line); empty for none.
+// warnings behind the count of its line); empty for none. `quiet`: a hint
+// the band left out (mitcad#4535, MessageLog::setHintsShown): in the
+// history as any other entry, never shown in full nor as the stub.
+// `refusal`: an action refused because a command or a sketch is open, or
+// the window is read-only (mitcad#4510: blocked Rename from the Browser or
+// the Timeline), which the warning history lists with the warnings
+// (inWarningHistory) though its level is Error.
 struct MessageEntry {
   QDateTime time;
   NoticeLevel level = NoticeLevel::Hint;
@@ -70,6 +77,8 @@ struct MessageEntry {
   QJsonArray places;
   int number = 0;
   MessageDetails details;
+  bool quiet = false;
+  bool refusal = false;
 };
 
 // What the message band shows and the session's message history
@@ -101,6 +110,11 @@ struct MessageEntry {
 //   The history keeps it, marked put right. A refused model command's
 //   error is about the command and its target (mitcad#3715,
 //   commandSubject): only the same command's success on it puts it right.
+// - Hints kept out of the band (mitcad#4535, Preferences › Display › Show
+//   hints in the message band off; setHintsShown): a hint without a button
+//   that is not a notice goes to the history only, marked quiet; the band
+//   goes on showing what it showed, in full or as the stub of the latest
+//   message that is not quiet. Every other message is shown as above.
 // - The history keeps this session's messages, newest first, at most
 //   kMaxEntries of them; nothing is saved.
 class MessageLog {
@@ -132,10 +146,29 @@ public:
   // `places`: what it is about (MessageEntry::places), or none; a message
   // repeated at once keeps the newest one's. `details`: what its history
   // row opens (MessageEntry::details), or none; the newest one's too.
+  // `notice`: a hint that tells what an action did rather than what to do
+  // next (a sketch's notice, mitcad#1051), shown also while hints are kept
+  // out of the band (setHintsShown). A hint kept out is recorded quiet
+  // (MessageEntry::quiet) and the band does not change.
+  // `refusal`: an action refused (MessageEntry::refusal); a message
+  // repeated at once is one once either of them was.
   bool add(const QString& text, NoticeLevel level, const QString& feature, const QDateTime& time,
            const QString& action = QString(), const QString& source = QString(),
            const QString& subject = QString(), const QJsonArray& places = QJsonArray(),
-           const MessageDetails& details = MessageDetails());
+           const MessageDetails& details = MessageDetails(), bool notice = false, bool refusal = false);
+  // Whether the band shows hints (mitcad#4535; Preferences › Display › Show
+  // hints in the message band, on by default). Off, the hints that come
+  // after it go to the history only (add); a hint shown in full now stays
+  // its time. Returns whether it changed.
+  bool setHintsShown(bool shown);
+  bool hintsShown() const { return m_hintsShown; }
+
+  // Whether the warning history (mitcad#4510, Show Warning History) lists
+  // the entry: a warning, or an action refused at any level.
+  static bool inWarningHistory(const MessageEntry& entry);
+  // The entries the warning history lists, newest first by their time (a
+  // repeated message at its latest time).
+  std::vector<const MessageEntry*> warningHistory() const;
 
   // The message shown in full timed out: the stub, or nothing after a
   // routine notice (leavesStub). Not for an error.
@@ -194,8 +227,12 @@ public:
   const MessageEntry* full() const { return m_full ? &*m_full : nullptr; }
   // The latest message; null without a message.
   const MessageEntry* latest() const { return m_entries.empty() ? nullptr : &m_entries.front(); }
-  // The message the stub shows (the latest); null unless shown() is Stub.
-  const MessageEntry* stub() const { return shown() == Shown::Stub ? &m_entries.front() : nullptr; }
+  // The message the stub shows (the latest that is not quiet); null unless
+  // shown() is Stub.
+  const MessageEntry* stub() const { return shown() == Shown::Stub ? banded() : nullptr; }
+  // The latest entry that is not quiet (MessageEntry::quiet, mitcad#4535):
+  // the band's latest message, which the stub is about; null without one.
+  const MessageEntry* banded() const;
 
   // The session's messages, newest first.
   const std::deque<MessageEntry>& entries() const { return m_entries; }
@@ -206,6 +243,7 @@ private:
   std::optional<MessageEntry> m_full; // shown in full
   bool m_cleared = false;             // no stub until the next message (clear)
   int m_numbered = 0;                 // the last entry's number (MessageEntry::number)
+  bool m_hintsShown = true;           // hints in the band (setHintsShown, mitcad#4535)
 };
 
 } // namespace mitcad

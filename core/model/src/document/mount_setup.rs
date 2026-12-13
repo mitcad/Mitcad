@@ -18,10 +18,18 @@
 //! faces to mount by and is refused in words. A STEP assembly is set up as
 //! one component: its face and holes may be on any of its bodies; each
 //! frame goes into the component whose body it is on.
+//!
+//! A slot (an oblong hole: two half circles joined by two straight edges,
+//! mitcad#4533) is one mount hole: any of its edges or walls picks it, its
+//! position is the slot's centre (halfway between its arcs' centres) and its
+//! diameter the slot's width; its frame is a fixed frame there. The frames
+//! are hidden as they are made (the light bulb off): they are what the mount
+//! reads, not geometry to look at.
 
 use std::collections::BTreeSet;
 
-use super::{Document, ModelError, invalid};
+use super::mounts::path_down;
+use super::{Document, FrameAt, ModelError, MountFrame, invalid};
 use crate::datum::{CurveGeometry, SurfaceGeometry, Vec3};
 use crate::exchange::BodyKind;
 use crate::features::geom_ref::Resolver;
@@ -30,6 +38,7 @@ use crate::features::joint::{
 };
 use crate::features::{FeatureDef, GeomRef, ValueInput};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
+use crate::joints::{alignment, origin_frame};
 use crate::kernel::Kernel;
 use crate::topo::{EdgeName, FaceName};
 use mitcad_model_base::internal::datum::canonical_axis;
@@ -70,7 +79,8 @@ pub struct MountSetupInput {
 
 /// A hole of a mount face: where its axis meets the face (in its body's
 /// component's coordinates), its diameter, its rim when one lies on the
-/// face, and the round face it was found by.
+/// face, and the round face it was found by. A slot (mitcad#4533): its
+/// centre, its width as the diameter, no rim.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MountHole {
     pub body: BodyUid,
@@ -78,7 +88,13 @@ pub struct MountHole {
     pub diameter: f64,
     pub rim: Option<EdgeName>,
     pub face: Option<FaceName>,
+    pub slot: bool,
 }
+
+/// A frame of a mount setup as it would be made: the component it goes
+/// into, its joint origin, its name and the hole's diameter (0 for the
+/// face).
+type PlannedFrame = (ComponentUid, JointOriginDef<ValueInput>, String, f64);
 
 /// The flat face a component lies on: its body, a point on it and its
 /// normal out of the material.
@@ -101,6 +117,92 @@ pub struct MountSetupDone {
 /// Whether two diameters are the same within [`MOUNT_TOLERANCE`].
 pub fn same_hole_diameter(a: f64, b: f64) -> bool {
     (a - b).abs() <= MOUNT_TOLERANCE
+}
+
+/// A slot (an oblong hole, mitcad#4533) among a body's edge `curves`: the
+/// loop of two arcs square to `normal`, of one radius, joined end to end by
+/// two straight edges, that `seed` (one of its arcs or straight edges)
+/// belongs to. Its centre, halfway between the arcs' centres, and its
+/// width (the arcs' diameter); None when `seed` is in no such loop (a round
+/// hole's full circle is none).
+pub fn slot_centre(
+    curves: &[CurveGeometry],
+    normal: Vec3,
+    seed: &CurveGeometry,
+) -> Option<(Vec3, f64)> {
+    let normal = unit(normal)?;
+    let near = |a: Vec3, b: Vec3| norm(sub(a, b)) <= MOUNT_TOLERANCE;
+    // An arc (not a full circle) square to the face: centre, radius, ends.
+    let arc = |curve: &CurveGeometry| match curve {
+        CurveGeometry::Circle {
+            center,
+            normal: axis,
+            radius,
+            start,
+            end,
+        } if !near(*start, *end)
+            && unit(*axis).is_some_and(|a| norm(cross(a, normal)) <= SQUARE.sqrt()) =>
+        {
+            Some((*center, *radius, *start, *end))
+        }
+        _ => None,
+    };
+    let arcs: Vec<(Vec3, f64, Vec3, Vec3)> = curves.iter().filter_map(arc).collect();
+    let lines: Vec<(Vec3, Vec3)> = curves
+        .iter()
+        .filter_map(|c| match c {
+            CurveGeometry::Line { start, end } => Some((*start, *end)),
+            _ => None,
+        })
+        .collect();
+    let first = match seed {
+        CurveGeometry::Line { start, end } => *arcs.iter().find(|a| {
+            [a.2, a.3]
+                .iter()
+                .any(|p| near(*p, *start) || near(*p, *end))
+        })?,
+        other => arc(other)?,
+    };
+    let joins = |p: Vec3, q: Vec3| {
+        lines
+            .iter()
+            .any(|(s, e)| (near(*s, p) && near(*e, q)) || (near(*s, q) && near(*e, p)))
+    };
+    arcs.iter().find_map(|&(centre, radius, start, end)| {
+        let same_plane = dot(sub(centre, first.0), normal).abs() <= MOUNT_TOLERANCE;
+        if near(centre, first.0) || (radius - first.1).abs() > MOUNT_TOLERANCE || !same_plane {
+            return None;
+        }
+        let joined = (joins(first.2, start) && joins(first.3, end))
+            || (joins(first.2, end) && joins(first.3, start));
+        joined.then(|| (scale(add(first.0, centre), 0.5), 2.0 * first.1))
+    })
+}
+
+/// The slot on the mount face `on` whose rim arc is centred at `centre`
+/// (on the face) with the diameter `diameter`, among a body's edge
+/// `curves`: its centre on the face and its width.
+fn slot_at(
+    curves: &[CurveGeometry],
+    on: &MountFace,
+    centre: Vec3,
+    diameter: f64,
+) -> Option<(Vec3, f64)> {
+    let seed = curves.iter().find(|c| {
+        matches!(c, CurveGeometry::Circle { center, radius, start, end, .. }
+            if norm(sub(*center, centre)) <= MOUNT_TOLERANCE
+                && same_hole_diameter(2.0 * radius, diameter)
+                && norm(sub(*start, *end)) > MOUNT_TOLERANCE)
+    })?;
+    slot_on(curves, on, seed)
+}
+
+/// The slot `seed` is an edge of, its centre moved onto the mount face's
+/// plane, and its width.
+fn slot_on(curves: &[CurveGeometry], on: &MountFace, seed: &CurveGeometry) -> Option<(Vec3, f64)> {
+    let (centre, width) = slot_centre(curves, on.normal, seed)?;
+    let along = dot(sub(on.origin, centre), on.normal);
+    Some((add(centre, scale(on.normal, along)), width))
 }
 
 impl<K: Kernel> Document<K> {
@@ -216,40 +318,60 @@ impl<K: Kernel> Document<K> {
 
     /// A hole a pick names on the mount face `on`: a round edge (a rim) or
     /// a hole's round face, its axis square to the face; where its axis
-    /// meets the face and its diameter. Refused in words otherwise.
+    /// meets the face and its diameter. A slot's arc, straight edge or wall
+    /// (mitcad#4533) names the slot: its centre and width. Refused in words
+    /// otherwise.
     pub fn mount_hole(
         &self,
         component: ComponentUid,
         on: &MountFace,
         pick: &GeomRef,
     ) -> Result<MountHole, ModelError> {
-        let (body, point, axis, diameter, face) = match pick {
+        let not_round = || {
+            invalid(
+                "a mount hole is a round edge or a hole's round face; the edge picked is not \
+                 round",
+            )
+        };
+        let (body, point, axis, diameter, face, seed) = match pick {
             GeomRef::Edge { body, edge } => {
                 self.check_mount_body(component, *body)?;
                 let mut r = self.resolver();
                 let shape = r.shape(*body).map_err(invalid)?;
                 let found =
                     crate::features::renamed::edge_for(&mut r, &shape, edge).map_err(invalid)?;
-                match self.kernel().edge_geometry(&shape, &found) {
-                    Ok(CurveGeometry::Circle {
+                let curve = self
+                    .kernel()
+                    .edge_geometry(&shape, &found)
+                    .map_err(|e| invalid(format!("the hole cannot be read: {e}")))?;
+                match &curve {
+                    CurveGeometry::Circle {
                         center,
                         normal,
                         radius,
                         ..
-                    }) => (
+                    } => (
                         *body,
-                        center,
-                        unit(normal).ok_or_else(|| invalid("the hole's edge has no axis"))?,
+                        *center,
+                        unit(*normal).ok_or_else(|| invalid("the hole's edge has no axis"))?,
                         2.0 * radius,
                         None,
+                        Some(curve.clone()),
                     ),
-                    Ok(_) => {
-                        return Err(invalid(
-                            "a mount hole is a round edge or a hole's round face; the edge \
-                             picked is not round",
-                        ));
+                    // A slot's straight edge: the slot it bounds.
+                    CurveGeometry::Line { .. } => {
+                        let curves = self.edge_curves(*body);
+                        let (centre, width) = slot_on(&curves, on, &curve).ok_or_else(not_round)?;
+                        return Ok(MountHole {
+                            body: *body,
+                            centre,
+                            diameter: width,
+                            rim: None,
+                            face: None,
+                            slot: true,
+                        });
                     }
-                    Err(e) => return Err(invalid(format!("the hole cannot be read: {e}"))),
+                    _ => return Err(not_round()),
                 }
             }
             GeomRef::Face { body, face } => {
@@ -271,6 +393,7 @@ impl<K: Kernel> Document<K> {
                         .ok_or_else(|| invalid("the hole's face has no axis"))?,
                     2.0 * cylinder.radius,
                     Some(found),
+                    None,
                 )
             }
             _ => {
@@ -291,6 +414,22 @@ impl<K: Kernel> Document<K> {
         // in it.
         let along = dot(sub(on.origin, point), on.normal) / dot(axis, on.normal);
         let centre = add(point, scale(axis, along));
+        // A slot's arc or wall (mitcad#4533): the whole slot.
+        let curves = self.edge_curves(body);
+        let slot = match &seed {
+            Some(curve) => slot_on(&curves, on, curve),
+            None => slot_at(&curves, on, centre, diameter),
+        };
+        if let Some((centre, width)) = slot {
+            return Ok(MountHole {
+                body,
+                centre,
+                diameter: width,
+                rim: None,
+                face,
+                slot: true,
+            });
+        }
         let rim = self.rim_on_face(body, on, centre, diameter);
         Ok(MountHole {
             body,
@@ -298,7 +437,41 @@ impl<K: Kernel> Document<K> {
             diameter,
             rim,
             face,
+            slot: false,
         })
+    }
+
+    /// A body's edges with their curves, named where the kernel names them.
+    fn listed_edges(&self, body: BodyUid) -> Vec<(Option<String>, CurveGeometry)> {
+        let Some(shape) = self.body_shape(body) else {
+            return Vec::new();
+        };
+        let kernel = self.kernel();
+        match kernel.edge_geometries(shape) {
+            Ok(listed) => listed,
+            Err(_) => kernel
+                .edges(shape)
+                .map(|edges| {
+                    edges
+                        .into_iter()
+                        .filter_map(|info| {
+                            let name = info.name?;
+                            let edge = name.parse::<EdgeName>().ok()?;
+                            let curve = kernel.edge_geometry(shape, &edge).ok()?;
+                            Some((Some(name), curve))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+        }
+    }
+
+    /// A body's edge curves (for its slots).
+    fn edge_curves(&self, body: BodyUid) -> Vec<CurveGeometry> {
+        self.listed_edges(body)
+            .into_iter()
+            .map(|(_, curve)| curve)
+            .collect()
     }
 
     /// A round edge of `body` on the mount face's plane with its centre at
@@ -310,22 +483,7 @@ impl<K: Kernel> Document<K> {
         centre: Vec3,
         diameter: f64,
     ) -> Option<EdgeName> {
-        let shape = self.body_shape(body)?;
-        let kernel = self.kernel();
-        let listed: Vec<(Option<String>, CurveGeometry)> = match kernel.edge_geometries(shape) {
-            Ok(listed) => listed,
-            Err(_) => kernel
-                .edges(shape)
-                .ok()?
-                .into_iter()
-                .filter_map(|info| {
-                    let name = info.name?;
-                    let edge = name.parse::<EdgeName>().ok()?;
-                    let curve = kernel.edge_geometry(shape, &edge).ok()?;
-                    Some((Some(name), curve))
-                })
-                .collect(),
-        };
+        let listed = self.listed_edges(body);
         listed.into_iter().find_map(|(name, curve)| {
             let CurveGeometry::Circle {
                 center,
@@ -352,7 +510,8 @@ impl<K: Kernel> Document<K> {
     /// and that open on it, each once (a face split in halves counts once),
     /// in the order of their centres along the face. With `like` (a hole
     /// picked), those of its diameter only: picking one offers all holes of
-    /// that size on the face.
+    /// that size on the face. A slot (mitcad#4533) is one hole at its
+    /// centre, its width as its diameter, found by either of its walls.
     pub fn mount_holes_on(
         &self,
         component: ComponentUid,
@@ -371,6 +530,7 @@ impl<K: Kernel> Document<K> {
         let faces = kernel
             .faces(shape)
             .map_err(|e| invalid(format!("the holes cannot be listed: {e}")))?;
+        let curves = self.edge_curves(on.body);
         let mut out: Vec<MountHole> = Vec::new();
         for info in faces {
             let Some(name) = info.names.first() else {
@@ -404,6 +564,11 @@ impl<K: Kernel> Document<K> {
                 continue;
             };
             let diameter = 2.0 * cylinder.radius;
+            // A slot's half round wall: the slot, once for both walls.
+            let (centre, diameter, slot) = match slot_at(&curves, &on, centre, diameter) {
+                Some((middle, width)) => (middle, width, true),
+                None => (centre, diameter, false),
+            };
             if wanted.is_some_and(|d| !same_hole_diameter(d, diameter)) {
                 continue;
             }
@@ -413,13 +578,18 @@ impl<K: Kernel> Document<K> {
             {
                 continue;
             }
-            let rim = self.rim_on_face(on.body, &on, centre, diameter);
+            let rim = if slot {
+                None
+            } else {
+                self.rim_on_face(on.body, &on, centre, diameter)
+            };
             out.push(MountHole {
                 body: on.body,
                 centre,
                 diameter,
                 rim,
                 face: Some(face_name),
+                slot,
             });
         }
         out.sort_by(|a, b| {
@@ -458,11 +628,74 @@ impl<K: Kernel> Document<K> {
     /// `Mount Setup of <name>`. Refused, with nothing changed, for a
     /// component without a solid, a face that is not flat, a hole not
     /// square to the face or not on the component, no holes, a hole
-    /// picked twice, or a name taken by another of its mount frames.
+    /// picked twice, or a name taken by another of its mount frames. A
+    /// slot's edges picked together (its whole loop, mitcad#4533) are one
+    /// hole. The frames are hidden (their light bulbs off).
     pub fn mount_setup(&mut self, input: &MountSetupInput) -> Result<MountSetupDone, ModelError> {
         let component = input.component;
-        self.mount_solid_check(component)?;
         self.state.editable(component)?;
+        let planned = self.planned_setup(input)?;
+        let label = format!("Mount Setup of {}", self.state.assembly.name(component));
+        self.apply(|state| {
+            let mut made: Vec<(FeatureUid, String, f64)> = Vec::new();
+            for (owner, def, frame, diameter) in planned {
+                // Named as Build's parts name their frames (features may
+                // share a name).
+                let feature_name = format!("{MOUNT_PREFIX}{frame}");
+                let uid = state
+                    .add_feature_in(&FeatureDef::JointOrigin(def), Some(&feature_name), owner)?
+                    .uid;
+                // What the mount reads, not shown (mitcad#4533).
+                state.feature_visibility.insert(uid, false);
+                made.push((uid, frame, diameter));
+            }
+            let face = made.remove(0);
+            Ok((
+                label,
+                MountSetupDone {
+                    face: (face.0, face.1),
+                    holes: made,
+                },
+            ))
+        })
+    }
+
+    /// The mount frames a setup would make, in `input.component`'s
+    /// coordinates, without making them (mitcad#4533: Mount Component's
+    /// preview of a component whose setup is picked but not made yet).
+    /// Their features are no features of the design: each a uid no feature
+    /// has. Refused as [`Document::mount_setup`] refuses.
+    pub fn mount_setup_frames(&self, input: &MountSetupInput) -> Result<Vec<FrameAt>, ModelError> {
+        let planned = self.planned_setup(input)?;
+        let assembly = &self.state.assembly;
+        let mut r = self.resolver();
+        let mut out = Vec::new();
+        for (k, (owner, def, _, _)) in planned.into_iter().enumerate() {
+            let local = origin_frame(&mut r, &def.geometry)
+                .map_err(invalid)?
+                .after(&alignment(0.0, 0.0, def.flip));
+            let path = path_down(assembly, input.component, owner)
+                .ok_or_else(|| invalid("a mount frame's body is not in the component"))?;
+            let Some(spec) = def.mount else {
+                continue;
+            };
+            out.push(FrameAt {
+                at: self.path_transform(&path).after(&local),
+                local,
+                frame: MountFrame {
+                    spec,
+                    path,
+                    feature: FeatureUid(u64::MAX - k as u64),
+                },
+            });
+        }
+        Ok(out)
+    }
+
+    /// The frames of a mount setup, checked (see [`Document::mount_setup`]).
+    fn planned_setup(&self, input: &MountSetupInput) -> Result<Vec<PlannedFrame>, ModelError> {
+        let component = input.component;
+        self.mount_solid_check(component)?;
         let on = self.mount_face(component, &input.face)?;
         if input.holes.is_empty() {
             return Err(invalid(
@@ -473,10 +706,14 @@ impl<K: Kernel> Document<K> {
         let mut holes: Vec<MountHole> = Vec::new();
         for pick in &input.holes {
             let hole = self.mount_hole(component, &on, pick)?;
-            if holes
+            if let Some(same) = holes
                 .iter()
-                .any(|h| norm(sub(h.centre, hole.centre)) <= MOUNT_TOLERANCE)
+                .find(|h| norm(sub(h.centre, hole.centre)) <= MOUNT_TOLERANCE)
             {
+                // Another edge of the same slot (its whole loop picked).
+                if same.slot && hole.slot {
+                    continue;
+                }
                 return Err(invalid("a mount hole is picked twice"));
             }
             holes.push(hole);
@@ -528,8 +765,7 @@ impl<K: Kernel> Document<K> {
             flip: face_flip,
             mount: Some(MountSpec::new(&name, MountKind::Face)),
         };
-        let mut planned: Vec<(ComponentUid, JointOriginDef<ValueInput>, String, f64)> =
-            vec![(face_owner, face_def, name.clone(), 0.0)];
+        let mut planned: Vec<PlannedFrame> = vec![(face_owner, face_def, name.clone(), 0.0)];
         for (hole, hole_name) in holes.iter().zip(&hole_names) {
             let owner = self
                 .body_component(hole.body)
@@ -582,26 +818,6 @@ impl<K: Kernel> Document<K> {
                 hole.diameter,
             ));
         }
-        let label = format!("Mount Setup of {}", self.state.assembly.name(component));
-        self.apply(|state| {
-            let mut made: Vec<(FeatureUid, String, f64)> = Vec::new();
-            for (owner, def, frame, diameter) in planned {
-                // Named as Build's parts name their frames (features may
-                // share a name).
-                let feature_name = format!("{MOUNT_PREFIX}{frame}");
-                let uid = state
-                    .add_feature_in(&FeatureDef::JointOrigin(def), Some(&feature_name), owner)?
-                    .uid;
-                made.push((uid, frame, diameter));
-            }
-            let face = made.remove(0);
-            Ok((
-                label,
-                MountSetupDone {
-                    face: (face.0, face.1),
-                    holes: made,
-                },
-            ))
-        })
+        Ok(planned)
     }
 }

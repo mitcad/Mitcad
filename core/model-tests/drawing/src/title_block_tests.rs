@@ -3,7 +3,7 @@
 //! sheets of a custom size, images (a logo) in the title block, and the
 //! title block edited on the sheet (`edit_drawing_title_block`); each kept
 //! in the design file, saved as a template and exported to PDF, SVG and
-//! DXF.
+//! DXF; a field's Align and Label Height (mitcad#4505) in every output.
 
 use serde_json::{Value, json};
 
@@ -832,4 +832,157 @@ fn a_simple_title_block_edited_becomes_a_template_of_the_sheets_own() {
     );
     assert_eq!(saved["choice"], "project:ours");
     std::fs::remove_dir_all(&project).ok();
+}
+
+/// A text item of a sheet's title block by its words.
+fn block_text(answer: &Value, text: &str) -> Value {
+    items(answer, "title-block")
+        .into_iter()
+        .find(|i| i["text"] == text)
+        .unwrap_or_else(|| panic!("no text {text} in the title block"))
+}
+
+#[test]
+fn a_fields_align_and_label_height_are_drawn_in_every_output() {
+    // mitcad#4505 (GitHub #1540): a field's Align (left, center, right)
+    // moves its label and value across its cell, its Label Height sizes
+    // its label; the sheet, the PDF, the SVG, the DXF and the DWG draw the
+    // same texts, and a field without them is drawn as before.
+    let mut doc = block();
+    command(&mut doc, json!({"cmd": "add_drawing", "template": "iso"}));
+    let before = drawing(&doc, "D1");
+    let mut layout = before["sheets"][0]["title_block_layout"].clone();
+    // The built-in fields have neither key: older templates unchanged.
+    for f in layout["fields"].as_array().unwrap() {
+        assert!(
+            f.get("align").is_none() && f.get("label_height").is_none(),
+            "{f}"
+        );
+    }
+    let title_before = block_text(&before, "TITLE");
+    assert_eq!(title_before["anchor"], "start");
+    assert_eq!(title_before["height"], 2.0);
+    layout["fields"].as_array_mut().unwrap().extend([
+        json!({"label": "CHECKED", "text": "Centred", "at": [0, 30], "size": [50, 6],
+               "align": "center", "label_height": 1.8}),
+        json!({"label": "STAMP", "text": "Righted", "at": [50, 30], "size": [40, 6],
+               "align": "right", "label_height": 2.5, "height": 3}),
+    ]);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": layout}),
+    );
+    let answer = drawing(&doc, "D1");
+    let sheet = &answer["sheets"][0];
+    let kept = sheet["title_block_layout"]["fields"].as_array().unwrap();
+    let n = kept.len();
+    assert_eq!(kept[n - 2]["align"], "center");
+    assert_eq!(kept[n - 2]["label_height"], 1.8);
+    assert_eq!(kept[n - 1]["align"], "right");
+    let corner = &sheet["title_box"][0];
+    let (x0, y0) = (corner[0].as_f64().unwrap(), corner[1].as_f64().unwrap());
+    let close = |a: &Value, b: f64| (a.as_f64().unwrap() - b).abs() < 1e-9;
+    // Centered: both texts in the cell's middle; the label 1.8 mm high,
+    // 1.5 mm under the cell's top.
+    let label = block_text(&answer, "CHECKED");
+    assert_eq!(label["anchor"], "middle");
+    assert!(close(&label["height"], 1.8), "{label}");
+    assert!(close(&label["at"][0], x0 + 25.0), "{label}");
+    assert!(close(&label["at"][1], y0 + 36.0 - 1.5 - 1.8), "{label}");
+    let value = block_text(&answer, "Centred");
+    assert_eq!(value["anchor"], "middle");
+    assert!(close(&value["at"][0], x0 + 25.0), "{value}");
+    assert!(close(&value["at"][1], y0 + 32.0), "{value}");
+    // Right: 1.5 mm off the cell's right edge.
+    let label = block_text(&answer, "STAMP");
+    assert_eq!(label["anchor"], "end");
+    assert!(close(&label["height"], 2.5), "{label}");
+    assert!(close(&label["at"][0], x0 + 88.5), "{label}");
+    let value = block_text(&answer, "Righted");
+    assert_eq!(value["anchor"], "end");
+    assert!(close(&value["at"][0], x0 + 88.5), "{value}");
+    // The other fields as before.
+    assert_eq!(block_text(&answer, "TITLE"), title_before);
+
+    let dir = own_folder("field-align");
+    let export = |doc: &mut Document<MockKernel>, name: &str| {
+        let path = dir.join(name);
+        command(
+            doc,
+            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
+        );
+        path
+    };
+    // The SVG: the anchors as the sheet's.
+    let svg = std::fs::read_to_string(export(&mut doc, "sheet.svg")).unwrap();
+    for (text, anchor) in [
+        ("CHECKED", "middle"),
+        ("Centred", "middle"),
+        ("STAMP", "end"),
+        ("Righted", "end"),
+        ("TITLE", "start"),
+    ] {
+        let line = svg
+            .lines()
+            .find(|l| l.ends_with(&format!(">{text}</text>")))
+            .unwrap_or_else(|| panic!("no {text} in the SVG"));
+        assert!(
+            line.contains(&format!(r#"text-anchor="{anchor}""#)),
+            "{line}"
+        );
+    }
+    // The PDF writes them.
+    let pdf = String::from_utf8_lossy(&std::fs::read(export(&mut doc, "sheet.pdf")).unwrap())
+        .into_owned();
+    for text in ["CHECKED", "Centred", "STAMP", "Righted"] {
+        assert!(pdf.contains(text), "{text} in the PDF");
+    }
+    // The DXF and the DWG: each text where the sheet's anchor puts its
+    // start, its height the label's.
+    let dxf = mitcad_dxf::read_file(export(&mut doc, "sheet.dxf")).unwrap();
+    let dwg_bytes = std::fs::read(export(&mut doc, "sheet.dwg")).unwrap();
+    let dwg_file = mitcad_dwg::read(&dwg_bytes).unwrap();
+    let dwg = mitcad_dwg::flat::drawing(&dwg_file);
+    for (what, file) in [("DXF", &dxf), ("DWG", &dwg)] {
+        for (text, height) in [("CHECKED", 1.8), ("Centred", 3.5), ("STAMP", 2.5)] {
+            let item = block_text(&answer, text);
+            let shift = match item["anchor"].as_str().unwrap() {
+                "middle" => mitcad_model_drawing::sheet::text_width(text, height) / 2.0,
+                "end" => mitcad_model_drawing::sheet::text_width(text, height),
+                _ => 0.0,
+            };
+            let found = file
+                .entities
+                .iter()
+                .find_map(|e| match &e.geometry {
+                    mitcad_dxf::Geometry::Text(t) if t.content == text => Some(t.clone()),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("no {text} in the {what}"));
+            let x = item["at"][0].as_f64().unwrap() - shift;
+            assert!(
+                (found.position.x - x).abs() < 1e-3,
+                "{what} {text}: {found:?} not at {x}"
+            );
+            assert!(
+                (found.height - height).abs() < 1e-3,
+                "{what} {text}: {found:?}"
+            );
+        }
+    }
+    // Refused: a label of no height.
+    let mut bad = sheet["title_block_layout"].clone();
+    bad["fields"][0]["label_height"] = json!(0);
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": bad}),
+    );
+    assert!(error.contains("label of the field"), "{error}");
+    let mut bad = sheet["title_block_layout"].clone();
+    bad["fields"][0]["align"] = json!("justified");
+    refused(
+        &mut doc,
+        json!({"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": bad}),
+    );
+    std::fs::remove_dir_all(&dir).ok();
 }

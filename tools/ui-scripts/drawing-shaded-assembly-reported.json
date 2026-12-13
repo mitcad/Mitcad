@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#4558, tools/ui-drawing-shaded-assembly-reported-test.sh: the reported design of cloud report 1786 with its drawing D4 (a component's drawing: one sheet of two shaded views of the whole assembly, about 670 000 shaded areas) named Assembly and the design's two other drawings (a part each, D2 and D3) deleted, so that the DRAWING workspace opens D4 at once."},
+  {"comment": "The design was saved after the report turned Shaded off on both views: on again, as the report started."},
+  {"cmd": "edit_drawing_view", "drawing": "D4", "view": 1, "style": {"shaded": true}},
+  {"cmd": "edit_drawing_view", "drawing": "D4", "view": 2, "style": {"shaded": true}},
+  {"cmd": "edit_drawing", "drawing": "D4", "name": "Assembly"},
+  {"cmd": "delete_drawing", "drawing": "D2"},
+  {"cmd": "delete_drawing", "drawing": "D3"}
+]

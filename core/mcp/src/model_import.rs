@@ -304,6 +304,7 @@ impl Drop for InlineFile {
 /// Makes `folder`, readable only by this user where the system has such
 /// rights (on Windows the user's own folder for temporary files is).
 fn private_folder(folder: &Path) -> io::Result<()> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {

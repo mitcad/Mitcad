@@ -39,6 +39,7 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::annotations::{
     FormatEdit, ModelItem, ModelShape, Units as WordUnits, frame_words, present, value_text,
+    value_text_as,
 };
 use super::drawing_silhouettes::{self as silhouettes, SeenOutline};
 use super::drawing_tables::{PartsList, RowKey, TableEdit, row_of};
@@ -109,6 +110,9 @@ mod round_outlines;
 // Edges a detail view's circle cuts: picked where the view draws them,
 // and the points where the circle cuts them (mitcad#4411).
 mod detail_cuts;
+// A thread's lines as a dimension's pick, its designation as the value
+// (mitcad#4573).
+mod thread_picks;
 
 /// A pick as a command gives it: model topology, or a point on the sheet
 /// (mm) where the nearest pick of the view is found.
@@ -156,6 +160,9 @@ const BALLOON_ROW: f64 = 12.0;
 /// model it refers to (mitcad#3323), view mm: the snap's own place, given
 /// back on the sheet.
 const REF_NEAR: f64 = 1e-6;
+
+/// Why an annotation other than an angle takes no sector (mitcad#4500).
+const SECTOR_OF_ANGLE: &str = "only an angle dimension measures another corner of its lines";
 
 /// Whether a balloon may point at a pick (mitcad#725): a straight edge,
 /// not a point of one, that the view sees; with whether the view draws it
@@ -292,6 +299,13 @@ pub(super) struct AddAnnotationCommand {
     /// when left out or false (the application's Alt).
     #[serde(default)]
     on_grid: bool,
+    /// An angle's sector (mitcad#4500): its first or its second line's ray
+    /// from the corner away from its pick's far end. Both left out: the
+    /// sector `at` is in, else towards both far ends.
+    #[serde(default)]
+    reverse_a: Option<bool>,
+    #[serde(default)]
+    reverse_b: Option<bool>,
 }
 
 impl AddAnnotationCommand {
@@ -405,9 +419,26 @@ pub(super) struct EditAnnotationCommand {
     /// choice (mitcad#4120); `null`: Auto, by its room.
     #[serde(default, deserialize_with = "present")]
     arrows: Option<Option<ArrowSide>>,
+    /// An angle's sector (mitcad#4500): its first or its second line's ray
+    /// from the corner away from its pick's far end.
+    #[serde(default)]
+    reverse_a: Option<bool>,
+    #[serde(default)]
+    reverse_b: Option<bool>,
+    /// Flip to Supplementary Angle (mitcad#4500): an angle's sector turned
+    /// to the one beside it nearer its value, one ray reversed
+    /// ([`annotate::flip_supplementary`]).
+    #[serde(default)]
+    supplementary: bool,
 }
 
 impl EditAnnotationCommand {
+    /// Whether it sets an angle's sector (mitcad#4500): its rays' ways or
+    /// Flip to Supplementary Angle.
+    fn sets_sector(&self) -> bool {
+        self.reverse_a.is_some() || self.reverse_b.is_some() || self.supplementary
+    }
+
     /// Whether a line's or an arc's pen is given: `pen`, `width` or
     /// `pattern`.
     fn has_pen(&self) -> bool {
@@ -448,6 +479,7 @@ impl EditAnnotationCommand {
             && !self.add_missing_balloons
             && self.edge_break.is_none()
             && self.arrows.is_none()
+            && !self.sets_sector()
     }
 
     /// Whether it asks for a parts list's missing balloons (mitcad#3646)
@@ -479,6 +511,7 @@ impl EditAnnotationCommand {
             && !self.has_drawn_fields()
             && self.edge_break.is_none()
             && self.arrows.is_none()
+            && !self.sets_sector()
     }
 }
 
@@ -720,6 +753,70 @@ fn drawn_pick(pick: &ViewPick, drawn: Drawn) -> ViewPick {
     }
 }
 
+/// A pick of a straight line drawn in a view (mitcad#4500,
+/// [`Drawn::ViewLine`]): on the body and the edge or face of the first of
+/// its points' references to the model; None for a line none of whose
+/// points refers to an edge or a face.
+fn view_line_pick(item: &SketchItem) -> Option<ViewPick> {
+    let SketchItem::Line { id, refs, .. } = item else {
+        return None;
+    };
+    refs.iter()
+        .flatten()
+        .find(|r| r.edge.is_some() != r.face.is_some())
+        .map(|r| ViewPick {
+            body: r.body,
+            occurrence: r.occurrence.clone(),
+            edge: r.edge.clone(),
+            face: r.face.clone(),
+            point: None,
+            on_face: None,
+            on_cut: None,
+            drawn: Some(Drawn::ViewLine { line: *id }),
+            side: None,
+            outline: None,
+            extreme: None,
+            bend: None,
+        })
+}
+
+/// The lines an angle's click takes besides the model's edges and the
+/// centre lines the view draws (mitcad#4500): its edge extensions' lines
+/// and the straight lines drawn in it that refer to the model, each as it
+/// is drawn (`line`, view mm).
+fn sheet_line_candidates<K: Kernel>(doc: &Document<K>, view: &ViewAt<'_>) -> Vec<Candidate> {
+    let mut picks: Vec<ViewPick> = Vec::new();
+    for extension in view
+        .drawn_by
+        .iter()
+        .filter(|a| a.kind == AnnotationType::EdgeExtension)
+    {
+        for edge in &extension.picks {
+            picks.push(drawn_pick(
+                edge,
+                Drawn::ExtensionLine {
+                    extension: extension.id,
+                },
+            ));
+        }
+    }
+    picks.extend(view.view_lines.iter().filter_map(view_line_pick));
+    picks
+        .into_iter()
+        .filter_map(|pick| {
+            let found = doc.resolve_found(view, &pick).ok()?;
+            let Seen::Line(a, b) = found.seen else {
+                return None;
+            };
+            Some(Candidate {
+                pick,
+                found,
+                line: Some([a, b]),
+            })
+        })
+        .collect()
+}
+
 /// How far a view point is from a candidate as it is drawn (view mm): a
 /// centre line drawn for it along its drawn line (mitcad#1693), else from
 /// how the view sees it.
@@ -913,6 +1010,9 @@ pub(super) struct ViewAt<'a> {
     /// draws them (mitcad#3466: their ends). Its edge extensions too
     /// (mitcad#4117: where the lines of one of two edges cross).
     drawn_by: Vec<ViewAnnotation>,
+    /// The straight lines drawn in it (mitcad#4500): what an angle's pick
+    /// of one ([`Drawn::ViewLine`]) is found again by.
+    view_lines: Vec<SketchItem>,
     /// Whether a click offers where its edge extensions' lines cross as
     /// points (mitcad#4117): for a dimension's picks (a linear, an
     /// ordinate, a baseline or a chain dimension, the Dimension tool's
@@ -2564,18 +2664,20 @@ fn measured_text(
     value: f64,
     units: WordUnits,
     defaults: &DrawingDefaults,
+    thread: Option<&str>,
 ) -> String {
     let format = AnnotationFormat {
         decimals: annotation.format.decimals.or(defaults.decimals),
         prefix: annotation.format.prefix.clone(),
         ..AnnotationFormat::default()
     };
-    let (words, _) = value_text(
+    let (words, _) = value_text_as(
         annotation.kind.measure_kind(),
         &format,
         annotation.tolerance.as_ref(),
         value,
         units,
+        thread,
     );
     words.text
 }
@@ -3045,10 +3147,21 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             .filter(|a| a.kind == AnnotationType::CenterMark)
             .flat_map(|a| a.picks.iter().map(|p| (p.clone(), a.reach)))
             .collect();
+        // Its straight lines drawn in it (mitcad#4500).
+        let view_lines: Vec<SketchItem> = def
+            .map(|v| {
+                v.sketch
+                    .iter()
+                    .filter(|i| matches!(i, SketchItem::Line { .. }))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
         Ok(ViewAt {
             center_marks: def.is_some_and(|v| v.center_marks),
             marked,
             drawn_by,
+            view_lines,
             crossings: false,
             from_edge: None,
             component: drawing.component,
@@ -3348,6 +3461,12 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             annotation.id = first + k as u32;
             annotation.picks = set.iter().map(|i| picks[*i].clone()).collect();
             annotation.along = along;
+            // An angle's sector as given (mitcad#4500).
+            annotation.reverse_a = c.reverse_a.unwrap_or(false);
+            annotation.reverse_b = c.reverse_b.unwrap_or(false);
+            if (c.reverse_a.is_some() || c.reverse_b.is_some()) && kind != AnnotationType::Angle {
+                return Err(ApiError(SECTOR_OF_ANGLE.to_owned()));
+            }
             // Its picks and fields first: what follows takes them as they
             // are.
             annotation.check().map_err(ApiError)?;
@@ -3361,6 +3480,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     Some((step, origin)) => mitcad_model_drawing::grid::on_grid(at, origin, step),
                     None => at,
                 };
+                // An angle measures the sector its placing click is in
+                // (mitcad#4500), unless its rays' ways are given.
+                if c.reverse_a.is_none() && c.reverse_b.is_none() {
+                    annotate::place_sector(&mut annotation, &own, &frame, at);
+                }
                 annotate::placed_at(&mut annotation, &own, &frame, at);
             }
             // A datum's or a frame's tip kept as its place along its edge
@@ -3517,6 +3641,9 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                         .to_owned(),
                 ));
             }
+            if c.sets_sector() {
+                return Err(ApiError(SECTOR_OF_ANGLE.to_owned()));
+            }
             return self.edit_sketch_item(old, &c, si, view);
         }
         let (si, view_id) = old
@@ -3599,7 +3726,8 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             && c.hidden.is_none()
             && c.color.is_none()
             && c.edge_break.is_none()
-            && c.arrows.is_none();
+            && c.arrows.is_none()
+            && !c.sets_sector();
         let Some(view_id) = view_id else {
             // A text note, or a surface finish symbol of the sheet
             // (mitcad#4170).
@@ -3639,6 +3767,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 || c.hidden.is_some()
                 || c.edge_break.is_some()
                 || c.arrows.is_some()
+                || c.sets_sector()
             {
                 return Err(ApiError(if note.finish.is_some() {
                     "a surface finish symbol on the sheet has its finish, a place and a height \
@@ -3833,6 +3962,26 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             }
             annotation.arrows = arrows;
         }
+        // An angle's sector (mitcad#4500): its rays' ways as given, or Flip
+        // to Supplementary Angle (with its picks as seen, below).
+        if c.sets_sector() {
+            if kind != AnnotationType::Angle {
+                return Err(ApiError(SECTOR_OF_ANGLE.to_owned()));
+            }
+            if c.supplementary && (c.reverse_a.is_some() || c.reverse_b.is_some()) {
+                return Err(ApiError(
+                    "the supplementary angle is flipped from the sector it measures: give \
+                     it without the rays' ways"
+                        .to_owned(),
+                ));
+            }
+            if let Some(reverse) = c.reverse_a {
+                annotation.reverse_a = reverse;
+            }
+            if let Some(reverse) = c.reverse_b {
+                annotation.reverse_b = reverse;
+            }
+        }
         annotation.check().map_err(ApiError)?;
         // Its ends as the sheet would draw them: refused where an arm or a
         // line would be shortened past its centre or its other end.
@@ -3881,7 +4030,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         }
         let mut slide_warning: Option<String> = None;
         if !kind.is_table()
-            && (c.at.is_some() || c.shift.is_some() || c.slide.is_some() || c.picks.is_some())
+            && (c.at.is_some()
+                || c.shift.is_some()
+                || c.slide.is_some()
+                || c.picks.is_some()
+                || c.supplementary)
         {
             let points = view.true_distance(kind, annotation.along, &annotation.picks);
             let seen: Vec<Seen> = annotation
@@ -3897,6 +4050,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             }
             if let Some(at) = c.at {
                 annotate::placed_at(annotation, &seen, &frame, at);
+            }
+            // Flip to Supplementary Angle (mitcad#4500): the sector beside
+            // it nearer its value.
+            if c.supplementary {
+                annotate::flip_supplementary(annotation, &seen, &frame).map_err(ApiError)?;
             }
             if let Some(d) = c.slide {
                 let before = annotation.clone();
@@ -4247,6 +4405,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             if matches!(found.pick.drawn, Some(Drawn::PatternCircle { .. })) {
                 answer["pattern_circle"] = json!(true);
             }
+            // A thread's lines picked as the thread (mitcad#4573): its
+            // designation, which the words name it by.
+            if let Some(thread) = thread_picks::designation_of(self, &view, &found.pick) {
+                answer["thread"] = json!(thread);
+            }
             // Where an edge extension's lines cross (mitcad#4117), named so
             // in words.
             if extension_crossing(&found.pick) {
@@ -4265,12 +4428,28 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             // A centre picked on its centre mark's line (mitcad#1338), or the
             // line itself picked (mitcad#1693: a centre mark's, a centre
             // pattern's radial line, a centreline): the line shown with it.
+            // An edge extension's line or a line drawn in the view
+            // (mitcad#4500): `drawn_line`, `edge_extension` or `line`, the
+            // line shown thin.
+            let sheet_line = match found.pick.drawn {
+                Some(Drawn::ExtensionLine { .. }) => Some("edge_extension"),
+                Some(Drawn::ViewLine { .. }) => Some("line"),
+                _ => None,
+            };
+            if let Some(kind) = sheet_line {
+                answer["drawn_line"] = json!(kind);
+            }
             if let Some([a, b]) = found.line {
-                answer["center_line"] = json!(true);
+                if sheet_line.is_none() {
+                    answer["center_line"] = json!(true);
+                }
                 if let Some(items) = answer["items"].as_array_mut() {
                     // A centre mark's lines are narrow (chain or thin, one
                     // width), a round face's axis too where it is drawn.
-                    let pen = marked_pen(view.placed, Seen::Line(a, b)).unwrap_or(Pen::Chain);
+                    let pen = match sheet_line {
+                        Some(_) => Pen::Thin,
+                        None => marked_pen(view.placed, Seen::Line(a, b)).unwrap_or(Pen::Chain),
+                    };
                     items.insert(
                         0,
                         json!({"line": [map.at(a), map.at(b)], "pen": pen.name()}),
@@ -4507,6 +4686,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                             words_units,
                             &datums,
                             defaults,
+                            None,
                         ) else {
                             continue;
                         };
@@ -4707,8 +4887,19 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                         entry["broken"] = json!(false);
                         if let Some(value) = value {
                             entry["value"] = json!(value);
-                            entry["measured"] =
-                                json!(measured_text(annotation, value, words_units, defaults));
+                            // A thread's designation (mitcad#4573), what
+                            // Replace Value takes the place of.
+                            let thread = drawn
+                                .as_ref()
+                                .ok()
+                                .and_then(|v| thread_picks::designation(self, v, annotation));
+                            entry["measured"] = json!(measured_text(
+                                annotation,
+                                value,
+                                words_units,
+                                defaults,
+                                thread.as_deref(),
+                            ));
                         }
                         entry["label"] = json!(text);
                         if let Some(warning) = warning {
@@ -4975,10 +5166,20 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         annotation.tolerance = c.tolerance.clone();
         annotation.text = c.text.clone();
         let points = view.true_distance(kind, along, &annotation.picks);
-        let seen = found[..count]
+        let seen: Vec<Seen> = found[..count]
             .iter()
             .map(|f| shown_seen(points, f))
             .collect();
+        // An angle's sector (mitcad#4500): as given, else the one its
+        // placing click is in, as add_drawing_annotation takes it.
+        if kind == AnnotationType::Angle {
+            if c.reverse_a.is_some() || c.reverse_b.is_some() {
+                annotation.reverse_a = c.reverse_a.unwrap_or(false);
+                annotation.reverse_b = c.reverse_b.unwrap_or(false);
+            } else if let Some(at) = c.at {
+                annotate::place_sector(&mut annotation, &seen, &view.frame(), at);
+            }
+        }
         Ok((annotation, seen))
     }
 
@@ -5014,7 +5215,17 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
     ) -> Option<annotate::ValueText> {
         let units = sheet_word_units(self, drawing, si)?;
         let (_, value) = measured(self, annotation, view).ok()?;
-        Some(dimension_words(annotation, value?, units, &drawing.defaults).0)
+        let thread = thread_picks::designation(self, view, annotation);
+        Some(
+            dimension_words(
+                annotation,
+                value?,
+                units,
+                &drawing.defaults,
+                thread.as_deref(),
+            )
+            .0,
+        )
     }
 
     fn annotation_seen(
@@ -5585,8 +5796,19 @@ trait DrawingAnnotationsLocal<K: Kernel> {
     /// as the placing click chooses ([`annotate::placed_along`]; aligned
     /// on a pictorial view, where an angle is a linear one too). Refused
     /// when the picks lie on one point (never 0 mm), for a point alone,
-    /// and for more than two picks.
+    /// and for more than two picks. A diameter of a threaded face's own
+    /// lines is the thread's (mitcad#4573, [`thread_picks::threaded`]).
     fn chosen_dimension(
+        &self,
+        view: &ViewAt<'_>,
+        picks: Vec<ViewPick>,
+        found: Vec<Found>,
+        at: Option<P2>,
+    ) -> Result<Chosen, String>;
+
+    /// [`DrawingAnnotationsLocal::chosen_dimension`] of the picks as they
+    /// are, a threaded face's as any other.
+    fn chosen_as_picked(
         &self,
         view: &ViewAt<'_>,
         picks: Vec<ViewPick>,
@@ -6362,7 +6584,13 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         // A centre line or a centre pattern's circle the view draws
         // (mitcad#1693): the nearest within reach, as it is drawn.
         let drawn_nearest = |circles: bool| {
-            self.drawn_candidates(view, &candidates, circles)
+            let mut drawn = self.drawn_candidates(view, &candidates, circles);
+            // An angle's lines (mitcad#4500): an edge extension's line or
+            // a line drawn in the view too.
+            if !circles {
+                drawn.extend(sheet_line_candidates(self, view));
+            }
+            drawn
                 .into_iter()
                 .filter_map(|c| {
                     let d = drawn_distance(&c, q);
@@ -6419,12 +6647,29 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             // The Dimension tool's Auto (mitcad#1693): as Any, a drawn line
             // its own edge's (mitcad#1691), or a centre pattern's circle
             // the view draws when nearer.
+            // A thread's line the view draws (mitcad#4573) when nearer
+            // still: its root line beside a bore's, its root circle; on
+            // its crest line, which is the face's own, the face's pick
+            // (`chosen_dimension` makes the thread's diameter of it).
             Want::Dimension => point_first()
                 .or_else(|| {
-                    either(
+                    let model = either(
                         nearest(&|c: &Candidate| whole(&c.pick), reach).map(own_edge),
                         drawn_nearest(true),
-                    )
+                    );
+                    let thread = thread_picks::nearest(self, view, q, reach);
+                    match (model, thread) {
+                        (Some(m), Some((d, t))) => {
+                            let md = match m.line {
+                                Some([a, b]) if m.pick.drawn.is_some() => {
+                                    annotate::segment_distance(q, a, b)
+                                }
+                                _ => m.found.seen.distance(q),
+                            };
+                            Some(if md <= d + tie { m } else { t })
+                        }
+                        (m, t) => m.or(t.map(|(_, t)| t)),
+                    }
                 })
                 .or_else(center_line),
             Want::Round => either(nearest(&is_round, reach), drawn_nearest(true)),
@@ -6588,7 +6833,12 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             _ => None,
         };
         if let Some(circles) = drawn {
-            for c in self.drawn_candidates(view, &candidates, circles) {
+            let mut lines = self.drawn_candidates(view, &candidates, circles);
+            // An angle's lines too (mitcad#4500).
+            if want == Want::Straight {
+                lines.extend(sheet_line_candidates(self, view));
+            }
+            for c in lines {
                 let distance = drawn_distance(&c, q);
                 let foot = match c.line {
                     Some([a, b]) => Seen::Line(a, b).nearest(q),
@@ -6598,6 +6848,14 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                     take(c, distance, foot);
                 }
             }
+        }
+        // A thread's line the view draws (mitcad#4573), for the Dimension
+        // tool's Auto.
+        if want == Want::Dimension
+            && let Some((distance, c)) = thread_picks::nearest(self, view, q, reach)
+        {
+            let foot = c.found.seen.nearest(q);
+            take(c, distance, foot);
         }
         // Nearest first (those as near as the click's tie are as near),
         // then on a visible line, then nearest the eye.
@@ -7470,6 +7728,17 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         found: Vec<Found>,
         at: Option<P2>,
     ) -> Result<Chosen, String> {
+        self.chosen_as_picked(view, picks, found, at)
+            .map(|chosen| thread_picks::threaded(self, view, chosen))
+    }
+
+    fn chosen_as_picked(
+        &self,
+        view: &ViewAt<'_>,
+        picks: Vec<ViewPick>,
+        found: Vec<Found>,
+        at: Option<P2>,
+    ) -> Result<Chosen, String> {
         // The same pick twice is one pick.
         let mut kept: Vec<ViewPick> = Vec::new();
         let mut seen: Vec<Found> = Vec::new();
@@ -8331,8 +8600,19 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             }
             (_, number) => number,
         };
+        // A diameter of a thread's lines writes its designation
+        // (mitcad#4573).
+        let thread = thread_picks::designation(self, view, annotation);
         written(
-            annotation, view, &seen, value, number, units, datums, defaults,
+            annotation,
+            view,
+            &seen,
+            value,
+            number,
+            units,
+            datums,
+            defaults,
+            thread.as_deref(),
         )
     }
 
@@ -8670,6 +8950,8 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         }
         match drawn {
             Drawn::AxisCenterline { mark } => self.axis_centerline(view, pick, mark),
+            // A thread's lines (mitcad#4573): the thread on the face now.
+            Drawn::Thread => thread_picks::resolve(self, view, pick),
             Drawn::PatternCircle { pattern } => {
                 let seen =
                     self.pattern_seen(view, drawn_by(pattern, AnnotationType::CenterPattern)?)?;
@@ -8758,6 +9040,68 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 });
                 Ok(Found {
                     seen: Seen::Line(a, b),
+                    at,
+                })
+            }
+            // An edge extension's line along the pick's edge (mitcad#4500):
+            // as the sheet draws it from its edges now.
+            Drawn::ExtensionLine { extension } => {
+                let extension = view
+                    .drawn_by
+                    .iter()
+                    .find(|a| a.id == extension && a.kind == AnnotationType::EdgeExtension)
+                    .ok_or_else(|| "the edge extension whose line it is is gone".to_owned())?;
+                let own = plain_pick(pick);
+                let which = extension
+                    .picks
+                    .iter()
+                    .position(|p| plain_pick(p) == own)
+                    .ok_or_else(|| "its edge is not one of its edge extension's".to_owned())?;
+                let edges = extension
+                    .picks
+                    .iter()
+                    .map(|p| match self.resolve_found(view, &plain_pick(p))?.seen {
+                        Seen::Line(a, b) => Ok((a, b)),
+                        _ => Err("an edge of its edge extension is no longer straight".to_owned()),
+                    })
+                    .collect::<Result<Vec<(P2, P2)>, String>>()?;
+                let reach = extension.line_offset.unwrap_or(annotate::EXTENSION_LENGTH);
+                let (a, b) =
+                    annotate::extension_line(&edges, which, reach, view.extension_gap, map.scale)?;
+                Ok(Found {
+                    seen: Seen::Line(a, b),
+                    at: self.resolve_found(view, &own)?.at,
+                })
+            }
+            // A straight line drawn in the view (mitcad#4500): where its
+            // references take it now, else where it was placed, as the
+            // sheet draws it.
+            Drawn::ViewLine { line } => {
+                let item = view
+                    .view_lines
+                    .iter()
+                    .find(|i| i.id() == line)
+                    .ok_or_else(|| "the line drawn in the view is gone".to_owned())?;
+                let drawn = self
+                    .drawn_followed(view, item)
+                    .unwrap_or_else(|_| item.clone());
+                let SketchItem::Line { from, to, .. } = drawn else {
+                    return Err("the line drawn in the view is gone".to_owned());
+                };
+                // In the model: at the first point of it that refers to one
+                // the view sees.
+                let at = item
+                    .refs()
+                    .iter()
+                    .flatten()
+                    .find_map(|r| self.resolve_found(view, r).ok())
+                    .map(|f| f.at)
+                    .ok_or_else(|| {
+                        "the points the line drawn in the view refers to are no longer in the view"
+                            .to_owned()
+                    })?;
+                Ok(Found {
+                    seen: Seen::Line(from, to),
                     at,
                 })
             }
@@ -9436,17 +9780,19 @@ fn dimension_words(
     value: f64,
     units: WordUnits,
     defaults: &DrawingDefaults,
+    thread: Option<&str>,
 ) -> (annotate::ValueText, Option<String>) {
     let mut format = annotation.format.clone();
     if format.decimals.is_none() {
         format.decimals = defaults.decimals;
     }
-    value_text(
+    value_text_as(
         annotation.kind.measure_kind(),
         &format,
         annotation.tolerance.as_ref(),
         value,
         units,
+        thread,
     )
 }
 
@@ -9464,6 +9810,59 @@ fn sheet_word_units<K: Kernel>(
     }
     .for_drawing(&drawing.defaults);
     Some(WordUnits::of_sheet(units))
+}
+
+/// A balloon laid out as a drag puts it (mitcad#4558: the sheet draws it
+/// there while it is dragged), with its number as the sheet draws it: the
+/// row of the first parts list of the sheet that lists what it picks, its
+/// own view's lists first; `?` when none does. `view_id`: its view's id.
+pub(super) fn dragged_balloon<K: Kernel>(
+    doc: &Document<K>,
+    drawing: &Drawing,
+    si: usize,
+    evaluated: &Evaluated,
+    view_id: u32,
+    view: &ViewAt<'_>,
+    balloon: &ViewAnnotation,
+) -> Option<annotate::Laid> {
+    let sheet = drawing.sheets.get(si)?;
+    let words_units = sheet_word_units(doc, drawing, si)?;
+    let letters = doc.all_datum_letters();
+    let datums: Vec<&str> = letters.iter().map(String::as_str).collect();
+    let mut lists: Vec<PartsList> = Vec::new();
+    for v in &sheet.views {
+        for a in v
+            .annotations
+            .iter()
+            .filter(|a| a.kind == AnnotationType::PartsList)
+        {
+            if let Ok(list) = doc
+                .view_at(drawing, si, evaluated, v.id)
+                .and_then(|at| doc.parts_list_of(a, v.id, &at))
+            {
+                lists.push(list);
+            }
+        }
+    }
+    let number = balloon.picks.first().and_then(|pick| {
+        let own = lists.iter().filter(|l| l.view == view_id);
+        let others = lists.iter().filter(|l| l.view != view_id);
+        own.chain(others).find_map(|l| {
+            let (key, placement) = l.row_of(doc.assembly(), pick.body, pick.path())?;
+            l.item(key, &placement)
+        })
+    });
+    let number = number.map_or_else(|| "?".to_owned(), |n| n.to_string());
+    doc.lay_out_annotation(
+        balloon,
+        view,
+        words_units,
+        &datums,
+        Some(number.as_str()),
+        &drawing.defaults,
+    )
+    .ok()
+    .map(|(laid, _, _, _)| laid)
 }
 
 /// What its view sees of an annotation's picks now and the value it
@@ -9524,10 +9923,11 @@ fn written(
     units: WordUnits,
     datums: &[&str],
     defaults: &DrawingDefaults,
+    thread: Option<&str>,
 ) -> Result<(annotate::Laid, Option<f64>, String, Option<String>), String> {
     let (words, mut warning) = match (value, number) {
         (Some(v), _) => {
-            let (words, warning) = dimension_words(annotation, v, units, defaults);
+            let (words, warning) = dimension_words(annotation, v, units, defaults, thread);
             (Some(words), warning)
         }
         (None, Some(n)) => (

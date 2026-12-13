@@ -344,3 +344,15 @@ bool sessionShowAxes() { return sessionAxes(); }
 void setSessionShowAxes(bool on) { sessionAxes() = on; }
 
 } // namespace mitcad::sketch
+
+// Keep the selection after a constraint (mitcad#4537; the setting itself
+// in KeepSelection.cpp).
+namespace mitcad::sketch {
+
+void saveKeepSelectionAfterConstraint(bool on) {
+  if (storeKeepSelectionAfterConstraint(on)) {
+    emit SketchPreferenceNotifier::instance().keepSelectionChanged(on);
+  }
+}
+
+} // namespace mitcad::sketch

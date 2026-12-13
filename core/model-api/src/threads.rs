@@ -17,7 +17,7 @@ use mitcad_model::features::hole::hole_face;
 use mitcad_model::features::pattern::repeated;
 use mitcad_model::features::thread::{CustomSize, DEFAULT_CHAMFER_ANGLE, default_chamfer_diameter};
 use mitcad_model::features::thread::{UndercutForm, undercut};
-use mitcad_model::features::thread_table;
+use mitcad_model::features::thread_table::{self, ThreadBasis};
 use mitcad_model::features::{
     FeatureDef, FeatureEntry, PatternObjects, ThreadData, ThreadEnd, ThreadSize, ThreadStandard,
 };
@@ -125,7 +125,7 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
             let data = match custom {
                 Some(c) => value(Some(c.major))
                     .zip(value(Some(c.pitch)))
-                    .and_then(|(major, pitch)| ThreadData::custom(major, pitch).ok()),
+                    .and_then(|(major, pitch)| c.data(major, pitch).ok()),
                 None => size.data().ok(),
             };
             let starts = value(starts)
@@ -505,6 +505,12 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             "minor_diameter": data.minor,
             "pitch": data.pitch,
         });
+        // A custom thread's basis (mitcad#4503); its designation and class
+        // are the ones above; its basic pitch diameter.
+        if size.standard == ThreadStandard::Custom {
+            thread["basis"] = json!(data.family);
+            thread["pitch_diameter"] = json!(data.pitch_diameter);
+        }
         // A taper pipe thread's taper on the diameter (mitcad#733).
         if let Some(taper) = data.taper.filter(|_| of.tapers) {
             thread["taper"] = json!(taper.per_length);
@@ -829,9 +835,24 @@ pub(super) fn thread_sizes_json(standard: Option<ThreadStandard>) -> Value {
         })
         .collect();
     // A custom thread (mitcad#893) last: no sizes and no classes, its major
-    // diameter and pitch given.
+    // diameter and pitch given; the standards it may be based on, each
+    // with its title and its classes, the first the default (mitcad#4503).
     if standard.is_none_or(|wanted| wanted == ThreadStandard::Custom) {
         let custom = ThreadStandard::Custom;
+        let bases: Vec<Value> = ThreadBasis::ALL
+            .into_iter()
+            .map(|basis| {
+                let s = basis.standard();
+                let (external, internal) = thread_table::classes(s);
+                json!({
+                    "basis": basis,
+                    "title": s.title(),
+                    "classes_external": external,
+                    "classes_internal": internal,
+                    "designation_prefix": basis.designation_prefix(),
+                })
+            })
+            .collect();
         standards.push(json!({
             "standard": custom,
             "title": custom.title(),
@@ -842,6 +863,7 @@ pub(super) fn thread_sizes_json(standard: Option<ThreadStandard>) -> Value {
             "classes_internal": [],
             "default_class_external": custom.default_class(false),
             "default_class_internal": custom.default_class(true),
+            "bases": bases,
         }));
     }
     json!({"standards": standards})
@@ -858,6 +880,9 @@ pub(crate) struct ThreadChamferQuery {
     designation: String,
     #[serde(default)]
     internal: bool,
+    /// A custom thread's basis (mitcad#4503; ISO metric without).
+    #[serde(default)]
+    basis: ThreadBasis,
     /// A custom thread's major diameter and pitch (mitcad#893).
     #[serde(default)]
     major: Option<f64>,
@@ -872,7 +897,7 @@ pub(super) fn thread_chamfer_json(query: &ThreadChamferQuery) -> Result<Value, A
                 "a custom thread's chamfer needs its `major` diameter and `pitch`".to_owned(),
             ));
         };
-        ThreadData::custom(major, pitch).map_err(ApiError)?
+        ThreadData::custom_on(query.basis, major, pitch, "").map_err(ApiError)?
     } else {
         thread_table::lookup(query.standard, &query.designation).map_err(ApiError)?
     };
@@ -896,6 +921,9 @@ pub(crate) struct ThreadUndercutQuery {
     internal: bool,
     #[serde(default)]
     form: UndercutForm,
+    /// A custom thread's basis (mitcad#4503; ISO metric without).
+    #[serde(default)]
+    basis: ThreadBasis,
     /// A custom thread's major diameter and pitch (mitcad#893).
     #[serde(default)]
     major: Option<f64>,
@@ -913,7 +941,7 @@ pub(super) fn thread_undercut_json(query: &ThreadUndercutQuery) -> Result<Value,
                 "a custom thread's undercut needs its `major` diameter and `pitch`".to_owned(),
             ));
         };
-        ThreadData::custom(major, pitch).map_err(ApiError)?
+        ThreadData::custom_on(query.basis, major, pitch, "").map_err(ApiError)?
     } else {
         thread_table::lookup(query.standard, &query.designation).map_err(ApiError)?
     };

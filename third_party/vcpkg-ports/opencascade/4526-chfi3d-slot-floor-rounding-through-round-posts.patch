@@ -1,0 +1,181 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: at a rounding's end cut by several faces whose contact runs on
+past the vertex onto the prolongation of an edge (OnSame), the edge's
+piece from the vertex to the contact is a curve of its own, the spine's
+edge is cut at the vertex, and the contact's parameter on the edge's
+curve is that of the contact's point (mitcad#4526, a follow-up of
+mitcad#4489).
+
+The case: mitcad#4489's plate with two round posts under it (radius 2.5,
+a slot 1 wide across each post up to the plate), the slot's floor edges
+(each wall with the plate) rounded one at a time with 0.2, 0.3 or 0.45,
+in two variants that patch 4489 did not mend:
+
+- Solid posts (no hole): each floor edge runs right through the post, and
+  its rounding's contact on the plate runs on past the vertex at both
+  ends onto the prolongation of the same edge, the foot's arc on the
+  plate (PerformIntersectionAtEnd, both ends). The contact's point went
+  onto the arc itself as a point past its range, which prolongs the edge;
+  with two such points the arc kept the prolongation at one end only,
+  and the floor edges (the spine, cut at no vertex) stayed in the plate's
+  face: its wire crossed itself, at every radius, with the foot rounded
+  (a torus) or bevelled (a cone).
+- The posts' feet bevelled 0.1 by 0.1 (a cone), holes through post and
+  plate: some ends took the arc's parameter a period off. The foot's
+  circle lies on the plate, which the rounding touches along its contact:
+  it crosses the blend tangentially at the contact, on both sides of the
+  post, each crossing as far past one end of the arc as the other is past
+  its other end. The intersector lost the crossing at the contact by
+  rounding noise (five of 24 roundings), only the one on the post's far
+  side was found, and the arc was prolonged from the vertex round the
+  post.
+
+- PerformIntersectionAtEnd: every OnSame end goes through
+  ProlongOnSameEdge (before only where the contact's edge was found at the
+  vertex or faces lay between): where the contact's parameter lies past
+  the edge's range, the piece of the edge's curve from the vertex to the
+  contact is a curve of the DS on both faces of the edge, and the spine's
+  edge is cut at the vertex, as PerformOneCorner does at an OnSame end.
+- PerformIntersectionAtEnd, the OnSame ends on either side: after
+  IntersUpdateOnSame has found the contact's point on the face at the end
+  (where the contact's curve crosses that face's surface, a transversal
+  crossing), the edge's parameter taken from the blend's crossing with
+  the edge's curve is kept only where the curve passes through that
+  point (within ten times the blend's approximation tolerance); otherwise
+  the point's own parameter on the curve is taken, on a periodic curve in
+  the period nearest the vertex's (ChFi3d_ContactOnEdgeCurve).
+
+Test: geometry.port.4526 (each floor edge of the bevelled-foot posts with
+holes and of both solid variants rounded alone with 0.2, 0.3 and 0.45:
+valid, the exact material within 1e-5), and the OCCT lab case
+4526-slot-floor-rounding-bevelled-feet-and-solid-posts.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 13e54024..047896be 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -599,6 +599,73 @@ static bool IntersUpdateOnSame(occ::handle<GeomAdaptor_Surface>& HGs,
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ContactOnEdgeCurve
++// purpose  : (mitcad#4526) At an OnSame end the contact on the face that
++//            runs on past the vertex <theVtx> meets the curve of the edge
++//            <theE> there (prolonged) at <theP>, the contact's point that
++//            IntersUpdateOnSame found on the face at the end (where the
++//            contact's curve crosses that face's surface). The crossing of
++//            the edge's curve with the blend taken before (<theW>) is a
++//            tangential one at that point: the edge lies on the face the
++//            blend touches along the contact, and rounding noise may lose
++//            it (a slot's floor rounding ending at a round post's bevelled
++//            foot, the foot's circle crossing the blend at the contact on
++//            both sides of the post, each crossing as far past one end of
++//            the foot's arc as the other is past its other end: only the
++//            crossing on the post's far side was found, and the arc was
++//            prolonged from the vertex round the post). Where the curve at
++//            <theW> is not at <theP>, <theW> becomes the parameter of <theP>
++//            on the curve, on a periodic curve the one nearest the
++//            vertex's; true then.
++//=======================================================================
++
++static bool ChFi3d_ContactOnEdgeCurve(const TopoDS_Edge&   theE,
++                                      const TopoDS_Vertex& theVtx,
++                                      const gp_Pnt&        theP,
++                                      const double         theTol,
++                                      double&              theW)
++{
++  double                        aFirst, aLast;
++  const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(theE, aFirst, aLast);
++  if (aC.IsNull() || aC->Value(theW).Distance(theP) <= theTol)
++  {
++    return false;
++  }
++  GeomAdaptor_Curve anAC(aC);
++  Extrema_ExtPC     anExt(theP, anAC, Precision::PConfusion());
++  if (!anExt.IsDone())
++  {
++    return false;
++  }
++  int    iMin = 0;
++  double aMin = theTol * theTol;
++  for (int i = 1; i <= anExt.NbExt(); i++)
++  {
++    if (anExt.SquareDistance(i) <= aMin)
++    {
++      aMin = anExt.SquareDistance(i);
++      iMin = i;
++    }
++  }
++  if (iMin == 0)
++  {
++    return false;
++  }
++  double aW = anExt.Point(iMin).Parameter();
++  if (aC->IsPeriodic())
++  {
++    TopoDS_Vertex aV1, aV2;
++    TopExp::Vertices(theE, aV1, aV2);
++    const double aWVtx = theVtx.IsSame(aV1) || theVtx.IsSame(aV2)
++                           ? BRep_Tool::Parameter(theVtx, theE)
++                           : 0.5 * (aFirst + aLast);
++    aW = ElCLib::InPeriod(aW, aWVtx - 0.5 * aC->Period(), aWVtx + 0.5 * aC->Period());
++  }
++  theW = aW;
++  return true;
++}
++
+ //=======================================================================
+ // function : Update
+ // purpose  : Calculate the extrema curveonsurf/curveonsurf to prefer
+@@ -16626,6 +16693,9 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+           }
+           paredge2 = proj.LowerDistanceParameter();
+         }
++        // (The edge's crossing with the blend, taken at the contact's
++        // point: mitcad#4526.)
++        ChFi3d_ContactOnEdgeCurve(Edge[0], Vtx, CV1.Point(), 10 * tolapp3d, paredge2);
+         // update stripe point
+         TopOpeBRepDS_Point tpoint(CV1.Point(), tolapp3d);
+         indpoint1 = DStr.AddPoint(tpoint);
+@@ -17263,6 +17333,12 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+         }
+         paredge2 = proj.LowerDistanceParameter();
+       }
++      if (!extend)
++      {
++        // (The edge's crossing with the blend, taken at the contact's
++        // point: mitcad#4526.)
++        ChFi3d_ContactOnEdgeCurve(Edge[nbface], Vtx, CV2.Point(), 10 * tolapp3d, paredge2);
++      }
+       // update stripe point
+       TopOpeBRepDS_Point tpoint(CV2.Point(), tolapp3d);
+       indpoint2 = DStr.AddPoint(tpoint);
+@@ -17700,7 +17776,15 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+       Interfedge[0] =
+         ChFi3d_FilPointInDS(CV1.TransitionOnArc(), Iarc1, indpoint1, paredge1, Isvtx1);
+       // DStr.ChangeShapeInterferences(Edge[0]).Append(Interfp1);
+-      if (isOnSame1 && (!anOnSameEdge.IsNull() || hasFacesBetween)
++      // (Every OnSame end whose contact runs on past the vertex onto the
++      // edge's prolongation: the edge left as it is, the piece from the
++      // vertex to the contact a curve of its own, and the spine's edge cut
++      // at the vertex. A point past the edge's range on the edge itself
++      // prolonged the edge, and where both ends of a fillet prolonged one
++      // edge, a slot's floor rounded through a round post from foot to
++      // foot, the edge kept one of them and the spine's edges stayed in
++      // the face: mitcad#4526.)
++      if (isOnSame1
+           && ProlongOnSameEdge(
+             DStr, Edge[0], Face[0], F1, Vtx, EdgeSpine, paredge1, indpoint1, tolapp3d))
+       {
+@@ -17716,7 +17800,7 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+       // (Also where the walk round the vertex passed faces between: the
+       // last face's edge with F2 at the vertex is prolonged up to the
+       // contact on F2, which runs on past the vertex.)
+-      if (isOnSame2 && (!anOnSameEdge2.IsNull() || hasFacesBetween)
++      if (isOnSame2
+           && ProlongOnSameEdge(
+             DStr, Edge[nb], Face[nb - 1], F2, Vtx, EdgeSpine, paredge2, indpoint2, tolapp3d))
+       {

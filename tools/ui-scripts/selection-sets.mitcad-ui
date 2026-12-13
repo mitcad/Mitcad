@@ -38,6 +38,10 @@
 #      one undo step, and stays where it is; with Block (a member) selected
 #      too only Body1 is added; Undo of each. Sketch1 (a member) is refused
 #      with its reason, and the Selection Sets folder takes nothing.
+#   5j. Isolate on the set's row (mitcad#4572) isolates Block, its body,
+#      and Unisolate in the same menu shows everything again, one undo step
+#      each; on the empty set (5e) Isolate is disabled with its reason.
+#      Isolate on Body1's row with Block selected too isolates both.
 #   6. Undo of the rename and of the creation, Redo of both; saved (the
 #      wrapper checks the file with selection-sets-check.json).
 # Run by tools/ui-selection-sets-test.sh (Linux),
@@ -154,7 +158,7 @@ mark
 context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Remove Set'
 # The set's row has its members under it: its own Collapse or Expand
 # before Collapse All (mitcad#3257).
-expect-log '^Context menu: Select \| Find All in Browser \| Add Selection \| Replace with Selection \| Clear Selection Set \| Rename Selection Set \| Remove Set \| (Collapse|Expand) \| Collapse All$'
+expect-log '^Context menu: Select \| Isolate \| Find All in Browser \| Add Selection \| Replace with Selection \| Clear Selection Set \| Rename Selection Set \| Remove Set \| (Collapse|Expand) \| Collapse All$'
 expect-log '^Add Selection tooltip: Adds the rows selected in the Browser to the set$'
 expect-log '^Replace with Selection tooltip: Puts the rows selected in the Browser in place of the set.s items$'
 expect-no-log '^Context menu disabled: '
@@ -289,8 +293,9 @@ expect-model-bodies 2 7000
 expect-undo-depth ${start} 3
 mark
 context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'cancel'
-wait-log '^Context menu: Select \| Find All in Browser \| Add Selection \| Replace with Selection \| Clear Selection Set \| Rename Selection Set \| Remove Set \| Collapse All$'
-expect-log '^Context menu disabled: Find All in Browser \| Clear Selection Set$'
+wait-log '^Context menu: Select \| Isolate \| Find All in Browser \| Add Selection \| Replace with Selection \| Clear Selection Set \| Rename Selection Set \| Remove Set \| Collapse All$'
+expect-log '^Context menu disabled: Isolate \| Find All in Browser \| Clear Selection Set$'
+expect-log '^Isolate disabled: The set is empty$'
 expect-log '^Clear Selection Set disabled: The set is empty$'
 wait-idle
 mark
@@ -487,6 +492,60 @@ drag-logged '^Browser Root/Bodies/Body1 at ' '^Browser Root/Selection Sets at '
 wait-log '^Browser drop refused: Body1 onto Root/Selection Sets$'
 wait-idle
 expect-no-log '^Dropped on selection set |^Selection set Favourites: '
+expect-undo-depth ${start} 2
+
+# 5j. Isolate on the set's row (mitcad#4572, cloud report #1722): its body
+# Block (Sketch1 and Extrude1 are not bodies), one undo step, Body1 left
+# out, no row selected or unselected by it; Unisolate in the same menu
+# while something is isolated, one undo step; Undo of each. Then Block and
+# Body1 selected: Isolate on Body1's row takes both, one undo step; Undo.
+mark
+context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Isolate'
+expect-log '^Context menu: Select \| Isolate \| Find All in Browser \| Add Selection \| Replace with Selection \| Clear Selection Set \| Rename Selection Set \| Remove Set \| (Collapse|Expand) \| Collapse All$'
+expect-no-log '^Context menu disabled: '
+wait-log '^Isolated body F3\.b0$'
+wait-log '^Browser eye Root/Bodies/Body1: isolated out$'
+wait-idle
+expect-no-log '^Browser selected: |^Timeline selected: '
+expect-model-bodies 2 7000
+expect-undo-depth ${start} 3
+mark
+context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Unisolate'
+expect-log '^Context menu: Select \| Isolate \| Unisolate \| Find All in Browser \| Add Selection \| Replace with Selection \| Clear Selection Set \| Rename Selection Set \| Remove Set \| (Collapse|Expand) \| Collapse All$'
+wait-log '^Unisolated$'
+wait-log '^Browser eye Root/Bodies/Body1: isolated in$'
+wait-idle
+expect-undo-depth ${start} 4
+mark
+command edit.undo
+wait-log '^Undo: Unisolate'
+wait-log '^Browser eye Root/Bodies/Body1: isolated out$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Isolate an item'
+wait-log '^Browser eye Root/Bodies/Body1: isolated in$'
+wait-idle
+expect-undo-depth ${start} 2
+# Block, then Body1 added with Ctrl (the drags above left Body1 or Sketch1
+# selected, never Block): Isolate on Body1's row isolates both.
+mark
+click-logged '^Browser Root/Bodies/Block at '
+wait-log '^Timeline selected: F3$'
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body1 at ' left ctrl
+wait-log '^Browser selected: (?=.*Root/Bodies/Block(,|$))(?=.*Root/Bodies/Body1(,|$))'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Isolate'
+wait-log '^Isolated body (F2\.b0, body F3\.b0|F3\.b0, body F2\.b0)$'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+command edit.undo
+wait-log '^Undo: Isolate 2 items'
+wait-idle
 expect-undo-depth ${start} 2
 
 # 6. The rename and the creation undone and redone; saved.

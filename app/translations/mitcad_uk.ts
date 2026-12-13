@@ -1982,16 +1982,20 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Крізь профіль</translation>
     </message>
     <message>
-        <source>Socket head ISO 4762</source>
-        <translation>З внутрішнім шестигранником ISO 4762</translation>
+        <source>Auto: from the hole</source>
+        <translation>Авто: за отвором</translation>
     </message>
     <message>
-        <source>Hexagon head ISO 4017</source>
-        <translation>Шестигранна головка ISO 4017</translation>
+        <source>Socket head ISO 4762 / DIN 912</source>
+        <translation>Циліндрична головка з шестигранником ISO 4762 / DIN 912</translation>
     </message>
     <message>
-        <source>Countersunk ISO 10642</source>
-        <translation>Потайна головка ISO 10642</translation>
+        <source>Hexagon head ISO 4017 / DIN 933</source>
+        <translation>Шестигранна головка ISO 4017 / DIN 933</translation>
+    </message>
+    <message>
+        <source>Countersunk ISO 10642 / DIN 7991</source>
+        <translation>Потайна головка ISO 10642 / DIN 7991</translation>
     </message>
     <message>
         <source>Rivet nut</source>
@@ -4084,6 +4088,50 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>By Plane</source>
         <translation>За площиною</translation>
+    </message>
+    <message>
+        <source>M3</source>
+        <translation>M3</translation>
+    </message>
+    <message>
+        <source>M4</source>
+        <translation>M4</translation>
+    </message>
+    <message>
+        <source>M5</source>
+        <translation>M5</translation>
+    </message>
+    <message>
+        <source>M6</source>
+        <translation>M6</translation>
+    </message>
+    <message>
+        <source>M8</source>
+        <translation>M8</translation>
+    </message>
+    <message>
+        <source>M10</source>
+        <translation>M10</translation>
+    </message>
+    <message>
+        <source>M12</source>
+        <translation>M12</translation>
+    </message>
+    <message>
+        <source>M14</source>
+        <translation>M14</translation>
+    </message>
+    <message>
+        <source>M16</source>
+        <translation>M16</translation>
+    </message>
+    <message>
+        <source>M20</source>
+        <translation>M20</translation>
+    </message>
+    <message>
+        <source>M24</source>
+        <translation>M24</translation>
     </message>
 </context>
 <context>
@@ -14717,16 +14765,44 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Клас допуску: 6g для зовнішньої різьби, 6H для внутрішньої</translation>
     </message>
     <message>
+        <source>Based On</source>
+        <translation>На основі</translation>
+    </message>
+    <message>
+        <source>The standard whose profile, flank angle and classes the custom thread takes</source>
+        <translation>Стандарт, з профілю, кута флангу та класів якого виходить власна різьба</translation>
+    </message>
+    <message>
         <source>Major Diameter</source>
         <translation>Зовнішній діаметр</translation>
     </message>
     <message>
-        <source>The custom thread&apos;s major diameter, on the 60-degree profile</source>
-        <translation>Зовнішній діаметр власної різьби з профілем 60°</translation>
-    </message>
-    <message>
         <source>The distance from one tooth to the next along the axis</source>
         <translation>Відстань між сусідніми витками вздовж осі</translation>
+    </message>
+    <message>
+        <source>Diameter x pitch</source>
+        <translation>Діаметр x крок</translation>
+    </message>
+    <message>
+        <source>A name for the size, such as M10x0.5, without class, hand or starts</source>
+        <translation>Назва розміру, наприклад M10x0.5, без класу, напрямку та кількості заходів</translation>
+    </message>
+    <message>
+        <source>Suggest</source>
+        <translation>Запропонувати</translation>
+    </message>
+    <message>
+        <source>Use Suggested Designation: a name from the basis, the major diameter and the pitch</source>
+        <translation>Використати запропоноване позначення: назва з основи, зовнішній діаметр і крок</translation>
+    </message>
+    <message>
+        <source>The tolerance class of the tapped hole, a label only</source>
+        <translation>Клас допуску різьбового отвору, лише мітка</translation>
+    </message>
+    <message>
+        <source>The tolerance class, a label only: 6g outside, 6H inside</source>
+        <translation>Клас допуску, лише мітка: 6g ззовні, 6H всередині</translation>
     </message>
     <message>
         <source>Extra clearance</source>
@@ -15097,8 +15173,28 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Бік профілю</translation>
     </message>
     <message>
+        <source>Click the flat face of the component that lies on the profile</source>
+        <translation>Клацніть плоску грань компонента, що лежить на профілі</translation>
+    </message>
+    <message>
+        <source>Click its mount holes</source>
+        <translation>Клацніть його отвори монтажу</translation>
+    </message>
+    <message>
+        <source>Its holes on that face: a rim, a hole&apos;s wall or a slot&apos;s edge; same-size holes are marked</source>
+        <translation>Його отвори на цій грані: край або стінка отвору, паз — за будь-яке з його ребер; позначаються отвори його розміру</translation>
+    </message>
+    <message>
+        <source>Click a side of the profile, not its end.</source>
+        <translation>Клацніть бік профілю, а не його торець.</translation>
+    </message>
+    <message>
         <source>Click a side of a profile; Shift+click mounts at once</source>
         <translation>Клацніть бік профілю; Shift+клацання монтує одразу</translation>
+    </message>
+    <message>
+        <source>The end the Offset is measured from; a click on the side takes the nearest</source>
+        <translation>Кінець, від якого вимірюється «Зміщення»; клацання на боці вибирає найближчий</translation>
     </message>
     <message>
         <source>Along the profile, to the component&apos;s near side from End A or End B</source>
@@ -15129,12 +15225,36 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Головка заклепкової гайки: плоский буртик або тонка зменшена головка</translation>
     </message>
     <message>
+        <source>How deep the profile&apos;s holes go: through its first wall, through the whole profile, or the Distance</source>
+        <translation>Наскільки глибоко йдуть отвори профілю: крізь першу стінку, крізь увесь профіль або на «Відстань»</translation>
+    </message>
+    <message>
         <source>Screws</source>
         <translation>Гвинти</translation>
     </message>
     <message>
         <source>Library screws in the holes, their length chosen for the component and hole</source>
         <translation>Гвинти з бібліотеки в отворах, довжину добирають під компонент і отвір</translation>
+    </message>
+    <message>
+        <source>ISO screw</source>
+        <translation>Гвинт ISO</translation>
+    </message>
+    <message>
+        <source>Sized to the holes; its length worked out</source>
+        <translation>Розмір за отворами; довжину обчислено</translation>
+    </message>
+    <message>
+        <source>Opens the component picker: the library screws as pictures</source>
+        <translation>Відкриває вікно вибору компонентів із зображеннями гвинтів бібліотеки</translation>
+    </message>
+    <message>
+        <source>An ISO screw, or a screw from your component libraries</source>
+        <translation>Гвинт ISO або гвинт із ваших бібліотек компонентів</translation>
+    </message>
+    <message>
+        <source>Auto: the size the component&apos;s holes clear; or a size for the profile&apos;s holes and screws</source>
+        <translation>Авто: розмір, для якого отвір компонента є прохідним; або розмір для отворів профілю і гвинтів</translation>
     </message>
     <message>
         <source>Washer</source>
@@ -15159,6 +15279,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Mount</source>
         <translation>Змонтувати</translation>
+    </message>
+    <message>
+        <source>Pick the component&apos;s mount face.</source>
+        <translation>Виберіть грань монтажу компонента.</translation>
+    </message>
+    <message>
+        <source>The component is mounted; its screws were left out: %1</source>
+        <translation>Компонент змонтовано; його гвинти пропущено: %1</translation>
     </message>
     <message>
         <source>Click one of its holes on that face: all holes of its size are marked</source>
@@ -15361,8 +15489,48 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Форма для друку</translation>
     </message>
     <message>
+        <source>%1 in</source>
+        <translation>%1 in</translation>
+    </message>
+    <message>
+        <source>From the thread library of %1, version %2.</source>
+        <translation>З бібліотеки різьб %1, версія %2.</translation>
+    </message>
+    <message>
+        <source>These values detach the thread from the library size; Undo takes it back.</source>
+        <translation>Ці значення від’єднують різьбу від розміру з бібліотеки; Скасувати повертає зв’язок.</translation>
+    </message>
+    <message>
+        <source>Save as Size…</source>
+        <translation>Зберегти як розмір…</translation>
+    </message>
+    <message>
+        <source>Save as Size</source>
+        <translation>Зберегти як розмір</translation>
+    </message>
+    <message>
+        <source>A library size needs a designation</source>
+        <translation>Розмір бібліотеки потребує позначення</translation>
+    </message>
+    <message>
+        <source>Save into</source>
+        <translation>Зберегти в</translation>
+    </message>
+    <message>
+        <source>Into the list</source>
+        <translation>У список</translation>
+    </message>
+    <message>
+        <source>My Threads</source>
+        <translation>Мої різьби</translation>
+    </message>
+    <message>
         <source>The size and pitch, such as M10x1.5; for a pitch not listed, set Thread Type to Custom</source>
         <translation>Розмір і крок, наприклад M10x1.5; для кроку, якого немає в переліку, задайте для параметра «Тип різьби» значення «Власний»</translation>
+    </message>
+    <message>
+        <source>The custom thread&apos;s major diameter, on the profile it is based on</source>
+        <translation>Зовнішній діаметр власної різьби на профілі, на якому вона ґрунтується</translation>
     </message>
     <message>
         <source>Roof Sag</source>
@@ -16435,6 +16603,18 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The boundaries of all the face&apos;s holes added together</source>
         <translation>Сумарна довжина меж усіх отворів грані</translation>
+    </message>
+    <message>
+        <source>, modeled</source>
+        <translation>, модельована</translation>
+    </message>
+    <message>
+        <source>, cosmetic</source>
+        <translation>, умовна</translation>
+    </message>
+    <message>
+        <source>The thread on this face: its size and pitch, drawn as rings (cosmetic) or modeled</source>
+        <translation>Різьба на цій грані: її розмір і крок, показана кільцями (умовна) або модельована</translation>
     </message>
     <message>
         <source>sketch elliptical arc</source>
@@ -19311,6 +19491,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Repeat Mounted Component</source>
         <translation>Повторити змонтований компонент</translation>
+    </message>
+    <message>
+        <source>Pattern Mounted Component</source>
+        <translation>Масив змонтованого компонента</translation>
     </message>
     <message>
         <source>Rectangular Pattern</source>
@@ -22449,12 +22633,24 @@ Check the internet connection and open the tutorial again.</source>
         <translation>5% медіанної довжини частин</translation>
     </message>
     <message>
+        <source>The start of the path in the first picked piece&apos;s direction. Tangent keeps the direction there</source>
+        <translation>Початок шляху в напрямку першого вибраного сегмента. «Дотичність» зберігає напрямок у цій точці</translation>
+    </message>
+    <message>
+        <source>The end of the path in the first picked piece&apos;s direction. Tangent keeps the direction there</source>
+        <translation>Кінець шляху в напрямку першого вибраного сегмента. «Дотичність» зберігає напрямок у цій точці</translation>
+    </message>
+    <message>
         <source>Pick the joined pieces of one path, two or more.</source>
         <translation>Виберіть з’єднані частини одного шляху, дві або більше.</translation>
     </message>
     <message>
         <source>The tolerance must be greater than 0.</source>
         <translation>Допуск має бути більшим за 0.</translation>
+    </message>
+    <message>
+        <source>Start and End apply to an open path whose pieces share their end points.</source>
+        <translation>«Початок» і «Кінець» застосовуються до відкритого шляху, сегменти якого мають спільні кінцеві точки.</translation>
     </message>
     <message>
         <source>Convert to Curve in %1</source>
@@ -22649,10 +22845,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>З&apos;єднання, що повертає більше за це, лишається кутом</translation>
     </message>
     <message>
-        <source>Tangent keeps the direction of the end pieces; Auto where a piece is tangent to other geometry</source>
-        <translation>Дотичність зберігає напрям кінцевих частин; Авто там, де частина дотична до іншої геометрії</translation>
-    </message>
-    <message>
         <source>Show Curvature</source>
         <translation>Показати кривину</translation>
     </message>
@@ -22667,10 +22859,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The corner angle must be from 0 to 180 degrees.</source>
         <translation>Кут зламу має бути від 0 до 180 градусів.</translation>
-    </message>
-    <message>
-        <source>Ends applies to an open path whose pieces share their end points.</source>
-        <translation>Кінці стосуються відкритого шляху, частини якого мають спільні кінцеві точки.</translation>
     </message>
     <message>
         <source>Extend to Meet</source>
@@ -28373,6 +28561,18 @@ Kept together, the components get: %2</source>
         <translation>Оновлює наявний елемент імпортованими значеннями</translation>
     </message>
     <message>
+        <source>Update print settings only</source>
+        <translation>Оновити лише налаштування друку</translation>
+    </message>
+    <message>
+        <source>Preserves the material and its appearances</source>
+        <translation>Зберігає матеріал і його варіанти зовнішнього вигляду</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Не задано</translation>
+    </message>
+    <message>
         <source>%1: %2, its base color is shown</source>
         <translation>%1: %2, показано базовий колір</translation>
     </message>
@@ -28879,6 +29079,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>a spline is perpendicular only to a line: pick a line</source>
         <translation>сплайн перпендикулярний лише до лінії: виберіть лінію</translation>
+    </message>
+    <message>
+        <source>%1 added.</source>
+        <translation>%1 додано.</translation>
     </message>
     <message>
         <source>two lines, two circles or arcs, or two spline handles</source>
@@ -30921,6 +31125,98 @@ Kept together, the components get: %2</source>
         <translation>Фільтрувати за назвою</translation>
     </message>
     <message>
+        <source>The sheet&apos;s title, else the property Title, else the design&apos;s name</source>
+        <translation>Назва аркуша, інакше властивість Назва, інакше назва моделі</translation>
+    </message>
+    <message>
+        <source>The design&apos;s or the component&apos;s name</source>
+        <translation>Назва моделі або компонента</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s name</source>
+        <translation>Назва креслення</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s drawing number, else the part number</source>
+        <translation>Номер креслення аркуша, інакше номер деталі</translation>
+    </message>
+    <message>
+        <source>The property Part number</source>
+        <translation>Властивість Номер деталі</translation>
+    </message>
+    <message>
+        <source>The property Description, else the design&apos;s comments</source>
+        <translation>Властивість Опис, інакше коментарі до моделі</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s Drawn By, else the property Author</source>
+        <translation>Поле Виконав аркуша, інакше властивість Автор</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s date, else today&apos;s</source>
+        <translation>Дата аркуша, інакше сьогоднішня</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s scale</source>
+        <translation>Масштаб аркуша</translation>
+    </message>
+    <message>
+        <source>The sheet and the number of sheets, such as 1/2</source>
+        <translation>Аркуш і кількість аркушів, наприклад 1/2</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s number</source>
+        <translation>Номер аркуша</translation>
+    </message>
+    <message>
+        <source>The number of sheets</source>
+        <translation>Кількість аркушів</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s size</source>
+        <translation>Розмір аркуша</translation>
+    </message>
+    <message>
+        <source>The unit of the sheet&apos;s dimensions</source>
+        <translation>Одиниця розмірів аркуша</translation>
+    </message>
+    <message>
+        <source>The projection method</source>
+        <translation>Метод проєктування</translation>
+    </message>
+    <message>
+        <source>The latest revision&apos;s letter</source>
+        <translation>Літера останньої ревізії</translation>
+    </message>
+    <message>
+        <source>The release of the version history the design is</source>
+        <translation>Випуск з історії версій, якому відповідає модель</translation>
+    </message>
+    <message>
+        <source>The property Material, else the bodies&apos; materials</source>
+        <translation>Властивість Матеріал, інакше матеріали тіл</translation>
+    </message>
+    <message>
+        <source>The property Mass, else the bodies&apos; mass</source>
+        <translation>Властивість Маса, інакше маса тіл</translation>
+    </message>
+    <message>
+        <source>The template&apos;s own property, filled in per sheet</source>
+        <translation>Власна властивість шаблону, що заповнюється для кожного аркуша</translation>
+    </message>
+    <message>
+        <source>Insert Property</source>
+        <translation>Вставити властивість</translation>
+    </message>
+    <message>
+        <source>Shows</source>
+        <translation>Показує</translation>
+    </message>
+    <message>
+        <source>Any other name in braces shows the component&apos;s property of that name.</source>
+        <translation>Будь-яка інша назва у фігурних дужках показує властивість компонента з такою назвою.</translation>
+    </message>
+    <message>
         <source>User parameter</source>
         <translation>Параметр користувача</translation>
     </message>
@@ -30935,6 +31231,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Insert</source>
         <translation>Вставити</translation>
+    </message>
+    <message>
+        <source>Insert Pr&amp;operty…</source>
+        <translation>Вставити &amp;властивість…</translation>
     </message>
     <message>
         <source>This design has no parameter %1: the sheet shows its reference as written.</source>
@@ -33509,6 +33809,38 @@ Kept together, the components get: %2</source>
         <source>Drag: the %1 follows in steps of the grid (Shift or Alt: freely).</source>
         <translation>Перетягування: %1 рухається кроками сітки. Shift або Alt дозволяє рухати вільно.</translation>
     </message>
+    <message>
+        <source>Unified</source>
+        <translation>Уніфікована</translation>
+    </message>
+    <message>
+        <source>Whitworth</source>
+        <translation>Вітворта</translation>
+    </message>
+    <message>
+        <source>Trapezoidal</source>
+        <translation>Трапецеїдальна</translation>
+    </message>
+    <message>
+        <source>ISO Metric</source>
+        <translation>Метрична ISO</translation>
+    </message>
+    <message>
+        <source>%1 TPI</source>
+        <translation>%1 TPI</translation>
+    </message>
+    <message>
+        <source>The standard whose profile and classes the size takes</source>
+        <translation>Стандарт, чий профіль і класи бере розмір</translation>
+    </message>
+    <message>
+        <source>The size&apos;s name, unique within its list, such as RMS 0.8 in - 36</source>
+        <translation>Назва розміру, унікальна в межах списку, наприклад RMS 0.8 in - 36</translation>
+    </message>
+    <message>
+        <source>threads per inch</source>
+        <translation>ниток на дюйм</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -34054,12 +34386,12 @@ Kept together, the components get: %2</source>
         <translation>Завершити ескіз</translation>
     </message>
     <message>
-        <source>Profile</source>
-        <translation>Профіль</translation>
-    </message>
-    <message>
         <source>Timber</source>
         <translation>Дерев’яні конструкції</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>Розмістити</translation>
     </message>
     <message>
         <source>Connect</source>
@@ -39926,6 +40258,10 @@ Kept together, the components get: %2</source>
         <translation>Вставити тіла: %1</translation>
     </message>
     <message>
+        <source>Show Warning History</source>
+        <translation>Показати історію попереджень</translation>
+    </message>
+    <message>
         <source>Save as Holder…</source>
         <translation>Зберегти як тримач…</translation>
     </message>
@@ -40219,6 +40555,10 @@ Kept together, the components get: %2</source>
         <translation>Вибрати</translation>
     </message>
     <message>
+        <source>The set has no bodies or components</source>
+        <translation>У наборі немає тіл або компонентів</translation>
+    </message>
+    <message>
         <source>Add Selection</source>
         <translation>Додати вибране</translation>
     </message>
@@ -40349,6 +40689,62 @@ Kept together, the components get: %2</source>
     <message>
         <source>The results have no bodies to give an appearance.</source>
         <translation>Серед результатів немає тіл, яким можна задати зовнішній вигляд.</translation>
+    </message>
+    <message>
+        <source>Point: %1</source>
+        <translation>Точка: %1</translation>
+    </message>
+    <message>
+        <source>Hole: %1</source>
+        <translation>Отвір: %1</translation>
+    </message>
+    <message>
+        <source>Joint: %1</source>
+        <translation>З’єднання: %1</translation>
+    </message>
+    <message>
+        <source>Component: %1</source>
+        <translation>Компонент: %1</translation>
+    </message>
+    <message>
+        <source>Mount setup: %1</source>
+        <translation>Налаштування монтажу: %1</translation>
+    </message>
+    <message>
+        <source>Copied feature: %1</source>
+        <translation>Скопійована операція: %1</translation>
+    </message>
+    <message>
+        <source>Fastener: %1</source>
+        <translation>Кріпильний елемент: %1</translation>
+    </message>
+    <message>
+        <source>Mount %1</source>
+        <translation>Монтаж %1</translation>
+    </message>
+    <message>
+        <source>Edit on Its Own</source>
+        <translation>Редагувати окремо</translation>
+    </message>
+    <message>
+        <source>Edit %1 on its own?</source>
+        <translation>Редагувати %1 окремо?</translation>
+    </message>
+    <message>
+        <source>%1 is part of the mount of %2. Editing it on its own turns the mount into separate features: the joint, the points, the holes and the fasteners stay as they are, but Mount Component no longer edits them, and a change to the mount is then made to each of them on its own.
+
+Undo takes back the edit and the separation together.</source>
+        <translation>%1 є частиною монтажу %2. Окреме редагування перетворює монтаж на окремі операції: з’єднання, точки, отвори й кріпильні елементи лишаються як є, але «Змонтувати компонент» більше їх не редагує, і зміну монтажу потім треба вносити в кожен із них окремо.
+
+«Скасувати» повертає редагування і розділення разом.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Продовжити</translation>
+    </message>
+    <message>
+        <source>The mount of %1 is now separate features: Undo takes that back as a step of its own.</source>
+        <translation>Монтаж %1 тепер складається з окремих операцій: «Скасувати» повертає це окремим кроком.</translation>
     </message>
     <message>
         <source>Select the component to replace, in the Browser or the view.</source>
@@ -40938,6 +41334,22 @@ Kept together, the components get: %2</source>
         <translation>Ізольоване тіло</translation>
     </message>
     <message>
+        <source>%1, a mesh body, made by %2</source>
+        <translation>%1, сіткове тіло, створене %2</translation>
+    </message>
+    <message>
+        <source>%1, a mesh body</source>
+        <translation>%1, сіткове тіло</translation>
+    </message>
+    <message>
+        <source>%1, a surface body, made by %2</source>
+        <translation>%1, поверхневе тіло, створене %2</translation>
+    </message>
+    <message>
+        <source>%1, a surface body</source>
+        <translation>%1, поверхневе тіло</translation>
+    </message>
+    <message>
         <source>Grain along a chosen direction</source>
         <translation>Волокна вздовж вибраного напрямку</translation>
     </message>
@@ -40948,6 +41360,26 @@ Kept together, the components get: %2</source>
     <message>
         <source>%1 of %2&apos;s origin</source>
         <translation>%1 початку координат %2</translation>
+    </message>
+    <message>
+        <source>Hide the joints in the view</source>
+        <translation>Приховати всі з’єднання у вигляді</translation>
+    </message>
+    <message>
+        <source>Show every joint in the view</source>
+        <translation>Показати всі з’єднання у вигляді</translation>
+    </message>
+    <message>
+        <source>Shown with the Joints folder: click to hide this joint only</source>
+        <translation>Показується разом із папкою З’єднання: натисніть, щоб приховати лише це з’єднання</translation>
+    </message>
+    <message>
+        <source>Hide the joint in the view</source>
+        <translation>Приховати це з’єднання у вигляді</translation>
+    </message>
+    <message>
+        <source>Show the joint in the view</source>
+        <translation>Показати це з’єднання у вигляді</translation>
     </message>
     <message>
         <source>Root of the design (%1); click the icon to change the preset</source>
@@ -45322,6 +45754,10 @@ Kept together, the components get: %2</source>
         <translation>Скасувати</translation>
     </message>
     <message>
+        <source>%1 (Enter; Shift-click: %1 and keep the panel for the next one)</source>
+        <translation>%1 (Enter; клацання з Shift: %1 і залишити панель для наступного)</translation>
+    </message>
+    <message>
         <source>%1 (Enter)</source>
         <translation>%1 (Enter)</translation>
     </message>
@@ -47200,6 +47636,14 @@ Click: %2</source>
         <translation>Закрити вкладку</translation>
     </message>
     <message>
+        <source>Open designs: every open design in a list, with a search</source>
+        <translation>Відкриті моделі: усі відкриті моделі у списку, з пошуком</translation>
+    </message>
+    <message>
+        <source>Open Designs</source>
+        <translation>Відкриті моделі</translation>
+    </message>
+    <message>
         <source>Close Others</source>
         <translation>Закрити інші</translation>
     </message>
@@ -49059,6 +49503,30 @@ Click: %2</source>
         <translation>бібліотеки</translation>
     </message>
     <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Newer versions in the Community library:
+%1
+
+Choose one in Version; Insert gets it. Components already in a design keep their versions.</source>
+        <translation>Новіші версії в бібліотеці спільноти:
+%1
+
+Виберіть одну в полі Версія; Вставити отримає її. Компоненти, що вже є в моделі, зберігають свої версії.</translation>
+    </message>
+    <message>
+        <source>The Community libraries on this computer have no newer versions.</source>
+        <translation>Бібліотеки спільноти на цьому комп’ютері не мають новіших версій.</translation>
+    </message>
+    <message>
+        <source>Could not check:
+%1</source>
+        <translation>Не вдалося перевірити:
+%1</translation>
+    </message>
+    <message>
         <source>none</source>
         <translation>немає</translation>
     </message>
@@ -49557,6 +50025,10 @@ Then choose the component&apos;s size and options; Insert places it.</source>
         <translation>оновити</translation>
     </message>
     <message>
+        <source>a newer version in the Community library: %1 (not downloaded)</source>
+        <translation>новіша версія в бібліотеці спільноти: %1 (не завантажено)</translation>
+    </message>
+    <message>
         <source>newest version</source>
         <translation>найновіша версія</translation>
     </message>
@@ -49583,6 +50055,50 @@ Then choose the component&apos;s size and options; Insert places it.</source>
     <message>
         <source>No changes chosen.</source>
         <translation>Не вибрано жодної зміни.</translation>
+    </message>
+    <message>
+        <source>Check for Newer Versions</source>
+        <translation>Перевірити новіші версії</translation>
+    </message>
+    <message>
+        <source>Could not read the newer versions of a Community library in MitCad Cloud: %1</source>
+        <translation>Не вдалося прочитати новіші версії бібліотеки спільноти в MitCad Cloud: %1</translation>
+    </message>
+    <message>
+        <source>Get Library</source>
+        <translation>Отримати бібліотеку</translation>
+    </message>
+    <message>
+        <source>Getting a library of the Community library needs a MitCad Cloud account.
+
+Sign in now?</source>
+        <translation>Для отримання бібліотеки з бібліотеки спільноти потрібен обліковий запис MitCad Cloud.
+
+Увійти зараз?</translation>
+    </message>
+    <message>
+        <source>%1 %2 (%3)</source>
+        <translation>%1 %2 (%3)</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Get the library %1 from the MitCad Cloud Community library?
+
+The component changes to it only with Update.</source>
+        <translation>Отримати бібліотеку %1 з бібліотеки спільноти MitCad Cloud?
+
+Компонент перейде на неї лише після команди Оновити.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>Отримання %1 з MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not get %1: %2</source>
+        <translation>Не вдалося отримати %1: %2</translation>
     </message>
     <message>
         <source>Get Missing Libraries</source>
@@ -51447,6 +51963,14 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Знаходить і вставляє компоненти з бібліотеки спільноти MitCad Cloud</translation>
     </message>
     <message>
+        <source>Thread Library…</source>
+        <translation>Бібліотека різьб…</translation>
+    </message>
+    <message>
+        <source>Your own thread sizes: create, edit, import, export and update them</source>
+        <translation>Власні розміри різьб: створення, редагування, імпорт, експорт і оновлення</translation>
+    </message>
+    <message>
         <source>&amp;Insert from Library…</source>
         <translation>Вс&amp;тавити з бібліотеки…</translation>
     </message>
@@ -51469,6 +51993,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>&amp;Material Library…</source>
         <translation>Бібліотека м&amp;атеріалів…</translation>
+    </message>
+    <message>
+        <source>Thr&amp;ead Library…</source>
+        <translation>Бібліотека &amp;різьб…</translation>
     </message>
     <message>
         <source>P&amp;rinter Library…</source>
@@ -60357,6 +60885,50 @@ Delete all the same? Those changes are lost.</source>
         <source>Whether the view picks the selected components; off, it passes them by</source>
         <translation>Чи вибирає вигляд вибрані компоненти; коли вимкнено, він їх оминає</translation>
     </message>
+    <message>
+        <source>Show Warning History</source>
+        <translation>Показати історію попереджень</translation>
+    </message>
+    <message>
+        <source>Open Designs…</source>
+        <translation>Відкриті моделі…</translation>
+    </message>
+    <message>
+        <source>Lists every open design, with a search, and shows the one chosen</source>
+        <translation>Перелічує всі відкриті моделі з пошуком і показує вибрану</translation>
+    </message>
+    <message>
+        <source>Next Design</source>
+        <translation>Наступна модель</translation>
+    </message>
+    <message>
+        <source>Shows the design shown before this one, or the next tab in tab order</source>
+        <translation>Показує модель, яку показували перед цією, або наступну вкладку в порядку вкладок</translation>
+    </message>
+    <message>
+        <source>Previous Design</source>
+        <translation>Попередня модель</translation>
+    </message>
+    <message>
+        <source>Shows the design shown least recently, or the previous tab in tab order</source>
+        <translation>Показує модель, яку показували найдавніше, або попередню вкладку в порядку вкладок</translation>
+    </message>
+    <message>
+        <source>Next Tab</source>
+        <translation>Наступна вкладка</translation>
+    </message>
+    <message>
+        <source>Shows the design of the tab on the right</source>
+        <translation>Показує модель вкладки праворуч</translation>
+    </message>
+    <message>
+        <source>Previous Tab</source>
+        <translation>Попередня вкладка</translation>
+    </message>
+    <message>
+        <source>Shows the design of the tab on the left</source>
+        <translation>Показує модель вкладки ліворуч</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -61206,6 +61778,18 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Messages</source>
         <translation>Повідомлення</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Попередження</translation>
+    </message>
+    <message>
+        <source>Drag to move the list</source>
+        <translation>Перетягніть, щоб перемістити список</translation>
+    </message>
+    <message>
+        <source>No warnings yet in this session.</source>
+        <translation>У цьому сеансі ще немає попереджень.</translation>
     </message>
     <message>
         <source>No messages yet in this session.</source>
@@ -62105,6 +62689,21 @@ Click for this session&apos;s messages.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::OpenDesignsPopup</name>
+    <message>
+        <source>Open designs</source>
+        <translation>Відкриті моделі</translation>
+    </message>
+    <message>
+        <source>Switch designs</source>
+        <translation>Перемкнути модель</translation>
+    </message>
+    <message>
+        <source>Search open designs</source>
+        <translation>Шукати у відкритих моделях</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::OpeningsWindow</name>
     <message>
         <source>Openings</source>
@@ -62727,12 +63326,32 @@ Click for this session&apos;s messages.</source>
         <translation>Експортувати параметри у файл CSV</translation>
     </message>
     <message>
-        <source>Search parameters</source>
-        <translation>Пошук параметрів</translation>
-    </message>
-    <message>
         <source>Search</source>
         <translation>Пошук</translation>
+    </message>
+    <message>
+        <source>Find text on every tab: the tabs with a match are marked</source>
+        <translation>Пошук тексту на всіх вкладках: вкладки зі збігами позначено</translation>
+    </message>
+    <message>
+        <source>Standard view</source>
+        <translation>Стандартний вигляд</translation>
+    </message>
+    <message>
+        <source>Saved groups on User Parameters, each owner&apos;s parameters on Model Parameters</source>
+        <translation>Збережені групи на вкладці «Параметри користувача», параметри кожного власника на вкладці «Параметри моделі»</translation>
+    </message>
+    <message>
+        <source>Each place in the model with the parameters it uses</source>
+        <translation>Кожне місце в моделі з параметрами, які воно використовує</translation>
+    </message>
+    <message>
+        <source>Each parameter with the places that use it</source>
+        <translation>Кожен параметр із місцями, які його використовують</translation>
+    </message>
+    <message>
+        <source>Standard view shows saved groups and owners; the other two show where parameters are used</source>
+        <translation>Стандартний вигляд показує збережені групи та власників; два інші показують, де використовуються параметри</translation>
     </message>
     <message>
         <source>Only limited</source>
@@ -62815,16 +63434,8 @@ Click for this session&apos;s messages.</source>
         <translation>Між мінімумом і максимумом</translation>
     </message>
     <message>
-        <source>Edit &amp;Formula…</source>
-        <translation>Редагувати &amp;формулу…</translation>
-    </message>
-    <message>
         <source>Edit the selected parameter&apos;s formula and limits</source>
         <translation>Редагувати формулу й межі вибраного параметра</translation>
-    </message>
-    <message>
-        <source>&amp;Parameters</source>
-        <translation>&amp;Параметри</translation>
     </message>
     <message>
         <source>Published: on the design&apos;s form and listed first</source>
@@ -62835,20 +63446,16 @@ Click for this session&apos;s messages.</source>
         <translation>Опубліковано</translation>
     </message>
     <message>
-        <source>No published parameters yet. Click a parameter&apos;s ★ in the Parameters tab to put it on the form.</source>
-        <translation>Опублікованих параметрів ще немає. Клацніть ★ параметра на вкладці «Параметри», щоб додати його до форми.</translation>
-    </message>
-    <message>
-        <source>For&amp;m</source>
-        <translation>&amp;Форма</translation>
-    </message>
-    <message>
         <source>&amp;Tables</source>
         <translation>&amp;Таблиці</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>Гаразд</translation>
+    </message>
+    <message>
+        <source>Search the parameters, the form and the tables</source>
+        <translation>Пошук серед параметрів, форми та таблиць</translation>
     </message>
     <message>
         <source>Published: on the design&apos;s form</source>
@@ -62911,20 +63518,12 @@ Click for this session&apos;s messages.</source>
         <translation>Групування</translation>
     </message>
     <message>
-        <source>No grouping</source>
-        <translation>Без групування</translation>
-    </message>
-    <message>
         <source>Group by model location</source>
         <translation>Групувати за розташуванням у моделі</translation>
     </message>
     <message>
         <source>Group by parameter name</source>
         <translation>Групувати за назвою параметра</translation>
-    </message>
-    <message>
-        <source>Group the parameters by the places that use them, or list each one&apos;s uses</source>
-        <translation>Групувати параметри за місцями, що їх використовують, або перелічити використання кожного</translation>
     </message>
     <message>
         <source>Parameters grouped</source>
@@ -62941,6 +63540,14 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Delete a user parameter (when nothing uses it)</source>
         <translation>Видаляє параметр користувача, якщо його ніде не використано</translation>
+    </message>
+    <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters or Model Parameters tab to put it on the form.</source>
+        <translation>Опублікованих параметрів ще немає. Натисніть ★ параметра на вкладці «Параметри користувача» або «Параметри моделі», щоб додати його до форми.</translation>
+    </message>
+    <message>
+        <source>&amp;Edit Formula…</source>
+        <translation>&amp;Редагувати формулу…</translation>
     </message>
     <message>
         <source>Uses %1</source>
@@ -63009,6 +63616,10 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>A new user parameter: its name, Tab, its expression, Enter</source>
         <translation>Новий параметр користувача: уведіть назву, натисніть Tab, уведіть вираз і натисніть Enter</translation>
+    </message>
+    <message>
+        <source>A new user parameter in %1: its name, Tab, its expression, Enter</source>
+        <translation>Новий параметр користувача в %1: його ім’я, Tab, його вираз, Enter</translation>
     </message>
     <message>
         <source>Give the new parameter a name.</source>
@@ -63107,16 +63718,28 @@ Click for this session&apos;s messages.</source>
         <translation>%1: значення буде відхилено: %2</translation>
     </message>
     <message>
-        <source>Group the user parameters alone, or all parameters</source>
-        <translation>Групувати лише параметри користувача або всі параметри</translation>
+        <source>User parameters groups User Parameters alone; All parameters groups both tabs</source>
+        <translation>«Параметри користувача» групує лише «Параметри користувача»; «Усі параметри» групує обидві вкладки</translation>
+    </message>
+    <message>
+        <source>Choose Standard view to make and see groups of user parameters</source>
+        <translation>Виберіть «Стандартний вигляд», щоб створювати й бачити групи параметрів користувача</translation>
+    </message>
+    <message>
+        <source>&amp;User Parameters</source>
+        <translation>Параметри &amp;користувача</translation>
+    </message>
+    <message>
+        <source>&amp;Model Parameters</source>
+        <translation>Параметри &amp;моделі</translation>
+    </message>
+    <message>
+        <source>&amp;Form</source>
+        <translation>&amp;Форма</translation>
     </message>
     <message>
         <source>Choose a grouping to group the user parameters or all parameters</source>
         <translation>Виберіть групування, щоб групувати параметри користувача або всі параметри</translation>
-    </message>
-    <message>
-        <source>Choose No grouping to make and see groups of user parameters</source>
-        <translation>Виберіть «Без групування», щоб створювати й бачити групи параметрів користувача</translation>
     </message>
     <message>
         <source>Nothing in the design uses %1</source>
@@ -63318,6 +63941,13 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Component Picker - %1</source>
         <translation>Вибір компонентів — %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PointerNotice</name>
+    <message>
+        <source>Message</source>
+        <translation>Повідомлення</translation>
     </message>
 </context>
 <context>
@@ -64441,8 +65071,8 @@ Click for this session&apos;s messages.</source>
         <translation>Обчислені значення</translation>
     </message>
     <message>
-        <source>Also the values worked out from the design: volume, area, mass, a member&apos;s length</source>
-        <translation>Також показує значення, обчислені за моделлю: об’єм, площу, масу й довжину елемента конструкції</translation>
+        <source>Also the values worked out from the design: volume, area, mass, length, thickness</source>
+        <translation>Також значення, обчислені з моделі: об’єм, площа, маса, довжина, товщина</translation>
     </message>
     <message>
         <source>Property</source>
@@ -64511,6 +65141,10 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>%1 gave %2</source>
         <translation>Значення з %1: %2</translation>
+    </message>
+    <message>
+        <source>Written as %1</source>
+        <translation>Записано як %1</translation>
     </message>
     <message>
         <source>Own type, based on %1</source>
@@ -68037,6 +68671,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Показує попередні налаштування, назви яких містять введений текст</translation>
     </message>
     <message>
+        <source>Select Changed Presets</source>
+        <translation>Вибрати змінені попередні налаштування</translation>
+    </message>
+    <message>
         <source>Presets</source>
         <translation>Попередні налаштування</translation>
     </message>
@@ -68141,6 +68779,58 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>One material, a variant per printer and nozzle</source>
         <translation>Один матеріал з окремим варіантом для кожного принтера й сопла</translation>
+    </message>
+    <message>
+        <source>Material defaults</source>
+        <translation>Типові налаштування матеріалу</translation>
+    </message>
+    <message>
+        <source>%1 — %2 — %3</source>
+        <translation>%1 — %2 — %3</translation>
+    </message>
+    <message>
+        <source>This design: %1</source>
+        <translation>Цей проєкт: %1</translation>
+    </message>
+    <message>
+        <source>%1: %2 → %3</source>
+        <translation>%1: %2 → %3</translation>
+    </message>
+    <message>
+        <source>Kept to preserve the other variants</source>
+        <translation>Залишено без змін для збереження інших варіантів</translation>
+    </message>
+    <message>
+        <source>Review Print Settings</source>
+        <translation>Перевірити налаштування друку</translation>
+    </message>
+    <message>
+        <source>Current → incoming values. A difference may be a local edit or a slicer change. There is no previous import snapshot to tell them apart.</source>
+        <translation>Поточні значення → нові значення. Відмінність може бути наслідком локального редагування або зміни в слайсері. Без збережених значень попереднього імпорту ці випадки неможливо розрізнити.</translation>
+    </message>
+    <message>
+        <source>Print settings differences</source>
+        <translation>Відмінності в налаштуваннях друку</translation>
+    </message>
+    <message>
+        <source>The selected print settings already match.</source>
+        <translation>Вибрані налаштування друку вже збігаються.</translation>
+    </message>
+    <message>
+        <source>&amp;Update Print Settings</source>
+        <translation>&amp;Оновити налаштування друку</translation>
+    </message>
+    <message>
+        <source>&amp;Back</source>
+        <translation>&amp;Назад</translation>
+    </message>
+    <message>
+        <source>Different print settings</source>
+        <translation>Налаштування друку відрізняються</translation>
+    </message>
+    <message>
+        <source>Same print settings</source>
+        <translation>Налаштування друку збігаються</translation>
     </message>
     <message>
         <source>&amp;Merge</source>
@@ -69832,8 +70522,8 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>Вставляє новий стовпець після поточного</translation>
     </message>
     <message>
-        <source>Re&amp;move Column</source>
-        <translation>&amp;Вилучити стовпець</translation>
+        <source>Remove &amp;Column</source>
+        <translation>Вилучити &amp;стовпець</translation>
     </message>
     <message>
         <source>Remove the current column (when no parameter uses it)</source>
@@ -70080,6 +70770,249 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     </message>
 </context>
 <context>
+    <name>mitcad::ThreadLibraryDialog</name>
+    <message>
+        <source>Thread Library</source>
+        <translation>Бібліотека різьб</translation>
+    </message>
+    <message>
+        <source>Designation</source>
+        <translation>Позначення</translation>
+    </message>
+    <message>
+        <source>Based On</source>
+        <translation>На основі</translation>
+    </message>
+    <message>
+        <source>Major Diameter</source>
+        <translation>Зовнішній діаметр</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <translation>Крок</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Версія</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Стан</translation>
+    </message>
+    <message>
+        <source>Thread</source>
+        <translation>Різьба</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Розмір</translation>
+    </message>
+    <message>
+        <source>New List</source>
+        <translation>Новий список</translation>
+    </message>
+    <message>
+        <source>An empty list of thread sizes in the selected place</source>
+        <translation>Порожній список розмірів різьб у вибраному місці</translation>
+    </message>
+    <message>
+        <source>New Size</source>
+        <translation>Новий розмір</translation>
+    </message>
+    <message>
+        <source>A thread size of your own in the selected list</source>
+        <translation>Власний розмір різьби у вибраному списку</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Дублювати</translation>
+    </message>
+    <message>
+        <source>A copy of the selected size, or of a built-in size, under a new id</source>
+        <translation>Копія вибраного або вбудованого розміру під новим ідентифікатором</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Редагувати</translation>
+    </message>
+    <message>
+        <source>Change the selected size; a change of its values raises its version</source>
+        <translation>Змінити вибраний розмір; зміна його значень підвищує його версію</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Видалити</translation>
+    </message>
+    <message>
+        <source>Delete the selected size or list; designs keep their copies</source>
+        <translation>Видалити вибраний розмір або список; моделі зберігають свої копії</translation>
+    </message>
+    <message>
+        <source>Copy to Other Place</source>
+        <translation>Копіювати в інше місце</translation>
+    </message>
+    <message>
+        <source>Copy the selected size with its id and version to the other place</source>
+        <translation>Копіювати вибраний розмір з його ідентифікатором і версією в інше місце</translation>
+    </message>
+    <message>
+        <source>Export List…</source>
+        <translation>Експортувати список…</translation>
+    </message>
+    <message>
+        <source>Write the selected list as stored to a file of your choice</source>
+        <translation>Записати вибраний список у збереженому вигляді у файл на ваш вибір</translation>
+    </message>
+    <message>
+        <source>Import List…</source>
+        <translation>Імпортувати список…</translation>
+    </message>
+    <message>
+        <source>Read a list file into My library or This project</source>
+        <translation>Прочитати файл списку в Мою бібліотеку або Цей проєкт</translation>
+    </message>
+    <message>
+        <source>Show Folder</source>
+        <translation>Показати папку</translation>
+    </message>
+    <message>
+        <source>Open the folder of the selected place&apos;s thread lists</source>
+        <translation>Відкрити папку зі списками різьб вибраного місця</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Перечитати</translation>
+    </message>
+    <message>
+        <source>Read the thread lists again, also those put in the folder by hand</source>
+        <translation>Прочитати списки різьб знову, зокрема й ті, що додано в папку вручну</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Оновити</translation>
+    </message>
+    <message>
+        <source>Take the newer library size for the selected threads</source>
+        <translation>Взяти новіший розмір з бібліотеки для вибраних різьб</translation>
+    </message>
+    <message>
+        <source>Update All</source>
+        <translation>Оновити все</translation>
+    </message>
+    <message>
+        <source>Take the newer library sizes for every listed thread</source>
+        <translation>Взяти новіші розміри з бібліотеки для всіх різьб у списку</translation>
+    </message>
+    <message>
+        <source>Keep These</source>
+        <translation>Залишити ці</translation>
+    </message>
+    <message>
+        <source>Keep the selected threads&apos; own values; this version is not offered again</source>
+        <translation>Залишити власні значення вибраних різьб; цю версію більше не пропонувати</translation>
+    </message>
+    <message>
+        <source>Newer library sizes for threads of this design</source>
+        <translation>Новіші розміри з бібліотеки для різьб цієї моделі</translation>
+    </message>
+    <message>
+        <source>The design is in no project</source>
+        <translation>Модель не належить жодному проєкту</translation>
+    </message>
+    <message>
+        <source>No folder</source>
+        <translation>Немає папки</translation>
+    </message>
+    <message>
+        <source>Conflicting: correct its id or version</source>
+        <translation>Конфлікт: виправте його ідентифікатор або версію</translation>
+    </message>
+    <message>
+        <source>Shadowed by This project&apos;s size of the same id</source>
+        <translation>Перекрито розміром Цього проєкту з тим самим ідентифікатором</translation>
+    </message>
+    <message>
+        <source>%1: not loaded: %2</source>
+        <translation>%1: не завантажено: %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>з %1 на %2</translation>
+    </message>
+    <message>
+        <source>Name of the list</source>
+        <translation>Назва списку</translation>
+    </message>
+    <message>
+        <source>Built-in size</source>
+        <translation>Вбудований розмір</translation>
+    </message>
+    <message>
+        <source>Into the list</source>
+        <translation>У список</translation>
+    </message>
+    <message>
+        <source>My Threads</source>
+        <translation>Мої різьби</translation>
+    </message>
+    <message>
+        <source>Edit Size</source>
+        <translation>Редагування розміру</translation>
+    </message>
+    <message>
+        <source>Delete the thread size %1? Designs that use it keep their copies.</source>
+        <translation>Видалити розмір різьби %1? Моделі, що його використовують, зберігають свої копії.</translation>
+    </message>
+    <message>
+        <source>Delete the thread list %1 and its sizes? Designs that use them keep their copies.</source>
+        <translation>Видалити список різьб %1 і його розміри? Моделі, що їх використовують, зберігають свої копії.</translation>
+    </message>
+    <message>
+        <source>Export List</source>
+        <translation>Експорт списку</translation>
+    </message>
+    <message>
+        <source>Thread lists (*.json)</source>
+        <translation>Списки різьб (*.json)</translation>
+    </message>
+    <message>
+        <source>Import List</source>
+        <translation>Імпорт списку</translation>
+    </message>
+    <message>
+        <source>Nothing was imported: %1</source>
+        <translation>Нічого не імпортовано: %1</translation>
+    </message>
+    <message>
+        <source>Sizes of the file have the id of a size of %1 with other values (%2 in all). Keep the existing sizes, replace them with the file&apos;s, or keep both?</source>
+        <translation>Розміри з файлу мають ідентифікатор розміру з %1, але інші значення (усього %2). Залишити наявні розміри, замінити їх розмірами з файлу чи залишити обидва?</translation>
+    </message>
+    <message>
+        <source>Keep Existing</source>
+        <translation>Залишити наявні</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Замінити</translation>
+    </message>
+    <message>
+        <source>Keep Both</source>
+        <translation>Залишити обидва</translation>
+    </message>
+    <message>
+        <source>The design is in no project.</source>
+        <translation>Модель не належить жодному проєкту.</translation>
+    </message>
+    <message>
+        <source>There is no folder for My library.</source>
+        <translation>Для Моєї бібліотеки немає папки.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::TimelineHistoryList</name>
     <message>
         <source>History list</source>
@@ -70124,6 +71057,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
 </context>
 <context>
     <name>mitcad::TimelineStrip</name>
+    <message>
+        <source>Mount %1</source>
+        <translation>Монтаж %1</translation>
+    </message>
     <message numerus="yes">
         <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;%n feature(s); double-click to open</source>
         <translation>
@@ -70155,6 +71092,22 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>&lt;br&gt;Project Again (right-click) projects them again, keeping their constraints and dimensions</source>
         <translation>&lt;br&gt;Команда «Повторити проєктування» в контекстному меню перебудовує проєкції, зберігаючи їхні обмеження й розміри</translation>
+    </message>
+    <message>
+        <source>Right-click it and choose Bring the Holes Along.</source>
+        <translation>Клацніть його правою кнопкою миші та виберіть Перенести отвори разом.</translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to edit the mount</source>
+        <translation>
+            <numerusform>&lt;br&gt;%n операція; клацніть, щоб редагувати монтаж</numerusform>
+            <numerusform>&lt;br&gt;%n операції; клацніть, щоб редагувати монтаж</numerusform>
+            <numerusform>&lt;br&gt;%n операцій; клацніть, щоб редагувати монтаж</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A mount&apos;s cell does not move: Mount Component keeps its features where they are.</source>
+        <translation>Клітинка монтажу не переміщується: «Змонтувати компонент» тримає його операції на місці.</translation>
     </message>
     <message>
         <source>It cannot go there.</source>
@@ -72056,6 +73009,30 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Типові &amp;десяткові знаки довжин ескізу:</translation>
     </message>
     <message>
+        <source>In recently used order</source>
+        <translation>У порядку останнього використання</translation>
+    </message>
+    <message>
+        <source>In tab order</source>
+        <translation>У порядку вкладок</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab shows the design shown before; held, it lists the designs in the order they were shown</source>
+        <translation>Ctrl+Tab показує модель, яку показували раніше; утримуваний, перелічує моделі в порядку, в якому їх показували</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab shows the next tab to the right, the last one the first</source>
+        <translation>Ctrl+Tab показує наступну вкладку праворуч, з останньої на першу</translation>
+    </message>
+    <message>
+        <source>The order Next Design and Previous Design go through the window&apos;s designs</source>
+        <translation>Порядок, у якому Наступна модель і Попередня модель проходять моделі вікна</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab switches:</source>
+        <translation>Ctrl+Tab перемикає:</translation>
+    </message>
+    <message>
         <source>What MitCad does when it starts without a file; the Start page when that fails</source>
         <translation>Що робить MitCad під час запуску без файлу; сторінка «Початок», якщо це не вдається</translation>
     </message>
@@ -72072,6 +73049,34 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>У команді утримування самого Ctrl приховує попередній перегляд, доки Ctrl не буде відпущено</translation>
     </message>
     <message>
+        <source>Keep the selection after a constraint</source>
+        <translation>Зберігати вибір після обмеження</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
+        <translation>Залишає вибрану геометрію вибраною після обмеження, для наступного обмеження або Допоміжна геометрія (X)</translation>
+    </message>
+    <message>
+        <source>The color every sketch&apos;s closed regions are filled with in the view</source>
+        <translation>Колір, яким у вигляді заповнюються замкнені області кожного ескіза</translation>
+    </message>
+    <message>
+        <source>How strongly the regions are filled; at 0 % only their outlines show</source>
+        <translation>Наскільки сильно заповнюються області; при 0 % видно лише їхні контури</translation>
+    </message>
+    <message>
+        <source>Profile fill:</source>
+        <translation>Заливка профілю:</translation>
+    </message>
+    <message>
+        <source>Opacit&amp;y:</source>
+        <translation>&amp;Непрозорість:</translation>
+    </message>
+    <message>
+        <source>Profile Fill Color</source>
+        <translation>Колір заливки профілю</translation>
+    </message>
+    <message>
         <source>All features</source>
         <translation>Усі операції</translation>
     </message>
@@ -72086,6 +73091,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>&amp;Hide a sketch when a feature uses it:</source>
         <translation>&amp;Приховувати ескіз, коли операція його використовує:</translation>
+    </message>
+    <message>
+        <source>How wide projected curves are drawn; Thin is as wide as other curves</source>
+        <translation>Яка товщина проєкційних кривих; Тонка така сама, як в інших кривих</translation>
+    </message>
+    <message>
+        <source>Projected line width:</source>
+        <translation>Товщина проєкційних ліній:</translation>
     </message>
     <message>
         <source>&amp;Trim trailing zeros from sketch lengths</source>
@@ -72374,6 +73387,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>History list row spacing:</source>
         <translation>Відступи між рядками Списку історії:</translation>
+    </message>
+    <message>
+        <source>Show hints in the message band</source>
+        <translation>Показувати підказки в смузі повідомлень</translation>
+    </message>
+    <message>
+        <source>Off: the Floating layout&apos;s band leaves hints out; View › Message History lists them</source>
+        <translation>Вимкнено: смуга в компонуванні «Рухомі панелі» не показує підказок; Вигляд › Історія повідомлень їх перелічує</translation>
     </message>
     <message>
         <source>Restore Default Layout</source>
@@ -72806,6 +73827,50 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Pic&amp;k the active component first</source>
         <translation>Спочатку &amp;вибирати активний компонент</translation>
+    </message>
+    <message>
+        <source>Warnings at cursor</source>
+        <translation>Попередження біля курсора</translation>
+    </message>
+    <message>
+        <source>Shows warnings and refused actions beside the pointer for a moment</source>
+        <translation>На мить показує попередження та відхилені дії поруч із вказівником</translation>
+    </message>
+    <message>
+        <source> ms</source>
+        <translation> ms</translation>
+    </message>
+    <message>
+        <source>How long a warning shows beside the pointer</source>
+        <translation>Як довго попередження показується поруч із вказівником</translation>
+    </message>
+    <message>
+        <source>Show for:</source>
+        <translation>Показувати:</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Близько</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Авто</translation>
+    </message>
+    <message>
+        <source>As close to the pointer as it fits</source>
+        <translation>Якомога ближче до вказівника, наскільки вміщується</translation>
+    </message>
+    <message>
+        <source>Close to the pointer, clear of the row or item the action was for</source>
+        <translation>Близько до вказівника, осторонь рядка чи елемента, якого стосувалася дія</translation>
+    </message>
+    <message>
+        <source>Where a warning shows beside the pointer</source>
+        <translation>Де попередження показується поруч із вказівником</translation>
+    </message>
+    <message>
+        <source>Position of warning:</source>
+        <translation>Розташування попередження:</translation>
     </message>
     <message>
         <source>Origin &amp;planes:</source>
@@ -75600,6 +76665,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <source>Sent %1 %2 to MitCad Cloud.</source>
         <translation>%1 %2 надіслано до MitCad Cloud.</translation>
     </message>
+    <message>
+        <source>%1 (not downloaded)</source>
+        <translation>%1 (не завантажено)</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::community</name>
@@ -76537,8 +77606,20 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Кінець позначки центра</translation>
     </message>
     <message>
+        <source>Line of Edge Extension</source>
+        <translation>Лінія продовження ребра</translation>
+    </message>
+    <message>
+        <source>Line in View</source>
+        <translation>Лінія у вигляді</translation>
+    </message>
+    <message>
         <source>End of Centerline</source>
         <translation>Кінець осьової лінії</translation>
+    </message>
+    <message>
+        <source>Thread %1 of %2</source>
+        <translation>Різьба %1 з %2</translation>
     </message>
     <message>
         <source>Detail boundary point of %1</source>
@@ -77085,6 +78166,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Повернути на 90° праворуч</translation>
     </message>
     <message>
+        <source>Flip to Supplementary Angle</source>
+        <translation>Перемкнути на суміжний кут</translation>
+    </message>
+    <message>
         <source>Add Missing Balloons</source>
         <translation>Додати відсутні номери позицій</translation>
     </message>
@@ -77569,6 +78654,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>Імпорт</translation>
     </message>
     <message>
+        <source>Off</source>
+        <translation>Вимкнено</translation>
+    </message>
+    <message>
+        <source>The step that clicks and moves snap to; near a line&apos;s end or a cell&apos;s edge they snap to it</source>
+        <translation>Крок, до якого прив&apos;язуються клацання та переміщення; поблизу кінця лінії або краю комірки вони прив&apos;язуються до нього</translation>
+    </message>
+    <message>
         <source>Frame</source>
         <translation>Рамка</translation>
     </message>
@@ -77583,6 +78676,142 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Draws the title block, its fields and the revision table</source>
         <translation>Креслить основний напис, його поля й таблицю ревізій</translation>
+    </message>
+    <message>
+        <source>From the block&apos;s lower left corner</source>
+        <translation>Від нижнього лівого кута блока</translation>
+    </message>
+    <message>
+        <source>Start X</source>
+        <translation>Початок X</translation>
+    </message>
+    <message>
+        <source>Start Y</source>
+        <translation>Початок Y</translation>
+    </message>
+    <message>
+        <source>End X</source>
+        <translation>Кінець X</translation>
+    </message>
+    <message>
+        <source>End Y</source>
+        <translation>Кінець Y</translation>
+    </message>
+    <message>
+        <source>Its width</source>
+        <translation>Його ширина</translation>
+    </message>
+    <message>
+        <source>Its height</source>
+        <translation>Його висота</translation>
+    </message>
+    <message>
+        <source>Cell X</source>
+        <translation>Комірка X</translation>
+    </message>
+    <message>
+        <source>Cell Y</source>
+        <translation>Комірка Y</translation>
+    </message>
+    <message>
+        <source>Cell Width</source>
+        <translation>Ширина комірки</translation>
+    </message>
+    <message>
+        <source>Cell Height</source>
+        <translation>Висота комірки</translation>
+    </message>
+    <message>
+        <source>Image X</source>
+        <translation>Зображення X</translation>
+    </message>
+    <message>
+        <source>Image Y</source>
+        <translation>Зображення Y</translation>
+    </message>
+    <message>
+        <source>Image Width</source>
+        <translation>Ширина зображення</translation>
+    </message>
+    <message>
+        <source>Image Height</source>
+        <translation>Висота зображення</translation>
+    </message>
+    <message>
+        <source>The height of the label&apos;s capitals, mm</source>
+        <translation>Висота великих літер підпису, мм</translation>
+    </message>
+    <message>
+        <source>A label height is a size in millimeters, not %1.</source>
+        <translation>Висота підпису задається в міліметрах, а не в %1.</translation>
+    </message>
+    <message>
+        <source>Label Height (mm)</source>
+        <translation>Висота підпису (мм)</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Ліворуч</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Праворуч</translation>
+    </message>
+    <message>
+        <source>Where the label and the text sit across the cell</source>
+        <translation>Де в комірці розташовані підпис і текст</translation>
+    </message>
+    <message>
+        <source>Align</source>
+        <translation>Вирівняти</translation>
+    </message>
+    <message>
+        <source>Its name; a field shows it written in braces, such as {Checked By}</source>
+        <translation>Її назва; поле показує її у фігурних дужках, наприклад {Checked By}</translation>
+    </message>
+    <message>
+        <source>No default</source>
+        <translation>Без типового значення</translation>
+    </message>
+    <message>
+        <source>What it shows until a sheet&apos;s Sheet… gives it a value</source>
+        <translation>Що вона показує, доки Аркуш… аркуша не задасть їй значення</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Вилучити</translation>
+    </message>
+    <message>
+        <source>Removes this property from the template</source>
+        <translation>Вилучає цю властивість із шаблону</translation>
+    </message>
+    <message>
+        <source>A property needs a name.</source>
+        <translation>Властивості потрібна назва.</translation>
+    </message>
+    <message>
+        <source>A property&apos;s name cannot hold a brace.</source>
+        <translation>Назва властивості не може містити фігурну дужку.</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself; give the property another name.</source>
+        <translation>%1 заповнюється автоматично; дайте властивості іншу назву.</translation>
+    </message>
+    <message>
+        <source>The template has a property of that name already.</source>
+        <translation>Шаблон уже має властивість із такою назвою.</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>Властивості</translation>
+    </message>
+    <message>
+        <source>Add Property</source>
+        <translation>Додати властивість</translation>
+    </message>
+    <message>
+        <source>Adds a property of the template&apos;s own, filled in per sheet in Sheet…</source>
+        <translation>Додає власну властивість шаблону, що заповнюється для кожного аркуша в розділі Аркуш…</translation>
     </message>
     <message>
         <source>Add Revision</source>
@@ -77807,10 +79036,6 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>%1 mm</source>
         <translation>%1 mm</translation>
-    </message>
-    <message>
-        <source>The step that clicks and moves snap to</source>
-        <translation>Крок прив’язування під час клацання й переміщення</translation>
     </message>
     <message>
         <source>Grid</source>
@@ -79034,6 +80259,14 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>%1 does not match this MitCad (its protocol version is %2, MitCad&apos;s is %3); install them together</source>
         <translation>%1 несумісний із цією версією MitCad (версія протоколу %2, у MitCad — %3). Установіть їх разом</translation>
+    </message>
+    <message>
+        <source>the render process crashed after writing the image</source>
+        <translation>засіб візуалізації аварійно завершив роботу після запису зображення</translation>
+    </message>
+    <message>
+        <source>the render process ended with exit code %1 after writing the image</source>
+        <translation>засіб візуалізації завершив роботу після запису зображення (код завершення %1)</translation>
     </message>
     <message>
         <source>the render process crashed</source>
@@ -81750,6 +82983,14 @@ Accept keeps the %1 without them; Cancel takes it back.</source>
     <message>
         <source>Curvature Comb</source>
         <translation>Гребінка кривини</translation>
+    </message>
+    <message>
+        <source>Keep selection</source>
+        <translation>Зберігати вибір</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
+        <translation>Залишає вибрану геометрію вибраною після обмеження, для наступного обмеження або Допоміжна геометрія (X)</translation>
     </message>
     <message>
         <source>Point alignment</source>

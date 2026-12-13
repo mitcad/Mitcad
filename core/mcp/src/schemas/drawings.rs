@@ -210,7 +210,8 @@ fn title_fields() -> Value {
         "description": "The title block's fields: left out, a field stays; \"\" clears it",
         "properties": {
             "title": {"type": "string"}, "number": {"type": "string"},
-            "author": {"type": "string"}, "date": {"type": "string"}
+            "author": {"type": "string"}, "date": {"type": "string"},
+            "properties": {"type": "object", "additionalProperties": {"type": "string"}, "description": "The sheet's values of its template's own properties (mitcad#4505), by name; \"\" clears one"}
         },
         "additionalProperties": false
     })
@@ -633,7 +634,9 @@ fn drawings(name: &str) -> Option<Value> {
                 "spacing": number("A hatch's spacing, paper mm, 0.5 to 20 (2.5 when left out)"),
                 "edge_break": described("An edge break symbol's type of edge (passing, undercut, either) and signed limits in the drawing's length unit (ISO 13715); an undercut's sign alone when left out", "Edge break symbols on drawing views"),
                 "picked_at": p2("Where on the sheet the first pick was clicked, when picks are given as the model's picks: on a round face seen from the side, a leader's arrow goes to the outline clicked (else the first outline)"),
-                "on_grid": json!({"type": "boolean", "description": "While the drawing's Snap to Grid is on, a linear dimension's line through its view's grid point nearest at and its text, left in the middle, on the grid's line across the dimension line nearest the middle between its extension lines; as placed when left out"})
+                "on_grid": json!({"type": "boolean", "description": "While the drawing's Snap to Grid is on, a linear dimension's line through its view's grid point nearest at and its text, left in the middle, on the grid's line across the dimension line nearest the middle between its extension lines; as placed when left out"}),
+                "reverse_a": json!({"type": "boolean", "description": "An angle's sector: its first line's ray from the corner away from the pick's far end (along the line's extension). Left out with reverse_b too: the sector at is in (none: towards both far ends)"}),
+                "reverse_b": json!({"type": "boolean", "description": "An angle's sector: its second line's ray from the corner away from the pick's far end"})
             },
             "required": ["drawing", "type"],
             "examples": [
@@ -676,7 +679,10 @@ fn drawings(name: &str) -> Option<Value> {
                 "spacing": number("A hatch's spacing, paper mm, 0.5 to 20"),
                 "add_missing_balloons": flag(false, "Given alone on a parts list: a balloon on each of its rows that no balloon of its view shows (hidden ones count), placed as its balloons are and clear of every balloon's circle, in one undo step; the result lists their ids (balloons) and the rows left without one (unfilled: item and reason, no_edge, other_list or no_room)"),
                 "edge_break": described("An edge break symbol's type of edge and signed limits as a whole", "Edge break symbols on drawing views"),
-                "arrows": json!({"type": ["string", "null"], "enum": ["inside", "outside", null], "description": "A linear, a diameter's or an angle's arrows inside pointing out or outside pointing in; null: Auto, outside where the line or the circle is too small for two arrows"})
+                "arrows": json!({"type": ["string", "null"], "enum": ["inside", "outside", null], "description": "A linear, a diameter's or an angle's arrows inside pointing out or outside pointing in; null: Auto, outside where the line or the circle is too small for two arrows"}),
+                "reverse_a": json!({"type": "boolean", "description": "An angle's sector: its first line's ray from the corner away from the pick's far end (along the line's extension)"}),
+                "reverse_b": json!({"type": "boolean", "description": "An angle's sector: its second line's ray from the corner away from the pick's far end"}),
+                "supplementary": flag(false, "An angle measures its supplementary angle (Flip to Supplementary Angle): one of its rays reversed, the one whose sector lies nearer its value; not with reverse_a or reverse_b")
             },
             "required": ["drawing", "annotation"],
             "examples": [
@@ -819,7 +825,20 @@ fn drawings(name: &str) -> Option<Value> {
                     "additionalProperties": false
                 },
                 "show_frame": {"type": "boolean", "description": "Whether the sheet's template draws its frame (mitcad#2325); as it is when left out"},
-                "show_title_block": {"type": "boolean", "description": "Whether the sheet's template draws its title block, its fields and the revision table (mitcad#2325); as it is when left out. A sheet without a title block is refused unless this is true"}
+                "show_title_block": {"type": "boolean", "description": "Whether the sheet's template draws its title block, its fields and the revision table (mitcad#2325); as it is when left out. A sheet without a title block is refused unless this is true"},
+                "properties": {
+                    "type": "array",
+                    "description": "The template's own properties (mitcad#4505), replacing its list; as they are when left out. Each is filled in per sheet (title_block.properties of add_drawing_sheet and edit_drawing_sheet) and shown by a field's {Name}; a name is not one a field fills in by itself (title, author, …), has no brace and is not taken twice",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {"type": "string"},
+                            "default": {"type": "string", "description": "Shown while a sheet has no value of its own"}
+                        },
+                        "required": ["name"],
+                        "additionalProperties": false
+                    }
+                }
             },
             "required": ["drawing", "title_block"],
             "examples": [{"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": {"width": 180, "height": 40, "lines": [[0, 20, 180, 20], [90, 0, 90, 20]]}}]

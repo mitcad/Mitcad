@@ -838,3 +838,178 @@ fn a_title_block_falls_back_to_the_design_summary() {
     assert_eq!(field_of(&doc, &lid, "TITLE"), "Lid");
     assert_eq!(field_of(&doc, &lid, "DRAWN BY"), "A. Maker");
 }
+
+#[test]
+fn a_templates_own_property_is_filled_in_per_sheet_and_kept_when_saved() {
+    // mitcad#4505 (GitHub #1540): a template declares Checked By (with a
+    // default) and Customer (without); a field shows the sheet's value
+    // (Sheet…), else the template's default, else the component's
+    // property; Save as Template… keeps the declarations.
+    let mut doc = templated();
+    let mut layout = drawing(&doc, 0)["sheets"][0]["title_block_layout"].clone();
+    layout["fields"].as_array_mut().unwrap().extend([
+        json!({"label": "CHECKED BY", "text": "{Checked By}", "at": [0, 30], "size": [50, 6]}),
+        json!({"label": "CUSTOMER", "text": "{Customer}", "at": [50, 30], "size": [50, 6]}),
+    ]);
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": layout,
+               "properties": [{"name": " Checked By ", "default": "QA"}, {"name": "Customer"}]}),
+    );
+    let sheet = drawing(&doc, 0)["sheets"][0].clone();
+    assert_eq!(
+        sheet["template"]["properties"],
+        json!([{"name": "Checked By", "default": "QA"}, {"name": "Customer"}])
+    );
+    assert_eq!(field(&doc, 0, "CHECKED BY"), "QA");
+    assert_eq!(field(&doc, 0, "CUSTOMER"), "");
+    // Without a default: the component's property, as before.
+    command(
+        &mut doc,
+        json!({"cmd": "set_property", "owner": "C0", "set": "Identity", "key": "Customer",
+               "value": "ACME"}),
+    );
+    assert_eq!(field(&doc, 0, "CUSTOMER"), "ACME");
+    // The sheet's values over both; another sheet keeps its own.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_sheet", "drawing": "D1",
+               "title_block": {"properties": {"Checked By": "JD", "Customer": "Shop"}}}),
+    );
+    assert_eq!(field(&doc, 0, "CHECKED BY"), "JD");
+    assert_eq!(field(&doc, 0, "CUSTOMER"), "Shop");
+    let block = &drawing(&doc, 0)["sheets"][0]["title_block"];
+    assert_eq!(
+        block["properties"],
+        json!({"Checked By": "JD", "Customer": "Shop"})
+    );
+    // A new sheet starts from the last one's values, as its title does.
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_sheet", "drawing": "D1"}),
+    );
+    assert_eq!(field(&doc, 1, "CHECKED BY"), "JD");
+    // An empty value clears the sheet's; the others, and the other
+    // sheet's, are kept.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_sheet", "drawing": "D1",
+               "title_block": {"properties": {"Checked By": ""}}}),
+    );
+    assert_eq!(field(&doc, 0, "CHECKED BY"), "QA");
+    assert_eq!(field(&doc, 0, "CUSTOMER"), "Shop");
+    assert_eq!(field(&doc, 1, "CHECKED BY"), "JD");
+    // Undone, the value is back.
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(field(&doc, 0, "CHECKED BY"), "JD");
+
+    // Saved as a template: its declarations kept, not the sheet's values.
+    let project = own_folder("template-properties");
+    let folder = project.to_string_lossy().into_owned();
+    let saved = command(
+        &mut doc,
+        json!({"cmd": "save_drawing_template", "drawing": "D1", "library": "project",
+               "name": "Checked A3", "project": folder}),
+    );
+    let file: Value =
+        serde_json::from_slice(&std::fs::read(saved["path"].as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!(
+        file["properties"],
+        json!([{"name": "Checked By", "default": "QA"}, {"name": "Customer"}])
+    );
+    let listed = query(
+        &doc,
+        json!({"query": "drawing_templates", "project": folder}),
+    );
+    let mut ours = listed["templates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["choice"] == "project:checked-a3")
+        .unwrap()
+        .clone();
+    ours.as_object_mut().unwrap().remove("choice");
+    let added = command(&mut doc, json!({"cmd": "add_drawing", "template": ours}));
+    let second = query(
+        &doc,
+        json!({"query": "drawing", "drawing": added["drawing"]}),
+    );
+    assert_eq!(
+        second["sheets"][0]["template"]["properties"][0]["name"],
+        "Checked By"
+    );
+    let checked = second["sheets"][0]["title_fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["label"] == "CHECKED BY")
+        .unwrap()["text"]
+        .clone();
+    assert_eq!(checked, "QA");
+
+    // Refused: a property named as a name filled in by itself, two of one
+    // name, a sheet's value of a name with a brace.
+    let layout = drawing(&doc, 0)["sheets"][0]["title_block_layout"].clone();
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": layout,
+               "properties": [{"name": "Title"}]}),
+    );
+    assert!(error.contains("filled in by itself"), "{error}");
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": layout,
+               "properties": [{"name": "Customer"}, {"name": "customer"}]}),
+    );
+    assert!(error.contains("two properties"), "{error}");
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "edit_drawing_sheet", "drawing": "D1",
+               "title_block": {"properties": {"{x}": "1"}}}),
+    );
+    assert!(error.contains("brace"), "{error}");
+    std::fs::remove_dir_all(&project).ok();
+}
+
+#[test]
+fn every_name_a_field_fills_in_by_itself_has_its_own_value() {
+    // mitcad#4505: the user guide's table and Insert Property… list
+    // TITLE_NAMES; each is worked out by the template's code, not read
+    // as a component's property of that name.
+    let mut doc = templated();
+    let mut layout = drawing(&doc, 0)["sheets"][0]["title_block_layout"].clone();
+    let names = mitcad_model_drawing::template::TITLE_NAMES;
+    for (i, name) in names.iter().enumerate() {
+        command(
+            &mut doc,
+            json!({"cmd": "set_property", "owner": "C0", "set": "Identity", "key": name,
+                   "value": "FROM PROPERTY"}),
+        );
+        layout["fields"].as_array_mut().unwrap().push(json!({
+            "label": format!("N{i}"), "text": format!("{{{name}}}"),
+            "at": [0, 30], "size": [50, 6]}));
+    }
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_title_block", "drawing": "D1", "title_block": layout}),
+    );
+    for (i, name) in names.iter().enumerate() {
+        let shown = field(&doc, 0, &format!("N{i}"));
+        // Title, Description, Material and Mass read a property of their
+        // own name first, by design: not the bare key's.
+        assert!(
+            shown != "FROM PROPERTY"
+                || [
+                    "title",
+                    "description",
+                    "material",
+                    "mass",
+                    "author",
+                    "number",
+                    "part_number"
+                ]
+                .contains(name),
+            "{name}: {shown}"
+        );
+    }
+}

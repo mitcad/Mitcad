@@ -21,12 +21,22 @@
 //! axis, then whatever point is still free). Their values are placed beside
 //! their curves, apart from each other.
 //!
+//! Between the sizes and the positions come the tangent handles of fit
+//! point splines (mitcad#4567): a fit point whose tangent is free in the
+//! solve (an active handle constraint or a driving handle dimension names
+//! it, mitcad#3619) gets a handle length and a handle angle to the sketch's
+//! x axis (to its y axis for a handle that is level within the angle
+//! tolerance), as far as they take freedom away: one handle per fit point,
+//! the side its relations name, else the one after it. Other tangents keep
+//! their automatic or own state.
+//!
 //! Every candidate is tried on a copy of the sketch first and added only
 //! when it takes a degree of freedom away, the redundant and conflicting
 //! count does not rise (nothing is implied by the others, not even in
 //! part), no curve collapses, and the solve leaves every point and radius
-//! within the length tolerance of where it was when the command started.
-//! A refused candidate is skipped silently.
+//! within the length tolerance of where it was when the command started,
+//! and every fit point spline within it of the shape it had (plus how far
+//! its fit points moved). A refused candidate is skipped silently.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,6 +44,8 @@ use super::axes::{axis_line, origin_point};
 use super::edit::SketchEdit;
 use super::geometry::{Curve2, P2, add, cross, dist, dot, norm, perp, scale, sub, unit};
 use super::solve::{SolveError, Solved, measure_in};
+use super::spline_handles::{HandleRef, HandleTo, handle_vector};
+use super::spline_tangents::HandleSide;
 use super::{
     Constraint, ConstraintKind, ConstraintUid, Dimension, DimensionKind, EntityKind, Ref,
     SketchAxis,
@@ -241,6 +253,48 @@ impl View {
     }
 }
 
+/// How many places along a fit point spline its shape is checked at.
+const SHAPE_SAMPLES: usize = 33;
+
+/// The shape a fit point spline had when the command started
+/// (mitcad#4567): its fit points, its curve and places along it (at a
+/// fraction of its parameter span), which a candidate's solve must keep.
+#[derive(Debug, Clone)]
+struct SplineShape {
+    fit: Vec<EntityUid>,
+    curve: Curve2,
+    samples: Vec<(f64, P2)>,
+}
+
+impl SplineShape {
+    fn new(fit: Vec<EntityUid>, curve: &Curve2) -> Self {
+        let (lo, hi) = curve.domain();
+        let samples = (0..SHAPE_SAMPLES)
+            .map(|i| {
+                let s = i as f64 / (SHAPE_SAMPLES - 1) as f64;
+                (s, curve.point(lo + s * (hi - lo)))
+            })
+            .collect();
+        Self {
+            fit,
+            curve: curve.clone(),
+            samples,
+        }
+    }
+
+    /// Whether `curve` is this shape within `tol`: every place of it is
+    /// near the same fraction of the new curve, or else near the new curve
+    /// with that place of the new curve near this one.
+    fn kept_by(&self, curve: &Curve2, tol: f64) -> bool {
+        let (lo, hi) = curve.domain();
+        self.samples.iter().all(|&(s, was)| {
+            let now = curve.point(lo + s * (hi - lo));
+            dist(was, now) <= tol
+                || (curve.closest(was).1 <= tol && self.curve.closest(now).1 <= tol)
+        })
+    }
+}
+
 /// The state of one run.
 struct Run {
     tol: f64,
@@ -250,6 +304,9 @@ struct Run {
     scope: Option<BTreeSet<EntityUid>>,
     original_points: BTreeMap<EntityUid, P2>,
     original_radii: BTreeMap<EntityUid, f64>,
+    /// The fit point splines' shapes (mitcad#4567): a freed tangent moves
+    /// no point but turns the curve.
+    original_splines: BTreeMap<EntityUid, SplineShape>,
     current: Solved,
     made: AutoConstrained,
     /// The origin point and axis entities this run made, in order.
@@ -279,8 +336,32 @@ impl Run {
 
     /// Whether `after` is a solve the candidate may give: it takes freedom
     /// away, adds no redundancy, conflict or collapsed curve, and leaves
-    /// every point and radius within the tolerance of where it started.
+    /// every point and radius within the tolerance of where it started and
+    /// every fit point spline within it of its shape.
     fn holds(&self, after: &Solved) -> bool {
+        self.holds_points(after) && self.keeps_splines(after)
+    }
+
+    /// Whether every fit point spline of `after` keeps the shape it had,
+    /// within the tolerance plus the farthest its fit points moved (which
+    /// the points' own check allows).
+    fn keeps_splines(&self, after: &Solved) -> bool {
+        self.original_splines.iter().all(|(id, shape)| {
+            let Some(curve) = after.curves.get(id) else {
+                return true;
+            };
+            let moved = shape
+                .fit
+                .iter()
+                .filter_map(|p| Some(dist(*self.original_points.get(p)?, *after.points.get(p)?)))
+                .fold(0.0, f64::max);
+            shape.kept_by(curve, self.tol + moved)
+        })
+    }
+
+    /// [`Self::holds`] for the freedom, the solve's problems, the points
+    /// and the radii.
+    fn holds_points(&self, after: &Solved) -> bool {
         let before = &self.current.status;
         let status = &after.status;
         if status.dof >= before.dof
@@ -362,12 +443,25 @@ impl SketchEdit<'_> {
             Some(refs) => Some(self.scope_of(refs)?),
             None => None,
         };
+        let original_splines = self
+            .def
+            .entities
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EntityKind::FittedSpline { points, .. } => current
+                    .curves
+                    .get(&e.id)
+                    .map(|c| (e.id, SplineShape::new(points.clone(), c))),
+                _ => None,
+            })
+            .collect();
         let mut run = Run {
             tol: options.length_tolerance,
             sin: options.angle_tolerance.sin(),
             scope,
             original_points: current.points.clone(),
             original_radii: current.radii.clone(),
+            original_splines,
             current,
             made: AutoConstrained::default(),
             made_axes: Vec::new(),
@@ -402,6 +496,7 @@ impl SketchEdit<'_> {
             run.placed = self.def.dimensions.iter().filter_map(|d| d.text).collect();
             self.sizes(&mut run)?;
             self.corner_angles(&mut run)?;
+            self.handle_dimensions(&mut run)?;
             self.positions(&mut run)?;
         }
         self.drop_unused_axes(&run);
@@ -646,10 +741,14 @@ impl SketchEdit<'_> {
     ) -> Result<bool, String> {
         let refs = kind.refs();
         let axes = self.axis_entities();
+        // A handle's tangent (mitcad#4567) is no point and no curve: its
+        // fit point and spline can be fully constrained while it is free,
+        // so only the trial solve tells.
+        let handle = !kind.handles().is_empty();
         if run.current.status.dof == 0
             || !self.exists(&refs)
             || !run.in_scope(&refs, &axes)
-            || run.settled(&refs, &axes)
+            || (!handle && run.settled(&refs, &axes))
         {
             return Ok(false);
         }
@@ -1201,6 +1300,122 @@ impl SketchEdit<'_> {
                     self.try_dimension(run, kind, text, bisector)?;
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// The side of a fit point's handle that an active handle constraint
+    /// or a driving handle dimension names, if one does.
+    fn named_side(&self, curve: EntityUid, point: EntityUid) -> Option<HandleSide> {
+        self.def
+            .constraints
+            .iter()
+            .filter(|c| c.active)
+            .flat_map(|c| c.kind.handles())
+            .chain(
+                self.def
+                    .dimensions
+                    .iter()
+                    .filter(|d| d.active && d.value.is_some())
+                    .flat_map(|d| d.kind.handles()),
+            )
+            .find(|h| h.fit_point() == (curve, point))
+            .map(|h| h.side)
+    }
+
+    /// The handles whose tangents the solve has free (mitcad#4567): one per
+    /// fit point, on the side its relations name, else after it (before
+    /// it at an open spline's end), as `spline_handles::check_handle`
+    /// allows.
+    fn free_handles(&self, run: &Run) -> Vec<HandleRef> {
+        let mut out = Vec::new();
+        for e in &self.def.entities {
+            let EntityKind::FittedSpline { points, closed, .. } = &e.kind else {
+                continue;
+            };
+            let Some(freed) = run.current.tangents.get(&e.id) else {
+                continue;
+            };
+            for (j, point) in points.iter().enumerate() {
+                if !freed.iter().any(|(p, _)| p == point) {
+                    continue;
+                }
+                let valid = |side: &HandleSide| match side {
+                    HandleSide::Before => *closed || j > 0,
+                    HandleSide::After => *closed || j + 1 < points.len(),
+                };
+                let side = self.named_side(e.id, *point).filter(valid).or_else(|| {
+                    [HandleSide::After, HandleSide::Before]
+                        .into_iter()
+                        .find(valid)
+                });
+                if let Some(side) = side {
+                    out.push(HandleRef {
+                        curve: e.id,
+                        point: *point,
+                        side,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    /// The tangent handles of fit point splines (mitcad#4567): of each
+    /// tangent the solve has free, the handle's length, then its angle to
+    /// the x axis (to the y axis when it is level within the angle
+    /// tolerance), each as far as it takes freedom away. A handle a
+    /// relation holds level or upright gets only its length, one whose
+    /// length is held only its angle.
+    fn handle_dimensions(&mut self, run: &mut Run) -> Result<(), String> {
+        let center = self.view(run).center();
+        let axes = self.axis_entities();
+        for h in self.free_handles(run) {
+            if run.current.status.dof == 0 {
+                break;
+            }
+            // Out of scope: no axis made for it.
+            if !run.in_scope(&[Ref::Curve(h.curve), Ref::Point(h.point)], &axes) {
+                continue;
+            }
+            let (Some(at), Some(v)) = (
+                run.current.points.get(&h.point).copied(),
+                handle_vector(&run.current.fit_handles, h),
+            ) else {
+                continue;
+            };
+            if norm(v) <= run.tol {
+                continue;
+            }
+            let u = unit(v);
+            // The length's value beside the handle, away from the middle.
+            let middle = add(at, scale(v, 0.5));
+            let mut out = perp(u);
+            if dot(out, sub(middle, center)) < 0.0 {
+                out = scale(out, -1.0);
+            }
+            let text = add(middle, scale(out, run.gap));
+            self.try_dimension(run, DimensionKind::HandleLength { handle: h }, text, out)?;
+            let axis = if u[1].abs() <= run.sin {
+                SketchAxis::Y
+            } else {
+                SketchAxis::X
+            };
+            let line = self.run_axis(run, axis);
+            let kind = DimensionKind::HandleAngle {
+                handle: h,
+                to: HandleTo::Line(line),
+                reverse: false,
+            };
+            // The angle's value between the handle and the axis's direction.
+            let between = add(u, axis.direction());
+            let bisector = if norm(between) > 1e-9 {
+                unit(between)
+            } else {
+                perp(u)
+            };
+            let text = add(at, scale(bisector, run.gap * 1.5));
+            self.try_dimension(run, kind, text, bisector)?;
         }
         Ok(())
     }

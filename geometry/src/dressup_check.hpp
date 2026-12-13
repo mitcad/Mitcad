@@ -7,7 +7,10 @@
 // body it rounds, where a rounding of convex edges only takes material away
 // (or into it, where one of concave edges only adds material). The result
 // stays as it is; the warning tells the user to check it. A refusal would
-// break designs that recompute today.
+// break designs that recompute today. One case is refused before it is
+// built instead (mitcad#4563, dressup_crossing.hpp): a chamfer whose bevel
+// would cross itself round a rounded corner tighter than it reaches is
+// never valid geometry.
 //
 // The warnings say what is wrong in the design's terms, never with the
 // faces' or edges' names (mitcad#1327): those go into the warning's places

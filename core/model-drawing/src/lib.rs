@@ -90,6 +90,10 @@ pub mod grid;
 // centre (mitcad#4359).
 #[cfg(test)]
 mod extension_gap_4359_tests;
+// An angle dimension's sector chosen by its placing click and Flip to
+// Supplementary Angle (mitcad#4500).
+#[cfg(test)]
+mod angle_sector_4500_tests;
 
 use std::sync::Arc;
 

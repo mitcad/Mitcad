@@ -640,6 +640,28 @@ void followStartOffsetDefault(CommandState& state, const CommandContext& model) 
   state.setValue(kStartOffset, std::numeric_limits<double>::quiet_NaN());
 }
 
+// One side's direction kept when its Extent leaves Distance for All or To
+// Next (mitcad#4566, GitHub mitcad/Mitcad#1595): a negative Distance (the
+// arrow dragged through the start) turns the extrusion as Flip does, and
+// All and To Next read no distance, so the negative sign goes into Flip
+// and Distance keeps the side reversed (a linked expression negated, not
+// measured). The first preview and OK go the same way as the distance did,
+// so an automatic Cut stays Cut, and Distance comes back on the same side.
+// To Object keeps the distance as it is (its bound decides where it goes),
+// as do Two Sides and Symmetric, which have no Flip.
+void keepSideOffDistance(CommandState& state, const CommandContext&) {
+  const QString kind = state.choice(QStringLiteral("extent"));
+  if (state.choice(QStringLiteral("direction")) != kOneSide || (kind != kThroughAll && kind != kToNext)) {
+    return;
+  }
+  if (carrySignIntoFlip(state, QStringLiteral("distance"), QStringLiteral("flip"))) {
+    qDebug().noquote() << QStringLiteral("Extrude: Extent kept the side, Distance %1, Flip %2")
+                              .arg(state.text(QStringLiteral("distance")),
+                                   state.checked(QStringLiteral("flip")) ? QStringLiteral("on")
+                                                                         : QStringLiteral("off"));
+  }
+}
+
 // One side's extent, as a two-sided extent's side or a one-sided extent.
 QJsonObject sideOf(const CommandState& state, const QString& suffix, Built& error) {
   const QString kind = state.choice(QStringLiteral("extent") + suffix);
@@ -898,7 +920,10 @@ QVector<InputDef> sideInputs(const QString& suffix, std::function<bool(const Com
       choiceInput(extent, name.isEmpty() ? QObject::tr("Extent") : QObject::tr("Extent %1").arg(name),
                   kExtents, kDistance)
           .withTooltip(QObject::tr("How far it goes; To Next stops at the first face ahead, without a pick"))
-          .withVisible(extentShown),
+          .withVisible(extentShown)
+          // The first side's negative Distance kept as Flip (mitcad#4566).
+          .withOnChange(first ? std::function<void(CommandState&, const CommandContext&)>(keepSideOffDistance)
+                              : std::function<void(CommandState&, const CommandContext&)>()),
       // A new extrusion starts at zero, whatever the part's size
       // (mitcad#2481): the arrow is there from the start, and the first
       // distance typed or dragged makes the preview (`waitsForDistance`).

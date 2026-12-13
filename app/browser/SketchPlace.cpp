@@ -29,6 +29,18 @@ QString firstDrawn(const QVector<DocumentSnapshot::Occurrence>& level, const Sel
   return QString();
 }
 
+// How many occurrences of `component` there are under `level`.
+int countPlaced(const QVector<DocumentSnapshot::Occurrence>& level, const QString& component) {
+  int count = 0;
+  for (const DocumentSnapshot::Occurrence& occurrence : level) {
+    if (occurrence.component == component) {
+      ++count;
+    }
+    count += countPlaced(occurrence.children, component);
+  }
+  return count;
+}
+
 } // namespace
 
 bool inIsolation(const Selection& isolation, const QString& occurrence) {
@@ -61,6 +73,33 @@ QString drawnAt(const DocumentSnapshot& snapshot, const Selection& isolation, co
   }
   const QString drawn = firstDrawn(snapshot.occurrences, isolation, component);
   return drawn.isEmpty() ? snapshot.firstOccurrence(component) : drawn;
+}
+
+QStringList madeAt(const DocumentSnapshot::Feature& sketch) {
+  QStringList made;
+  for (const DocumentSnapshot::GeometryLink& link : sketch.geometryLinks) {
+    if (!link.target.isEmpty() && !made.contains(link.target)) {
+      made << link.target;
+    }
+  }
+  if (!sketch.place.isEmpty() && !made.contains(sketch.place)) {
+    made << sketch.place;
+  }
+  return made;
+}
+
+bool placedSeveralTimes(const DocumentSnapshot& snapshot, const QString& component) {
+  return !component.isEmpty() && component != kRoot && countPlaced(snapshot.occurrences, component) > 1;
+}
+
+QString placeToKeep(const DocumentSnapshot& snapshot, const DocumentSnapshot::Feature& sketch,
+                    const QString& editedAt) {
+  if (editedAt.isEmpty() || !sketch.geometryLinks.isEmpty() ||
+      snapshot.occurrenceComponent(editedAt) != sketch.component ||
+      !placedSeveralTimes(snapshot, sketch.component)) {
+    return QString();
+  }
+  return editedAt;
 }
 
 } // namespace mitcad::sketch_place

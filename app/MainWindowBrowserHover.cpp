@@ -22,6 +22,7 @@
 #include <QElapsedTimer>
 #include <QtLogging>
 
+#include "framework/ModelShapes.hpp"
 #include "mitcad/io/mesh.hpp"
 
 namespace mitcad {
@@ -42,6 +43,32 @@ void MainWindow::previewBodies(const QString& row, const QString& body, const QS
                             .arg(bodies)
                             .arg(milliseconds, 0, 'f', 2)
                             .arg(static_cast<qulonglong>(meshed));
+}
+
+void MainWindow::previewDatum(const BrowserNode& node) {
+  m_browserHoveredDatum = node;
+  refreshBrowserDatumHover();
+}
+
+void MainWindow::refreshBrowserDatumHover() {
+  const BrowserNode& node = m_browserHoveredDatum;
+  DatumDisplay display;
+  // Use the last geometry from showDatums. Hovering never queries the model,
+  // even when a command has it busy or the datum is hidden.
+  const auto cached = m_browserDatums.constFind(node.uid);
+  if (cached != m_browserDatums.cend()) {
+    const QJsonObject& datum = cached.value();
+    const bool origin = node.type == BrowserNode::Type::OriginDatum;
+    const SelectKind kind = datumKind(datum.value(QStringLiteral("type")).toString());
+    display = DatumDisplay{node.uid, kind, origin ? originShape(datum) : drawnDatumShape(datum, datumDisplaySize(datum))};
+    placeDatumDisplay(display, node.occurrence, origin);
+  }
+  const bool displayed = m_viewer->setBrowserDatumHover(display);
+  const QString logged = displayed ? node.path : QStringLiteral("none");
+  if (logged != m_loggedBrowserDatum) {
+    m_loggedBrowserDatum = logged;
+    qDebug().noquote() << QStringLiteral("Browser hover datum: %1").arg(logged);
+  }
 }
 
 } // namespace mitcad

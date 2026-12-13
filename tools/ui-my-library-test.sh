@@ -379,6 +379,44 @@ ui_focus_dialog '^Processes$'
 ui_step "close (Esc)"                      ui_key Escape
 ui_expect_new "Processes closed" "closed"
 
+echo "--- Update only a matching filament's print settings in My library (mitcad#4519)"
+mkdir -p "$PRESETS/filament"
+REFRESH="$PRESETS/filament/Refresh PLA.json"
+printf '%s\n' '{"name":"Refresh PLA","from":"User","filament_type":["PLA"],"nozzle_temperature":["210"],"filament_colour":["#FF8000"]}' > "$REFRESH"
+jq -n --arg folder "${PRESETS%/user/default}" --arg path "$REFRESH" \
+  '[{cmd:"import_slicer_presets",dialect:"bambu_studio",folder:$folder,into:"user",presets:[{path:$path}]}]' \
+  > "$WORK/refresh.json"
+"$CLI" run "$WORK/refresh.json" --save "$WORK/refresh.mitcad" > "$WORK/cli-refresh.log" 2>&1 ||
+  { cat "$WORK/cli-refresh.log"; ui_fail "seed the filament for refresh"; }
+REFRESH_ITEM=$(find "$LIB/materials" -name '*.json' -exec jq -er 'select(.material.name == "Refresh PLA") | input_filename' {} +)
+[ -f "$REFRESH_ITEM" ] || ui_fail "the filament to refresh is missing"
+look_before=$(jq -c '[.material.appearance, .material.appearances, .appearances]' "$REFRESH_ITEM")
+printf '%s\n' '{"name":"Refresh PLA","from":"User","filament_type":["PLA"],"nozzle_temperature":["230"],"filament_colour":["#0000FF"]}' > "$REFRESH"
+ui_focus_main
+ui_mark
+ui_command "Edit Materials"
+ui_expect_new "Materials opened without a design" "the manager opened on My library"
+ui_expect_new "Materials import at" "Import from Slicer has its place"
+ui_focus_dialog '^Materials$'
+ui_click_logged "Materials import"
+ui_expect_new "Materials import menu: From a file… | Presets of Bambu Studio…" "the preset import menu"
+ui_key Down Down Return
+ui_focus_dialog '^Import Presets$'
+ui_expect_new "Slicer presets select_changed at" "the changed presets action has its place"
+ui_click_logged "Slicer presets select_changed"
+ui_expect_new "Slicer presets ticked: 1, Import 1 Preset" "only the changed filament is selected"
+ui_key alt+i
+ui_focus_dialog '^Review Print Settings$'
+ui_expect_new '210 → 230' "the review names both values"
+expect_item "$REFRESH_ITEM" '.material.filament.temperature == 210' 'true' "the review leaves the library untouched"
+ui_key alt+u
+ui_expect_new 'Materials imported into user: material Refresh PLA' "the reviewed refresh completed"
+expect_item "$REFRESH_ITEM" '.material.filament.temperature == 230' 'true' "the reviewed temperature was applied"
+expect_item "$REFRESH_ITEM" '[.material.appearance, .material.appearances, .appearances]' "$look_before" "the previous appearance was kept"
+ui_focus_dialog '^Materials$'
+ui_key Escape
+ui_expect_new "Materials closed" "closed"
+
 echo "--- 5. The first opening on a library of slicer imports (mitcad#1018), the Materials manager without a design"
 # A slicer's data folder like an installed one's: a vendor of system
 # presets (30 printer models, 120 printers, 480 processes, 1200

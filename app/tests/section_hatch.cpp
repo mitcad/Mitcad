@@ -5,7 +5,8 @@
 // 1000 mm, in a plane along the axes and in a slanted one far from the
 // origin, at 45 and at 135 degrees; an L-shaped cap's lines stop at its
 // inside corner; the measure of the distance from the plane reads a hatch
-// moved off it.
+// moved off it; a face left without a triangulation among meshed caps is
+// neither hatched nor meshed (mitcad#4530).
 #include "UnitTests.hpp"
 #include "view/SectionHatch.hpp"
 
@@ -18,8 +19,11 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepClass_FaceClassifier.hxx>
+#include <BRepMesh_IncrementalMesh.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <Poly_Triangulation.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -148,6 +152,48 @@ void hatchTests(const char* name, const gp_Ax3& plane, double size, bool mirrore
   CHECK(std::abs(mitcad::sectionHatchPlaneDistance(lifted, plane) - 1.75) < 1e-9);
 }
 
+// Caps of a meshed clip with one face left without a triangulation, as
+// one the view's mesher failed on or gave up on (mitcad#4530): that face
+// gets no lines and is not meshed by the hatch (which could take without
+// end on the UI thread); the meshed face is hatched as before.
+void unmeshedFaceTests() {
+  const gp_Ax3 plane(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1), gp_Dir(1, 0, 0));
+  const TopoDS_Face square = capOf(plane, {{0, 0}, {10, 0}, {10, 10}, {0, 10}});
+  const TopoDS_Face apart = capOf(plane, {{20, 0}, {30, 0}, {30, 10}, {20, 10}});
+  BRepMesh_IncrementalMesh(square, 0.01);
+  TopoDS_Compound caps;
+  BRep_Builder builder;
+  builder.MakeCompound(caps);
+  builder.Add(caps, square);
+  builder.Add(caps, apart);
+  TopLoc_Location location;
+  CHECK(!BRep_Tool::Triangulation(square, location).IsNull());
+  CHECK(BRep_Tool::Triangulation(apart, location).IsNull());
+  const TopoDS_Shape hatch = mitcad::sectionHatch(caps, plane, false);
+  CHECK(!hatch.IsNull());
+  int lines = 0;
+  int onApart = 0;
+  for (TopExp_Explorer edges(hatch, TopAbs_EDGE); edges.More(); edges.Next()) {
+    ++lines;
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+    TopExp::Vertices(TopoDS::Edge(edges.Current()), first, last);
+    for (const TopoDS_Vertex& end : {first, last}) {
+      if (BRep_Tool::Pnt(end).X() > 15.0) {
+        ++onApart;
+      }
+    }
+  }
+  CHECK(lines >= 4);
+  CHECK(onApart == 0);
+  CHECK(BRep_Tool::Triangulation(apart, location).IsNull());
+  // Caps without any triangulation are meshed and hatched, as before.
+  TopoDS_Compound bare;
+  builder.MakeCompound(bare);
+  builder.Add(bare, capOf(plane, {{20, 0}, {30, 0}, {30, 10}, {20, 10}}));
+  CHECK(!mitcad::sectionHatch(bare, plane, false).IsNull());
+}
+
 void planeTests(const char* name, const gp_Ax3& plane) {
   for (const double size : {10.0, 1000.0}) {
     hatchTests(name, plane, size, false);
@@ -169,6 +215,7 @@ int sectionHatchTests() {
   const gp_Ax3 xy;
   CHECK(mitcad::sectionHatch(TopoDS_Shape(), xy, false).IsNull());
   CHECK(mitcad::sectionHatchPlaneDistance(TopoDS_Shape(), xy) == 0.0);
+  unmeshedFaceTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sectionHatchTests);

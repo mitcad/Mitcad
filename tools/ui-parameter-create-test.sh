@@ -210,8 +210,11 @@ ui_step "Edit Parameters (search)"     ui_command "Edit Parameters"
 ui_expect_new "Parameters dialog opened" "the dialog opened"
 ui_expect_new "depth = 6 mm (6 mm)" "depth listed"
 ui_expect_new "gap = 12 mm (12 mm)" "gap listed"
-ui_expect_new "Parameters d3 expression at" "its cells are logged"
+ui_expect_new "Parameters tab Model Parameters at" "its tabs are logged"
 ui_focus_dialog '^Parameters$'
+# d3 is a model parameter: on Model Parameters (mitcad#4492).
+ui_parameters_tab "Model Parameters"
+ui_expect_new "Parameters d3 expression at" "its cells are logged"
 ui_mark
 ui_step "edit d3's expression"           ui_double_click_logged "Parameters d3 expression"
 ui_sync

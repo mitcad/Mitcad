@@ -1,0 +1,6 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. Mount Component's Profile Hole None: the profile's wall left as it is. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M2.5 12 H21.5 V17 H2.5 Z" fill="#9cc0ec"/>
+  <path d="M9 3.5 L15 9.5 M15 3.5 L9 9.5" stroke="#9aa3ad" stroke-width="1.1"/>
+</svg>

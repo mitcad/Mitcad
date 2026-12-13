@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Display › Show hints in the message band (mitcad#4535,
+# GitHub mitcad/Mitcad#1486) in the Floating layout, on sketch-drag-join.json
+# (Sketch1: two free points that frame the view's fit at (-40, -30) and
+# (40, 30)):
+#   1. On (the default): a line's end dragged, the drag's hint shows in full
+#      in the message band, as it always did.
+#   2. Preferences › Display: the check box is checked; unchecked and OK:
+#      saved, and the window's band keeps hints out.
+#   3. Off: the same drag again, its hint is kept out of the band (nothing
+#      shown in full).
+#   4. View › Message History lists the drag's hint.
+# Run by tools/ui-message-band-hints-test.sh.
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+
+# A line to drag the end of.
+mark
+command sketch.line
+sketch-click -20 -10
+sketch-click 20 -10
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
+
+# 1. On: the drag's hint in full.
+mark
+sketch-pointer press 20 -10
+sketch-pointer move 18 -8
+sketch-pointer move 16 -6
+sketch-pointer move 15 -5
+sketch-pointer release 15 -5
+wait-log '^Dragged p[0-9]+ to '
+expect-log '^Message band full: hint Drag: the point snaps to points and curves'
+expect-no-log '^Message band kept out: '
+wait-idle
+
+# 2. Preferences › Display: Show hints in the message band unchecked.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property messageBandHints checked true
+focus-widget messageBandHints
+key space
+expect-widget-property messageBandHints checked false
+# OK by Return from the empty search field (mitcad#2187).
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: message band hints hidden$'
+wait-log '^Message band hints kept out$'
+expect-setting view/messageBandHints false
+wait-idle
+
+# 3. Off: the same drag's hint stays out of the band.
+mark
+sketch-pointer press 15 -5
+sketch-pointer move 13 -3
+sketch-pointer move 11 -1
+sketch-pointer move 10 0
+sketch-pointer release 10 0
+wait-log '^Dragged p[0-9]+ to '
+expect-log '^Message band kept out: hint Drag: the point snaps to points and curves'
+expect-no-log '^Message band full: hint '
+wait-idle
+
+# 4. View › Message History lists it.
+mark
+command view.message_history
+wait-log '^Message history: [0-9]+ entries$'
+wait-log '^Message history row [0-9]+: hint Drag: the point snaps to points and curves'
+key Escape
+wait-log '^Message history: closed$'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

@@ -42,6 +42,8 @@ public:
   void alias(const QString& oldId, const QString& id);
   // The feature command that can edit a definition (the `feature` query's
   // def), or null.
+  // (A command that made the feature first, CommandDef::editsMade; `def`
+  // carries the feature's "uid" for it.)
   const CommandDef* editorOf(const QJsonObject& def) const;
   // Why the feature command of a definition's type cannot edit it, in words
   // (CommandDef::editRefusal, mitcad#1885); empty when none says.

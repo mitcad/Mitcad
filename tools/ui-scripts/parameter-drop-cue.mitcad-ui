@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: MIT
+# The drop frame of dragged user parameters in Edit Parameters
+# (mitcad#4501, GitHub mitcad/Mitcad#1570) on parameter-groups.json: the
+# user parameters width, depth and height, ungrouped, Standard view, on
+# the User Parameters tab (mitcad#4492: Model Parameters is a tab of its
+# own, so its section is no row to drag onto here).
+#   1. The groups Cabinet and, inside it, Doors (Cabinet/Doors).
+#   2. width alone dragged onto the Model Parameters tab: the drag leaves
+#      the table (the frame cleared), the tab takes no drop, and nothing
+#      moves.
+#   3. width alone dragged onto Cabinet's row: allowed, dropped, moved;
+#      the frame cleared on the drop.
+#   4. depth and height (a click, Shift+Down) dragged onto width's row, a
+#      parameter in Cabinet: allowed, both into Cabinet.
+#   5. depth and height dragged onto the Model Parameters tab: nothing
+#      moves.
+#   6. depth and height dragged onto the User Parameters row: allowed,
+#      both out of their group.
+#   7. depth and height dragged onto the nested group Cabinet/Doors:
+#      allowed, both into it; one Undo puts both back under User
+#      Parameters.
+# Linux only (tools/ui-parameter-drop-cue-test.sh): the table's drag is
+# Qt's own drag, whose loop takes the driver's posted pointer events on
+# X11; the Windows and macOS drag loops follow the system's pointer.
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort none
+
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters order: [[]User Parameters[]] width, depth, height [[]Model Parameters[]]$'
+wait-idle
+
+# 1. Cabinet, and Doors in it (New Group with Cabinet selected).
+mark
+button '^New Group$' parametersNewGroup
+focus-dialog '^New Group$'
+wait-log '^New Group dialog opened$'
+focus-widget parameterGroupName
+type Cabinet
+key Return
+wait-log '^Parameter group added: Cabinet$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters group Cabinet at '
+wait-idle
+mark
+button '^New Group$' parametersNewGroup
+focus-dialog '^New Group$'
+wait-log '^New Group dialog opened in Cabinet$'
+focus-widget parameterGroupName
+type Doors
+key Return
+wait-log '^Parameter group added: Cabinet/Doors$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Cabinet[]] [[]Cabinet/Doors[]] [[]User Parameters[]] width, depth, height [[]Model Parameters[]]'
+wait-log '^Parameters group Cabinet/Doors at '
+wait-idle
+
+# 2. width onto the Model Parameters tab (mitcad#4492: the model's
+# parameters are on a tab of their own, not on User Parameters): the drag
+# leaves the table, the tab takes no drop, nothing moves.
+mark
+click-parameter width 0
+wait-idle
+expect-no-log '^Parameters section Model Parameters at '
+mark
+dialog-drag-between '^Parameters width name at ' '^Parameters tab Model Parameters at '
+wait-log '^Parameters drop aim cleared: left$'
+wait-idle
+expect-no-log '^Parameters dropped on '
+expect-no-log '^Parameters moved to '
+expect-no-log '^Parameters drop aim cleared: dropped$'
+
+# 3. width onto Cabinet's row: allowed, moved.
+mark
+dialog-drag-between '^Parameters width name at ' '^Parameters group Cabinet at '
+wait-log '^Parameters drop aim group Cabinet: allowed$'
+wait-log '^Parameters drop aim cleared: dropped$'
+wait-log '^Parameters dropped on Cabinet: width$'
+wait-log '^Parameters moved to group Cabinet: width$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Cabinet[]] [[]Cabinet/Doors[]] [[]Cabinet[]] width [[]User Parameters[]] depth, height [[]Model Parameters[]]'
+wait-idle
+
+# 4. depth and height onto width's row: into its group, Cabinet.
+mark
+click-parameter depth 0
+focus-widget parametersTable
+key shift+down
+wait-idle
+mark
+dialog-drag-between '^Parameters depth name at ' '^Parameters width name at '
+wait-log '^Parameters drop aim parameter width: allowed$'
+wait-log '^Parameters drop aim cleared: dropped$'
+wait-log '^Parameters dropped on Cabinet: depth, height$'
+wait-log '^Parameters moved to group Cabinet: depth, height$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Cabinet[]] [[]Cabinet/Doors[]] [[]Cabinet[]] width, depth, height [[]Model Parameters[]]'
+wait-idle
+
+# 5. depth and height onto the Model Parameters tab: nothing moves.
+mark
+click-parameter depth 0
+focus-widget parametersTable
+key shift+down
+wait-idle
+mark
+dialog-drag-between '^Parameters depth name at ' '^Parameters tab Model Parameters at '
+wait-log '^Parameters drop aim cleared: left$'
+wait-idle
+expect-no-log '^Parameters dropped on '
+expect-no-log '^Parameters moved to '
+
+# 6. depth and height, still selected after the drag without a drop, onto the
+# User Parameters row: out of their group.
+mark
+dialog-drag-between '^Parameters depth name at ' '^Parameters section User Parameters at '
+wait-log '^Parameters drop aim row User Parameters: allowed$'
+wait-log '^Parameters drop aim cleared: dropped$'
+wait-log '^Parameters dropped on User Parameters: depth, height$'
+wait-log '^Parameters moved to User Parameters: depth, height$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Cabinet[]] [[]Cabinet/Doors[]] [[]Cabinet[]] width [[]User Parameters[]] depth, height [[]Model Parameters[]]'
+wait-idle
+
+# 7. depth and height onto the nested group Cabinet/Doors; one Undo.
+mark
+click-parameter depth 0
+focus-widget parametersTable
+key shift+down
+wait-idle
+mark
+dialog-drag-between '^Parameters depth name at ' '^Parameters group Cabinet/Doors at '
+wait-log '^Parameters drop aim group Cabinet/Doors: allowed$'
+wait-log '^Parameters drop aim cleared: dropped$'
+wait-log '^Parameters moved to group Cabinet/Doors: depth, height$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Cabinet[]] [[]Cabinet/Doors[]] depth, height [[]Cabinet[]] width [[]Model Parameters[]]'
+wait-idle
+mark
+focus-widget parametersTable
+key ctrl+z
+wait-log '^Parameters window: Undo by its key$'
+wait-log '^Undo: '
+wait-log '^Parameters order: [[]User Parameters[]] [[]Cabinet[]] [[]Cabinet/Doors[]] [[]Cabinet[]] width [[]User Parameters[]] depth, height [[]Model Parameters[]]'
+wait-idle
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-never 'TestDriver: FAIL'

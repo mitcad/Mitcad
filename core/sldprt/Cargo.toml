@@ -25,3 +25,9 @@ miniz_oxide = { version = "0.8.9", default-features = false, features = ["with-a
 mitcad-asm = { path = "../asm" }
 # The feature history is written as the import's dump IR (JSON, mitcad#2930).
 serde_json = { workspace = true }
+
+[dev-dependencies]
+# A corpus part found by its content id (SHA-256), and the time scale of a
+# slower machine for the test that checks its reading time (mitcad#4516).
+mitcad-model-base = { path = "../model-base" }
+mitcad-test-time = { path = "../test-time" }

@@ -34,6 +34,20 @@
 //   valid, 7 faces; the ellipse 2400 x 1440 of mitcad#4257 (done before the
 //   patch too) kept as a guard.
 // Before the patch none of the three notched flat bodies was done.
+//
+// Second round: the plate as MitCad's sketch makes its outline, the closed
+// spline through the same eight points clamped at (500, 0) and symmetric
+// about x = 0, so that the notch floor's edge on the side is a straight
+// segment parallel to x. The floor's offset plane cuts the side's offset all
+// round the plate; the middle of that section's arc on the plate's far side,
+// (0, -109.76), has its nearest foot on the straight floor edge inside its
+// range, 199.76 away, and that arc was kept as well as the one over the floor
+// (0.34 from it): the floor's image ran round the far side and the offset was
+// not done, for the notched plate alone and with each cut of the stress
+// items (a hole at the top's centre, a ring groove round it, a cross bore
+// along y under the top). TrimOverOrigins now drops an arc whose middle lies
+// more than twenty times as far from the edges as both its ends do. Each of
+// them: done, valid, the faces of the body, the cavity where it should be.
 
 #include <cmath>
 #include <cstdio>
@@ -52,6 +66,8 @@
 #include <BRep_Builder.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_Interpolate.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <NCollection_Array1.hxx>
 #include <NCollection_HArray1.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
@@ -59,6 +75,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Solid.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Ax3.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Elips.hxx>
 #include <gp_Pnt.hxx>
@@ -255,6 +272,117 @@ void test_notched_flat_ellipse() {
   check_ellipse(216.0);
 }
 
+// The same outline as MitCad's sketch makes it (second round): the closed
+// spline through the eight points, clamped at (500, 0) and symmetric about
+// x = 0 (its tangent at the notch's centre (0, 90) along x).
+TopoDS_Edge sketch_outline() {
+  const double knots[9] = {0.0,
+                           0.06880783975396905,
+                           0.2516492871986325,
+                           0.43449073464329596,
+                           0.503298574397265,
+                           0.59161088756643943,
+                           0.75164928719863255,
+                           0.91168768683082557,
+                           1.0};
+  const double xy[11][2] = {{500.0, 0.0},
+                            {497.57717286550189, 24.408742026855318},
+                            {271.28641300038203, 141.15679919328019},
+                            {0.0, 52.830877387892812},
+                            {-271.28641300038191, 141.15679919328022},
+                            {-576.99031436478583, -16.562130973217403},
+                            {-236.44921176585279, -84.621695498091256},
+                            {0.0, -126.35390207682782},
+                            {236.44921176585305, -84.621695498091242},
+                            {503.1096088675597, -31.327716109804115},
+                            {500.0, 0.0}};
+  NCollection_Array1<double> k(1, 9);
+  NCollection_Array1<int> m(1, 9);
+  for (int i = 1; i <= 9; ++i) {
+    k(i) = knots[i - 1];
+    m(i) = (i == 1 || i == 9) ? 4 : 1;
+  }
+  NCollection_Array1<gp_Pnt> poles(1, 11);
+  for (int i = 1; i <= 11; ++i) {
+    poles(i) = gp_Pnt(xy[i - 1][0], xy[i - 1][1], 0.0);
+  }
+  const occ::handle<Geom_BSplineCurve> curve = new Geom_BSplineCurve(poles, k, m, 3);
+  return BRepBuilderAPI_MakeEdge(curve);
+}
+
+TopoDS_Shape notched_sketch_plate() {
+  return cut(prism(sketch_outline(), 1.0), BRepPrimAPI_MakeBox(gp_Pnt(-0.24, 89.76, 0.5), 0.48, 0.48, 0.5).Shape());
+}
+
+// The cavity of the sketch plate's body: done, valid, `faces` faces, the
+// plate's points, and the point (x, y, z) outside (inside a cut's offset).
+void check_sketch_plate(const TopoDS_Shape& body, int faces, const char* what, double x, double y, double z) {
+  const TopoDS_Shape result = cavity(body, 0.24);
+  std::printf("%s: %s\n", what, result.IsNull() ? "not done" : "done");
+  CHECK(!result.IsNull());
+  if (result.IsNull()) {
+    return;
+  }
+  CHECK(port::valid(result));
+  CHECK(port::count_of(result, TopAbs_FACE) == faces);
+  CHECK(state_at(result, 0, 3, 0.5) == TopAbs_IN);
+  CHECK(state_at(result, 0, 89.4, 0.7) == TopAbs_IN);
+  CHECK(state_at(result, 0, 89.7, 0.7) == TopAbs_OUT);
+  CHECK(state_at(result, 0.6, 89.6, 0.5) == TopAbs_IN);
+  CHECK(state_at(result, -400, 0, 0.5) == TopAbs_IN);
+  CHECK(state_at(result, 400, -20, 0.5) == TopAbs_IN);
+  CHECK(state_at(result, x, y, z) == TopAbs_OUT);
+}
+
+void test_symmetric_notched_plate() {
+  const TopoDS_Shape body = notched_sketch_plate();
+  const TopoDS_Shape result = cavity(body, 0.24);
+  CHECK(!result.IsNull());
+  if (result.IsNull()) {
+    return;
+  }
+  CHECK(port::valid(result));
+  CHECK(port::count_of(result, TopAbs_FACE) == 7);
+  CHECK(std::abs(plane_area_at(result, 2, 0.26) - 0.96 * 0.24) < 2e-3);
+  CHECK(std::abs(plane_area_at(result, 1, 89.52) - 0.48) < 1e-4);
+  CHECK(state_at(result, 0, 0, 0.5) == TopAbs_IN);
+  // Under the notch: between the bottom's wall (0.24) and the floor's (0.26).
+  CHECK(state_at(result, 0, 89.6, 0.25) == TopAbs_IN);
+  CHECK(state_at(result, 0, 89.6, 0.3) == TopAbs_OUT);
+  check_sketch_plate(body, 7, "the symmetric notched plate", 0, 89.9, 0.5);
+}
+
+void test_symmetric_notched_plate_with_a_hole() {
+  const TopoDS_Shape body = cut(notched_sketch_plate(),
+                                BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0.6), gp_Dir(0, 0, 1)), 0.2, 0.4).Shape());
+  check_sketch_plate(body, 9, "with a hole", 0, 0, 0.5);
+}
+
+void test_symmetric_notched_plate_with_a_ring_groove() {
+  const gp_Ax2 at(gp_Pnt(0, 0, 0.84), gp_Dir(0, 0, 1));
+  const TopoDS_Shape ring =
+      cut(BRepPrimAPI_MakeCylinder(at, 0.68, 0.16).Shape(), BRepPrimAPI_MakeCylinder(at, 0.52, 0.16).Shape());
+  const TopoDS_Shape body = ring.IsNull() ? TopoDS_Shape() : cut(notched_sketch_plate(), ring);
+  check_sketch_plate(body, 11, "with a ring groove", 0, 0.6, 0.7);
+}
+
+void test_symmetric_notched_plate_with_a_cross_bore() {
+  // The bore in MitCad's frame: along y, its seam along +z (above the top).
+  const TopoDS_Shape bore =
+      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, -1.6, 0.8), gp_Dir(0, 1, 0), gp_Dir(0, 0, 1)), 0.4, 3.2).Shape();
+  const TopoDS_Shape body = cut(notched_sketch_plate(), bore);
+  check_sketch_plate(body, 10, "with a cross bore", 0, 0, 0.5);
+  if (!body.IsNull()) {
+    const TopoDS_Shape result = cavity(body, 0.24);
+    if (!result.IsNull()) {
+      // The bore's offset (radius 0.64, out to y 1.84) and the wall under it.
+      CHECK(state_at(result, 0, 1.7, 0.5) == TopAbs_OUT);
+      CHECK(state_at(result, 0, 0, 0.2) == TopAbs_OUT);
+      CHECK(state_at(result, 0, 2.0, 0.5) == TopAbs_IN);
+    }
+  }
+}
+
 void test_notched_ellipse_of_4257() {
   check_ellipse(720.158);
 }
@@ -265,3 +393,7 @@ MITCAD_PORT_TEST("4424", test_notched_plate);
 MITCAD_PORT_TEST("4424", test_notched_plate_with_a_hole);
 MITCAD_PORT_TEST("4424", test_notched_flat_ellipse);
 MITCAD_PORT_TEST("4424", test_notched_ellipse_of_4257);
+MITCAD_PORT_TEST("4424", test_symmetric_notched_plate);
+MITCAD_PORT_TEST("4424", test_symmetric_notched_plate_with_a_hole);
+MITCAD_PORT_TEST("4424", test_symmetric_notched_plate_with_a_ring_groove);
+MITCAD_PORT_TEST("4424", test_symmetric_notched_plate_with_a_cross_bore);

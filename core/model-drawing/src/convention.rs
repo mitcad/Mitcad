@@ -1968,6 +1968,12 @@ fn coincident_bows(work: &mut [Option<ViewEdge>], protected: &mut [bool], bows: 
 
 // --- Threads by ISO 6410 -------------------------------------------------
 
+/// Where a thread's root circle seen end on runs, degrees counter-clockwise
+/// in the view from its start to its end: about three quarters of a
+/// circle, open at the upper right and clear of the centre lines. A
+/// dimension's click finds the root's line there (mitcad#4573).
+pub const ROOT_ARC_DEGREES: [f64; 2] = [95.0, 355.0];
+
 /// A thread to draw by convention, in the coordinates of the view's
 /// model: its axis from where it starts to where it ends (the `threads`
 /// query's `start` and `end`, placed), its major and minor diameters,
@@ -1995,6 +2001,19 @@ impl ThreadInput {
     /// a shape not known.
     fn owns(&self, edge: &ViewEdge) -> bool {
         self.source.is_none() || edge.source.is_none() || edge.source == self.source
+    }
+
+    /// The `source` of a line the convention draws for it (mitcad#4573):
+    /// its crests and its end are the threaded body's visible lines, and
+    /// take the pen a view's line style gives that body's lines (an extra
+    /// wide body drew them wide among its extra wide lines, the end line
+    /// reading as a thin one); its roots are thin whatever the body's pen,
+    /// as ISO 6410 draws them, and name no body.
+    fn pen_source(&self, kind: ViewEdgeKind) -> Option<usize> {
+        match kind {
+            ViewEdgeKind::ThreadRoot => None,
+            _ => self.source,
+        }
     }
 }
 
@@ -2514,11 +2533,13 @@ fn across(
     } else {
         (thread.major / 2.0, thread.minor / 2.0)
     };
+    // The crests and the end are the threaded body's lines, drawn with its
+    // pen ([`ThreadInput::pen_source`]); the roots stay thin.
     let line = |visible: bool, kind: ViewEdgeKind, a: P2, b: P2| ViewEdge {
         visible,
         kind,
         curve: ViewCurve::Line(a, b),
-        source: None,
+        source: thread.pen_source(kind),
     };
     for (seen, list) in [(true, &visible), (false, &hidden)] {
         for span in list {
@@ -2588,7 +2609,7 @@ fn across(
             visible: seen,
             kind: ViewEdgeKind::Sharp,
             curve: ViewCurve::Polyline(points),
-            source: None,
+            source: thread.pen_source(ViewEdgeKind::Sharp),
         });
     }
 }
@@ -2873,7 +2894,7 @@ fn end_on(
             start: 0.0,
             end: TAU,
         },
-        source: None,
+        source: thread.pen_source(ViewEdgeKind::Sharp),
     });
     // About three quarters of a circle, open at the upper right and clear
     // of the centre lines.
@@ -2883,10 +2904,10 @@ fn end_on(
         curve: ViewCurve::Arc {
             center,
             radius: root,
-            start: (95.0f64).to_radians(),
-            end: (355.0f64).to_radians(),
+            start: ROOT_ARC_DEGREES[0].to_radians(),
+            end: ROOT_ARC_DEGREES[1].to_radians(),
         },
-        source: None,
+        source: thread.pen_source(ViewEdgeKind::ThreadRoot),
     });
 }
 

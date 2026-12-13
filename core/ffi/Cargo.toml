@@ -22,7 +22,9 @@ name = "mitcad_ffi_bridges"
 # tested through the application build (ctest: the C++ bridge tests,
 # cli.*, the UI tests). Logic of its own with a unit test goes into a crate
 # below it, where the test runs (the private file of `model_import`'s inline
-# bytes: `mitcad_mcp::model_import`, core.mcp); a `#[test]` here never runs.
+# bytes: `mitcad_mcp::model_import`, core.mcp; the MCP workspace's and the
+# live print import's folder rules: `mitcad_mcp::workspace` and
+# `mitcad_mcp::print_import`, mitcad#4488); a `#[test]` here never runs.
 test = false
 doctest = false
 

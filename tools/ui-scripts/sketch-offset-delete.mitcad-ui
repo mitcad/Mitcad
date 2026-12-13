@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: MIT
+# Deleting a derived offset's whole result after reopening its sketch
+# (mitcad#4525, GitHub mitcad/Mitcad#1577), on sketch-offset-delete.json's
+# Sketch1: a closed outline of a B-spline arch and three lines, and its
+# offset 1.5 mm outward, computed from the outline after every solve: four
+# result curves and two round corners.
+#   1. One result curve alone: Delete refuses in words that say how to
+#      delete it, and nothing changes.
+#   2. All six curves of the result: Delete deletes them with the offset in
+#      one step; the outline stays. Undo brings the offset back.
+#   3. The same six curves: Cut copies them and deletes them. Undo.
+#   4. The same six curves: the context menu's Delete deletes them.
+# Run by tools/ui-sketch-offset-delete-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+capture-model-text offset '{"query":"sketch","uid":"F1"}' 'offsets.0.id'
+capture-model-text r0 '{"query":"sketch","uid":"F1"}' 'offsets.0.results.0'
+capture-model-text r1 '{"query":"sketch","uid":"F1"}' 'offsets.0.results.1'
+capture-model-text r2 '{"query":"sketch","uid":"F1"}' 'offsets.0.results.2'
+capture-model-text r3 '{"query":"sketch","uid":"F1"}' 'offsets.0.results.3'
+capture-model-text a0 '{"query":"sketch","uid":"F1"}' 'offsets.0.corners.0.arc'
+capture-model-text a1 '{"query":"sketch","uid":"F1"}' 'offsets.0.corners.1.arc'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.0.derived' '^true$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.0.corners.2' '^null$'
+
+# 1. One result curve alone: refused in words, nothing changes.
+mark
+sketch-click-curve ${r1}
+expect-selection 1 0
+key Delete
+wait-log '^Status error: Could not delete: .* follows an offset; select all of the offset.s curves to delete them together, or use Convert to Unlinked Sketch Geometry' 10
+wait-idle
+expect-no-log '^Deleted '
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.0.id' '^${offset}$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${r1}.id' '^${r1}$'
+
+# 2. The whole result: Delete takes it with the offset; the outline stays.
+# (A plain click starts a new selection; no Esc, which would leave the
+# sketch where nothing is selected.)
+mark
+sketch-click-curve ${r0}
+sketch-click-curve ${r1} ctrl
+sketch-click-curve ${r2} ctrl
+sketch-click-curve ${r3} ctrl
+sketch-click-curve ${a0} ctrl
+sketch-click-curve ${a1} ctrl
+expect-selection 6 0
+key Delete
+wait-log '^Deleted c[0-9]+(, c[0-9]+){5}$' 10
+wait-idle
+expect-no-log 'Could not delete'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.0.id' '^null$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${r0}.id' '^null$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${a1}.id' '^null$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c3.type' '^spline$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c10.type' '^line$'
+screenshot '${MITCAD_TEST_WORK}/sketch-offset-deleted.png'
+# Undo, one step: the offset and its result are back.
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.0.id' '^${offset}$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${a1}.id' '^${a1}$'
+
+# 3. Cut: the same curves copied, then deleted.
+mark
+sketch-click-curve ${r0}
+sketch-click-curve ${r1} ctrl
+sketch-click-curve ${r2} ctrl
+sketch-click-curve ${r3} ctrl
+sketch-click-curve ${a0} ctrl
+sketch-click-curve ${a1} ctrl
+expect-selection 6 0
+command sketch.cut
+wait-log '^Cut c[0-9]+(, c[0-9]+){5} from ' 10
+wait-log '^Deleted c[0-9]+(, c[0-9]+){5}$' 10
+wait-idle
+expect-no-log 'Could not cut'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.0.id' '^null$'
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.0.id' '^${offset}$'
+
+# 4. The context menu's Delete on the selected curves.
+mark
+sketch-click-curve ${r0}
+sketch-click-curve ${r1} ctrl
+sketch-click-curve ${r2} ctrl
+sketch-click-curve ${r3} ctrl
+sketch-click-curve ${a0} ctrl
+sketch-click-curve ${a1} ctrl
+expect-selection 6 0
+sketch-click-curve ${r2} right
+wait-log '^Context menu: .*Delete' 10
+popup 'Delete'
+wait-log '^Deleted c[0-9]+(, c[0-9]+){5}$' 10
+wait-idle
+expect-no-log 'Could not delete'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'offsets.0.id' '^null$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c3.type' '^spline$'
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+# One Timeline window in sight for the active design in the Floating layout
+# (mitcad#4544, follow-up of mitcad#4494), Timeline in Separate Window,
+# designs as tabs, a fresh profile, a box in the first design. The Floating
+# layout's Timeline window is shown only while its design window is
+# (MainWindow::applyTimelineHidden), so a design behind another's tab never
+# has its window in sight:
+#   1. Timeline in Separate Window: one Timeline window in sight.
+#   2. File › New Design: a tab beside the first, with the strip in its
+#      design window (a new window starts with it); the first's Timeline
+#      window hidden with its tab: none in sight.
+#   3. The new design's Timeline in its own window too: one in sight.
+#   4. The tabs switched both ways: one in sight, the shown design's.
+#   5. With the first behind the new design's tab: Alt+Shift+T off and on:
+#      none, then one in sight; back on the first's tab: one.
+# Run by tools/ui-timeline-panel-test.sh (Floating).
+expect-ever 'View area' 30
+wait-idle
+window-resize 1000 800
+window-move 10 10
+sleep 300
+wait-idle
+# A feature in the first design: File › New Design reuses an empty
+# untitled design's window (WindowManager::reusable) instead of opening a
+# tab or window beside it.
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":10,"height":5,"operation":"new_body"}}'
+wait-log '^Timeline Box1 at ' 30
+wait-idle
+expect-floating-docks timelineWindow 0
+
+# 1. In a window of its own.
+mark
+command view.timeline_window
+wait-log '^Timeline in its own window: '
+wait-idle
+sleep 300
+expect-floating-docks timelineWindow 1
+
+# 2. A new design as a tab: the strip in its design window, the first's
+# Timeline window hidden with its tab.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+sleep 600
+expect-floating-docks timelineWindow 0
+
+# 3. The new design's Timeline in its own window: the one in sight.
+mark
+command view.timeline_window
+wait-log '^Timeline in its own window: '
+wait-idle
+sleep 300
+expect-floating-docks timelineWindow 1
+
+# 4. Each tab shows its own design's Timeline window, one in sight.
+mark
+document-tab-click 0
+wait-idle
+sleep 600
+expect-floating-docks timelineWindow 1
+mark
+document-tab-click 1
+wait-idle
+sleep 600
+expect-floating-docks timelineWindow 1
+
+# 5. The first behind the new design's tab: Alt+Shift+T off and on show
+# no Timeline window of it.
+focus-main
+mark
+key alt+shift+t
+wait-log '^Timeline hidden \(Alt\+Shift\+T\)$'
+wait-idle
+sleep 300
+expect-floating-docks timelineWindow 0
+focus-main
+mark
+key alt+shift+t
+wait-log '^Timeline shown$'
+wait-idle
+sleep 600
+expect-floating-docks timelineWindow 1
+mark
+document-tab-click 0
+wait-idle
+sleep 600
+expect-floating-docks timelineWindow 1
+expect-never 'TestDriver: FAIL'

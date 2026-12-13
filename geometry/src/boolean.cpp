@@ -48,6 +48,7 @@
 #include <Geom2d_Curve.hxx>
 #include <NCollection_DataMap.hxx>
 #include <NCollection_HArray1.hxx>
+#include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_HSequence.hxx>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
@@ -60,11 +61,17 @@
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Wire.hxx>
+#include <gp.hxx>
 #include <gp_Ax3.hxx>
+#include <gp_Cylinder.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Pln.hxx>
@@ -148,19 +155,221 @@ constexpr double kSameCurve = 1.0e-7;
 // lie a period apart stays. In place, as remove_internal_edges (the result
 // is made of copies of the operands, so no operand changes). Returns how
 // many edges changed.
-int single_curve_seams(const TopoDS_Shape& result) {
+//
+// (mitcad#4417) An edge the face uses once (it bounds the face from one
+// side only) but stores two curves on, a period apart, gets the one curve
+// of its use: a cylinder or a drafted cylinder's cone cut flat along the
+// line of its seam down to a step, the face's seam left below the step.
+// The cut keeps the piece of the seam line above the step, which bounds the
+// side from one side only, with both of the seam's curves. The checker
+// passes that, but OCCT's rounding took the piece for a seam: a fillet of
+// the edge between the top and the cut face, ending on the side at that
+// piece, came out invalid at any radius (the cut of its end on the side a
+// period away from the face's outline, the piece above it left as a face
+// of its own). Where another face on the same surface uses the edge too,
+// each face has one of the curves, and both stay.
+//
+// Not where the face has another edge at the same place (both ends and the
+// middle within the edges' tolerances): such a pair is a seam split into two
+// edges, one for each side, and the side the other edge bounds is still part
+// of the face. And not where the two faces meet tangentially along the edge
+// (their normals within a degree, a smooth edge): on the strips design of
+// core.fillet_web_reported, bosses joined by a web whose arc sides run
+// tangentially into the bosses' sides, the join leaves such edges (three,
+// one at each boss), and with one curve each the rounding of the strips
+// between the bosses went another way: one built where it was refused, one
+// ran past the kernel's time limit instead of being refused within a few
+// seconds with its places. The edge of mitcad#4417 is a sharp one (the cut
+// face meets the side at a right angle). Such edges stay as the boolean
+// made them.
+struct SeamReport {
+  int lone = 0;           // edges used once that got the one curve of their use
+  int smooth = 0;         // edges used once left as they were: the faces tangent there
+  std::string described;  // each edge used once, for MITCAD_BOOLEAN_TRACE
+};
+int single_curve_seams(const TopoDS_Shape& result, SeamReport& report);
+
+// Whether MITCAD_BOOLEAN_TRACE is set (defined below).
+bool tracing();
+
+// The 3D ends and middle of an edge (single_curve_seams).
+struct EdgePoints {
+  gp_Pnt first;
+  gp_Pnt middle;
+  gp_Pnt last;
+};
+
+EdgePoints points_of(const TopoDS_Edge& edge) {
+  const BRepAdaptor_Curve curve(edge);
+  const double first = curve.FirstParameter();
+  const double last = curve.LastParameter();
+  return {curve.Value(first), curve.Value(0.5 * (first + last)), curve.Value(last)};
+}
+
+// Whether `face` has an edge other than `edge` at the same place as it.
+bool edge_alongside(const TopoDS_Edge& edge, const TopoDS_Face& face) {
+  EdgePoints here;
+  try {
+    OCC_CATCH_SIGNALS
+    here = points_of(edge);
+  } catch (const Standard_Failure&) {
+    return true;
+  }
+  for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge other = TopoDS::Edge(e.Current());
+    if (other.IsSame(edge) || BRep_Tool::Degenerated(other)) {
+      continue;
+    }
+    const double within = BRep_Tool::Tolerance(edge) + BRep_Tool::Tolerance(other) + Precision::Confusion();
+    EdgePoints there;
+    try {
+      OCC_CATCH_SIGNALS
+      there = points_of(other);
+    } catch (const Standard_Failure&) {
+      continue;
+    }
+    const bool ends = (here.first.Distance(there.first) <= within && here.last.Distance(there.last) <= within) ||
+                      (here.first.Distance(there.last) <= within && here.last.Distance(there.first) <= within);
+    if (ends && here.middle.Distance(there.middle) <= within) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The unit normal of `face`'s surface at the middle of `edge` (its curve on
+// the face as `edge` is oriented), and the point there; none where the
+// edge has no curve on the face or the surface no normal there.
+std::optional<std::pair<gp_Dir, gp_Pnt>> normal_at_middle(const TopoDS_Edge& edge, const TopoDS_Face& face) {
+  try {
+    OCC_CATCH_SIGNALS
+    double first = 0.0, last = 0.0;
+    const occ::handle<Geom2d_Curve> curve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+    if (curve.IsNull()) {
+      return std::nullopt;
+    }
+    const gp_Pnt2d uv = curve->Value(0.5 * (first + last));
+    const BRepAdaptor_Surface surface(face, false);
+    gp_Pnt point;
+    gp_Vec du, dv;
+    surface.D1(uv.X(), uv.Y(), point, du, dv);
+    const gp_Vec normal = du.Crossed(dv);
+    if (normal.Magnitude() <= gp::Resolution()) {
+      return std::nullopt;
+    }
+    return std::make_pair(gp_Dir(normal), point);
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+
+// The angle in degrees (0 to 90) between the surfaces of `face` and of the
+// other faces that use `edge` at its middle, the largest one; none where it
+// cannot be measured.
+std::optional<double> angle_along(const TopoDS_Edge& edge, const TopoDS_Face& face,
+                                  const NCollection_List<TopoDS_Shape>& faces) {
+  const auto here = normal_at_middle(edge, face);
+  if (!here) {
+    return std::nullopt;
+  }
+  std::optional<double> largest;
+  for (const TopoDS_Shape& other : faces) {
+    if (other.IsSame(face)) {
+      continue;
+    }
+    const auto there = normal_at_middle(edge, TopoDS::Face(other.Oriented(TopAbs_FORWARD)));
+    if (!there) {
+      return std::nullopt;
+    }
+    const double sine = std::min(1.0, gp_Vec(here->first).Crossed(gp_Vec(there->first)).Magnitude());
+    const double degrees = std::asin(sine) * 57.29577951308232;
+    largest = largest ? std::max(*largest, degrees) : degrees;
+  }
+  return largest;
+}
+
+int single_curve_seams(const TopoDS_Shape& result, SeamReport& report) {
   int count = 0;
+  report = SeamReport();
   BRep_Builder builder;
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+  TopExp::MapShapesAndAncestors(result, TopAbs_EDGE, TopAbs_FACE, faces_of);
+  // Whether a face other than `face` on its surface uses `edge`.
+  const auto shared_on_surface = [&](const TopoDS_Edge& edge, const TopoDS_Face& face) {
+    const int index = faces_of.FindIndex(edge);
+    if (index == 0) {
+      return false;
+    }
+    TopLoc_Location location;
+    const occ::handle<Geom_Surface>& surface = BRep_Tool::Surface(face, location);
+    for (const TopoDS_Shape& other : faces_of(index)) {
+      if (other.IsSame(face)) {
+        continue;
+      }
+      TopLoc_Location other_location;
+      const occ::handle<Geom_Surface>& other_surface = BRep_Tool::Surface(TopoDS::Face(other), other_location);
+      if (other_surface == surface && other_location.IsEqual(location)) {
+        return true;
+      }
+    }
+    return false;
+  };
   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
   for (TopExp_Explorer f(result, TopAbs_FACE); f.More(); f.Next()) {
     if (!faces.Add(f.Current())) {
       continue;
     }
     const TopoDS_Face face = TopoDS::Face(f.Current().Oriented(TopAbs_FORWARD));
+    // How often the face uses each edge, and the use of each one used once.
+    NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> uses;
+    NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> used_as;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      int* seen = uses.ChangeSeek(e.Current());
+      if (seen != nullptr) {
+        ++*seen;
+      } else {
+        uses.Bind(e.Current(), 1);
+        used_as.Bind(e.Current(), e.Current());
+      }
+    }
     NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
     for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
       const TopoDS_Edge edge = TopoDS::Edge(e.Current().Oriented(TopAbs_FORWARD));
       if (!edges.Add(edge) || BRep_Tool::Degenerated(edge) || !BRep_Tool::IsClosed(edge, face)) {
+        continue;
+      }
+      const TopoDS_Shape& use = used_as.Find(e.Current());
+      if (uses.Find(e.Current()) == 1 &&
+          (use.Orientation() == TopAbs_FORWARD || use.Orientation() == TopAbs_REVERSED) &&
+          !shared_on_surface(edge, face) && !edge_alongside(edge, face)) {
+        const int index = faces_of.FindIndex(edge);
+        const std::optional<double> angle =
+            index > 0 ? angle_along(TopoDS::Edge(use), face, faces_of(index)) : std::optional<double>();
+        const bool smooth = !angle || *angle < 1.0;
+        if (tracing()) {
+          const auto middle = normal_at_middle(TopoDS::Edge(use), face);
+          char line[200];
+          std::snprintf(line, sizeof line, " [lone seam edge at (%.4f %.4f %.4f), surface %d, faces %d, %s %s]",
+                        middle ? middle->second.X() : 0.0, middle ? middle->second.Y() : 0.0,
+                        middle ? middle->second.Z() : 0.0, static_cast<int>(BRepAdaptor_Surface(face, false).GetType()),
+                        index > 0 ? faces_of(index).Extent() : 0,
+                        angle ? (std::to_string(*angle) + " degrees").c_str() : "angle unknown",
+                        smooth ? "left" : "one curve");
+          report.described += line;
+        }
+        if (smooth) {
+          ++report.smooth;
+          continue;
+        }
+        double first = 0.0, last = 0.0;
+        const occ::handle<Geom2d_Curve> own = BRep_Tool::CurveOnSurface(TopoDS::Edge(use), face, first, last);
+        if (own.IsNull()) {
+          continue;
+        }
+        builder.UpdateEdge(edge, occ::down_cast<Geom2d_Curve>(own->Copy()), face, BRep_Tool::Tolerance(edge));
+        builder.Range(edge, face, first, last);
+        ++count;
+        ++report.lone;
         continue;
       }
       double first = 0.0, last = 0.0, other_first = 0.0, other_last = 0.0;
@@ -742,6 +951,65 @@ double distance_to(const gp_Pnt& point, const TopoDS_Shape& faces) {
   return measure.IsDone() && measure.NbSolution() > 0 ? measure.Value() : 0.0;
 }
 
+// (mitcad#4589) The part of a face's parameter range [u1, u2] x [v1, v2]
+// whose points may lie in `box`, the range narrowed to it where the
+// surface's parameters are distances along fixed directions: both on a
+// plane (the box's corners projected on its X and Y directions bound the
+// part of the plane in the box), the one along the axis on a cylinder.
+// Other surfaces keep their whole range. False where nothing of the range
+// is left. The grid of common_ball then lies where the other shape can be:
+// over a whole face, its 5 x 5 points stepped past a common volume much
+// smaller than the face (a cutter 2 mm across crossing a slab 2 mm thick
+// 600 mm along its 1000 mm sides showed no point inside the other, though
+// they hold 8 mm3 in common), and an overlap the kernel's cut missed was
+// taken for a cut that removes no material.
+bool narrowed_to(const TopoDS_Face& face, const Bnd_Box& box, double& u1, double& u2, double& v1, double& v2) {
+  if (box.IsVoid()) {
+    return false;
+  }
+  double xmin = 0, ymin = 0, zmin = 0, xmax = 0, ymax = 0, zmax = 0;
+  box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+  const gp_Pnt corners[8] = {gp_Pnt(xmin, ymin, zmin), gp_Pnt(xmax, ymin, zmin), gp_Pnt(xmin, ymax, zmin),
+                             gp_Pnt(xmax, ymax, zmin), gp_Pnt(xmin, ymin, zmax), gp_Pnt(xmax, ymin, zmax),
+                             gp_Pnt(xmin, ymax, zmax), gp_Pnt(xmax, ymax, zmax)};
+  // The range of the corners' distances from `origin` along `along`.
+  const auto spread = [&corners](const gp_Pnt& origin, const gp_Dir& along, double& first, double& last) {
+    first = Precision::Infinite();
+    last = -Precision::Infinite();
+    for (const gp_Pnt& corner : corners) {
+      const double at = gp_Vec(origin, corner).Dot(gp_Vec(along));
+      first = std::min(first, at);
+      last = std::max(last, at);
+    }
+  };
+  const BRepAdaptor_Surface surface(face, false);
+  double low = 0.0;
+  double high = 0.0;
+  switch (surface.GetType()) {
+  case GeomAbs_Plane: {
+    // ElSLib::PlaneParameters: u along the plane's X, v along its Y.
+    const gp_Ax3 frame = surface.Plane().Position();
+    spread(frame.Location(), frame.XDirection(), low, high);
+    u1 = std::max(u1, low);
+    u2 = std::min(u2, high);
+    spread(frame.Location(), frame.YDirection(), low, high);
+    v1 = std::max(v1, low);
+    v2 = std::min(v2, high);
+    return u1 <= u2 && v1 <= v2;
+  }
+  case GeomAbs_Cylinder: {
+    // ElSLib::CylinderParameters: v along the axis.
+    const gp_Ax3 frame = surface.Cylinder().Position();
+    spread(frame.Location(), frame.Direction(), low, high);
+    v1 = std::max(v1, low);
+    v2 = std::min(v2, high);
+    return v1 <= v2;
+  }
+  default:
+    return true;
+  }
+}
+
 // Whether `from` and `into` hold more than `least` (mm3) of material in
 // common, shown by a ball inside both: a point p of a face of `from` lies
 // inside `into` (`into_inside`), d from its faces; q, d/2 inside `from`
@@ -749,7 +1017,8 @@ double distance_to(const gp_Pnt& point, const TopoDS_Shape& faces) {
 // from its faces. The ball about q of radius min(d/2, t) lies inside both
 // (q is at least d/2 from the faces of `into`), and its volume is a lower
 // bound of what they have in common. The points are taken on a grid over
-// each face's parameters, those inside the face's boundary; at most
+// the part of each face's parameters that may lie in the box of `into`
+// (narrowed_to, mitcad#4589), those inside the face's boundary; at most
 // kOverlapProbes of those inside `into` are measured. A tool dipping a
 // micrometre into a face holds less than the billionth of the body in
 // common with it and shows no such ball (its cut, where the kernel makes
@@ -770,6 +1039,9 @@ bool common_ball(const TopoDS_Shape& from, Inside& from_inside, const TopoDS_Sha
     }
     double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
     BRepTools::UVBounds(face, u1, u2, v1, v2);
+    if (!narrowed_to(face, into_box, u1, u2, v1, v2)) {
+      continue;
+    }
     BRepGProp_Face normals(face);
     for (int i = 0; i < kOverlapGrid && tried < kOverlapPoints && probes < kOverlapProbes; ++i) {
       for (int j = 0; j < kOverlapGrid && tried < kOverlapPoints && probes < kOverlapProbes; ++j) {
@@ -1586,8 +1858,12 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
   if (const int faces = remove_internal_edges(operation->Shape()); faces > 0) {
     trace.note("internal edges removed from " + std::to_string(faces) + " faces");
   }
-  if (const int edges = single_curve_seams(operation->Shape()); edges > 0) {
-    trace.note("seams of no width made single on " + std::to_string(edges) + " edges");
+  SeamReport seams;
+  const int single = single_curve_seams(operation->Shape(), seams);
+  if (single > 0 || seams.smooth > 0) {
+    trace.note("seams made single on " + std::to_string(single) + " edges (" + std::to_string(seams.lone) +
+               " used once with a curve a period apart; " + std::to_string(seams.smooth) +
+               " such left, the faces tangent there)" + seams.described);
   }
   trace.mark("unify");
   // (mitcad#4015) A cut whose result has a face it made that bounds no
@@ -1651,13 +1927,39 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     }
   }
   trace.mark("kept");
+  // (mitcad#4512) A target the checker had not found valid (a stored body
+  // of an imported design with faults of its own: slivers a revolve left
+  // along a cavity, whose outlines cross themselves) passes its faults on
+  // to the result where the operation leaves its faces alone. A result
+  // whose only faults are such inherited ones (detail::inherited_faults_only:
+  // the targets' own faces and edges, unchanged, rejected there too, with
+  // only the targets' faces beside them) is as good as its targets: it is
+  // taken, and kept as not found valid. Faults of a face the operation made
+  // or changed, or of the shell or solid as a whole, still refuse it.
+  bool inherited = false;
+  const auto inherited_only = [&]() {
+    if (targets_valid) {
+      return false;
+    }
+    BRep_Builder builder;
+    TopoDS_Compound as_given;
+    builder.MakeCompound(as_given);
+    for (std::size_t i = 0; i < targets.size(); ++i) {
+      builder.Add(as_given, copy.shape(i));
+    }
+    inherited = detail::inherited_faults_only(namer.result(), as_given, ShapeMap());
+    if (inherited) {
+      trace.note("only faults of the targets");
+    }
+    return inherited;
+  };
   // What the checker saw, for the trace: the faces where the result changed
   // (and the solids of several shells it checked as solids), or the whole
   // result and why (util.hpp: a target the checker had not found valid, a
   // non-manifold edge, ...).
   detail::WhereChanged report;
-  const bool valid_after_merge =
-      !simplify || untouched || detail::is_valid_where_changed(namer.result(), kept, &report);
+  const bool valid_after_merge = !simplify || untouched ||
+                                 detail::is_valid_where_changed(namer.result(), kept, &report) || inherited_only();
   trace.mark("check");
   if (simplify && !untouched) {
     trace.note(report.whole != nullptr
@@ -1686,7 +1988,9 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     } catch (const Cancelled&) {
       throw;
     } catch (const std::runtime_error&) {
-      refused = std::current_exception();
+      if (!inherited_only()) {
+        refused = std::current_exception();
+      }
     }
     if (refused) {
       if (std::optional<detail::FaceNamer> away = with_seams_moved()) {
@@ -1698,8 +2002,9 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
                                        : "checked=" + std::to_string(report.faces) + "-faces");
   }
   trace.mark("check2");
-  // Checked, or the targets as they were (a cut that left them alone).
-  namer.set_valid(!untouched || targets_valid);
+  // Checked, or the targets as they were (a cut that left them alone); not
+  // a result taken with its targets' faults.
+  namer.set_valid((!untouched || targets_valid) && !inherited);
   if (split != nullptr) {
     // Whether a face of a target became several.
     *split = false;
@@ -1756,7 +2061,7 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
   trace.mark("rename");
   whole.set_unified(simplify);
   // As valid as the result the checker saw: the holes are as they were.
-  whole.set_valid(!untouched || targets_valid);
+  whole.set_valid((!untouched || targets_valid) && !inherited);
   return whole;
 }
 
@@ -2585,6 +2890,10 @@ std::vector<detail::FaceNamer::Piece> cut_within(const Shape& target, int tag, c
 // The contacts of a new Extrude's tool (contact.cpp, mitcad#289).
 bool detail::shapes_touch(const Shape& a, const Shape& b) { return touches(a, b); }
 
+// The proof that a cut or an intersection the kernel left without the
+// common material is wrong (mitcad#2860, mitcad#4589), for its tests.
+bool detail::shapes_overlap(const Shape& target, const Shape& tool) { return overlaps(target, tool); }
+
 namespace {
 
 // (mitcad#3678) The join of solids that only touch, made by OCCT's gluing
@@ -3368,13 +3677,17 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
             break;
           }
         }
+        // (mitcad#4589) Said with what to do (a Combine's tool body or an
+        // Extrude's profile, whatever cuts here): moved, turned or resized
+        // a little, its faces cross the target's elsewhere. The operation
+        // fails, so the caller changes no body (Combine keeps its tools).
         if (!found) {
           throw std::runtime_error(
               op == BooleanOp::Cut
                   ? "the cut removes nothing though the bodies overlap: the geometry kernel did not find where "
-                    "their faces cross"
+                    "their faces cross; move, turn or resize the cutting shape a little and try again"
                   : "the intersection is empty though the bodies overlap: the geometry kernel did not find where "
-                    "their faces cross");
+                    "their faces cross; move, turn or resize one of the bodies a little and try again");
         }
       }
       // (mitcad#2979) A cut that leaves no piece of a target is taken as the

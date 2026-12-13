@@ -1,0 +1,227 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the end of a rounding at a step back of its wall (patch 0951's
+quarter torus, PerformPivotAtStepEnd) has its cut by the stepped-back face
+computed in its exact form, so that the end is the same whichever way the
+stripe runs (mitcad#4469).
+
+The ball turns on about its contact's end P: a horn torus (both radii R)
+whose axis is P's line. The stepped-back face is a plane parallel to that
+axis, w from it (the step's depth, a few micrometres), where the torus
+pinches. The cut was a walking intersection (ChFi3d_ComputeCurves) between
+its two end points; on a design's body it failed for one direction of the
+stripe and not for the other, though the bodies before the rounding were
+the same within 1e-5 mm: the end was then made flat (PerformOneCorner, a
+piece of the step's plane), 0.089 mm off the file's torus, and a later
+rounding of the step's edges by their names took 19 mm3 more than the
+file's -0.6.
+
+On the torus (u about the axis from the ball's centre, v the tube's angle)
+the plane is R (1 + cos v) cos u = w. With y, a point's distance in the
+plane from the axis's foot, u = atan(y / w) and 1 + cos v = sqrt(w^2 + y^2)
+/ R, y from 0 (the section's point Q1) to sqrt(R^2 - w^2) (Q2, on the
+other face). ChFi3d_PivotStepCut puts 49 points on that curve, closer
+together near Q1 (y the cube of the parameter: the torus's u turns fast
+there) and interpolates the curve and its p-curves on the torus and on the
+plane with one parameter; the end is refused, as before, where the end
+points are not on that cut or the curves lie farther apart than the
+approximation tolerance.
+
+On the design: the rounding (radius 0.3) of a hook's slot outline on both
+sides, 14 edges, ending at a step of 0.0043 at each side, in the edges'
+order and reversed, on the body of the replay and on the body before
+mitcad#4391: the pivot at both ends in all four (-1.964030 mm3 each; the
+reversed order on the replay's body was -1.960130, flat). The shared
+regression cases of the OCCT lab: unchanged but for two that differ from
+run to run without the patch as well.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 6ab67bf0..79dfe21d 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -60,6 +60,8 @@
+ #include <BRep_Tool.hxx>
+ #include <ElCLib.hxx>
+ #include <ElSLib.hxx>
++#include <Geom2dAPI_Interpolate.hxx>
++#include <GeomAPI_Interpolate.hxx>
+ #include <Extrema_ExtCC.hxx>
+ #include <Extrema_ExtPC.hxx>
+ #include <Extrema_ExtPS.hxx>
+@@ -3780,6 +3782,127 @@ static occ::handle<Geom2d_Curve> ChFi3d_PCurveNear(const occ::handle<Geom_Curve>
+   return aPC;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_PivotStepCut
++// purpose  : The cut of the pivot's horn torus T (both radii R, its frame
++//            at the pivot point, X towards the ball's centre) by the plane
++//            beyond the step (B), w along X: R (1 + cos v) cos u = w, from
++//            Pd's (u, v) on T to Pf's. The curve, its p-curves on T and B
++//            (one parameter, 0 to 1) and how far apart they lie (Tol, at
++//            least Tol3d); false where the ends are not on that cut. The
++//            plane lies a step of micrometres from T's axis, where T
++//            pinches: a walking intersection there finds the cut or not by
++//            the direction it is asked in (mitcad#4469).
++//=======================================================================
++
++static bool ChFi3d_PivotStepCut(const occ::handle<Geom_Surface>& T,
++                                const double                     R,
++                                const double                     w,
++                                const NCollection_Array1<double>& Pd,
++                                const NCollection_Array1<double>& Pf,
++                                const occ::handle<Geom_Surface>& B,
++                                const double                     Tol3d,
++                                occ::handle<Geom_Curve>&         C,
++                                occ::handle<Geom2d_Curve>&       PT,
++                                occ::handle<Geom2d_Curve>&       PB,
++                                double&                          Tol)
++{
++  if (!(w > 0.) || !(w < R))
++  {
++    return false;
++  }
++  const double ud = Pd(1), vd = Pd(2), uf = Pf(1), vf = Pf(2);
++  // v - v2 from Q2's v (the end where 1 + cos v = 1) as u turns to Q1's
++  // (cos u = 1): the tube's angle past a right angle.
++  const auto past = [&](const double u) {
++    const double c = std::cos(u);
++    if (c <= 0.)
++    {
++      return -1.;
++    }
++    const double cv = std::min(1., std::max(-1., w / (R * c) - 1.));
++    return std::acos(cv) - 0.5 * M_PI;
++  };
++  // Which end is Q2: the one with v a right angle from the period.
++  const double pd = past(ud), pf = past(uf);
++  if (pd < -Precision::Angular() || pf < -Precision::Angular())
++  {
++    return false;
++  }
++  const bool   q2AtD = pd < pf;
++  const double u2 = q2AtD ? ud : uf, v2 = q2AtD ? vd : vf;
++  const double u1 = q2AtD ? uf : ud, v1 = q2AtD ? vf : vd;
++  const double sgn = v1 > v2 ? 1. : -1.;
++  // Both ends on the cut (within a thousandth of the tolerance).
++  const auto at = [&](const double u) { return v2 + sgn * (past(u) - past(u2)); };
++  const auto onCut = [&](const double u, const double v) {
++    return T->Value(u, at(u)).Distance(T->Value(u, v)) <= 1.e-3 * Tol3d + Precision::Confusion();
++  };
++  if (!onCut(u1, v1) || !onCut(u2, v2))
++  {
++    return false;
++  }
++  // The cut in the plane: at distance y from the axis's foot, its point is
++  // at rho = sqrt(w^2 + y^2) from the axis, so u = atan(y / w) from Q1's
++  // and 1 + cos v = rho / R; y runs from 0 at Q1 to sqrt(R^2 - w^2) at Q2. The
++  // torus's u turns fast near Q1 (y within w): the points lie closer there
++  // (y as the cube of the parameter).
++  const double yMax = std::sqrt(R * R - w * w);
++  const double sgnU = (u2 - u1) >= 0. ? 1. : -1.;
++  const int                                  n   = 48;
++  occ::handle<NCollection_HArray1<gp_Pnt>>   aP  = new NCollection_HArray1<gp_Pnt>(1, n + 1);
++  occ::handle<NCollection_HArray1<gp_Pnt2d>> aUV = new NCollection_HArray1<gp_Pnt2d>(1, n + 1);
++  occ::handle<NCollection_HArray1<gp_Pnt2d>> aBV = new NCollection_HArray1<gp_Pnt2d>(1, n + 1);
++  occ::handle<NCollection_HArray1<double>>   aT  = new NCollection_HArray1<double>(1, n + 1);
++  for (int i = 0; i <= n; i++)
++  {
++    const double s   = double(i) / n;
++    const double q   = q2AtD ? 1. - s : s; // 0 at Q1, 1 at Q2
++    const double y   = yMax * q * q * q;
++    const double rho = std::sqrt(w * w + y * y);
++    const double u   = (i == 0) ? ud : (i == n) ? uf : u1 + sgnU * std::atan2(y, w);
++    const double v   = (i == 0) ? vd
++                     : (i == n) ? vf
++                                : v2 + sgn * (std::acos(std::min(1., std::max(-1., rho / R - 1.))) - 0.5 * M_PI);
++    const gp_Pnt X = T->Value(u, v);
++    GeomAPI_ProjectPointOnSurf aPr(X, B);
++    if (aPr.NbPoints() == 0 || aPr.LowerDistance() > Tol3d)
++    {
++      return false;
++    }
++    double bu = 0., bv = 0.;
++    aPr.LowerDistanceParameters(bu, bv);
++    aP->SetValue(i + 1, X);
++    aUV->SetValue(i + 1, gp_Pnt2d(u, v));
++    aBV->SetValue(i + 1, gp_Pnt2d(bu, bv));
++    aT->SetValue(i + 1, s);
++  }
++  GeomAPI_Interpolate   aI3(aP, aT, false, Precision::Confusion());
++  Geom2dAPI_Interpolate aIT(aUV, aT, false, Precision::PConfusion());
++  Geom2dAPI_Interpolate aIB(aBV, aT, false, Precision::PConfusion());
++  aI3.Perform();
++  aIT.Perform();
++  aIB.Perform();
++  if (!aI3.IsDone() || !aIT.IsDone() || !aIB.IsDone())
++  {
++    return false;
++  }
++  C  = aI3.Curve();
++  PT = aIT.Curve();
++  PB = aIB.Curve();
++  double aGap = 0.;
++  for (int i = 0; i <= 4 * n; i++)
++  {
++    const double   s  = double(i) / (4 * n);
++    const gp_Pnt   X  = C->Value(s);
++    const gp_Pnt2d uv = PT->Value(s), bv = PB->Value(s);
++    aGap = std::max(aGap, X.Distance(T->Value(uv.X(), uv.Y())));
++    aGap = std::max(aGap, X.Distance(B->Value(bv.X(), bv.Y())));
++  }
++  Tol = std::max(Tol3d, 1.5 * aGap);
++  return aGap <= Tol3d;
++}
++
+ //=======================================================================
+ // function : PerformPivotAtStepEnd
+ // purpose  : See the header.
+@@ -4127,8 +4250,6 @@ bool ChFi3d_Builder::PerformPivotAtStepEnd(const int Index)
+     const occ::handle<Geom2d_Curve> Pc2t = ChFi3d_PCurveNear(C2c, a2, b2, aTor, s == 1 ? tQ1 : tC2uv);
+     // The cut by Fb, in the stripe's direction (from the section to Q2 at
+     // its last end, from Q2 to the section at its first).
+-    occ::handle<GeomAdaptor_Surface> HTor = new GeomAdaptor_Surface(aTorDirect);
+-    occ::handle<BRepAdaptor_Surface> HB   = new BRepAdaptor_Surface(Fb, false);
+     gp_Pnt2d                         bQ1, bQ2;
+     {
+       double u = 0., v = 0.;
+@@ -4167,13 +4288,24 @@ bool ChFi3d_Builder::PerformPivotAtStepEnd(const int Index)
+     occ::handle<Geom_Curve>   Cb;
+     occ::handle<Geom2d_Curve> PcbT, PcbB;
+     double                    tolb = tolapp3d;
++    // (Its exact form: the plane runs w from the torus's axis, where the
++    // torus pinches; a walking intersection there depends on the direction,
++    // mitcad#4469.)
++    bool aCut = false;
+     try
+     {
+       OCC_CATCH_SIGNALS
+-      if (!ChFi3d_ComputeCurves(HTor, HB, Pd, Pf, Cb, PcbT, PcbB, tolapp3d, tol2d, tolb))
+-      {
+-        continue;
+-      }
++      aCut = ChFi3d_PivotStepCut(aTorDirect,
++                                 R,
++                                 gp_Vec(P, PlB.Location()).Dot(gp_Vec(Xt)),
++                                 Pd,
++                                 Pf,
++                                 BRep_Tool::Surface(Fb),
++                                 tolapp3d,
++                                 Cb,
++                                 PcbT,
++                                 PcbB,
++                                 tolb);
+     }
+     catch (Standard_Failure const& anException)
+     {
+@@ -4182,6 +4314,9 @@ bool ChFi3d_Builder::PerformPivotAtStepEnd(const int Index)
+       {
+         throw;
+       }
++    }
++    if (!aCut)
++    {
+       continue;
+     }
+     if (Cb.IsNull() || PcbT.IsNull() || PcbB.IsNull())

@@ -8,9 +8,9 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::classes::{self, *};
 use super::ir::{
-    ConstraintF3d, DimensionF3d, ErrorRef, Geometry, IDENTITY, Mat4, ModelFrame, RefValue,
-    Reference, SketchConstraint, SketchCounts, SketchCurve, SketchDetail, SketchDimension,
-    SketchEntityRef, SketchPoint, Vec3,
+    AngularMeasurement, ConstraintF3d, DimensionF3d, ErrorRef, Geometry, IDENTITY, Mat4,
+    ModelFrame, RefValue, Reference, SketchConstraint, SketchCounts, SketchCurve, SketchDetail,
+    SketchDimension, SketchEntityRef, SketchPoint, Vec3,
 };
 use super::stream::{
     Object, Segment, f64_at, f64s_at, header_end, hex, i32_at, py_sum, slice, str16_at, u32_at,
@@ -29,6 +29,20 @@ pub struct PointGeom {
     pub flags: [u8; 8],
     /// Sketch space, cm.
     pub xyz: Vec3,
+    /// The point is fixed ([`point_is_fixed`]).
+    pub fixed: bool,
+}
+
+/// Whether a sketch point with these flag bytes (lanes, from 0) is fixed,
+/// for the point class's version: lane 3 set, with lane 5 on the sketch's
+/// origin point (mitcad#641: lanes 3 and 5, on exactly one point of each
+/// sketch, the first, at the origin, in the 40 designs looked at), and, from
+/// class version 11, lanes 4 and 5 clear on a point the user fixed
+/// (mitcad#4377: the reference model `con_fix`'s two fixed points; the
+/// others store all three lanes clear). As a free point the origin let a
+/// sketch tied to it slide when a dimension changed.
+pub fn point_is_fixed(flags: &[u8; 8], version: u32) -> bool {
+    flags[3] == 1 && (flags[5] == 1 || (version >= 11 && flags[4] == 0))
 }
 
 /// A sketch line `DCA267ED` (and subclasses): `f64 start[3] | delta[3] |
@@ -105,9 +119,38 @@ impl SketchTransform {
     }
 }
 
+/// Traces (`MITCAD_IMPORT_TRACE`) the points of a sketch that set lane 3
+/// without lane 5 (a point the user may have fixed, not the sketch's
+/// origin) or that set lane 1 or 2, with all their lanes, their place (mm)
+/// and whether [`point_is_fixed`] takes them as fixed (mitcad#4546: such
+/// points are measured against the file's solved sketch).
+fn trace_fixed_lanes(seg: &Segment, sketch: u64, ids: &IdTable, pts: &HashMap<u64, PointGeom>) {
+    static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*TRACE.get_or_init(|| std::env::var_os("MITCAD_IMPORT_TRACE").is_some()) {
+        return;
+    }
+    let version = seg.class_by_guid(SKETCH_POINT).map_or(0, |c| c.version);
+    for (e, p) in ids.iter() {
+        let traced = |g: &&PointGeom| {
+            (g.flags[3] == 1 && g.flags[5] == 0) || g.flags[1] != 0 || g.flags[2] != 0
+        };
+        let Some(g) = pts.get(&e).filter(traced) else {
+            continue;
+        };
+        eprintln!(
+            "f3d: sketch object {sketch}: point {p} lanes {:?} (point class version {version}) at [{:.4}, {:.4}] mm: {}",
+            g.flags,
+            g.xyz[0] * 10.0,
+            g.xyz[1] * 10.0,
+            if g.fixed { "fixed" } else { "free" }
+        );
+    }
+}
+
 /// Sketch points by object id.
 pub fn points(seg: &Segment) -> HashMap<u64, PointGeom> {
     let mut out = HashMap::new();
+    let version = seg.class_by_guid(SKETCH_POINT).map_or(0, |c| c.version);
     for o in seg.objects_of_kind(SKETCH_POINT) {
         let d = seg.data(o);
         let Some(root) = seg.root_part(d) else {
@@ -138,6 +181,7 @@ pub fn points(seg: &Segment) -> HashMap<u64, PointGeom> {
             PointGeom {
                 flags,
                 xyz: vec3(&xyz),
+                fixed: point_is_fixed(&flags, version),
             },
         );
     }
@@ -996,6 +1040,103 @@ pub fn parse_constraint(seg: &Segment, o: &Object) -> Option<ConstraintRaw> {
         });
     }
     None
+}
+
+/// The three bytes of a tangency relation ([`TANGENCY_CONSTRAINT`],
+/// mitcad#4377), its own part between the root part's attributes and the
+/// sketch reference, each 0 or 1, for its entities in their stored
+/// (semantic) order: the first curve's end at the contact (1 its stored
+/// start, 0 its end), the second curve's, and whether the curves' own
+/// directions agree there (1) or are opposite (0). The reference model
+/// `con_smooth` (a fitted spline from the end of an arc on, smooth there):
+/// `1 0 1`, the spline's start on the arc's end. `None` for a relation of
+/// another class (a tangency of the shared class has no such bytes) and
+/// for a part that is not three such bytes.
+pub fn tangency_flags(seg: &Segment, id: u64, c: &ConstraintRaw) -> Option<[u8; 3]> {
+    if seg.guid_of(id) != Some(TANGENCY_CONSTRAINT) {
+        return None;
+    }
+    let (start, end) = c.tail?;
+    let d = seg.data(seg.object(id)?);
+    match d.get(start..end)? {
+        &[a, b, s] if a <= 1 && b <= 1 && s <= 1 => Some([a, b, s]),
+        _ => None,
+    }
+}
+
+/// The measurement of an angular dimension ([`ANGULAR_DIMENSION`],
+/// mitcad#4377). The dimension's record is `u8 1 | u32 n | n × (ref
+/// operand | u32 ordinal) | attributes` (its first operand a reference to
+/// record 0, the others the two lines) and then the 146-byte measurement:
+/// `f64 angle | u32 quadrant | 00 00 | u32 word | f64 points[4][3] | f64
+/// arc point[3] | f64 arc radius` (cm, radians; [`AngularMeasurement`]).
+/// The angle is the one between `P0 - P1` and `P2 - P3` for quadrant 0 or
+/// 2, else its supplement; a measurement where it is not (to 1e-6 rad), or
+/// whose values are not finite, is not read (`None`), so that a misread
+/// one never decides the sector. The reference model `dim_angular`: 30°,
+/// quadrant 3, its arc in the sector of `P0 - P1` and `P3 - P2`.
+pub fn angular_measurement(seg: &Segment, o: &Object) -> Option<AngularMeasurement> {
+    let d = seg.data(o);
+    let p = header_end(d)?;
+    if *d.get(p)? != 1 {
+        return None;
+    }
+    let n = u32_at(d, p + 1)?;
+    if !(2..=4).contains(&n) {
+        return None;
+    }
+    let mut q = p + 5;
+    for _ in 0..n {
+        let end = match seg.ref_at(d, q) {
+            Some(r) => r.end,
+            // The first operand: a reference to record 0.
+            None if d.get(q) == Some(&1)
+                && u64_at(d, q + 1) == Some(0)
+                && d.get(q + 9..q + 11) == Some(&[0, 0][..]) =>
+            {
+                q + 11
+            }
+            None => return None,
+        };
+        q = end + 4;
+    }
+    let m = attributes_end(d, q)?;
+    let angle = f64_at(d, m)?;
+    let quadrant = u32_at(d, m + 8)?;
+    if d.get(m + 12..m + 14) != Some(&[0, 0][..]) || quadrant > 3 {
+        return None;
+    }
+    let word = u32_at(d, m + 14)?;
+    let v = f64s_at(d, m + 18, 16)?;
+    if !angle.is_finite() || v.iter().any(|x| !x.is_finite()) {
+        return None;
+    }
+    let point = |i: usize| [v[3 * i], v[3 * i + 1], v[3 * i + 2]];
+    let sub = |a: Vec3, b: Vec3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let dot = |a: Vec3, b: Vec3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let (u, w) = (sub(point(0), point(1)), sub(point(2), point(3)));
+    let lengths = dot(u, u).sqrt() * dot(w, w).sqrt();
+    if lengths <= 1e-12 {
+        return None;
+    }
+    let between = (dot(u, w) / lengths).clamp(-1.0, 1.0).acos();
+    let measured = if quadrant % 2 == 1 {
+        std::f64::consts::PI - between
+    } else {
+        between
+    };
+    if (measured - angle).abs() > 1e-6 {
+        return None;
+    }
+    Some(AngularMeasurement {
+        angle: Some(angle),
+        quadrant: Some(quadrant),
+        quadrant_word: Some(word),
+        points: Some((0..4).map(point).collect()),
+        arc_point: Some(point(4)),
+        arc_radius: Some(v[15]),
+        ..AngularMeasurement::default()
+    })
 }
 
 /// The part of a text's path constraint ([`TEXT_PATH_CONSTRAINT`],
@@ -1952,20 +2093,15 @@ pub fn sketch_details(seg: &Segment) -> (Vec<SketchInfo>, HashMap<u64, (u64, Str
             curves.push(rec);
         }
 
+        trace_fixed_lanes(seg, s.id, &pid, &pts);
         let points = pid
             .iter()
             .map(|(e, p)| SketchPoint {
                 id: Some(p.clone()),
                 xyz: pts.get(&e).map(|g| g.xyz),
-                // The sketch's origin point is fixed (mitcad#641): flag
-                // bytes 3 and 5 set, on exactly one point of each sketch
-                // (the first, at the origin) in the 40 designs looked at.
-                // As a free point it let a sketch tied to the origin slide
-                // when a dimension changed.
-                is_fixed: pts
-                    .get(&e)
-                    .filter(|g| g.flags[3] == 1 && g.flags[5] == 1)
-                    .map(|_| true),
+                // The sketch's origin point and the points the user fixed
+                // (mitcad#641, mitcad#4377; `point_is_fixed`).
+                is_fixed: pts.get(&e).filter(|g| g.fixed).map(|_| true),
                 connected: Some(Some(connected.get(&e).cloned().unwrap_or_default())),
                 ..SketchPoint::default()
             })
@@ -1996,6 +2132,7 @@ pub fn sketch_details(seg: &Segment) -> (Vec<SketchInfo>, HashMap<u64, (u64, Str
                 rec.refs = Some(entities_refs(pc.entities.iter().map(|&e| local(e))));
                 rec.f3d = Some(ConstraintF3d {
                     mask: Some(pc.mask),
+                    tangency: tangency_flags(seg, c, &pc).map(|f| f.to_vec()),
                     ..ConstraintF3d::default()
                 });
                 let props = constraint_props(seg, c, &pc, &offsets, &|e| {
@@ -2148,11 +2285,17 @@ pub fn sketch_details(seg: &Segment) -> (Vec<SketchInfo>, HashMap<u64, (u64, Str
                 if !props.is_empty() {
                     rec.props = Some(props);
                 }
+                // The sector an angle is shown in (mitcad#4377).
+                let angular = seg
+                    .object(x)
+                    .filter(|_| g == ANGULAR_DIMENSION)
+                    .and_then(|o| angular_measurement(seg, o));
                 rec.f3d = Some(DimensionF3d {
                     class: Some(g),
                     flags: Some(pd.flags.as_deref().map(hex)),
                     expression: pd.expression.clone().filter(|_| pd.holder.is_none()),
                     axis_length: axis_length.then_some(true),
+                    angular,
                     ..DimensionF3d::default()
                 });
             }
@@ -2340,6 +2483,10 @@ fn external_ref(seg: &Segment, id: u64) -> Reference {
         ..ErrorRef::default()
     })
 }
+
+// Fixed points, tangency bytes and angular sectors (mitcad#4377).
+#[cfg(test)]
+mod relations_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
-# check-all sources: app/sketch/SketchOverlay.cpp app/sketch/SketchOverlay.hpp app/framework/FloatingLayout.cpp
+# check-all sources: app/sketch/SketchOverlay.cpp app/sketch/SketchOverlay.hpp app/sketch/SketchReadouts.cpp app/sketch/SketchReadouts.hpp app/framework/FloatingLayout.cpp
 # check-all sources: app/OcctViewer.hpp app/OcctViewer.cpp app/framework/Language.cpp app/translations
 # check-all sources: app/browser/BrowserPanel.cpp app/view/AnnotationsWindow.cpp app/MainWindowMeasurements.cpp
 # check-all sources: core/model-api/src/annotations.rs core/model/src/document/annotations.rs tools/cli
@@ -151,6 +151,11 @@ ui_step "pointer into the view"         xdotool mousemove $(ui_view_at 40 55)
 ui_expect_new "Sketch pointer x " "the pointer's place logged"
 ui_sync
 expect_clear "the pointer in the view"
+# One width and one left edge for the badge and the pointer's place
+# (mitcad#4493, GitHub mitcad/Mitcad#1573): the widest row's.
+[ "${BADGE[2]}" = "${BADGE[6]}" ] && [ "${BADGE[0]}" = "${BADGE[4]}" ] ||
+  ui_fail "the badge (${BADGE[0]},${BADGE[1]} ${BADGE[2]}x${BADGE[3]}) and the pointer's place (${BADGE[4]},${BADGE[5]} ${BADGE[6]}x${BADGE[7]}) differ in width or left edge"
+echo "ok   the badge and the pointer's place ${BADGE[2]} px wide from x ${BADGE[0]}"
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 
 echo "--- The labels rolled back with Extrude1, no warning"

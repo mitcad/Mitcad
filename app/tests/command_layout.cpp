@@ -213,6 +213,29 @@ void shippedDefaultTests() {
   CHECK(!layout.unplaced.contains(QStringLiteral("insert.mount_part")));
   CHECK(layout.hasButton(QStringLiteral("ASSEMBLY/INSERT"), QStringLiteral("insert.library_component")));
   CHECK(layout.hasButton(QStringLiteral("ASSEMBLY/INSERT"), QStringLiteral("insert.component")));
+  // Solid › Insert (mitcad#4193): Insert from Library its one button, the
+  // menu in five sections: the components, Import and Insert Mesh, the
+  // drawings and points, the references, Decal.
+  if (const std::vector<mitcad::LayoutEntry>* solidInsert = layout.entries(QStringLiteral("SOLID/INSERT"))) {
+    QStringList menu;
+    QStringList buttons;
+    for (const mitcad::LayoutEntry& entry : *solidInsert) {
+      menu << (entry.kind == mitcad::LayoutEntry::Kind::Separator ? QStringLiteral("-") : entry.id);
+      if (entry.button) {
+        buttons << entry.id;
+      }
+    }
+    CHECK(menu == (QStringList{QStringLiteral("insert.library_component"), QStringLiteral("insert.component"),
+                               QStringLiteral("insert.open_design"), QStringLiteral("insert.component_web"),
+                               QStringLiteral("insert.board"), QStringLiteral("-"), QStringLiteral("file.import"),
+                               QStringLiteral("insert.mesh"), QStringLiteral("-"), QStringLiteral("insert.dxf"),
+                               QStringLiteral("insert.svg"), QStringLiteral("insert.points"), QStringLiteral("-"),
+                               QStringLiteral("insert.image_reference"), QStringLiteral("insert.point_cloud"),
+                               QStringLiteral("-"), QStringLiteral("insert.decal")}));
+    CHECK(buttons == QStringList{QStringLiteral("insert.library_component")});
+  } else {
+    CHECK(false);
+  }
   CHECK(home("assemble.joint") == QStringLiteral("ASSEMBLY/ASSEMBLE"));
   CHECK(home("assemble.explode") == QStringLiteral("ASSEMBLY/ASSEMBLE"));
   CHECK(home("surface.thicken") == QStringLiteral("SURFACE/MODIFY"));

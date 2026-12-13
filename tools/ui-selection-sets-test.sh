@@ -19,7 +19,9 @@
 #     Selection Set and Rename Selection Set (mitcad#3102); the set's row
 #     highlighted while its menu is open, the selection kept for Add
 #     Selection and Replace with Selection (mitcad#3262); the set's eye on
-#     a mixed set and on a shown one (mitcad#3263); Undo of each step.
+#     a mixed set and on a shown one (mitcad#3263); Isolate and Unisolate
+#     on the set's row, and Isolate on a row selected with another
+#     (mitcad#4572); Undo of each step.
 #   - Saved: the design keeps the set (selection-sets-check.json).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

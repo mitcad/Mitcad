@@ -492,7 +492,7 @@ that name. It is fixed.
 |---|---|---|---|
 | `face` | On the face that the component lies with. Its z points out of the component | A flat face or a plane, where you click, face to face | `rigid` (fixed), `planar` (free on the face: it slides and turns), `revolute` (it turns) |
 | `shaft` | On a screw's or a pin's axis, at the face that bears on the hole's rim (under a head). Its z goes along the shank towards the tip | A hole: its round face or its rim, at the end towards the viewer, coaxial | `rigid`, `revolute`, `cylindrical` (it turns and slides), `slider` (it slides along the axis) |
-| `hole` | On the axis of the component's hole. Its z points out of the face that goes on. Optionally `diameter` (a length above 0, also a shaft's): the model's `build_mount` sizes the profile's hole and the screw by it ([commands.md](../core/model-api/src/commands.md#mount-component); its Build command is hidden in the UI for now, mitcad#4451) | A shaft: its round face or its end rim | As `shaft` |
+| `hole` | On the axis of the component's hole. Its z points out of the face that goes on. Optionally `diameter` (a length above 0, also a shaft's): Build's Mount Component sizes the profile's hole and the screw by it ([Mount Component](user-guide.md#mount-component)) | A shaft: its round face or its end rim | As `shaft` |
 | `grid` | At a corner of a grid of cells on the component's face. Its x and y go along the cells. Its z points out of the component. It has `pitch` (two lengths) and `cells` (two counts), and optionally `height` (a length: the free height above the cells, up to a lid or the drawer above; like the others a number or an expression of the parameters) and `system` (the name of the system its cells are made for, [Systems](#systems-of-mount-frames)) | Other components stand on it. With `height`, one that reaches higher is refused. Beside it, another component with a grid of its pitch, by an edge frame ([Boards edge to edge](#boards-edge-to-edge)) | `rigid` |
 | `foot` | In the middle of the face with which a component stands on a grid. Its z points out of the component. It has `footprint` (the cells that it covers along its x and y), optionally `pitch` (the grid that it fits), optionally `height` (the component's height above the foot, only where its own bounds do not give the right one) and optionally `systems` (the grid systems that it fits) | A grid's cells: those under the click, with its footprint turned in quarter turns; elsewhere a flat face or a plane, by the part's face frame when it has one, else as a face frame itself, at the click and turned by any angle | `rigid` |
 
@@ -1534,6 +1534,35 @@ download limit and can be large. Insert fetches it:
    library component is placed (Place Component where it has mount
    frames), and the design pins the version as it pins every library
    component.
+
+A Community library fetched once keeps offering MitCad Cloud's newer
+approved versions (mitcad#4192). Its components are listed as installed
+ones, and their Version row lists the versions in the library cache
+together with `library_info`'s versions (newest first, hidden ones left
+out). A version not in the cache yet is marked as such, e.g.
+`0.2.0 (not downloaded)`:
+
+- The newest version is chosen for a new insert, as for any library.
+  While a version not downloaded is chosen, its details and picture come
+  from the catalogue (`GET /library-components?library=<id>`).
+- Insert on it gets it as above (the question with its size, the fetch,
+  then the component selected as installed at that version); a second
+  Insert places it. A version in the cache is never downloaded again.
+- **Update** in Insert from Library fetches the Library Sources as
+  before. While MitCad Cloud is on, it also reads the Community catalogue
+  and each fetched Community library's `library_info` again. It
+  downloads nothing; its report names the Community libraries that have
+  a newer version. A Community library is not a git source, so it is
+  never fetched as one.
+- Components in This Design › **Check for Newer Versions** asks MitCad
+  Cloud for the versions of the parts' Community libraries. A newer one
+  is named in the part's Status ("a newer version in the Community
+  library: 0.2.0 (not downloaded)") and listed in its Version drop-down.
+  It is fetched only when you choose it (the same question first); the
+  part changes to it with Update.
+
+Designs that use an older version keep it: each part pins its version's
+commit, which stays in the cache.
 
 ## MitCad's component library
 

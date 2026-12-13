@@ -86,6 +86,30 @@ pub struct BodyBlob {
     pub history: bool,
 }
 
+/// The asset folders that hold a flat pattern (mitcad#4318) are named
+/// this, the second and later ones with `_2`, `_3`, ...: each is a
+/// sheet-metal component's developed blank with a design and a body
+/// history of its own, beside the design's asset.
+pub const FLAT_PATTERN_ASSET: &str = "FlatPatternAssetSubType";
+
+/// Whether an asset folder holds a flat pattern ([`FLAT_PATTERN_ASSET`]).
+pub fn is_flat_pattern_asset(asset: &str) -> bool {
+    asset.strip_prefix(FLAT_PATTERN_ASSET).is_some_and(|rest| {
+        rest.is_empty()
+            || rest
+                .strip_prefix('_')
+                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    })
+}
+
+impl BodyBlob {
+    /// Whether the blob is a flat pattern's (mitcad#4318): its bodies are
+    /// no bodies of the design.
+    pub fn in_flat_pattern(&self) -> bool {
+        is_flat_pattern_asset(&self.asset)
+    }
+}
+
 /// Where a design stream names a blob (`BREP.<guid>.smb` in UTF-16).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BlobReference {
@@ -350,6 +374,19 @@ impl F3dFile {
             .collect()
     }
 
+    /// The asset folders that hold a flat pattern (mitcad#4318), sorted.
+    pub fn flat_pattern_assets(&self) -> Vec<String> {
+        let mut assets: Vec<String> = self
+            .entries()
+            .into_iter()
+            .filter_map(|e| e.asset)
+            .filter(|a| is_flat_pattern_asset(a))
+            .collect();
+        assets.sort();
+        assets.dedup();
+        assets
+    }
+
     /// The entries of the mesh bodies' containers (mitcad#1366), in the
     /// archive's order.
     pub fn mesh_entries(&self) -> Vec<String> {
@@ -460,5 +497,36 @@ mod tests {
         assert_eq!(refs[0].context, vec!["Bracket".to_string()]);
         assert!(refs[1].blob.ends_with(".smbh"));
         assert_eq!(refs[1].context, vec!["Bracket".to_string()]);
+    }
+
+    /// mitcad#4318: the flat patterns' assets beside the design's, each
+    /// with a body blob pair of its own.
+    #[test]
+    fn tells_the_flat_patterns_blobs_from_the_designs() {
+        let zip = crate::zip::stored_zip(&[
+            ("A/Design1/BulkStream.dat", b"x"),
+            ("A/Breps.BlobParts/BREP.abc.smbh", b"y"),
+            ("FlatPatternAssetSubType/Manifest.dat", b"m"),
+            ("FlatPatternAssetSubType/Breps.BlobParts/BREP.f1.smb", b"y"),
+            ("FlatPatternAssetSubType/Breps.BlobParts/BREP.f1.smbh", b"y"),
+            (
+                "FlatPatternAssetSubType_2/Breps.BlobParts/BREP.f2.smbh",
+                b"y",
+            ),
+        ]);
+        let f = F3dFile::from_bytes(zip).unwrap();
+        let flat: Vec<bool> = f
+            .body_blobs()
+            .iter()
+            .map(BodyBlob::in_flat_pattern)
+            .collect();
+        assert_eq!(flat, vec![false, true, true, true]);
+        assert_eq!(
+            f.flat_pattern_assets(),
+            vec!["FlatPatternAssetSubType", "FlatPatternAssetSubType_2"]
+        );
+        assert!(!is_flat_pattern_asset("FlatPatternAssetSubTypeX"));
+        assert!(!is_flat_pattern_asset("FlatPatternAssetSubType_"));
+        assert!(!is_flat_pattern_asset("Animation"));
     }
 }

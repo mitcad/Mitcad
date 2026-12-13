@@ -300,22 +300,36 @@ impl SketchEdit<'_> {
     /// ([`SketchEdit::skip_deleted_copies`], mitcad#2007). A deleted
     /// projected point that a curve of the sketch's own still uses becomes
     /// an ordinary point of that curve instead (mitcad#3182,
-    /// [`SketchEdit::projected_points_kept`]).
+    /// [`SketchEdit::projected_points_kept`]). All of a derived offset's
+    /// curves picked go with its record; a part of them alone is refused
+    /// ([`SketchEdit::whole_derived`], mitcad#4525).
     pub fn remove(&mut self, items: &[Item]) -> Result<(), String> {
         let mut entities = BTreeSet::new();
         let mut texts = BTreeSet::new();
         let mut constraints = BTreeSet::new();
+        // A derived offset's result goes whole, all of its curves picked,
+        // with its record; a part of it alone is refused (mitcad#361,
+        // mitcad#4525).
+        let picked: BTreeSet<EntityUid> = items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Entity(r) => Some(r.uid()),
+                _ => None,
+            })
+            .collect();
+        let whole = self.whole_derived(&picked)?;
         for item in items {
             match item {
                 Item::Entity(r) => {
                     let e = self.entity(r.uid())?;
-                    // A part of a derived offset goes only with the offset
-                    // (mitcad#361).
-                    self.editable(r.uid())?;
                     if e.is_point() != r.is_point() {
                         return Err(format!("{r} is a {}", e.kind.type_name()));
                     }
-                    entities.insert(r.uid());
+                    // A point of the whole result goes with its curves, unless
+                    // a curve outside the result still uses it (below).
+                    if !whole.points.contains(&r.uid()) {
+                        entities.insert(r.uid());
+                    }
                 }
                 Item::Text(t) => {
                     if !self.def.texts.iter().any(|x| x.id == *t) {
@@ -341,6 +355,8 @@ impl SketchEdit<'_> {
                 }
             }
         }
+        // The whole result's curves, corners and helpers (mitcad#4525).
+        entities.extend(whole.curves.iter().copied());
         // A block instance goes whole (mitcad#2110).
         self.whole_instances(&mut entities);
         // A deleted projected point that a curve of the sketch's own uses
@@ -396,6 +412,9 @@ impl SketchEdit<'_> {
         // which does not make it again (mitcad#2007).
         self.skip_deleted_copies(&entities);
         self.drop_entities(&entities);
+        // The derived offsets deleted whole go with their records, which
+        // would otherwise make their curves again (mitcad#4525).
+        self.drop_constraints(&whole.offsets);
         self.unproject_points(&unprojected);
         self.def.texts.retain(|t| !texts.contains(&t.id));
         // Their text parameters' links go with them (mitcad#664).

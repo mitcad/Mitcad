@@ -631,7 +631,9 @@ which.
   frame.
 - `Point`: `id`, `xyz` (sketch space), `isFixed`, `isReference`,
   `isFullyConstrained?`, `connected` (ids of connected curves; null for an
-  entity that could not be resolved).
+  entity that could not be resolved). The stream decoder's `isFixed`: the
+  sketch's origin point and, from the point class's version 11, a point
+  the user fixed (flag lane 3 set, lanes 4 and 5 clear; mitcad#4377).
 - `Curve`: `id`, `type` (`SketchLine`, `SketchCircle`, `SketchArc`,
   `SketchEllipse`, `SketchEllipticalArc`, `SketchFittedSpline`,
   `SketchFixedSpline`, `SketchControlPointSpline`, `SketchConicCurve`),
@@ -662,7 +664,11 @@ which.
   point spline's polygon and the spline) and `TextBoxConstraint` (bit 40:
   the four lines of a sketch text's box, and its corner point in some
   files) and `TextPathConstraint` (bit 41: a text and its path curve,
-  mitcad#1177).
+  mitcad#1177). A tangent or smooth relation of the tangency class
+  (`24DB790E`) has `_f3d.tangency` (mitcad#4377): three bytes, each 0 or
+  1, for its curves in `refs` order: the first curve's end at the contact
+  (1 its stored start, 0 its end), the second curve's, and whether their
+  directions agree there.
 - `Dimension`: `id`, `type` (`SketchLinearDimension`,
   `SketchDiameterDimension`, `SketchAngularDimension`, ...), `parameter`
   (parameter reference; null for some driven dimensions, K6), `isDriving`,
@@ -673,7 +679,13 @@ which.
   false and the value it shows as stored in `_f3d.expression` (except a
   distance between two lines or a point and a line, `SketchOffsetDimension`,
   with no holder: those are driving, with no parameter); the class
-  of a dimension it cannot read is in `_f3d.class` (mitcad#178). It also
+  of a dimension it cannot read is in `_f3d.class` (mitcad#178). An
+  angular dimension also has `_f3d.angular` (mitcad#4377), its stored
+  measurement: `angle` (rad), `quadrant` (0 to 3: the angle between
+  `P0 - P1` and `P2 - P3`, the first ray reversed, both, the second),
+  `quadrantWord`, `points` (`P0` to `P3`, two points of each line, sketch
+  space), `arcPoint` and `arcRadius`; the replay takes the sector from it
+  before the text position. It also
   gives (mitcad#186) `SketchEllipseMajorRadiusDimension` and
   `SketchEllipseMinorRadiusDimension` (one ellipse; `_f3d.axisLength` when its value is the whole axis, twice the radius), 
   `SketchTangentDistanceDimension` (a line and a circle or arc: the

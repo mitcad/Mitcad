@@ -200,4 +200,26 @@ ShapePtr offset_solid(const std::string& feature, const Shape& body, double dist
 ShapePtr replace_faces_carrying_tangent(const std::string& feature, const Shape& body,
                                         const std::vector<std::string>& faces, const Tool& target);
 
+// Offset of faces carrying its tangent chain (mitcad#4531): the faces move
+// as offset_faces moves them, and with them the faces joined to them
+// through smooth edges that run along the direction every chosen face runs
+// along (a plane through it, a cylinder about an axis along it, a side
+// extruded along it), grown on through such faces: the walls of an
+// outline's pocket round its corners, beside a chosen wall and its corner
+// roundings. The faces beyond the chain's smooth edges that run across
+// that direction (the roundings along a pocket's rim and at its foot)
+// stay roundings of their own radius between the moved face and the face
+// on their other side, which stays (the top, the floor): they are taken
+// away first (their neighbours grown until they meet, as Delete Face
+// does), the chain is offset, and the edges where they were are rounded
+// again at their radius, the new faces named as they were. The faces keep
+// their names. Where the chosen faces share no direction they run along
+// (planes all parallel, a sphere), they move alone, as offset_faces moves
+// them; where the chain adds no face and no rounding is beside it, the
+// result is offset_faces'. A face beside the chain that runs across the
+// direction and is no rounding of one radius between two faces, and
+// roundings that cannot be taken away or made again, are refused in words.
+ShapePtr offset_faces_carrying_tangent(const std::string& feature, const Shape& body,
+                                       const std::vector<std::string>& faces, double distance);
+
 } // namespace mitcad::geometry

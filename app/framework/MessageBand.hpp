@@ -2,6 +2,8 @@
 #pragma once
 
 #include <functional>
+#include <optional>
+#include <vector>
 
 #include <QFrame>
 #include <QJsonArray>
@@ -32,7 +34,7 @@ namespace mitcad {
 //
 // Logged for the UI tests: `Message band: <level> <text>` for each message,
 // `Message band full: <level> <text>` when the band shows it in full and
-// `Message band stub: <level> <text> (faded|closed|next command|cleared|withdrawn|put right)`
+// `Message band stub: <level> <text> (faded|closed|next command|cleared|withdrawn|put right|at pointer)`
 // when the band turns into the stub of the latest message (cleared: a
 // cleared status line, or the source of the error closed, mitcad#1621),
 // `Message band freed: <level> <text> (<the same reasons>)` instead when
@@ -54,10 +56,20 @@ public:
   // message about no feature is about (MessageEntry::places, mitcad#3273), or
   // none; `details`: what its row in the history opens (MessageEntry::details,
   // mitcad#4397), or none. An empty text clears a message shown in full that
-  // is no problem.
+  // is no problem. `notice`: a hint that tells what an action did (a
+  // sketch's notice, mitcad#1051), shown also while hints are kept out of
+  // the band (MessageLog::add, mitcad#4535). A hint kept out is logged
+  // `Message band kept out: hint <text>` instead of `Message band full: …`.
+  // `refusal`: an action refused (MessageEntry::refusal, mitcad#4510).
   void post(const QString& text, NoticeLevel level, const QString& feature = QString(),
             const QString& source = QString(), const QString& subject = QString(),
-            const QJsonArray& places = QJsonArray(), const MessageDetails& details = MessageDetails());
+            const QJsonArray& places = QJsonArray(), const MessageDetails& details = MessageDetails(),
+            bool notice = false, bool refusal = false);
+  // Whether the band shows hints (mitcad#4535, MessageLog::setHintsShown;
+  // Preferences › Display › Show hints in the message band, which every
+  // window follows through MessageBandHintsNotifier). Logged `Message band
+  // hints shown` or `Message band hints kept out` when it changes.
+  void setHintsShown(bool shown);
   // A message with a button (mitcad#1416: "<file> changed" with Update, a
   // linked component with Open Linked Design): `action` its label, `run`
   // what it does. Shown in full, it stays until it is closed, its button is
@@ -100,6 +112,11 @@ public:
   // in full, it becomes the stub at once, a warning too (logged `Message
   // band stub: <level> <text> (withdrawn)`); otherwise nothing changes.
   void withdraw(const QString& text);
+  // The warning with this text, just posted, shows beside the pointer
+  // instead (mitcad#4510, PointerNotice): shown in full, it becomes the stub
+  // at once (logged `Message band stub: <level> <text> (at pointer)`);
+  // otherwise nothing changes.
+  void shownAtPointer(const QString& text);
   // A source closed (mitcad#1621, MessageLog::sourceClosed): its message
   // shown in full, an error too, becomes the stub (logged `Message band
   // source closed: <level> <text> (<source>)`, then `Message band stub:
@@ -221,15 +238,33 @@ private:
 // before ` at`), `Message history: selected <uid>` for a row of a feature,
 // `Message history: details of entry <n>` for a row with details,
 // `Message history: closed`.
+//
+// The warning history (mitcad#4510, Show Warning History in the context
+// menus while Preferences › Display › Warnings at cursor is on) is one of
+// Scope::Warnings: titled Warnings, it lists only the warnings and the
+// actions refused (MessageLog::warningHistory), newest first. It is a small
+// frameless tool window of its own over the main window (not a popup, which
+// would grab the mouse), so that it opens at the point of the right click
+// (openNear) on that display, a detached Timeline's on another one too, at
+// most 520 px wide, and moves when its header is dragged, always within
+// that display's usable area; a click in another application closes it
+// too. Logged as above with `Warning history` for `Message history` (its
+// opening also with its frame: `Warning history: <n> entries at x,y wxh`),
+// and `Warning history moved to x,y` after a drag.
 class MessageHistory : public QFrame {
   Q_OBJECT
 
 public:
-  MessageHistory(const MessageCenter& center, QWidget* window);
+  enum class Scope { All, Warnings };
+
+  MessageHistory(const MessageCenter& center, QWidget* window, Scope scope = Scope::All);
 
   // Opens it above `anchor` (in the window's coordinates); `opener` is the
   // control that opened it (a click on it is not a click outside).
   void open(const QRect& anchor, QWidget* opener);
+  // Opens it with its header at `global` (Scope::Warnings), on the display
+  // there (else `host`'s).
+  void openNear(const QPoint& global, QWidget* host);
   void dismiss();
 
 signals:
@@ -241,12 +276,30 @@ protected:
   bool event(QEvent* event) override;
   void keyPressEvent(QKeyEvent* event) override;
   bool eventFilter(QObject* watched, QEvent* event) override;
+  void mousePressEvent(QMouseEvent* event) override;
+  void mouseMoveEvent(QMouseEvent* event) override;
+  void mouseReleaseEvent(QMouseEvent* event) override;
 
 private:
   void fill();
   void logRows();
+  // The entries it lists: all, or the warning history's.
+  std::vector<const MessageEntry*> listed() const;
+  // The part of its window it stays in (the window's, within its display's
+  // usable area), in the window's coordinates.
+  QRect usableArea() const;
+  // Fills it, sizes it to its rows at `wide` px and shows it at x,y (the
+  // window's coordinates) within usableArea().
+  void present(int x, int y, int wide);
+  QString logName() const;
 
   const MessageCenter& m_center;
+  Scope m_scope = Scope::All;
+  // A drag of the header (Scope::Warnings): the press's offset in it.
+  std::optional<QPoint> m_dragOffset;
+  // The usable area of the display it opened on (Scope::Warnings, a window
+  // of its own), in global coordinates.
+  QRect m_screenArea;
   QLabel* m_title = nullptr;
   QScrollArea* m_scroll = nullptr;
   QWidget* m_rows = nullptr;

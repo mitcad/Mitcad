@@ -624,6 +624,32 @@ Built mountedRepeat(const QString& component, const CommandState& state) {
                                {QStringLiteral("commands"), QJsonArray{command}}});
 }
 
+// A Circular Pattern, Pattern on Path or Mirror of a mounted component
+// (mitcad#4374): the definition the feature would have, given to
+// `build_mount_edit` as its `pattern`, so that the model mounts each copy
+// where the pattern puts it (its own component, joint, holes and screws, on
+// the profile side it lands on) instead of adding the feature. A definition
+// that is not complete yet stays the panel's message.
+Built mountedPattern(const QString& component, const Built& built, const char* kind) {
+  if (!built.error.isEmpty()) {
+    return built;
+  }
+  const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("build_mount_edit")},
+                            {QStringLiteral("component"), component},
+                            {QStringLiteral("pattern"), built.def}};
+  qDebug().noquote() << QStringLiteral("%1: %2 mounted by Build where the pattern puts it")
+                            .arg(QString::fromLatin1(kind), component);
+  return Built::of(QJsonObject{{QStringLiteral("label"), QObject::tr("Pattern Mounted Component")},
+                               {QStringLiteral("commands"), QJsonArray{command}}});
+}
+
+// The pattern's definition as built, or for Components that all place one
+// mounted component, Build's mount of each copy (mountedPattern).
+Built mountedOr(const Built& result, const CommandState& state, const CommandContext& model, const char* kind) {
+  const QString mounted = mountedPicked(state, model);
+  return mounted.isEmpty() ? result : mountedPattern(mounted, result, kind);
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -933,6 +959,9 @@ CommandDef circularPatternCommand(const CommandContext& context) {
       suppressedInput(),
   };
   def.enabled = [&context] { return hasBodies(context); };
+  // A mounted component's pattern is Build's mount of each copy
+  // (mitcad#4374): its own component, joint, holes and screws.
+  def.modelCommandWhen = [&context](const CommandState& state) { return !mountedPicked(state, context).isEmpty(); };
 
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
@@ -973,7 +1002,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
     // Components (mitcad#3111): the kept context and the pattern followed.
     addContext(result.def, state);
     addFollow(result.def, state, model, result);
-    return result;
+    return mountedOr(result, state, model, "Circular Pattern");
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
@@ -1112,6 +1141,9 @@ CommandDef pathPatternCommand(const CommandContext& context) {
       suppressedInput(),
   };
   def.enabled = [&context] { return hasBodies(context); };
+  // A mounted component's pattern is Build's mount of each copy
+  // (mitcad#4374); along its own side, evenly, Build's repeat.
+  def.modelCommandWhen = [&context](const CommandState& state) { return !mountedPicked(state, context).isEmpty(); };
 
   // Where the run starts on the path and which way it goes (mitcad#3419):
   // each copy is the original carried as the path's point at Start Point
@@ -1196,7 +1228,7 @@ CommandDef pathPatternCommand(const CommandContext& context) {
     addPickOccurrence(result.def, QStringLiteral("path_occurrence"), curves, state);
     addContext(result.def, state);
     addFollow(result.def, state, context, result);
-    return result;
+    return mountedOr(result, state, context, "Pattern on Path");
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
@@ -1279,8 +1311,11 @@ CommandDef mirrorCommand(const CommandContext& context) {
   // and plane picks empty, so the original and its copy can be picked
   // together; each mirror stays one feature of one plane.
   def.okAgain = true;
+  // A mounted component's mirror is Build's mount of its copy
+  // (mitcad#4374): on the side of a profile the mirror puts it on.
+  def.modelCommandWhen = [&context](const CommandState& state) { return !mountedPicked(state, context).isEmpty(); };
 
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     const QJsonObject objects = objectsOf(state, result);
     if (!result.error.isEmpty()) {
@@ -1296,7 +1331,7 @@ CommandDef mirrorCommand(const CommandContext& context) {
     // the kept context.
     addPickOccurrence(result.def, QStringLiteral("plane_occurrence"), state.items(QStringLiteral("plane")), state);
     addContext(result.def, state);
-    return result;
+    return mountedOr(result, state, model, "Mirror");
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {

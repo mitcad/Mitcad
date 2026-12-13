@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: MIT
+# Curve on Face on a face of its own component, the component placed 100 mm
+# along X and active, edited again from the timeline (mitcad#4559;
+# app/COMMANDS.md "Curve on Face: a reopened curve on its own component's
+# face"), on curve-on-face-component-edit.json (Bracket:1, O1; CurveOnFace3,
+# F5, through five points on Bracket's top from (10, 6, 20) to (50, 30, 20)
+# in Bracket, its start Tangent to CurveOnFace1, F3, and its end Tangent to
+# CurveOnFace2, F4):
+#   1. CurveOnFace3 reopened: its five points and both Tangent ends loaded;
+#      the points marked on the top as O1 shows it, the held ends at
+#      (112, 8, 20) and (152, 32, 20), point 3 at (130, 20, 20).
+#   2. The Face row clicked, point 3 dragged along the top to
+#      (130, 28, 20); OK keeps it at Bracket's (30, 28, 20), both ends
+#      still Tangent to their curves.
+#   3. Reopened again: point 3 marked where it was dragged to; points 2 and
+#      4 dragged to (122, 10, 20) and (140, 27, 20); OK keeps all three.
+#   4. Reopened a third time: points 2 and 4 marked where they were
+#      dragged to; Cancel.
+# Run by tools/ui-curve-on-face-component-edit-test.sh (Linux) and
+# tools/ui-windows-curve-on-face-component-edit-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Construction shown: .*CurveOnFace3' 30
+
+# 1. Reopened: the points marked where O1 shows the top.
+mark
+dblclick-logged '^Timeline CurveOnFace3 at '
+wait-log '^Editing F5 with Curve on Face' 30
+wait-log '^Curve on Face: loaded 5 points, start tangent, end tangent$' 30
+wait-log '^Preview Curve on Face: ok' 60
+wait-log '^Pick marker Curve on Face 1 world (111[.]99999[0-9]|112[.]00000[0-9]),(7[.]99999[0-9]|8[.]00000[0-9]),(19[.]99999[0-9]|20[.]00000[0-9]) at ' 30
+wait-log '^Pick marker Curve on Face 3 world (129[.]99999[0-9]|130[.]00000[0-9]),(19[.]99999[0-9]|20[.]00000[0-9]),(19[.]99999[0-9]|20[.]00000[0-9]) at ' 30
+wait-log '^Pick marker Curve on Face 5 world (151[.]99999[0-9]|152[.]00000[0-9]),(31[.]99999[0-9]|32[.]00000[0-9]),(19[.]99999[0-9]|20[.]00000[0-9]) at ' 30
+wait-idle 30
+
+# 2. Point 3 dragged along the top; OK. Within 0.5 mm in x and y, as in
+# curve-on-face-edit.mitcad-ui: a pointer's point lies up to a pixel off.
+mark
+click-logged '^Panel Curve on Face input face at '
+wait-idle 30
+mark
+drag-view-points 130,20,20 130,28,20
+wait-log '^Curve on Face: point 3 dragged to (29[.][5-9][0-9]*|30([.][0-4][0-9]*)?), (27[.][5-9][0-9]*|28([.][0-4][0-9]*)?), (19[.]9[0-9]*|20([.][0-9]*)?)$' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F5$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.start.condition' '^tangent$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.start.curve.feature' '^F3$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.end.condition' '^tangent$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.end.curve.feature' '^F4$'
+capture-model-number thirdX '{"query":"feature","uid":"F5"}' def.points.2.0
+expect-near ${thirdX} 30 0.5 0.5
+capture-model-number thirdY '{"query":"feature","uid":"F5"}' def.points.2.1
+expect-near ${thirdY} 28 0.5 0.5
+
+# 3. Reopened again: point 3 where it was left; points 2 and 4 dragged; OK.
+mark
+dblclick-logged '^Timeline CurveOnFace3 at '
+wait-log '^Editing F5 with Curve on Face' 30
+wait-log '^Curve on Face: loaded 5 points, start tangent, end tangent$' 30
+wait-log '^Preview Curve on Face: ok' 60
+wait-log '^Pick marker Curve on Face 3 world (129[.][5-9][0-9]*|130[.][0-4][0-9]*),(27[.][5-9][0-9]*|28[.][0-4][0-9]*),[-0-9.]+ at ' 30
+wait-idle 30
+mark
+click-logged '^Panel Curve on Face input face at '
+wait-idle 30
+mark
+drag-view-points 122,14,20 122,10,20
+wait-log '^Curve on Face: point 2 dragged to (21[.][5-9][0-9]*|22([.][0-4][0-9]*)?), (9[.][5-9][0-9]*|10([.][0-4][0-9]*)?), (19[.]9[0-9]*|20([.][0-9]*)?)$' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+drag-view-points 138,24,20 140,27,20
+wait-log '^Curve on Face: point 4 dragged to (39[.][5-9][0-9]*|40([.][0-4][0-9]*)?), (26[.][5-9][0-9]*|27([.][0-4][0-9]*)?), (19[.]9[0-9]*|20([.][0-9]*)?)$' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F5$' 60
+wait-idle 60
+capture-model-number secondX '{"query":"feature","uid":"F5"}' def.points.1.0
+expect-near ${secondX} 22 0.5 0.5
+capture-model-number secondY '{"query":"feature","uid":"F5"}' def.points.1.1
+expect-near ${secondY} 10 0.5 0.5
+capture-model-number thirdAgainY '{"query":"feature","uid":"F5"}' def.points.2.1
+expect-near ${thirdAgainY} 28 0.5 0.5
+capture-model-number fourthX '{"query":"feature","uid":"F5"}' def.points.3.0
+expect-near ${fourthX} 40 0.5 0.5
+capture-model-number fourthY '{"query":"feature","uid":"F5"}' def.points.3.1
+expect-near ${fourthY} 27 0.5 0.5
+
+# 4. Reopened a third time: points 2 and 4 where they were left; Cancel.
+mark
+dblclick-logged '^Timeline CurveOnFace3 at '
+wait-log '^Editing F5 with Curve on Face' 30
+wait-log '^Curve on Face: loaded 5 points, start tangent, end tangent$' 30
+wait-log '^Preview Curve on Face: ok' 60
+wait-log '^Pick marker Curve on Face 2 world (121[.][5-9][0-9]*|122[.][0-4][0-9]*),(9[.][5-9][0-9]*|10[.][0-4][0-9]*),[-0-9.]+ at ' 30
+wait-log '^Pick marker Curve on Face 4 world (139[.][5-9][0-9]*|140[.][0-4][0-9]*),(26[.][5-9][0-9]*|27[.][0-4][0-9]*),[-0-9.]+ at ' 30
+wait-idle 30
+mark
+button '^Cancel$'
+wait-idle 30
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

@@ -3,19 +3,19 @@
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
+#include <QAbstractItemModel>
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QColor>
 #include <QFontMetrics>
+#include <QModelIndex>
 #include <QPainter>
 #include <QPalette>
 #include <QRect>
 #include <QStyle>
 #include <QStyleOptionViewItem>
-#include <QTreeWidget>
-#include <QTreeWidgetItemIterator>
-
-#include "../platform/MacParameters.hpp"
 
 namespace mitcad {
 namespace {
@@ -37,22 +37,50 @@ NumberWidths measureParts(const QFontMetrics& metrics, const NumberParts& parts)
 
 } // namespace
 
-DecimalAlignDelegate::DecimalAlignDelegate(QTreeWidget* tree, std::vector<int> columns)
-    : QStyledItemDelegate(tree), m_tree(tree), m_columns(std::move(columns)) {}
+DecimalAlignDelegate::DecimalAlignDelegate(QAbstractItemView* view, std::vector<int> columns)
+    : QStyledItemDelegate(view), m_view(view), m_columns(std::move(columns)) {}
 
 void DecimalAlignDelegate::invalidate() {
   m_valid = false;
 }
 
+void DecimalAlignDelegate::setColumns(std::vector<int> columns) {
+  m_columns = std::move(columns);
+  m_valid = false;
+}
+
+void DecimalAlignDelegate::setCellStyle(std::function<void(QStyleOptionViewItem*, const QModelIndex&)> style) {
+  m_cellStyle = std::move(style);
+}
+
 void DecimalAlignDelegate::initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const {
   QStyledItemDelegate::initStyleOption(option, index);
   // This also runs through the standard delegate's formula/narrow fallback.
-  mac::styleParameterCell(option, index);
+  if (m_cellStyle) {
+    m_cellStyle(option, index);
+  }
 }
 
 int DecimalAlignDelegate::margin() const {
   // The text's margin in the cell, as the standard delegate keeps it.
-  return m_tree->style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, m_tree) + 1;
+  const QAbstractItemView* view = m_view.data();
+  const QStyle* style = view != nullptr ? view->style() : QApplication::style();
+  return style->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, view) + 1;
+}
+
+void DecimalAlignDelegate::collect(const QAbstractItemModel* model, const QModelIndex& parent, int column,
+                                   std::vector<QString>* texts) const {
+  const int rows = model->rowCount(parent);
+  for (int row = 0; row < rows; ++row) {
+    const QModelIndex cell = model->index(row, column, parent);
+    if (cell.isValid()) {
+      texts->push_back(cell.data(Qt::DisplayRole).toString());
+    }
+    const QModelIndex first = model->index(row, 0, parent);
+    if (first.isValid() && model->hasChildren(first)) {
+      collect(model, first, column, texts);
+    }
+  }
 }
 
 void DecimalAlignDelegate::measure(const QFont& font) const {
@@ -64,10 +92,15 @@ void DecimalAlignDelegate::measure(const QFont& font) const {
   const QFontMetrics metrics(digits);
   const int gap = metrics.horizontalAdvance(QLatin1Char(' '));
   m_layouts.clear();
+  const QAbstractItemModel* model = m_view ? m_view->model() : nullptr;
   for (const int column : m_columns) {
+    std::vector<QString> texts;
+    if (model != nullptr) {
+      collect(model, QModelIndex(), column, &texts);
+    }
     std::vector<NumberWidths> numbers;
-    for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
-      if (const std::optional<NumberParts> parts = splitNumber((*it)->text(column))) {
+    for (const QString& text : texts) {
+      if (const std::optional<NumberParts> parts = splitNumber(text)) {
         numbers.push_back(measureParts(metrics, *parts));
       }
     }
@@ -78,8 +111,8 @@ void DecimalAlignDelegate::measure(const QFont& font) const {
 }
 
 std::optional<DecimalAlignDelegate::Placement> DecimalAlignDelegate::placement(const QString& text, int column,
-                                                                               const QFont& font,
-                                                                               int cellWidth) const {
+                                                                               const QFont& font, int cellWidth,
+                                                                               Qt::Alignment alignment) const {
   if (std::find(m_columns.cbegin(), m_columns.cend(), column) == m_columns.cend()) {
     return std::nullopt;
   }
@@ -93,11 +126,15 @@ std::optional<DecimalAlignDelegate::Placement> DecimalAlignDelegate::placement(c
   if (layout.width + 2 * inset > cellWidth) {
     return std::nullopt;
   }
+  // The block at the cell's left edge, or at its right one in a cell
+  // aligned right.
+  const bool right = alignment.testFlag(Qt::AlignRight); // also Qt::AlignTrailing
+  const int left = right ? cellWidth - inset - layout.width : inset;
   const QFontMetrics metrics(tabularFont(font));
   Placement place;
-  place.integerX = inset + integerStart(layout, measureParts(metrics, *parts));
-  place.axisX = inset + layout.axis;
-  place.unitX = parts->unit.isEmpty() ? -1 : inset + layout.unitStart;
+  place.integerX = left + integerStart(layout, measureParts(metrics, *parts));
+  place.axisX = left + layout.axis;
+  place.unitX = parts->unit.isEmpty() ? -1 : left + layout.unitStart;
   return place;
 }
 
@@ -107,7 +144,7 @@ void DecimalAlignDelegate::paint(QPainter* painter, const QStyleOptionViewItem& 
   initStyleOption(&opt, index);
   const std::optional<NumberParts> parts = splitNumber(opt.text);
   const std::optional<Placement> place =
-      parts ? placement(opt.text, index.column(), opt.font, opt.rect.width()) : std::nullopt;
+      parts ? placement(opt.text, index.column(), opt.font, opt.rect.width(), opt.displayAlignment) : std::nullopt;
   if (!place) {
     QStyledItemDelegate::paint(painter, option, index);
     return;

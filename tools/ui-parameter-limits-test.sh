@@ -55,6 +55,11 @@ ui_start_app --demo
 ui_mark
 ui_step "Edit Parameters (search)"     ui_command "Edit Parameters"
 ui_expect_new "Parameters dialog opened" "the dialog opened"
+ui_expect_new "Parameters tab Model Parameters at" "the tabs are logged"
+# d1, d2 and d3 are the demo's model parameters: on Model Parameters
+# (mitcad#4492).
+ui_focus_dialog '^Parameters$'
+ui_parameters_tab "Model Parameters"
 ui_expect_new "Parameters d1 max at" "the limits' cells are logged"
 ui_expect_new "Parameters only limited at" "the filter's place is logged"
 

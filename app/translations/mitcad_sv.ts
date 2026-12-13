@@ -2595,16 +2595,20 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
         <translation>Genom profilen</translation>
     </message>
     <message>
-        <source>Socket head ISO 4762</source>
-        <translation>Cylinderhuvud ISO 4762</translation>
+        <source>Auto: from the hole</source>
+        <translation>Auto: från hålet</translation>
     </message>
     <message>
-        <source>Hexagon head ISO 4017</source>
-        <translation>Sexkantshuvud ISO 4017</translation>
+        <source>Socket head ISO 4762 / DIN 912</source>
+        <translation>Insexhuvud ISO 4762 / DIN 912</translation>
     </message>
     <message>
-        <source>Countersunk ISO 10642</source>
-        <translation>Försänkt huvud ISO 10642</translation>
+        <source>Hexagon head ISO 4017 / DIN 933</source>
+        <translation>Sexkanthuvud ISO 4017 / DIN 933</translation>
+    </message>
+    <message>
+        <source>Countersunk ISO 10642 / DIN 7991</source>
+        <translation>Försänkt huvud ISO 10642 / DIN 7991</translation>
     </message>
     <message>
         <source>Rivet nut</source>
@@ -4081,6 +4085,50 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
     <message>
         <source>Tangent to Face</source>
         <translation>Tangent mot yta</translation>
+    </message>
+    <message>
+        <source>M3</source>
+        <translation>M3</translation>
+    </message>
+    <message>
+        <source>M4</source>
+        <translation>M4</translation>
+    </message>
+    <message>
+        <source>M5</source>
+        <translation>M5</translation>
+    </message>
+    <message>
+        <source>M6</source>
+        <translation>M6</translation>
+    </message>
+    <message>
+        <source>M8</source>
+        <translation>M8</translation>
+    </message>
+    <message>
+        <source>M10</source>
+        <translation>M10</translation>
+    </message>
+    <message>
+        <source>M12</source>
+        <translation>M12</translation>
+    </message>
+    <message>
+        <source>M14</source>
+        <translation>M14</translation>
+    </message>
+    <message>
+        <source>M16</source>
+        <translation>M16</translation>
+    </message>
+    <message>
+        <source>M20</source>
+        <translation>M20</translation>
+    </message>
+    <message>
+        <source>M24</source>
+        <translation>M24</translation>
     </message>
 </context>
 <context>
@@ -16098,6 +16146,42 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
         <translation>Objektet är i %1: ett hål slutar vid en plan, yta, kropp, punkt eller linje av sin egen komponent.</translation>
     </message>
     <message>
+        <source>%1 in</source>
+        <translation>%1 in</translation>
+    </message>
+    <message>
+        <source>From the thread library of %1, version %2.</source>
+        <translation>Från gängbiblioteket för %1, version %2.</translation>
+    </message>
+    <message>
+        <source>These values detach the thread from the library size; Undo takes it back.</source>
+        <translation>Dessa värden kopplar loss gängan från bibliotekets storlek; Ångra tar tillbaka den.</translation>
+    </message>
+    <message>
+        <source>Save as Size…</source>
+        <translation>Spara som storlek…</translation>
+    </message>
+    <message>
+        <source>Save as Size</source>
+        <translation>Spara som storlek</translation>
+    </message>
+    <message>
+        <source>A library size needs a designation</source>
+        <translation>En biblioteksstorlek behöver en beteckning</translation>
+    </message>
+    <message>
+        <source>Save into</source>
+        <translation>Spara i</translation>
+    </message>
+    <message>
+        <source>Into the list</source>
+        <translation>I listan</translation>
+    </message>
+    <message>
+        <source>My Threads</source>
+        <translation>Mina gängor</translation>
+    </message>
+    <message>
         <source>The number of starts: grooves evenly spaced round the axis, the lead that many pitches</source>
         <translation>Antalet starter: spår jämnt fördelade runt axeln, ledningen som många toppar</translation>
     </message>
@@ -16206,16 +16290,48 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
         <translation>Toleransklassen: 6g utanför, 6H inuti</translation>
     </message>
     <message>
+        <source>Based On</source>
+        <translation>Baserad på</translation>
+    </message>
+    <message>
+        <source>The standard whose profile, flank angle and classes the custom thread takes</source>
+        <translation>Standarden vars profil, flankvinkel och klasser den anpassade gängan tar över</translation>
+    </message>
+    <message>
         <source>Major Diameter</source>
         <translation>Huvuddiameter</translation>
     </message>
     <message>
-        <source>The custom thread&apos;s major diameter, on the 60-degree profile</source>
-        <translation>Den anpassade gängans huvuddiameter, på den 60-gradiga profilen</translation>
+        <source>The custom thread&apos;s major diameter, on the profile it is based on</source>
+        <translation>Den anpassade gängans huvuddiameter, på den profil den bygger på</translation>
     </message>
     <message>
         <source>The distance from one tooth to the next along the axis</source>
         <translation>Avståndet från en tand till nästa längs axeln</translation>
+    </message>
+    <message>
+        <source>Diameter x pitch</source>
+        <translation>Diameter x stigning</translation>
+    </message>
+    <message>
+        <source>A name for the size, such as M10x0.5, without class, hand or starts</source>
+        <translation>Ett namn för storleken, till exempel M10x0.5, utan klass, hand eller antal startar</translation>
+    </message>
+    <message>
+        <source>Suggest</source>
+        <translation>Föreslå</translation>
+    </message>
+    <message>
+        <source>Use Suggested Designation: a name from the basis, the major diameter and the pitch</source>
+        <translation>Använd föreslagen beteckning: ett namn från basen, huvuddiametern och stigningen</translation>
+    </message>
+    <message>
+        <source>The tolerance class of the tapped hole, a label only</source>
+        <translation>Toleransklassen för det gängade hålet, bara en etikett</translation>
+    </message>
+    <message>
+        <source>The tolerance class, a label only: 6g outside, 6H inside</source>
+        <translation>Toleransklassen, bara en etikett: 6g utvändigt, 6H invändigt</translation>
     </message>
     <message>
         <source>Extra clearance</source>
@@ -16654,8 +16770,28 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
         <translation>Profilsida</translation>
     </message>
     <message>
+        <source>Click the flat face of the component that lies on the profile</source>
+        <translation>Klicka på komponentens plana yta som ligger mot profilen</translation>
+    </message>
+    <message>
+        <source>Click its mount holes</source>
+        <translation>Klicka på dess monteringshål</translation>
+    </message>
+    <message>
+        <source>Its holes on that face: a rim, a hole&apos;s wall or a slot&apos;s edge; same-size holes are marked</source>
+        <translation>Dess hål i den ytan: en kant eller ett håls vägg, ett avlångt hål via valfri kant; hålen av samma storlek markeras</translation>
+    </message>
+    <message>
+        <source>Click a side of the profile, not its end.</source>
+        <translation>Klicka på en sida av profilen, inte på dess ände.</translation>
+    </message>
+    <message>
         <source>Click a side of a profile; Shift+click mounts at once</source>
         <translation>Klicka på en sida av en profil; Shift+klick monterar direkt</translation>
+    </message>
+    <message>
+        <source>The end the Offset is measured from; a click on the side takes the nearest</source>
+        <translation>Änden som Förskjutning mäts från; ett klick på sidan tar den närmaste</translation>
     </message>
     <message>
         <source>Along the profile, to the component&apos;s near side from End A or End B</source>
@@ -16686,12 +16822,36 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
         <translation>Nitmutterns huvud: en platt krage eller en tunn, reducerad</translation>
     </message>
     <message>
+        <source>How deep the profile&apos;s holes go: through its first wall, through the whole profile, or the Distance</source>
+        <translation>Hur djupt profilens hål går: genom dess första vägg, genom hela profilen eller Avstånd</translation>
+    </message>
+    <message>
         <source>Screws</source>
         <translation>Skruvar</translation>
     </message>
     <message>
         <source>Library screws in the holes, their length chosen for the component and hole</source>
         <translation>Biblioteksskruvar i hålen, med en längd vald efter komponenten och hålet</translation>
+    </message>
+    <message>
+        <source>ISO screw</source>
+        <translation>ISO-skruv</translation>
+    </message>
+    <message>
+        <source>Sized to the holes; its length worked out</source>
+        <translation>Dimensionerad efter hålen; längden beräknad</translation>
+    </message>
+    <message>
+        <source>Opens the component picker: the library screws as pictures</source>
+        <translation>Öppnar komponentväljaren: biblioteksskruvarna som bilder</translation>
+    </message>
+    <message>
+        <source>An ISO screw, or a screw from your component libraries</source>
+        <translation>En ISO-skruv eller en skruv från dina komponentbibliotek</translation>
+    </message>
+    <message>
+        <source>Auto: the size the component&apos;s holes clear; or a size for the profile&apos;s holes and screws</source>
+        <translation>Auto: storleken vars frigångshål komponentens hål är; eller en storlek för profilens hål och skruvarna</translation>
     </message>
     <message>
         <source>Washer</source>
@@ -16716,6 +16876,14 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
     <message>
         <source>Mount</source>
         <translation>Montera</translation>
+    </message>
+    <message>
+        <source>Pick the component&apos;s mount face.</source>
+        <translation>Välj komponentens monteringsyta.</translation>
+    </message>
+    <message>
+        <source>The component is mounted; its screws were left out: %1</source>
+        <translation>Komponenten är monterad; dess skruvar utelämnades: %1</translation>
     </message>
     <message>
         <source>Click one of its holes on that face: all holes of its size are marked</source>
@@ -17242,6 +17410,18 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
     <message>
         <source>The boundaries of all the face&apos;s holes added together</source>
         <translation>Gränserna för alla ytans hål, sammanlagda</translation>
+    </message>
+    <message>
+        <source>, modeled</source>
+        <translation>, modellerad</translation>
+    </message>
+    <message>
+        <source>, cosmetic</source>
+        <translation>, kosmetisk</translation>
+    </message>
+    <message>
+        <source>The thread on this face: its size and pitch, drawn as rings (cosmetic) or modeled</source>
+        <translation>Gängan på den här ytan: dess storlek och stigning, ritad som ringar (kosmetisk) eller modellerad</translation>
     </message>
     <message>
         <source>The length of a picked edge or curve could not be measured.</source>
@@ -20684,6 +20864,10 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
     <message>
         <source>Repeat Mounted Component</source>
         <translation>Upprepa monterad komponent</translation>
+    </message>
+    <message>
+        <source>Pattern Mounted Component</source>
+        <translation>Mönster av monterad komponent</translation>
     </message>
     <message>
         <source>Rectangular Pattern</source>
@@ -25185,8 +25369,16 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
         <translation>En skarv som svänger mer än detta förblir ett hörn</translation>
     </message>
     <message>
-        <source>Tangent keeps the direction of the end pieces; Auto where a piece is tangent to other geometry</source>
-        <translation>Tangent behåller ändbitarnas riktning; Automatiskt där en bit tangerar annan geometri</translation>
+        <source>The start of the path in the first picked piece&apos;s direction. Tangent keeps the direction there</source>
+        <translation>Banans start i riktningen för det först valda segmentet. Tangent behåller riktningen där</translation>
+    </message>
+    <message>
+        <source>The end of the path in the first picked piece&apos;s direction. Tangent keeps the direction there</source>
+        <translation>Banans slut i riktningen för det först valda segmentet. Tangent behåller riktningen där</translation>
+    </message>
+    <message>
+        <source>Start and End apply to an open path whose pieces share their end points.</source>
+        <translation>Start och Slut gäller för en öppen bana vars segment delar ändpunkter.</translation>
     </message>
     <message>
         <source>Show Curvature</source>
@@ -25211,10 +25403,6 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
     <message>
         <source>The corner angle must be from 0 to 180 degrees.</source>
         <translation>Hörnvinkeln måste vara från 0 till 180 grader.</translation>
-    </message>
-    <message>
-        <source>Ends applies to an open path whose pieces share their end points.</source>
-        <translation>Slutar gäller en öppen bana vars delar delar ändpunkter.</translation>
     </message>
     <message>
         <source>Convert to Curve in %1</source>
@@ -28123,6 +28311,98 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
         <translation>Filtrera efter namn</translation>
     </message>
     <message>
+        <source>The sheet&apos;s title, else the property Title, else the design&apos;s name</source>
+        <translation>Bladets titel, annars egenskapen Titel, annars konstruktionens namn</translation>
+    </message>
+    <message>
+        <source>The design&apos;s or the component&apos;s name</source>
+        <translation>Konstruktionens eller komponentens namn</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s name</source>
+        <translation>Ritningens namn</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s drawing number, else the part number</source>
+        <translation>Bladets ritningsnummer, annars artikelnumret</translation>
+    </message>
+    <message>
+        <source>The property Part number</source>
+        <translation>Egenskapen Artikelnummer</translation>
+    </message>
+    <message>
+        <source>The property Description, else the design&apos;s comments</source>
+        <translation>Egenskapen Beskrivning, annars konstruktionens kommentarer</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s Drawn By, else the property Author</source>
+        <translation>Bladets Ritad av, annars egenskapen Författare</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s date, else today&apos;s</source>
+        <translation>Bladets datum, annars dagens</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s scale</source>
+        <translation>Bladets skala</translation>
+    </message>
+    <message>
+        <source>The sheet and the number of sheets, such as 1/2</source>
+        <translation>Bladet och antalet blad, till exempel 1/2</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s number</source>
+        <translation>Bladets nummer</translation>
+    </message>
+    <message>
+        <source>The number of sheets</source>
+        <translation>Antalet blad</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s size</source>
+        <translation>Bladets storlek</translation>
+    </message>
+    <message>
+        <source>The unit of the sheet&apos;s dimensions</source>
+        <translation>Enheten för bladets mått</translation>
+    </message>
+    <message>
+        <source>The projection method</source>
+        <translation>Projektionsmetoden</translation>
+    </message>
+    <message>
+        <source>The latest revision&apos;s letter</source>
+        <translation>Den senaste revisionens bokstav</translation>
+    </message>
+    <message>
+        <source>The release of the version history the design is</source>
+        <translation>Den utgåva i versionshistoriken som konstruktionen utgör</translation>
+    </message>
+    <message>
+        <source>The property Material, else the bodies&apos; materials</source>
+        <translation>Egenskapen Material, annars kropparnas material</translation>
+    </message>
+    <message>
+        <source>The property Mass, else the bodies&apos; mass</source>
+        <translation>Egenskapen Massa, annars kropparnas massa</translation>
+    </message>
+    <message>
+        <source>The template&apos;s own property, filled in per sheet</source>
+        <translation>Mallens egen egenskap, som fylls i per blad</translation>
+    </message>
+    <message>
+        <source>Insert Property</source>
+        <translation>Infoga egenskap</translation>
+    </message>
+    <message>
+        <source>Shows</source>
+        <translation>Visar</translation>
+    </message>
+    <message>
+        <source>Any other name in braces shows the component&apos;s property of that name.</source>
+        <translation>Varje annat namn inom klamrar visar komponentens egenskap med det namnet.</translation>
+    </message>
+    <message>
         <source>User parameter</source>
         <translation>Användarparameter</translation>
     </message>
@@ -28137,6 +28417,10 @@ Kontrollera internetanslutningen och öppna självstudien igen.</translation>
     <message>
         <source>Insert</source>
         <translation>Infoga</translation>
+    </message>
+    <message>
+        <source>Insert Pr&amp;operty…</source>
+        <translation>Infoga eg&amp;enskap…</translation>
     </message>
     <message>
         <source>This design has no parameter %1: the sheet shows its reference as written.</source>
@@ -31259,6 +31543,18 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Uppdaterar det befintliga objektet med dess värden</translation>
     </message>
     <message>
+        <source>Update print settings only</source>
+        <translation>Uppdatera bara utskriftsinställningar</translation>
+    </message>
+    <message>
+        <source>Preserves the material and its appearances</source>
+        <translation>Bevarar materialet och dess utseenden</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Inte angivet</translation>
+    </message>
+    <message>
         <source>Row %1, column %2 (page %3 of %4)</source>
         <translation>Rad %1, kolumn %2 (sida %3 av %4)</translation>
     </message>
@@ -31911,6 +32207,10 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>%1 added; the selection is kept for the next command.</source>
         <translation>%1 tillagd; urvalet behålls för nästa kommando.</translation>
+    </message>
+    <message>
+        <source>%1 added.</source>
+        <translation>%1 har lagts till.</translation>
     </message>
     <message>
         <source>a point or midpoint and a point, midpoint or curve; two curve ends become one point</source>
@@ -33411,6 +33711,38 @@ Håll ihop, komponenterna får: %2</translation>
         <source>the web viewer&apos;s %1 has overlapping placeholders</source>
         <translation>webbläsarens %1 har överlappande platshållare</translation>
     </message>
+    <message>
+        <source>Unified</source>
+        <translation>Unified</translation>
+    </message>
+    <message>
+        <source>Whitworth</source>
+        <translation>Whitworth</translation>
+    </message>
+    <message>
+        <source>Trapezoidal</source>
+        <translation>Trapetsgänga</translation>
+    </message>
+    <message>
+        <source>ISO Metric</source>
+        <translation>ISO metrisk</translation>
+    </message>
+    <message>
+        <source>%1 TPI</source>
+        <translation>%1 TPI</translation>
+    </message>
+    <message>
+        <source>The standard whose profile and classes the size takes</source>
+        <translation>Standarden vars profil och klasser storleken använder</translation>
+    </message>
+    <message>
+        <source>The size&apos;s name, unique within its list, such as RMS 0.8 in - 36</source>
+        <translation>Storlekens namn, unikt inom sin lista, till exempel RMS 0.8 in - 36</translation>
+    </message>
+    <message>
+        <source>threads per inch</source>
+        <translation>gängor per tum</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -33954,12 +34286,12 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Slutför skiss</translation>
     </message>
     <message>
-        <source>Profile</source>
-        <translation>Profil</translation>
-    </message>
-    <message>
         <source>Timber</source>
         <translation>Virke</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>Placera</translation>
     </message>
     <message>
         <source>Connect</source>
@@ -39281,6 +39613,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Skapa en ritning…</translation>
     </message>
     <message>
+        <source>Show Warning History</source>
+        <translation>Visa varningshistorik</translation>
+    </message>
+    <message>
         <source>Hide</source>
         <translation>Dölj</translation>
     </message>
@@ -40055,6 +40391,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Markera</translation>
     </message>
     <message>
+        <source>The set has no bodies or components</source>
+        <translation>Uppsättningen har inga kroppar eller komponenter</translation>
+    </message>
+    <message>
         <source>Add Selection</source>
         <translation>Lägg till markering</translation>
     </message>
@@ -40271,6 +40611,62 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>The results have no bodies to give an appearance.</source>
         <translation>Resultaten har inga kroppar för att ge ett utseende.</translation>
+    </message>
+    <message>
+        <source>Point: %1</source>
+        <translation>Punkt: %1</translation>
+    </message>
+    <message>
+        <source>Hole: %1</source>
+        <translation>Hål: %1</translation>
+    </message>
+    <message>
+        <source>Joint: %1</source>
+        <translation>Led: %1</translation>
+    </message>
+    <message>
+        <source>Component: %1</source>
+        <translation>Komponent: %1</translation>
+    </message>
+    <message>
+        <source>Mount setup: %1</source>
+        <translation>Monteringsinställning: %1</translation>
+    </message>
+    <message>
+        <source>Copied feature: %1</source>
+        <translation>Kopierad funktion: %1</translation>
+    </message>
+    <message>
+        <source>Fastener: %1</source>
+        <translation>Fästelement: %1</translation>
+    </message>
+    <message>
+        <source>Mount %1</source>
+        <translation>Montering %1</translation>
+    </message>
+    <message>
+        <source>Edit on Its Own</source>
+        <translation>Redigera separat</translation>
+    </message>
+    <message>
+        <source>Edit %1 on its own?</source>
+        <translation>Redigera %1 separat?</translation>
+    </message>
+    <message>
+        <source>%1 is part of the mount of %2. Editing it on its own turns the mount into separate features: the joint, the points, the holes and the fasteners stay as they are, but Mount Component no longer edits them, and a change to the mount is then made to each of them on its own.
+
+Undo takes back the edit and the separation together.</source>
+        <translation>%1 ingår i monteringen av %2. Om du redigerar den separat blir monteringen separata funktioner: leden, punkterna, hålen och fästelementen förblir som de är, men Montera komponent redigerar dem inte längre, och en ändring av monteringen görs sedan i var och en av dem för sig.
+
+Ångra tar tillbaka redigeringen och uppdelningen tillsammans.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Fortsätt</translation>
+    </message>
+    <message>
+        <source>The mount of %1 is now separate features: Undo takes that back as a step of its own.</source>
+        <translation>Monteringen av %1 är nu separata funktioner: Ångra tar tillbaka det som ett eget steg.</translation>
     </message>
     <message>
         <source>Select the component to replace, in the Browser or the view.</source>
@@ -40515,6 +40911,22 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Kuvert</translation>
     </message>
     <message>
+        <source>%1, a mesh body, made by %2</source>
+        <translation>%1, en meshkropp, skapad av %2</translation>
+    </message>
+    <message>
+        <source>%1, a mesh body</source>
+        <translation>%1, en meshkropp</translation>
+    </message>
+    <message>
+        <source>%1, a surface body, made by %2</source>
+        <translation>%1, en ytkropp, skapad av %2</translation>
+    </message>
+    <message>
+        <source>%1, a surface body</source>
+        <translation>%1, en ytkropp</translation>
+    </message>
+    <message>
         <source>%1, made by %2</source>
         <translation>%1, tillverkad av %2</translation>
     </message>
@@ -40628,6 +41040,26 @@ Håll ihop, komponenterna får: %2</translation>
     <message>
         <source>, conflicting joints</source>
         <translation>, motstridiga leder</translation>
+    </message>
+    <message>
+        <source>Hide the joints in the view</source>
+        <translation>Dölj lederna i vyn</translation>
+    </message>
+    <message>
+        <source>Show every joint in the view</source>
+        <translation>Visa alla leder i vyn</translation>
+    </message>
+    <message>
+        <source>Shown with the Joints folder: click to hide this joint only</source>
+        <translation>Visas med mappen Fogar: klicka för att dölja bara den här leden</translation>
+    </message>
+    <message>
+        <source>Hide the joint in the view</source>
+        <translation>Dölj leden i vyn</translation>
+    </message>
+    <message>
+        <source>Show the joint in the view</source>
+        <translation>Visa leden i vyn</translation>
     </message>
     <message>
         <source>Motion Links</source>
@@ -45125,6 +45557,10 @@ Håll ihop, komponenterna får: %2</translation>
         <translation>Avbryt</translation>
     </message>
     <message>
+        <source>%1 (Enter; Shift-click: %1 and keep the panel for the next one)</source>
+        <translation>%1 (Enter; Shift-klick: %1 och behåll panelen för nästa)</translation>
+    </message>
+    <message>
         <source>%1 (Enter)</source>
         <translation>%1 (Enter)</translation>
     </message>
@@ -46996,6 +47432,14 @@ Click: %2</translation>
     <message>
         <source>Close Tab</source>
         <translation>Stäng flik</translation>
+    </message>
+    <message>
+        <source>Open designs: every open design in a list, with a search</source>
+        <translation>Öppna designer: alla öppna designer i en lista, med sökning</translation>
+    </message>
+    <message>
+        <source>Open Designs</source>
+        <translation>Öppna designer</translation>
     </message>
     <message>
         <source>Close</source>
@@ -48880,6 +49324,30 @@ Click: %2</translation>
         <translation>Ingen licens krävs</translation>
     </message>
     <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Newer versions in the Community library:
+%1
+
+Choose one in Version; Insert gets it. Components already in a design keep their versions.</source>
+        <translation>Nyare versioner i Gemenskapsbiblioteket:
+%1
+
+Välj en under Version; Infoga hämtar den. Komponenter som redan finns i en design behåller sina versioner.</translation>
+    </message>
+    <message>
+        <source>The Community libraries on this computer have no newer versions.</source>
+        <translation>Gemenskapsbiblioteken på den här datorn har inga nyare versioner.</translation>
+    </message>
+    <message>
+        <source>Could not check:
+%1</source>
+        <translation>Kunde inte kontrollera:
+%1</translation>
+    </message>
+    <message>
         <source>&lt;h3&gt;%1&lt;/h3&gt;</source>
         <translation>&lt;h3&gt;%1&lt;/h3&gt;</translation>
     </message>
@@ -49353,6 +49821,10 @@ Välj sedan komponentens storlek och alternativ; Infoga placerar den.</translati
         <translation>Hur man uppdaterar</translation>
     </message>
     <message>
+        <source>a newer version in the Community library: %1 (not downloaded)</source>
+        <translation>en nyare version i Gemenskapsbiblioteket: %1 (inte nedladdad)</translation>
+    </message>
+    <message>
         <source>newest version</source>
         <translation>Senaste versionen</translation>
     </message>
@@ -49379,6 +49851,50 @@ Välj sedan komponentens storlek och alternativ; Infoga placerar den.</translati
     <message>
         <source>No changes chosen.</source>
         <translation>Inga ändringar valda.</translation>
+    </message>
+    <message>
+        <source>Check for Newer Versions</source>
+        <translation>Sök efter nyare versioner</translation>
+    </message>
+    <message>
+        <source>Could not read the newer versions of a Community library in MitCad Cloud: %1</source>
+        <translation>Kunde inte läsa de nyare versionerna av ett Gemenskapsbibliotek i MitCad Cloud: %1</translation>
+    </message>
+    <message>
+        <source>Get Library</source>
+        <translation>Hämta biblioteket</translation>
+    </message>
+    <message>
+        <source>Getting a library of the Community library needs a MitCad Cloud account.
+
+Sign in now?</source>
+        <translation>Att hämta ett bibliotek från Community-biblioteket kräver ett MitCad Cloud-konto.
+
+Logga in nu?</translation>
+    </message>
+    <message>
+        <source>%1 %2 (%3)</source>
+        <translation>%1 %2 (%3)</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Get the library %1 from the MitCad Cloud Community library?
+
+The component changes to it only with Update.</source>
+        <translation>Hämta biblioteket %1 från Gemenskapsbiblioteket i MitCad Cloud?
+
+Komponenten byter till det först med Uppdatera.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>Får %1 från MitCad Cloud…</translation>
+    </message>
+    <message>
+        <source>Could not get %1: %2</source>
+        <translation>Kunde inte hämta %1: %2</translation>
     </message>
     <message>
         <source>Get Missing Libraries</source>
@@ -58029,6 +58545,14 @@ Välj dess fil för att reparera projektionerna?</translation>
         <translation>Söker och infogar komponenter från MitCad Clouds Community-bibliotek</translation>
     </message>
     <message>
+        <source>Thread Library…</source>
+        <translation>Gängbibliotek…</translation>
+    </message>
+    <message>
+        <source>Your own thread sizes: create, edit, import, export and update them</source>
+        <translation>Dina egna gängstorlekar: skapa, redigera, importera, exportera och uppdatera dem</translation>
+    </message>
+    <message>
         <source>&amp;Insert from Library…</source>
         <translation>&amp;Infoga från bibliotek…</translation>
     </message>
@@ -58051,6 +58575,10 @@ Välj dess fil för att reparera projektionerna?</translation>
     <message>
         <source>&amp;Material Library…</source>
         <translation>&amp;Materialbiblioteket…</translation>
+    </message>
+    <message>
+        <source>Thr&amp;ead Library…</source>
+        <translation>Gängbi&amp;bliotek…</translation>
     </message>
     <message>
         <source>P&amp;rinter Library…</source>
@@ -60093,6 +60621,50 @@ Ta bort ändå? Dessa ändringar går förlorade.</translation>
         <source>Whether the view picks the selected components; off, it passes them by</source>
         <translation>Om vyn väljer de valda komponenterna; av, passerar den dem</translation>
     </message>
+    <message>
+        <source>Show Warning History</source>
+        <translation>Visa varningshistorik</translation>
+    </message>
+    <message>
+        <source>Open Designs…</source>
+        <translation>Öppna designer…</translation>
+    </message>
+    <message>
+        <source>Lists every open design, with a search, and shows the one chosen</source>
+        <translation>Listar alla öppna designer med sökning och visar den valda</translation>
+    </message>
+    <message>
+        <source>Next Design</source>
+        <translation>Nästa design</translation>
+    </message>
+    <message>
+        <source>Shows the design shown before this one, or the next tab in tab order</source>
+        <translation>Visar designen som visades före denna, eller nästa flik i flikordning</translation>
+    </message>
+    <message>
+        <source>Previous Design</source>
+        <translation>Föregående design</translation>
+    </message>
+    <message>
+        <source>Shows the design shown least recently, or the previous tab in tab order</source>
+        <translation>Visar designen som visades längst tillbaka, eller föregående flik i flikordning</translation>
+    </message>
+    <message>
+        <source>Next Tab</source>
+        <translation>Nästa flik</translation>
+    </message>
+    <message>
+        <source>Shows the design of the tab on the right</source>
+        <translation>Visar designen i fliken till höger</translation>
+    </message>
+    <message>
+        <source>Previous Tab</source>
+        <translation>Föregående flik</translation>
+    </message>
+    <message>
+        <source>Shows the design of the tab on the left</source>
+        <translation>Visar designen i fliken till vänster</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -60940,6 +61512,18 @@ Klicka för att visa den här sessionens meddelanden.</translation>
     <message>
         <source>Messages</source>
         <translation>Meddelanden</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Varningar</translation>
+    </message>
+    <message>
+        <source>Drag to move the list</source>
+        <translation>Dra för att flytta listan</translation>
+    </message>
+    <message>
+        <source>No warnings yet in this session.</source>
+        <translation>Inga varningar ännu i den här sessionen.</translation>
     </message>
     <message>
         <source>No messages yet in this session.</source>
@@ -61838,6 +62422,21 @@ Klicka för att visa den här sessionens meddelanden.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::OpenDesignsPopup</name>
+    <message>
+        <source>Open designs</source>
+        <translation>Öppna designer</translation>
+    </message>
+    <message>
+        <source>Switch designs</source>
+        <translation>Byt design</translation>
+    </message>
+    <message>
+        <source>Search open designs</source>
+        <translation>Sök bland öppna designer</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::OpeningsWindow</name>
     <message>
         <source>Openings</source>
@@ -62472,10 +63071,6 @@ Klicka för att visa den här sessionens meddelanden.</translation>
         <translation>Exportera parametrarna till en CSV-fil</translation>
     </message>
     <message>
-        <source>Search parameters</source>
-        <translation>Sökparametrar</translation>
-    </message>
-    <message>
         <source>Search</source>
         <translation>Sök</translation>
     </message>
@@ -62484,20 +63079,12 @@ Klicka för att visa den här sessionens meddelanden.</translation>
         <translation>Gruppering</translation>
     </message>
     <message>
-        <source>No grouping</source>
-        <translation>Ingen gruppering</translation>
-    </message>
-    <message>
         <source>Group by model location</source>
         <translation>Grupp efter modellplats</translation>
     </message>
     <message>
         <source>Group by parameter name</source>
         <translation>Gruppera efter parameternamn</translation>
-    </message>
-    <message>
-        <source>Group the parameters by the places that use them, or list each one&apos;s uses</source>
-        <translation>Gruppera parametrarna efter de platser som använder dem, eller lista var och ens användning</translation>
     </message>
     <message>
         <source>Parameters grouped</source>
@@ -62596,24 +63183,44 @@ Klicka för att visa den här sessionens meddelanden.</translation>
         <translation>Mellan minimum och maximum</translation>
     </message>
     <message>
-        <source>&amp;Parameters</source>
-        <translation>&amp;Parametrar</translation>
-    </message>
-    <message>
-        <source>No published parameters yet. Click a parameter&apos;s ★ in the Parameters tab to put it on the form.</source>
-        <translation>Klicka på en parameters ★ i fliken Parametrar för att lägga till den i formuläret.</translation>
-    </message>
-    <message>
-        <source>For&amp;m</source>
-        <translation>For&amp;m</translation>
-    </message>
-    <message>
         <source>&amp;Tables</source>
         <translation>&amp;Tabeller</translation>
     </message>
     <message>
-        <source>Edit &amp;Formula…</source>
-        <translation>Redigera &amp;formel…</translation>
+        <source>Search the parameters, the form and the tables</source>
+        <translation>Sök i parametrarna, formuläret och tabellerna</translation>
+    </message>
+    <message>
+        <source>Find text on every tab: the tabs with a match are marked</source>
+        <translation>Sök text på alla flikar: flikar med träff markeras</translation>
+    </message>
+    <message>
+        <source>Standard view</source>
+        <translation>Standardvy</translation>
+    </message>
+    <message>
+        <source>Saved groups on User Parameters, each owner&apos;s parameters on Model Parameters</source>
+        <translation>Sparade grupper under Användarparametrar, varje ägares parametrar under Modellparametrar</translation>
+    </message>
+    <message>
+        <source>Each place in the model with the parameters it uses</source>
+        <translation>Varje plats i modellen med de parametrar den använder</translation>
+    </message>
+    <message>
+        <source>Each parameter with the places that use it</source>
+        <translation>Varje parameter med de platser som använder den</translation>
+    </message>
+    <message>
+        <source>Standard view shows saved groups and owners; the other two show where parameters are used</source>
+        <translation>Standardvy visar sparade grupper och ägare; de andra två visar var parametrar används</translation>
+    </message>
+    <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters or Model Parameters tab to put it on the form.</source>
+        <translation>Inga publicerade parametrar än. Klicka på en parameters ★ på fliken Användarparametrar eller Modellparametrar för att lägga den i formuläret.</translation>
+    </message>
+    <message>
+        <source>&amp;Edit Formula…</source>
+        <translation>&amp;Redigera formel…</translation>
     </message>
     <message>
         <source>Edit the selected parameter&apos;s formula and limits</source>
@@ -62702,6 +63309,10 @@ Klicka för att visa den här sessionens meddelanden.</translation>
     <message>
         <source>A new user parameter: its name, Tab, its expression, Enter</source>
         <translation>En ny användarparameter: dess namn, Tab, dess uttryck, Enter</translation>
+    </message>
+    <message>
+        <source>A new user parameter in %1: its name, Tab, its expression, Enter</source>
+        <translation>En ny användarparameter i %1: dess namn, Tab, dess uttryck, Enter</translation>
     </message>
     <message>
         <source>Give the new parameter a name.</source>
@@ -62846,16 +63457,28 @@ Klicka för att visa den här sessionens meddelanden.</translation>
         <translation>Redigera parameter Grupp %1</translation>
     </message>
     <message>
-        <source>Group the user parameters alone, or all parameters</source>
-        <translation>Gruppera enbart användarparametrarna eller alla parametrar</translation>
+        <source>User parameters groups User Parameters alone; All parameters groups both tabs</source>
+        <translation>Användarparametrar grupperar bara Användarparametrar; Alla parametrar grupperar båda flikarna</translation>
+    </message>
+    <message>
+        <source>Choose Standard view to make and see groups of user parameters</source>
+        <translation>Välj Standardvy för att skapa och se grupper av användarparametrar</translation>
+    </message>
+    <message>
+        <source>&amp;User Parameters</source>
+        <translation>&amp;Användarparametrar</translation>
+    </message>
+    <message>
+        <source>&amp;Model Parameters</source>
+        <translation>&amp;Modellparametrar</translation>
+    </message>
+    <message>
+        <source>&amp;Form</source>
+        <translation>&amp;Formulär</translation>
     </message>
     <message>
         <source>Choose a grouping to group the user parameters or all parameters</source>
         <translation>Välj en gruppering för att gruppera användarparametrarna eller alla parametrar</translation>
-    </message>
-    <message>
-        <source>Choose No grouping to make and see groups of user parameters</source>
-        <translation>Välj Ingen gruppering för att skapa och visa grupper av användarparametrar</translation>
     </message>
     <message>
         <source>Nothing in the design uses %1</source>
@@ -63049,6 +63672,13 @@ Klicka för att visa den här sessionens meddelanden.</translation>
     <message>
         <source>Component Picker - %1</source>
         <translation>Komponentplockare - %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PointerNotice</name>
+    <message>
+        <source>Message</source>
+        <translation>Meddelande</translation>
     </message>
 </context>
 <context>
@@ -64163,8 +64793,8 @@ Klicka för att visa den här sessionens meddelanden.</translation>
         <translation>Beräknade värden</translation>
     </message>
     <message>
-        <source>Also the values worked out from the design: volume, area, mass, a member&apos;s length</source>
-        <translation>Även värdena som utarbetats från konstruktionen: volym, yta, massa, en medlems längd</translation>
+        <source>Also the values worked out from the design: volume, area, mass, length, thickness</source>
+        <translation>Även värdena som beräknas från konstruktionen: volym, area, massa, längd, tjocklek</translation>
     </message>
     <message>
         <source>Property</source>
@@ -64233,6 +64863,10 @@ Klicka för att visa den här sessionens meddelanden.</translation>
     <message>
         <source>%1 gave %2</source>
         <translation>%1 gav %2</translation>
+    </message>
+    <message>
+        <source>Written as %1</source>
+        <translation>Skrivs som %1</translation>
     </message>
     <message>
         <source>Own type, based on %1</source>
@@ -67739,6 +68373,10 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
         <translation>Visar de förinställningar vars namn innehåller texten</translation>
     </message>
     <message>
+        <source>Select Changed Presets</source>
+        <translation>Välj ändrade förinställningar</translation>
+    </message>
+    <message>
         <source>Presets</source>
         <translation>Förval</translation>
     </message>
@@ -67843,6 +68481,58 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
     <message>
         <source>One material, a variant per printer and nozzle</source>
         <translation>Ett material, en variant per skrivare och munstycke</translation>
+    </message>
+    <message>
+        <source>Material defaults</source>
+        <translation>Materialets standardvärden</translation>
+    </message>
+    <message>
+        <source>%1 — %2 — %3</source>
+        <translation>%1 — %2 — %3</translation>
+    </message>
+    <message>
+        <source>This design: %1</source>
+        <translation>Den här konstruktionen: %1</translation>
+    </message>
+    <message>
+        <source>%1: %2 → %3</source>
+        <translation>%1: %2 → %3</translation>
+    </message>
+    <message>
+        <source>Kept to preserve the other variants</source>
+        <translation>Behålls för att bevara de andra varianterna</translation>
+    </message>
+    <message>
+        <source>Review Print Settings</source>
+        <translation>Granska utskriftsinställningar</translation>
+    </message>
+    <message>
+        <source>Current → incoming values. A difference may be a local edit or a slicer change. There is no previous import snapshot to tell them apart.</source>
+        <translation>Nuvarande → inkommande värden. En skillnad kan bero på en lokal ändring eller en ändring i slicern. Det finns ingen tidigare importögonblicksbild att jämföra med.</translation>
+    </message>
+    <message>
+        <source>Print settings differences</source>
+        <translation>Skillnader i utskriftsinställningarna</translation>
+    </message>
+    <message>
+        <source>The selected print settings already match.</source>
+        <translation>De valda utskriftsinställningarna stämmer redan överens.</translation>
+    </message>
+    <message>
+        <source>&amp;Update Print Settings</source>
+        <translation>&amp;Uppdatera utskriftsinställningar</translation>
+    </message>
+    <message>
+        <source>&amp;Back</source>
+        <translation>&amp;Tillbaka</translation>
+    </message>
+    <message>
+        <source>Different print settings</source>
+        <translation>Olika utskriftsinställningar</translation>
+    </message>
+    <message>
+        <source>Same print settings</source>
+        <translation>Samma utskriftsinställningar</translation>
     </message>
     <message>
         <source>&amp;Merge</source>
@@ -69527,8 +70217,8 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
         <translation>En ny kolumn efter den aktuella</translation>
     </message>
     <message>
-        <source>Re&amp;move Column</source>
-        <translation>Ta bort kolu&amp;mn</translation>
+        <source>Remove &amp;Column</source>
+        <translation>Ta bort &amp;kolumn</translation>
     </message>
     <message>
         <source>Remove the current column (when no parameter uses it)</source>
@@ -69774,6 +70464,249 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
     </message>
 </context>
 <context>
+    <name>mitcad::ThreadLibraryDialog</name>
+    <message>
+        <source>Thread Library</source>
+        <translation>Gängbibliotek</translation>
+    </message>
+    <message>
+        <source>Designation</source>
+        <translation>Beteckning</translation>
+    </message>
+    <message>
+        <source>Based On</source>
+        <translation>Baserad på</translation>
+    </message>
+    <message>
+        <source>Major Diameter</source>
+        <translation>Ytterdiameter</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <translation>Stigning</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Version</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>Thread</source>
+        <translation>Gänga</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Storlek</translation>
+    </message>
+    <message>
+        <source>New List</source>
+        <translation>Ny lista</translation>
+    </message>
+    <message>
+        <source>An empty list of thread sizes in the selected place</source>
+        <translation>En tom lista med gängstorlekar på den valda platsen</translation>
+    </message>
+    <message>
+        <source>New Size</source>
+        <translation>Ny storlek</translation>
+    </message>
+    <message>
+        <source>A thread size of your own in the selected list</source>
+        <translation>En egen gängstorlek i den valda listan</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplicera</translation>
+    </message>
+    <message>
+        <source>A copy of the selected size, or of a built-in size, under a new id</source>
+        <translation>En kopia av den valda storleken, eller av en inbyggd storlek, med nytt id</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Redigera</translation>
+    </message>
+    <message>
+        <source>Change the selected size; a change of its values raises its version</source>
+        <translation>Ändra den valda storleken; ändrade värden höjer dess version</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>Delete the selected size or list; designs keep their copies</source>
+        <translation>Ta bort den valda storleken eller listan; konstruktioner behåller sina kopior</translation>
+    </message>
+    <message>
+        <source>Copy to Other Place</source>
+        <translation>Kopiera till annan plats</translation>
+    </message>
+    <message>
+        <source>Copy the selected size with its id and version to the other place</source>
+        <translation>Kopiera den valda storleken med dess id och version till den andra platsen</translation>
+    </message>
+    <message>
+        <source>Export List…</source>
+        <translation>Exportera lista…</translation>
+    </message>
+    <message>
+        <source>Write the selected list as stored to a file of your choice</source>
+        <translation>Skriv den valda listan som den är lagrad till en fil du väljer</translation>
+    </message>
+    <message>
+        <source>Import List…</source>
+        <translation>Importera lista…</translation>
+    </message>
+    <message>
+        <source>Read a list file into My library or This project</source>
+        <translation>Läs en listfil till Mitt bibliotek eller Det här projektet</translation>
+    </message>
+    <message>
+        <source>Show Folder</source>
+        <translation>Visa mapp</translation>
+    </message>
+    <message>
+        <source>Open the folder of the selected place&apos;s thread lists</source>
+        <translation>Öppna mappen med den valda platsens gänglistor</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Läs om</translation>
+    </message>
+    <message>
+        <source>Read the thread lists again, also those put in the folder by hand</source>
+        <translation>Läs gänglistorna igen, även de som lagts i mappen för hand</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Uppdatera</translation>
+    </message>
+    <message>
+        <source>Take the newer library size for the selected threads</source>
+        <translation>Ta den nyare biblioteksstorleken för de valda gängorna</translation>
+    </message>
+    <message>
+        <source>Update All</source>
+        <translation>Uppdatera alla</translation>
+    </message>
+    <message>
+        <source>Take the newer library sizes for every listed thread</source>
+        <translation>Ta de nyare biblioteksstorlekarna för alla listade gängor</translation>
+    </message>
+    <message>
+        <source>Keep These</source>
+        <translation>Behåll dessa</translation>
+    </message>
+    <message>
+        <source>Keep the selected threads&apos; own values; this version is not offered again</source>
+        <translation>Behåll de valda gängornas egna värden; den här versionen erbjuds inte igen</translation>
+    </message>
+    <message>
+        <source>Newer library sizes for threads of this design</source>
+        <translation>Nyare biblioteksstorlekar för gängor i den här konstruktionen</translation>
+    </message>
+    <message>
+        <source>The design is in no project</source>
+        <translation>Konstruktionen ligger inte i något projekt</translation>
+    </message>
+    <message>
+        <source>No folder</source>
+        <translation>Ingen mapp</translation>
+    </message>
+    <message>
+        <source>Conflicting: correct its id or version</source>
+        <translation>Konflikt: rätta dess id eller version</translation>
+    </message>
+    <message>
+        <source>Shadowed by This project&apos;s size of the same id</source>
+        <translation>Skyms av storleken med samma id i Det här projektet</translation>
+    </message>
+    <message>
+        <source>%1: not loaded: %2</source>
+        <translation>%1: inte inläst: %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 till %2</translation>
+    </message>
+    <message>
+        <source>Name of the list</source>
+        <translation>Listans namn</translation>
+    </message>
+    <message>
+        <source>Built-in size</source>
+        <translation>Inbyggd storlek</translation>
+    </message>
+    <message>
+        <source>Into the list</source>
+        <translation>I listan</translation>
+    </message>
+    <message>
+        <source>My Threads</source>
+        <translation>Mina gängor</translation>
+    </message>
+    <message>
+        <source>Edit Size</source>
+        <translation>Redigera storlek</translation>
+    </message>
+    <message>
+        <source>Delete the thread size %1? Designs that use it keep their copies.</source>
+        <translation>Ta bort gängstorleken %1? Konstruktioner som använder den behåller sina kopior.</translation>
+    </message>
+    <message>
+        <source>Delete the thread list %1 and its sizes? Designs that use them keep their copies.</source>
+        <translation>Ta bort gänglistan %1 och dess storlekar? Konstruktioner som använder dem behåller sina kopior.</translation>
+    </message>
+    <message>
+        <source>Export List</source>
+        <translation>Exportera lista</translation>
+    </message>
+    <message>
+        <source>Thread lists (*.json)</source>
+        <translation>Gänglistor (*.json)</translation>
+    </message>
+    <message>
+        <source>Import List</source>
+        <translation>Importera lista</translation>
+    </message>
+    <message>
+        <source>Nothing was imported: %1</source>
+        <translation>Inget importerades: %1</translation>
+    </message>
+    <message>
+        <source>Sizes of the file have the id of a size of %1 with other values (%2 in all). Keep the existing sizes, replace them with the file&apos;s, or keep both?</source>
+        <translation>Storlekar i filen har id för en storlek i %1 men andra värden (%2 totalt). Behålla de befintliga storlekarna, ersätta dem med filens eller behålla båda?</translation>
+    </message>
+    <message>
+        <source>Keep Existing</source>
+        <translation>Behåll befintliga</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Ersätt</translation>
+    </message>
+    <message>
+        <source>Keep Both</source>
+        <translation>Behåll båda</translation>
+    </message>
+    <message>
+        <source>The design is in no project.</source>
+        <translation>Konstruktionen ligger inte i något projekt.</translation>
+    </message>
+    <message>
+        <source>There is no folder for My library.</source>
+        <translation>Det finns ingen mapp för Mitt bibliotek.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::TimelineHistoryList</name>
     <message>
         <source>History list</source>
@@ -69814,6 +70747,10 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
 </context>
 <context>
     <name>mitcad::TimelineStrip</name>
+    <message>
+        <source>Mount %1</source>
+        <translation>Montering %1</translation>
+    </message>
     <message numerus="yes">
         <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;%n feature(s); double-click to open</source>
         <translation>
@@ -69844,6 +70781,21 @@ Det som inte hinner skickas inom %n sekunder skickas nästa gång projektet öpp
     <message>
         <source>&lt;br&gt;Project Again (right-click) projects them again, keeping their constraints and dimensions</source>
         <translation>&lt;br&gt;Project Again (högerklicka) projicerar dem igen, behåller deras begränsningar och dimensioner</translation>
+    </message>
+    <message>
+        <source>Right-click it and choose Bring the Holes Along.</source>
+        <translation>Högerklicka på den och välj Ta med hålen.</translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to edit the mount</source>
+        <translation>
+            <numerusform>&lt;br&gt;%n funktion; klicka för att redigera monteringen</numerusform>
+            <numerusform>&lt;br&gt;%n funktioner; klicka för att redigera monteringen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A mount&apos;s cell does not move: Mount Component keeps its features where they are.</source>
+        <translation>En monterings cell flyttas inte: Montera komponent behåller dess funktioner där de är.</translation>
     </message>
     <message>
         <source>It cannot go there.</source>
@@ -71558,6 +72510,58 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation> %</translation>
     </message>
     <message>
+        <source>In recently used order</source>
+        <translation>I senast använd ordning</translation>
+    </message>
+    <message>
+        <source>In tab order</source>
+        <translation>I flikordning</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab shows the design shown before; held, it lists the designs in the order they were shown</source>
+        <translation>Ctrl+Tab visar designen som visades förut; när den hålls nere listar den designerna i den ordning de visades</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab shows the next tab to the right, the last one the first</source>
+        <translation>Ctrl+Tab visar nästa flik till höger, den sista den första</translation>
+    </message>
+    <message>
+        <source>The order Next Design and Previous Design go through the window&apos;s designs</source>
+        <translation>Ordningen som Nästa design och Föregående design går igenom fönstrets designer i</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab switches:</source>
+        <translation>Ctrl+Tab växlar:</translation>
+    </message>
+    <message>
+        <source>Keep the selection after a constraint</source>
+        <translation>Behåll markeringen efter en begränsning</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
+        <translation>Behåller den markerade geometrin markerad efter en begränsning, för nästa begränsning eller Bygg och anläggning (X)</translation>
+    </message>
+    <message>
+        <source>The color every sketch&apos;s closed regions are filled with in the view</source>
+        <translation>Färgen som de slutna områdena i varje skiss fylls med i vyn</translation>
+    </message>
+    <message>
+        <source>How strongly the regions are filled; at 0 % only their outlines show</source>
+        <translation>Hur kraftigt områdena fylls; vid 0 % syns bara deras konturer</translation>
+    </message>
+    <message>
+        <source>Profile fill:</source>
+        <translation>Profilfyllning:</translation>
+    </message>
+    <message>
+        <source>Opacit&amp;y:</source>
+        <translation>&amp;Opacitet:</translation>
+    </message>
+    <message>
+        <source>Profile Fill Color</source>
+        <translation>Färg för profilfyllning</translation>
+    </message>
+    <message>
         <source>100 % is Fit&apos;s view; less shows more around the sketch, more zooms in</source>
         <translation>100 % är Fits vy; mindre visar mer runt skissen, mer zoomar in</translation>
     </message>
@@ -71624,6 +72628,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Constrained Curve Color</source>
         <translation>Begränsad kurvfärg</translation>
+    </message>
+    <message>
+        <source>How wide projected curves are drawn; Thin is as wide as other curves</source>
+        <translation>Hur breda projicerade kurvor ritas; Tunn är lika bred som andra kurvor</translation>
+    </message>
+    <message>
+        <source>Projected line width:</source>
+        <translation>Bredd på projicerade linjer:</translation>
     </message>
     <message>
         <source>How see-through Fade Bodies makes the bodies while you sketch</source>
@@ -72186,6 +73198,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Radavstånd i Historiklistan:</translation>
     </message>
     <message>
+        <source>Show hints in the message band</source>
+        <translation>Visa tips i meddelandefältet</translation>
+    </message>
+    <message>
+        <source>Off: the Floating layout&apos;s band leaves hints out; View › Message History lists them</source>
+        <translation>Av: meddelandefältet i layouten Flytande utelämnar tips; Visa › Meddelandehistorik listar dem</translation>
+    </message>
+    <message>
         <source>Docked</source>
         <translation>Dockad</translation>
     </message>
@@ -72476,6 +73496,50 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Corner dot si&amp;ze:</source>
         <translation>&amp;Hörnpunktstorlek:</translation>
+    </message>
+    <message>
+        <source>Warnings at cursor</source>
+        <translation>Varningar vid markören</translation>
+    </message>
+    <message>
+        <source>Shows warnings and refused actions beside the pointer for a moment</source>
+        <translation>Visar varningar och nekade åtgärder bredvid pekaren en kort stund</translation>
+    </message>
+    <message>
+        <source> ms</source>
+        <translation> ms</translation>
+    </message>
+    <message>
+        <source>How long a warning shows beside the pointer</source>
+        <translation>Hur länge en varning visas bredvid pekaren</translation>
+    </message>
+    <message>
+        <source>Show for:</source>
+        <translation>Visa i:</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Stäng</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Automatiskt</translation>
+    </message>
+    <message>
+        <source>As close to the pointer as it fits</source>
+        <translation>Så nära pekaren som det ryms</translation>
+    </message>
+    <message>
+        <source>Close to the pointer, clear of the row or item the action was for</source>
+        <translation>Nära pekaren, utanför raden eller objektet som åtgärden gällde</translation>
+    </message>
+    <message>
+        <source>Where a warning shows beside the pointer</source>
+        <translation>Var en varning visas bredvid pekaren</translation>
+    </message>
+    <message>
+        <source>Position of warning:</source>
+        <translation>Varningens plats:</translation>
     </message>
     <message>
         <source>Adaptive</source>
@@ -75265,6 +76329,10 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <source>Sent %1 %2 to MitCad Cloud.</source>
         <translation>Skickat %1 %2 till MitCad Cloud.</translation>
     </message>
+    <message>
+        <source>%1 (not downloaded)</source>
+        <translation>%1 (inte nedladdad)</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::community</name>
@@ -75675,12 +76743,24 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>Skärning av kantförlängning</translation>
     </message>
     <message>
+        <source>Line of Edge Extension</source>
+        <translation>Linje för kantförlängning</translation>
+    </message>
+    <message>
+        <source>Line in View</source>
+        <translation>Linje i vyn</translation>
+    </message>
+    <message>
         <source>End of Center Mark</source>
         <translation>Centermarkeringens ände</translation>
     </message>
     <message>
         <source>End of Centerline</source>
         <translation>Centerlinjens ände</translation>
+    </message>
+    <message>
+        <source>Thread %1 of %2</source>
+        <translation>Gänga %1 av %2</translation>
     </message>
     <message>
         <source>Seam of %1</source>
@@ -76969,6 +78049,10 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>Redigera text …</translation>
     </message>
     <message>
+        <source>Flip to Supplementary Angle</source>
+        <translation>Växla till supplementvinkel</translation>
+    </message>
+    <message>
         <source>Add Missing Balloons</source>
         <translation>Lägg till saknade ballonger</translation>
     </message>
@@ -77320,12 +78404,16 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>Placerar en PNG, JPEG eller SVG bild, till exempel en logotyp, i en ruta två klick ger</translation>
     </message>
     <message>
-        <source>The step that clicks and moves snap to</source>
-        <translation>Steget som klickar och flyttar snap till</translation>
-    </message>
-    <message>
         <source>Grid</source>
         <translation>Rutnät</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Av</translation>
+    </message>
+    <message>
+        <source>The step that clicks and moves snap to; near a line&apos;s end or a cell&apos;s edge they snap to it</source>
+        <translation>Steget som klick och förflyttningar fäster mot; nära en linjes ände eller en cells kant fäster de mot den</translation>
     </message>
     <message>
         <source>Height</source>
@@ -77348,6 +78436,66 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>Rita titelblocket, dess fält och revisionstabellen</translation>
     </message>
     <message>
+        <source>From the block&apos;s lower left corner</source>
+        <translation>Från blockets nedre vänstra hörn</translation>
+    </message>
+    <message>
+        <source>Start X</source>
+        <translation>Start X</translation>
+    </message>
+    <message>
+        <source>Start Y</source>
+        <translation>Start Y</translation>
+    </message>
+    <message>
+        <source>End X</source>
+        <translation>Slut X</translation>
+    </message>
+    <message>
+        <source>End Y</source>
+        <translation>Slut Y</translation>
+    </message>
+    <message>
+        <source>Its width</source>
+        <translation>Dess bredd</translation>
+    </message>
+    <message>
+        <source>Its height</source>
+        <translation>Dess höjd</translation>
+    </message>
+    <message>
+        <source>Cell X</source>
+        <translation>Cell X</translation>
+    </message>
+    <message>
+        <source>Cell Y</source>
+        <translation>Cell Y</translation>
+    </message>
+    <message>
+        <source>Cell Width</source>
+        <translation>Cellbredd</translation>
+    </message>
+    <message>
+        <source>Cell Height</source>
+        <translation>Cellhöjd</translation>
+    </message>
+    <message>
+        <source>Image X</source>
+        <translation>Bild X</translation>
+    </message>
+    <message>
+        <source>Image Y</source>
+        <translation>Bild Y</translation>
+    </message>
+    <message>
+        <source>Image Width</source>
+        <translation>Bildbredd</translation>
+    </message>
+    <message>
+        <source>Image Height</source>
+        <translation>Bildhöjd</translation>
+    </message>
+    <message>
         <source>Written small in the cell&apos;s upper left corner</source>
         <translation>Skrivet med små bokstäver i cellens övre vänstra hörn</translation>
     </message>
@@ -77360,8 +78508,84 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
         <translation>Höjden på textens kapital, mm</translation>
     </message>
     <message>
+        <source>The height of the label&apos;s capitals, mm</source>
+        <translation>Höjden på etikettens versaler, mm</translation>
+    </message>
+    <message>
+        <source>A label height is a size in millimeters, not %1.</source>
+        <translation>En etikettshöjd är en storlek i millimeter, inte %1.</translation>
+    </message>
+    <message>
+        <source>Label Height (mm)</source>
+        <translation>Etikettshöjd (mm)</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Vänster</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Höger</translation>
+    </message>
+    <message>
+        <source>Where the label and the text sit across the cell</source>
+        <translation>Var etiketten och texten placeras över cellen</translation>
+    </message>
+    <message>
+        <source>Align</source>
+        <translation>Justera</translation>
+    </message>
+    <message>
         <source>Deletes the selected line, field or image</source>
         <translation>Tar bort den markerade raden, fältet eller bilden</translation>
+    </message>
+    <message>
+        <source>Its name; a field shows it written in braces, such as {Checked By}</source>
+        <translation>Dess namn; ett fält visar den skriven inom klamrar, till exempel {Checked By}</translation>
+    </message>
+    <message>
+        <source>No default</source>
+        <translation>Inget standardvärde</translation>
+    </message>
+    <message>
+        <source>What it shows until a sheet&apos;s Sheet… gives it a value</source>
+        <translation>Vad den visar tills ett blads Blad … ger den ett värde</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>Removes this property from the template</source>
+        <translation>Tar bort den här egenskapen från mallen</translation>
+    </message>
+    <message>
+        <source>A property needs a name.</source>
+        <translation>En egenskap behöver ett namn.</translation>
+    </message>
+    <message>
+        <source>A property&apos;s name cannot hold a brace.</source>
+        <translation>En egenskaps namn får inte innehålla en klammer.</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself; give the property another name.</source>
+        <translation>%1 fylls i automatiskt; ge egenskapen ett annat namn.</translation>
+    </message>
+    <message>
+        <source>The template has a property of that name already.</source>
+        <translation>Mallen har redan en egenskap med det namnet.</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>Egenskaper</translation>
+    </message>
+    <message>
+        <source>Add Property</source>
+        <translation>Lägg till egenskap</translation>
+    </message>
+    <message>
+        <source>Adds a property of the template&apos;s own, filled in per sheet in Sheet…</source>
+        <translation>Lägger till en egen egenskap i mallen, som fylls i per blad i Blad …</translation>
     </message>
     <message>
         <source>Done</source>
@@ -78676,6 +79900,14 @@ Om du loggar ut loggas även de andra Codex-programmen på den här datorn ut so
     <message>
         <source>%1 does not match this MitCad (its protocol version is %2, MitCad&apos;s is %3); install them together</source>
         <translation>%1 matchar inte denna MitCad (dess protokollversion är %2, MitCad&apos;s är %3); installera dem tillsammans</translation>
+    </message>
+    <message>
+        <source>the render process crashed after writing the image</source>
+        <translation>renderingsprocessen kraschade efter att bilden skrivits</translation>
+    </message>
+    <message>
+        <source>the render process ended with exit code %1 after writing the image</source>
+        <translation>renderingsprocessen avslutades efter att bilden skrivits (avslutningskod %1)</translation>
     </message>
     <message>
         <source>the render process crashed</source>
@@ -81340,6 +82572,14 @@ Acceptera behåller %1 utan dem; Avbryt tar tillbaka det.</translation>
     <message>
         <source>Selected curves become construction geometry, as X does; else new geometry does</source>
         <translation>Valda kurvor blir konstruktionsgeometri, som X gör; annars gör ny geometri</translation>
+    </message>
+    <message>
+        <source>Keep selection</source>
+        <translation>Behåll markering</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
+        <translation>Behåller den markerade geometrin markerad efter en begränsning, för nästa begränsning eller Bygg och anläggning (X)</translation>
     </message>
     <message>
         <source>Signed distances</source>

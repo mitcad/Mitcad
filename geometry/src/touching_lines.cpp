@@ -3,12 +3,15 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <utility>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepLib.hxx>
 #include <BRepTools_History.hxx>
 #include <BRepTools_ReShape.hxx>
@@ -27,6 +30,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Iterator.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Pnt.hxx>
 
@@ -185,6 +189,113 @@ std::optional<TouchingApart> touching_lines_apart(const Shape& input) {
     return apart;
   } catch (const Standard_Failure&) {
     return std::nullopt;
+  }
+}
+
+namespace {
+// Whether MITCAD_DRESSUP_TRACE is set (not empty): contours_meet_touching_lines
+// says then what it decided and why.
+bool touching_trace_on() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_DRESSUP_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    const bool set = value[0] != '\0';
+    std::free(value);
+    return set;
+#else
+    const char* value = std::getenv("MITCAD_DRESSUP_TRACE");
+    return value != nullptr && value[0] != '\0';
+#endif
+  }();
+  return on;
+}
+
+bool traced_meeting(bool meets, std::size_t lines, std::size_t edges, const char* why) {
+  if (touching_trace_on()) {
+    std::fprintf(stderr, "dressup-trace: touching lines: %zu in the body, %zu edges to dress: %s %s\n", lines, edges,
+                 meets ? "on the body apart," : "on the body as it is,", why);
+  }
+  return meets;
+}
+} // namespace
+
+bool contours_meet_touching_lines(const Shape& input, const std::vector<int>& edges) {
+  const ShapeMap bounding = bounding_edges(input.occt());
+  ShapeMap ends;
+  ShapeMap holding;
+  std::size_t lines = 0;
+  for (int f = 0; f < input.face_count(); ++f) {
+    for (const TopoDS_Edge& line : touching_lines_of(input.face(f), bounding)) {
+      ++lines;
+      holding.Add(input.face(f));
+      TopoDS_Vertex first;
+      TopoDS_Vertex last;
+      TopExp::Vertices(line, first, last);
+      for (const TopoDS_Vertex& vertex : {first, last}) {
+        if (!vertex.IsNull()) {
+          ends.Add(vertex);
+        }
+      }
+    }
+  }
+  if (lines == 0) {
+    return false;
+  }
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+  TopExp::MapShapesAndAncestors(input.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
+  // (An edge that ends where a line does, or one of whose faces holds a
+  // line: the dressup changes that face.)
+  const auto meets = [&](const TopoDS_Edge& edge) {
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+    TopExp::Vertices(edge, first, last);
+    if ((!first.IsNull() && ends.Contains(first)) || (!last.IsNull() && ends.Contains(last))) {
+      return true;
+    }
+    const int at = faces_of.FindIndex(edge);
+    if (at > 0) {
+      for (const TopoDS_Shape& face : faces_of.FindFromIndex(at)) {
+        if (holding.Contains(face)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  for (const int e : edges) {
+    if (e < 0 || e >= input.edge_count()) {
+      return traced_meeting(true, lines, edges.size(), "an edge not in the body");
+    }
+    if (meets(input.edge(e))) {
+      return traced_meeting(true, lines, edges.size(), "an edge at a line or along a face holding one");
+    }
+  }
+  // The kernel's contours from the edges, laid out as its dressup does
+  // (ChFi3d_Builder::PerformElement on each edge added: the edges that run
+  // on tangentially, and those at each vertex they pass, looked at for
+  // their two faces); nothing is built. A refusal of any kind counts as
+  // meeting a line, as the dressup took it before; so does a contour's
+  // edge that meets one as above.
+  try {
+    OCC_CATCH_SIGNALS
+    BRepFilletAPI_MakeFillet contours(input.occt());
+    for (const int e : edges) {
+      contours.Add(1.0, input.edge(e));
+    }
+    for (int c = 1; c <= contours.NbContours(); ++c) {
+      for (int k = 1; k <= contours.NbEdges(c); ++k) {
+        if (meets(contours.Edge(c, k))) {
+          return traced_meeting(true, lines, edges.size(), "a contour's edge at a line or along a face holding one");
+        }
+      }
+    }
+    return traced_meeting(false, lines, edges.size(), "no edge or contour reaches a line");
+  } catch (const Standard_Failure& failure) {
+    return traced_meeting(true, lines, edges.size(), failure.what());
   }
 }
 

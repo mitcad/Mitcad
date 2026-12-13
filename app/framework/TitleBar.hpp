@@ -137,8 +137,14 @@ public:
   QWidget* homeButton() const { return m_home; }
   // The document frame's tab bar (mitcad#1990) in the "titleTabs" capsule,
   // before its +. It stays the frame's: the frame moves it to the row of the
-  // design shown, and this row gives it up when it goes first.
-  void hostDocumentTabs(QTabBar* tabs);
+  // design shown, and this row gives it up when it goes first. `list`, the
+  // frame's ˅ of the open designs' list (mitcad#4515), right after the tabs
+  // in the capsule: of a fixed width, so that the tabs get what is left and
+  // the button never leaves the row.
+  void hostDocumentTabs(QTabBar* tabs, QWidget* list = nullptr);
+  // A text button of the row (File ˅, ?, the ˅ after the design tabs):
+  // as high as its icon buttons, painted as they are (mitcad#4515).
+  static QToolButton* createRowTextButton(const QString& text, QWidget* parent = nullptr);
   // The "titleTabs" capsule the tabs are hosted in; null in a row without
   // it. A design lent to Edit in Place keeps it enabled while the rest of
   // its window is not (GitHub mitcad/Mitcad#1150, mitcad#3411).
@@ -238,6 +244,7 @@ private:
   CapsuleFrame* m_documents = nullptr; // the document tabs and +
   QHBoxLayout* m_documentsRow = nullptr;
   QPointer<QTabBar> m_documentTabs;    // hostDocumentTabs
+  QPointer<QWidget> m_documentsList;   // the open designs' ˅ (hostDocumentTabs)
   CapsuleFrame* m_settings = nullptr;  // Preferences, Help
   QLabel* m_version = nullptr;
   // The bar's own buttons of commands the quick-access group may hold

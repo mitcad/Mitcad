@@ -1685,7 +1685,10 @@ fn construction_features_round_trip_through_files() {
 fn body_attributes_are_commands_with_undo_and_saved() {
     let mut doc = block();
     let bodies = query(&doc, json!({"query": "bodies"}));
-    assert_eq!(bodies, json!([{"uid": "F2.b0", "name": "Body1"}]));
+    assert_eq!(
+        bodies,
+        json!([{"uid": "F2.b0", "name": "Body1", "kind": "solid"}])
+    );
     command(
         &mut doc,
         json!({"cmd": "set_body_visible", "uid": "F2.b0", "visible": false}),
@@ -1702,7 +1705,7 @@ fn body_attributes_are_commands_with_undo_and_saved() {
     // The appearance was set by hand: not the material's (mitcad#640).
     assert_eq!(
         query(&doc, json!({"query": "bodies"})),
-        json!([{"uid": "F2.b0", "name": "Body1", "visible": false, "material": "aluminum",
+        json!([{"uid": "F2.b0", "name": "Body1", "kind": "solid", "visible": false, "material": "aluminum",
                 "appearance": "paint_red", "appearance_set_by_hand": true}])
     );
     let saved = doc.to_json();
@@ -1726,7 +1729,7 @@ fn body_attributes_are_commands_with_undo_and_saved() {
     command(&mut doc, json!({"cmd": "undo"}));
     assert_eq!(
         query(&doc, json!({"query": "bodies"})),
-        json!([{"uid": "F2.b0", "name": "Body1", "visible": false}])
+        json!([{"uid": "F2.b0", "name": "Body1", "kind": "solid", "visible": false}])
     );
     command(
         &mut doc,

@@ -25,7 +25,7 @@
 #      tooltip at the handle show the value before the release, the model
 #      gets it at the release.
 #   7. The bottom row on both tabs: Import, Export, Edit Formula and OK on
-#      the Parameters tab, OK alone on the Tables tab (pictures in
+#      the User Parameters tab, OK alone on the Tables tab (pictures in
 #      MITCAD_PARAMETERS_SHOTS).
 # Run by tools/ui-parameters-new-row-test.sh (Linux),
 # tools/ui-windows-parameters-new-row-test.ps1 (Windows) and
@@ -224,7 +224,7 @@ wait-log '^Parameters bottom row: OK$'
 wait-idle
 screenshot-dialog '${MITCAD_PARAMETERS_SHOTS}/parameters-bottom-row-tables.png'
 mark
-dialog-click-logged '^Parameters tab Parameters at '
+dialog-click-logged '^Parameters tab User Parameters at '
 wait-log '^Parameters bottom row: Import, Export, Edit Formula, OK$'
 wait-idle
 button '^OK$'

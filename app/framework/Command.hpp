@@ -1608,6 +1608,25 @@ struct InputDef {
     clickPoints = true;
     return *this;
   }
+  // Its picks get no faint copy through the bodies (mitcad#4533: Mount
+  // Component's Profile Side, a face the component lies on, whose copy
+  // covered the component and its preview): only their highlight where
+  // nothing is in front of them (HighlightDisplay::noThroughCopy).
+  bool noThroughCopy = false;
+  InputDef& withoutThroughCopy() {
+    noThroughCopy = true;
+    return *this;
+  }
+  // Choice: left out of the "Panel <name> choices:" line a command logs as
+  // it starts (CommandSession), the line UI tests read the panel's start
+  // defaults from: a choice of a mode hidden at the start (mitcad#4503: a
+  // custom thread's Based On and Class, shown only for Thread Type
+  // Custom), so the line lists the same choices as before it came.
+  bool unloggedAtStart = false;
+  InputDef& withUnloggedAtStart() {
+    unloggedAtStart = true;
+    return *this;
+  }
 
   // A choice's options in a state.
   QVector<QPair<QString, QString>> choicesIn(const CommandState& state) const {
@@ -1842,6 +1861,17 @@ struct Inspection {
   bool asks = false;
   TopoDS_Shape shape; // drawn over the view (overlaps, the section plane)
   bool red = false;   // the shape is a problem (interference)
+  // Occurrences (paths from the root) the view leaves out while this is
+  // shown (CommandHost::setOccurrencesHidden, mitcad#4533): Mount
+  // Component's component at its place now while `shape` draws it where it
+  // goes, so that it is not seen twice. Shown again with the next
+  // inspection that hides nothing and when the panel ends.
+  QStringList hides;
+  // Occurrences the preview leaves in sight but whose input picks it does
+  // not highlight (mitcad#4533: Shift+Mount's next copy, whose ghost shows
+  // where it goes, not the component mounted already in the input's
+  // colour). Shown again as `hides` is.
+  QStringList unhighlighted;
   // Measurement guide edges, opaque and visible through the measured body.
   bool measurementWire = false;
   // A second shape drawn beside `shape`, dashed in the dimension colour and
@@ -2016,8 +2046,8 @@ struct CommandDef {
   // (commandUnavailable), not in the view's context menus or the
   // selection card; its layout entry is in `unplaced`. It still runs by
   // its id: the UI test driver's `command`, live MCP's ui_command. For a
-  // command that is not usable yet (Build's Mount Component until
-  // mitcad#4374); unset it to show the command again.
+  // command that is not usable yet (Build's Mount Component was hidden so
+  // for the 0.88.0 release); unset it to show the command again.
   bool hiddenInUi = false;
   Kind kind = Kind::Feature;
   Mode mode = Mode::Model;
@@ -2030,6 +2060,12 @@ struct CommandDef {
   // Feature commands.
   QString featureType; // the type of definition it adds and edits
   QStringList editsAlso; // other types it edits (Move/Copy: moves of occurrences)
+  // Features of any type that this command made, which it edits in its
+  // panel before their own type's editor (CommandRegistry::editorOf): the
+  // definition, with the feature's "uid" added, that it claims. Mount
+  // Component (mitcad#4533): the joint, points and holes a mount made;
+  // holes, points and joints made otherwise keep their own panels.
+  std::function<bool(const QJsonObject&)> editsMade;
   // A feature's inputs "operation" and "objects" (operationInputs)
   // follow what the model chooses from each preview's tool until the user
   // changes either (mitcad#289: Extrude joins the bodies its tool touches
@@ -2208,6 +2244,12 @@ struct CommandDef {
   // click end the command as before. Cancel in the next one keeps what
   // the first added.
   bool okAgain = false;
+  // With okAgain, a panel that applies (`apply`, not `repeats`) keeps its
+  // panel after a Shift + click on OK instead of opening again: the inputs
+  // as `apply` left them, as a repeating panel does (mitcad#4533: Mount
+  // Component, whose next side click mounts the next one). A plain OK
+  // closes it.
+  bool okAgainKeepsPanel = false;
   // The check input that suppresses the feature (mitcad#2293: Constraint's
   // Suppress): OK adds the feature and sets its suppression
   // (`suppress_feature`) in the same undo step; an edit starts from the

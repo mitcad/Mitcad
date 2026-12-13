@@ -102,3 +102,10 @@ mod ellipse_contact_profiles_3744_tests;
 // Pieces of a ring picked on a face sketch stay in the ring when the face
 // gets shorter, never in the face's leftover (mitcad#4410).
 mod shorter_face_profiles_4410_tests;
+// A joint on an arc of a circle that a shortened face cut otherwise takes
+// the circle; Auto Fix of a piece found as the drawn area it lies in
+// (mitcad#4490).
+mod circle_tie_and_pieces_4490_tests;
+// A fillet on an edge a sketch change left tied between two arcs takes
+// the arc nearest to where its edge was (mitcad#4547).
+mod tied_arc_fillet_4547_tests;

@@ -47,5 +47,16 @@
 # the refusal of such run-ons was taken out, mitcad#4091); #87's 30 new
 # faces lie on the file's within 0.01 mm, and #95 builds on the
 # replay's body.
-parametric: #30,#51,#87,#89,#91,#92,#95,#97
+# The hook's first sketch (#17, the reference design 99ef321f's #1) is
+# parametric with every dimension active (mitcad#4391), its smooth joins
+# held tangent from the first solve on, and no item goes through a retry
+# on the file's state; its smooth joins to projections of model edges are
+# held too (without them #87 ran past its share and went through the
+# retry). #92's rounding ends at the slot wall's 4.3 µm step in a quarter
+# torus cut by the stepped-back wall; that cut is computed in its exact
+# form (port patch 4469, mitcad#4469), so the end no longer depends on the
+# direction the rounding runs (it came out flat one way on a body 1e-5 mm
+# from this one, and #95 by its names then went 0.37 mm wrong); #95 finds
+# its edges by their names.
+parametric: #17,#30,#51,#87,#89,#91,#92,#95,#97
 inferred: #5,#11,#24,#30,#31,#39,#85,#86,#90

@@ -523,7 +523,7 @@ Write-Host '--- 1. The BUILD tab'
 Ui-ExpectLog 'Ribbon tab BUILD at' 'the BUILD tab beside SOLID'
 Ui-Mark
 Ui-Step 'the BUILD tab'                  { Ui-ClickTab 'BUILD' }
-Ui-ExpectNew 'Ribbon BUILD/PROFILE at' 'its PROFILE group'
+Ui-ExpectNew 'Ribbon BUILD/PLACE at' 'its PLACE group'
 
 Write-Host '--- 2. The first profiles of a new design, Component1 active'
 Ui-Mark

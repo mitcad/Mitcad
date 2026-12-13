@@ -90,4 +90,13 @@ inline constexpr double kStretchedShare = 0.1;
 // not close up).
 double stretched_vertex(const TopoDS_Shape& result, const std::vector<TopoDS_Shape>& operands, double fuzzy = 0.0);
 
+// (mitcad#4417) What is wrong with an operation's result in words, from the
+// checker's `finding` alone (as a boolean's refusal says it where it can
+// tell no cause: "an edge of the result does not lie on its faces"), and
+// the place to paint: for an operation that has no operands to look at
+// (a fillet whose result the checker rejects was refused with the bare
+// "fillet produced an invalid shape"). Empty words where the checker's
+// status has none of its own.
+InvalidCause invalid_result_cause(const CheckFinding& finding);
+
 } // namespace mitcad::geometry::detail

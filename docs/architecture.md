@@ -1028,7 +1028,11 @@ design in a project.
   in Rust in the view's plane (`core/model-drawing/src/clip.rs`), shaded views from
   `Kernel::triangle_mesh`; threads are drawn by ISO 6410 before that and
   details smaller than the pen simplified when the view is drawn
-  (`core/model-drawing/src/convention.rs`, mitcad#1112); the sheet is drawn by the export's
+  (`core/model-drawing/src/convention.rs`, mitcad#1112; a thread's crest
+  and end lines carry its body's `source`, so a view's line style for the
+  body draws them, its roots none, mitcad#4573; a dimension picks a
+  thread's lines as `Drawn::Thread` on its threaded face, resolved from
+  the `threads` query on every draw, `api/drawing_annotations/thread_picks.rs`); the sheet is drawn by the export's
   `compose::render` (`core/model-drawing`). A base view's subject can be
   a sheet-metal body's Flat Pattern (mitcad#2280, `Subject::FlatPattern`,
   `api/drawing_flat.rs`): the view projects the pattern's developed solid
@@ -1511,7 +1515,10 @@ design in a project.
   new-component operation makes (`FeatureInfo::component_name`, used by
   the document when it makes the component; an edit that changes a
   feature's operation to or from New Component takes the later features
-  on its geometry along, `document/operation_follow.rs`, mitcad#2185); an airsoft bearing's balls
+  on its geometry along, `document/operation_follow.rs`, mitcad#2185; an
+  edit that changes an Extrude or a Revolve between one side and two swaps
+  `start(` and `end(` of its cap names in what refers to them, so each
+  keeps its face, `document/cap_sides.rs`, mitcad#4560); an airsoft bearing's balls
   are purchased rows of `parts_list` (`api/bearings.rs`), not components
   ([commands.md](../core/model-api/src/commands.md), "Printable
   bearings"). The seat on a shaft or in a hole is the shared seat
@@ -2188,7 +2195,31 @@ the `Shape` type.
   joined along its seam line, the web's flat face tangent to it there),
   and OCCT then takes the edge for the face's seam; the face's sections
   with other faces were lost along it, and every later cut of the tube
-  removed nothing.
+  removed nothing. An edge a face uses once but stores two curves on, a
+  period apart, keeps the one curve of its use (mitcad#4417, the same
+  function), unless another face on the same surface uses it too: a
+  cylinder or a drafted cylinder's cone cut flat along the line of its
+  seam down to a step keeps the piece of the seam line above the step,
+  which bounds the side from one side only, with both of the seam's
+  curves. The checker passes that, but OCCT's rounding took the piece for
+  a seam, and a fillet of the edge between the top and the cut face came
+  out invalid at any radius. Where the face has another edge at the same
+  place (a seam split into one edge for each side), or where the two faces
+  meet tangentially along the edge (normals within a degree), the edge
+  stays as the boolean made it: bosses joined by a web whose arc sides run
+  tangentially into them leave such edges, and with one curve each the
+  rounding of the web's top strips went another way, one case past the
+  kernel's time limit instead of refused (core.fillet_web_reported.strips).
+  The edge of mitcad#4417 is sharp (the cut face meets the side at a right
+  angle). `MITCAD_BOOLEAN_TRACE` lists each such edge with its angle.
+  The same body's shell failed with either face at the cut removed: the
+  seam below the step, the cut's edge above it, the step's and the cut
+  face's edges share a vertex, and the offsets of the step and the cut
+  face move their corner off the seam's line. Shell first turns the seam
+  of a face round an axis that has an edge used once along its seam's
+  line away from that edge (`detail::seams_moved_from_lone_edges` in
+  `geometry/src/moved_seams.cpp`, as Cut, Join and Intersect move a seam
+  from a tool body, mitcad#3678); no other body is changed.
 - A sweep up to a body `through` it (to its far side; `detail::trimmed` in
   `geometry/src/sweep.cpp`) is split by the body into pieces, in columns
   over the parts of the profile where the profile starts on or in the
@@ -2256,14 +2287,36 @@ the `Shape` type.
   takes an edge of more than two faces for none it can round,
   "only 2 faces"), the walls meeting in an edge of their own; what is
   left of the lines goes back into their faces afterwards
-  (`geometry/src/touching_lines.hpp`). B-spline pieces (a thread's
+  (`geometry/src/touching_lines.hpp`). Only a dressup that reaches such
+  a line works so: one of its edges ends at a line or is one, or OCCT's
+  contours from its edges, laid out as its dressup does
+  (`BRepFilletAPI_MakeFillet::Add`, nothing built), meet an edge of more
+  than two faces (`contours_meet_touching_lines`); any other works on the
+  body as it is. Taken apart, a body whose line bounds two pieces of one
+  surface (a slot's end touching a rounded corner's band from inside, the
+  band split at the line) had them joined into one face by the fillet's
+  join afterwards, far from its edges, and the line lost (mitcad#4363).
+  B-spline pieces (a thread's
   flanks) are `join_surface_pieces`' and are not joined here. The shared
   union (`unite` in `geometry/src/pattern.cpp`: Combine Join, the copies a
   pattern or a mirror joins, unions of tools) joins them too (mitcad#3825),
   only the groups holding a face the union made or changed
   (`join_same_surfaces_near` with the faces of its inputs' copies as the
   kept ones): its exact merge left a line across a flat face where a body
-  met a body extruded against it.
+  met a body extruded against it. Two pieces of one rounding (faces named
+  `…:fillet(…)` of the same feature) stay apart where, at an end of the edge
+  between them, two other faces meet that do not lie on one surface
+  (mitcad#4542): the rounding's contact passes from one face of the body
+  onto another there, and OCCT's fillet starts a new face of the rounding
+  there, as the bodies stored in `.f3d` files do. A rail's end rounded
+  where the contact on its end face runs onto the wall it stands on was
+  one torus face in the replay and two in the file; a later rounding along
+  it then walked one face where the file's walks two, and made one face
+  where the file has two. Roundings of two features on one surface are
+  joined as before: a round head's rim rounded by two features, which meet
+  at the stem's wall, kept apart there left a vertex where a later rounding
+  up the stem's walls has to end, and that rounding failed on the replay's
+  body while it builds on the file's state (the keyhole design, mitcad#4317).
 - Local booleans (`geometry/src/local_boolean.hpp`, modelled threads):
   OCCT's booleans rebuild the whole shell of a solid whose faces they
   split, and its checker visits every face, both quadratic in the faces.
@@ -2662,8 +2715,23 @@ the `Shape` type.
   on arm64 otherwise than on x86-64 (the cuts kept groove material at some
   crossings). On the exact cylinder both bottoms are one surface. The faces
   keep their names and edges (only their surfaces and their pcurves, lines
-  on the unrolled cylinder, change); a coil of a turn or more, whose side
-  would close round its cylinder, keeps its B-splines.
+  on the unrolled cylinder, change). A coil of a turn or more without
+  growth and without flat ends whose section has such a side (mitcad#4461,
+  `has_axial_side` and `coil` in `geometry/src/path_sweep.cpp`) is built
+  as the helix feature's B-rep (`detail::screwed_brep`): each edge of the
+  section sweeps its own surface over all the turns, a side along the axis
+  its exact cylinder, the faces split every third of a turn into pieces
+  that share the surface (`side<i>#k`), which the merge after a boolean
+  joins again. Swept, such a side stayed a B-spline (on its cylinder the
+  face would close round the axis), and a later cut's exact cylinder of
+  the same radius stayed a face of its own beside it, one face more than
+  the bodies stored in files have (a hook's ring threaded by a square
+  coil cut, then cut through). Open: such a later cut's wall and the
+  groove's bottom are now one cylinder, but still faces of their own. The
+  groove's bottom winds round the axis (the cut's seam cuts it into whole
+  turns), which `join_same_surfaces` leaves apart (`winds_round`), and
+  OCCT's face merge alone makes an invalid body of strips over several
+  periods; one face there needs a join of its own.
 - A pattern of several features (mitcad#855,
   `Copying::together` in `core/model/src/features/pattern.rs`) applies
   a run of consecutive features that all join, or all cut, the same one
@@ -2761,7 +2829,11 @@ the `Shape` type.
   face the checker calls unorientable names the problem of its edge or
   wire in it that made it so (`util.cpp`, `first_finding`), in the
   error's detail only: a person reads "… produced an invalid shape"
-  (mitcad#1851, `require_valid`'s placed error). A boolean adds why in
+  (mitcad#1851, `require_valid`'s placed error). A fillet or chamfer whose
+  result the checker rejects adds what is wrong in words from the finding
+  alone (mitcad#4417, `invalid_result_cause`: "fillet produced an invalid
+  shape: the outline of a face of the result does not close up"), the
+  face painted. A boolean adds why in
   words (mitcad#3157, `geometry/src/invalid_result.hpp`, through
   `require_valid_where_changed`'s `explain`): a target that came with an
   edge far off its faces (its tolerance above 1 mm, an earlier step's
@@ -2887,7 +2959,14 @@ the `Shape` type.
   shells (a body with a void) is also checked as a solid, how its shells
   lie in each other (`BRepCheck_Solid`, mitcad#855). A solid of a shape
   found valid is valid (`geometry::solids`). On bodies of 5 000
-  faces the whole check took seconds after every join and cut.
+  faces the whole check took seconds after every join and cut. A result
+  the checker rejects only for faults its targets had (a stored body of
+  an imported design with slivers of its own, mitcad#4512;
+  `detail::inherited_faults_only`: faces and edges of a target, unchanged,
+  rejected there too, with only the targets' faces beside them) is taken
+  and kept as not found valid, as roundings and chamfers already were
+  (mitcad#107); a fault of a face the operation made or changed, or of a
+  shell or solid as a whole, still refuses it.
 - A shape keeps its faces' kinds and areas once measured
   (`Shape::face_measures`, `face_infos` measures them on all cores), and
   its tight bounding box is its faces' boxes found on all cores: the
@@ -3261,7 +3340,16 @@ them through operations and derives edge names.
   the same own curve, then the most end curves in place; names in keys
   alike), only when that face is unique: a tie fails with the candidates.
   An edge finds its two faces so and takes the edges between them (one
-  with `#k`, all without); a vertex its faces. The reference keeps its
+  with `#k`, all without); a vertex its faces. A tie of edges is settled
+  by geometry for a joint origin (`joints::origin_frame`,
+  `renamed::find_edge_on_one_circle`, mitcad#4490): arcs of one circle
+  give it one centre and axis, and the first is taken, without a warning
+  (mitcad#4547). A feature's edge reference (`EvalContext::edge_on`)
+  keeps the middle of the edge its name last found
+  (`recompute::Cache::edge_places`, saved in the design file as
+  `edge_places`, mitcad#4547) and settles a later tie by the candidate
+  nearest to it (`renamed::find_edge_near`); equally near stays a tie.
+  The reference keeps its
   stored name and the feature warns (`… found as … after a change in
   Sketch1`). Every feature that resolves a face, edge or vertex on a body
   goes through this one resolver; face appearances use the same likeness
@@ -3390,6 +3478,11 @@ is the crate `core/sketch`, mitcad#780) is stored; its evaluation
   the recompute follows a changed one; a renamed parameter is renamed in
   the formulas (`document/equation_curves.rs`). Its variable is a plain
   number, or a length or an angle (`variable_unit`, mitcad#2264).
+- **Convert to Curve end conditions** (mitcad#4301): the panel runs the
+  path in the first picked piece's direction, as Measure does, and sends
+  each explicit Start or End condition with its original point ID. The
+  model handles the spline fit and path direction. An omitted condition
+  leaves the model to infer Position or Tangent at that point.
 - **Ellipse axes** (mitcad#3684): the sketch's major and minor dimensions
   follow its first and second axes, respectively. If the second radius
   grows past the first, `Curve2::piece` and `whole` turn the axes a quarter
@@ -3527,7 +3620,12 @@ the check that a key's face edges are still there asks the layout
 wholly inside an own area still finds the area. A stored piece found
 exactly that lies in a region another reference finds
 (`SketchOutput::piece_within`) is left out of the feature's regions
-(`found_regions`), as the regions compose odd/even.
+(`found_regions`), as the regions compose odd/even; every consumer that
+takes several references of one sketch together uses the same rule
+(`extrude::without_pieces_within`, mitcad#4490): the sheet's Face and
+Flange (`sheet_profile_regions`) and the folded sheet's cuts and
+perforation outline (`cut::found_profiles_of`). A loft section is one
+reference and Auto Fix rewrites keys only, so neither needs it.
 Component/design copies remap the feature owners in bare profile region
 keys as well as nested face, boundary and source-segment references,
 rebuilding canonical edge and segment-neighbour order. Curve and glyph
@@ -4857,7 +4955,13 @@ it and compares the two.
   asked to stop, whose meshing may have left bodies the view meshes on
   its own thread. The view itself, which goes on while a run reads the
   bodies, never meshes a model shape (mitcad#1553): faces are drawn from
-  the meshes the jobs made, and every line (a body's edges in every visual
+  the meshes the jobs made (a face a job's display meshing left without a
+  triangulation, one OCCT's mesher fails on, stays undrawn in its body and
+  unfilled in every highlight of it, the timeline's hover and the hover
+  chain included: `unmeshableHighlightFaces` in
+  `app/view/ViewTessellation.hpp`, mitcad#4562, where a highlight's
+  presentation had meshed it on the UI thread until the memory ran out),
+  and every line (a body's edges in every visual
   style, highlights, the hover, the hover chain) from detached copies of
   the edges (`app/view/ViewEdges.hpp`, mitcad#1633): new edges on the same
   curves, made when a body is shown and dropped with it, each with its
@@ -4886,7 +4990,11 @@ it and compares the two.
   thread is its own: sketch profiles, sketch curves and datums are built
   there anew from the model's numbers (`Document::profile_shape`, the
   sketch and datums queries) and handed to no model thread (mitcad#1586,
-  the test's driver check `expect-view-own-shapes`); a selected profile's
+  the test's driver check `expect-view-own-shapes`). The Browser's datum
+  hover reuses that query's geometry even for hidden datums, drawing only
+  the hovered plane, axis or point as primitives in the immediate Browser
+  hover layer, without a model read, meshing or a selectable item
+  (mitcad#4506). A selected profile's
   face (`MainWindow::itemShape`) is kept and given again while the
   model's stamp of what it is built from (`Document::profile_stamp`: the
   sketch's frame and the region's pieces, hashed) and the sketch's surface
@@ -4954,7 +5062,13 @@ it and compares the two.
   drag of the panel's handles (mitcad#3662) a newer plane does not stop
   the View round that runs: it lands as the drag's frame and the newest
   plane is cut next, and the measurement waits until the view has caught
-  up. A round
+  up; when the handle is let go, a round of a plane the drag passed gives
+  way to the plane dragged to and is never drawn (mitcad#4530). A round's
+  new clips are marked as meshed for display once its meshing has run to
+  its end (mitcad#4530, as a job's bodies), so the view draws them and
+  their caps from those meshes and never meshes them on the UI thread, a
+  face the round's meshing failed on left undrawn; the bodies' section
+  copies go when no section is shown any more. A round
   never reads a sub-shape
   of a body the UI thread draws: what it works on is detached when it is
   prepared (`Kernel::detach_all`: copies that share no face, edge or
@@ -6018,7 +6132,10 @@ Floating is a full-window 3D view with the panels over it:
   to say. There is no status bar; messages go to the message band right
   above the timeline (mitcad#1042: `MessageCenter` keeps the session's
   messages and what the band shows, by `MessageLog`'s rules; `MessageBand`
-  is the band's content, `MessageHistory` the history over the window;
+  is the band's content, `MessageHistory` the history over the window,
+  and with `Scope::Warnings` the warning history of Show Warning History;
+  `PointerNotice` shows a warning or a refused action beside the pointer
+  while Preferences › Display › Warnings at cursor is on, mitcad#4510;
   `FloatingLayout::setMessageBand` keeps the band's row below the other
   cards). Docked keeps its status bar, with a button for the same history.
   An error carries what it is about (`MessageEntry::subject`, mitcad#2181:
@@ -7279,6 +7396,16 @@ expressions). Formats: [libraries.md](libraries.md).
   `pcb`) come with the tree's components (`ReadComponent::properties`,
   `DocState::follow_board_properties`); a design file's tree has none.
   Edit in Place and chosen parts refuse a board.
+- **A linked design's properties** (mitcad#4504,
+  `document/linked_properties.rs`): the component linking a whole design
+  takes the stored properties of the design's root (or its one
+  component), source `linked`, at insert and whenever the changed file is
+  read again (`file_link_updates` collects them, the callers apply them
+  after the bodies; Edit in Place likewise); `follow_source_properties`
+  is the board's rule shared, a user's value kept with the design's as its
+  source value. Property values may refer to parameters and other
+  properties (`document/property_references.rs`): stored as written,
+  filled in by `ShownProperty::filled` wherever they are read.
 - **Edit in Place** (mitcad#2321, `document/edit_in_place.rs`,
   `app/files/MainWindowEditInPlace.cpp`): a linked component's design is
   edited in its own document inside the holder's window. The window's

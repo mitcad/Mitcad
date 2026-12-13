@@ -25,14 +25,43 @@ New: IsOverOrigins counts only the nearest of the feet (within 1e-6 of
 its distance, at least Precision::Confusion()). An arc lies over the edge
 whose curve is nearest to it; a farther foot is no longer taken.
 
+Second round: the plate as MitCad's sketch makes its outline, the closed
+spline through the same points clamped at (500, 0) and symmetric about
+x = 0, so that the notch floor's edge on the side is a straight segment
+parallel to x. The floor's offset plane cuts the side's offset all round;
+the middle of that section's arc on the plate's far side, (0, -109.76),
+has its only (and so nearest) foot on that segment inside its range,
+199.76 away, while the arc over the floor lies 0.34 from it. Both arcs
+were kept, the floor's image ran round the far side, and the offset was
+not done (the stress items with a hole, a ring groove or a cross bore
+under the top as well).
+
+New: TrimOverOrigins drops an arc whose middle lies more than twenty times
+as far from the edges as both its ends do (DistanceToOrigins, the
+distance to the nearest of the edges' curves). The image of an edge lies
+about the offset's distance from it all along, and so do its vertices.
+
 The patch's test and its before/after proof:
 third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4424.
 
 diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
-index 15ad80e2..52b670dc 100644
+index 2858d5ed..5ac60edd 100644
 --- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
 +++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
-@@ -7705,9 +7705,21 @@ static bool IsOverOrigins(const gp_Pnt& thePnt, const NCollection_List<TopoDS_Sh
+@@ -8947,8 +8947,11 @@ bool TrimEdges(
+ // function : IsOverOrigins
+ // purpose  : Whether the point projects onto the curve of one of the
+ //            edges theOrigins inside that edge's range (mitcad#2050).
++//            theDist, where given, gets the distance to that foot.
+ //=======================================================================
+-static bool IsOverOrigins(const gp_Pnt& thePnt, const NCollection_List<TopoDS_Shape>& theOrigins)
++static bool IsOverOrigins(const gp_Pnt&                         thePnt,
++                          const NCollection_List<TopoDS_Shape>& theOrigins,
++                          double*                               theDist = nullptr)
+ {
+   for (NCollection_List<TopoDS_Shape>::Iterator it(theOrigins); it.More(); it.Next())
+   {
+@@ -8970,9 +8973,21 @@ static bool IsOverOrigins(const gp_Pnt& thePnt, const NCollection_List<TopoDS_Sh
      // periodic) gives the farthest point, inside the range. The arc
      // across the gap a notch leaves in a foot circle was so taken for one
      // over the circle's edges, and the image of the circle not trimmed.
@@ -54,7 +83,7 @@ index 15ad80e2..52b670dc 100644
      for (int i = 1; i <= aProj.NbPoints(); ++i)
      {
        const double aUc = aProj.Parameter(i);
-@@ -7721,6 +7733,10 @@ static bool IsOverOrigins(const gp_Pnt& thePnt, const NCollection_List<TopoDS_Sh
+@@ -8986,8 +9001,16 @@ static bool IsOverOrigins(const gp_Pnt& thePnt, const NCollection_List<TopoDS_Sh
          continue;
        }
        const double aD = aProj.Distance(i);
@@ -64,4 +93,89 @@ index 15ad80e2..52b670dc 100644
 +      }
        if (thePnt.Distance(aC->Value(aUc - aStep)) >= aD && thePnt.Distance(aC->Value(aUc + aStep)) >= aD)
        {
++        if (theDist != nullptr)
++        {
++          *theDist = aD;
++        }
          return true;
+       }
+     }
+@@ -8995,6 +9018,42 @@ static bool IsOverOrigins(const gp_Pnt& thePnt, const NCollection_List<TopoDS_Sh
+   return false;
+ }
+ 
++//=======================================================================
++// function : DistanceToOrigins
++// purpose  : (mitcad#4424) The distance from the point to the nearest of
++//            the curves of the edges theOrigins (anywhere on each curve);
++//            negative where none is found.
++//=======================================================================
++static double DistanceToOrigins(const gp_Pnt& thePnt, const NCollection_List<TopoDS_Shape>& theOrigins)
++{
++  double aDMin = -1.;
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theOrigins); it.More(); it.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(it.Value());
++    if (BRep_Tool::Degenerated(aE))
++    {
++      continue;
++    }
++    double                        aF = 0., aL = 0.;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(aE, aF, aL);
++    if (aC.IsNull())
++    {
++      continue;
++    }
++    GeomAPI_ProjectPointOnCurve aProj(thePnt, aC);
++    double aD = aProj.NbPoints() > 0 ? aProj.LowerDistance() : -1.;
++    // (the ends of the edge's range, where the curve's own ends lie
++    // beyond them and nearer)
++    aD = aD < 0. ? thePnt.Distance(aC->Value(aF)) : std::min(aD, thePnt.Distance(aC->Value(aF)));
++    aD = std::min(aD, thePnt.Distance(aC->Value(aL)));
++    if (aDMin < 0. || aD < aDMin)
++    {
++      aDMin = aD;
++    }
++  }
++  return aDMin;
++}
++
+ //=======================================================================
+ // function : FootInsideEdge
+ // purpose  : (mitcad#3725) The parameter of the foot of the perpendicular
+@@ -9215,7 +9274,34 @@ static bool TrimOverOrigins(const TopoDS_Edge&                                th
+     {
+       aUm -= aPeriod; // (a closed curve is not evaluated past its end)
+     }
+-    aKept[i] = IsOverOrigins(aC->Value(aUm), theOrigins);
++    double aDMid = 0.;
++    aKept[i]     = IsOverOrigins(aC->Value(aUm), theOrigins, &aDMid);
++    if (aKept[i])
++    {
++      // (mitcad#4424) And near the edge, as its ends are. An image of an
++      // edge lies about the offset's distance from it all along, and so do
++      // its vertices (the crossings with the images of the edges beside
++      // it). The arc's middle may lie over the edge from far away too: the
++      // plane of a notch's floor, offset, cuts the offset of the side of
++      // the plate the notch is in all round, and where the floor's edge on
++      // the side is straight or bends away from the plate (a spline
++      // outline symmetric about the notch, its edge a segment parallel to
++      // the outline's axis), the middle of the arc on the plate's far side,
++      // 200 mm across, has its nearest foot on that edge, inside its range,
++      // as the arc over the floor (0.34 from it) has. That arc was kept
++      // too, the floor's image ran round the far side, the side's offset got
++      // no loop and the cavity of the notched plate was not done. An arc
++      // whose middle lies more than twenty times as far from the edges as
++      // both its ends do is not over them.
++      const double aU2In = aClosedOnly && aU2 > aL ? aU2 - aPeriod : aU2;
++      const double aDEnd1 = DistanceToOrigins(aC->Value(aU1), theOrigins);
++      const double aDEnd2 = DistanceToOrigins(aC->Value(aU2In), theOrigins);
++      if (aDEnd1 >= 0. && aDEnd2 >= 0.
++          && aDMid > 20. * std::max(aDEnd1, aDEnd2) + Precision::Confusion())
++      {
++        aKept[i] = false;
++      }
++    }
+     aNbKept += aKept[i] ? 1 : 0;
+   }
+   if (aNbKept == aNb && aNb > 1 && theOrigins.Extent() == 1)

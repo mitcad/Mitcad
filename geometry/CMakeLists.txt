@@ -935,3 +935,23 @@ target_sources(mitcad_geometry PRIVATE
 # replaced moved with them onto a planar target (mitcad#4429).
 target_sources(mitcad_geometry PRIVATE
   src/replace_carried.cpp)
+
+# Faces on a sphere holding its pole or a piece of its seam, rebuilt on the
+# sphere turned so that both lie off the face, for Shell and Offset Face
+# (mitcad#4498).
+target_sources(mitcad_geometry PRIVATE
+  src/sphere_poles.cpp
+  src/sphere_poles.hpp)
+
+# Offset of faces carrying its tangent chain: the smooth faces running
+# along the chosen ones moved with them, the roundings across made again at
+# their radius (mitcad#4531).
+target_sources(mitcad_geometry PRIVATE
+  src/offset_carried.cpp)
+
+# A chamfer whose bevel would cross itself round a rounded corner tighter
+# than it reaches, refused with the largest distance that fits
+# (mitcad#4563).
+target_sources(mitcad_geometry PRIVATE
+  src/dressup_crossing.cpp
+  src/dressup_crossing.hpp)

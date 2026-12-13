@@ -260,6 +260,11 @@ struct Conv<'a> {
     /// Blends' spines converted, by node: a blend is converted for each
     /// of its faces and for each blend it supports (mitcad#2929).
     spines: HashMap<u32, Curve>,
+    /// Cliff-edge blends' edges converted, by blend and edge node: the same
+    /// for each of the blend's faces and each blend it supports, and
+    /// exactly refined and continued past its chart (mitcad#4516: three
+    /// parts converted them again for each, most of 14 minutes of reading).
+    cliff_edges: HashMap<(u32, u32), Curve>,
     issues: Vec<String>,
     unknown_edges: usize,
     /// The exact evaluation of what the file defines implicitly
@@ -282,6 +287,7 @@ pub fn edges(file: &XtFile, options: &Options) -> (Body, Vec<String>) {
         curves: HashMap::new(),
         surfaces: HashMap::new(),
         spines: HashMap::new(),
+        cliff_edges: HashMap::new(),
         issues: Vec::new(),
         unknown_edges: 0,
         exact: Exact::new(file),
@@ -305,6 +311,7 @@ fn convert_body(file: &XtFile, b: NodeRef<'_>, options: &Options) -> XtBody {
         curves: HashMap::new(),
         surfaces: HashMap::new(),
         spines: HashMap::new(),
+        cliff_edges: HashMap::new(),
         issues: Vec::new(),
         unknown_edges: 0,
         exact: Exact::new(file),
@@ -1680,6 +1687,10 @@ impl Conv<'_> {
         }
         let mut support = |i: usize| -> Result<BlendSupport, String> {
             if let Some(edge) = edges[i] {
+                let key = (n.index(), edge.index());
+                if let Some(curve) = self.cliff_edges.get(&key) {
+                    return Ok(BlendSupport::Curve(curve.clone()));
+                }
                 // The ball may roll past the edge's stored extent (its
                 // chart): an intersection is continued exactly a few radii.
                 let curve = if edge.node_type() == node::INTERSECTION {
@@ -1695,6 +1706,7 @@ impl Conv<'_> {
                 } else {
                     self.curve_geometry(edge)?.0
                 };
+                self.cliff_edges.insert(key, curve.clone());
                 return Ok(BlendSupport::Curve(curve));
             }
             let sn = self
@@ -1974,6 +1986,7 @@ pub(crate) fn surface_for_test(file: &XtFile, index: u32) -> Result<(Surface, Pa
         curves: HashMap::new(),
         surfaces: HashMap::new(),
         spines: HashMap::new(),
+        cliff_edges: HashMap::new(),
         issues: Vec::new(),
         unknown_edges: 0,
         exact: Exact::new(file),
@@ -2056,6 +2069,7 @@ pub(crate) fn curve_for_test(file: &XtFile, index: u32) -> Result<Curve, String>
         curves: HashMap::new(),
         surfaces: HashMap::new(),
         spines: HashMap::new(),
+        cliff_edges: HashMap::new(),
         issues: Vec::new(),
         unknown_edges: 0,
         exact: Exact::new(file),
@@ -2077,6 +2091,7 @@ pub(crate) fn ring_edge_along_for_test(file: &XtFile, index: u32) -> Result<bool
         curves: HashMap::new(),
         surfaces: HashMap::new(),
         spines: HashMap::new(),
+        cliff_edges: HashMap::new(),
         issues: Vec::new(),
         unknown_edges: 0,
         exact: Exact::new(file),
@@ -2104,6 +2119,7 @@ pub(crate) fn edge_range_for_test(
         curves: HashMap::new(),
         surfaces: HashMap::new(),
         spines: HashMap::new(),
+        cliff_edges: HashMap::new(),
         issues: Vec::new(),
         unknown_edges: 0,
         exact: Exact::new(file),

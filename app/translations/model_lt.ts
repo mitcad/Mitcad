@@ -12536,12 +12536,24 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>%1 %2: jis nenurodo jokio kūno</translation>
     </message>
     <message>
+        <source>%1 (major diameter %2 mm, pitch %3 mm)</source>
+        <translation>%1 (didysis skersmuo %2 mm, žingsnis %3 mm)</translation>
+    </message>
+    <message>
         <source>%1 Move it within them, or take it out of the pattern.</source>
         <translation>%1 Perkelkite jį į juos, arba paimkite jį iš modelio.</translation>
     </message>
     <message>
         <source>%1 appearances made, expected %2</source>
         <translation>Sukurta išvaizdų: %1, tikėtasi %2</translation>
+    </message>
+    <message>
+        <source>%1 cannot be patterned or mirrored as a feature: a %2 has no tool body to repeat; to copy what it made, choose Bodies as the type and select its bodies</source>
+        <translation>%1 negalima kartoti masyvu ar atspindėti kaip elemento: %2 neturi pakartotino įrankio kūno; norėdami nukopijuoti tai, ką jis sukūrė, kaip tipą pasirinkite Kūnai ir pažymėkite jo kūnus</translation>
+    </message>
+    <message>
+        <source>%1 conflicts: version %2 of its id is known with other values (%3); nothing was imported</source>
+        <translation>%1 konfliktuoja: šio ID versija %2 žinoma su kitomis reikšmėmis (%3); nieko neimportuota</translation>
     </message>
     <message>
         <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount</source>
@@ -12592,8 +12604,32 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>%1 seka %2, kuris yra už įrankio kelio modelio ribų. Jo kopijos pjaustytų neapdorotą medžiagą. Pridėkite %3 prie modelio arba pašalinkite %4.</translation>
     </message>
     <message>
+        <source>%1 follows an offset; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>%1 seka nuokrypį; pasirinkite visas nuokrypio kreives, kad jas ištrintumėte kartu, arba naudokite Konvertuoti į nesusietą eskizą Geometrija</translation>
+    </message>
+    <message>
+        <source>%1 follows offset %2; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>%1 seka nuokrypį %2; pasirinkite visas nuokrypio kreives, kad jas ištrintumėte kartu, arba naudokite Konvertuoti į nesusietą eskizą Geometrija</translation>
+    </message>
+    <message>
         <source>%1 has a mount frame %2 already: give the face another name</source>
         <translation>%1 jau turi montavimo rėmą %2: duokite sienai kitą pavadinimą</translation>
+    </message>
+    <message>
+        <source>%1 has a thread list of that name already</source>
+        <translation>%1 jau turi tokio pavadinimo sriegių sąrašą</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size %2 already</source>
+        <translation>%1 jau turi sriegio dydį %2</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already</source>
+        <translation>%1 jau turi tokio ID sriegio dydį</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already: an id is unique within its place</source>
+        <translation>%1 jau turi tokio ID sriegio dydį: ID yra unikalus savo vietoje</translation>
     </message>
     <message>
         <source>%1 has an operation the setup does not have.</source>
@@ -12636,12 +12672,32 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>%1 neturi montavimo paruošimo: pasirinkite sieną, ant kurios jis guli, ir jo montavimo skyles, tada pakeiskite dar kartą</translation>
     </message>
     <message>
+        <source>%1 has no newer library size to take</source>
+        <translation>%1 neturi naujesnio bibliotekos dydžio, kurį galima perimti</translation>
+    </message>
+    <message>
         <source>%1 has no operations.</source>
         <translation>%1 neturi operacijų.</translation>
     </message>
     <message>
         <source>%1 has no result before the sketch</source>
         <translation>%1 neturi rezultato prieš eskizą</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread list</source>
+        <translation>%1 neturi tokio sriegių sąrašo</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread size</source>
+        <translation>%1 neturi tokio sriegio dydžio</translation>
+    </message>
+    <message>
+        <source>%1 has no thread list “%2”</source>
+        <translation>%1 neturi sriegių sąrašo „%2“</translation>
+    </message>
+    <message>
+        <source>%1 has no thread size %2</source>
+        <translation>%1 neturi sriegio dydžio %2</translation>
     </message>
     <message>
         <source>%1 holds the component the Build parts go in: mount another component</source>
@@ -12652,8 +12708,16 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>%1 yra %2 kūnas, o ne %3</translation>
     </message>
     <message>
+        <source>%1 is a copy of a set of mounts: pattern the set&apos;s first mount</source>
+        <translation>%1 yra tvirtinimų rinkinio kopija: darykite rinkinio pirmojo tvirtinimo raštą</translation>
+    </message>
+    <message>
         <source>%1 is an open edge of a surface, which a 3D sketch does not keep linked (it keeps named edges, vertices and sketch entities one by one)</source>
         <translation>%1 yra paviršiaus atvira briauna, kurios 3D eskizas nelaiko susietos (jis laiko įvardytas briaunas, viršūnes ir eskizo elementus po vieną)</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself and cannot be a property of the template</source>
+        <translation>%1 užpildoma automatiškai ir negali būti šablono savybe</translation>
     </message>
     <message>
         <source>%1 is in %2 and %3: an operation is in one pattern only.</source>
@@ -12676,6 +12740,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>%1 nėra sumontuotas komponentas</translation>
     </message>
     <message>
+        <source>%1 is not a joint whose frames can be shown</source>
+        <translation>%1 nėra sąnarys, kurio rėmus galima rodyti</translation>
+    </message>
+    <message>
         <source>%1 is not a model edge: a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or an edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
         <translation>%1 nėra modelio briauna: jungties galas yra eskizo kreivė („c3“) arba briauna, {&quot;body&quot;, &quot;edge&quot;} arba {&quot;body&quot;, &quot;free_edges&quot;}</translation>
     </message>
@@ -12684,12 +12752,28 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>%1 nėra nei viena eskizo kreivė, nei viena kūno briauna</translation>
     </message>
     <message>
+        <source>%1 is not placed in the component the Build parts go in</source>
+        <translation>%1 nėra patalpintas komponente, kuriame yra Statyba dalys</translation>
+    </message>
+    <message>
+        <source>%1 is the first of a repeated set: this pattern puts its copies elsewhere than along its profile; change the set&apos;s count and distance, or pattern a mount of its own</source>
+        <translation>%1 yra pirmasis pasikartojančio rinkinio elementas: šis raštas deda jo kopijas ne išilgai jo profilio; pakeiskite rinkinio skaičių ir atstumą arba darykite paties tvirtinimo raštą</translation>
+    </message>
+    <message>
         <source>%1 items on the sheet are set aside as forming operations: hardware pressed into it, or features formed into it; the sheet and the Flat Pattern keep the hole each leaves through the sheet</source>
         <translation>Lakšte esantys elementai (%1) atidedami kaip formavimo operacijos: į jį įspaustos tvirtinimo detalės arba į jį suformuotos formos; lakštas ir išklotinė išsaugo skylę, kurią kiekvienas palieka per lakštą</translation>
     </message>
     <message>
         <source>%1 items set aside are fused into the sheet with no trace of the holes they are mounted in: the sheet and the Flat Pattern keep their bores, which may be smaller; cut each mounting hole there with a Hole of its diameter</source>
         <translation>%1 atidėti elementai yra įlydyti į lakštą be jokio pėdsako angų, kuriose jie sumontuoti: lakštas ir Plokščias raštas išlaiko savo angas, kurios gali būti mažesnės; išpjaukite ten kiekvieną montavimo angą Skyle jos skersmens</translation>
+    </message>
+    <message>
+        <source>%1 library thread sizes have this designation: %2; name the basis, or choose by library and id</source>
+        <translation>Tokį žymėjimą turi %1 bibliotekos sriegių dydžiai: %2; nurodykite pagrindą arba rinkitės pagal biblioteką ir ID</translation>
+    </message>
+    <message>
+        <source>%1 made no surface body to copy</source>
+        <translation>%1 nesukūrė paviršiaus kūno kopijavimui</translation>
     </message>
     <message>
         <source>%1 must be written in one of G54 to G59.</source>
@@ -12736,8 +12820,32 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>%1 išsikiša už vieno %2 galo</translation>
     </message>
     <message>
+        <source>%1 refers to a parameter and cannot be a property of the template</source>
+        <translation>%1 nurodo parametrą ir negali būti šablono savybe</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself through %2: a value cannot refer back to itself</source>
+        <translation>%1 nurodo save per %2: reikšmė negali nurodyti savęs</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself: a value cannot refer back to itself</source>
+        <translation>%1 nurodo save: reikšmė negali nurodyti savęs</translation>
+    </message>
+    <message>
+        <source>%1 sews its patch onto the body it fills, which a copy of the feature cannot repeat: to copy that body with its patch, choose Bodies as the type and select the body</source>
+        <translation>%1 prisiuva savo lopą prie kūno, kurį užpildo, o elemento kopija to pakartoti negali: norėdami nukopijuoti tą kūną su jo lopu, kaip tipą pasirinkite Kūnai ir pažymėkite kūną</translation>
+    </message>
+    <message>
         <source>%1 sides were read, not two</source>
         <translation>nuskaityta pusių: %1, o ne dvi</translation>
+    </message>
+    <message>
+        <source>%1 sizes of the file have the id of a size of %2 with other values (%3): choose Keep existing, Replace or Keep both</source>
+        <translation>Failo dydžių (%1) ID sutampa su %2 dydžio ID, bet reikšmės kitos (%3): pasirinkite Palikti esamus, Pakeisti arba Palikti abu</translation>
+    </message>
+    <message>
+        <source>%1 would fail with the newer library size, so none was updated: %2</source>
+        <translation>%1 nepavyktų su naujesniu bibliotekos dydžiu, todėl nieko neatnaujinta: %2</translation>
     </message>
     <message>
         <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
@@ -12772,6 +12880,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>%1: detalė nenurodo jokių failų</translation>
     </message>
     <message>
+        <source>%1: it has two properties named %2</source>
+        <translation>%1: jame yra dvi savybės, pavadintos %2</translation>
+    </message>
+    <message>
         <source>%1: its component list names no assembly</source>
         <translation>%1: jos komponentų sąraše nenurodyta sąranka</translation>
     </message>
@@ -12790,6 +12902,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>%1: reading configuration %2</source>
         <translation>%1: skaitoma konfigūracija %2</translation>
+    </message>
+    <message>
+        <source>%1: the label of the field %2 has no height</source>
+        <translation>%1: lauko %2 etiketė neturi aukščio</translation>
     </message>
     <message>
         <source>%1: the license %2 is not one MitCad accepts for shared libraries</source>
@@ -12826,6 +12942,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>%1: the name is used by another row</source>
         <translation>%1: pavadinimą naudoja kita eilutė</translation>
+    </message>
+    <message>
+        <source>%1: the newer library size cannot be taken: %2</source>
+        <translation>%1: naujesnio bibliotekos dydžio perimti negalima: %2</translation>
     </message>
     <message>
         <source>%1: the nozzle diameter must be greater than zero</source>
@@ -17226,6 +17346,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Kopijuoti %1 iš bibliotekos</translation>
     </message>
     <message>
+        <source>Copy Thread Size %1</source>
+        <translation>Kopijuoti sriegio dydį %1</translation>
+    </message>
+    <message>
         <source>Copy in %1</source>
         <translation>Kopijuoti į %1</translation>
     </message>
@@ -17686,6 +17810,14 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Ištrinti lentelę %1</translation>
     </message>
     <message>
+        <source>Delete Thread List %1</source>
+        <translation>Ištrinti sriegių sąrašą %1</translation>
+    </message>
+    <message>
+        <source>Delete Thread Size %1</source>
+        <translation>Ištrinti sriegio dydį %1</translation>
+    </message>
+    <message>
         <source>Delete a profile</source>
         <translation>Profilio ištrynimas</translation>
     </message>
@@ -17826,6 +17958,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Duplicate CAM operacija</translation>
     </message>
     <message>
+        <source>Duplicate Thread Size %1</source>
+        <translation>Dubliuoti sriegio dydį %1</translation>
+    </message>
+    <message>
         <source>Each strain and stress of the stress–strain curve must be a number</source>
         <translation>Kiekvienas įtempio ir deformacijos kreivės įtempis ir įtempis turi būti skaičius</translation>
     </message>
@@ -17952,6 +18088,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Edit Text in %1</source>
         <translation>Redaguoti tekstą %1</translation>
+    </message>
+    <message>
+        <source>Edit Thread Size %1</source>
+        <translation>Redaguoti sriegio dydį %1</translation>
     </message>
     <message>
         <source>Edit hatching on %1 of %2</source>
@@ -19036,6 +19176,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Slėpti Matmenys %1</translation>
     </message>
     <message>
+        <source>Hide Joints</source>
+        <translation>Slėpti sąnarius</translation>
+    </message>
+    <message>
         <source>Hide Origin</source>
         <translation>Slėpti kilmę</translation>
     </message>
@@ -19290,6 +19434,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Import Table %1</source>
         <translation>Importo lentelė %1</translation>
+    </message>
+    <message>
+        <source>Import Thread List %1</source>
+        <translation>Importuoti sriegių sąrašą %1</translation>
     </message>
     <message>
         <source>Import levels and grids</source>
@@ -19698,6 +19846,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Keep %1 model annotations in %2</source>
         <translation>Laikykite %1 modelio anotacijas %2</translation>
+    </message>
+    <message>
+        <source>Keep Thread Sizes</source>
+        <translation>Palikti sriegių dydžius</translation>
     </message>
     <message>
         <source>Keep a formula result within bounds</source>
@@ -20614,6 +20766,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Multi-tool ramming tūris</translation>
     </message>
     <message>
+        <source>My library</source>
+        <translation>Mano biblioteka</translation>
+    </message>
+    <message>
         <source>Name Bodies</source>
         <translation>Pavadinimas Organai</translation>
     </message>
@@ -20668,6 +20824,14 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>New Component %1</source>
         <translation>Naujas komponentas %1</translation>
+    </message>
+    <message>
+        <source>New Thread List %1</source>
+        <translation>Naujas sriegių sąrašas %1</translation>
+    </message>
+    <message>
+        <source>New Thread Size %1</source>
+        <translation>Naujas sriegio dydis %1</translation>
     </message>
     <message>
         <source>Newer on the remote</source>
@@ -22342,6 +22506,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
         <translation>Nuoroda%1 yra kitame dokumente</translation>
     </message>
     <message>
+        <source>Refers to nothing in this design: %1; shown as written</source>
+        <translation>Šiame modelyje niekam nepriskiriama: %1; rodoma kaip užrašyta</translation>
+    </message>
+    <message>
         <source>Refreshing the index</source>
         <translation>Rodyklės atnaujinimas</translation>
     </message>
@@ -22516,6 +22684,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Rename Table %1 to %2</source>
         <translation>Pervadinti lentelę %1 į %2</translation>
+    </message>
+    <message>
+        <source>Rename Thread List %1</source>
+        <translation>Pervadinti sriegių sąrašą %1</translation>
     </message>
     <message>
         <source>Renamed from %1</source>
@@ -23308,6 +23480,10 @@ MitCad komponentų biblioteka (%2). Programoje MitCad atsisiųskite ją per Bibl
     <message>
         <source>Show Folded Body</source>
         <translation>Rodyti sulankstytą kūną</translation>
+    </message>
+    <message>
+        <source>Show Joints</source>
+        <translation>Rodyti sąnarius</translation>
     </message>
     <message>
         <source>Show Origin</source>
@@ -26710,6 +26886,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>Šis pranešimas buvo išsaugotas naujesnio MitCad, kuris rašo programas tokiais būdais, kaip šis MitCad nežino: jis atsisako paskelbti su juo, o ne parašyti programą kitaip.</translation>
     </message>
     <message>
+        <source>This project</source>
+        <translation>Šis projektas</translation>
+    </message>
+    <message>
         <source>This remote does not accept MitCad&apos;s lock references</source>
         <translation>Šis nuotolinio valdymo pultas nepriima MitCad užrakto nuorodų</translation>
     </message>
@@ -26756,6 +26936,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>Thread Angle (deg)</source>
         <translation>Sriegio kampas (laipsnių)</translation>
+    </message>
+    <message>
+        <source>Thread Sizes</source>
+        <translation>Sriegių dydžiai</translation>
     </message>
     <message>
         <source>Thread depth</source>
@@ -27496,12 +27680,24 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>Update CAM Įrankiai</translation>
     </message>
     <message>
+        <source>Update Filament Print Settings</source>
+        <translation>Atnaujinti gijos spausdinimo nustatymus</translation>
+    </message>
+    <message>
         <source>Update Library Components</source>
         <translation>Atnaujinti bibliotekos komponentus</translation>
     </message>
     <message>
         <source>Update Link %1</source>
         <translation>Atnaujinti nuorodą %1</translation>
+    </message>
+    <message>
+        <source>Update Thread Size from Library</source>
+        <translation>Atnaujinti sriegio dydį iš bibliotekos</translation>
+    </message>
+    <message>
+        <source>Update Thread Sizes from Library</source>
+        <translation>Atnaujinti sriegių dydžius iš bibliotekos</translation>
     </message>
     <message>
         <source>Update the proposed weld symbols of %1</source>
@@ -28018,10 +28214,6 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 frame has no footprint (a foot&apos;s)</source>
         <translation>%1 rėmas neturi jokio pėdsako (pėdos)</translation>
-    </message>
-    <message>
-        <source>a %1 frame has no height (a grid&apos;s or a foot&apos;s)</source>
-        <translation>%1 rėmelis neturi aukščio (net net foot&apos;s)</translation>
     </message>
     <message>
         <source>a %1 frame has no pitch (a grid&apos;s or a foot&apos;s)</source>
@@ -29968,6 +30160,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>pasirinkto kūno nesukuria modelio modeliavimo operacijos: nuimkite žymėjimą</translation>
     </message>
     <message>
+        <source>a chosen thread has no newer library size to take</source>
+        <translation>pasirinktas sriegis neturi naujesnio bibliotekos dydžio, kurį galima perimti</translation>
+    </message>
+    <message>
         <source>a chunk %1 where its name was expected</source>
         <translation>gabalėlis %1 kur jo vardas buvo tikėtasi</translation>
     </message>
@@ -31230,10 +31426,6 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a custom thread has no designation: its major diameter and pitch are given (`custom`)</source>
         <translation>Individualus sriegis neturi žymens: nurodykite išorinį skersmenį ir žingsnį (`custom`)</translation>
-    </message>
-    <message>
-        <source>a custom thread has no tolerance class</source>
-        <translation>pasirinktinis sriegis neturi tolerancijos klasės</translation>
     </message>
     <message>
         <source>a custom thread needs its size: `custom` with its `major` diameter and `pitch`</source>
@@ -33176,6 +33368,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>suformuotas lenkimas nėra ten, kur jo plokščios pusės jį įdeda: jie neliečia jo išilgai jo tangentinių linijų</translation>
     </message>
     <message>
+        <source>a formed bend split by a hole or cut-out across it cannot be developed from its faces: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>suformuoto lenkimo, kurį kerta ir dalija skylė ar išpjova, negalima išskleisti iš jo sienelių: jo cilindro dalys nesibaigia ten, kur baigiasi jo plokščiųjų sienelių briaunos</translation>
+    </message>
+    <message>
         <source>a formed bend&apos;s wall is %1 mm thick between its two cylindrical faces, but the rules&apos; thickness is %2 mm: choose rules of the body&apos;s thickness</source>
         <translation>suformuotos lenkimo sienos storis tarp dviejų cilindrinių paviršių yra %1 mm, bet taisyklių storis yra %2 mm: pasirinkite kūno storio taisykles</translation>
     </message>
@@ -34156,6 +34352,18 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>bibliotekos tekstūrai reikia tikslaus komponento įsipareigojimo</translation>
     </message>
     <message>
+        <source>a library thread size gives the thread&apos;s size: leave out `custom.%1`</source>
+        <translation>bibliotekos sriegio dydis nustato sriegio dydį: praleiskite `custom.%1`</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`, or by its `designation` (and `basis`): %1</source>
+        <translation>bibliotekos sriegio dydis nurodomas pagal jo `library` ir `id` arba pagal jo `designation` (ir `basis`): %1</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`: %1</source>
+        <translation>bibliotekos sriegio dydis nurodomas pagal jo `library` ir `id`: %1</translation>
+    </message>
+    <message>
         <source>a library&apos;s item keeps its own version and origin</source>
         <translation>bibliotekos elementas išlaiko savo versiją ir kilmę</translation>
     </message>
@@ -34182,6 +34390,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a line does not start at its anchor</source>
         <translation>eilutė nepradeda nuo savo inkaro</translation>
+    </message>
+    <message>
+        <source>a line drawn in the view or an edge extension&apos;s line is a reference of an angle dimension only</source>
+        <translation>rodinyje nubrėžta linija arba krašto pratęsimo linija yra tik kampinio matmens nuoroda</translation>
     </message>
     <message>
         <source>a line has a length</source>
@@ -35080,6 +35292,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>sumontuotas komponentas matuojamas nuo A galo, B galo arba vidurio</translation>
     </message>
     <message>
+        <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
+        <translation>sumontuoto komponento raštas yra Stačiakampio, Apskritas ar Trajektorijos raštas arba Veidrodis, o ne %1</translation>
+    </message>
+    <message>
         <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
         <translation>sumontuotas komponentas sukasi ketvirčio apsisukimo žingsniais: 0, 90, 180 arba 270 laipsnių</translation>
     </message>
@@ -35830,6 +36046,14 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a pattern of %1 places %2</source>
         <translation>%1 vietų modelis %2</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component patterns it alone: leave the other components out of the pattern of %1</source>
+        <translation>sumontuoto komponento raštas apima tik jį: neįtraukite kitų komponentų į %1 raštą</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component takes no other fields</source>
+        <translation>sumontuoto komponento raštas nepriima kitų laukų</translation>
     </message>
     <message>
         <source>a pattern of components is spaced by Spacing or Extent</source>
@@ -36812,6 +37036,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>spausdinimo plokštė</translation>
     </message>
     <message>
+        <source>a print settings update needs one filament preset</source>
+        <translation>Norėdami atnaujinti spausdinimo nustatymus, pasirinkite vieną išankstinį gijos nustatymą</translation>
+    </message>
+    <message>
         <source>a printed ball of %1 mm does not reach the print bed in a %2 mm wide bearing: %3 mm at least</source>
         <translation>%1 mm atspausdintas rutuliukas nepatenka į spausdinimo vietą %2 mm pločio guolyje: mažiausiai %3 mm</translation>
     </message>
@@ -37030,6 +37258,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a property needs a key</source>
         <translation>nuosavybė reikalauja rakto</translation>
+    </message>
+    <message>
+        <source>a property needs a name</source>
+        <translation>savybei reikia pavadinimo</translation>
     </message>
     <message>
         <source>a property set needs a name</source>
@@ -38452,6 +38684,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>dydis už atminties ribų</translation>
     </message>
     <message>
+        <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
+        <translation>dydžio su keliais sriegio pradais dubliuoti į sriegių biblioteką negalima</translation>
+    </message>
+    <message>
         <source>a sketch curve</source>
         <translation>eskizo kreivė</translation>
     </message>
@@ -39440,6 +39676,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>kūgis ant kreivių ekstruzijos paviršiaus</translation>
     </message>
     <message>
+        <source>a taper thread cannot be duplicated into a thread library</source>
+        <translation>kūginio sriegio dubliuoti į sriegių biblioteką negalima</translation>
+    </message>
+    <message>
         <source>a tapered curved face: FreeCAD tapers by offsetting planar wires (its own extrusion fails)</source>
         <translation>kūgiškas išlenktas paviršius: FreeCAD susiaurėja kompensuodamas plokščius laidus (jo paties ekstruzijos neįvyksta)</translation>
     </message>
@@ -39672,6 +39912,26 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
         <translation>sriegis, iš kurio įrankis nėra žinomas</translation>
     </message>
     <message>
+        <source>a thread library is My library (`user`) or This project (`project`)</source>
+        <translation>sriegių biblioteka yra Mano biblioteka (`user`) arba Šis projektas (`project`)</translation>
+    </message>
+    <message>
+        <source>a thread list needs a name</source>
+        <translation>sriegių sąrašui reikia pavadinimo</translation>
+    </message>
+    <message>
+        <source>a thread list needs its schema version</source>
+        <translation>sriegių sąrašui reikia jo schemos versijos</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name may have at most %1 characters</source>
+        <translation>sriegių sąrašo pavadinimas gali turėti daugiausia %1 simbolių</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name must be one line of text</source>
+        <translation>sriegių sąrašo pavadinimas turi būti viena teksto eilutė</translation>
+    </message>
+    <message>
         <source>a thread of several starts is not made with rounded crests and roots</source>
         <translation>kelių pradų sriegis nedaromas su suapvalintomis viršūnėmis ir dugnais</translation>
     </message>
@@ -39690,6 +39950,42 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread over the whole wall has no room to fade out: give it a depth</source>
         <translation>siūlas per visą sieną neturi vietos išnykti: suteikti jai gylį</translation>
+    </message>
+    <message>
+        <source>a thread size needs its designation, major diameter and pitch</source>
+        <translation>sriegio dydžiui reikia žymėjimo, didžiojo skersmens ir žingsnio</translation>
+    </message>
+    <message>
+        <source>a thread size of a library needs a designation</source>
+        <translation>bibliotekos sriegio dydžiui reikia žymėjimo</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s id is 1 to %1 letters, digits, hyphens, underscores or dots</source>
+        <translation>sriegio dydžio ID yra nuo 1 iki %1 raidžių, skaitmenų, brūkšnelių, pabraukimo brūkšnių arba taškų</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s major diameter must be greater than zero</source>
+        <translation>sriegio dydžio didysis skersmuo turi būti didesnis už nulį</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin is a thread library, `user` or `project`, not `%1`</source>
+        <translation>sriegio dydžio kilmė yra sriegių biblioteka, `user` arba `project`, o ne `%1`</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the id of the library&apos;s size</source>
+        <translation>sriegio dydžio kilmei reikia bibliotekos dydžio ID</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the version copied, 1 or more</source>
+        <translation>sriegio dydžio kilmei reikia nukopijuotos versijos, 1 ar daugiau</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s pitch must be greater than zero</source>
+        <translation>sriegio dydžio žingsnis turi būti didesnis už nulį</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s version is 1 or more</source>
+        <translation>sriegio dydžio versija yra 1 ar daugiau</translation>
     </message>
     <message>
         <source>a thread with rounded crests and roots takes no extra clearance</source>
@@ -39714,6 +40010,18 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread without its lead</source>
         <translation>sriegis be jo švino</translation>
+    </message>
+    <message>
+        <source>a thread would fail with the newer library size, so none was updated: %1</source>
+        <translation>sriegis nepavyktų su naujesniu bibliotekos dydžiu, todėl nieko neatnaujinta: %1</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are measured by a diameter dimension</source>
+        <translation>sriegio linijos matuojamos skersmens matmeniu</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are picked by its threaded face alone</source>
+        <translation>sriegio linijos pasirenkamos tik per jo sriegio paviršių</translation>
     </message>
     <message>
         <source>a thread&apos;s major diameter must be greater than zero, got %1</source>
@@ -41294,6 +41602,10 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge extension takes one or two straight edges</source>
         <translation>krašto pratęsimas užima vieną ar du tiesius kraštus</translation>
+    </message>
+    <message>
+        <source>an edge extension&apos;s line or a line drawn in the view is picked whole</source>
+        <translation>krašto pratęsimo linija arba rodinyje nubrėžta linija pasirenkama visa</translation>
     </message>
     <message>
         <source>an edge flange on a sheet no contour base flange read made is not translated yet</source>
@@ -42918,6 +43230,26 @@ Licencijos tekstas: https://spdx.org/licenses/%2.html
     <message>
         <source>another of its kind has the same size: their edges are not told apart</source>
         <translation>kitas tos pačios rūšies elementas yra to paties dydžio: jų briaunos neatskiriamos</translation>
+    </message>
+    <message>
+        <source>%1 is not mounted by Mount Component: there is no mount to %2</source>
+        <translation>%1 nesumontuotas su Montuoti komponentą: nėra montavimo (%2)</translation>
+    </message>
+    <message>
+        <source>Dissolve the mount of %1</source>
+        <translation>Išskaidyti %1 montavimą</translation>
+    </message>
+    <message>
+        <source>Remove the mount of %1</source>
+        <translation>Pašalinti %1 montavimą</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no height (a grid&apos;s, a foot&apos;s or a shaft&apos;s)</source>
+        <translation>%1 rėmelis neturi aukščio (jį turi tik tinklelio, pėdos ar veleno rėmelis)</translation>
+    </message>
+    <message>
+        <source>a mount frame&apos;s body is not in the component</source>
+        <translation>montavimo rėmelio kūnas nėra komponente</translation>
     </message>
     <message>
         <source>another reference</source>
@@ -57506,10 +57838,6 @@ ament_package()
         <translation>ne išsaugoti to failo laukia</translation>
     </message>
     <message>
-        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links or libraries</source>
-        <translation>ne scenarijus %1: kelionės, problemos, atsiliepimai, bendruomenė, grupės, grupės-pro, veikla, nuorodos ar bibliotekos</translation>
-    </message>
-    <message>
         <source>no second direction</source>
         <translation>nėra antrosios krypties</translation>
     </message>
@@ -58558,6 +58886,10 @@ ament_package()
         <translation>plyšio briauna %1 yra ten, kur jokios dvi lakšto sienelės nesusitinka be lenkimo tarp jų</translation>
     </message>
     <message>
+        <source>setup is for the preview only: give the component its mount setup first (build_mount_setup)</source>
+        <translation>setup skirtas tik peržiūrai: pirmiausia suteikite komponentui jo montavimo sąranką (build_mount_setup)</translation>
+    </message>
+    <message>
         <source>several stored bodies carry the moved body&apos;s faces</source>
         <translation>keli saugomi kūnai turi perkelto kūno sienas</translation>
     </message>
@@ -59290,6 +59622,10 @@ ament_package()
         <translation>kur sąranka jį išsaugojo</translation>
     </message>
     <message>
+        <source>“%1” is no choice for a preset of a name the target has: copy, override or update_print_settings</source>
+        <translation>Jei paskirties vietoje yra išankstinis nustatymas tuo pačiu pavadinimu, „%1“ naudoti negalima. Pasirinkite copy, override arba update_print_settings</translation>
+    </message>
+    <message>
         <source>“%1” is no map: base_color, normal, roughness, metalness, occlusion or displacement</source>
         <translation>„%1“ nėra žemėlapis: base_color, normal, roughness, metalness, occlusion arba displacement</translation>
     </message>
@@ -59426,8 +59762,20 @@ ament_package()
         <translation>%1; pagal jo parametrus tai yra: %2, atskirta pagal failo rezultatą</translation>
     </message>
     <message>
+        <source>A newer version</source>
+        <translation>Naujesnė versija</translation>
+    </message>
+    <message>
         <source>a blend curve joins ends of sketch curves, model edges or curve features: pick one curve of a sketch or a 3D sketch, one edge of a body or a curve feature</source>
         <translation>pereinamoji kreivė jungia eskizo kreivių, modelio briaunų arba kreivės operacijų galus: pasirinkite vieną eskizo ar 3D eskizo kreivę, vieną kūno briauną arba kreivės operaciją</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the Whitworth profile leaves no core (the pitch must be under %3 mm)</source>
+        <translation>pasirinktinio sriegio %1 mm pikis per didelis jo %2 mm skersmeniui: Whitworth profilis nepalieka šerdies (pikis turi būti mažesnis nei %3 mm)</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the trapezoidal profile with its crest clearance leaves no core</source>
+        <translation>pasirinktinio sriegio %1 mm pikis per didelis jo %2 mm skersmeniui: trapecinis profilis su viršūnės prošvaisa nepalieka šerdies</translation>
     </message>
     <message>
         <source>a decal goes on a face that unrolls flat; this face bends in two directions</source>
@@ -59462,6 +59810,14 @@ ament_package()
         <translation>sienos susiaurėjusi sritis turi viršų kiekvienai savo kilpai</translation>
     </message>
     <message>
+        <source>a thread&apos;s designation may have at most %1 characters, got %2</source>
+        <translation>sriegio žymėjimas gali turėti ne daugiau kaip %1 simbolių, gauta %2</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s designation must be one line of text without control characters</source>
+        <translation>sriegio žymėjimas turi būti viena teksto eilutė be valdymo simbolių</translation>
+    </message>
+    <message>
         <source>a value of a text is not a finite number</source>
         <translation>teksto reikšmė nėra baigtinis skaičius</translation>
     </message>
@@ -59490,6 +59846,10 @@ ament_package()
         <translation>jo sienelės galo poslinkis nebuvo dekoduotas</translation>
     </message>
     <message>
+        <source>another size of the list has this designation: a designation is unique within its list</source>
+        <translation>kitas sąrašo dydis turi šį žymėjimą: žymėjimas yra unikalus savo sąraše</translation>
+    </message>
+    <message>
         <source>bend position %1: MitCad&apos;s flange has no such position (inside, outside, bend line, edge, side tangent)</source>
         <translation>lenkimo padėtis %1: MitCad flanšas tokios padėties neturi (viduje, išorėje, lenkimo linija, briauna, šono liestinė)</translation>
     </message>
@@ -59500,6 +59860,38 @@ ament_package()
     <message>
         <source>bodies[%1]: grain must be a direction with a length</source>
         <translation>bodies[%1]: pluoštai turi būti kryptis su ilgiu</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 cannot be mounted where the pattern puts it: %3 mm or a turn off</source>
+        <translation>%2 kopijos %1 negalima sumontuoti ten, kur ją deda raštas: nuokrypis %3 mm arba posūkis</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 is turned by %3° on its side: a mounted component turns in quarter turns</source>
+        <translation>%2 kopija %1 pasukta %3° šonu: sumontuotas komponentas sukamas ketvirčio apsukos žingsniais</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no side of a profile: a mounted component&apos;s pattern puts each copy on a profile&apos;s side (turned about a profile&apos;s axis, mirrored across a plane of the frame or repeated along a profile)</source>
+        <translation>%2 kopija %1 nepatenka ant jokios profilio pusės: sumontuoto komponento raštas deda kiekvieną kopiją profilio pusėje (pasuktą apie profilio ašį, atspindėtą per rėmo plokštumą arba pakartotą išilgai profilio)</translation>
+    </message>
+    <message>
+        <source>copy the size to the other place</source>
+        <translation>kopijuoti dydį į kitą vietą</translation>
+    </message>
+    <message>
+        <source>cross-clause triplet</source>
+        <translation>trejetas tarp sąlygų</translation>
+    </message>
+    <message>
+        <source>every copy of the faces lands where the faces are, so the body does not change</source>
+        <translation>kiekviena sienų kopija atsiduria ten, kur yra sienos, todėl kūnas nesikeičia</translation>
+    </message>
+    <message>
+        <source>formed bend %1, split by a hole or cut-out across it: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>suformuotas lenkimas %1, kurį kerta ir dalija skylė ar išpjova: jo cilindro dalys nesibaigia ten, kur baigiasi jo plokščiųjų sienelių briaunos</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend would shorten it, and a hole or cut-out across it splits it</source>
+        <translation>suformuotas lenkimas %1: įpjova ten, kur sienelės susitinka be lenkimo, jį sutrumpintų, o skylė ar išpjova skersai jį padalija</translation>
     </message>
     <message>
         <source>give the holes&apos; depth: a distance above 0</source>
@@ -59514,6 +59906,14 @@ ament_package()
         <translation>jo centro ženklas nebėra ant iš šono matomo apvalaus paviršiaus</translation>
     </message>
     <message>
+        <source>its designation is also the designation of %1 in the same list</source>
+        <translation>jo žymėjimas yra ir %1 žymėjimas tame pačiame sąraše</translation>
+    </message>
+    <message>
+        <source>its edge is not one of its edge extension&apos;s</source>
+        <translation>jos kraštas nėra vienas iš jos krašto pratęsimo kraštų</translation>
+    </message>
+    <message>
         <source>its edge&apos;s length was not found</source>
         <translation>jo briaunos ilgis nerastas</translation>
     </message>
@@ -59522,12 +59922,24 @@ ament_package()
         <translation>jo apvertimo baitas nežinomas</translation>
     </message>
     <message>
+        <source>its id is also the id of %1 in the same list</source>
+        <translation>jo ID yra ir %1 ID tame pačiame sąraše</translation>
+    </message>
+    <message>
+        <source>its id is also used by the list “%1” (%2): neither list is loaded</source>
+        <translation>jo ID naudoja ir sąrašas „%1“ (%2): nė vienas sąrašas neįkeltas</translation>
+    </message>
+    <message>
         <source>its parameters are those of no hem form</source>
         <translation>jo parametrai nepriklauso jokiai užlenkimo formai</translation>
     </message>
     <message>
         <source>its round face is no longer seen from the side: no centerline runs along it</source>
         <translation>jo apvalus paviršius nebematomas iš šono: nė viena centrinė linija neina išilgai jo</translation>
+    </message>
+    <message>
+        <source>its sizes must be a list</source>
+        <translation>jo dydžiai turi būti sąrašas</translation>
     </message>
     <message>
         <source>its stored form (%1) is not the form of its parameters</source>
@@ -59546,8 +59958,20 @@ ament_package()
         <translation>jo sienelės galai pasislinkę nuo pasirinktų sienų, taškų ar plokštumų: MitCad flanšas siekia tik tarp pasirinktų objektų be poslinkio</translation>
     </message>
     <message>
+        <source>no library thread size is designated %1</source>
+        <translation>jokio bibliotekos sriegio dydžio žymėjimas nėra %1</translation>
+    </message>
+    <message>
+        <source>no proof of the edge recipe&apos;s topology names one edge</source>
+        <translation>nė vienas briaunos recepto topologijos įrodymas neįvardija vienos briaunos</translation>
+    </message>
+    <message>
         <source>no rivet nut for the screw size %1: the sizes are %2</source>
         <translation>nėra kniedijamosios veržlės varžto dydžiui %1: dydžiai yra %2</translation>
+    </message>
+    <message>
+        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries or library-versions</source>
+        <translation>nėra scenarijaus %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries arba library-versions</translation>
     </message>
     <message>
         <source>no screw size fits the hole %1 of %2 mm: give the rivet nut&apos;s size</source>
@@ -59558,8 +59982,28 @@ ament_package()
         <translation>jokio varžto dydžio netinka skylei %1 (%2 mm): ji negauna varžto</translation>
     </message>
     <message>
+        <source>no thread of the design has a newer library size</source>
+        <translation>joks modelio sriegis neturi naujesnio bibliotekos dydžio</translation>
+    </message>
+    <message>
         <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
         <translation>jokio sriegio dydžio netinka skylei %1 (%2 mm): nurodykite sriegį</translation>
+    </message>
+    <message>
+        <source>no thread size of the libraries has that designation</source>
+        <translation>jokio bibliotekų sriegio dydžio žymėjimas nėra toks</translation>
+    </message>
+    <message>
+        <source>not a JSON file: %1</source>
+        <translation>ne JSON failas: %1</translation>
+    </message>
+    <message>
+        <source>not a thread list</source>
+        <translation>ne sriegių sąrašas</translation>
+    </message>
+    <message>
+        <source>not a thread list (its format is not %1)</source>
+        <translation>ne sriegių sąrašas (jo formatas nėra %1)</translation>
     </message>
     <message>
         <source>not an object</source>
@@ -60342,6 +60786,10 @@ ament_package()
         <translation>ofseto paviršiai</translation>
     </message>
     <message>
+        <source>offset faces carrying their tangent faces</source>
+        <translation>sienų postūmis kartu su joms liečiamomis sienomis</translation>
+    </message>
+    <message>
         <source>offset from %1 by its attachment offset</source>
         <translation>Poslinkis nuo %1 pagal jo prijungimo poslinkį</translation>
     </message>
@@ -60610,6 +61058,10 @@ ament_package()
         <translation>tik pasirinktinis sriegis (standartinis `custom`) turi `custom` dydį</translation>
     </message>
     <message>
+        <source>only a custom thread can be saved as a library size</source>
+        <translation>kaip bibliotekos dydį galima įrašyti tik pasirinktinį sriegį</translation>
+    </message>
+    <message>
         <source>only a cut chooses the walls it leaves in sheet metal</source>
         <translation>tik pjūvis pasirenka sienas, kurias jis palieka lakštiniame metale</translation>
     </message>
@@ -60864,6 +61316,14 @@ ament_package()
     <message>
         <source>only a weld symbol has welds</source>
         <translation>tik suvirinimo simbolis turi suvirinimo siūles</translation>
+    </message>
+    <message>
+        <source>only an ISO Metric, Unified, Whitworth or trapezoidal size can be duplicated into a thread library</source>
+        <translation>į sriegių biblioteką galima dubliuoti tik ISO metrinį, Unified, Vitvorto arba trapecinį dydį</translation>
+    </message>
+    <message>
+        <source>only an angle dimension measures another corner of its lines</source>
+        <translation>tik kampinis matmuo matuoja kitą savo linijų kampą</translation>
     </message>
     <message>
         <source>only an annotation on a view is hidden or shown again</source>
@@ -62366,6 +62826,10 @@ ament_package()
         <translation>Ištrintų spausdinimo profilių: %1</translation>
     </message>
     <message>
+        <source>print settings can only be updated in My library without merging separate materials</source>
+        <translation>Spausdinimo nustatymus galima atnaujinti tik skiltyje „Mano biblioteka“, nesujungiant atskirų medžiagų</translation>
+    </message>
+    <message>
         <source>print_colors must be true or false</source>
         <translation>print_colors turi būti true arba false</translation>
     </message>
@@ -62560,6 +63024,10 @@ ament_package()
     <message>
         <source>property_types[%1]: the type %2 is defined twice</source>
         <translation>property_types [%1]: tipas %2 yra apibrėžtas du kartus</translation>
+    </message>
+    <message>
+        <source>proven by the item&apos;s history step</source>
+        <translation>įrodyta elemento istorijos žingsniu</translation>
     </message>
     <message>
         <source>published on the form</source>
@@ -63100,6 +63568,10 @@ ament_package()
         <translation>apversti sienos</translation>
     </message>
     <message>
+        <source>review the filament&apos;s print settings before updating</source>
+        <translation>Prieš atnaujindami peržiūrėkite gijos spausdinimo nustatymus</translation>
+    </message>
+    <message>
         <source>revolution extent %1 is not known</source>
         <translation>revoliucijos mastas %1 nėra žinomas</translation>
     </message>
@@ -63588,6 +64060,10 @@ ament_package()
         <translation>segmentai apvalūs</translation>
     </message>
     <message>
+        <source>select a material to update in My library</source>
+        <translation>Skiltyje „Mano biblioteka“ pasirinkite medžiagą, kurią norite atnaujinti</translation>
+    </message>
+    <message>
         <source>select an occurrence for the %1&apos;s component</source>
         <translation>pasirinkti %1 komponento atvejį</translation>
     </message>
@@ -63606,6 +64082,10 @@ ament_package()
     <message>
         <source>select features or bodies</source>
         <translation>pasirinkti ypatybes ar kūnus</translation>
+    </message>
+    <message>
+        <source>select one preset per material, printer and nozzle</source>
+        <translation>Kiekvienam medžiagos, spausdintuvo ir antgalio deriniui pasirinkite vieną išankstinį nustatymą</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -65420,6 +65900,14 @@ ament_package()
         <translation>kad sulenkti</translation>
     </message>
     <message>
+        <source>that is no valid thread size id</source>
+        <translation>tai nėra tinkamas sriegio dydžio ID</translation>
+    </message>
+    <message>
+        <source>that size of My library is shadowed by the size of the same id in This project: choose the project&apos;s</source>
+        <translation>tą Mano bibliotekos dydį užstoja Šio projekto to paties ID dydis: pasirinkite projekto dydį</translation>
+    </message>
+    <message>
         <source>that version deleted the design: it has nothing to release</source>
         <translation>ši versija ištrynė dizainą: ji neturi nieko išleisti</translation>
     </message>
@@ -67140,6 +67628,10 @@ ament_package()
         <translation>lenkimo spindulys virš krašto</translation>
     </message>
     <message>
+        <source>the bend relief beside an end of the face&apos;s bend reaches into a bend beside it on the sheet&apos;s edge: a face whose edge stops further from that bend, or a narrower bend relief in the sheet&apos;s rules, leaves that bend whole</source>
+        <translation>lenkimo išpjova prie sienos lenkimo galo siekia gretimą lenkimą lakšto krašte: siena, kurios kraštas baigiasi toliau nuo to lenkimo, arba siauresnė lenkimo išpjova lakšto taisyklėse palieka tą lenkimą nepažeistą</translation>
+    </message>
+    <message>
         <source>the bend reliefs at the ends of a %1 mm boundary leave no flange</source>
         <translation>lenkimo reljefai %1 mm ribos galuose nepalieka jokio flanšo;</translation>
     </message>
@@ -68036,6 +68528,10 @@ ament_package()
         <translation>dugno storis turi būti didesnis nei nulis</translation>
     </message>
     <message>
+        <source>the bound history step does not treat exactly one edge</source>
+        <translation>susietas istorijos žingsnis apdoroja ne lygiai vieną briauną</translation>
+    </message>
+    <message>
         <source>the bound length changes its own placement</source>
         <translation>susietas ilgis keičia savo padėtį</translation>
     </message>
@@ -68258,6 +68754,10 @@ ament_package()
     <message>
         <source>the build has no items</source>
         <translation>kompiliacijos nėra elementų</translation>
+    </message>
+    <message>
+        <source>the built-in thread sizes are MitCad&apos;s and cannot change: duplicate a size into My library or This project</source>
+        <translation>įtaisytieji sriegių dydžiai yra MitCad ir jų keisti negalima: dubliuokite dydį į Mano biblioteką arba Šį projektą</translation>
     </message>
     <message>
         <source>the built-in transfer stopped unexpectedly</source>
@@ -68702,6 +69202,18 @@ ament_package()
     <message>
         <source>the chosen parts of %1 have no bodies to show</source>
         <translation>pasirinktos %1 dalys neturi jokių kūnų, kuriuos būtų galima parodyti</translation>
+    </message>
+    <message>
+        <source>the chosen screw comes in no row of %1: the hole %2 gets it as it is</source>
+        <translation>pasirinkto varžto nėra jokioje %1 eilutėje: skylė %2 jį gauna tokį, koks jis yra</translation>
+    </message>
+    <message>
+        <source>the chosen screw has no mounting frame or no sizes and lengths: choose another screw</source>
+        <translation>pasirinktas varžtas neturi montavimo rėmelio arba dydžių ir ilgių: pasirinkite kitą varžtą</translation>
+    </message>
+    <message>
+        <source>the chosen screw is %1 mm thick and the hole %2 is for %3: it is not resized</source>
+        <translation>pasirinktas varžtas yra %1 mm storio, o skylė %2 skirta %3: jo dydis nekeičiamas</translation>
     </message>
     <message>
         <source>the chunk %1 at an offset has a length of %2, %3 bytes left</source>
@@ -69358,6 +69870,10 @@ ament_package()
     <message>
         <source>the copies could not be taken out: %1</source>
         <translation>kopijos negalėjo būti ištrauktos: %1</translation>
+    </message>
+    <message>
+        <source>the copies of %1 were mounted by a pattern, not repeated along its profile: edit each mount, or remove the copies and pattern it again</source>
+        <translation>%1 kopijos buvo sumontuotos raštu, o ne pakartotos išilgai jo profilio: redaguokite kiekvieną tvirtinimą arba pašalinkite kopijas ir sukurkite raštą iš naujo</translation>
     </message>
     <message>
         <source>the copies of %1: %2</source>
@@ -70468,6 +70984,10 @@ ament_package()
         <translation>dizainas nėra projekte</translation>
     </message>
     <message>
+        <source>the design is in no project: save it in a project folder first</source>
+        <translation>modelis nėra jokiame projekte: pirmiausia įrašykite jį į projekto aplanką</translation>
+    </message>
+    <message>
         <source>the design is larger than the %1 MB a library&apos;s component may hold</source>
         <translation>dizainas yra didesnis nei %1 MB, kuriuos gali turėti bibliotekos komponentas</translation>
     </message>
@@ -70546,6 +71066,10 @@ ament_package()
     <message>
         <source>the design&apos;s SHA-256 is %1, not %2</source>
         <translation>dizaino SHA-256 yra %1, o ne %2</translation>
+    </message>
+    <message>
+        <source>the design&apos;s copy of the same id and version has other values (%1): correct the size&apos;s id or version</source>
+        <translation>modelio to paties ID ir versijos kopija turi kitas reikšmes (%1): pataisykite dydžio ID arba versiją</translation>
     </message>
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
@@ -71178,6 +71702,10 @@ ament_package()
     <message>
         <source>the edge does not run along the face: pick an edge of the face&apos;s plane</source>
         <translation>kraštas nebėga išilgai sienos: pasirinkite sienos plokštumos kraštą</translation>
+    </message>
+    <message>
+        <source>the edge extension whose line it is is gone</source>
+        <translation>krašto pratęsimo, kurio linija tai yra, nebėra</translation>
     </message>
     <message>
         <source>the edge faces into a hollow the part closes round</source>
@@ -72292,6 +72820,10 @@ ament_package()
         <translation>%1 sienų: %2</translation>
     </message>
     <message>
+        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>skydo, kurį išpjova padalija į %1 dalis, sienos nesudaro po vieną regioną (%2 rasta)</translation>
+    </message>
+    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>sriegio paviršiai turi būti visi vidiniai arba visi išoriniai</translation>
     </message>
@@ -72306,6 +72838,14 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>tinklo paviršiai negali būti nukreipti į vieną pusę (jo paviršius yra vienpusis)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>sienos skydo, kurį išpjova padalija į %1 dalis, sienos nesudaro po vieną regioną (%2 rasta)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
+        <translation>sienos %1 skydo, kurį išpjova padalija į %2 dalis, sienos nesudaro po vieną regioną (%3 rasta)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>
@@ -72422,6 +72962,10 @@ ament_package()
     <message>
         <source>the feature is gone</source>
         <translation>funkcija yra dingęs</translation>
+    </message>
+    <message>
+        <source>the feature is not a custom thread</source>
+        <translation>modeliavimo operacija nėra pasirinktinis sriegis</translation>
     </message>
     <message>
         <source>the feature name is empty</source>
@@ -72548,6 +73092,10 @@ ament_package()
         <translation>filamentų pokyčiai spausdinimo aukščiuose patenka į pjaustytuvo projektą: duoti pjaustytuvui (dialektui) juos užrašyti</translation>
     </message>
     <message>
+        <source>the filament does not match the selected material</source>
+        <translation>Gija neatitinka pasirinktos medžiagos</translation>
+    </message>
+    <message>
         <source>the filament&apos;s density is the material&apos;s density</source>
         <translation>gijos tankis yra medžiagos tankis</translation>
     </message>
@@ -72586,6 +73134,10 @@ ament_package()
     <message>
         <source>the file could not be imported because it needs more memory than the system has left%1: the import was stopped at %2 before the system would end the process, and the design is as it was before the import</source>
         <translation>failas negalėjo būti importuotas, nes jam reikia daugiau atminties nei sistema paliko%1: importas buvo sustabdytas %2 prieš tai, kai sistema baigė procesą, ir dizainas yra toks, koks jis buvo prieš importuojant</translation>
+    </message>
+    <message>
+        <source>the file could not be read: %1</source>
+        <translation>failo nepavyko nuskaityti: %1</translation>
     </message>
     <message>
         <source>the file could not be written: %1</source>
@@ -72810,6 +73362,10 @@ ament_package()
     <message>
         <source>the file is outside the project, so the link is not followed; to follow it, move the file into the project, or make the folder that holds both a project (File › New Project…), then Update Link</source>
         <translation>failas yra už projekto ribų, todėl nuoroda nėra sekama; norėdami jį sekti, perkelkite failą į projektą arba sukurkite aplanką, kuriame yra projektas (Failas › Naujas projektas…), tada atnaujinkite nuorodą</translation>
+    </message>
+    <message>
+        <source>the file is too large</source>
+        <translation>failas per didelis</translation>
     </message>
     <message>
         <source>the file is version %1 of the document; the design uses version %2</source>
@@ -73386,6 +73942,10 @@ ament_package()
     <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>flex užklausai reikia elemento uid</translation>
+    </message>
+    <message>
+        <source>the fold&apos;s bend relief at an end of its line reaches into a bend beside that end: a fold line that stops further from that bend, or a narrower relief, leaves the bend whole</source>
+        <translation>lenkimo išpjova linijos gale siekia lenkimą prie to galo: lenkimo linija, kuri baigiasi toliau nuo to lenkimo, arba siauresnė išpjova palieka lenkimą nepažeistą</translation>
     </message>
     <message>
         <source>the fold&apos;s bend runs through a bead: fold clear of the bead by half its width</source>
@@ -74196,10 +74756,6 @@ ament_package()
         <translation>skylė, pritvirtinta prie sriegio: %1</translation>
     </message>
     <message>
-        <source>the hole frame %1 is gone</source>
-        <translation>skylės rėmo %1 nebėra</translation>
-    </message>
-    <message>
         <source>the hole has no position</source>
         <translation>skylė neturi pozicijos</translation>
     </message>
@@ -74488,6 +75044,10 @@ ament_package()
         <translation>Importas buvo sustabdytas prieš dizainą buvo pasuktas</translation>
     </message>
     <message>
+        <source>the import would give the list “%1” two sizes designated %2; nothing was imported</source>
+        <translation>importuojant sąrašas „%1“ gautų du dydžius su žymėjimu %2; nieko neimportuota</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>importo atminties riba</translation>
     </message>
@@ -74654,6 +75214,10 @@ ament_package()
     <message>
         <source>the item&apos;s fixed length is too short to reach between its ends</source>
         <translation>daikto fiksuotas ilgis yra per trumpas, kad pasiektų tarp jo galų</translation>
+    </message>
+    <message>
+        <source>the item&apos;s history step rounds no two edges of the face</source>
+        <translation>elemento istorijos žingsnis neapvalina jokių dviejų sienos briaunų</translation>
     </message>
     <message>
         <source>the item&apos;s nodes are all at one point</source>
@@ -75272,6 +75836,10 @@ ament_package()
         <translation>%1 ribos arba tikslas yra negaliojantys</translation>
     </message>
     <message>
+        <source>the line drawn in the view is gone</source>
+        <translation>rodinyje nubrėžtos linijos nebėra</translation>
+    </message>
+    <message>
         <source>the line has no direction</source>
         <translation>linija neturi krypties</translation>
     </message>
@@ -75322,6 +75890,10 @@ ament_package()
     <message>
         <source>the line&apos;s offset is a number</source>
         <translation>eilutės poslinkis yra skaičius</translation>
+    </message>
+    <message>
+        <source>the lineage key of its reference</source>
+        <translation>jo nuorodos kilmės raktas</translation>
     </message>
     <message>
         <source>the lines and arcs drawn there branch: a boundary is one closed loop</source>
@@ -75390,6 +75962,14 @@ ament_package()
     <message>
         <source>the lip&apos;s side draft needs a draft angle, or a plastic rule to take it from</source>
         <translation>lūpų šoninis brėžinys turi brėžinio kampą arba plastikinę taisyklę, kad jį paimtų iš</translation>
+    </message>
+    <message>
+        <source>the list could not be read: %1</source>
+        <translation>sąrašo nepavyko nuskaityti: %1</translation>
+    </message>
+    <message>
+        <source>the list has a size designated %1 already</source>
+        <translation>sąraše jau yra dydis su žymėjimu %1</translation>
     </message>
     <message>
         <source>the list of releases is not GitHub&apos;s (%1)</source>
@@ -76358,6 +76938,10 @@ ament_package()
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>nauja reikšmė pernelyg apribotų eskizą: ji neatima jokios laisvės, kiti jau ištaisė viską, ką jis riboja</translation>
+    </message>
+    <message>
+        <source>the newer library size cannot be taken: %1</source>
+        <translation>naujesnio bibliotekos dydžio perimti negalima: %1</translation>
     </message>
     <message>
         <source>the next part number is a whole number from 1 on</source>
@@ -77600,8 +78184,16 @@ ament_package()
         <translation>raštas padaro %1 kopijas, daugiau nei %2 jo masto skaičius</translation>
     </message>
     <message>
+        <source>the pattern makes no copies of %1: pattern its occurrence, with the Pattern Type Components</source>
+        <translation>raštas nesukuria %1 kopijų: darykite jo atvejo raštą su Rašto tipu Komponentai</translation>
+    </message>
+    <message>
         <source>the pattern needs a direction</source>
         <translation>modeliui reikia krypties</translation>
+    </message>
+    <message>
+        <source>the pattern of %1 fails: %2</source>
+        <translation>%1 raštas nepavyko: %2</translation>
     </message>
     <message>
         <source>the pattern offset must be finite</source>
@@ -77666,6 +78258,10 @@ ament_package()
     <message>
         <source>the pattern&apos;s guide curve is gone: its copies are plain copies again</source>
         <translation>modelio kreivės kreivė dingo: jos kopijos vėl yra paprastos kopijos</translation>
+    </message>
+    <message>
+        <source>the pattern: %1</source>
+        <translation>raštas: %1</translation>
     </message>
     <message>
         <source>the patterned item</source>
@@ -77974,6 +78570,10 @@ ament_package()
     <message>
         <source>the place must be finite, got %1 at %2</source>
         <translation>vieta turi būti baigtinis, gavo %1 ne %2</translation>
+    </message>
+    <message>
+        <source>the place of %1 is not an occurrence of the sketch&apos;s component</source>
+        <translation>%1 vieta nėra eskizo komponento atvejis</translation>
     </message>
     <message>
         <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
@@ -78588,6 +79188,10 @@ ament_package()
         <translation>rodomi taškų debesies taškai turi būti nuo 1 iki %1, gavo %2</translation>
     </message>
     <message>
+        <source>the points the line drawn in the view refers to are no longer in the view</source>
+        <translation>taškų, į kuriuos remiasi rodinyje nubrėžta linija, rodinyje nebėra</translation>
+    </message>
+    <message>
         <source>the points to draw must be at least 1</source>
         <translation>taškai, kuriuos reikia surinkti, turi būti bent 1</translation>
     </message>
@@ -78746,6 +79350,10 @@ ament_package()
     <message>
         <source>the print plates write the bodies they hold: leave out visible</source>
         <translation>spausdinimo plokštėse parašyti kūnai, kuriuos jie laiko: palikite matomą</translation>
+    </message>
+    <message>
+        <source>the print settings changed since the review; reopen Import Presets to review them again</source>
+        <translation>Spausdinimo nustatymai nuo peržiūros pasikeitė. Dar kartą atidarykite išankstinių nustatymų importavimo langą ir juos peržiūrėkite</translation>
     </message>
     <message>
         <source>the print settings were imported before their templates were read, so the printer&apos;s start and end G-code and other template values may be the base preset&apos;s: import the printer and its materials again with Import from Slicer…, the first row of Send to Slicer</source>
@@ -79472,8 +80080,20 @@ ament_package()
         <translation>surinkimo projekcijos yra atnaujintos</translation>
     </message>
     <message>
+        <source>the proofs name an edge in several histories</source>
+        <translation>įrodymai įvardija briauną keliose istorijose</translation>
+    </message>
+    <message>
+        <source>the proofs of the edge recipe&apos;s topology name different edges</source>
+        <translation>briaunos recepto topologijos įrodymai įvardija skirtingas briaunas</translation>
+    </message>
+    <message>
         <source>the property forms file is from a newer version of MitCad</source>
         <translation>nuosavybės formų failas yra iš naujesnės versijos MitCad</translation>
+    </message>
+    <message>
+        <source>the property name %1 holds a brace</source>
+        <translation>savybės pavadinime %1 yra riestinis skliaustas</translation>
     </message>
     <message>
         <source>the pull direction has no length</source>
@@ -80484,6 +81104,10 @@ ament_package()
         <translation>ta pati kreivė yra paimta daugiau nei vieną kartą: pašalinti pakartotinį pasirinkimą</translation>
     </message>
     <message>
+        <source>the same id and version were seen with other values (%1): correct the size&apos;s id or version</source>
+        <translation>tas pats ID ir versija buvo matyti su kitomis reikšmėmis (%1): pataisykite dydžio ID arba versiją</translation>
+    </message>
+    <message>
         <source>the same on the remote</source>
         <translation>tą patį nuotolinio valdymo pulte</translation>
     </message>
@@ -81402,6 +82026,10 @@ ament_package()
         <translation>eskizas yra kitame komponente</translation>
     </message>
     <message>
+        <source>the sketch is not in the design</source>
+        <translation>eskizo projekte nėra</translation>
+    </message>
+    <message>
         <source>the sketch is not on a curved face</source>
         <translation>eskizas nėra ant išlenkto sienos</translation>
     </message>
@@ -82046,6 +82674,10 @@ ament_package()
         <translation>saulės dantys turi būti sveikas skaičius bent 5</translation>
     </message>
     <message>
+        <source>the supplementary angle is flipped from the sector it measures: give it without the rays&apos; ways</source>
+        <translation>papildomas kampas perjungiamas nuo sektoriaus, kurį jis matuoja: nurodykite jį be spindulių krypčių</translation>
+    </message>
+    <message>
         <source>the support plane has no frame (its axes are parallel)</source>
         <translation>atraminė plokštuma neturi rėmo (jos ašys yra lygiagrečios)</translation>
     </message>
@@ -82550,8 +83182,24 @@ ament_package()
         <translation>trečioji grandinė: %1</translation>
     </message>
     <message>
+        <source>the thread came from no thread library</source>
+        <translation>sriegis nepateko iš jokios sriegių bibliotekos</translation>
+    </message>
+    <message>
+        <source>the thread has no designation: give the library size one</source>
+        <translation>sriegis neturi žymėjimo: suteikite jį bibliotekos dydžiui</translation>
+    </message>
+    <message>
         <source>the thread length must be greater than zero, got %1</source>
         <translation>sriegio ilgis turi būti didesnis nei nulis, gavo %1</translation>
+    </message>
+    <message>
+        <source>the thread library has no such size</source>
+        <translation>sriegių bibliotekoje tokio dydžio nėra</translation>
+    </message>
+    <message>
+        <source>the thread list was changed outside MitCad since it was shown: refresh the Thread Library and try again</source>
+        <translation>sriegių sąrašas buvo pakeistas ne MitCad, kai jis buvo parodytas: atnaujinkite sriegių biblioteką ir bandykite dar kartą</translation>
     </message>
     <message>
         <source>the thread offset must not be negative, got %1</source>
@@ -82564,6 +83212,10 @@ ament_package()
     <message>
         <source>the thread reaches the end of the wall where it is to fade out: a fade needs wall past the thread</source>
         <translation>siūlas pasiekia sienos galą, kur jis turi išnykti: išnykimas turi sieną už siūlo</translation>
+    </message>
+    <message>
+        <source>the thread whose lines the dimension was picked on is gone</source>
+        <translation>sriegis, kurio linijoms buvo pasirinktas matmuo, dingo</translation>
     </message>
     <message>
         <source>the thread&apos;s %1 must be a finite length of 0 or more, got %2</source>
@@ -82620,6 +83272,10 @@ ament_package()
     <message>
         <source>the thread&apos;s undercut runs past the end of the wall: narrow the undercut or shorten the thread</source>
         <translation>sriegio posūkis eina už sienos galo: susiaurinkite posūkį arba sutrumpinkite sriegį</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s values could not be read</source>
+        <translation>sriegio reikšmių nepavyko nuskaityti</translation>
     </message>
     <message>
         <source>the three planes do not meet in one point</source>
@@ -82808,6 +83464,10 @@ ament_package()
     <message>
         <source>the tools do not close off the region of a cell: it is open where the surfaces end; extend them or add a surface or a plane across the gap</source>
         <translation>įrankiai neuždaro langelio srities: ji yra atvira ten, kur baigiasi paviršiai; išplėskite juos arba pridėkite paviršių ar plokštumą per tarpą</translation>
+    </message>
+    <message>
+        <source>the topology of its edge recipe (%1)</source>
+        <translation>jo briaunos recepto topologija (%1)</translation>
     </message>
     <message>
         <source>the torus section is too large for its diameter</source>
@@ -83266,6 +83926,10 @@ ament_package()
         <translation>vaizdas nerodo kūno %1%2</translation>
     </message>
     <message>
+        <source>the view does not show the body of the thread&apos;s lines</source>
+        <translation>vaizdas nerodo sriegio linijų kūno</translation>
+    </message>
+    <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>vaizdas nerodo kūno, ant kurio buvo pasirinktas kontūras</translation>
     </message>
@@ -83304,6 +83968,10 @@ ament_package()
     <message>
         <source>the view sees no tangent point of the circle that way</source>
         <translation>jokio tangentinio taško ant apskritimo nėra matoma ta kryptimi</translation>
+    </message>
+    <message>
+        <source>the view sees the thread at a slant: its diameter is measured from the side or end on</source>
+        <translation>vaizdas mato sriegį įstrižai: jo skersmuo matuojamas iš šono arba iš galo</translation>
     </message>
     <message>
         <source>the view shows no edge of the %1 joint of %2 and %3</source>
@@ -84286,8 +84954,16 @@ ament_package()
         <translation>šiame lape nėra skydelio</translation>
     </message>
     <message>
+        <source>this thread size is conflicting: its id and version were seen with other values. Correct its id or version in the Thread Library first</source>
+        <translation>šis sriegio dydis konfliktuoja: jo ID ir versija buvo matyti su kitomis reikšmėmis. Pirmiausia sriegių bibliotekoje pataisykite jo ID arba versiją</translation>
+    </message>
+    <message>
         <source>those points are not kept on the sketch plane</source>
         <translation>tie taškai nėra laikomi eskizo plokštumoje</translation>
+    </message>
+    <message>
+        <source>thread library command</source>
+        <translation>sriegių bibliotekos komanda</translation>
     </message>
     <message>
         <source>thread mill</source>
@@ -84296,6 +84972,10 @@ ament_package()
     <message>
         <source>thread type %1 is not supported</source>
         <translation>sriegio tipas %1 nepalaikomas</translation>
+    </message>
+    <message>
+        <source>thread_library.save_size takes a custom thread (`feature`) or its `major` diameter and `pitch` (and `basis`)</source>
+        <translation>thread_library.save_size priima pasirinktinį sriegį (`feature`) arba jo didįjį skersmenį `major` ir žingsnį `pitch` (ir `basis`)</translation>
     </message>
     <message>
         <source>threading at a constant surface speed</source>
@@ -85786,6 +86466,10 @@ ament_package()
         <translation>kur jo storis slypi nebuvo skaityti</translation>
     </message>
     <message>
+        <source>where walls of the sheet meet without a bend, a rip would shorten a formed bend that a hole or cut-out across it splits; the conversion cannot end such a bend at a rip</source>
+        <translation>ten, kur lakšto sienelės susitinka be lenkimo, įpjova sutrumpintų suformuotą lenkimą, kurį skersai dalija skylė ar išpjova; konvertavimas negali tokio lenkimo užbaigti įpjova</translation>
+    </message>
+    <message>
         <source>where walls of the sheet meet without a bend, the rip leaves no room for a formed bend; make the Corner Gap smaller</source>
         <translation>ten, kur lakšto sienelės susitinka be lenkimo, plyšys nepalieka vietos suformuotam lenkimui; sumažinkite Kampinį tarpą</translation>
     </message>
@@ -85892,6 +86576,10 @@ ament_package()
         <translation>failų rašymas</translation>
     </message>
     <message>
+        <source>written by a newer MitCad (schema version %1; this MitCad reads up to %2): not loaded</source>
+        <translation>įrašė naujesnė MitCad versija (schemos versija %1; ši MitCad skaito iki %2): neįkelta</translation>
+    </message>
+    <message>
         <source>yes or no</source>
         <translation>taip arba ne</translation>
     </message>
@@ -85970,10 +86658,6 @@ ament_package()
     <message>
         <source>“%1” is no body</source>
         <translation>„%1“ nėra kūnas</translation>
-    </message>
-    <message>
-        <source>“%1” is no choice for a preset of a name the target has: copy or override</source>
-        <translation>„%1“ nėra pasirinkimas iš anksto nustatytam vardui, kurį turi tikslas: kopijuoti arba perrašyti</translation>
     </message>
     <message>
         <source>“%1” is no color #RRGGBB</source>

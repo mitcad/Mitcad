@@ -1,0 +1,386 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a slot's full round whose floor is one face with the face it
+opens onto, cut at its mouth by the faces at the end prolonged: the two
+roundings meet on their contact line and end at one point inside that
+face (mitcad#4548, after mitcad#4489).
+
+The case: a plate with round posts under it (radius 2.5, their feet
+rounded with 0.1, a hole of 1.5 through each), a slot 1 wide cut across
+each post up to the plate, the slot's floor edges (each wall with the
+plate, from the hole to the post's outside) rounded with 0.5, the slot's
+half width. The two walls' roundings of a mouth meet along the slot's
+middle line; at the hole they end on the hole's arc, at the post's outside
+at one point on the plate where the foot rounding starts (the foot
+rounding prolonged), and the plate between the walls goes away. Each floor
+edge is in two pieces (where the post's side starts), so each stripe has
+two SurfData on the plate (patch 4043's rim ride, rimRideOf). Patch 4489
+made each edge round alone; both walls of a mouth together were not valid
+(a plate face whose wire crossed itself, a shell not closed), or failed.
+
+- ApplyRides, a rim ride's rider: its SurfData whose contact ends where
+  the other's ends (on the hole's arc) is found along the other's with
+  that shared end, as when the ride was recorded (contactsAlong); before,
+  that piece did not ride and the plate kept a strip of no width there.
+- At an end inside F where a corner cut the blends by the face at the end
+  prolonged (PerformIntersectionAtEnd, OnSame), the edge between F and
+  that face is prolonged to the point only by a point past the edge's
+  range. With F standing for the ride's support, F holds no curve of the
+  fillet, and the rebuild kept F whole: its outline still round the
+  strip, the prolongations edges of the foot rounding alone (the shell not
+  closed). The prolongation now becomes a curve of its own, on F and on
+  the face at the end, from the edge's vertex to the point
+  (prolongationsAsCurves); the point leaves the edge. Its parameter is the
+  point's own on the edge's curve, in the period nearest to the edge's
+  range: the stored one was, at some ends, that of the crossing past the
+  edge's other end (the post's other mouth, as far on), and the curve ran
+  the long way round the post.
+- Once neither stripe has a side on F left (F not a strip between their
+  edges), the stripes' edges on F are cut at their vertices, as the arcs
+  at the line's ends are: F between the line and those edges is gone.
+- A shared end at one vertex of F (partOfContact with a shared end, the
+  ends' check in ApplyRides): both contacts end where the hole's seam
+  comes down to the slot's middle, a vertex splitting the hole's arc. Such
+  a pair had no ride (and the contacts walked on before the corners,
+  across the plate to the other post's hole, ended at that post's seam
+  vertex too). F's edges at the vertex, other than the stripes', which run
+  from it to either wall, are cut at their vertices as the arc at a
+  line's end is; the vertex stays, the blends' meeting point.
+
+On the synthetic body (geometry.port.4548) and on the import's replay of
+the design's body before its slot rounding, each mouth, each post's four
+edges and all eight edges at once at 0.5: valid, the volume added the
+exact material, 0.111272 mm3 per mouth (0.44509 for all eight, the file's
+change 0.4451). Before (with 4489): none of the seven sets was valid on
+either body; three failed on each.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4548.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index f0edc7f9..27122f7f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -524,14 +524,17 @@ static bool partOfContact(const TopOpeBRepDS_DataStructure&   DStr,
+             || !BRep_Tool::IsClosed(CP.Arc(), TopoDS::Face(aFace))))
+     {
+       // (With theSharedEnd, one end of P's contact may be an end of L's as
+-      // well: on the same arc, at the same point.)
++      // well: on the same arc, at the same point, or at the same vertex of
++      // the face, mitcad#4548: a slot's full round ending at a hole whose
++      // seam comes down to the slot's middle.)
+       bool aSame = false;
+       for (const bool g : {true, false})
+       {
+         const ChFiDS_CommonPoint& CPL = L->Vertex(g, onL);
+         aSame = aSame
+                 || (theSharedEnd && !CP.IsVertex() && CPL.IsOnArc() && !CPL.IsVertex()
+-                    && CPL.Arc().IsSame(CP.Arc()) && CPL.Point().Distance(CP.Point()) <= Tol);
++                    && CPL.Arc().IsSame(CP.Arc()) && CPL.Point().Distance(CP.Point()) <= Tol)
++                || (theSharedEnd && CP.IsVertex() && CPL.IsVertex() && CPL.Vertex().IsSame(CP.Vertex()));
+       }
+       if (!aSame || ++aShared > 1)
+       {
+@@ -8036,6 +8039,145 @@ static void dropStripesCutToNothing(TopOpeBRepDS_DataStructure&
+   }
+ }
+ 
++// (A ride's end inside face F, at point P, mitcad#4548.) Each edge E of F
++// that a corner prolonged to P (a point interference at P past E's range,
++// PerformIntersectionAtEnd's cut by the face at the end prolonged) gets its
++// prolongation as a curve of its own, from E's vertex there to P, on F and on
++// E's other face, as E's continuation on each (E's orientation there); the
++// point leaves E. F, which holds no curve of the fillet once the blends meet
++// on the ride's line, is then rebuilt along that curve; the edge prolonged by
++// the point alone went to the other face only, and F was kept whole.
++static void prolongationsAsCurves(TopOpeBRepDS_DataStructure& DStr,
++                                  const TopoDS_Face&          F,
++                                  const gp_Pnt&               P,
++                                  const ChFiDS_Map&           EFMap,
++                                  const double                Tol)
++{
++  if (!DStr.HasShape(F))
++  {
++    return;
++  }
++  NCollection_Map<int> aDone;
++  for (TopExp_Explorer ex(F.Oriented(TopAbs_FORWARD), TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
++    if (BRep_Tool::Degenerated(E) || !DStr.HasShape(E) || !EFMap.Contains(E))
++    {
++      continue;
++    }
++    const int Ie = DStr.Shape(E);
++    if (!aDone.Add(Ie))
++    {
++      continue;
++    }
++    double                        ef = 0., el = 0.;
++    const occ::handle<Geom_Curve> Cs = BRep_Tool::Curve(E, ef, el);
++    if (Cs.IsNull())
++    {
++      continue;
++    }
++    NCollection_List<occ::handle<TopOpeBRepDS_Interference>>& aList = DStr.ChangeShapeInterferences(Ie);
++    for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator it(aList); it.More();)
++    {
++      const occ::handle<TopOpeBRepDS_CurvePointInterference> CPI =
++        occ::down_cast<TopOpeBRepDS_CurvePointInterference>(it.Value());
++      double wp = CPI.IsNull() ? 0. : CPI->Parameter();
++      // (The point's own parameter on E's curve: on a circle prolonged at
++      // both ends, the one stored may be that of the crossing past E's other
++      // end, the same distance on (the slot's other mouth across a round
++      // post), and in the period nearest to E's range: a point just before
++      // a circle's start came a period on, and the curve ran the long way
++      // round.)
++      if (!CPI.IsNull() && CPI->GeometryType() == TopOpeBRepDS_POINT)
++      {
++        GeomAPI_ProjectPointOnCurve aProj(DStr.Point(CPI->Geometry()).Point(), Cs);
++        if (aProj.NbPoints() > 0 && aProj.LowerDistance() <= Tol)
++        {
++          wp = aProj.LowerDistanceParameter();
++        }
++      }
++      if (Cs->IsPeriodic())
++      {
++        const double aPer = Cs->Period();
++        const double aMid = 0.5 * (ef + el);
++        wp                = ElCLib::InPeriod(wp, aMid - 0.5 * aPer, aMid + 0.5 * aPer);
++      }
++      const bool aPast = wp < ef - Precision::PConfusion() || wp > el + Precision::PConfusion();
++      if (CPI.IsNull() || CPI->GeometryType() != TopOpeBRepDS_POINT || !aPast
++          || DStr.Point(CPI->Geometry()).Point().Distance(P) > Tol)
++      {
++        it.Next();
++        continue;
++      }
++      // E's other face, and E's orientations on both.
++      TopoDS_Face G;
++      for (NCollection_List<TopoDS_Shape>::Iterator itG(EFMap(E)); itG.More() && G.IsNull(); itG.Next())
++      {
++        if (!itG.Value().IsSame(F))
++        {
++          G = TopoDS::Face(itG.Value());
++        }
++      }
++      if (G.IsNull())
++      {
++        it.Next();
++        continue;
++      }
++      TopAbs_Orientation OF = TopAbs_FORWARD, OG = TopAbs_FORWARD;
++      for (TopExp_Explorer exF(F.Oriented(TopAbs_FORWARD), TopAbs_EDGE); exF.More(); exF.Next())
++      {
++        if (exF.Current().IsSame(E))
++        {
++          OF = exF.Current().Orientation();
++          break;
++        }
++      }
++      for (TopExp_Explorer exG(G.Oriented(TopAbs_FORWARD), TopAbs_EDGE); exG.More(); exG.Next())
++      {
++        if (exG.Current().IsSame(E))
++        {
++          OG = exG.Current().Orientation();
++          break;
++        }
++      }
++      double                          u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++      const occ::handle<Geom2d_Curve> PF = BRep_Tool::CurveOnSurface(E, F, u1, u2);
++      const occ::handle<Geom2d_Curve> PG = BRep_Tool::CurveOnSurface(E, G, v1, v2);
++      if (PF.IsNull() || PG.IsNull())
++      {
++        it.Next();
++        continue;
++      }
++      // (From E's end nearer to P.)
++      const bool    aAfter = wp > el;
++      const double  wv     = aAfter ? el : ef;
++      TopoDS_Vertex Vf, Vl;
++      TopExp::Vertices(E, Vf, Vl);
++      const TopoDS_Vertex& V  = aAfter ? Vl : Vf;
++      const double         w1 = std::min(wv, wp), w2 = std::max(wv, wp);
++      const int            IS = DStr.AddCurve(
++        TopOpeBRepDS_Curve(new Geom_TrimmedCurve(Cs, w1, w2), std::max(BRep_Tool::Tolerance(E), Tol)));
++      DStr.ChangeShapeInterferences(DStr.Shape(F))
++        .Append(ChFi3d_FilCurveInDS(IS, DStr.Shape(F), new Geom2d_TrimmedCurve(PF, w1, w2), OF));
++      const int IG = DStr.AddShape(G);
++      DStr.ChangeShapeInterferences(IG).Append(ChFi3d_FilCurveInDS(IS, IG, new Geom2d_TrimmedCurve(PG, w1, w2), OG));
++      const int IV = DStr.AddShape(V);
++      const int IP = CPI->Geometry();
++      if (aAfter)
++      {
++        DStr.ChangeCurveInterferences(IS).Append(ChFi3d_FilVertexInDS(TopAbs_FORWARD, IS, IV, w1));
++        DStr.ChangeCurveInterferences(IS).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, IS, IP, w2));
++      }
++      else
++      {
++        DStr.ChangeCurveInterferences(IS).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, IS, IP, w1));
++        DStr.ChangeCurveInterferences(IS).Append(ChFi3d_FilVertexInDS(TopAbs_REVERSED, IS, IV, w2));
++      }
++      aList.Remove(it);
++    }
++  }
++}
++
+ void ChFi3d_Builder::ApplyRides()
+ {
+   TopOpeBRepDS_DataStructure&                            DStr = myDS->ChangeDS();
+@@ -8130,7 +8272,8 @@ void ChFi3d_Builder::ApplyRides()
+         for (int ja = 1; ja <= aSAs.Length() && SA.IsNull(); ja++)
+         {
+           if (!aSAs(ja)->IsOnCurve(aOnAs(ja))
+-              && partOfContact(DStr, aSAs(ja), aOnAs(ja), SB, onB, 10. * tolapp3d, U1, U2, true))
++              && partOfContact(DStr, aSAs(ja), aOnAs(ja), SB, onB, 10. * tolapp3d, U1, U2, true,
++                               ChFi3d_RimRides().Contains(B)))
+           {
+             SA  = aSAs(ja);
+             onA = aOnAs(ja);
+@@ -8214,7 +8357,9 @@ void ChFi3d_Builder::ApplyRides()
+           const bool aOnArcB = CPB.IsOnArc() && !(aPart && BRep_Tool::IsClosed(CPB.Arc(), F));
+           if (aOnArcA && aOnArcB)
+           {
+-            ends = !CPA.IsVertex() && !CPB.IsVertex() && CPA.Arc().IsSame(CPB.Arc());
++            // (Or both at one vertex of F, mitcad#4548.)
++            ends = (!CPA.IsVertex() && !CPB.IsVertex() && CPA.Arc().IsSame(CPB.Arc()))
++                   || (CPA.IsVertex() && CPB.IsVertex() && CPA.Vertex().IsSame(CPB.Vertex()));
+           }
+           else
+           {
+@@ -8303,6 +8448,58 @@ void ChFi3d_Builder::ApplyRides()
+         {
+           ChFiDS_CommonPoint& CP =
+             s == 0 ? SA->ChangeVertex(f == 0, onA) : SB->ChangeVertex(f == 0, onB);
++          // (Both at one vertex V of F, mitcad#4548: F's edges at V other
++          // than A's and B's, which run from V to A's edge and to B's, vanish
++          // with F as such an arc does; V stays, the blends' meeting point.)
++          if (s == 0 && CP.IsOnArc() && CP.IsVertex())
++          {
++            const ChFiDS_CommonPoint& CPo = SB->Vertex(f == 0, onB);
++            if (CPo.IsOnArc() && CPo.IsVertex() && CPo.Vertex().IsSame(CP.Vertex()))
++            {
++              for (TopExp_Explorer exE(F, TopAbs_EDGE); exE.More(); exE.Next())
++              {
++                TopoDS_Edge anE = TopoDS::Edge(exE.Current());
++                bool        aAtV = false, aSpine = false;
++                for (TopExp_Explorer exV(anE, TopAbs_VERTEX); exV.More(); exV.Next())
++                {
++                  aAtV = aAtV || exV.Current().IsSame(CP.Vertex());
++                }
++                for (const occ::handle<ChFiDS_Stripe>& S : {A, B})
++                {
++                  for (int ie = 1; ie <= S->Spine()->NbEdges(); ie++)
++                  {
++                    aSpine = aSpine || S->Spine()->Edges(ie).IsSame(anE);
++                  }
++                }
++                if (!aAtV || aSpine || BRep_Tool::Degenerated(anE))
++                {
++                  continue;
++                }
++                const int Ie   = DStr.AddShape(anE);
++                bool      aCut = false;
++                for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(
++                       DStr.ShapeInterferences(Ie));
++                     itI.More() && !aCut;
++                     itI.Next())
++                {
++                  aCut = itI.Value()->GeometryType() == TopOpeBRepDS_VERTEX;
++                }
++                if (aCut)
++                {
++                  continue;
++                }
++                anE.Orientation(TopAbs_FORWARD);
++                for (TopExp_Explorer exv(anE, TopAbs_VERTEX); exv.More(); exv.Next())
++                {
++                  const TopoDS_Vertex& vv = TopoDS::Vertex(exv.Current());
++                  DStr.ChangeShapeInterferences(Ie).Append(ChFi3d_FilVertexInDS(TopAbs::Reverse(vv.Orientation()),
++                                                                                 Ie,
++                                                                                 DStr.AddShape(vv),
++                                                                                 BRep_Tool::Parameter(vv, anE)));
++                }
++              }
++            }
++          }
+           if (!CP.IsOnArc() || CP.IsVertex() || (aPart && BRep_Tool::IsClosed(CP.Arc(), F)))
+           {
+             continue;
+@@ -8377,6 +8574,20 @@ void ChFi3d_Builder::ApplyRides()
+         ChFi3d_PartRideLines().Append(FI.LineIndex());
+         ChFi3d_PartRideRanges().Append(gp_XY(t1, t2));
+       }
++      // (At an end inside F where a corner cut the blends by the face at the
++      // end prolonged, the edge E between F and that face is prolonged to the
++      // point by a point past E's range (PerformIntersectionAtEnd). F holds
++      // no curve of the fillet now, and the rebuild kept it whole, round the
++      // part it loses: E's prolongation became an edge of the face at the end
++      // alone. It becomes a curve of its own, on F and on that face, from E's
++      // vertex to the point, mitcad#4548.)
++      for (int f = 0; f < 2; f++)
++      {
++        if (atPoint[f])
++        {
++          prolongationsAsCurves(DStr, F, SA->Vertex(f == 0, onA).Point(), myEFMap, 10. * tolapp3d);
++        }
++      }
+       // B's points on the line are A's.
+       for (int f = 0; f < 2; f++)
+       {
+@@ -8434,6 +8645,55 @@ void ChFi3d_Builder::ApplyRides()
+         }
+       }
+     }
++    // (F standing for the support, no strip, and neither stripe has a side
++    // on F left: the blends meet on the line all along both stripes' edges
++    // on F, and F between the line and those edges is gone. The edges leave
++    // F, cut at their vertices as the arcs at the line's ends are. Where the
++    // corners at an end inside F only prolong F's own edges there (an OnSame
++    // end cut, PerformIntersectionAtEnd), F has no curve of the fillet on it
++    // and kept those edges, its outline still round the strip: a slot's full
++    // round where it opens onto the face, mitcad#4548.)
++    {
++      const TopoDS_Face F = TopoDS::Face(itF.Value());
++      NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aRest;
++      NCollection_Sequence<int>                          aRestOn;
++      if (itS.Value().IsSame(F) && !isStripBetween(F, spineEdgeOf(A->Spine(), F), spineEdgeOf(B->Spine(), F))
++          && surfDatasOn(DStr, A, F, aRest, aRestOn) == 0 && surfDatasOn(DStr, B, F, aRest, aRestOn) == 0)
++      {
++        for (const occ::handle<ChFiDS_Stripe>& S : {A, B})
++        {
++          for (int ie = 1; ie <= S->Spine()->NbEdges(); ie++)
++          {
++            TopoDS_Edge anEdge = S->Spine()->Edges(ie);
++            if (!isEdgeOfFace(anEdge, F) || BRep_Tool::Degenerated(anEdge))
++            {
++              continue;
++            }
++            const int Ie   = DStr.AddShape(anEdge);
++            bool      aCut = false;
++            for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(DStr.ShapeInterferences(Ie));
++                 itI.More() && !aCut;
++                 itI.Next())
++            {
++              aCut = itI.Value()->GeometryType() == TopOpeBRepDS_VERTEX;
++            }
++            if (aCut)
++            {
++              continue;
++            }
++            anEdge.Orientation(TopAbs_FORWARD);
++            for (TopExp_Explorer exv(anEdge, TopAbs_VERTEX); exv.More(); exv.Next())
++            {
++              const TopoDS_Vertex& vv = TopoDS::Vertex(exv.Current());
++              DStr.ChangeShapeInterferences(Ie).Append(ChFi3d_FilVertexInDS(TopAbs::Reverse(vv.Orientation()),
++                                                                             Ie,
++                                                                             DStr.AddShape(vv),
++                                                                             BRep_Tool::Parameter(vv, anEdge)));
++            }
++          }
++        }
++      }
++    }
+   }
+ }
+ 

@@ -388,6 +388,12 @@ mod body_paste;
 // The Sketch tab's Blend Curve from a model edge, named or open, projected
 // into the sketch first (mitcad#4138).
 mod sketch_blend_edges;
+// Thread libraries of one's own (mitcad#4520).
+mod thread_library;
+
+// Where a sketch of a component placed several times was made: the
+// set_sketch_place command (mitcad#4478).
+mod sketch_places;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -1035,6 +1041,12 @@ named_enum! {
             sketch: FeatureUid,
             shown: bool,
         },
+        // The eye of a joint's or an as-built joint's row (mitcad#4351,
+        // `document/display.rs`): its frames drawn in the view.
+        "set_joint_shown" => SetJointShown {
+            joint: FeatureUid,
+            shown: bool,
+        },
         // A body's or a sketch's row's Selectable (mitcad#3244,
         // `document/selectable.rs`): picked in the view or not, in one
         // occurrence.
@@ -1407,6 +1419,12 @@ named_enum! {
         "thread_sizes" => ThreadSizes {
             #[serde(default)]
             standard: Option<mitcad_model::features::ThreadStandard>,
+            /// The sizes of My library and This project too (mitcad#4520).
+            #[serde(default)]
+            library: bool,
+            /// The project's folder, for This project's sizes.
+            #[serde(default)]
+            project: Option<String>,
         },
         "dxf_info" => DxfInfo {
             path: String,
@@ -2176,6 +2194,9 @@ named_enum! {
         "build_mount_preview" => BuildMountPreview(Box<mitcad_model_build::BuildMountInput>),
         "build_mount_holes" => BuildMountHoles(build::MountHolesQuery),
         "build_mounts" => BuildMounts,
+        // Thread libraries of one's own (mitcad#4520, `thread_library.rs`).
+        "thread_library" => ThreadLibrary(thread_library::ThreadLibraryQuery),
+        "thread_library_import" => ThreadLibraryImport(thread_library::ThreadImportQuery),
     }
 }
 
@@ -2352,6 +2373,11 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                         }
                         // Its origin and joint origins (mitcad#3997).
                         entry["origins"] = json!(!hidden.origins);
+                        // Its Joints folder while its eye shows it
+                        // (mitcad#4351): hidden when left out.
+                        if hidden.joints_shown {
+                            entry["joints"] = json!(true);
+                        }
                         shown.insert(component.to_string(), entry);
                     }
                     value["display"]["folders"] = Value::Object(shown);
@@ -2361,6 +2387,12 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                 let sketch_dimensions = self.sketches_with_dimensions_shown();
                 if !sketch_dimensions.is_empty() {
                     value["display"]["sketch_dimensions"] = json!(sketch_dimensions);
+                }
+                // The joints whose own eyes draw their frames (mitcad#4351),
+                // while there are any.
+                let shown_joints = self.joints_shown();
+                if !shown_joints.is_empty() {
+                    value["display"]["joints"] = json!(shown_joints);
                 }
                 // The bodies and sketches the view does not pick, each in
                 // one occurrence (mitcad#3244), while there are any.
@@ -2627,6 +2659,11 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                        "error": status.and_then(FeatureStatus::error),
                        "level": feature_level(status, warnings, infos, note).map(NoticeLevel::as_str),
                        "def": def});
+                // Its place in the timeline the user sees, as
+                // reorder_feature takes it (mitcad#4374).
+                if let Some(position) = self.state().position(uid) {
+                    value["index"] = json!(position.saturating_sub(self.in_place_leading()));
+                }
                 if !notices.is_empty() {
                     value["notices"] = notice::to_json(&notices);
                 }
@@ -2729,7 +2766,18 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             // Recompute speed (P10).
             Query::RecomputeTimes => self.recompute_times_json(),
             // Small UI gaps and metric defaults (P9, P11).
-            Query::ThreadSizes { standard } => threads::thread_sizes_json(standard),
+            Query::ThreadSizes {
+                standard,
+                library,
+                project,
+            } => {
+                let mut sizes = threads::thread_sizes_json(standard);
+                // Library sizes of one's own (mitcad#4520).
+                if library {
+                    sizes["library"] = thread_library::library_sizes_json(self, project.as_deref());
+                }
+                sizes
+            }
             Query::DxfInfo { path } => sketch::dxf_info_json(&path)?,
             // The caches (P7d).
             Query::Cache { disk } => self.cache_json(disk),
@@ -3292,6 +3340,9 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::BuildMountPreview(input) => build::mount_preview_json(self, &input)?,
             Query::BuildMountHoles(query) => build::mount_holes_json(self, &query)?,
             Query::BuildMounts => build::mounts_json(self),
+            // Thread libraries of one's own (mitcad#4520).
+            Query::ThreadLibrary(query) => thread_library::library_json(self, &query),
+            Query::ThreadLibraryImport(query) => thread_library::import_json(self, &query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3395,6 +3446,8 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         // (mitcad#1713, `flex.rs`).
         let mut value = value;
         flex::place_definition(self, &mut value, false)?;
+        // A thread's or a tapped hole's library size (mitcad#4520).
+        thread_library::choose_in_definition(self, &mut value)?;
         // The family that runs the command (`dispatch.rs`); the document's
         // own commands take every other name.
         let families = Self::command_families();
@@ -4513,6 +4566,10 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 self.set_sketch_dimensions_shown(sketch, shown)?;
                 json!({})
             }
+            Command::SetJointShown { joint, shown } => {
+                self.set_joint_shown(joint, shown)?;
+                json!({})
+            }
             Command::SetSelectable {
                 body,
                 sketch,
@@ -4614,6 +4671,8 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         // A Flex definition's nodes picked in other components
         // (mitcad#1713, `flex.rs`).
         flex::place_definition(self, &mut value, true)?;
+        // A thread's or a tapped hole's library size (mitcad#4520).
+        thread_library::choose_in_definition(self, &mut value)?;
         // Motions: a study's playback, a driven joint (mitcad#454).
         if let Some((report, outcome)) = self.motion_preview(&value)? {
             let mut value = preview_json(&report);
@@ -4908,6 +4967,11 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 if !links.is_empty() {
                     value["geometry_links"] = geometry_links_json(&links);
                 }
+                // Where a sketch of a component was made (mitcad#4478): the
+                // application draws it there.
+                if let Some(place) = self.sketch_place(item.entry.uid) {
+                    value["place"] = json!(place);
+                }
                 self.add_suppressed_when(item.entry.uid, &mut value);
                 // How many of its warnings Auto Fix can write into its
                 // definition (mitcad#1223): the timeline offers it then.
@@ -4950,9 +5014,16 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 value["component"] = json!(component);
             }
             self.add_body_attributes(body.uid, &mut value);
+            // What the body is made of (mitcad#4534: the Browser's icon of a
+            // solid, surface or mesh body), asked once: before it only with
+            // `properties`. A kernel that cannot tell gives none.
+            let kind = self.kernel().body_kind(body.shape).ok();
+            if let Some(kind) = kind {
+                value["kind"] = json!(kind.as_str());
+            }
             // The app's inputs of surface operations leave mesh bodies out
             // (mitcad#399).
-            if mitcad_model::internal::features::is_mesh(self.kernel(), body.shape) {
+            if kind == Some(mitcad_model::BodyKind::Mesh) {
                 value["mesh"] = json!(true);
             }
             // An Envelope's body (mitcad#1271).
@@ -4982,9 +5053,6 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 }
                 value["faces"] = json!(kernel.faces(body.shape).map_err(error)?.len());
                 value["edges"] = json!(kernel.edges(body.shape).map_err(error)?.len());
-                if let Ok(kind) = kernel.body_kind(body.shape) {
-                    value["kind"] = json!(kind.as_str());
-                }
             }
             bodies.push(value);
         }

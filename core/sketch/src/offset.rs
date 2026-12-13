@@ -2974,7 +2974,9 @@ type Round = (P2, f64, f64, Option<(f64, f64)>);
 /// when the source's span changes with a parameter, and a dragged one
 /// keeps its place relative to it. Without the shift the next solve put a
 /// dragged end back on its source's end, so that the end the solve counts
-/// free could not be dragged.
+/// free could not be dragged. Such an end that something in `held` names
+/// starts where it is stored, moved onto its result's line or circle
+/// (mitcad#4497): the solve that holds it starts from its place.
 pub fn seed(
     offsets: &[SketchOffset<ParamId>],
     entities: &mut [Entity],
@@ -3718,12 +3720,27 @@ fn placement(
         .filter_map(|c| index.get(c.arc))
         .flat_map(|e| e.kind.points())
         .collect();
-    let free = ends
+    let (held_ends, free): (Vec<_>, Vec<_>) = ends
         .into_iter()
         .filter(|(p, _)| points.iter().filter(|(q, _)| q == p).count() == 1)
         .filter(|(p, _)| !on_corners.contains(p))
-        .filter(|(p, _)| !held.contains(p) && !index.get(*p).is_some_and(|e| e.fixed))
-        .collect();
+        .filter(|(p, _)| !index.get(*p).is_some_and(|e| e.fixed))
+        .partition(|(p, _)| held.contains(p));
+    // An end that would be free but a constraint or dimension holds
+    // (mitcad#4497) starts where it is stored, moved onto its result's
+    // line or circle: where the solve last put it, or where its shift had
+    // it when the constraint was just added. Put on its source's end
+    // instead, the top end of a line a Coincident then held on a circle
+    // the line crosses twice started halfway between the two crossings,
+    // and the solve took the far one.
+    for (id, end) in &held_ends {
+        let Some(to) = at(*id).and_then(|q| end.shift_to(q)).map(|by| end.at(by)) else {
+            continue;
+        };
+        if let Some(p) = placed.iter_mut().find(|(q, _)| q == id) {
+            p.1 = to;
+        }
+    }
     Some(Placement {
         points: placed,
         radii,
@@ -6112,6 +6129,65 @@ impl SketchEdit<'_> {
             }
         }
         Ok(())
+    }
+}
+
+// Deleting a derived offset's whole result (mitcad#4525, GitHub
+// mitcad/Mitcad#1577).
+
+/// What `sketch.remove` takes of derived offsets ([`SketchEdit::whole_derived`]).
+#[derive(Debug, Default)]
+pub(crate) struct WholeDerived {
+    /// The derived offsets all of whose curves were picked.
+    pub offsets: BTreeSet<ConstraintUid>,
+    /// Their curves (results and round corners) and helper lines.
+    pub curves: BTreeSet<EntityUid>,
+    /// The points they compute that were picked with them: they go with
+    /// the curves, unless a curve outside the result still uses them.
+    pub points: BTreeSet<EntityUid>,
+}
+
+impl SketchEdit<'_> {
+    /// The derived offsets a deletion of `picked` takes whole (mitcad#4525):
+    /// those whose every curve, each result and each round corner, is
+    /// picked; their picked points come with them. A curve or point a
+    /// derived offset computes picked without all of that offset's curves
+    /// is refused (mitcad#361), saying how to delete it: pick the whole
+    /// result, or unlink it with Convert to Unlinked Sketch Geometry.
+    pub(crate) fn whole_derived(
+        &self,
+        picked: &BTreeSet<EntityUid>,
+    ) -> Result<WholeDerived, String> {
+        let index = EntityIndex::new(&self.def.entities);
+        let mut out = WholeDerived::default();
+        for offset in self.def.offsets.iter().filter(|o| o.derived) {
+            let made = offset.made();
+            if !made.is_empty() && made.iter().all(|c| picked.contains(c)) {
+                out.offsets.insert(offset.id);
+                out.curves.extend(made_and_helpers(offset));
+                let computed = derived_entities(std::slice::from_ref(offset), &index);
+                out.points.extend(computed.into_iter().filter(|id| {
+                    picked.contains(id) && index.get(*id).is_some_and(Entity::is_point)
+                }));
+            }
+        }
+        for offset in self.def.offsets.iter().filter(|o| o.derived) {
+            if out.offsets.contains(&offset.id) {
+                continue;
+            }
+            let computed = derived_entities(std::slice::from_ref(offset), &index);
+            if let Some(id) = picked.iter().find(|id| computed.contains(id)) {
+                return Err(format!(
+                    "{} follows offset {}; select all of the offset's curves to delete them \
+                     together, or use Convert to Unlinked Sketch Geometry",
+                    self.def
+                        .entity(*id)
+                        .map_or_else(|| format!("{}", id.0), |e| e.as_ref().to_string()),
+                    offset.id
+                ));
+            }
+        }
+        Ok(out)
     }
 }
 

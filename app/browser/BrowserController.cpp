@@ -36,6 +36,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPair>
+#include <QPointer>
 #include <QPushButton>
 #include <QSet>
 #include <QToolButton>
@@ -48,9 +49,12 @@
 #include "../view/ComponentColorsPreference.hpp"
 #include "../view/OriginPlaneNames.hpp"
 #include "BrowserVariants.hpp"
+#include "ComponentColors.hpp"
 #include "ComponentOrigin.hpp"
 #include "ConvertToFeatures.hpp"
 #include "DiscardHistory.hpp"
+#include "JointEyes.hpp"
+#include "IsolationTargets.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FormulaEditor.hpp"
 #include "../framework/ParameterField.hpp"
@@ -233,6 +237,21 @@ private:
   QStringList m_checked;
   QStringList m_disabled;
 };
+
+// Show Warning History at the end of a Browser or Timeline context menu
+// while Preferences › Display › Warnings at cursor is on (mitcad#4510): the
+// warning history at the right click's point `at`, in the window of
+// `invoker` (the Browser, the Timeline; a detached one's own). `text` is
+// the entry's label.
+void addWarningHistory(Menu& menu, DocumentHost& host, const QPoint& at, QWidget* invoker, const QString& text) {
+  if (!host.warningHistoryOffered()) {
+    return;
+  }
+  menu.separator();
+  const QPointer<QWidget> where(invoker);
+  menu.add(QStringLiteral("version-history"), text,
+           [&host, at, where] { host.openWarningHistory(at, where.data()); });
+}
 
 // The targets of Transparent (mitcad#1093): the bodies (uids) of the faces,
 // edges, vertices and bodies, and the occurrences (paths) of the
@@ -518,6 +537,8 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
                            node.occurrence);
     }
   });
+  connect(m_browser, &BrowserPanel::datumHovered, this,
+          [this](const BrowserNode& node) { m_host.previewDatum(node); });
   // The pointer over a feature's row paints the places its notices name
   // (mitcad#1327).
   connect(m_browser, &BrowserPanel::featureHovered, this,
@@ -531,6 +552,9 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
   // computes the model.
   follow(m_browser, &BrowserPanel::bindingsRequested, &BrowserController::browserBindings, true);
   follow(m_timeline, &TimelineWidget::bindingsRequested, &BrowserController::timelineBindings, true);
+  // A Build mount's cell (mitcad#4578): the list of what it contains.
+  follow(m_timeline, &TimelineWidget::mountListRequested, &BrowserController::showMountList, true);
+  connect(m_timeline, &TimelineWidget::mountHoverLeft, this, &BrowserController::mountHoverLeft);
   // The History list's light bulbs (mitcad#2427).
   follow(m_timeline, &TimelineWidget::eyeClicked, &BrowserController::timelineEye);
 
@@ -625,6 +649,10 @@ void BrowserController::refresh(const DocumentSnapshot& snapshot) {
     m_originShown = origin;
     m_browser->rebuild(snapshot, origin);
     m_timeline->rebuild(snapshot);
+    // The mount list reads the snapshot it was shown for (mitcad#4578).
+    if (m_mountCard) {
+      m_mountCard->dismiss();
+    }
     updateFailures();
     if (switched) {
       const ActivationFollow::Switch next = m_activationFollow.switched(snapshot.activeComponent);
@@ -1077,6 +1105,10 @@ bool BrowserController::visibilityInEveryMode(const BrowserNode& node) {
   // mitcad#2041: the Annotations folder's eye, display state as the other
   // folders'.
   case BrowserNode::Type::Measurements:
+  // mitcad#4351: a joint's eye and the Joints folder's, display state as
+  // the other folders'.
+  case BrowserNode::Type::Joints:
+  case BrowserNode::Type::Joint:
     return true;
   default:
     return false;
@@ -1237,6 +1269,17 @@ void BrowserController::toggleVisibility(const BrowserNode& node) {
     // (setFolderContents).
     commands.append(folderCommand(node, show));
     break;
+  case BrowserNode::Type::Joints:
+  case BrowserNode::Type::Joint:
+    // A joint's eye and the Joints folder's (mitcad#4351): what the view
+    // draws of the joints, one undo step.
+    if (!jointEyeCommands(node, show, commands)) {
+      return;
+    }
+    if (commands.size() > 1) {
+      label = (show ? tr("Show %1") : tr("Hide %1")).arg(node.name);
+    }
+    break;
   case BrowserNode::Type::FlatPattern:
     // The sheet shown flat in place of the folded body (mitcad#210).
     done = m_host.runModelCommand(cmd("set_flat_pattern", {{QStringLiteral("body"), node.uid},
@@ -1295,6 +1338,18 @@ void BrowserController::toggleVisibility(const BrowserNode& node) {
       conditionRemoved(node.name);
     }
   }
+}
+
+bool BrowserController::jointEyeCommands(const BrowserNode& node, bool show, QJsonArray& commands) const {
+  if (!node.hasEye) {
+    return false; // a rigid group's, a constraint set's or a motion link's row
+  }
+  const QJsonArray eye = mitcad::jointEyeCommands(
+      m_snapshot, node.component, node.type == BrowserNode::Type::Joints ? QString() : node.uid, show);
+  for (const QJsonValue& command : eye) {
+    commands.append(command);
+  }
+  return !eye.isEmpty();
 }
 
 QJsonObject BrowserController::folderCommand(const BrowserNode& node, bool visible) {
@@ -1588,27 +1643,8 @@ bool BrowserController::toggleIsolated(const BrowserNode& node) {
 }
 
 Selection BrowserController::isolationTargets(const Selection& items) const {
-  Selection targets;
-  for (const SelectionItem& item : items) {
-    SelectionItem target;
-    target.owner = item.owner;
-    target.occurrence = item.occurrence;
-    if ((item.kind == SelectKind::Face || item.kind == SelectKind::Edge || item.kind == SelectKind::Vertex ||
-         item.kind == SelectKind::Body) &&
-        !item.owner.isEmpty()) {
-      // The body, in the occurrence picked, as its row's Isolate.
-      target.kind = SelectKind::Body;
-    } else if (item.kind == SelectKind::Component && !item.occurrence.isEmpty()) {
-      // An occurrence; the root (no path) is everything already.
-      target.kind = SelectKind::Component;
-    } else {
-      continue;
-    }
-    if (!targets.contains(target)) {
-      targets << target;
-    }
-  }
-  return targets;
+  // browser/IsolationTargets (mitcad#4572), which the unit tests read too.
+  return isolationTargetsOf(items);
 }
 
 SelectionItem BrowserController::componentIsolationTarget(const Selection& items) const {
@@ -4201,6 +4237,7 @@ void BrowserController::drawingMenu(const QString& drawing, const QString& compo
   menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNodes({node}); });
   menu.separator();
   menu.add(QStringLiteral("drawing"), tr("Create Drawing…"), [this, component] { m_host.createDrawing(component); });
+  addWarningHistory(menu, m_host, at, m_browser, tr("Show Warning History")); // mitcad#4510
   menu.exec(at);
 }
 
@@ -4241,21 +4278,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
   // Transparent (mitcad#1093) on a body's or a component's row: for the
   // body and component rows selected with it (the row alone when it is not
   // selected), checked while all of them are transparent.
-  const auto rowTargets = [&] {
-    Selection items;
-    bool listed = false;
-    for (const SelectionItem& shown : m_shownItems) {
-      if (shown.kind == SelectKind::Body || shown.kind == SelectKind::Component) {
-        items << shown;
-        listed = listed ||
-                 (shown.kind == item.kind && shown.owner == item.owner && shown.occurrence == item.occurrence);
-      }
-    }
-    if (!listed) {
-      items = {item};
-    }
-    return items;
-  };
+  const auto rowTargets = [&] { return menuRowItems(m_shownItems, item); };
   const auto transparentEntry = [&] {
     if (!item.isValid()) {
       return;
@@ -4282,9 +4305,12 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
   };
   const auto isolate = [&] {
     if (item.isValid()) {
-      // The row alone; the command Isolate (view.isolate, mitcad#2482)
-      // runs the same on the selection.
-      menu.add(QStringLiteral("isolate"), tr("Isolate"), [this, item] { isolateItems({item}); });
+      // The body and component rows selected with the row, or the row
+      // alone when it is not selected (mitcad#4572, as Hide/Show and
+      // Transparent), a set's member rows too; the command Isolate
+      // (view.isolate, mitcad#2482) runs the same on the selection.
+      const Selection items = rowTargets();
+      menu.add(QStringLiteral("isolate"), tr("Isolate"), [this, items] { isolateItems(items); });
     }
     if (isolated) {
       menu.add(QString(), tr("Unisolate"), [this] { unisolate(); });
@@ -4610,18 +4636,8 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       // that step, so that they are cut where it is now.
       if (placed != nullptr && m_snapshot.staleMounts.contains(placed->component)) {
         const QString component = placed->component;
-        menu.add(QStringLiteral("build-mount"), tr("Bring the Holes Along"), [this, node, component] {
-          if (!canChange()) {
-            return;
-          }
-          if (!m_host.runModelCommand(cmd("build_mount_refresh", {{QStringLiteral("component"), component}}))) {
-            qDebug().noquote() << QStringLiteral("Bring the Holes Along of %1 refused: %2")
-                                      .arg(node.name, m_host.lastError());
-            m_host.showStatus(mitcad::modelMessage(m_host.lastError()), NoticeLevel::Warning);
-            return;
-          }
-          qDebug().noquote() << QStringLiteral("Bring the Holes Along of %1: done").arg(node.name);
-        });
+        menu.add(QStringLiteral("build-mount"), tr("Bring the Holes Along"),
+                 [this, node, component] { bringHolesAlong(component, node.name); });
       }
       visibility();
       // Shown while a condition holds (mitcad#809).
@@ -5905,6 +5921,20 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     const QString find = tr("Find All in Browser");
     const QString clear = tr("Clear Selection Set");
     menu.add(QStringLiteral("select"), tr("Select"), [this, name] { selectSet(name); });
+    // Isolate (mitcad#4572, cloud report #1722): the set's bodies and
+    // placed components, as the rows' Isolate, one undo step; the selection
+    // stays. Disabled with the reason when the set has none of them.
+    // Unisolate while anything is isolated, as on the other rows.
+    const Selection setItems = setMemberItems(m_browser->setMemberNodes(name));
+    const QString isolateText = tr("Isolate");
+    QString noIsolate = empty;
+    if (noIsolate.isEmpty() && isolationTargets(setItems).isEmpty()) {
+      noIsolate = tr("The set has no bodies or components");
+    }
+    menu.add(QStringLiteral("isolate"), isolateText, [this, setItems] { isolateItems(setItems); }, noIsolate);
+    if (isolated) {
+      menu.add(QString(), tr("Unisolate"), [this] { unisolate(); });
+    }
     menu.add(QStringLiteral("browser"), find, [this, name] { findSetInBrowser(name); }, empty);
     menu.addWithTip(QStringLiteral("add"), tr("Add Selection"), [this, name] { changeSetMembers(name, false); },
                     addTip);
@@ -5913,6 +5943,9 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     menu.add(QStringLiteral("cancel"), clear, [this, name] { clearSet(name); }, empty);
     qDebug().noquote() << QStringLiteral("Add Selection tooltip: %1").arg(addTip);
     qDebug().noquote() << QStringLiteral("Replace with Selection tooltip: %1").arg(replaceTip);
+    if (!noIsolate.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("%1 disabled: %2").arg(isolateText, noIsolate);
+    }
     if (!empty.isEmpty()) {
       qDebug().noquote() << QStringLiteral("%1 disabled: %2").arg(find, empty);
       qDebug().noquote() << QStringLiteral("%1 disabled: %2").arg(clear, empty);
@@ -5964,6 +5997,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
              [this, node, open] { m_browser->setBranchOpen(node, !open); });
   }
   menu.add(QStringLiteral("folder"), tr("Collapse All"), [this] { m_browser->collapseAll(); });
+  addWarningHistory(menu, m_host, at, m_browser, tr("Show Warning History")); // mitcad#4510
   // The row the menu is for highlighted while it is open (mitcad#3262): a
   // selection set's row, which a right click does not select (its entries
   // take the selection as it is), shows as a selected row does; dismissed
@@ -6071,7 +6105,66 @@ void BrowserController::deleteSelection(const Selection& items) {
 }
 
 void BrowserController::deleteFeatures(const QStringList& uids) {
-  deleteTargets(uids, {}, {}, {});
+  // A Build mount's timeline cell (mitcad#4578) stands for the whole mount:
+  // Delete removes the mount (build_mount_remove: its joint, points, holes
+  // and hardware), never its joint alone; the component stays, unmounted.
+  QStringList rest;
+  QStringList mounts; // the mounted components
+  QStringList mountNames;
+  // What the removed mounts' cells hold besides the mounts' own features:
+  // the components' setup frames and a copy's features, which stay
+  // (loose in the timeline again), also when a run selected them.
+  QSet<QString> held;
+  for (const QString& uid : uids) {
+    if (!m_timeline->isMountCell(uid)) {
+      rest << uid;
+      continue;
+    }
+    for (const QJsonValue& value : m_snapshot.buildMounts) {
+      const QJsonObject entry = value.toObject();
+      if (entry.value(QStringLiteral("joint")).toString() == uid) {
+        mounts << entry.value(QStringLiteral("component")).toString();
+        mountNames << entry.value(QStringLiteral("name")).toString();
+        for (const char* key : {"setup", "component_features"}) {
+          for (const QJsonValue& feature : entry.value(QLatin1String(key)).toArray()) {
+            held.insert(feature.toString());
+          }
+        }
+      }
+    }
+  }
+  rest.removeIf([&held](const QString& uid) { return held.contains(uid); });
+  if (mounts.isEmpty()) {
+    deleteTargets(uids, {}, {}, {});
+    return;
+  }
+  if (!canChange()) {
+    return;
+  }
+  const int depth = undoDepth();
+  for (int k = 0; k < mounts.size(); ++k) {
+    if (m_host.runModelCommand(cmd("build_mount_remove", {{QStringLiteral("component"), mounts[k]}}))) {
+      qDebug().noquote() << QStringLiteral("Removed the mount of %1").arg(mountNames[k]);
+    }
+  }
+  // The other features selected with it, those still there (one may have
+  // gone with a mount), in the same undo step.
+  QStringList left;
+  for (const QString& uid : std::as_const(rest)) {
+    try {
+      m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), uid}});
+      left << uid;
+    } catch (const std::exception&) {
+      continue; // gone with the mount
+    }
+  }
+  if (!left.isEmpty()) {
+    deleteTargets(left, {}, {}, {});
+  }
+  if (undoDepth() > depth + 1) {
+    m_host.runModelCommand(
+        cmd("merge_undo", {{QStringLiteral("depth"), depth}, {QStringLiteral("label"), QStringLiteral("Delete")}}));
+  }
 }
 
 void BrowserController::deleteTargets(const QStringList& features, const QJsonArray& otherCommands,
@@ -6447,6 +6540,27 @@ void BrowserController::featureMenu(const QString& uid, const QPoint& at, const 
       menu.add(QStringLiteral("ok"), tr("Auto Fix"), [this, fixing] { autoFix(fixing); });
     }
   }
+  // A linked point or hole of a mount out of date (mitcad#4374): the
+  // timeline marks it, its menu brings the mount's holes along.
+  // A Build mount's timeline cell (mitcad#4578) holds them: its menu offers
+  // it when any of the features it stands for is out of date.
+  QString staleComponent = feature->staleMountComponent;
+  if (staleComponent.isEmpty() && !row.isValid() && m_timeline->isMountCell(uid)) {
+    for (const QJsonValue& value : m_snapshot.buildMounts) {
+      const QJsonObject entry = value.toObject();
+      const QString component = entry.value(QStringLiteral("component")).toString();
+      if (entry.value(QStringLiteral("joint")).toString() == uid && m_snapshot.staleMounts.contains(component)) {
+        staleComponent = component;
+        break;
+      }
+    }
+  }
+  if (!staleComponent.isEmpty()) {
+    const QString component = staleComponent;
+    const QString name = m_snapshot.componentName(component);
+    menu.add(QStringLiteral("build-mount"), tr("Bring the Holes Along"),
+             [this, component, name] { bringHolesAlong(component, name); });
+  }
   // Project Again (mitcad#1303): a sketch's linked projections that no
   // longer follow their sources, made anew with their constraints.
   if (feature->isSketch() && feature->projectAgain > 0) {
@@ -6639,6 +6753,10 @@ void BrowserController::featureMenu(const QString& uid, const QPoint& at, const 
     });
     commentEntry();
   }
+  // In the window of the Timeline or the Browser row it is for (mitcad#4510).
+  addWarningHistory(menu, m_host, at,
+                    row.type == BrowserNode::Type::None ? static_cast<QWidget*>(m_timeline) : m_browser,
+                    tr("Show Warning History"));
   menu.exec(at);
 }
 
@@ -6691,6 +6809,7 @@ void BrowserController::groupMenu(const QString& name, const QPoint& at) {
       menu.add(QStringLiteral("ok"), tr("Auto Fix"), [this, members] { autoFix(members); });
     }
   }
+  addWarningHistory(menu, m_host, at, m_timeline, tr("Show Warning History")); // mitcad#4510
   menu.exec(at);
 }
 
@@ -6702,6 +6821,18 @@ bool BrowserController::autoFixable(const QStringList& uids) const {
     }
   }
   return false;
+}
+
+void BrowserController::bringHolesAlong(const QString& component, const QString& name) {
+  if (!canChange()) {
+    return;
+  }
+  if (!m_host.runModelCommand(cmd("build_mount_refresh", {{QStringLiteral("component"), component}}))) {
+    qDebug().noquote() << QStringLiteral("Bring the Holes Along of %1 refused: %2").arg(name, m_host.lastError());
+    m_host.showStatus(mitcad::modelMessage(m_host.lastError()), NoticeLevel::Warning);
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Bring the Holes Along of %1: done").arg(name);
 }
 
 void BrowserController::autoFix(const QStringList& uids) {
@@ -7854,6 +7985,235 @@ void BrowserController::showBindingsCard(const BindingItem& item, const QRect& a
   m_bindingsCard->showFor(item, anchor, pinned);
 }
 
+// ---------------------------------------------------------------------------
+// A Build mount's timeline cell (mitcad#4578)
+
+void BrowserController::showMountList(const QString& joint, const QRect& anchor) {
+  QJsonObject mount;
+  for (const QJsonValue& value : m_snapshot.buildMounts) {
+    if (value.toObject().value(QStringLiteral("joint")).toString() == joint) {
+      mount = value.toObject();
+    }
+  }
+  if (mount.isEmpty()) {
+    return;
+  }
+  const QString component = mount.value(QStringLiteral("component")).toString();
+  const QString name = mount.value(QStringLiteral("name")).toString();
+  const auto base = [&](MountCard::Row::Kind kind) {
+    MountCard::Row row;
+    row.kind = kind;
+    row.mount = component;
+    row.mountName = name;
+    row.mountJoint = joint;
+    return row;
+  };
+  // A row's colour mark (mitcad#4578): the timeline's colour of the
+  // component it belongs to, none for the root's.
+  const auto colourOf = [&](const QString& owner) { return componentColorIndex(m_snapshot.components, owner); };
+  // A feature's row: what it is in words, then its name.
+  const auto featureRow = [&](const QString& uid) {
+    const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
+    MountCard::Row row = base(MountCard::Row::Kind::Joint);
+    if (feature == nullptr) {
+      return row;
+    }
+    row.uid = uid;
+    row.features = QStringList{uid};
+    row.icon = featureIcon(feature->type);
+    row.colour = colourOf(feature->markComponent());
+    if (feature->type == QStringLiteral("construction_point")) {
+      row.kind = MountCard::Row::Kind::Point;
+      row.text = tr("Point: %1").arg(feature->name);
+    } else if (feature->type == QStringLiteral("hole")) {
+      row.kind = MountCard::Row::Kind::Hole;
+      row.text = tr("Hole: %1").arg(feature->name);
+    } else if (feature->type == QStringLiteral("joint")) {
+      row.text = tr("Joint: %1").arg(feature->name);
+    } else {
+      row.kind = MountCard::Row::Kind::Point; // another feature the mount made: edited as one
+      row.text = feature->name;
+    }
+    return row;
+  };
+  QVector<MountCard::Row> rows;
+  if (MountCard::Row row = featureRow(joint); !row.uid.isEmpty()) {
+    rows.append(row);
+  }
+  QVector<MountCard::Row> points;
+  QVector<MountCard::Row> holes;
+  for (const QJsonValue& add : mount.value(QStringLiteral("adds")).toArray()) {
+    const QString uid = add.toString();
+    if (!uid.startsWith(QLatin1Char('F'))) {
+      continue; // the hardware: its own rows below
+    }
+    MountCard::Row row = featureRow(uid);
+    if (row.uid.isEmpty()) {
+      continue;
+    }
+    (row.kind == MountCard::Row::Kind::Hole ? holes : points).append(row);
+  }
+  rows += points;
+  rows += holes;
+  {
+    MountCard::Row row = base(MountCard::Row::Kind::Component);
+    row.uid = component;
+    row.text = tr("Component: %1").arg(name);
+    row.icon = QStringLiteral("component");
+    row.occurrence = m_snapshot.firstOccurrence(component);
+    row.colour = colourOf(component);
+    rows.append(row);
+  }
+  // The cell holds what the mount did (mitcad#4578): the component's mount
+  // setup frames it holds and, for a copy the mount made, the copy's own
+  // features, after the component's row.
+  const auto componentFeatureRow = [&](const QString& uid, MountCard::Row::Kind kind) {
+    MountCard::Row row = featureRow(uid);
+    row.kind = kind;
+    if (const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid); feature != nullptr) {
+      row.text = kind == MountCard::Row::Kind::Setup ? tr("Mount setup: %1").arg(feature->name)
+                                                     : tr("Copied feature: %1").arg(feature->name);
+    }
+    return row;
+  };
+  const std::pair<const char*, MountCard::Row::Kind> folded[] = {
+      {"setup", MountCard::Row::Kind::Setup}, {"component_features", MountCard::Row::Kind::ComponentFeature}};
+  for (const auto& [key, kind] : folded) {
+    for (const QJsonValue& value : mount.value(QLatin1String(key)).toArray()) {
+      if (MountCard::Row row = componentFeatureRow(value.toString(), kind); !row.uid.isEmpty()) {
+        rows.append(row);
+      }
+    }
+  }
+  for (const QJsonValue& value : mount.value(QStringLiteral("hardware")).toArray()) {
+    const QJsonObject part = value.toObject();
+    MountCard::Row row = base(MountCard::Row::Kind::Hardware);
+    row.uid = part.value(QStringLiteral("part")).toString();
+    row.text = tr("Fastener: %1").arg(part.value(QStringLiteral("name")).toString());
+    row.icon = QStringLiteral("build-fasteners");
+    for (const char* key : {"part", "joint"}) {
+      if (const QString uid = part.value(QLatin1String(key)).toString(); !uid.isEmpty()) {
+        row.features << uid;
+      }
+    }
+    row.occurrence = m_snapshot.firstOccurrence(part.value(QStringLiteral("component")).toString());
+    row.colour = colourOf(part.value(QStringLiteral("component")).toString());
+    if (!row.uid.isEmpty()) {
+      rows.append(row);
+    }
+  }
+  if (!m_mountCard) {
+    MountCard::Actions actions;
+    actions.hover = [this](const MountCard::Row* row) { hoverMountRow(row); };
+    actions.edit = [this](const MountCard::Row& row) { editMountItem(row); };
+    m_mountCard = new MountCard(actions, m_window);
+  }
+  m_mountCard->showFor(joint, tr("Mount %1").arg(name), rows, anchor);
+}
+
+void BrowserController::mountHoverLeft() {
+  if (m_mountCard) {
+    m_mountCard->cellLeft();
+  }
+}
+
+void BrowserController::hoverMountRow(const MountCard::Row* row) {
+  m_timeline->previewFeatures(row != nullptr ? row->features : QStringList());
+  if (row != nullptr && !row->occurrence.isEmpty()) {
+    m_host.previewBodies(row->occurrence, QString(), row->occurrence);
+  } else {
+    m_host.previewBodies(QString(), QString(), QString());
+  }
+}
+
+void BrowserController::editMountItem(const MountCard::Row& row) {
+  hoverMountRow(nullptr);
+  // The component's row: the mount, as the cell's click.
+  if (row.kind == MountCard::Row::Kind::Component) {
+    qDebug().noquote() << QStringLiteral("Mount list: edit the mount of %1").arg(row.mountName);
+    m_host.editFeature(row.mountJoint);
+    return;
+  }
+  // A setup frame or a copy's feature (mitcad#4578) is not the mount's
+  // own: a mount edit does not write over it, so it is edited directly,
+  // the mount kept.
+  if (row.kind == MountCard::Row::Kind::Setup || row.kind == MountCard::Row::Kind::ComponentFeature) {
+    if (!canChange()) {
+      return;
+    }
+    qDebug().noquote() << QStringLiteral("Mount list: edit %1 of %2, the mount kept").arg(row.text, row.mountName);
+    m_host.editFeature(row.uid);
+    return;
+  }
+  if (!canChange()) {
+    return;
+  }
+  // The item's name, after the row's word for what it is ("Hole: Hole 2").
+  const QString named = row.text.section(QStringLiteral(": "), 1);
+  const QString item = named.isEmpty() ? row.text : named;
+  // Every time (mitcad#4578): editing one item on its own ends the mount
+  // as Mount Component's.
+  qDebug().noquote() << QStringLiteral("Edit %1 on its own: dissolve the mount of %2?").arg(item, row.mountName);
+  QMessageBox box(QMessageBox::Warning, tr("Edit on Its Own"), tr("Edit %1 on its own?").arg(item),
+                  QMessageBox::Cancel, m_window);
+  box.setInformativeText(
+      tr("%1 is part of the mount of %2. Editing it on its own turns the mount into separate features: the joint, "
+         "the points, the holes and the fasteners stay as they are, but Mount Component no longer edits them, "
+         "and a change to the mount is then made to each of them on its own.\n\n"
+         "Undo takes back the edit and the separation together.")
+          .arg(item, row.mountName));
+  QPushButton* go = box.addButton(tr("Continue"), QMessageBox::AcceptRole);
+  box.setDefaultButton(go);
+  prepareModal(&box);
+  execDialog(&box);
+  if (box.clickedButton() != go) {
+    qDebug().noquote() << QStringLiteral("Edit %1 on its own cancelled").arg(item);
+    return;
+  }
+  const int depth = undoDepth();
+  QJsonObject result;
+  if (!m_host.runModelCommand(cmd("build_mount_dissolve", {{QStringLiteral("component"), row.mount}}), &result)) {
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Mount of %1 dissolved; editing %2").arg(row.mountName, item);
+  const QString uid = row.uid;
+  const QString mountName = row.mountName;
+  m_host.editFeatureThen(uid, [this, depth, item, mountName](bool committed) {
+    if (committed && undoDepth() > depth + 1) {
+      // One undo step for both, named as the edit's own.
+      QString label;
+      try {
+        label = m_host.model()
+                    .queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
+                    .value(QStringLiteral("undo"))
+                    .toString();
+      } catch (const std::exception&) {
+        label.clear();
+      }
+      if (label.isEmpty()) {
+        label = QStringLiteral("Edit %1").arg(item);
+      }
+      m_host.runModelCommand(cmd("merge_undo", {{QStringLiteral("depth"), depth}, {QStringLiteral("label"), label}}));
+      qDebug().noquote() << QStringLiteral("Edited %1 on its own: one undo step with the dissolve").arg(item);
+      return;
+    }
+    if (!committed && undoDepth() == depth + 1) {
+      // Nothing edited: the mount comes back as it was.
+      m_host.runModelCommand(cmd("undo"));
+      qDebug().noquote() << QStringLiteral("Edit of %1 cancelled: the mount of %2 is back").arg(item, mountName);
+      return;
+    }
+    // The edit changed nothing to merge with: the dissolve is an undo
+    // step of its own, said so.
+    if (committed) {
+      m_host.showStatus(tr("The mount of %1 is now separate features: Undo takes that back as a step of its own.")
+                            .arg(mountName),
+                        NoticeLevel::Information);
+    }
+    qDebug().noquote() << QStringLiteral("Edited %1 on its own").arg(item);
+  });
+}
+
 void BrowserController::editBinding(const BindingEntry& entry) {
   switch (entry.kind) {
   case BindingEntry::Kind::Appearance:
@@ -8778,10 +9138,14 @@ void BrowserController::timelineEye(const QString& uid) {
   if (commands.isEmpty()) {
     return;
   }
-  const QString label = (show ? tr("Show %1") : tr("Hide %1")).arg(feature->name);
+  // Its name kept: the commands' refresh replaces the snapshot `feature`
+  // points into (read after it, the log named the feature from freed
+  // memory, "History/F2", 0.89.0-rc1).
+  const QString name = feature->name;
+  const QString label = (show ? tr("Show %1") : tr("Hide %1")).arg(name);
   if (m_host.runVisibilityCommands(commands, label)) {
     qDebug().noquote() << QStringLiteral("Visibility History/%1: %2")
-                              .arg(feature->name, show ? QStringLiteral("shown") : QStringLiteral("hidden"));
+                              .arg(name, show ? QStringLiteral("shown") : QStringLiteral("hidden"));
   }
 }
 

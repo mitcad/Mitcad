@@ -2012,7 +2012,7 @@ namespace {
     QT_TRANSLATE_NOOP("RibbonName", "Inspect"), QT_TRANSLATE_NOOP("RibbonName", "Insert"),
     QT_TRANSLATE_NOOP("RibbonName", "Render"), QT_TRANSLATE_NOOP("RibbonName", "Select"),
     QT_TRANSLATE_NOOP("RibbonName", "Constraints"), QT_TRANSLATE_NOOP("RibbonName", "Finish Sketch"),
-    QT_TRANSLATE_NOOP("RibbonName", "Profile"), QT_TRANSLATE_NOOP("RibbonName", "Timber"),
+    QT_TRANSLATE_NOOP("RibbonName", "Place"), QT_TRANSLATE_NOOP("RibbonName", "Timber"),
     QT_TRANSLATE_NOOP("RibbonName", "Connect"), QT_TRANSLATE_NOOP("RibbonName", "Output"),
     QT_TRANSLATE_NOOP("RibbonName", "Close Drawing"), QT_TRANSLATE_NOOP("RibbonName", "Geometry"),
     QT_TRANSLATE_NOOP("RibbonName", "Dimensions"), QT_TRANSLATE_NOOP("RibbonName", "Text"),
@@ -2393,7 +2393,7 @@ Ribbon::Ribbon(CommandRegistry& registry, Presentation presentation, QWidget* pa
 
 QStringList Ribbon::groups(const QString& tab) {
   // The tab's groups in the layout (mitcad#1951, app/resources/layout/
-  // default.json): SOLID's CREATE ... SELECT, BUILD's PROFILE ... OUTPUT, a
+  // default.json): SOLID's CREATE ... SELECT, BUILD's PLACE ... OUTPUT, a
   // drawing's CLOSE DRAWING ... EXPORT, MAKE's MATERIALS ... LASER; none for
   // START (mitcad#1258: the Start page is its content).
   QStringList keys;

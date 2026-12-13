@@ -9,5 +9,17 @@
   {"expect": {"bodies": 1}},
   {"expect": {"query": {"query": "check_geometry", "bodies": ["F3.b0"], "intersections": false}, "result": {"bodies": [{"valid": true}]}}},
   {"comment": "The inside of the dome (the half Revolve1 made) is the offset of its sphere."},
-  {"expect": {"body": "Body1", "has_face": "F25:offset(F7:side(c2[c3,c8]))"}}
+  {"expect": {"body": "Body1", "has_face": "F25:offset(F7:side(c2[c3,c8]))"}},
+  {"comment": "Rounded, 4 mm Inside (mitcad#4311): raised 'no parameter on edge' in the kernel. Extending the cut side's offset to the bottom, the bottom's line crossed the extended offset of the side's edge with the dome, a circle, at both its ends, and each end took the other's crossing (port patch 4311). It builds into one valid solid."},
+  {"cmd": "edit_feature", "uid": "F25", "def": {"type": "shell", "body": "F3.b0",
+    "faces": ["F3:end(r{c7[c20,c21],c18[c21,c20],c20[c18,c7],c21[c7,c18]})#0"], "inside": 4, "rounded": true}},
+  {"expect": {"feature": "Shell1", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F3.b0"], "intersections": false}, "result": {"bodies": [{"valid": true}]}}},
+  {"comment": "Rounded, 4 mm Outside (mitcad#4316): not done in the kernel. The dome's edge with the cut side is concave, so outside their offsets cross, and their section ends on the bottom where the bottom's sections with the two offsets cross. The bottom's section with the side and the dome's foot each got that crossing twice: once from the bottom, keeping one side of it, and once from the side or the dome, keeping the other. Sorted start before end, the two cuts made a piece of no length, the edge was lost, and the side's and the dome's offsets got no loop (port patch 4316). On the design's half up to its dome that builds one valid solid (OCCT lab). On the whole mirrored design the kernel's wall then has an edge whose range runs past its curve: where the cut side's offset meets the offset of the sweep's tight end, their section ends 4 sin 15 = 1.035 mm above the open bottom, and the kernel gave the edge the range down to the bottom without extending its curve (BRepCheck_InvalidRange; the OCCT lab's body built whole, the profile from -17.45 to 17.45, shows it on the mirrored side only). mitcad#4384 (port patch 4384): that section is an edge of both offsets. On the mirrored side the tight end's offset is extended to the bottom first, and there the edge's pcurve is a whole line (an iso of the offset's B-spline surface), which the extension left as it was, so the edge kept its 3D curve. Now, where the edge's vertices lie past that curve, the edge is the line on the enlarged face over its new range, and its 3D curve is made from it. It builds into one valid solid."},
+  {"cmd": "edit_feature", "uid": "F25", "def": {"type": "shell", "body": "F3.b0",
+    "faces": ["F3:end(r{c7[c20,c21],c18[c21,c20],c20[c18,c7],c21[c7,c18]})#0"], "outside": 4, "rounded": true}},
+  {"expect": {"feature": "Shell1", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F3.b0"], "intersections": false}, "result": {"bodies": [{"valid": true}]}}}
 ]

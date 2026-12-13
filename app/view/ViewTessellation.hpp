@@ -3,8 +3,18 @@
 
 #include <atomic>
 #include <cstddef>
+#include <unordered_set>
+#include <vector>
 
+#include <BRepTools.hxx>
+#include <BRep_Tool.hxx>
+#include <Poly_Triangulation.hxx>
+#include <Precision.hxx>
 #include <Prs3d_Drawer.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Shape.hxx>
 
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/io/mesh.hpp"
@@ -183,6 +193,68 @@ inline bool viewMeshes(const geometry::Shape& shape) {
 // faces, at every open and every change of it (mitcad#878).
 inline bool drawerMeshes(const geometry::Shape& shape) {
   return viewMeshes(shape) && !shape.display_meshed();
+}
+
+// How many faces of a highlight of the model's the view may not mesh
+// (mitcad#4562): faces without a triangulation that are faces of a body the
+// view does not mesh (viewMeshes false: a job meshed it for display and
+// OCCT's mesher failed on them). The highlights of a face, a feature or a
+// body, the timeline's and the Browser's hover and the hover's chain draw
+// faces of the bodies as their own shapes; a presentation meshes what has
+// no triangulation on the UI thread, without a bound on time or memory, and
+// on such a face that held the window while the memory ran out (GitHub
+// mitcad/Mitcad#1592). Those faces are left unfilled, as their body leaves
+// them undrawn. `bodies`: the bodies the faces may be of (the shown ones;
+// null entries are skipped); a face is matched by its own shape
+// (TopoDS_TShape), wherever an occurrence places it. Faces of no such body
+// (a body no job meshed, the view's own sketch profiles and datum planes,
+// mitcad#1586) do not count: they are meshed by their presentation as
+// before.
+inline std::size_t unmeshableHighlightFaces(const TopoDS_Shape& highlight,
+                                            const std::vector<const geometry::Shape*>& bodies) {
+  std::unordered_set<const TopoDS_TShape*> bare;
+  for (TopExp_Explorer it(highlight, TopAbs_FACE); it.More(); it.Next()) {
+    TopLoc_Location location;
+    if (BRep_Tool::Triangulation(TopoDS::Face(it.Current()), location).IsNull()) {
+      bare.insert(it.Current().TShape().get());
+    }
+  }
+  if (bare.empty()) {
+    return 0;
+  }
+  std::unordered_set<const TopoDS_TShape*> found;
+  for (const geometry::Shape* body : bodies) {
+    if (body == nullptr || viewMeshes(*body)) {
+      continue;
+    }
+    for (TopExp_Explorer it(body->occt(), TopAbs_FACE); it.More() && found.size() < bare.size(); it.Next()) {
+      const TopoDS_TShape* face = it.Current().TShape().get();
+      if (bare.count(face) != 0) {
+        found.insert(face);
+      }
+    }
+    if (found.size() == bare.size()) {
+      break;
+    }
+  }
+  return found.size();
+}
+
+// Whether a presentation of `shape` (its drawer) meshes it, on the UI
+// thread: not a shape without faces nor one whose faces all have a
+// triangulation (mitcad#1553: drawn from the meshes a job made), nor one
+// that `mayMesh` forbids (a highlight with faces the view may not mesh,
+// unmeshableHighlightFaces, mitcad#4562); its auto-triangulation is then
+// off, for its selection too. Otherwise it is left as the drawer has it.
+inline void limitPresentationMeshing(const TopoDS_Shape& shape, const occ::handle<Prs3d_Drawer>& drawer,
+                                     bool mayMesh = true) {
+  if (shape.IsNull()) {
+    return;
+  }
+  if (!mayMesh || !TopExp_Explorer(shape, TopAbs_FACE).More() ||
+      BRepTools::Triangulation(shape, Precision::Infinite(), true)) {
+    drawer->SetAutoTriangulation(false);
+  }
 }
 
 // Makes every presentation mesh with the view's options (the meshing

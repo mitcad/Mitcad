@@ -2574,7 +2574,10 @@ private:
     m_c.setHover(QString());
     m_end.clear();
     showDirection(QString());
-    const Selection kept = existingSelection(m_c, retained);
+    // Keep selection off (mitcad#4537, GitHub mitcad/Mitcad#1543): nothing
+    // is given back, the selection stays empty.
+    const bool keep = keepSelectionAfterConstraint();
+    const Selection kept = keep ? existingSelection(m_c, retained) : Selection();
     if (m_c.host().selection().isEmpty() && !kept.isEmpty()) {
       m_c.host().setSelection(kept);
       m_c.keepConstraintSelection(m_type, kept);
@@ -2585,7 +2588,11 @@ private:
     }
     qDebug().noquote() << QStringLiteral("%1 gives back the selection: %2")
                               .arg(name(), names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", ")));
-    m_c.hint(QObject::tr("%1 added; the selection is kept for the next command.").arg(name()));
+    if (keep) {
+      m_c.hint(QObject::tr("%1 added; the selection is kept for the next command.").arg(name()));
+    } else {
+      m_c.hint(QObject::tr("%1 added.").arg(name()));
+    }
   }
 
   // The point or curve under the cursor: the sketch's, a body edge or
@@ -2795,7 +2802,15 @@ bool constrainSelection(SketchController& c, const QString& type) {
     return false;
   }
   const bool done = sets.size() == 1 ? apply(c, type, sets.first()) : applyEach(c, type, sets);
-  if (done) {
+  if (done && !keepSelectionAfterConstraint()) {
+    // Keep selection off (mitcad#4537, GitHub mitcad/Mitcad#1543): the
+    // selection is cleared once the constraint is added, so the next click
+    // starts a new one; nothing is kept for the same constraint again.
+    c.keepConstraintSelection(QString(), Selection());
+    c.host().setSelection({});
+    qDebug().noquote() << QStringLiteral("%1 added: the selection is cleared (Keep selection off)")
+                              .arg(constraintName(type));
+  } else if (done) {
     // The selection stays for the next constraint or Construction
     // (mitcad#3232, GitHub mitcad/Mitcad#844), in its order, a merged point
     // as the kept one once (applyEach); Esc or a click on empty space

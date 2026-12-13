@@ -316,6 +316,11 @@ public:
   void keep_section_copy(std::shared_ptr<Shape> copy) const {
     m_sectionCopy.set(std::make_pair(m_shape, std::move(copy)));
   }
+  // Lets the kept copy go (mitcad#4530: no section is shown any more, and
+  // a large assembly kept a copy of every body a plane had reached, with
+  // its meshes); the next section copies the body again. A round that
+  // still reads the copy holds it until it ends.
+  void drop_section_copy() const { m_sectionCopy.set(std::make_pair(m_shape, std::shared_ptr<Shape>())); }
   // On such a copy: that it is one, read only.
   bool section_source() const { return m_sectionSource.get().value_or(false); }
   void set_section_source() const { m_sectionSource.set(true); }

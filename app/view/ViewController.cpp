@@ -82,6 +82,7 @@
 #include "../framework/Ribbon.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "../framework/AppSettings.hpp"
+#include "../framework/DesignSwitch.hpp"
 #include "../files/BoardModelFolders.hpp"
 #include "../files/IamMissingFiles.hpp"
 #include "../files/NewDesignPreset.hpp"
@@ -164,11 +165,14 @@
 #include "OriginPlaneNames.hpp"
 #include "SelectionLook.hpp"
 #include "ConstrainedCurveLook.hpp"
+#include "ProfileFillLook.hpp"
+#include "ProjectedCurveWidth.hpp"
 #include "ComponentColorsPreference.hpp"
 #include "ShortcutOverview.hpp"
 #include "SmallCirclesPreference.hpp"
 #include "TransparencyPreference.hpp"
 #include "PointerPreference.hpp"
+#include "../framework/PointerNotice.hpp"
 #include "HiddenEdgeStylePreference.hpp"
 #include "BodyEdgeLook.hpp"
 #include "ClickSelection.hpp"
@@ -176,6 +180,7 @@
 // General: the operation a new Extrude starts with (mitcad#2164).
 #include "../framework/ExtrudeStartPreference.hpp"
 #include "../framework/DefaultDistance.hpp"
+#include "../framework/MessageBandHints.hpp"
 
 namespace mitcad {
 namespace {
@@ -418,6 +423,7 @@ const PreferencePage kAllPreferencePages[] = {
     // Show Autoselect after sketching (mitcad#3797).
     // Link projected geometry by default (mitcad#3836).
     // Add constraints while drawing (mitcad#4341).
+    // Keep the selection after a constraint (mitcad#4537).
     {"sketch", QT_TRANSLATE_NOOP("View", "Sketch"),
      "sketch dimension first scale proportion drawn size click select selection add ctrl multiple "
      "esc escape leave exit finish unchanged profile profiles shade shading project edges face "
@@ -426,7 +432,8 @@ const PreferencePage kAllPreferencePages[] = {
      "viewport width height extent span decimal decimals places precision trailing zeros trim angle angles "
      "autoselect automatic groups card popup projected projection link linked follow source "
      "constraint constraints auto_constraint auto_constraints autoconstraint inference inferred snap snaps "
-     "drawing free unconstrained"},
+     "drawing free unconstrained "
+     "keep kept deselect deselected clear cleared"},
     // The suppliers' shops: the region of the product links and the shops
     // the Supplier filters start with (mitcad#950).
     {"suppliers", QT_TRANSLATE_NOOP("View", "Suppliers"),
@@ -2334,6 +2341,21 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   openDesignsIn->setEnabled(false);
 #endif
   generalForm->addRow(tr("Open designs in:"), openDesignsIn);
+  // Next Design and Previous Design's order (mitcad#4515,
+  // framework/DesignSwitch.hpp): recently used, with a list while the key
+  // is held, or tab order, one tab on as before.
+  auto* designSwitchOrderChoice = new QComboBox;
+  designSwitchOrderChoice->setObjectName(QStringLiteral("designSwitchOrder"));
+  designSwitchOrderChoice->addItem(tr("In recently used order"), designSwitchOrderRecent());
+  designSwitchOrderChoice->addItem(tr("In tab order"), designSwitchOrderTabs());
+  designSwitchOrderChoice->setCurrentIndex(std::max(0, designSwitchOrderChoice->findData(designSwitchOrder())));
+  designSwitchOrderChoice->setItemData(
+      0, tr("Ctrl+Tab shows the design shown before; held, it lists the designs in the order they were shown"),
+      Qt::ToolTipRole);
+  designSwitchOrderChoice->setItemData(1, tr("Ctrl+Tab shows the next tab to the right, the last one the first"),
+                                       Qt::ToolTipRole);
+  designSwitchOrderChoice->setToolTip(tr("The order Next Design and Previous Design go through the window's designs"));
+  generalForm->addRow(tr("Ctrl+Tab switches:"), designSwitchOrderChoice);
   // Off (the default), closing the last design leaves the window on the
   // Start page with no design open; on, it quits MitCad as closing the
   // window does (mitcad#2142, WindowManager::closeDesign).
@@ -2957,6 +2979,36 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   } else {
     connect(dialog.get(), &QDialog::accepted, clickAdds, applyClickAdds);
   }
+  // Keep the selection after a constraint (mitcad#4537, GitHub
+  // mitcad/Mitcad#1543), on by default: the same saved setting as the
+  // Sketch Palette's Keep selection, which follows a change here at once
+  // (keepSelectionChanged), as this box follows the palette's while the
+  // Settings window is open. Every letter of its label is taken on this
+  // page, so it has no mnemonic (docs/ui-conventions.md, Mnemonics).
+  auto* keepSelection = new QCheckBox(tr("Keep the selection after a constraint"));
+  keepSelection->setObjectName(QStringLiteral("keepSelectionAfterConstraint"));
+  keepSelection->setChecked(sketch::keepSelectionAfterConstraint());
+  keepSelection->setToolTip(
+      tr("Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)"));
+  control(sketchForm, keepSelection);
+  const auto applyKeepSelection = [keepSelection] {
+    const bool on = keepSelection->isChecked();
+    if (on == sketch::keepSelectionAfterConstraint()) {
+      return;
+    }
+    sketch::saveKeepSelectionAfterConstraint(on);
+    qDebug().noquote() << QStringLiteral("Preferences: keep the selection after a constraint %1").arg(onOff(on));
+  };
+  if (window != nullptr) {
+    connect(keepSelection, &QCheckBox::toggled, host, saving(applyKeepSelection));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, keepSelection, applyKeepSelection);
+  }
+  connect(&sketch::SketchPreferenceNotifier::instance(), &sketch::SketchPreferenceNotifier::keepSelectionChanged,
+          keepSelection, [keepSelection](bool on) {
+            const QSignalBlocker block(keepSelection);
+            keepSelection->setChecked(on);
+          });
   // Esc leaves an unchanged sketch (mitcad#1623), off by default: Esc with
   // nothing else to cancel leaves a sketch nothing was changed in.
   auto* escLeaves = new QCheckBox(tr("Esc &leaves an unchanged sketch"));
@@ -2998,6 +3050,78 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(profilesOnOpen, &QCheckBox::toggled, host, saving(applyShowProfilesOnOpen));
   } else {
     connect(dialog.get(), &QDialog::accepted, profilesOnOpen, applyShowProfilesOnOpen);
+  }
+  // Profile fill (mitcad#4496, GitHub mitcad/Mitcad#1507), beside Show
+  // profiles when a sketch opens: the colour and the opacity every sketch's
+  // regions are filled with, the finished sketches' in the design and the
+  // edited one's. No colour of its own by default (no
+  // sketch/profileFillColor key): the button shows the ProfileFill role's
+  // until one is chosen; Restore Defaults takes it away again. Opacity 0 to
+  // 60 %, 40 % by default (as before); 0 % draws the outlines only. Every
+  // window follows at once (ProfileFillLookNotifier). Saved when the dialog
+  // is accepted, at once in the Settings window. No mnemonic for the colour:
+  // no letter of its label is free on this page.
+  const ProfileFillLook savedFill = savedProfileFillLook();
+  const auto chosenFillColor = std::make_shared<std::optional<QColor>>(savedFill.color);
+  auto* fillColorButton = new QPushButton;
+  fillColorButton->setObjectName(QStringLiteral("profileFillColor"));
+  fillColorButton->setAutoDefault(false); // Return takes the dialog's OK, not the color dialog
+  fillColorButton->setToolTip(tr("The color every sketch's closed regions are filled with in the view"));
+  const auto showFillColor = [fillColorButton, chosenFillColor] {
+    const QColor shown = chosenFillColor->value_or(defaultProfileFillColor());
+    fillColorButton->setIcon(swatchIcon(shown));
+    fillColorButton->setText(shown.name());
+  };
+  showFillColor();
+  auto* fillOpacity = new QSpinBox;
+  fillOpacity->setObjectName(QStringLiteral("profileFillOpacity"));
+  fillOpacity->setRange(kMinProfileFillOpacity, kMaxProfileFillOpacity);
+  fillOpacity->setSingleStep(5);
+  fillOpacity->setSuffix(tr(" %"));
+  fillOpacity->setValue(savedFill.opacity);
+  fillOpacity->setToolTip(tr("How strongly the regions are filled; at 0 % only their outlines show"));
+  auto* fillColorLabel = new QLabel(tr("Profile fill:"));
+  fillColorLabel->setBuddy(fillColorButton);
+  auto* fillOpacityLabel = new QLabel(tr("Opacit&y:"));
+  fillOpacityLabel->setBuddy(fillOpacity);
+  auto* fillRow = new QHBoxLayout;
+  fillRow->addWidget(fillColorButton);
+  fillRow->addSpacing(12);
+  fillRow->addWidget(fillOpacityLabel);
+  fillRow->addWidget(fillOpacity);
+  fillRow->addStretch(1);
+  sketchForm->addRow(fillColorLabel, fillRow);
+  const auto applyProfileFill = [chosenFillColor, fillOpacity] {
+    ProfileFillLook chosen;
+    chosen.color = *chosenFillColor;
+    chosen.opacity = fillOpacity->value();
+    if (saveProfileFillLook(chosen)) {
+      // "Preferences: profile fill color #202020, opacity 10 %".
+      qDebug().noquote() << QStringLiteral("Preferences: profile fill %1").arg(chosen.describe());
+    }
+  };
+  const QString fillColorTitle = tr("Profile Fill Color");
+  connect(fillColorButton, &QPushButton::clicked, host,
+          [host, chosenFillColor, showFillColor, applyProfileFill, saved, fillColorTitle,
+           live = window != nullptr] {
+            const QColor picked =
+                dialogColor(chosenFillColor->value_or(defaultProfileFillColor()), host, fillColorTitle);
+            if (!picked.isValid()) {
+              return;
+            }
+            *chosenFillColor = QColor(picked.rgb()); // opaque
+            showFillColor();
+            qDebug().noquote() << QStringLiteral("Preferences profile fill color chosen: %1")
+                                      .arg((*chosenFillColor)->name());
+            if (live) {
+              applyProfileFill();
+              saved();
+            }
+          });
+  if (window != nullptr) {
+    connect(fillOpacity, &QSpinBox::valueChanged, host, saving(applyProfileFill));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, fillOpacity, applyProfileFill);
   }
   // Project the face's edges into a sketch on a face (mitcad#2051), on by
   // default: Create Sketch on a planar face starts with the face's outline.
@@ -3225,6 +3349,33 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(constrainedWidth, &QComboBox::currentIndexChanged, host, saving(applyConstrainedLook));
   } else {
     connect(dialog.get(), &QDialog::accepted, constrainedCustom, applyConstrainedLook);
+  }
+  // Projected line width (mitcad#4536, GitHub mitcad/Mitcad#1491), Thin by
+  // default: how wide projected curves are drawn, with Constrained line
+  // width's steps, so that one lying on its body's edge stands out; in every
+  // window (ProjectedCurveWidthNotifier). Saved when the dialog is
+  // accepted, at once in the Settings window.
+  auto* projectedWidth = new QComboBox;
+  projectedWidth->setObjectName(QStringLiteral("projectedLineWidth"));
+  projectedWidth->addItem(tr("Thin"), projectedLineWidthId(ProjectedLineWidth::Thin));
+  projectedWidth->addItem(tr("Normal"), projectedLineWidthId(ProjectedLineWidth::Normal));
+  projectedWidth->addItem(tr("Thick"), projectedLineWidthId(ProjectedLineWidth::Thick));
+  projectedWidth->setCurrentIndex(
+      std::max(0, projectedWidth->findData(projectedLineWidthId(savedProjectedLineWidth()))));
+  projectedWidth->setToolTip(tr("How wide projected curves are drawn; Thin is as wide as other curves"));
+  sketchForm->addRow(tr("Projected line width:"), projectedWidth);
+  const auto applyProjectedWidth = [projectedWidth] {
+    const ProjectedLineWidth chosen =
+        projectedLineWidthFromId(projectedWidth->currentData().toString()).value_or(ProjectedLineWidth::Thin);
+    if (saveProjectedLineWidth(chosen)) {
+      qDebug().noquote() << QStringLiteral("Preferences: projected curves line width %1")
+                                .arg(projectedLineWidthId(chosen));
+    }
+  };
+  if (window != nullptr) {
+    connect(projectedWidth, &QComboBox::currentIndexChanged, host, saving(applyProjectedWidth));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, projectedWidth, applyProjectedWidth);
   }
   // Fade bodies (mitcad#3236, GitHub mitcad/Mitcad#970), 90 % by default:
   // how see-through Fade Bodies of a sketch's menu makes the bodies; a
@@ -4696,6 +4847,35 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   historySpacingChoice->setToolTip(tr("Compact: more History list rows in sight; Comfortable: roomier rows"));
   auto* historySpacingLabel = new QLabel(tr("History list row spacing:"));
   historySpacingLabel->setBuddy(historySpacingChoice);
+  // Show hints in the message band (mitcad#4535, GitHub mitcad/Mitcad#1486),
+  // at the end of the Layout's row (the page fits a 768 px high screen,
+  // and the row stays narrower than the page's widest): on by default; off,
+  // the Floating layout's message band leaves hints out
+  // (MessageLog::setHintsShown) and View › Message History still lists
+  // them; the Docked status bar's line is not affected. Saved when the
+  // dialog is accepted, at once in the Settings window; every window
+  // follows at once (MessageBandHintsNotifier). No mnemonic: every letter
+  // of its label is taken on this page.
+  auto* bandHints = new QCheckBox(tr("Show hints in the message band"));
+  bandHints->setObjectName(QStringLiteral("messageBandHints"));
+  bandHints->setChecked(savedMessageBandHints());
+  bandHints->setToolTip(tr("Off: the Floating layout's band leaves hints out; View › Message History lists them"));
+  if (window != nullptr) {
+    // macOS sizes a check box a few pixels short of its text (as control()).
+    bandHints->ensurePolished();
+    bandHints->setMinimumWidth(bandHints->sizeHint().width() + 8);
+  }
+  const auto applyBandHints = [bandHints] {
+    if (saveMessageBandHints(bandHints->isChecked())) {
+      qDebug().noquote() << QStringLiteral("Preferences: message band hints %1")
+                                .arg(bandHints->isChecked() ? QStringLiteral("shown") : QStringLiteral("hidden"));
+    }
+  };
+  if (window != nullptr) {
+    connect(bandHints, &QCheckBox::toggled, host, saving(applyBandHints));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, bandHints, applyBandHints);
+  }
   if (layoutChoosable()) {
     layoutChoice = new QComboBox;
     layoutChoice->setObjectName(QStringLiteral("layout"));
@@ -4714,6 +4894,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     layoutRow->addSpacing(12);
     layoutRow->addWidget(historySpacingLabel);
     layoutRow->addWidget(historySpacingChoice);
+    layoutRow->addSpacing(12);
+    layoutRow->addWidget(bandHints);
     layoutRow->addStretch(1);
     auto* layoutLabel = new QLabel(tr("&Layout:"));
     layoutLabel->setBuddy(layoutChoice);
@@ -4727,6 +4909,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     timelineRow->addSpacing(12);
     timelineRow->addWidget(historySpacingLabel);
     timelineRow->addWidget(historySpacingChoice);
+    timelineRow->addSpacing(12);
+    timelineRow->addWidget(bandHints);
     timelineRow->addStretch(1);
     display->addRow(timelineLabel, timelineRow);
   }
@@ -5473,6 +5657,77 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   } else {
     connect(dialog.get(), &QDialog::accepted, cornerDots, applyCornerDots);
   }
+  // Warnings at cursor (mitcad#4510, GitHub mitcad/Mitcad#1576,
+  // framework/PointerNotice.hpp): off by default; on, a warning or an
+  // action refused while a command or a sketch is open also shows beside
+  // the pointer for Show for's time, at Position of warning's place (Auto
+  // also clear of the row or item the action was for), and the context
+  // menus offer Show Warning History. Show for and Position of warning are
+  // enabled only while it is on. One row of its own. Saved when the dialog
+  // is accepted, at once in the Settings window; read when a warning comes.
+  // No mnemonics: the page has no letters free for them.
+  const PointerWarnings savedWarnings = savedPointerWarnings();
+  auto* warningsAtCursor = new QCheckBox(tr("Warnings at cursor"));
+  warningsAtCursor->setObjectName(QStringLiteral("warningsAtCursor"));
+  warningsAtCursor->setChecked(savedWarnings.on);
+  warningsAtCursor->setToolTip(tr("Shows warnings and refused actions beside the pointer for a moment"));
+  auto* warningsTime = new QSpinBox;
+  warningsTime->setObjectName(QStringLiteral("warningsAtCursorTime"));
+  warningsTime->setRange(PointerWarnings::kMinMs, PointerWarnings::kMaxMs);
+  warningsTime->setSingleStep(100);
+  warningsTime->setSuffix(tr(" ms"));
+  warningsTime->setValue(savedWarnings.ms);
+  warningsTime->setEnabled(savedWarnings.on);
+  warningsTime->setToolTip(tr("How long a warning shows beside the pointer"));
+  auto* warningsTimeLabel = new QLabel(tr("Show for:"));
+  warningsTimeLabel->setBuddy(warningsTime);
+  auto* warningsPlace = new QComboBox;
+  warningsPlace->setObjectName(QStringLiteral("warningsAtCursorPosition"));
+  warningsPlace->addItem(tr("Close"), pointerNoticePlaceId(PointerNoticePlace::Close));
+  warningsPlace->addItem(tr("Auto"), pointerNoticePlaceId(PointerNoticePlace::Auto));
+  warningsPlace->setItemData(0, tr("As close to the pointer as it fits"), Qt::ToolTipRole);
+  warningsPlace->setItemData(1, tr("Close to the pointer, clear of the row or item the action was for"),
+                             Qt::ToolTipRole);
+  warningsPlace->setCurrentIndex(warningsPlace->findData(pointerNoticePlaceId(savedWarnings.place)));
+  warningsPlace->setEnabled(savedWarnings.on);
+  warningsPlace->setToolTip(tr("Where a warning shows beside the pointer"));
+  auto* warningsPlaceLabel = new QLabel(tr("Position of warning:"));
+  warningsPlaceLabel->setBuddy(warningsPlace);
+  auto* warningsRow = new QHBoxLayout;
+  warningsRow->addWidget(warningsAtCursor);
+  warningsRow->addSpacing(12);
+  warningsRow->addWidget(warningsTimeLabel);
+  warningsRow->addWidget(warningsTime);
+  warningsRow->addSpacing(12);
+  warningsRow->addWidget(warningsPlaceLabel);
+  warningsRow->addWidget(warningsPlace);
+  warningsRow->addStretch(1);
+  if (window != nullptr) {
+    // macOS sizes a check box a few pixels short of its text (as control()).
+    warningsAtCursor->ensurePolished();
+    warningsAtCursor->setMinimumWidth(warningsAtCursor->sizeHint().width() + 8);
+  }
+  control(display, warningsRow);
+  // The dependent controls follow the check box at once, before it is saved.
+  connect(warningsAtCursor, &QCheckBox::toggled, warningsTime, &QWidget::setEnabled);
+  connect(warningsAtCursor, &QCheckBox::toggled, warningsPlace, &QWidget::setEnabled);
+  const auto applyWarnings = [warningsAtCursor, warningsTime, warningsPlace] {
+    PointerWarnings chosen;
+    chosen.on = warningsAtCursor->isChecked();
+    chosen.ms = warningsTime->value();
+    chosen.place =
+        pointerNoticePlaceFromId(warningsPlace->currentData().toString()).value_or(PointerNoticePlace::Auto);
+    if (savePointerWarnings(chosen)) {
+      qDebug().noquote() << QStringLiteral("Preferences: warnings at cursor %1").arg(chosen.describe());
+    }
+  };
+  if (window != nullptr) {
+    connect(warningsAtCursor, &QCheckBox::toggled, host, saving(applyWarnings));
+    connect(warningsTime, &QSpinBox::editingFinished, host, saving(applyWarnings));
+    connect(warningsPlace, &QComboBox::currentIndexChanged, host, saving(applyWarnings));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, warningsAtCursor, applyWarnings);
+  }
   // Small circles (mitcad#879): the view's small circles and arcs meshed by
   // their size, or every circle with the view's angle as before. Saved when
   // the dialog is accepted, at once in the Settings window; the open
@@ -5628,7 +5883,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
 
   *commit = [this, general, top, bottom, navigation, camera, cubeProjection, background,
              autosave, minutes, toleranceMillimetres, newDesignUnits, sketchPlaces, temperatureUnit, openInCurrent,
-             openDesignsIn,
+             openDesignsIn, designSwitchOrderChoice,
              quitOnLastClose, newDesignSave, newDesignPreset, startAction,
              cacheBox, updatesBox, slicerBox, remoteBox, renderWorker,
              renderDevice, debugLog, debugLogApplied, texturesBox, agentsBox, chatBox, fontsBox, layoutChoice,
@@ -5750,6 +6005,11 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     chosen.temperatureUnit = temperatureUnit->currentData().toString();
     chosen.openInCurrentWindow = openInCurrent->isChecked();
     chosen.openDesignsIn = openDesignsIn->currentData().toString();
+    // Ctrl+Tab's order (mitcad#4515): at once for the next switch.
+    if (const QString order = designSwitchOrderChoice->currentData().toString(); order != designSwitchOrder()) {
+      saveDesignSwitchOrder(order);
+      qDebug().noquote() << QStringLiteral("Preferences: Ctrl+Tab switches %1").arg(designSwitchOrder());
+    }
     chosen.quitOnLastClose = quitOnLastClose->isChecked();
     if (chosen.quitOnLastClose != general->quitOnLastClose) {
       qDebug().noquote() << QStringLiteral("Preferences: quit when the last design is closed %1")
@@ -6068,6 +6328,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(temperatureUnit, &QComboBox::currentIndexChanged, host, changed);
     connect(openInCurrent, &QCheckBox::toggled, host, changed);
     connect(openDesignsIn, &QComboBox::currentIndexChanged, host, changed);
+    connect(designSwitchOrderChoice, &QComboBox::currentIndexChanged, host, changed);
     connect(quitOnLastClose, &QCheckBox::toggled, host, changed);
     connect(newDesignSave, &QComboBox::currentIndexChanged, host, changed);
     connect(newDesignPreset, &QComboBox::currentIndexChanged, host, changed);

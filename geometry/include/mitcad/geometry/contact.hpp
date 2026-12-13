@@ -30,6 +30,13 @@ namespace detail {
 // (a solid inside the other counts): the test Join uses (boolean.cpp).
 bool shapes_touch(const Shape& a, const Shape& b);
 
+// Whether the shapes are shown to hold material in common, more than the
+// billionth of the target's box: a ball found inside both from points of
+// one's faces inside the other (boolean.cpp's overlaps, mitcad#2860; its
+// points where the other's box is, mitcad#4589). True proves it; false
+// only says that no point tried showed it. Shapes that only touch do not.
+bool shapes_overlap(const Shape& target, const Shape& tool);
+
 } // namespace detail
 
 } // namespace mitcad::geometry

@@ -1,22 +1,44 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Mount Component (mitcad#4345): the Build tab's CONNECT command that puts
+// Mount Component (mitcad#4345): the Build tab's PLACE command that puts
 // any component on a profile's side by its mount face and holes, cuts its
 // holes into the profile and optionally puts screws in them
 // (app/COMMANDS.md, "Mount Component"). Registered after Swap Fasteners
 // by registerBuildCommands.
 
+#include <functional>
+
+#include <QImage>
 #include <QJsonObject>
 #include <QString>
+#include <QVector>
 
+#include "../build/BuildCatalog.hpp"
 #include "../framework/Command.hpp"
 
 namespace mitcad {
 
 class DocumentHost;
 
-CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context);
+// The component picker for Mount Component's Screw (mitcad#4533), as the
+// Build commands open it: `ask` shows `parts` with `current` chosen, the
+// choice going into the input `screw`; `thumbnail` is the library's picture
+// of a part. Either may be empty (no picker, no picture).
+struct MountScrewPicker {
+  std::function<void(const QVector<build::Part>& parts, const QString& current)> ask;
+  std::function<QImage(const build::Part&)> thumbnail;
+};
+
+CommandDef buildMountCommand(DocumentHost& host, const CommandContext& context,
+                             MountScrewPicker screwPicker = MountScrewPicker());
+
+// The feature to edit a mount by (mitcad#4533): the joint of the mount
+// whose component, or a screw, washer or nut it added, an item of the view
+// lies in; empty for an item of no mounted component. A double-click on a
+// mounted component opens Mount Component with that mount (the panel is
+// the editor of the features a mount made, CommandDef::editsMade).
+QString mountFeatureOfItem(const SelectionItem& item, const CommandContext& context);
 
 // A Replace Component kept as a preview until its replacement has its mount
 // setup (mitcad#4374): the dialog's command checkpoint, its

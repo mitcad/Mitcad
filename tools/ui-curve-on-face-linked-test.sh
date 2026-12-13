@@ -37,5 +37,6 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Curve on Face: point 2 inserted at ' 'a click on the curve on the other component'"'"'s face inserted a point between two'
 ui_expect_log 'Added curve on face through 3 points, start tangent' 'the curve was added with its start held at the other component'"'"'s curve'
 ui_expect_log 'Curve on Face: loaded 3 points, start tangent, end free' 'the edit reopened with them'
+ui_expect_log 'Edited F4' 'a point dragged in the reopened edit on the other component'"'"'s face was kept (mitcad#4559)'
 ui_expect_log 'TestDriver: done' 'Curve on Face across components (mitcad#4183): every step of the script'
 ui_finish 'UI curve-on-face-linked'

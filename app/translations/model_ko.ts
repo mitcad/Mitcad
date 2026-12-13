@@ -14348,6 +14348,10 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
         <translation>새 작업에는 종류가 필요합니다.</translation>
     </message>
     <message>
+        <source>A newer version</source>
+        <translation>새 버전</translation>
+    </message>
+    <message>
         <source>A part changed since it was nested: nest the parts again before writing the PDF.</source>
         <translation>배치 이후 부품이 변경되었습니다. PDF를 저장하기 전에 부품을 다시 배치하세요.</translation>
     </message>
@@ -23162,6 +23166,14 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
         <translation>카운터싱크 구멍은 판재 내 최소 지름의 원형 구멍으로 전개됩니다. 판재의 구멍은 판재에 수직으로 가공됩니다</translation>
     </message>
     <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the Whitworth profile leaves no core (the pitch must be under %3 mm)</source>
+        <translation>사용자 정의 나사산의 피치 %1 mm가 지름 %2 mm에 비해 너무 큽니다: 휘트워스 프로파일에서는 코어가 남지 않습니다(피치는 %3 mm 미만이어야 합니다)</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the trapezoidal profile with its crest clearance leaves no core</source>
+        <translation>사용자 정의 나사산의 피치 %1 mm가 지름 %2 mm에 비해 너무 큽니다: 산마루 간극을 둔 사다리꼴 프로파일에서는 코어가 남지 않습니다</translation>
+    </message>
+    <message>
         <source>a flange with both widths and offsets: not seen</source>
         <translation>너비와 오프셋이 모두 있는 플랜지: 확인하지 못했습니다</translation>
     </message>
@@ -23180,6 +23192,14 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
     <message>
         <source>a rip edge must lie where two walls of the sheet meet without a bend between them</source>
         <translation>찢기 모서리는 절곡부 없이 판재의 두 벽이 만나는 위치에 있어야 합니다</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s designation may have at most %1 characters, got %2</source>
+        <translation>나사산의 지정 명칭은 최대 %1자인데 %2자입니다</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s designation must be one line of text without control characters</source>
+        <translation>나사산의 지정 명칭은 제어 문자가 없는 한 줄의 텍스트여야 합니다</translation>
     </message>
     <message>
         <source>an edge of it has no width of its own</source>
@@ -23216,6 +23236,10 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
     <message>
         <source>formed bend %1: a rip where walls meet without a bend would take all of it; make the corner gap smaller</source>
         <translation>성형 절곡부 %1: 절곡부 없이 벽이 만나는 위치의 찢기가 절곡부 전체를 차지하게 됩니다. 코너 간격을 줄이세요</translation>
+    </message>
+    <message>
+        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries or library-versions</source>
+        <translation>시나리오 %1이(가) 없습니다: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries 또는 library-versions</translation>
     </message>
     <message>
         <source>nothing was copied to paste: copy bodies or components first</source>
@@ -23304,6 +23328,10 @@ MitCad 구성요소 라이브러리(%2)입니다. MitCad의 라이브러리 &gt;
     <message>
         <source>where walls of the sheet meet without a bend, the rip would take all of a formed bend; make the Corner Gap smaller</source>
         <translation>판재의 벽이 절곡부 없이 만나는 위치에서는 찢기가 성형 절곡부 전체를 차지하게 됩니다. 코너 간격을 줄이세요</translation>
+    </message>
+    <message>
+        <source>“%1” is no choice for a preset of a name the target has: copy, override or update_print_settings</source>
+        <translation>대상에 같은 이름의 프리셋이 있으면 “%1”을(를) 사용할 수 없습니다. copy, override 또는 update_print_settings를 선택하세요</translation>
     </message>
     <message>
         <source>“%1” is no map: base_color, normal, roughness, metalness, occlusion or displacement</source>
@@ -27312,10 +27340,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 프레임에 점유 영역이 없습니다(받침의 점유 영역 필요)</translation>
     </message>
     <message>
-        <source>a %1 frame has no height (a grid&apos;s or a foot&apos;s)</source>
-        <translation>%1 프레임에 높이가 없습니다. 격자 또는 받침대의 높이가 필요합니다</translation>
-    </message>
-    <message>
         <source>a %1 frame has no pitch (a grid&apos;s or a foot&apos;s)</source>
         <translation>%1 프레임에 피치가 없습니다. 격자 또는 받침대의 피치가 필요합니다</translation>
     </message>
@@ -30150,10 +30174,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a custom thread has no designation: its major diameter and pitch are given (`custom`)</source>
         <translation>사용자 지정 나사산에는 호칭이 없습니다. 바깥지름과 피치를 지정합니다(`custom`)</translation>
-    </message>
-    <message>
-        <source>a custom thread has no tolerance class</source>
-        <translation>사용자 지정 나사산에는 공차 등급이 없습니다</translation>
     </message>
     <message>
         <source>a custom thread needs its size: `custom` with its `major` diameter and `pitch`</source>
@@ -49114,8 +49134,44 @@ ament_package()
         <translation>같은 종류의 다른 항목과 크기가 같아 모서리를 구별할 수 없습니다</translation>
     </message>
     <message>
+        <source>%1 (major diameter %2 mm, pitch %3 mm)</source>
+        <translation>%1(바깥지름 %2 mm, 피치 %3 mm)</translation>
+    </message>
+    <message>
+        <source>%1 cannot be patterned or mirrored as a feature: a %2 has no tool body to repeat; to copy what it made, choose Bodies as the type and select its bodies</source>
+        <translation>%1은(는) 피처로서 패턴이나 대칭 복사를 할 수 없습니다. %2에는 반복할 도구 바디가 없습니다. 만든 것을 복사하려면 유형으로 바디를 선택한 다음 해당 바디를 선택하십시오</translation>
+    </message>
+    <message>
+        <source>%1 conflicts: version %2 of its id is known with other values (%3); nothing was imported</source>
+        <translation>%1이(가) 충돌합니다. ID의 버전 %2이(가) 다른 값(%3)으로 이미 알려져 있습니다. 아무것도 가져오지 않았습니다</translation>
+    </message>
+    <message>
+        <source>%1 follows an offset; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>%1이(가) 간격띄우기를 따릅니다. 간격띄우기의 모든 곡선을 선택해 함께 삭제하거나 연결 없는 스케치 형상으로 변환을(를) 사용하세요</translation>
+    </message>
+    <message>
+        <source>%1 follows offset %2; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>%1이(가) 간격띄우기 %2을(를) 따릅니다. 간격띄우기의 모든 곡선을 선택해 함께 삭제하거나 연결 없는 스케치 형상으로 변환을(를) 사용하세요</translation>
+    </message>
+    <message>
         <source>%1 has a mount frame %2 already: give the face another name</source>
         <translation>%1에 장착 좌표계 %2이(가) 이미 있습니다: 면에 다른 이름을 지정하세요</translation>
+    </message>
+    <message>
+        <source>%1 has a thread list of that name already</source>
+        <translation>%1에 같은 이름의 나사산 목록이 이미 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size %2 already</source>
+        <translation>%1에 나사산 크기 %2이(가) 이미 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already</source>
+        <translation>%1에 같은 ID의 나사산 크기가 이미 있습니다</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already: an id is unique within its place</source>
+        <translation>%1에 같은 ID의 나사산 크기가 이미 있습니다. ID는 한 위치 안에서 고유해야 합니다</translation>
     </message>
     <message>
         <source>%1 has no bodies: %2</source>
@@ -49146,8 +49202,36 @@ ament_package()
         <translation>%1에 장착 설정이 없습니다: 놓이는 면과 장착 구멍을 선택한 다음 다시 교체하세요</translation>
     </message>
     <message>
+        <source>%1 has no newer library size to take</source>
+        <translation>%1에 적용할 더 새로운 라이브러리 크기가 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread list</source>
+        <translation>%1에 해당하는 나사산 목록이 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread size</source>
+        <translation>%1에 해당하는 나사산 크기가 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 has no thread list “%2”</source>
+        <translation>%1에 나사산 목록 “%2”이(가) 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 has no thread size %2</source>
+        <translation>%1에 나사산 크기 %2이(가) 없습니다</translation>
+    </message>
+    <message>
         <source>%1 holds the component the Build parts go in: mount another component</source>
         <translation>%1은(는) 구조 탭의 부품이 들어가는 구성요소입니다: 다른 구성요소를 장착하세요</translation>
+    </message>
+    <message>
+        <source>%1 is a copy of a set of mounts: pattern the set&apos;s first mount</source>
+        <translation>%1은(는) 장착 세트의 복사본입니다: 세트의 첫 번째 장착을 패턴으로 만드세요</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself and cannot be a property of the template</source>
+        <translation>%1은(는) 자동으로 채워지므로 템플릿의 속성이 될 수 없습니다</translation>
     </message>
     <message>
         <source>%1 is mounted already: repeat it, or mount a copy</source>
@@ -49162,8 +49246,56 @@ ament_package()
         <translation>%1은(는) 장착된 구성요소가 아닙니다</translation>
     </message>
     <message>
+        <source>%1 is not a joint whose frames can be shown</source>
+        <translation>%1은(는) 프레임을 표시할 수 있는 조인트가 아닙니다</translation>
+    </message>
+    <message>
+        <source>%1 is not mounted by Mount Component: there is no mount to %2</source>
+        <translation>%1은(는) 구성요소 장착으로 장착되지 않았습니다. 장착이 없습니다(%2)</translation>
+    </message>
+    <message>
+        <source>%1 is not placed in the component the Build parts go in</source>
+        <translation>%1은(는) 제작 부품이 들어가는 구성요소에 배치되어 있지 않습니다</translation>
+    </message>
+    <message>
+        <source>%1 is the first of a repeated set: this pattern puts its copies elsewhere than along its profile; change the set&apos;s count and distance, or pattern a mount of its own</source>
+        <translation>%1은(는) 반복 세트의 첫 번째입니다: 이 패턴은 복사본을 프로파일을 따르지 않는 곳에 배치합니다. 세트의 개수와 간격을 변경하거나 자체 장착을 패턴으로 만드세요</translation>
+    </message>
+    <message>
+        <source>%1 library thread sizes have this designation: %2; name the basis, or choose by library and id</source>
+        <translation>라이브러리 나사산 크기 %1개가 이 지정 명칭을 가집니다: %2. 기준 규격을 지정하거나 라이브러리와 ID로 선택하세요</translation>
+    </message>
+    <message>
+        <source>%1 made no surface body to copy</source>
+        <translation>%1은(는) 복사할 서피스 바디를 만들지 않았습니다</translation>
+    </message>
+    <message>
         <source>%1 reaches past an end of %2</source>
         <translation>%1이(가) %2의 끝을 넘어갑니다</translation>
+    </message>
+    <message>
+        <source>%1 refers to a parameter and cannot be a property of the template</source>
+        <translation>%1은(는) 매개변수를 참조하므로 템플릿의 속성이 될 수 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself through %2: a value cannot refer back to itself</source>
+        <translation>%1이(가) %2을(를) 통해 자기 자신을 참조합니다. 값은 자기 자신을 다시 참조할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself: a value cannot refer back to itself</source>
+        <translation>%1이(가) 자기 자신을 참조합니다. 값은 자기 자신을 다시 참조할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 sews its patch onto the body it fills, which a copy of the feature cannot repeat: to copy that body with its patch, choose Bodies as the type and select the body</source>
+        <translation>%1은(는) 채우는 바디에 패치를 봉합하므로 피처의 복사본으로는 반복할 수 없습니다. 그 바디를 패치와 함께 복사하려면 유형으로 바디를 선택한 다음 해당 바디를 선택하십시오</translation>
+    </message>
+    <message>
+        <source>%1 sizes of the file have the id of a size of %2 with other values (%3): choose Keep existing, Replace or Keep both</source>
+        <translation>파일의 크기 %1개가 %2의 크기와 ID는 같지만 값이 다릅니다(%3). 기존 항목 유지, 교체, 둘 다 유지 중에서 선택하세요</translation>
+    </message>
+    <message>
+        <source>%1 would fail with the newer library size, so none was updated: %2</source>
+        <translation>%1이(가) 더 새로운 라이브러리 크기에서 실패하므로 아무것도 업데이트하지 않았습니다: %2</translation>
     </message>
     <message>
         <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
@@ -49174,12 +49306,24 @@ ament_package()
         <translation>%1의 설계 정책상 다른 구성요소가 참조할 수 없습니다: 프로파일의 구멍이 따라갈 수 없습니다. 다른 구성요소의 참조를 허용하세요</translation>
     </message>
     <message>
+        <source>%1: it has two properties named %2</source>
+        <translation>%1: %2 이름의 속성이 두 개 있습니다</translation>
+    </message>
+    <message>
         <source>%1: mount frame %2: diameter %3</source>
         <translation>%1: 장착 좌표계 %2: 지름 %3</translation>
     </message>
     <message>
         <source>%1: mount frame %2: diameter is %3 mm; it must be above 0</source>
         <translation>%1: 장착 좌표계 %2: 지름이 %3 mm입니다. 0보다 커야 합니다</translation>
+    </message>
+    <message>
+        <source>%1: the label of the field %2 has no height</source>
+        <translation>%1: 필드 %2의 레이블에 높이가 없습니다</translation>
+    </message>
+    <message>
+        <source>%1: the newer library size cannot be taken: %2</source>
+        <translation>%1: 더 새로운 라이브러리 크기를 적용할 수 없습니다: %2</translation>
     </message>
     <message>
         <source>%1: unknown field `%2`; a placement is %3</source>
@@ -49218,8 +49362,44 @@ ament_package()
         <translation>결 방향 지우기</translation>
     </message>
     <message>
+        <source>Copy Thread Size %1</source>
+        <translation>나사산 크기 %1 복사</translation>
+    </message>
+    <message>
+        <source>Delete Thread List %1</source>
+        <translation>나사산 목록 %1 삭제</translation>
+    </message>
+    <message>
+        <source>Delete Thread Size %1</source>
+        <translation>나사산 크기 %1 삭제</translation>
+    </message>
+    <message>
+        <source>Dissolve the mount of %1</source>
+        <translation>%1 장착 해체</translation>
+    </message>
+    <message>
+        <source>Duplicate Thread Size %1</source>
+        <translation>나사산 크기 %1 복제</translation>
+    </message>
+    <message>
+        <source>Edit Thread Size %1</source>
+        <translation>나사산 크기 %1 편집</translation>
+    </message>
+    <message>
+        <source>Hide Joints</source>
+        <translation>조인트 숨기기</translation>
+    </message>
+    <message>
         <source>Holes of %1 that its mount no longer needs stay: other features use them.</source>
         <translation>장착에 더 이상 필요하지 않은 %1의 구멍은 그대로 둡니다: 다른 피처가 사용합니다.</translation>
+    </message>
+    <message>
+        <source>Import Thread List %1</source>
+        <translation>나사산 목록 %1 가져오기</translation>
+    </message>
+    <message>
+        <source>Keep Thread Sizes</source>
+        <translation>나사산 크기 유지</translation>
     </message>
     <message>
         <source>Lies wholly inside the cut, so it is left as it is.</source>
@@ -49234,12 +49414,40 @@ ament_package()
         <translation>%1의 장착 이동</translation>
     </message>
     <message>
+        <source>My library</source>
+        <translation>내 라이브러리</translation>
+    </message>
+    <message>
+        <source>New Thread List %1</source>
+        <translation>새 나사산 목록 %1</translation>
+    </message>
+    <message>
+        <source>New Thread Size %1</source>
+        <translation>새 나사산 크기 %1</translation>
+    </message>
+    <message>
+        <source>Refers to nothing in this design: %1; shown as written</source>
+        <translation>이 설계에서 참조하는 대상이 없습니다: %1. 입력한 그대로 표시합니다</translation>
+    </message>
+    <message>
+        <source>Remove the mount of %1</source>
+        <translation>%1 장착 제거</translation>
+    </message>
+    <message>
+        <source>Rename Thread List %1</source>
+        <translation>나사산 목록 %1 이름 바꾸기</translation>
+    </message>
+    <message>
         <source>Replace with %1</source>
         <translation>%1(으)로 교체</translation>
     </message>
     <message>
         <source>Set Grain Direction of</source>
         <translation>결 방향 설정</translation>
+    </message>
+    <message>
+        <source>Show Joints</source>
+        <translation>조인트 표시</translation>
     </message>
     <message>
         <source>The cut would only take away whole bodies of other components, so they are left as they are and nothing is cut.</source>
@@ -49266,12 +49474,36 @@ ament_package()
         <translation>포스트의 길이 보정 높이는 숫자여야 합니다.</translation>
     </message>
     <message>
+        <source>This project</source>
+        <translation>이 프로젝트</translation>
+    </message>
+    <message>
+        <source>Thread Sizes</source>
+        <translation>나사산 크기</translation>
+    </message>
+    <message>
         <source>Trim Walls to Bend needs a corner of two edges of one flat face whose bends leave the face on either side of the corner; choose another shape for that corner.</source>
         <translation>벽을 절곡부까지 자르기에는 한 평면의 두 모서리로 이루어지고 절곡부가 코너 양쪽에서 면을 벗어나는 코너가 필요합니다. 해당 코너에 다른 형상을 선택하세요.</translation>
     </message>
     <message>
+        <source>Update Filament Print Settings</source>
+        <translation>필라멘트 출력 설정 업데이트</translation>
+    </message>
+    <message>
+        <source>Update Thread Size from Library</source>
+        <translation>라이브러리에서 나사산 크기 업데이트</translation>
+    </message>
+    <message>
+        <source>Update Thread Sizes from Library</source>
+        <translation>라이브러리에서 나사산 크기 업데이트</translation>
+    </message>
+    <message>
         <source>a %1 frame has no diameter (a hole&apos;s or a shaft&apos;s)</source>
         <translation>%1 좌표계에 지름이 없습니다(구멍 또는 축의 지름)</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no height (a grid&apos;s, a foot&apos;s or a shaft&apos;s)</source>
+        <translation>%1 프레임에는 높이가 없습니다. 높이는 격자, 받침대 또는 축 프레임에만 있습니다</translation>
     </message>
     <message>
         <source>a blend curve joins ends of sketch curves, model edges or curve features: pick one curve of a sketch or a 3D sketch, one edge of a body or a curve feature</source>
@@ -49284,6 +49516,10 @@ ament_package()
     <message>
         <source>a centerline is picked whole or by its start or its end</source>
         <translation>중심선은 전체 또는 시작이나 끝으로 선택됩니다</translation>
+    </message>
+    <message>
+        <source>a chosen thread has no newer library size to take</source>
+        <translation>선택한 나사산에 적용할 더 새로운 라이브러리 크기가 없습니다</translation>
     </message>
     <message>
         <source>a component of its new one is the image of several mirrored ones</source>
@@ -49310,8 +49546,32 @@ ament_package()
         <translation>데칼은 직선이 한 점에서 만나거나 나란히 달리는 면에 붙일 수 있습니다. 이 면의 직선은 어느 쪽도 아닙니다</translation>
     </message>
     <message>
+        <source>a formed bend split by a hole or cut-out across it cannot be developed from its faces: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>구멍이나 절단부가 가로질러 나눈 성형 굽힘은 그 면에서 전개할 수 없습니다: 원통의 조각이 평면의 모서리가 끝나는 곳에서 끝나지 않습니다</translation>
+    </message>
+    <message>
         <source>a glyph a text lays out</source>
         <translation>텍스트가 배치하는 글리프</translation>
+    </message>
+    <message>
+        <source>a library thread size gives the thread&apos;s size: leave out `custom.%1`</source>
+        <translation>라이브러리 나사산 크기가 나사산의 크기를 정합니다. `custom.%1`을(를) 빼세요</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`, or by its `designation` (and `basis`): %1</source>
+        <translation>라이브러리 나사산 크기는 `library`와 `id` 또는 `designation`(및 `basis`)으로 지정합니다: %1</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`: %1</source>
+        <translation>라이브러리 나사산 크기는 `library`와 `id`로 지정합니다: %1</translation>
+    </message>
+    <message>
+        <source>a line drawn in the view or an edge extension&apos;s line is a reference of an angle dimension only</source>
+        <translation>뷰에 그린 선이나 모서리 연장의 선은 각도 치수의 참조일 뿐입니다</translation>
+    </message>
+    <message>
+        <source>a mount frame&apos;s body is not in the component</source>
+        <translation>장착 프레임의 바디가 구성요소에 없습니다</translation>
     </message>
     <message>
         <source>a mount hole is a round edge or a hole&apos;s round face of the component</source>
@@ -49338,6 +49598,10 @@ ament_package()
         <translation>장착된 구성요소는 A 끝, B 끝 또는 중앙에서 측정합니다</translation>
     </message>
     <message>
+        <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
+        <translation>장착된 구성요소는 직사각형 패턴, 원형 패턴, 경로 패턴 또는 대칭 복사로 패턴화하며, %1(으)로는 할 수 없습니다</translation>
+    </message>
+    <message>
         <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
         <translation>장착된 구성요소는 90도 단위로 회전합니다: 0, 90, 180 또는 270도</translation>
     </message>
@@ -49350,8 +49614,24 @@ ament_package()
         <translation>라디안 단위의 숫자 또는 단위가 있는 각도(&quot;90 deg&quot;)</translation>
     </message>
     <message>
+        <source>a pattern of a mounted component patterns it alone: leave the other components out of the pattern of %1</source>
+        <translation>장착된 구성요소의 패턴은 해당 구성요소만 패턴화합니다: %1의 패턴에서 다른 구성요소를 제외하세요</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component takes no other fields</source>
+        <translation>장착된 구성요소의 패턴에는 다른 필드를 지정할 수 없습니다</translation>
+    </message>
+    <message>
         <source>a piece of a cut is picked by a point on it</source>
         <translation>절단의 조각은 그 위의 점으로 선택합니다</translation>
+    </message>
+    <message>
+        <source>a print settings update needs one filament preset</source>
+        <translation>출력 설정을 업데이트하려면 필라멘트 프리셋을 하나 선택하세요</translation>
+    </message>
+    <message>
+        <source>a property needs a name</source>
+        <translation>속성에는 이름이 필요합니다</translation>
     </message>
     <message>
         <source>a repeat makes at most 1000 copies</source>
@@ -49370,6 +49650,14 @@ ament_package()
         <translation>리벳 너트의 구멍은 단순 구멍입니다. 카운터보어, 카운터싱크, 카운터드릴, 너트 포켓은 사용할 수 없습니다</translation>
     </message>
     <message>
+        <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
+        <translation>여러 줄 리드의 크기는 나사산 라이브러리로 복제할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>a taper thread cannot be duplicated into a thread library</source>
+        <translation>테이퍼 나사산은 나사산 라이브러리로 복제할 수 없습니다</translation>
+    </message>
+    <message>
         <source>a tapered loop on the face has a top curve for each of its curves</source>
         <translation>면의 구배 루프에는 각 곡선마다 상단 곡선이 있습니다</translation>
     </message>
@@ -49378,12 +49666,84 @@ ament_package()
         <translation>면의 구배 영역에는 각 루프마다 상단이 있습니다</translation>
     </message>
     <message>
+        <source>a thread library is My library (`user`) or This project (`project`)</source>
+        <translation>나사산 라이브러리는 내 라이브러리(`user`) 또는 이 프로젝트(`project`)입니다</translation>
+    </message>
+    <message>
+        <source>a thread list needs a name</source>
+        <translation>나사산 목록에는 이름이 필요합니다</translation>
+    </message>
+    <message>
+        <source>a thread list needs its schema version</source>
+        <translation>나사산 목록에는 스키마 버전이 필요합니다</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name may have at most %1 characters</source>
+        <translation>나사산 목록 이름은 최대 %1자까지 가능합니다</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name must be one line of text</source>
+        <translation>나사산 목록 이름은 한 줄의 텍스트여야 합니다</translation>
+    </message>
+    <message>
+        <source>a thread size needs its designation, major diameter and pitch</source>
+        <translation>나사산 크기에는 지정 명칭, 바깥지름, 피치가 필요합니다</translation>
+    </message>
+    <message>
+        <source>a thread size of a library needs a designation</source>
+        <translation>라이브러리의 나사산 크기에는 지정 명칭이 필요합니다</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s id is 1 to %1 letters, digits, hyphens, underscores or dots</source>
+        <translation>나사산 크기의 ID는 영문자, 숫자, 하이픈, 밑줄 또는 점 1~%1자입니다</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s major diameter must be greater than zero</source>
+        <translation>나사산 크기의 바깥지름은 0보다 커야 합니다</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin is a thread library, `user` or `project`, not `%1`</source>
+        <translation>나사산 크기의 출처는 `%1`이(가) 아니라 나사산 라이브러리인 `user` 또는 `project`여야 합니다</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the id of the library&apos;s size</source>
+        <translation>나사산 크기의 출처에는 라이브러리 크기의 ID가 필요합니다</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the version copied, 1 or more</source>
+        <translation>나사산 크기의 출처에는 복사한 버전(1 이상)이 필요합니다</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s pitch must be greater than zero</source>
+        <translation>나사산 크기의 피치는 0보다 커야 합니다</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s version is 1 or more</source>
+        <translation>나사산 크기의 버전은 1 이상입니다</translation>
+    </message>
+    <message>
+        <source>a thread would fail with the newer library size, so none was updated: %1</source>
+        <translation>나사산이 더 새로운 라이브러리 크기에서 실패하므로 아무것도 업데이트하지 않았습니다: %1</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are measured by a diameter dimension</source>
+        <translation>나사산의 선은 지름 치수로 측정됩니다</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are picked by its threaded face alone</source>
+        <translation>나사산의 선은 나사산 면만으로 선택됩니다</translation>
+    </message>
+    <message>
         <source>a value of a text is not a finite number</source>
         <translation>텍스트의 값이 유한한 수가 아닙니다</translation>
     </message>
     <message>
         <source>a view label&apos;s letters are %1 to %2 mm high</source>
         <translation>뷰 레이블의 글자 높이는 %1~%2 mm입니다</translation>
+    </message>
+    <message>
+        <source>an edge extension&apos;s line or a line drawn in the view is picked whole</source>
+        <translation>모서리 연장의 선이나 뷰에 그린 선은 통째로 선택됩니다</translation>
     </message>
     <message>
         <source>an extension line&apos;s gap is 0 to %1 mm</source>
@@ -49396,6 +49756,10 @@ ament_package()
     <message>
         <source>an object with axis and angle</source>
         <translation>축과 각도를 가진 객체</translation>
+    </message>
+    <message>
+        <source>another size of the list has this designation: a designation is unique within its list</source>
+        <translation>목록의 다른 크기가 이 지정 명칭을 가집니다. 지정 명칭은 목록 안에서 고유해야 합니다</translation>
     </message>
     <message>
         <source>appearance %1: not on a body</source>
@@ -49546,6 +49910,22 @@ ament_package()
         <translation>윤곽선 %1은(는) 다시 배치되지 않습니다.</translation>
     </message>
     <message>
+        <source>copy %1 of %2 cannot be mounted where the pattern puts it: %3 mm or a turn off</source>
+        <translation>%2의 복사본 %1은(는) 패턴이 배치하는 위치에 장착할 수 없습니다: %3 mm 또는 한 번의 회전만큼 어긋납니다</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 is turned by %3° on its side: a mounted component turns in quarter turns</source>
+        <translation>%2의 복사본 %1은(는) 옆면에서 %3° 회전되었습니다: 장착된 구성요소는 1/4 회전 단위로 회전합니다</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no side of a profile: a mounted component&apos;s pattern puts each copy on a profile&apos;s side (turned about a profile&apos;s axis, mirrored across a plane of the frame or repeated along a profile)</source>
+        <translation>%2의 복사본 %1은(는) 프로파일의 어느 면에도 놓이지 않습니다: 장착된 구성요소의 패턴은 각 복사본을 프로파일의 면에 배치합니다(프로파일 축을 중심으로 회전, 프레임의 평면에 대해 대칭 또는 프로파일을 따라 반복)</translation>
+    </message>
+    <message>
+        <source>copy the size to the other place</source>
+        <translation>크기를 다른 위치로 복사</translation>
+    </message>
+    <message>
         <source>corner_relief.type: the rule&apos;s %1 corner has no MitCad relief type</source>
         <translation>corner_relief.type: 규칙의 %1 코너에 해당하는 MitCad 릴리프 유형이 없습니다.</translation>
     </message>
@@ -49588,6 +49968,10 @@ ament_package()
     <message>
         <source>creation date</source>
         <translation>작성일</translation>
+    </message>
+    <message>
+        <source>cross-clause triplet</source>
+        <translation>절 간 삼중항</translation>
     </message>
     <message>
         <source>curve %1 bounds none of the extrusion&apos;s profiles</source>
@@ -49678,6 +50062,10 @@ ament_package()
         <translation>표시된 점에서 곡선 끝점이 너무 가까이 있어 어느 끝점끼리 연결되는지 확인할 수 없습니다.</translation>
     </message>
     <message>
+        <source>every copy of the faces lands where the faces are, so the body does not change</source>
+        <translation>면의 모든 사본은 면이 있는 위치에 놓이므로 바디는 바뀌지 않습니다</translation>
+    </message>
+    <message>
         <source>every join of the path is a sharp corner: there is no stretch of two or more pieces to convert</source>
         <translation>경로의 모든 연결이 날카로운 코너입니다: 변환할 둘 이상의 조각 구간이 없습니다</translation>
     </message>
@@ -49762,6 +50150,10 @@ ament_package()
         <translation>성형 절곡부 %1의 먼 쪽에 평평한 면이 두 개 이상 연결되어 두 플랜지 사이의 절곡부로 사용할 수 없습니다</translation>
     </message>
     <message>
+        <source>formed bend %1, split by a hole or cut-out across it: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>성형 굽힘 %1이(가) 구멍이나 절단부에 의해 가로로 나뉨: 원통의 조각이 평면의 모서리가 끝나는 곳에서 끝나지 않습니다</translation>
+    </message>
+    <message>
         <source>formed bend %1: %2</source>
         <translation>성형 절곡부 %1: %2</translation>
     </message>
@@ -49772,6 +50164,10 @@ ament_package()
     <message>
         <source>formed bend %1: a face does not run from it</source>
         <translation>성형 절곡부 %1: 이 절곡부에서 뻗는 면이 없습니다</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend would shorten it, and a hole or cut-out across it splits it</source>
+        <translation>성형 굽힘 %1: 굽힘 없이 벽이 만나는 곳의 찢김은 이를 짧게 만들고, 이를 가로지르는 구멍이나 절단부는 이를 나눕니다</translation>
     </message>
     <message>
         <source>formed bend %1: cylindrical face %2 covers %3 mm², the strip between the edges of its flat faces %4 mm²: a hole or a cut-out in the bend, or ends not cut square across the sheet</source>
@@ -52978,6 +53374,10 @@ ament_package()
         <translation>설계에 표시할 바디가 없습니다</translation>
     </message>
     <message>
+        <source>its designation is also the designation of %1 in the same list</source>
+        <translation>지정 명칭이 같은 목록의 %1과(와) 같습니다</translation>
+    </message>
+    <message>
         <source>its diameter was not read</source>
         <translation>지름을 읽지 못했습니다</translation>
     </message>
@@ -53080,6 +53480,10 @@ ament_package()
     <message>
         <source>its edge is not on a panel&apos;s surface</source>
         <translation>모서리가 패널 표면에 놓여 있지 않습니다</translation>
+    </message>
+    <message>
+        <source>its edge is not one of its edge extension&apos;s</source>
+        <translation>그 모서리는 해당 모서리 연장의 모서리가 아닙니다</translation>
     </message>
     <message>
         <source>its edge is not straight</source>
@@ -53508,6 +53912,14 @@ ament_package()
     <message>
         <source>its host %1</source>
         <translation>해당 호스트 %1</translation>
+    </message>
+    <message>
+        <source>its id is also the id of %1 in the same list</source>
+        <translation>ID가 같은 목록의 %1과(와) 같습니다</translation>
+    </message>
+    <message>
+        <source>its id is also used by the list “%1” (%2): neither list is loaded</source>
+        <translation>ID를 목록 “%1”(%2)도 사용합니다. 두 목록 모두 불러오지 않습니다</translation>
     </message>
     <message>
         <source>its import did not run</source>
@@ -54508,6 +54920,10 @@ ament_package()
     <message>
         <source>its size was not read</source>
         <translation>크기를 읽지 못했습니다</translation>
+    </message>
+    <message>
+        <source>its sizes must be a list</source>
+        <translation>크기는 목록이어야 합니다</translation>
     </message>
     <message>
         <source>its sketch (item %1) was not imported</source>
@@ -57542,6 +57958,10 @@ ament_package()
         <translation>변경할 라이브러리 원본 없음</translation>
     </message>
     <message>
+        <source>no library thread size is designated %1</source>
+        <translation>지정 명칭이 %1인 라이브러리 나사산 크기가 없습니다</translation>
+    </message>
+    <message>
         <source>no license</source>
         <translation>라이선스 없음</translation>
     </message>
@@ -57946,6 +58366,10 @@ ament_package()
         <translation>이 설계에 해당 조립품으로 연결된 투영이 없습니다</translation>
     </message>
     <message>
+        <source>no proof of the edge recipe&apos;s topology names one edge</source>
+        <translation>모서리 레시피의 토폴로지 증명 중 하나의 모서리를 지정하는 것이 없습니다</translation>
+    </message>
+    <message>
         <source>no quantity</source>
         <translation>수량 없음</translation>
     </message>
@@ -58008,10 +58432,6 @@ ament_package()
     <message>
         <source>no save of that file waits</source>
         <translation>해당 파일이 저장을 기다리고 있지 않습니다</translation>
-    </message>
-    <message>
-        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links or libraries</source>
-        <translation>시나리오 %1이(가) 없습니다. journeys, troubles, feedback, community, groups, groups-pro, activity, links 또는 libraries를 사용하세요</translation>
     </message>
     <message>
         <source>no screw size fits the hole %1 of %2 mm: give the rivet nut&apos;s size</source>
@@ -58354,8 +58774,16 @@ ament_package()
         <translation>나사산 길이 없음</translation>
     </message>
     <message>
+        <source>no thread of the design has a newer library size</source>
+        <translation>더 새로운 라이브러리 크기가 있는 설계의 나사산이 없습니다</translation>
+    </message>
+    <message>
         <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
         <translation>%2 mm 구멍 %1에 맞는 나사산 크기가 없습니다: 나사산을 지정하세요</translation>
+    </message>
+    <message>
+        <source>no thread size of the libraries has that designation</source>
+        <translation>이 지정 명칭의 나사산 크기가 라이브러리에 없습니다</translation>
     </message>
     <message>
         <source>no thread type</source>
@@ -58642,6 +59070,10 @@ ament_package()
         <translation>JSON 명령이 아닙니다: %1</translation>
     </message>
     <message>
+        <source>not a JSON file: %1</source>
+        <translation>JSON 파일이 아닙니다: %1</translation>
+    </message>
+    <message>
         <source>not a MitCad Cloud command: %1</source>
         <translation>MitCad Cloud 명령이 아닙니다: %1</translation>
     </message>
@@ -58840,6 +59272,14 @@ ament_package()
     <message>
         <source>not a text or a list of texts, which the slicer reads: left out</source>
         <translation>슬라이서가 읽는 텍스트나 텍스트 목록이 아닙니다: 제외했습니다</translation>
+    </message>
+    <message>
+        <source>not a thread list</source>
+        <translation>나사산 목록이 아닙니다</translation>
+    </message>
+    <message>
+        <source>not a thread list (its format is not %1)</source>
+        <translation>나사산 목록이 아닙니다(형식이 %1이(가) 아님)</translation>
     </message>
     <message>
         <source>not a tool library: %1</source>
@@ -59746,6 +60186,10 @@ ament_package()
         <translation>면 간격띄우기</translation>
     </message>
     <message>
+        <source>offset faces carrying their tangent faces</source>
+        <translation>접하는 면을 함께 움직이는 면 오프셋</translation>
+    </message>
+    <message>
         <source>offset from %1 by its attachment offset</source>
         <translation>%1에서 부착 오프셋만큼 떨어진 위치</translation>
     </message>
@@ -60022,6 +60466,10 @@ ament_package()
         <translation>사용자 지정 나사산(표준 `custom`)에만 `custom` 크기를 지정할 수 있습니다</translation>
     </message>
     <message>
+        <source>only a custom thread can be saved as a library size</source>
+        <translation>사용자 지정 나사산만 라이브러리 크기로 저장할 수 있습니다</translation>
+    </message>
+    <message>
         <source>only a cut chooses the walls it leaves in sheet metal</source>
         <translation>판금에 남길 벽은 절단 작업에서만 지정할 수 있습니다</translation>
     </message>
@@ -60280,6 +60728,14 @@ ament_package()
     <message>
         <source>only a weld symbol has welds</source>
         <translation>용접 기호에만 용접을 지정할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>only an ISO Metric, Unified, Whitworth or trapezoidal size can be duplicated into a thread library</source>
+        <translation>ISO 미터, 유니파이, 휘트워스, 사다리꼴 크기만 나사산 라이브러리로 복제할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>only an angle dimension measures another corner of its lines</source>
+        <translation>각도 치수만 그 선들의 다른 모서리 각을 측정합니다</translation>
     </message>
     <message>
         <source>only an annotation on a view is hidden or shown again</source>
@@ -61814,6 +62270,10 @@ ament_package()
         <translation>삭제한 인쇄 프로파일: %1</translation>
     </message>
     <message>
+        <source>print settings can only be updated in My library without merging separate materials</source>
+        <translation>출력 설정은 내 라이브러리에서만 업데이트할 수 있으며, 별개의 재질 병합과 동시에 수행할 수 없습니다</translation>
+    </message>
+    <message>
         <source>print_colors must be true or false</source>
         <translation>print_colors는 true 또는 false여야 합니다</translation>
     </message>
@@ -62020,6 +62480,10 @@ ament_package()
     <message>
         <source>property_types[%1]: the type %2 is defined twice</source>
         <translation>property_types[%1]: 유형 %2이(가) 두 번 정의되었습니다</translation>
+    </message>
+    <message>
+        <source>proven by the item&apos;s history step</source>
+        <translation>항목의 이력 단계로 확인됨</translation>
     </message>
     <message>
         <source>published on the form</source>
@@ -62568,6 +63032,10 @@ ament_package()
         <translation>뒤집힌 면</translation>
     </message>
     <message>
+        <source>review the filament&apos;s print settings before updating</source>
+        <translation>업데이트하기 전에 필라멘트의 출력 설정을 검토하세요</translation>
+    </message>
+    <message>
         <source>revolution extent %1 is not known</source>
         <translation>알 수 없는 회전 범위 %1</translation>
     </message>
@@ -63060,6 +63528,10 @@ ament_package()
         <translation>둘레 방향 세그먼트</translation>
     </message>
     <message>
+        <source>select a material to update in My library</source>
+        <translation>내 라이브러리에서 업데이트할 재질을 선택하세요</translation>
+    </message>
+    <message>
         <source>select an occurrence for the %1&apos;s component</source>
         <translation>%1에 속한 구성요소의 인스턴스를 선택하세요</translation>
     </message>
@@ -63078,6 +63550,10 @@ ament_package()
     <message>
         <source>select features or bodies</source>
         <translation>기능 또는 바디를 선택하세요</translation>
+    </message>
+    <message>
+        <source>select one preset per material, printer and nozzle</source>
+        <translation>재질, 프린터 및 노즐 조합마다 프리셋을 하나씩 선택하세요</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -63170,6 +63646,10 @@ ament_package()
     <message>
         <source>settings by height ranges of objects</source>
         <translation>객체 높이 범위별 설정</translation>
+    </message>
+    <message>
+        <source>setup is for the preview only: give the component its mount setup first (build_mount_setup)</source>
+        <translation>setup은 미리보기 전용입니다. 먼저 구성요소의 장착 설정을 만드세요(build_mount_setup)</translation>
     </message>
     <message>
         <source>several annotations change together without a new name or picks</source>
@@ -64960,6 +65440,14 @@ ament_package()
         <translation>해당 절곡부</translation>
     </message>
     <message>
+        <source>that is no valid thread size id</source>
+        <translation>올바른 나사산 크기 ID가 아닙니다</translation>
+    </message>
+    <message>
+        <source>that size of My library is shadowed by the size of the same id in This project: choose the project&apos;s</source>
+        <translation>내 라이브러리의 이 크기는 이 프로젝트의 같은 ID 크기에 가려집니다. 프로젝트의 크기를 선택하세요</translation>
+    </message>
+    <message>
         <source>that version deleted the design: it has nothing to release</source>
         <translation>해당 버전에서 설계를 삭제하여 릴리스할 내용이 없습니다</translation>
     </message>
@@ -66704,6 +67192,10 @@ ament_package()
         <translation>모서리를 넘어가는 절곡부의 반지름</translation>
     </message>
     <message>
+        <source>the bend relief beside an end of the face&apos;s bend reaches into a bend beside it on the sheet&apos;s edge: a face whose edge stops further from that bend, or a narrower bend relief in the sheet&apos;s rules, leaves that bend whole</source>
+        <translation>면의 절곡 끝 옆에 있는 절곡 릴리프가 시트 가장자리에서 옆의 절곡에 닿습니다. 모서리가 그 절곡에서 더 멀리 끝나는 면이나 시트 규칙의 더 좁은 절곡 릴리프를 쓰면 그 절곡이 온전히 남습니다</translation>
+    </message>
+    <message>
         <source>the bend reliefs at the ends of a %1 mm boundary leave no flange</source>
         <translation>길이 %1 mm인 경계 양 끝의 절곡 릴리프 때문에 플랜지에 남는 재질이 없습니다</translation>
     </message>
@@ -67600,6 +68092,10 @@ ament_package()
         <translation>바닥의 두께는 0보다 커야 합니다</translation>
     </message>
     <message>
+        <source>the bound history step does not treat exactly one edge</source>
+        <translation>연결된 이력 단계가 정확히 하나의 모서리를 처리하지 않습니다</translation>
+    </message>
+    <message>
         <source>the bound length changes its own placement</source>
         <translation>연결된 길이가 자체 배치를 변경합니다</translation>
     </message>
@@ -67822,6 +68318,10 @@ ament_package()
     <message>
         <source>the build has no items</source>
         <translation>구조에 항목이 없습니다</translation>
+    </message>
+    <message>
+        <source>the built-in thread sizes are MitCad&apos;s and cannot change: duplicate a size into My library or This project</source>
+        <translation>기본 제공 나사산 크기는 MitCad의 것이므로 변경할 수 없습니다. 크기를 내 라이브러리 또는 이 프로젝트로 복제하세요</translation>
     </message>
     <message>
         <source>the built-in transfer stopped unexpectedly</source>
@@ -68270,6 +68770,18 @@ ament_package()
     <message>
         <source>the chosen parts of %1 have no bodies to show</source>
         <translation>%1의 선택한 부품에 표시할 바디가 없습니다</translation>
+    </message>
+    <message>
+        <source>the chosen screw comes in no row of %1: the hole %2 gets it as it is</source>
+        <translation>선택한 나사에 %1 크기의 행이 없습니다. 구멍 %2에는 그대로 사용됩니다</translation>
+    </message>
+    <message>
+        <source>the chosen screw has no mounting frame or no sizes and lengths: choose another screw</source>
+        <translation>선택한 나사에 장착 프레임이 없거나 크기와 길이가 없습니다. 다른 나사를 선택하세요</translation>
+    </message>
+    <message>
+        <source>the chosen screw is %1 mm thick and the hole %2 is for %3: it is not resized</source>
+        <translation>선택한 나사의 굵기는 %1 mm이고 구멍 %2은(는) %3용입니다. 크기를 변경하지 않습니다</translation>
     </message>
     <message>
         <source>the chunk %1 at an offset has a length of %2, %3 bytes left</source>
@@ -68954,6 +69466,10 @@ ament_package()
     <message>
         <source>the copies could not be taken out: %1</source>
         <translation>복사본을 제거할 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>the copies of %1 were mounted by a pattern, not repeated along its profile: edit each mount, or remove the copies and pattern it again</source>
+        <translation>%1의 복사본은 프로파일을 따라 반복된 것이 아니라 패턴으로 장착되었습니다: 각 장착을 편집하거나 복사본을 제거한 뒤 다시 패턴을 만드세요</translation>
     </message>
     <message>
         <source>the copies of %1: %2</source>
@@ -70068,6 +70584,10 @@ ament_package()
         <translation>설계가 프로젝트에 속해 있지 않습니다</translation>
     </message>
     <message>
+        <source>the design is in no project: save it in a project folder first</source>
+        <translation>설계가 프로젝트에 속해 있지 않습니다. 먼저 프로젝트 폴더에 저장하세요</translation>
+    </message>
+    <message>
         <source>the design is larger than the %1 MB a library&apos;s component may hold</source>
         <translation>설계가 라이브러리 구성요소당 크기 제한인 %1 MB를 초과합니다</translation>
     </message>
@@ -70146,6 +70666,10 @@ ament_package()
     <message>
         <source>the design&apos;s SHA-256 is %1, not %2</source>
         <translation>설계의 SHA-256은 %2이(가) 아닌 %1입니다</translation>
+    </message>
+    <message>
+        <source>the design&apos;s copy of the same id and version has other values (%1): correct the size&apos;s id or version</source>
+        <translation>설계에 있는 같은 ID와 버전의 사본은 값이 다릅니다(%1). 크기의 ID 또는 버전을 수정하세요</translation>
     </message>
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
@@ -70778,6 +71302,10 @@ ament_package()
     <message>
         <source>the edge does not run along the face: pick an edge of the face&apos;s plane</source>
         <translation>모서리가 면을 따라가지 않습니다. 해당 면과 같은 평면에 있는 모서리를 선택하세요</translation>
+    </message>
+    <message>
+        <source>the edge extension whose line it is is gone</source>
+        <translation>그 선이 속한 모서리 연장이 없어졌습니다</translation>
     </message>
     <message>
         <source>the edge faces into a hollow the part closes round</source>
@@ -71928,6 +72456,10 @@ ament_package()
         <translation>%1의 면: %2</translation>
     </message>
     <message>
+        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>절단부로 %1개 조각으로 나뉜 패널의 면이 각각 단일 영역이 아닙니다(발견된 영역 %2개)</translation>
+    </message>
+    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>나사산의 모든 면은 암나사면 또는 수나사면 중 같은 유형이어야 합니다</translation>
     </message>
@@ -71942,6 +72474,14 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>한쪽 면만 있는 표면이므로 네트워크의 모든 면을 같은 방향으로 맞출 수 없습니다</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>절단부로 %1개 조각으로 나뉜 어떤 면의 패널의 면이 각각 단일 영역이 아닙니다(발견된 영역 %2개)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
+        <translation>절단부로 %2개 조각으로 나뉜 면 %1의 패널의 면이 각각 단일 영역이 아닙니다(발견된 영역 %3개)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>
@@ -72062,6 +72602,10 @@ ament_package()
     <message>
         <source>the feature is gone</source>
         <translation>기능이 사라졌습니다</translation>
+    </message>
+    <message>
+        <source>the feature is not a custom thread</source>
+        <translation>이 피처는 사용자 지정 나사산이 아닙니다</translation>
     </message>
     <message>
         <source>the feature name is empty</source>
@@ -72196,6 +72740,10 @@ ament_package()
         <translation>인쇄 높이별 필라멘트 교체는 슬라이서 프로젝트에 저장합니다. 내보내려면 슬라이서(dialect)를 지정하세요</translation>
     </message>
     <message>
+        <source>the filament does not match the selected material</source>
+        <translation>필라멘트가 선택한 재질과 일치하지 않습니다</translation>
+    </message>
+    <message>
         <source>the filament&apos;s density is the material&apos;s density</source>
         <translation>필라멘트 밀도는 해당 재질의 밀도입니다</translation>
     </message>
@@ -72238,6 +72786,10 @@ ament_package()
     <message>
         <source>the file could not be imported because it needs more memory than the system has left%1: the import was stopped at %2 before the system would end the process, and the design is as it was before the import</source>
         <translation>파일을 가져오는 데 필요한 메모리가 시스템에 남아 있는 메모리보다 많습니다%1. 시스템이 프로세스를 종료하기 전에 %2에서 가져오기를 중단했으며 설계는 가져오기 전 상태를 유지합니다</translation>
+    </message>
+    <message>
+        <source>the file could not be read: %1</source>
+        <translation>파일을 읽을 수 없습니다: %1</translation>
     </message>
     <message>
         <source>the file could not be written: %1</source>
@@ -72470,6 +73022,10 @@ ament_package()
     <message>
         <source>the file is read-only</source>
         <translation>파일이 읽기 전용입니다</translation>
+    </message>
+    <message>
+        <source>the file is too large</source>
+        <translation>파일이 너무 큽니다</translation>
     </message>
     <message>
         <source>the file is version %1 of the document; the design uses version %2</source>
@@ -73074,6 +73630,10 @@ ament_package()
     <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>flex 쿼리에 항목의 uid가 필요합니다</translation>
+    </message>
+    <message>
+        <source>the fold&apos;s bend relief at an end of its line reaches into a bend beside that end: a fold line that stops further from that bend, or a narrower relief, leaves the bend whole</source>
+        <translation>접기 선 끝의 절곡 릴리프가 그 끝 옆의 절곡에 닿습니다. 그 절곡에서 더 멀리 끝나는 접기 선이나 더 좁은 릴리프를 쓰면 절곡이 온전히 남습니다</translation>
     </message>
     <message>
         <source>the fold&apos;s bend runs through a bead: fold clear of the bead by half its width</source>
@@ -73908,10 +74468,6 @@ ament_package()
         <translation>나사산에 맞는 구멍: %1</translation>
     </message>
     <message>
-        <source>the hole frame %1 is gone</source>
-        <translation>구멍 좌표계 %1이(가) 없어졌습니다</translation>
-    </message>
-    <message>
         <source>the hole has no position</source>
         <translation>구멍 위치가 없습니다</translation>
     </message>
@@ -74200,6 +74756,10 @@ ament_package()
         <translation>설계를 회전하기 전에 가져오기를 중단했습니다</translation>
     </message>
     <message>
+        <source>the import would give the list “%1” two sizes designated %2; nothing was imported</source>
+        <translation>가져오면 목록 “%1”에 지정 명칭이 %2인 크기가 두 개 생깁니다. 아무것도 가져오지 않았습니다</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>가져오기의 메모리 한도</translation>
     </message>
@@ -74390,6 +74950,10 @@ ament_package()
     <message>
         <source>the item&apos;s fixed length is too short to reach between its ends</source>
         <translation>항목의 고정 길이가 너무 짧아 양 끝을 잇지 못합니다</translation>
+    </message>
+    <message>
+        <source>the item&apos;s history step rounds no two edges of the face</source>
+        <translation>항목의 이력 단계는 면의 두 모서리를 둥글리지 않습니다</translation>
     </message>
     <message>
         <source>the item&apos;s nodes are all at one point</source>
@@ -75016,6 +75580,10 @@ ament_package()
         <translation>%1의 한계 또는 대상이 유효하지 않습니다</translation>
     </message>
     <message>
+        <source>the line drawn in the view is gone</source>
+        <translation>뷰에 그린 선이 없어졌습니다</translation>
+    </message>
+    <message>
         <source>the line has no direction</source>
         <translation>선에 방향이 없습니다</translation>
     </message>
@@ -75066,6 +75634,10 @@ ament_package()
     <message>
         <source>the line&apos;s offset is a number</source>
         <translation>직선의 간격띄우기 값은 숫자여야 합니다</translation>
+    </message>
+    <message>
+        <source>the lineage key of its reference</source>
+        <translation>참조의 계통 키</translation>
     </message>
     <message>
         <source>the lines and arcs drawn there branch: a boundary is one closed loop</source>
@@ -75134,6 +75706,14 @@ ament_package()
     <message>
         <source>the lip&apos;s side draft needs a draft angle, or a plastic rule to take it from</source>
         <translation>립 측면의 구배에는 구배각이 필요합니다. 구배각을 지정하거나 플라스틱 규칙에서 가져오세요</translation>
+    </message>
+    <message>
+        <source>the list could not be read: %1</source>
+        <translation>목록을 읽을 수 없습니다: %1</translation>
+    </message>
+    <message>
+        <source>the list has a size designated %1 already</source>
+        <translation>목록에 지정 명칭이 %1인 크기가 이미 있습니다</translation>
     </message>
     <message>
         <source>the list of releases is not GitHub&apos;s (%1)</source>
@@ -76138,6 +76718,10 @@ ament_package()
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>새 값을 적용하면 스케치가 과다 구속됩니다. 다른 구속조건이 동일한 자유도를 이미 제한합니다</translation>
+    </message>
+    <message>
+        <source>the newer library size cannot be taken: %1</source>
+        <translation>더 새로운 라이브러리 크기를 적용할 수 없습니다: %1</translation>
     </message>
     <message>
         <source>the next part number is a whole number from 1 on</source>
@@ -77412,8 +77996,16 @@ ament_package()
         <translation>패턴이 복사본 %1개를 만듭니다. 배율 설정의 개수인 %2개를 초과합니다</translation>
     </message>
     <message>
+        <source>the pattern makes no copies of %1: pattern its occurrence, with the Pattern Type Components</source>
+        <translation>패턴이 %1의 복사본을 만들지 않습니다: 패턴 유형을 구성요소로 하여 해당 인스턴스를 패턴화하세요</translation>
+    </message>
+    <message>
         <source>the pattern needs a direction</source>
         <translation>패턴에 방향을 지정해야 합니다</translation>
+    </message>
+    <message>
+        <source>the pattern of %1 fails: %2</source>
+        <translation>%1의 패턴이 실패했습니다: %2</translation>
     </message>
     <message>
         <source>the pattern offset must be finite</source>
@@ -77478,6 +78070,10 @@ ament_package()
     <message>
         <source>the pattern&apos;s guide curve is gone: its copies are plain copies again</source>
         <translation>패턴의 가이드 곡선이 없어 복사본이 다시 일반 복사본으로 바뀌었습니다</translation>
+    </message>
+    <message>
+        <source>the pattern: %1</source>
+        <translation>패턴: %1</translation>
     </message>
     <message>
         <source>the patterned item</source>
@@ -77786,6 +78382,10 @@ ament_package()
     <message>
         <source>the place must be finite, got %1 at %2</source>
         <translation>위치 좌표는 유한해야 합니다. %2 위치의 입력값: %1</translation>
+    </message>
+    <message>
+        <source>the place of %1 is not an occurrence of the sketch&apos;s component</source>
+        <translation>%1의 위치는 스케치 구성요소의 발생 인스턴스가 아닙니다</translation>
     </message>
     <message>
         <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
@@ -78408,6 +79008,10 @@ ament_package()
         <translation>점군에 표시할 점의 수는 1~%1 범위여야 합니다. 입력값: %2</translation>
     </message>
     <message>
+        <source>the points the line drawn in the view refers to are no longer in the view</source>
+        <translation>뷰에 그린 선이 참조하는 점이 더 이상 뷰에 없습니다</translation>
+    </message>
+    <message>
         <source>the points to draw must be at least 1</source>
         <translation>그릴 점이 1개 이상이어야 합니다</translation>
     </message>
@@ -78566,6 +79170,10 @@ ament_package()
     <message>
         <source>the print plates write the bodies they hold: leave out visible</source>
         <translation>인쇄 플레이트에 들어 있는 바디를 기록합니다. visible은 생략하세요</translation>
+    </message>
+    <message>
+        <source>the print settings changed since the review; reopen Import Presets to review them again</source>
+        <translation>검토 후 출력 설정이 변경되었습니다. 프리셋 가져오기를 다시 열어 검토하세요</translation>
     </message>
     <message>
         <source>the print settings were imported before their templates were read, so the printer&apos;s start and end G-code and other template values may be the base preset&apos;s: import the printer and its materials again with Import from Slicer…, the first row of Send to Slicer</source>
@@ -79300,8 +79908,20 @@ ament_package()
         <translation>조립품의 투영이 최신 상태입니다</translation>
     </message>
     <message>
+        <source>the proofs name an edge in several histories</source>
+        <translation>증명이 여러 이력에서 모서리를 지정합니다</translation>
+    </message>
+    <message>
+        <source>the proofs of the edge recipe&apos;s topology name different edges</source>
+        <translation>모서리 레시피의 토폴로지 증명이 서로 다른 모서리를 지정합니다</translation>
+    </message>
+    <message>
         <source>the property forms file is from a newer version of MitCad</source>
         <translation>더 최신 버전의 MitCad에서 만든 속성 양식 파일입니다</translation>
+    </message>
+    <message>
+        <source>the property name %1 holds a brace</source>
+        <translation>속성 이름 %1에 중괄호가 들어 있습니다</translation>
     </message>
     <message>
         <source>the pull direction has no length</source>
@@ -80360,6 +80980,10 @@ ament_package()
         <translation>같은 곡선이 여러 번 지정되었습니다. 중복 선택을 제거하세요.</translation>
     </message>
     <message>
+        <source>the same id and version were seen with other values (%1): correct the size&apos;s id or version</source>
+        <translation>같은 ID와 버전이 다른 값으로 확인되었습니다(%1). 크기의 ID 또는 버전을 수정하세요</translation>
+    </message>
+    <message>
         <source>the same on the remote</source>
         <translation>원격의 내용과 같음</translation>
     </message>
@@ -81286,6 +81910,10 @@ ament_package()
         <translation>스케치가 다른 구성요소에 있습니다</translation>
     </message>
     <message>
+        <source>the sketch is not in the design</source>
+        <translation>스케치가 디자인에 없습니다</translation>
+    </message>
+    <message>
         <source>the sketch is not on a curved face</source>
         <translation>스케치가 곡면 위에 있지 않습니다</translation>
     </message>
@@ -81974,6 +82602,10 @@ ament_package()
         <translation>태양 기어의 잇수는 5 이상인 정수여야 합니다</translation>
     </message>
     <message>
+        <source>the supplementary angle is flipped from the sector it measures: give it without the rays&apos; ways</source>
+        <translation>보각은 측정하는 부채꼴을 기준으로 전환됩니다. 광선의 방향 없이 지정하세요</translation>
+    </message>
+    <message>
         <source>the support has no normal at the end</source>
         <translation>지지면의 끝에 법선이 없습니다</translation>
     </message>
@@ -82506,8 +83138,24 @@ ament_package()
         <translation>세 번째 체인: %1</translation>
     </message>
     <message>
+        <source>the thread came from no thread library</source>
+        <translation>이 나사산은 나사산 라이브러리에서 온 것이 아닙니다</translation>
+    </message>
+    <message>
+        <source>the thread has no designation: give the library size one</source>
+        <translation>나사산에 지정 명칭이 없습니다. 라이브러리 크기에 지정 명칭을 입력하세요</translation>
+    </message>
+    <message>
         <source>the thread length must be greater than zero, got %1</source>
         <translation>나사산 길이는 0보다 커야 합니다. 입력된 값: %1</translation>
+    </message>
+    <message>
+        <source>the thread library has no such size</source>
+        <translation>나사산 라이브러리에 해당 크기가 없습니다</translation>
+    </message>
+    <message>
+        <source>the thread list was changed outside MitCad since it was shown: refresh the Thread Library and try again</source>
+        <translation>표시된 이후 MitCad 밖에서 나사산 목록이 변경되었습니다. 나사산 라이브러리를 새로 고친 후 다시 시도하세요</translation>
     </message>
     <message>
         <source>the thread offset must not be negative, got %1</source>
@@ -82520,6 +83168,10 @@ ament_package()
     <message>
         <source>the thread reaches the end of the wall where it is to fade out: a fade needs wall past the thread</source>
         <translation>나사산의 점감 방향 쪽에서 나사산이 벽의 끝에 닿습니다. 점감 구간을 만들려면 나사산 너머로 벽이 더 이어져야 합니다</translation>
+    </message>
+    <message>
+        <source>the thread whose lines the dimension was picked on is gone</source>
+        <translation>치수를 선택한 나사산의 선이 없어졌습니다</translation>
     </message>
     <message>
         <source>the thread&apos;s %1 must be a finite length of 0 or more, got %2</source>
@@ -82576,6 +83228,10 @@ ament_package()
     <message>
         <source>the thread&apos;s undercut runs past the end of the wall: narrow the undercut or shorten the thread</source>
         <translation>나사산의 언더컷이 벽의 끝을 넘어갑니다. 언더컷 너비를 줄이거나 나사산 길이를 줄이세요</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s values could not be read</source>
+        <translation>나사산 값을 읽을 수 없습니다</translation>
     </message>
     <message>
         <source>the three planes do not meet in one point</source>
@@ -82768,6 +83424,10 @@ ament_package()
     <message>
         <source>the tools do not close off the region of a cell: it is open where the surfaces end; extend them or add a surface or a plane across the gap</source>
         <translation>도구가 셀의 영역을 완전히 둘러싸지 않습니다. 표면이 끝나는 곳이 열려 있으므로 기존 표면을 연장하거나 틈에 표면이나 평면을 추가하세요</translation>
+    </message>
+    <message>
+        <source>the topology of its edge recipe (%1)</source>
+        <translation>모서리 레시피의 토폴로지 (%1)</translation>
     </message>
     <message>
         <source>the torus section is too large for its diameter</source>
@@ -83234,6 +83894,10 @@ ament_package()
         <translation>뷰에 바디 %1%2이(가) 표시되지 않습니다</translation>
     </message>
     <message>
+        <source>the view does not show the body of the thread&apos;s lines</source>
+        <translation>뷰에 나사산 선의 바디가 표시되지 않습니다</translation>
+    </message>
+    <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>뷰에 윤곽선을 선택한 바디가 표시되지 않습니다</translation>
     </message>
@@ -83272,6 +83936,10 @@ ament_package()
     <message>
         <source>the view sees no tangent point of the circle that way</source>
         <translation>원의 접점이 그 방향으로 보이지 않음</translation>
+    </message>
+    <message>
+        <source>the view sees the thread at a slant: its diameter is measured from the side or end on</source>
+        <translation>뷰가 나사산을 비스듬히 보고 있습니다. 지름은 옆이나 끝에서 측정해야 합니다</translation>
     </message>
     <message>
         <source>the view shows no edge of the %1 joint of %2 and %3</source>
@@ -84294,8 +84962,16 @@ ament_package()
         <translation>이 판재에 패널이 없습니다</translation>
     </message>
     <message>
+        <source>this thread size is conflicting: its id and version were seen with other values. Correct its id or version in the Thread Library first</source>
+        <translation>이 나사산 크기는 충돌 상태입니다. ID와 버전이 다른 값으로 확인되었습니다. 먼저 나사산 라이브러리에서 ID 또는 버전을 수정하세요</translation>
+    </message>
+    <message>
         <source>those points are not kept on the sketch plane</source>
         <translation>해당 점은 스케치 평면 위에 유지되지 않습니다</translation>
+    </message>
+    <message>
+        <source>thread library command</source>
+        <translation>나사산 라이브러리 명령</translation>
     </message>
     <message>
         <source>thread mill</source>
@@ -84304,6 +84980,10 @@ ament_package()
     <message>
         <source>thread type %1 is not supported</source>
         <translation>나사산 유형 %1은 지원하지 않습니다</translation>
+    </message>
+    <message>
+        <source>thread_library.save_size takes a custom thread (`feature`) or its `major` diameter and `pitch` (and `basis`)</source>
+        <translation>thread_library.save_size에는 사용자 지정 나사산(`feature`) 또는 `major` 지름과 `pitch`(및 `basis`)가 필요합니다</translation>
     </message>
     <message>
         <source>threading at a constant surface speed</source>
@@ -85794,6 +86474,10 @@ ament_package()
         <translation>조립품에 저장된 위치</translation>
     </message>
     <message>
+        <source>where walls of the sheet meet without a bend, a rip would shorten a formed bend that a hole or cut-out across it splits; the conversion cannot end such a bend at a rip</source>
+        <translation>시트의 벽이 굽힘 없이 만나는 곳에서는 찢김이 구멍이나 절단부가 가로질러 나눈 성형 굽힘을 짧게 만듭니다. 변환은 그런 굽힘을 찢김에서 끝낼 수 없습니다</translation>
+    </message>
+    <message>
         <source>whether it scales alike along every axis was not decoded</source>
         <translation>모든 축에 동일한 축척을 사용하는지 해석할 수 없습니다.</translation>
     </message>
@@ -85892,6 +86576,10 @@ ament_package()
         <translation>파일 쓰는 중</translation>
     </message>
     <message>
+        <source>written by a newer MitCad (schema version %1; this MitCad reads up to %2): not loaded</source>
+        <translation>더 새로운 MitCad에서 작성됨(스키마 버전 %1, 이 MitCad는 %2까지 읽음): 불러오지 않음</translation>
+    </message>
+    <message>
         <source>yes or no</source>
         <translation>예 또는 아니요</translation>
     </message>
@@ -85970,10 +86658,6 @@ ament_package()
     <message>
         <source>“%1” is no body</source>
         <translation>“%1”은(는) 바디가 아닙니다</translation>
-    </message>
-    <message>
-        <source>“%1” is no choice for a preset of a name the target has: copy or override</source>
-        <translation>“%1”은(는) 대상에 같은 이름의 사전 설정이 있을 때 사용할 수 있는 옵션이 아닙니다. copy 또는 override를 지정하세요</translation>
     </message>
     <message>
         <source>“%1” is no color #RRGGBB</source>

@@ -565,6 +565,11 @@ impl<K: Kernel> Document<K> {
         if !found_edges.is_empty() {
             saved.to_mut().found_edges = Arc::new(found_edges);
         }
+        // Where the features' edges were (mitcad#4547).
+        let edge_places = self.edge_places_to_save(&saved);
+        if !edge_places.is_empty() {
+            saved.to_mut().edge_places = Arc::new(edge_places);
+        }
         saved
     }
 
@@ -597,11 +602,25 @@ impl<K: Kernel> Document<K> {
         let text = std::fs::read_to_string(&resolved)
             .map_err(|e| invalid(format!("{name}: cannot read {} ({e})", link.path)))?;
         let updated_from = format!("{name} is updated from {}", link.path);
+        let source = crate::file::load_state_at(&text, &resolved)
+            .map(|(state, _)| state)
+            .map_err(|e| invalid(e.to_string()));
+        // The design's properties as edited (mitcad#4504): its root's, or
+        // its one component's.
+        let linked = match &source {
+            Ok(design) if link.board.is_none() && link.parts.is_none() => {
+                let top = super::link_tree::single_component(design)
+                    .map_or(crate::ids::ComponentUid::ROOT, |top| top.component);
+                vec![(
+                    component,
+                    super::linked_properties::design_properties(design, top),
+                )]
+            }
+            _ => Vec::new(),
+        };
         let read = LinkRead {
             component,
-            source: crate::file::load_state_at(&text, &resolved)
-                .map(|(state, _)| state)
-                .map_err(|e| invalid(e.to_string())),
+            source,
             resolved: &resolved,
             digest: digest(&text),
             once: false,
@@ -628,6 +647,7 @@ impl<K: Kernel> Document<K> {
         let mut next = self.state.clone();
         super::link_updates::apply_link_updates(&mut next, updates)?;
         let mut more = super::link_tree::apply_tree_updates(&mut next, trees)?;
+        next.take_linked_properties(linked);
         next.prune_library_sources(&before);
         // The references to the linked bodies' faces stay on their faces
         // (mitcad#3087).

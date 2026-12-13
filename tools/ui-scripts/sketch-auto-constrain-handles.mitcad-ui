@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: MIT
+# Auto Constrain and Fit Point Spline tangent handles (mitcad#4567, GitHub
+# mitcad/Mitcad#1597) on sketch-auto-constrain-handles.json (Sketch1 on
+# XY: the spline c5 through four fixed points, the handle after p2 held
+# level and the handle after p3 6 mm long, 2 degrees of freedom):
+#   1. Auto Constrain with nothing selected previews the level handle's
+#      length and the other handle's angle, the sketch fully constrained.
+#   2. OK: one undo step with the two handle dimensions; undone, the
+#      2 degrees of freedom are back.
+# Run by tools/ui-sketch-auto-constrain-handles-test.sh in the Floating and
+# the Docked layout.
+expect-ever 'View area'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch Sketch1: 2 DOF$'
+command view.fit
+wait-idle
+capture-undo-depth baseline
+
+# 1. The whole sketch.
+mark
+command sketch.auto_constrain
+wait-log '^Command Auto Constrain started'
+wait-log '^Preview Auto Constrain added: handle_angle 1, handle_length 1 \(dof 0\)$'
+wait-log '^Preview Auto Constrain: ok'
+expect-no-log '^Preview Auto Constrain: failed'
+screenshot '${MITCAD_TEST_WORK}/sketch-auto-constrain-handles.png'
+
+# 2. OK, one undo step.
+mark
+key Return
+wait-log '^Added Auto Constrain$'
+expect-log '^Auto Constrain added: handle_angle 1, handle_length 1 \(dof 0\)$'
+expect-undo-depth ${baseline} 1
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^0$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=handle_angle.handle '^c5:p3:after$'
+mark
+key ctrl+z
+expect-undo-depth ${baseline} 0
+wait-log '^Sketch Sketch1: 2 DOF$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^2$'
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

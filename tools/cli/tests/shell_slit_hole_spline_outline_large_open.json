@@ -1,0 +1,27 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#4422 (the stress corpus' item S1337 on its own script): the outline of shell_slit_hole_spline_outline.json at 600 times the size, a closed periodic spline outline 2400 mm across extruded 1000 mm, a blind hole 150 mm across and 500 mm deep from the top whose rim reaches 0.00001 mm short of the outline's +X point. The outline's tangent there is not square to X, so the hole breaks through the side by a slit with knife edges. Shelled 64 mm inside with the top removed: the knife edges vanish in the inward offset, and the cavity is built from the body with the hole filled, less the hole grown by the wall. Before, the check that the filled body less the hole's cylinder gives the body back found the filled body outside the cylinder and the body as large as the whole body (3.18e9 mm3, against a tolerance of 31845): the boolean took the filled body's face on the spline side, rebuilt over the slit, for a face other than the body's side, though it lies on it within a few millionths of the body's size. The check now measures again with the fuzzy value of the body's size."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"type": "point", "at": [1200.0, 0.0], "fixed": true, "id": "p1"},
+    {"type": "point", "at": [909.0, 606.0], "fixed": true, "id": "p2"},
+    {"type": "point", "at": [0.0, 720.0], "fixed": true, "id": "p3"},
+    {"type": "point", "at": [-909.0, 606.0], "fixed": true, "id": "p4"},
+    {"type": "point", "at": [-1200.0, 0.0], "fixed": true, "id": "p5"},
+    {"type": "point", "at": [-789.0, -526.0], "fixed": true, "id": "p6"},
+    {"type": "point", "at": [-0.0, -880.0], "fixed": true, "id": "p7"},
+    {"type": "point", "at": [789.0, -526.0], "fixed": true, "id": "p8"},
+    {"type": "fitted_spline", "points": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "closed": true, "id": "c9"}]}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c9}"}],
+    "extent": {"type": "distance", "distance": 1000.0}, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 500.0],
+    "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [1124.99999, 0.0], "diameter": 150.0,
+    "height": 500.0, "operation": "cut", "participants": ["F2.b0"]}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"body": "F2.b0", "faces": 5}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "shell", "body": "F2.b0", "faces": ["F2:end(r{c9})"],
+    "inside": 64.0, "outside": 0}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F2.b0", "has_face": "F4:offset(F2:side(c9))"}},
+  {"expect": {"body": "F2.b0", "has_face": "F4:offset(F3:side0)"}}
+]

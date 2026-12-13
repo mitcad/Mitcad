@@ -4,7 +4,9 @@
 //! View › Show, the eyes of each component's Bodies, Sketches and
 //! Construction folders (mitcad#1771) and of the root's Annotations folder
 //! (mitcad#2041), the sketches whose dimensions are
-//! drawn outside sketch mode (mitcad#1772), and the favourite parameters.
+//! drawn outside sketch mode (mitcad#1772), the joints drawn in the view by
+//! their eyes and their Joints folders' (mitcad#4351), and the favourite
+//! parameters.
 //! Each change is an undo step that recomputes nothing, as the light bulbs
 //! are (`browser.rs`).
 
@@ -58,6 +60,15 @@ pub struct DisplayState {
     /// occurrence (mitcad#3244, `selectable.rs`).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub unselectable: BTreeSet<super::selectable::Unselectable>,
+    /// The joints and as-built joints whose own eyes draw their frames in
+    /// the view (mitcad#4351); none until the user turns one on.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub shown_joints: BTreeSet<FeatureUid>,
+    /// Where each sketch of a component without links was made
+    /// (mitcad#4478, `sketch_places.rs`): an occurrence path from the root
+    /// (`O1/O4`), by sketch. None in designs saved before.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sketch_places: BTreeMap<FeatureUid, String>,
 }
 
 /// A component's Browser folder with an eye of its own (mitcad#1771): its
@@ -74,6 +85,11 @@ pub enum Folder {
     /// library component's mount frames), hidden for it alone; what Place
     /// Component and Joint use of them works hidden too.
     Origins,
+    /// The component's joints and as-built joints drawn in the view by
+    /// their frames (mitcad#4351). Unlike the other folders it is off until
+    /// its eye turns it on: then every joint of the component is drawn,
+    /// whatever its own eye says.
+    Joints,
 }
 
 /// The folders of one component hidden by their eyes (mitcad#1771): the
@@ -99,6 +115,11 @@ pub struct HiddenFolders {
     /// The component's origin and joint origins (mitcad#3997).
     #[serde(default, skip_serializing_if = "is_false")]
     pub origins: bool,
+    /// The component's Joints folder shown by its eye (mitcad#4351): the
+    /// one folder that is hidden until the user shows it, so a design saved
+    /// before it draws no joint.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub joints_shown: bool,
 }
 
 impl HiddenFolders {
@@ -114,6 +135,7 @@ impl HiddenFolders {
             Folder::Construction => self.construction,
             Folder::Annotations => self.annotations,
             Folder::Origins => self.origins,
+            Folder::Joints => !self.joints_shown,
         }
     }
 
@@ -124,6 +146,7 @@ impl HiddenFolders {
             Folder::Construction => self.construction = hidden,
             Folder::Annotations => self.annotations = hidden,
             Folder::Origins => self.origins = hidden,
+            Folder::Joints => self.joints_shown = !hidden,
         }
     }
 }
@@ -166,11 +189,15 @@ impl DisplayState {
     }
 
     /// Whether a component's folder is shown by its eye (mitcad#1771):
-    /// every folder is until the user hides it.
+    /// every folder is until the user hides it, but the Joints folder,
+    /// which is hidden until the user shows it (mitcad#4351).
     pub fn folder_shown(&self, component: ComponentUid, folder: Folder) -> bool {
-        self.folders
+        !self
+            .folders
             .get(&component)
-            .is_none_or(|hidden| !hidden.hides(folder))
+            .copied()
+            .unwrap_or_default()
+            .hides(folder)
     }
 }
 
@@ -467,6 +494,8 @@ impl<K: Kernel> Document<K> {
             (Folder::Annotations, false) => "Hide Annotations",
             (Folder::Origins, true) => "Show Origins",
             (Folder::Origins, false) => "Hide Origins",
+            (Folder::Joints, true) => "Show Joints",
+            (Folder::Joints, false) => "Hide Joints",
         };
         self.apply_with(|state| {
             let mut hidden = state
@@ -567,4 +596,79 @@ impl<K: Kernel> Document<K> {
             })
             .collect()
     }
+
+    // The eye of a joint's row (mitcad#4351): display state as the folders'
+    // eyes, each change an undo step that recomputes nothing.
+
+    /// Draws a joint's or an as-built joint's frames in the view or stops
+    /// drawing them by its own eye (`Show Joint1`, `Hide Joint1`) unless
+    /// nothing changes. Its definition stays as it is; another feature is
+    /// refused. Its component's Joints folder, shown, draws it whatever
+    /// its own eye says ([`Document::joint_drawn`]).
+    pub fn set_joint_shown(&mut self, joint: FeatureUid, shown: bool) -> Result<(), ModelError> {
+        let Some(entry) = self.state.entry(joint) else {
+            return Err(invalid(format!("{joint} does not exist")));
+        };
+        if !has_joint_eye(&entry.def) {
+            return Err(invalid(format!(
+                "{} is not a joint whose frames can be shown",
+                entry.name
+            )));
+        }
+        if self.state.display.shown_joints.contains(&joint) == shown {
+            return Ok(());
+        }
+        // Whole labels, each a message of its own (mitcad#1284).
+        let label = if shown {
+            format!("Show {}", entry.name)
+        } else {
+            format!("Hide {}", entry.name)
+        };
+        self.apply_with(|state| {
+            if shown {
+                state.display.shown_joints.insert(joint);
+            } else {
+                state.display.shown_joints.remove(&joint);
+            }
+            Ok((label, (), false))
+        })
+    }
+
+    /// The joints and as-built joints whose own eyes are on (mitcad#4351)
+    /// that are in the design, in uid order.
+    pub fn joints_shown(&self) -> Vec<FeatureUid> {
+        self.state
+            .display
+            .shown_joints
+            .iter()
+            .copied()
+            .filter(|uid| {
+                self.state
+                    .entry(*uid)
+                    .is_some_and(|entry| has_joint_eye(&entry.def))
+            })
+            .collect()
+    }
+
+    /// Whether the view draws a joint's frames (mitcad#4351): its own eye
+    /// on, or its component's Joints folder shown. False for a feature
+    /// that is no joint or not there.
+    pub fn joint_drawn(&self, joint: FeatureUid) -> bool {
+        self.state.entry(joint).is_some_and(|entry| {
+            has_joint_eye(&entry.def)
+                && (self.state.display.shown_joints.contains(&joint)
+                    || self
+                        .state
+                        .display
+                        .folder_shown(entry.component, Folder::Joints))
+        })
+    }
+}
+
+/// Whether a feature's row has the eye that draws its frames in the view
+/// (mitcad#4351): a joint or an as-built joint. A constraint set, a rigid
+/// group and a motion link have no frame of their own to draw; a joint
+/// origin has its light bulb.
+pub(crate) fn has_joint_eye(def: &FeatureDef) -> bool {
+    matches!(def, FeatureDef::Joint(_) | FeatureDef::AsBuiltJoint(_))
 }

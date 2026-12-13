@@ -35,4 +35,16 @@ namespace mitcad::geometry::detail {
 // axis).
 ShapePtr seams_moved_from(const Shape& target, const Shape& tool);
 
+// (mitcad#4417) A copy of `body` whose faces that go once round an axis
+// and have, beside their seam edge, an edge they use once lying along the
+// seam's line (a cylinder or a drafted cylinder's cone cut flat along that
+// line down to a step: the seam below the step, the cut's edge above it,
+// one vertex between them) have the seam moved away from that edge as
+// seams_moved_from moves it from a tool body. The geometry kernel's wall
+// of such a body (Shell) failed with either face at the cut removed: the
+// offset of the step and the cut face moves the corner off the line, and
+// the wall's edges crossed the seam at the vertex they all share. Null
+// when no face is such or none could be rebuilt.
+ShapePtr seams_moved_from_lone_edges(const Shape& body);
+
 } // namespace mitcad::geometry::detail

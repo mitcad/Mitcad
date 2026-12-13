@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "MessageLog.hpp"
 
+#include <algorithm>
+
 #include <QJsonDocument>
 #include <QJsonValue>
 #include <QStringList>
@@ -48,7 +50,7 @@ int MessageLog::lifetime(NoticeLevel level) {
 
 bool MessageLog::add(const QString& text, NoticeLevel level, const QString& feature, const QDateTime& time,
                      const QString& action, const QString& source, const QString& subject,
-                     const QJsonArray& places, const MessageDetails& details) {
+                     const QJsonArray& places, const MessageDetails& details, bool notice, bool refusal) {
   // A message with a button waits for its answer (mitcad#1416): a hint, a
   // progress line or a cleared status line does not take it away.
   const bool waiting = m_full && !m_full->action.isEmpty() &&
@@ -59,10 +61,18 @@ bool MessageLog::add(const QString& text, NoticeLevel level, const QString& feat
     }
     return false;
   }
-  m_cleared = false; // the stub is this message's again
+  // A hint kept out of the band (mitcad#4535): to the history only; the
+  // band, its stub and a cleared band (clear) stay as they are. A hint with
+  // a button or a notice is shown as any message.
+  const bool quiet = !m_hintsShown && level == NoticeLevel::Hint && action.isEmpty() && !notice;
+  if (!quiet) {
+    m_cleared = false; // the stub is this message's again
+  }
   if (!m_entries.empty() && m_entries.front().text == text && m_entries.front().level == level &&
       m_entries.front().feature == feature) {
     MessageEntry& same = m_entries.front();
+    // Shown once, it is no quiet entry: the stub stays the band's latest.
+    same.quiet = same.quiet && quiet;
     same.time = time;
     same.action = action;
     same.source = source; // the newest one's (mitcad#1621)
@@ -70,19 +80,41 @@ bool MessageLog::add(const QString& text, NoticeLevel level, const QString& feat
     same.resolved = false;
     same.places = places; // where it is now (mitcad#3273)
     same.details = details; // the newest send's (mitcad#4397)
+    same.refusal = same.refusal || refusal; // in the warning history (mitcad#4510)
     ++same.count;
   } else {
     m_entries.push_front(
-        {time, level, text, feature, 1, action, source, subject, false, places, ++m_numbered, details});
+        {time, level, text, feature, 1, action, source, subject, false, places, ++m_numbered, details, quiet,
+         refusal});
     while (static_cast<int>(m_entries.size()) > kMaxEntries) {
       m_entries.pop_back();
     }
+  }
+  if (quiet) {
+    return false; // in the history only
   }
   if ((m_full && rank(m_full->level) > rank(level)) || waiting) {
     return false; // the problem shown stays; this one is in the history
   }
   m_full = m_entries.front();
   return true;
+}
+
+bool MessageLog::setHintsShown(bool shown) {
+  if (m_hintsShown == shown) {
+    return false;
+  }
+  m_hintsShown = shown;
+  return true;
+}
+
+const MessageEntry* MessageLog::banded() const {
+  for (const MessageEntry& entry : m_entries) {
+    if (!entry.quiet) {
+      return &entry;
+    }
+  }
+  return nullptr;
 }
 
 bool MessageLog::expire() {
@@ -162,7 +194,7 @@ const MessageEntry* MessageLog::shownError(const QString& prefix) const {
     shownEntry = &*m_full;
     break;
   case Shown::Stub:
-    shownEntry = &m_entries.front();
+    shownEntry = banded();
     break;
   case Shown::None:
     break;
@@ -210,6 +242,23 @@ QString MessageLog::commandSubject(const QJsonObject& command) {
       .arg(name, target.isEmpty() ? QStringLiteral("design") : target.join(QLatin1Char(',')));
 }
 
+bool MessageLog::inWarningHistory(const MessageEntry& entry) {
+  return entry.level == NoticeLevel::Warning || entry.refusal;
+}
+
+std::vector<const MessageEntry*> MessageLog::warningHistory() const {
+  std::vector<const MessageEntry*> listed;
+  for (const MessageEntry& entry : m_entries) {
+    if (inWarningHistory(entry)) {
+      listed.push_back(&entry);
+    }
+  }
+  // Newest first by time; the same time keeps the history's order.
+  std::stable_sort(listed.begin(), listed.end(),
+                   [](const MessageEntry* a, const MessageEntry* b) { return a->time > b->time; });
+  return listed;
+}
+
 bool MessageLog::leavesStub(const MessageEntry& entry) {
   // A routine notice frees the band's row when it goes (mitcad#3203); a
   // problem, or a message that came with a button, leaves its stub.
@@ -221,10 +270,10 @@ MessageLog::Shown MessageLog::shown() const {
     return Shown::Full;
   }
   // A stub of an error put right is no stub (mitcad#2181), nor one of a
-  // routine notice (mitcad#3203).
-  return m_entries.empty() || m_cleared || m_entries.front().resolved || !leavesStub(m_entries.front())
-             ? Shown::None
-             : Shown::Stub;
+  // routine notice (mitcad#3203). A hint kept out of the band is not its
+  // latest message (mitcad#4535).
+  const MessageEntry* latest = banded();
+  return latest == nullptr || m_cleared || latest->resolved || !leavesStub(*latest) ? Shown::None : Shown::Stub;
 }
 
 } // namespace mitcad

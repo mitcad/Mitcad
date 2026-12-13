@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: MIT
+# An angle dimension's sector (mitcad#4500) on drawing-angle-sector.json: a
+# block with both top edges chamfered 45 degrees, seen in Drawing1's front
+# view at 1:1 (the model's (x, z) on the sheet at (140 + x, 135 + z)): the
+# top edge from (144, 165) to (156, 165), the right chamfer from (156, 165)
+# down to (160, 161), an Edge Extension (annotation 1) running the top edge
+# on to x 167.
+#   1. Line: a thin line drawn in the view from the chamfer's lower end
+#      (snapped: it refers to the model) up to about (160, 180), where
+#      the click's pixel lands (annotation 2).
+#   2. Dimension, Type Angle: the top edge, then the chamfer. The preview
+#      follows the pointer: below the corner, inside the part, 135 degrees
+#      between the far ends; out beyond the top edge's end under the
+#      chamfer, 45 degrees from the top line's extension. The click there
+#      places 45 degrees (annotation 3).
+#   3. Flip to Supplementary Angle in its context menu: 135, again: 45,
+#      each one edit; Ctrl+Z gives 135 back.
+#   4. Angle on the Edge Extension's line and the chamfer, placed outside:
+#      45 degrees (annotation 4); on the line drawn in the view and the
+#      chamfer: 45 degrees (annotation 5). Both lines are clicked beside
+#      the view's box: the click asks about the line's view.
+# Run by tools/ui-drawing-angle-sector-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. The line drawn in the view, its first point on the chamfer's end.
+mark
+command drawing.line
+wait-log '^Drawing tool: Line'
+wait-idle
+drawing-sheet-click 160.3 161.3
+wait-log '^Drawing point 1 at 160[.]0,161[.]0 [(]snapped[)]$'
+# Near nothing, it lands on the pixel's place: a tenth or two off.
+drawing-sheet-click 160 180
+wait-log '^Drawing point 2 at (159[.]9|160[.]0),(179[.]8|179[.]9|180[.]0)$'
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"line")(?=.*"refs":\[\{"body":"F1[.]b0")'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 2. The angle between the top edge and the chamfer, Type Angle.
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+qt-choice drawingOption_type 'Angle'
+wait-log '^Drawing option type: angle$'
+wait-idle
+mark
+drawing-sheet-click 150 165
+wait-log '^Drawing picked line [(]1[)]'
+wait-idle
+drawing-sheet-click 158 163
+wait-log '^Drawing picked line [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+# Inside the part, below the corner: the far ends' sector.
+mark
+drawing-sheet-move 153 158
+wait-log '^Drawing preview: angle --$'
+wait-log '^Drawing preview value: 135'
+wait-idle
+# Out beyond the top edge's end, under the chamfer: the top line's
+# extension against the chamfer.
+mark
+drawing-sheet-move 166 163
+wait-log '^Drawing preview: angle a-$'
+wait-log '^Drawing preview value: 45'
+wait-idle
+# Back inside: the preview switches back.
+mark
+drawing-sheet-move 153 158
+wait-log '^Drawing preview: angle --$'
+wait-idle
+mark
+drawing-sheet-move 166 163
+wait-log '^Drawing preview: angle a-$'
+wait-idle
+mark
+drawing-sheet-click 166 163
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"angle")'
+wait-log '^Drawing annotations drawn: .*[|: ]3 = 45.( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 3. Flip to Supplementary Angle: 135, then 45 again; Ctrl+Z: 135.
+mark
+click-logged '^Drawing annotation 3 at '
+wait-log '^Drawing annotation 3 selected'
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 3 at ' 'Flip to Supplementary Angle'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"supplementary":true)'
+wait-log '^Drawing annotations drawn: .*[|: ]3 = 135.( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-log '^Drawing annotation 3 at '
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 3 at ' 'Flip to Supplementary Angle'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"supplementary":true)'
+wait-log '^Drawing annotations drawn: .*[|: ]3 = 45.( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawing annotations drawn: .*[|: ]3 = 135.( [|].*)?$'
+wait-idle
+key Escape
+wait-idle
+
+# 4. The Edge Extension's line beyond the chamfer, then the chamfer,
+#    placed outside: 45 degrees from the extension.
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+mark
+drawing-sheet-click 164 165
+wait-log '^Drawing picked line [(]1[)]: .*"kind":"extension_line"'
+wait-idle
+drawing-sheet-click 158 163
+wait-log '^Drawing picked line [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 166 163
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"angle")(?=.*"extension_line")'
+wait-log '^Drawing annotations drawn: .*[|: ]4 = 45.( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+# The line drawn in the view above the chamfer's lower end, then the
+# chamfer, placed between them: 45 degrees.
+mark
+drawing-sheet-click 160 172
+wait-log '^Drawing picked line [(]1[)]: .*"kind":"view_line"'
+wait-idle
+drawing-sheet-click 158 163
+wait-log '^Drawing picked line [(]2[)]'
+wait-log '^Drawing placing view'
+wait-idle
+mark
+drawing-sheet-click 157 171
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"angle")(?=.*"view_line")'
+# The line's free end is a pixel's place, so it leans a little (0.21
+# degrees at the test's zoom, 44.79 shown): 44.5 to 45.4.
+wait-log '^Drawing annotations drawn: .*[|: ]5 = (44[.][5-9]|45|45[.][0-4])[0-9]*.( [|].*)?$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+expect-never 'TestDriver: FAIL'

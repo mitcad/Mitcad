@@ -400,6 +400,13 @@ pub struct TitleBlock {
     /// YYYY-MM-DD.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub date: Option<String>,
+    /// The sheet's values of named properties (mitcad#4505: a template's
+    /// own properties, filled in in Sheet…): a field's `{Checked By}`
+    /// shows the value kept here, ahead of the template's default and the
+    /// component's property of that name. Left out while empty, so that
+    /// older designs read and write as before.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub properties: std::collections::BTreeMap<String, String>,
 }
 
 impl TitleBlock {

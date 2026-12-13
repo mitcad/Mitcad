@@ -109,7 +109,7 @@ fn built_in_ids_stay_and_bring_their_looks() {
     assert_eq!(undo_label(&doc), "Set Material of Body1");
     assert_eq!(
         body(&doc),
-        json!({"uid": "F2.b0", "name": "Body1", "material": "pla", "appearance": "plastic_white"})
+        json!({"uid": "F2.b0", "name": "Body1", "kind": "solid", "material": "pla", "appearance": "plastic_white"})
     );
     assert_eq!(material(&doc, "pla").unwrap()["bodies"], json!(["F2.b0"]));
     // Its density gives the mass (the mock kernel measures the box).
@@ -120,7 +120,10 @@ fn built_in_ids_stay_and_bring_their_looks() {
     assert_eq!(properties["bodies"][0]["density"], 1.24);
     // One undo step takes both away.
     command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(body(&doc), json!({"uid": "F2.b0", "name": "Body1"}));
+    assert_eq!(
+        body(&doc),
+        json!({"uid": "F2.b0", "name": "Body1", "kind": "solid"})
+    );
 }
 
 #[test]

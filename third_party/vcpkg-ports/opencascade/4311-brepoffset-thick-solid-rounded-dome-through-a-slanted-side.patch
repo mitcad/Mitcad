@@ -1,0 +1,133 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solid (BRepOffset_MakeOffset), arc joins: a dome standing on the
+removed face and poking out through a slanted side (mitcad#4311, follow-up
+of mitcad#4307, MitCad Cloud report #1496: a swept body cut flat, a wedge
+cut off its side, a revolved dome joined on the flat bottom, the bottom
+removed). The rounded thick solid raised "BRep_Tool:: no parameter on
+edge" at every thickness inside (outside it is still not done, as on a
+plain block with the same dome; not this cause).
+
+With arc joins the offsets of the faces along the removed face are
+extended to it (ToContext, BRepOffset_Tool::ExtentFace). The slanted side's
+offset face is bounded there by two edges on the removed face, on either
+side of the dome's foot, and between them by the offset of the side's edge
+with the dome, a circle. Extended, that circle crosses the line of the
+removed face's section at both its ends; Inter2d kept the first crossing
+the intersector found, and each end of the circle got the vertex of the
+other end. The tube of the dome's edge, extended next, then met a vertex
+at the far end of its section, with no parameter on it, and raised. Now,
+where the curves cross more than once, the crossing nearest to the vertex
+it replaces is kept.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4311.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index ecedb348..7c0c13b3 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -4614,7 +4614,8 @@ void BRepOffset_Tool::Inter2d(const TopoDS_Face&              F,
+                               const TopoDS_Edge&              E1,
+                               const TopoDS_Edge&              E2,
+                               NCollection_List<TopoDS_Shape>& LV,
+-                              const double                    TolConf)
++                              const double                    TolConf,
++                              const gp_Pnt*                   theNear)
+ {
+   BRep_Builder B;
+   double       fl1[2], fl2[2];
+@@ -4801,9 +4802,28 @@ void BRepOffset_Tool::Inter2d(const TopoDS_Face&              F,
+           {
+             YaSol        = true;
+             aCurrentFind = true;
+-            U1           = Inter.Point(1).ParamOnFirst();
+-            U2           = Inter.Point(1).ParamOnSecond();
+-            P2d          = Inter.Point(1).Value();
++            // (mitcad#4311) The curves may cross more than once (an
++            // extended circle crossing the line of a cap's section at both
++            // its ends): the crossing nearest to the vertex it replaces is
++            // the one, not the first found, which may lie at the other end.
++            int aBest = 1;
++            if (theNear != nullptr && Inter.NbPoints() > 1)
++            {
++              double aBestDist = Precision::Infinite();
++              for (int k = 1; k <= Inter.NbPoints(); k++)
++              {
++                const gp_Pnt2d aUV   = Inter.Point(k).Value();
++                const double   aDist = S->Value(aUV.X(), aUV.Y()).SquareDistance(*theNear);
++                if (aDist < aBestDist)
++                {
++                  aBestDist = aDist;
++                  aBest     = k;
++                }
++              }
++            }
++            U1  = Inter.Point(aBest).ParamOnFirst();
++            U2  = Inter.Point(aBest).ParamOnSecond();
++            P2d = Inter.Point(aBest).Value();
+           }
+           else if (!Inter.IsEmpty() && Inter.NbSegments() > 0)
+           {
+@@ -6929,11 +6949,14 @@ void BRepOffset_Tool::ExtentFace(
+             //---------------
+             if (!Build.IsBound(V1))
+             {
++              // (mitcad#4311) the crossing nearest to the vertex replaced
++              const gp_Pnt aNear = BRep_Tool::Pnt(V1);
+               Inter2d(EF,
+                       TopoDS::Edge(Build(E)),
+                       TopoDS::Edge(Build(NEOnV1)),
+                       LV,
+-                      /*TolConf*/ Precision::Confusion());
++                      /*TolConf*/ Precision::Confusion(),
++                      &aNear);
+ 
+               if (!LV.IsEmpty())
+               {
+@@ -7005,11 +7028,13 @@ void BRepOffset_Tool::ExtentFace(
+ 
+             if (!Build.IsBound(V2))
+             {
++              const gp_Pnt aNear = BRep_Tool::Pnt(V2);
+               Inter2d(EF,
+                       TopoDS::Edge(Build(E)),
+                       TopoDS::Edge(Build(NEOnV2)),
+                       LV,
+-                      /*TolConf*/ Precision::Confusion());
++                      /*TolConf*/ Precision::Confusion(),
++                      &aNear);
+ 
+               if (!LV.IsEmpty())
+               {
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+index 9115e03b..4fe330b5 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+@@ -39,6 +39,7 @@ class TopoDS_Shape;
+ class BRepAlgo_AsDes;
+ class BRepAlgo_Image;
+ class Geom_Curve;
++class gp_Pnt;
+ 
+ class BRepOffset_Tool
+ {
+@@ -113,11 +114,14 @@ public:
+                                         NCollection_List<TopoDS_Shape>& LInt2,
+                                         const TopAbs_State              Side);
+ 
++  //! (mitcad#4311) Where the curves cross more than once and <theNear>
++  //! is given, the crossing nearest to it is kept.
+   Standard_EXPORT static void Inter2d(const TopoDS_Face&              F,
+                                       const TopoDS_Edge&              E1,
+                                       const TopoDS_Edge&              E2,
+                                       NCollection_List<TopoDS_Shape>& LV,
+-                                      const double                    Tol);
++                                      const double                    Tol,
++                                      const gp_Pnt*                   theNear = nullptr);
+ 
+   Standard_EXPORT static void InterOrExtent(const TopoDS_Face&              F1,
+                                             const TopoDS_Face&              F2,

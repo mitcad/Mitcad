@@ -29,8 +29,12 @@
 // - The notch on the other side of the closing point, the side drafted
 //   inward: the side's seam, tilted with its draft, runs into the notch
 //   (0.2374 mm from its axis at the notch's floor, inside its radius 0.24),
-//   so no draft keeps the body's topology. The draft is not done, without a
-//   failure, as before.
+//   so no draft keeps the body's topology. The draft gives no valid body,
+//   without a failure: not done before port patch 4499 (the notch's edge
+//   took an intersection line below the notch's floor), an invalid body
+//   since (the edge takes the line passing nearest its vertex, and the
+//   draft goes on to a seam crossing the notch). MitCad's Draft refuses
+//   both alike (faceops.cpp, check_result).
 
 #include <algorithm>
 #include <cmath>
@@ -245,7 +249,7 @@ void test_draft_seam_into_the_notch_refused() {
   bool               failed = false;
   const TopoDS_Shape result = drafted_notch(kOtherX, kOtherY, 3.0, failed);
   CHECK(!failed);
-  CHECK(result.IsNull());
+  CHECK(result.IsNull() || !port::valid(result));
 }
 
 } // namespace

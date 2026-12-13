@@ -641,6 +641,11 @@ const DECODER_ONLY: &[&str] = &[
     // reference decoder did not read.
     ".timeline.items[]._f3d.ops",
     ".timeline.items[].detail._f3d_side_faces",
+    // An angular dimension's stored measurement and a tangency relation's
+    // end and direction bytes (mitcad#4377, mitcad#4395), which the
+    // reference decoder did not read.
+    ".timeline.items[].detail.dimensions[]._f3d.angular",
+    ".timeline.items[].detail.constraints[]._f3d.tangency",
 ];
 
 /// Fields this decoder fills where the reference decoder has an empty

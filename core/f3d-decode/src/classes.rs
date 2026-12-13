@@ -48,6 +48,10 @@ pub const SKETCH_CONSTRAINT: &str = "60403D47-0C49-49B0-BDE8-1679608164A2";
 /// [`SKETCH_CONSTRAINT`], mitcad#1177): it keeps each character's
 /// placement before its sketch reference.
 pub const TEXT_PATH_CONSTRAINT: &str = "9D30FCDC-EA07-4141-93E2-918B1A59E962";
+/// The tangency relation (a subclass of [`SKETCH_CONSTRAINT`], mitcad#4377):
+/// three bytes before its sketch reference say at which ends its curves
+/// touch and whether their directions agree there.
+pub const TANGENCY_CONSTRAINT: &str = "24DB790E-3DCD-4336-AFA3-6F119EF2239B";
 /// Base class of all sketch dimensions.
 pub const SKETCH_DIMENSION: &str = "855F0A64-6286-4FFC-B918-BC394F600107";
 pub const LINEAR_DIMENSION: &str = "8C780195-72C0-4A56-A911-E43AB14357F2";

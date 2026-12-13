@@ -20,8 +20,8 @@
 use std::collections::{HashMap, HashSet};
 
 use mitcad_dump::{
-    Geometry, RefValue, Reference, SketchConstraint, SketchCurve, SketchDetail, SketchDimension,
-    Vec3,
+    AngularMeasurement, Geometry, RefValue, Reference, SketchConstraint, SketchCurve, SketchDetail,
+    SketchDimension, Vec3,
 };
 use serde_json::{Value, json};
 
@@ -47,6 +47,10 @@ pub(crate) use mitcad_import_base::sketch::inactive;
 pub use mitcad_import_base::sketch::{has_references, without_references};
 // Touches the file's numbers hold and no constraint does (mitcad#4168).
 pub(crate) mod touches;
+// Tangency ends, angular sectors and fixed points the file stores
+// (mitcad#4377).
+#[cfg(test)]
+mod stored_relations_tests;
 
 /// What a sketch translates to, without its plane.
 #[derive(Debug, Default)]
@@ -336,7 +340,18 @@ pub fn translate(detail: &SketchDetail, params: &ParamMap) -> SketchParts {
             None if handle_constraint(c, &fit_points) => Ok(()),
             None => match fixed_smooth(c, &ids, &sk.entities) {
                 Some(reason) => Err(reason),
-                None => constraint(c, &ids, &sk.entities).map(|k| constraints.extend(k)),
+                None => constraint(c, &ids, &sk.entities).map(|k| {
+                    constraints.extend(k.map(|mut v| {
+                        // At the ends the file's relation names (mitcad#4377).
+                        if matches!(v["type"].as_str(), Some("tangent" | "smooth"))
+                            && let Some(at) = tangent_contact(c, curves, &ids, sk.at)
+                        {
+                            v["at"] = json!(at);
+                        }
+                        trace_tangency(c, &v);
+                        v
+                    }))
+                }),
             },
         };
         if let Err(reason) = result {
@@ -1209,6 +1224,51 @@ fn constraint(
     Ok(Some(value))
 }
 
+/// The point at which a tangent or smooth relation of the file holds
+/// (mitcad#4377), for its `at`: its tangency bytes (`_f3d.tangency`) name
+/// the stored start or end of each of its two curves (`curveOne` and
+/// `curveTwo`, the stored order); where those two ends are one point, or
+/// two within the import's tolerance, that point (the first curve's). None
+/// without the bytes, for a whole circle (it has no ends: the relation
+/// holds where the curves touch, as before) and where the named ends are
+/// apart (no contact at the ends). The direction byte is not needed: the
+/// side a tangent keeps follows the sketch's geometry when it is added,
+/// and that is the file's, where the byte was written.
+fn tangent_contact(
+    c: &SketchConstraint,
+    curves: &[SketchCurve],
+    ids: &Ids,
+    at: &HashMap<u32, [f64; 2]>,
+) -> Option<String> {
+    let &[first, second, _] = c.f3d.as_ref()?.tangency.as_deref()? else {
+        return None;
+    };
+    let members = refs(c.refs.as_ref(), &["curveOne", "curveTwo"]);
+    let [RefOf::Local(one), RefOf::Local(two)] = &members[..] else {
+        return None;
+    };
+    let end = |curve: &str, start: u8| -> Option<String> {
+        let k = curves.iter().find(|k| k.id.as_deref() == Some(curve))?;
+        opt(if start == 1 {
+            &k.start_sketch_point
+        } else {
+            &k.end_sketch_point
+        })
+    };
+    let place = |point: &str| match ids.get(point)? {
+        (n, Kind::Point) => at.get(&n).copied(),
+        _ => None,
+    };
+    let (a, b) = (end(one, first)?, end(two, second)?);
+    if a != b {
+        let (pa, pb) = (place(&a)?, place(&b)?);
+        if (pa[0] - pb[0]).hypot(pa[1] - pb[1]) > SHARED_END_TOLERANCE {
+            return None;
+        }
+    }
+    ids.name(&a).filter(|n| n.starts_with('p'))
+}
+
 /// A distance between a line of the sketch and a planar face outside it
 /// (mitcad#3697), or with `point` between a point of the sketch and a
 /// planar face or a construction plane (mitcad#3699): the line or point,
@@ -1839,6 +1899,23 @@ fn angle_side(
         };
         Some((point("start")?, point("end")?))
     };
+    // The sector the file stores (mitcad#4377); the text's place only for
+    // a file without it.
+    let stored = d.f3d.as_ref().and_then(|f| f.angular.as_ref());
+    if let (Some(m), Some(la), Some(lb)) = (stored, ends(a), ends(b))
+        && let Some(side) = stored_angle_side(m, la, lb)
+    {
+        if crate::tracing() {
+            eprintln!(
+                "import:   angle {a} {b}: stored quadrant {:?} (arc in sector {:?}, word {:?}, {:.4} deg) -> {side:?}",
+                m.quadrant,
+                stored_arc_sector(m),
+                m.quadrant_word,
+                m.angle.unwrap_or(f64::NAN).to_degrees()
+            );
+        }
+        return Some(side);
+    }
     let parameter = d.parameter.clone().flatten();
     let value = parameter
         .as_ref()
@@ -1866,6 +1943,127 @@ fn angle_side(
         );
     }
     side
+}
+
+/// The sector of a stored angular measurement ([`AngularMeasurement`]) its
+/// arc point lies in, numbered as its quadrant (0 between `P0 - P1` and
+/// `P2 - P3`, 1 with `P0 - P1` reversed, 2 with both, 3 with `P2 - P3`
+/// reversed), from its own points alone: for a trace (mitcad#4546) that
+/// sets each file's quadrant against where its arc is drawn. None for
+/// parallel lines or an arc point on a line.
+fn stored_arc_sector(m: &AngularMeasurement) -> Option<u32> {
+    use mitcad_model::sketch::geometry as g;
+    let points: Vec<[f64; 2]> = m.points.as_ref()?.iter().map(|&p| xy(p)).collect();
+    let &[p0, p1, p2, p3] = &points[..] else {
+        return None;
+    };
+    let (u, w) = (g::sub(p0, p1), g::sub(p2, p3));
+    let det = g::cross(u, w);
+    if det.abs() <= 1e-12 {
+        return None;
+    }
+    // The corner: p1 + s u = p3 + t w.
+    let s = g::cross(g::sub(p3, p1), w) / det;
+    let corner = [p1[0] + s * u[0], p1[1] + s * u[1]];
+    // The arc point as alpha u + beta w from the corner.
+    let r = g::sub(xy(m.arc_point?), corner);
+    let (alpha, beta) = (g::cross(r, w) / det, g::cross(u, r) / det);
+    if alpha.abs() <= 1e-12 || beta.abs() <= 1e-12 {
+        return None;
+    }
+    Some(match (alpha > 0.0, beta > 0.0) {
+        (true, true) => 0,
+        (false, true) => 1,
+        (false, false) => 2,
+        (true, false) => 3,
+    })
+}
+
+/// Traces (`MITCAD_IMPORT_TRACE`) a tangency relation's stored bytes
+/// (`_f3d.tangency`) and the constraint the replay makes of it, with the
+/// `at` its ends gave (mitcad#4546: whether a sketch needs the direction
+/// byte).
+fn trace_tangency(c: &SketchConstraint, v: &Value) {
+    if !crate::tracing() {
+        return;
+    }
+    if let Some(bytes) = c.f3d.as_ref().and_then(|f| f.tangency.as_ref()) {
+        eprintln!(
+            "import:   tangency {}: bytes {bytes:?} -> {} at {}",
+            c.id.as_deref().unwrap_or("?"),
+            v["type"].as_str().unwrap_or("?"),
+            v["at"].as_str().unwrap_or("-")
+        );
+    }
+}
+
+/// Traces (`MITCAD_IMPORT_TRACE`) the points of a sketch the file fixes
+/// other than its origin, with their place (mm), to set against the
+/// decoder's lanes of them (mitcad#4546).
+pub fn trace_fixed_points(detail: &SketchDetail) {
+    if !crate::tracing() {
+        return;
+    }
+    for p in detail.points.as_deref().unwrap_or(&[]) {
+        if p.is_fixed == Some(true)
+            && let Some(at) = p.xyz.filter(|a| mm(a[0]).abs() + mm(a[1]).abs() > 1e-9)
+        {
+            eprintln!(
+                "import:   fixed point {} at [{:.4}, {:.4}] mm",
+                p.id.as_deref().unwrap_or("?"),
+                mm(at[0]),
+                mm(at[1])
+            );
+        }
+    }
+}
+
+/// The side of an angle dimension between the lines `a` and `b` (start,
+/// end, mm) from the measurement the file stores (mitcad#4377,
+/// [`AngularMeasurement`]): its points `P0 - P1` and `P2 - P3` lie along the
+/// two lines (in either order), its quadrant says which of them the angle's
+/// rays reverse (0 neither, 1 the first, 2 both, 3 the second: the sectors
+/// in turn round the corner), and of that side and the one opposite it
+/// (the same angle) the one the stored arc point is in. None when the
+/// points do not lie along the lines (to 1e-4 rad) or are one place.
+fn stored_angle_side(
+    m: &AngularMeasurement,
+    a: ([f64; 2], [f64; 2]),
+    b: ([f64; 2], [f64; 2]),
+) -> Option<[bool; 2]> {
+    use mitcad_model::sketch::geometry as g;
+    let quadrant = m.quadrant?;
+    let points: Vec<[f64; 2]> = m.points.as_ref()?.iter().map(|&p| xy(p)).collect();
+    let &[p0, p1, p2, p3] = &points[..] else {
+        return None;
+    };
+    let (u, w) = (g::sub(p0, p1), g::sub(p2, p3));
+    let (da, db) = (g::sub(a.1, a.0), g::sub(b.1, b.0));
+    if [u, w, da, db].iter().any(|v| g::norm(*v) <= 1e-9) {
+        return None;
+    }
+    let along = |x: [f64; 2], y: [f64; 2]| g::cross(g::unit(x), g::unit(y)).abs() <= 1e-4;
+    let (flip_u, flip_w) = match quadrant {
+        0 => (false, false),
+        1 => (true, false),
+        2 => (true, true),
+        _ => (false, true),
+    };
+    // Whether each line's ray runs against its own direction.
+    let ray = |v: [f64; 2], line: [f64; 2], flip: bool| (g::dot(v, line) < 0.0) != flip;
+    let side = if along(u, da) && along(w, db) {
+        [ray(u, da, flip_u), ray(w, db, flip_w)]
+    } else if along(u, db) && along(w, da) {
+        [ray(w, da, flip_w), ray(u, db, flip_u)]
+    } else {
+        return None;
+    };
+    let opposite = [!side[0], !side[1]];
+    let arc = m.arc_point.map(xy);
+    Some(match arc.and_then(|at| g::angle_side_at(a, b, at)) {
+        Some(s) if s == opposite => opposite,
+        _ => side,
+    })
 }
 
 /// A horizontal (`axis` 0) or vertical (`axis` 1) distance between the

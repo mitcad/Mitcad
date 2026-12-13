@@ -5,15 +5,25 @@
 # y = -20 to 20; Bracket (F2.b0), a 40 x 40 x 4 plate with its mount setup
 # (a face frame and four 5.5 mm hole frames), beside it facing +X (x = 0
 # to 4, y = 60 to 100, z = 230 to 270). Seen from the right (+X).
-#   1. Mount Component; a click on the bracket: it has its mount setup, so
-#      its setup picks hide and the next click goes to the profile's side.
-#   2. Offset 100 from End A, Profile Hole Drill; a click on the upright's
-#      x+ side: the preview lists four M5 clearance holes.
+#   1. Mount Component: Screw lists the component library's six standards
+#      first, once each, and no vendor's special slot screw (mitcad#4533);
+#      a click on the bracket: it has its mount setup, so its setup picks
+#      hide and the next click goes to the profile's side.
+#   2. Profile Hole Drill; a click on the upright's x+ side: the preview
+#      lists four M5 clearance holes and From takes the end nearest the
+#      click (mitcad#4533); From End A and Offset 100 set after it.
+#      While its ghost shows where it goes, the bracket is left out where
+#      it is (mitcad#4533, item 29): its body is not drawn.
 #   3. Mount: the bracket lies on the side, centred across it, its near
 #      face 100 from end A (x = 10 to 14, y = -20 to 20, z = 100 to 140),
 #      four holes cut into the upright (it loses volume and gains faces),
-#      one mounted component listed by the model. Escape closes the
-#      panel; one undo takes it all back.
+#      one mounted component listed by the model. Mount closes the panel
+#      (mitcad#4533). The bracket is drawn again at once, and nothing
+#      leaves it out afterwards.
+#   4. A double-click on the bracket opens Mount Component on its mount,
+#      the side and Offset loaded (mitcad#4533), its preview leaving the
+#      bracket out again; Esc changes nothing and draws it again. One
+#      undo takes the mount back.
 # Run by tools/ui-build-mount-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -30,28 +40,48 @@ capture-model-number faces0 '{"query": "properties", "bodies": ["F1.b0"]}' total
 mark
 command build.mount
 wait-log '^Command Mount Component started' 30
+wait-log '^Mount Component: Screw choices: Socket head ISO 4762 / DIN 912; Hexagon head ISO 4017 / DIN 933; Countersunk ISO 10642 / DIN 7991(;|$)' 30
+expect-no-log '^Mount Component: Screw choices: .*Special screw'
 wait-idle
 mark
 click-view-point 4,80,250
 wait-log '^Mount Component: .* has its mount setup' 30
-wait-log '^Inspect Mount Component: asks: Click a side of a profile' 30
+wait-log '^Message band: hint Mount Component: Click a side of a profile' 30
 wait-idle
 
-# 2. The side, 100 from End A, drilled holes.
-type-in '^Panel Mount Component input offset at ' '100'
-wait-idle
-qt-choice input_hole 'Drill'
+# 2. Drilled holes, the side, then 100 from End A.
+# Profile Hole's Drill button (an icon row since mitcad#4533).
+button '.*' input_hole_drill
 wait-idle
 mark
 click-view-point 10,1.5,150
+wait-log '^Mount Component: from (a|b|middle), the end nearest the click' 30
 wait-log '^Inspect Mount Component: mount Bracket on .*: drill M5, drill M5, drill M5, drill M5$' 30
+# The ghost's bracket is not also drawn where it is (mitcad#4533, item 29).
+wait-log '^Occurrences left out for the preview: O2$' 30
+wait-log '^Bodies shown: (?!.*F2[.]b0 in O2)' 30
+# Nor the bracket's picks' highlight (mitcad#4533: the component's blue
+# and its mount face's colour stayed where it was).
+wait-log '^Mount Component picks left out with the component the preview hides: [1-9]' 30
 wait-idle
+qt-choice input_from 'End A'
+wait-idle
+mark
+type-in '^Panel Mount Component input offset at ' '100'
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+expect-no-log '^Occurrences shown again after the preview$'
 
 # 3. Mount: the bracket on the side, the holes in the upright.
 mark
 key Return
 wait-log '^Mount Component: .* mounted, 4 hole[(]s[)], 0 hardware' 60
 wait-idle 30
+# The bracket drawn again where Mount put it; nothing leaves it out after
+# (mitcad#4533, item 29).
+wait-log '^Occurrences shown again after the preview$' 30
+wait-log '^Bodies shown: .*F2[.]b0 in O2' 30
+expect-no-log '^Occurrences left out for the preview'
 capture-model-number xmin '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.min.0
 expect-near ${xmin} 10
 capture-model-number xmax '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.max.0
@@ -70,9 +100,30 @@ expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
 expect-model-text '{"query": "build_mounts"}' 'mounts.0.name' '^Bracket$'
 expect-model-text '{"query": "build_mounts"}' 'mounts.0.out_of_date' '^false$'
 
-# Escape closes the panel, one undo takes the mount back.
-key Escape
+# 4. A double-click on the mounted bracket opens Mount Component on its
+#    mount (mitcad#4533): the side filled from the record (the preview
+#    lists the four drilled holes 100 from End A); Esc changes nothing.
+sleep 800
+idle-pick-places
+mark
+# A face of the bracket (a vertex or an edge would do as well).
+dblclick-pick 'face F2[.]b0/'
+wait-log '^Double-click on a mounted component opens the edit of its mount' 30
+wait-log '^Mount Component: editing the mount of .* [(]100( mm)? from a, drill hole[(]s[)], no screws[)]$' 30
+wait-log '^Editing F[0-9]+ with Mount Component$' 30
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M5, drill M5, drill M5, drill M5$' 30
+wait-log '^Occurrences left out for the preview: O2$' 30
 wait-idle
+mark
+key Escape
+wait-log '^Command Mount Component cancelled$' 30
+wait-log '^Occurrences shown again after the preview$' 30
+wait-log '^Bodies shown: .*F2[.]b0 in O2' 30
+wait-idle
+expect-no-log '^Occurrences left out for the preview'
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+
+# Mount closed the panel; one undo takes the mount back.
 mark
 command edit.undo
 wait-idle 30

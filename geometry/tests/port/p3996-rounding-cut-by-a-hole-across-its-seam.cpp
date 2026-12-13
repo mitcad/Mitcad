@@ -34,6 +34,13 @@
 // ceiling under the rounding cut away. Before, the end was walked: 17.80
 // added (14 faces) where 19.90 is added with the seam away from it; now
 // 19.90 at -15, -10, -5 and 180 degrees (12 faces).
+//
+// A wall's foot rounded over a hole in the plate it stands on, the hole's
+// rim 0.1 under the rounding (mitcad#4436): the hole's wall cuts the
+// rounding where its contact leaves the plate and comes back, and where
+// the hole's seam runs up from the rim inside that stretch the cut crosses
+// the seam's prolongation. The same valid solid as with the seam away
+// from it (before, the hole's wall was left open there).
 
 #include <cmath>
 #include <cstdio>
@@ -42,6 +49,7 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
@@ -200,7 +208,71 @@ void test_cut_across_the_walls_own_seam_is_the_cut_away_from_it() {
   }
 }
 
+// mitcad#4436: a wall (x 0 to 10, up to z = 10) standing on a plate (x -20
+// to 0, up to z = 4), both from y = 0 to 20, with a hole of radius 2.1
+// about (-4, 10) through the plate whose cylinder has its parameter 0 at
+// `degrees`.
+TopoDS_Shape wall_on_holed_plate(double degrees) {
+  const TopoDS_Shape plate = BRepPrimAPI_MakeBox(gp_Pnt(-20.0, 0.0, 0.0), 20.0, 20.0, 4.0).Shape();
+  const TopoDS_Shape wall  = BRepPrimAPI_MakeBox(gp_Pnt(0.0, 0.0, 0.0), 10.0, 20.0, 10.0).Shape();
+  ShapeUpgrade_UnifySameDomain step(BRepAlgoAPI_Fuse(plate, wall).Shape());
+  step.Build();
+  const double       a = degrees * kPi / 180.0;
+  const gp_Ax2       axis(gp_Pnt(-4.0, 10.0, -1.0), gp::DZ(), gp_Dir(std::cos(a), std::sin(a), 0.0));
+  const TopoDS_Shape cut = BRepAlgoAPI_Cut(step.Shape(), BRepPrimAPI_MakeCylinder(axis, 2.1, 6.0).Shape()).Shape();
+  ShapeUpgrade_UnifySameDomain unify(cut);
+  unify.Build();
+  return unify.Shape();
+}
+
+// The wall's foot rounded with 2 on the body whose hole has its parameter 0
+// at `degrees`: the volume added, or a negative value where it failed.
+double foot_added(double degrees, int& faces) {
+  const TopoDS_Shape             body = wall_on_holed_plate(degrees);
+  const std::vector<TopoDS_Edge> foot = port::edges_where(
+      body, [](const gp_Pnt& p) { return std::abs(p.X()) < 1e-6 && std::abs(p.Z() - 4.0) < 1e-6; });
+  CHECK(foot.size() == 1);
+  if (foot.size() != 1) {
+    return -1.0;
+  }
+  const TopoDS_Shape result = port::rounded(body, foot, 2.0);
+  CHECK(!result.IsNull());
+  if (result.IsNull()) {
+    return -1.0;
+  }
+  const bool ok = port::valid(result);
+  CHECK(ok);
+  CHECK(port::count_of(result, TopAbs_SOLID) == 1);
+  faces          = port::count_of(result, TopAbs_FACE);
+  const double v = port::volume_of(result) - port::volume_of(body);
+  std::printf("the foot over the hole, its seam at %g degrees: valid %d, %d faces (body %d), %.6f added\n", degrees,
+              ok ? 1 : 0, faces, port::count_of(body, TopAbs_FACE), v);
+  return v;
+}
+
+// The hole's rim reaches 0.1 under the rounding (to x = -1.9, the contact
+// on the plate at x = -2): the contact leaves the plate over the hole and
+// comes back, the hole's wall cutting the rounding in between, a chain of
+// pieces from the wall round to itself. With the parameter 0 at 0 degrees
+// the wall's seam runs up from the rim inside that stretch, and the cut
+// crosses the seam's prolongation just above the plate: the wall's face is
+// bounded on both sides of the prolonged seam, as across the seam itself.
+// Before, the prolongation was taken once, as one edge of the face: the
+// wall's wire was open and the solid invalid (as in the reported design's
+// replay, which then rounded the foot another way and fell back).
+void test_rounding_over_a_hole_across_its_seams_prolongation() {
+  int          faces_in = 0, faces_away = 0;
+  const double in_cut = foot_added(0.0, faces_in);
+  const double away   = foot_added(180.0, faces_away);
+  CHECK(in_cut > 0.0 && away > 0.0);
+  CHECK(faces_in == faces_away);
+  CHECK(std::abs(in_cut - away) < 1e-6);
+  // ((4 - pi) r^2 along the wall's 20, less a sliver over the hole.)
+  CHECK_NEAR_TOL(away, (4.0 - kPi) * 20.0, 1e-4);
+}
+
 MITCAD_PORT_TEST("3996", test_cut_across_the_seam_is_the_cut_away_from_it);
 MITCAD_PORT_TEST("3996", test_cut_across_the_walls_own_seam_is_the_cut_away_from_it);
+MITCAD_PORT_TEST("3996", test_rounding_over_a_hole_across_its_seams_prolongation);
 
 } // namespace

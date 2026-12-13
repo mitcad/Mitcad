@@ -75,8 +75,8 @@ wait-idle
 
 # 6. Form Properties… of Hole_D: a label.
 mark
-dialog-click-logged '^Parameters tab Parameters at '
-wait-log '^Parameters tab shown: Parameters$'
+dialog-click-logged '^Parameters tab User Parameters at '
+wait-log '^Parameters tab shown: User Parameters$'
 wait-idle
 click-parameter Hole_D 0
 focus-widget parametersTable

@@ -8259,3 +8259,309 @@ fn scales_by_their_stored_factors() {
     let sheared = &items[5]["detail"];
     assert!(sheared.get("isUniform").is_none(), "{sheared}");
 }
+
+// Fillets and chamfers without parameters (mitcad#4375).
+
+/// A fillet (or chamfer, `chamfer`) without parameters: its fixed scalar
+/// lanes `lanes` (`(ordinal, value)`, in the order the item lists their
+/// holders 740, 741, ...), one group (set input 710, selecting `selects`)
+/// of one member (711, recipe `kind`), its set record 730 linking the group
+/// and the holders. The item's detail as the dump gives it.
+fn fixed_dressup_detail(chamfer: bool, lanes: &[(u32, f64)], selects: u32, kind: &str) -> Value {
+    dressup_detail_of(fixed_dressup_doc(chamfer, lanes, selects, kind))
+}
+
+/// The detail of [`fixed_dressup_doc`]'s fillet or chamfer.
+fn dressup_detail_of(d: Doc) -> Value {
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    v["timeline"]["items"][2]["detail"].clone()
+}
+
+/// [`fixed_dressup_detail`]'s document: its one group's member is the
+/// input 711 with the recipe 751.
+fn fixed_dressup_doc(chamfer: bool, lanes: &[(u32, f64)], selects: u32, kind: &str) -> Doc {
+    const FILLET: &str = "A07D5F17-68CB-464D-9935-BF68E98A865F";
+    const CHAMFER: &str = "F757D611-217B-4B72-9C41-B617BDCE43DA";
+    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
+    const SELECTS: &str = "2DF7DA30-A4E4-4260-AFD1-D9C7154CB44B";
+    let (class, set_class, version) = if chamfer {
+        (CHAMFER, CHAMFER_SET, 2)
+    } else {
+        (FILLET, FILLET_SET, 10)
+    };
+    let mut d = sample();
+    for (g, v) in [
+        (class, 3),
+        (set_class, version),
+        (BODY_INPUT, 1),
+        (FACE_REF, 2),
+        (RECIPE, 1),
+        (SELECTS, 1),
+    ] {
+        d.class(g, ROOT, v);
+    }
+    d.objects.retain(|o| o.0 != 3);
+    d.obj(
+        3,
+        TIMELINE,
+        cat(&[&[0, 0], &r(1), &u32b(3), &r(10), &r(20), &r(700)]),
+    );
+    let holders: Vec<u64> = (0..lanes.len() as u64).map(|k| 740 + k).collect();
+    let leading = if chamfer {
+        cat(&[&u32b(1), &u32b(1), &r(730)])
+    } else {
+        cat(&[&u32b(1), &r(730), &u32b(0), &[1]])
+    };
+    let mut inputs = cat(&[&u32b(2 + holders.len() as u32), &r(710), &r(711)]);
+    for &h in &holders {
+        inputs.extend(r(h));
+    }
+    d.obj(
+        700,
+        class,
+        cat(&[
+            &[0, 0],
+            &leading,
+            &inputs,
+            &tail(9, "Dressup", 1, "", [0, 0, 0], 703),
+        ]),
+    );
+    d.obj(703, HEALTH, vec![0, 0]);
+    d.obj(709, SELECTS, vec![0, 0]);
+    d.obj(
+        710,
+        BODY_INPUT,
+        cat(&[
+            &[0, 0],
+            &u32b(1),
+            &r(711),
+            &[0, 0, 1, 0, 0, 0],
+            &r(709),
+            &u32b(0),
+            &u32b(selects),
+        ]),
+    );
+    d.obj(711, FACE_REF, cat(&[&[0, 0], &r(751)]));
+    let entities: &[(&str, i32)] = if kind == "edge" {
+        &[("3", 301), ("1", 301)]
+    } else {
+        &[("2", 301), ("3", 301), ("4", 301)]
+    };
+    d.obj(751, RECIPE, recipe(kind, entities, &[]));
+    let mut held = Vec::new();
+    for &h in &holders {
+        held.extend(r(h));
+    }
+    let record = if chamfer {
+        cat(&[&[0, 0], &[1, 0, 0], &held, &[0], &u32b(1), &r(710)])
+    } else {
+        cat(&[
+            &[0, 0],
+            &[0, 0, 1, 0, 0, 1, 0, 0],
+            &r(710),
+            &[0; 23],
+            &held,
+            &[0; 12],
+        ])
+    };
+    d.obj(730, set_class, record);
+    for (&h, &(ordinal, value)) in holders.iter().zip(lanes) {
+        d.obj(
+            h,
+            PARAMETER_HOLDER,
+            cat(&[
+                &[1],
+                &u32b(1),
+                &r(700),
+                &u32b(ordinal),
+                &[0],
+                &f64s(&[value]),
+                &[0],
+            ]),
+        );
+    }
+    d
+}
+
+#[test]
+fn fixed_fillet_radius_lanes() {
+    // One lane: a constant radius in centimetres, no parameter.
+    let detail = fixed_dressup_detail(false, &[(0, 0.25)], 8, "edge");
+    let sets = detail["edgeSets"].as_array().expect("sets");
+    assert_eq!(sets.len(), 1, "{detail}");
+    let s = &sets[0];
+    assert_eq!(s["_type"], "ConstantRadiusFilletEdgeSet", "{s}");
+    assert_eq!(s["radius"]["value"], 0.25, "{s}");
+    assert_eq!(s["radius"]["unit"], "mm", "{s}");
+    assert_eq!(s["radius"]["expression"], "2.5 mm", "{s}");
+    assert!(s["radius"].get("name").is_none_or(Value::is_null), "{s}");
+    assert!(s.get("tangencyWeight").is_none_or(Value::is_null), "{s}");
+    assert_eq!(s["edges"][0]["_f3d"]["object_id"], 711, "{s}");
+    // Its options from its set record, by the lanes' holders.
+    assert_eq!(s["continuity"], "TangentSurfaceContinuityType", "{s}");
+    assert_eq!(s["isTangentChain"], true, "{s}");
+    assert_eq!(detail["isRollingBallCorner"], true, "{detail}");
+    // Two lanes, listed against their ordinals: the tangency weight (lane
+    // 0), then the radius (lane 1).
+    let detail = fixed_dressup_detail(false, &[(1, 0.4), (0, 1.0)], 8, "edge");
+    let s = &detail["edgeSets"][0];
+    assert_eq!(s["_type"], "ConstantRadiusFilletEdgeSet", "{s}");
+    assert_eq!(s["tangencyWeight"]["value"], 1.0, "{s}");
+    assert_eq!(s["tangencyWeight"]["unit"], "", "{s}");
+    assert_eq!(s["radius"]["value"], 0.4, "{s}");
+    // A radius that is not positive is no size.
+    let detail = fixed_dressup_detail(false, &[(0, 0.0)], 8, "edge");
+    assert!(detail["edgeSets"].is_null(), "{detail}");
+    // Two lanes of one ordinal: not read.
+    let detail = fixed_dressup_detail(false, &[(0, 1.0), (0, 0.4)], 8, "edge");
+    assert!(detail["edgeSets"].is_null(), "{detail}");
+}
+
+#[test]
+fn fixed_fillet_variable_law() {
+    // A tangency weight, start and end radii, one intermediate radius and
+    // its position.
+    let lanes = [(0, 1.0), (1, 0.1), (2, 0.3), (3, 0.2), (4, 0.5)];
+    let detail = fixed_dressup_detail(false, &lanes, 8, "edge");
+    let s = &detail["edgeSets"][0];
+    assert_eq!(s["_type"], "VariableRadiusFilletEdgeSet", "{s}");
+    assert_eq!(s["tangencyWeight"]["value"], 1.0, "{s}");
+    assert_eq!(s["startRadius"]["value"], 0.1, "{s}");
+    assert_eq!(s["endRadius"]["value"], 0.3, "{s}");
+    assert_eq!(s["midRadii"][0]["value"], 0.2, "{s}");
+    assert_eq!(s["midRadii"][0]["unit"], "mm", "{s}");
+    assert_eq!(s["midPositions"][0]["value"], 0.5, "{s}");
+    assert_eq!(s["midPositions"][0]["unit"], "", "{s}");
+    // A position outside (0, 1): not read.
+    let lanes = [(0, 1.0), (1, 0.1), (2, 0.3), (3, 0.2), (4, 1.5)];
+    let detail = fixed_dressup_detail(false, &lanes, 8, "edge");
+    assert!(detail["edgeSets"].is_null(), "{detail}");
+    // Three lanes: a law without intermediate radii.
+    let detail = fixed_dressup_detail(false, &[(0, 1.0), (1, 0.1), (2, 0.0)], 8, "edge");
+    let s = &detail["edgeSets"][0];
+    assert_eq!(s["_type"], "VariableRadiusFilletEdgeSet", "{s}");
+    assert_eq!(s["endRadius"]["value"], 0.0, "{s}");
+    assert!(s.get("midRadii").is_none_or(Value::is_null), "{s}");
+}
+
+#[test]
+fn fixed_chamfer_distance_lanes() {
+    let detail = fixed_dressup_detail(true, &[(0, 0.1)], 8, "edge");
+    assert_eq!(
+        detail["chamferType"], "EqualDistanceChamferType",
+        "{detail}"
+    );
+    let s = &detail["edgeSets"][0];
+    assert_eq!(s["distance"]["value"], 0.1, "{s}");
+    assert_eq!(s["distance"]["unit"], "mm", "{s}");
+    assert_eq!(s["edges"][0]["_f3d"]["object_id"], 711, "{s}");
+    // The set record's tangent-chain byte, by the lane's holder.
+    assert_eq!(s["isTangentChain"], true, "{s}");
+    // Two lanes: the first face's and the second face's distances.
+    let detail = fixed_dressup_detail(true, &[(1, 0.2), (0, 0.1)], 8, "edge");
+    assert_eq!(detail["chamferType"], "TwoDistancesChamferType", "{detail}");
+    let s = &detail["edgeSets"][0];
+    assert_eq!(s["distanceOne"]["value"], 0.1, "{s}");
+    assert_eq!(s["distanceTwo"]["value"], 0.2, "{s}");
+    // A distance that is not positive: no size.
+    let detail = fixed_dressup_detail(true, &[(0, -0.1)], 8, "edge");
+    assert!(detail["edgeSets"].is_null(), "{detail}");
+}
+
+#[test]
+fn full_round_fillet_group() {
+    // No lanes, one role-4 group of one face: the face the round takes
+    // away, its side edges left to the history step.
+    let detail = fixed_dressup_detail(false, &[], 4, "bounded_face");
+    let s = &detail["edgeSets"][0];
+    assert_eq!(s["_type"], "FullRoundFilletEdgeSet", "{detail}");
+    assert_eq!(s["edges"][0]["kind"], "face", "{s}");
+    assert_eq!(s["edges"][0]["_f3d"]["recipe"], "bounded_face", "{s}");
+    assert!(s.get("radius").is_none_or(Value::is_null), "{s}");
+    assert_eq!(s["continuity"], "TangentSurfaceContinuityType", "{s}");
+    // A role-4 group of an edge is no full round.
+    let detail = fixed_dressup_detail(false, &[], 4, "edge");
+    assert!(detail["edgeSets"].is_null(), "{detail}");
+}
+
+#[test]
+fn fillet_face_group_after_its_edge_group_takes_its_radius() {
+    // mitcad#4375: the edge group (8) with the holders, the face group (16)
+    // of the same selection set after it without: one set of both.
+    let pairs = |v: &[(&str, &str)]| -> Vec<(String, String)> {
+        v.iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect()
+    };
+    let v = fillet_selection_design([710, 711, 712, 740, 741, 730, 731, 720, 721]);
+    assert_eq!(
+        fillet_selection_kinds(&v),
+        pairs(&[("edge", "edge"), ("edge", "edge"), ("face", "bounded_face")])
+    );
+}
+
+#[test]
+fn fillet_member_that_does_not_decode_keeps_its_group() {
+    // mitcad#4386: the group's one member has a recipe of another kind and
+    // a lineage key (the context GUID in braces): the set has no edges, as
+    // before, and keeps the member for the inputs' pass, marked, with its
+    // key.
+    const RECIPE: &str = "7ACC2A03-0261-4879-A14A-A93D661A5BDC";
+    const ASSET: &str = "0A1B2C3D-0000-4000-8000-00000000000A";
+    const CONTEXT: &str = "0A1B2C3D-0000-4000-8000-00000000000B";
+    let mut d = fixed_dressup_doc(false, &[(0, 0.25)], 8, "vertex");
+    d.objects.retain(|o| o.0 != 711);
+    d.obj(
+        711,
+        FACE_REF,
+        cat(&[
+            &[0, 0],
+            &r(751),
+            &s16(ASSET),
+            &s16(&format!("{{{CONTEXT}}}")),
+        ]),
+    );
+    let detail = dressup_detail_of(d);
+    let s = &detail["edgeSets"][0];
+    assert_eq!(s["_type"], "ConstantRadiusFilletEdgeSet", "{s}");
+    assert!(s.get("edges").is_none_or(Value::is_null), "{s}");
+    let m = &s["_f3d_members"][0]["_f3d"];
+    assert_eq!(m["object_id"], 711, "{s}");
+    assert_eq!(m["undecoded"], true, "{s}");
+    assert_eq!(
+        m["lineage"],
+        serde_json::json!([ASSET.to_lowercase(), CONTEXT.to_lowercase()]),
+        "{s}"
+    );
+    assert!(m.get("program").is_none_or(Value::is_null), "{s}");
+    // An edge recipe whose names do not decode (a count past every
+    // limit): the words after its type are its program.
+    let mut d = fixed_dressup_doc(false, &[(0, 0.25)], 8, "edge");
+    d.objects.retain(|o| o.0 != 751);
+    let program = [-1i32, -1, 2, 0, -1, 1, -1, 2, 7];
+    let words: Vec<u8> = program.iter().flat_map(|w| w.to_le_bytes()).collect();
+    d.obj(
+        751,
+        RECIPE,
+        cat(&[
+            &[0, 0],
+            &u32b(1),
+            &u32b(3),
+            &u32b(u32::MAX),
+            &s8("edge_recipe_data"),
+            &words,
+        ]),
+    );
+    let detail = dressup_detail_of(d);
+    let m = &detail["edgeSets"][0]["_f3d_members"][0]["_f3d"];
+    assert_eq!(m["undecoded"], true, "{detail}");
+    assert_eq!(m["recipe"], "edge", "{detail}");
+    assert_eq!(m["program"], serde_json::json!(program), "{detail}");
+    // A member that decodes is the set's edge, with the words after its
+    // type kept as its program where they are not the standard tail.
+    let detail = fixed_dressup_detail(false, &[(0, 0.25)], 8, "edge");
+    let e = &detail["edgeSets"][0]["edges"][0]["_f3d"];
+    assert!(e.get("undecoded").is_none_or(Value::is_null), "{detail}");
+    assert_eq!(e["program"], serde_json::json!([-1, -1]), "{detail}");
+}

@@ -151,11 +151,18 @@ public:
 
   // Writes `job` to `jobPath` and starts `worker` on it; false (and
   // failed() later) when the job cannot be written or there is no worker.
+  // A caller that writes the next job or scene into the same files waits
+  // for exited() of the last render first (mitcad#4556): its worker may
+  // still be ending after finished().
   bool start(const QString& worker, const QJsonObject& job, const QString& jobPath);
   // Asks the worker to stop, and ends it if it does not at once;
-  // cancelled() follows once it is gone.
+  // cancelled() follows once it is gone, or exited() when it had finished
+  // its image already.
   void cancel();
+  // Rendering: started and not done yet.
   bool isRunning() const;
+  // A worker process is there: rendering, or done and still ending.
+  bool hasProcess() const;
   qint64 processId() const;
   // The device the worker renders on (its "ready", then any "device": the
   // CPU took over; mitcad#50).
@@ -174,6 +181,10 @@ signals:
   void warning(const QString& message);
   // The image file is written.
   void finished(const QString& path, const QSize& size, int samples, double seconds);
+  // After finished(): the worker has exited, so the job and scene files it
+  // read are free again (mitcad#4556). `problem` is empty when it ended
+  // with exit status 0 or as cancel() asked, else says what went wrong.
+  void exited(const QString& problem);
   void failed(const QString& reason);
   void cancelled();
 

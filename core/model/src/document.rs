@@ -387,6 +387,11 @@ pub struct DocState {
     /// evaluating its current definitions (mitcad#3694). A live document
     /// keeps them in its cache instead.
     pub(crate) found_edges: Arc<crate::recompute::FoundEdges>,
+    /// Where features' edges were when their names last found them
+    /// (mitcad#4547), for a name a later sketch change leaves tied. A live
+    /// document keeps them in its cache (`Cache::edge_places`); the saved
+    /// state holds those of edges the definitions still name.
+    pub(crate) edge_places: Arc<crate::recompute::EdgePlaces>,
     /// Motion studies (mitcad#454), in the order they were added.
     pub(crate) motion_studies: Vec<crate::motion::MotionStudy>,
     /// Contact sets (mitcad#454), in the order they were added.
@@ -538,6 +543,7 @@ impl Default for DocState {
             library_sources: Default::default(),
             split_pieces: BTreeMap::new(),
             found_edges: Arc::default(),
+            edge_places: Arc::default(),
             motion_studies: Vec::new(),
             contact_sets: Vec::new(),
             properties: Default::default(),
@@ -767,6 +773,9 @@ impl DocState {
                 Ok::<_, ()>(())
             });
         }
+        // A library thread size's values and origin before the edit
+        // (mitcad#4520), read before the slots take their new values.
+        let old_thread = old.and_then(|o| thread_library::custom_content(o, &self.parameters));
         let mut created = Vec::new();
         let mut kept = Vec::new();
         // The parameters other features use: a slot's own parameter that one
@@ -969,6 +978,25 @@ impl DocState {
             };
             self.settle_flex_look(owner, &flex.item, before);
         }
+        // A custom thread's designation, a thread's or a tapped hole's,
+        // without its outer spaces (mitcad#4503).
+        match &mut resolved {
+            FeatureDef::Thread(thread) => {
+                if let Some(custom) = &mut thread.custom {
+                    custom.settle();
+                }
+            }
+            FeatureDef::Hole(hole) => {
+                if let Some(custom) = hole.thread.as_mut().and_then(|t| t.custom.as_mut()) {
+                    custom.settle();
+                }
+            }
+            _ => {}
+        }
+        // A change of a library size's basis, values or designation
+        // detaches it from the library; an edit that leaves them keeps its
+        // origin (mitcad#4520).
+        thread_library::settle_origin(old_thread.as_ref(), &mut resolved, &self.parameters);
         Ok((resolved, created, kept))
     }
 
@@ -1722,6 +1750,9 @@ impl DocState {
                 old.name
             )));
         }
+        // One side or two before the edit, with the values before it
+        // (mitcad#4560).
+        let sides_before = cap_sides::two_sided_caps(&old.def, &|id| self.parameters.value(id));
         let (def, created, kept) = self.resolve(def, uid, &old.name, Some(&old.def))?;
         let entry = FeatureEntry {
             def,
@@ -1732,6 +1763,16 @@ impl DocState {
         self.check_values(&entry.def)?;
         self.features[position] = Arc::new(entry);
         self.sync_point_pattern(uid)?;
+        // An Extrude or a Revolve changed between one side and two: what
+        // refers to its caps keeps their places (mitcad#4560).
+        let sides_after = cap_sides::two_sided_caps(&self.features[position].def, &|id| {
+            self.parameters.value(id)
+        });
+        if let (Some(before), Some(after)) = (sides_before, sides_after)
+            && before != after
+        {
+            self.swap_cap_names(uid, position)?;
+        }
         // What works only on its geometry follows it (mitcad#2185): into
         // the component it now makes (made first), or back into its own.
         if let Some(follow) = follow {
@@ -2283,6 +2324,13 @@ pub struct Document<K: Kernel> {
     /// (mitcad#4253, [`Document::take_link_messages`]), not yet taken.
     /// Runtime context only: never saved or undone.
     link_messages: Vec<String>,
+    /// For each feature, the edges whose places (`Cache::edge_places`) its
+    /// last evaluation needed (mitcad#4547,
+    /// [`Document::edge_places_to_save`]): what a save keeps for a feature
+    /// not evaluated now (rolled back, suppressed, opened and not yet
+    /// computed), so that the file does not depend on the marker. A
+    /// design opened afresh starts with the places its file kept.
+    needed_edge_places: BTreeMap<FeatureUid, BTreeSet<crate::topo::EdgeName>>,
 }
 
 /// A `sketch` query's answer with what it was made from (mitcad#679): the
@@ -2318,7 +2366,14 @@ impl<K: Kernel> Document<K> {
     /// [`Document::mark_saved`]: the definition need not come from the file
     /// it will be saved to (an imported design, recovered work).
     pub fn from_state(kernel: K, mut state: DocState) -> Self {
-        let cache = Cache::with_gone_edges(std::mem::take(&mut state.found_edges));
+        let mut cache = Cache::with_gone_edges(std::mem::take(&mut state.found_edges));
+        cache.edge_places = std::mem::take(&mut state.edge_places);
+        // The places a file kept were needed when it was saved.
+        let needed_edge_places = cache
+            .edge_places
+            .iter()
+            .map(|(uid, places)| (*uid, places.keys().cloned().collect()))
+            .collect();
         Self {
             kernel,
             state,
@@ -2366,6 +2421,7 @@ impl<K: Kernel> Document<K> {
             version_release: None,
             keep_unlinked_sources: false,
             link_messages: Vec::new(),
+            needed_edge_places,
         }
     }
 
@@ -2653,6 +2709,8 @@ impl<K: Kernel> Document<K> {
         assembly_poses::settle_poses(&mut self.state.assembly, &mut result);
         self.result = result;
         self.recomputes += 1;
+        // Which edge places the evaluated features need (mitcad#4547).
+        self.note_needed_edge_places();
         // Results only the last ones held may go now (a memory budget).
         self.cache.trim();
         // The views of a design file written before mitcad#1293 keep what
@@ -2719,6 +2777,81 @@ impl<K: Kernel> Document<K> {
             }
         }
         saved
+    }
+
+    /// Where the features' edges were when their names last found them
+    /// (mitcad#4547, `Cache::edge_places`), for the edges each feature's
+    /// definition still names and needs them for: its last result found
+    /// the name under another name, or as a tie it could not settle. A
+    /// design opened afresh then settles such a tie as the session that
+    /// saved it did. Places of names that find their edges stay out of the
+    /// file, so that it does not depend on what was computed before the
+    /// save (a design built and one opened and computed save alike).
+    /// A feature not evaluated now (none yet, suppressed, rolled back)
+    /// keeps the places its last evaluation needed
+    /// (`Document::needed_edge_places`), so that a save at another marker
+    /// writes the same places.
+    pub(crate) fn edge_places_to_save(&self, state: &DocState) -> crate::recompute::EdgePlaces {
+        let mut saved = crate::recompute::EdgePlaces::new();
+        if self.cache.edge_places.is_empty() {
+            return saved;
+        }
+        for entry in &state.features {
+            let Some(known) = self.cache.edge_places.get(&entry.uid) else {
+                continue;
+            };
+            let def = entry
+                .def
+                .map_params(&mut |_, id| Ok::<_, ()>(state.parameters.name(*id)))
+                .expect("names never fail");
+            let text = serde_json::to_string(&def).expect("definitions serialize");
+            let remembered = self.needed_edge_places.get(&entry.uid);
+            let needed = |edge: &crate::topo::EdgeName| -> bool {
+                self.feature_result(entry.uid)
+                    .and_then(|result| needs_edge_place(result, edge))
+                    .unwrap_or_else(|| remembered.is_some_and(|edges| edges.contains(edge)))
+            };
+            let kept: BTreeMap<_, _> = known
+                .iter()
+                .filter(|(edge, _)| text.contains(&edge.to_string()) && needed(edge))
+                .map(|(edge, at)| (edge.clone(), *at))
+                .collect();
+            if !kept.is_empty() {
+                saved.insert(entry.uid, kept);
+            }
+        }
+        saved
+    }
+
+    /// After a recompute, which of their edge places the evaluated
+    /// features need (`Document::needed_edge_places`); a feature not
+    /// evaluated (suppressed, rolled back) keeps what it had.
+    fn note_needed_edge_places(&mut self) {
+        let mut needed = std::mem::take(&mut self.needed_edge_places);
+        for (uid, places) in self.cache.edge_places.iter() {
+            let Some(result) = self.feature_result(*uid) else {
+                continue;
+            };
+            let mut edges = BTreeSet::new();
+            let mut evaluated = false;
+            for edge in places.keys() {
+                if let Some(need) = needs_edge_place(result, edge) {
+                    evaluated = true;
+                    if need {
+                        edges.insert(edge.clone());
+                    }
+                }
+            }
+            if !evaluated {
+                continue;
+            }
+            if edges.is_empty() {
+                needed.remove(uid);
+            } else {
+                needed.insert(*uid, edges);
+            }
+        }
+        self.needed_edge_places = needed;
     }
 
     /// Recomputes from now on report their progress to `monitor` and stop
@@ -2912,6 +3045,7 @@ impl<K: Kernel> Document<K> {
             version_release: self.version_release.clone(),
             keep_unlinked_sources: false,
             link_messages: Vec::new(),
+            needed_edge_places: self.needed_edge_places.clone(),
         })
     }
 
@@ -3654,6 +3788,8 @@ impl<K: Kernel> Document<K> {
                 for drawing in &mut next.drawings {
                     drawing.rename_parameter(old, new);
                 }
+                // And the property values that refer to it (mitcad#4504).
+                next.rename_parameter_in_properties(old, new);
             }
             next.rename_in_comments(&renames);
         }
@@ -7002,6 +7138,29 @@ pub use purchased_items::{
     EvaluatedItem, MAX_PURCHASED_QUANTITY, PurchasedItem, PurchasedItemEdit, PurchasedRow,
 };
 
+/// Whether a feature's result needs the place of an edge its definition
+/// names (mitcad#4547, `Document::edge_places_to_save`): it found the
+/// name under another name, or as a tie it could not settle. None when
+/// the result says nothing about it (suppressed, rolled back).
+fn needs_edge_place<S>(
+    result: &crate::recompute::FeatureResult<S>,
+    edge: &crate::topo::EdgeName,
+) -> Option<bool> {
+    let name = edge.to_string();
+    match &result.status {
+        FeatureStatus::Suppressed | FeatureStatus::RolledBack => None,
+        FeatureStatus::Failed(error) => {
+            // (The texts of `renamed::ambiguous` and `renamed::warning`.)
+            let ambiguous = [name.as_str(), " is ambiguous after a sketch change"].concat();
+            Some(error.detail.contains(&ambiguous) || error.message.contains(&ambiguous))
+        }
+        FeatureStatus::Ok => {
+            let renamed = ["edge ", name.as_str(), " found as "].concat();
+            Some(result.warnings().iter().any(|w| w.starts_with(&renamed)))
+        }
+    }
+}
+
 /// Results taken from a document for its result store
 /// ([`Document::take_results_to_write`], mitcad#1796), written by
 /// [`ResultWrites::write`] on any thread.
@@ -7238,6 +7397,7 @@ mod copy_parts;
 // Mount setup of any component: its mount face and holes as mount frames
 // (mitcad#4345).
 mod mount_setup;
+pub use mount_setup::slot_centre;
 pub use mount_setup::{
     MOUNT_FACE, MOUNT_HOLE, MOUNT_TOLERANCE, MountFace, MountHole, MountSetupDone, MountSetupInput,
     NEEDS_SOLID, same_hole_diameter,
@@ -7246,3 +7406,24 @@ pub use mount_setup::{
 // A body's own grain direction, set by picking an edge or an axis
 // (mitcad#4366).
 mod body_grain;
+
+// Thread libraries of one's own: the design's copies of their sizes, updates,
+// conflicts and the Thread Library window's operations (mitcad#4520).
+mod thread_library;
+pub use thread_library::{
+    DuplicateSource, SizeFields, ThreadCopy, ThreadLibraryWrite, ThreadUpdate, export_thread_list,
+};
+
+// Where a sketch of a component placed several times was made, saved with
+// the design (mitcad#4478).
+mod sketch_places;
+
+// Property values that refer to parameters and other properties, and a
+// linked design's properties on the component that links it
+// (mitcad#4504).
+mod linked_properties;
+mod property_references;
+
+// The caps of an Extrude or a Revolve keep their places when an edit
+// changes it between one side and two (mitcad#4560).
+mod cap_sides;

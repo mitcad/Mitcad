@@ -40,6 +40,17 @@
 // window shows), the panel stays Qt's tool window until it has one. On X11,
 // where Qt marks only dialogs and tool windows as transient, the panel's
 // window also gets WM_TRANSIENT_FOR and _NET_WM_STATE_SKIP_TASKBAR.
+//
+// A panel the system hid (mitcad#4555, GitHub mitcad/Mitcad#1587): the
+// window manager may minimize a panel's window (with the main window, or on
+// its own, as GNOME on XWayland did with the Browser) without the panel
+// being hidden. Qt turns the panel's View › Panels entry off then, and the
+// entry turned on again only shows a hidden panel, so the panel stayed away
+// until a restart. The entry turned on now brings such a window back
+// (showAgain), and a panel MitCad shows again (after the Start page, its
+// design's tab, the active design's panels) is shown as a window on the
+// screen, never minimized again: it has no minimize button and no task bar
+// entry to bring it back.
 
 #include <QList>
 #include <QObject>
@@ -85,6 +96,16 @@ public:
   // Whether `dock`'s window is owned by its main window's top-level window
   // (that window's native window is its transient parent).
   static bool isOwnedByMainWindow(const QDockWidget* dock);
+
+  // Whether the system hid `dock`'s floating window (minimized it) while
+  // the panel is not hidden: Qt's View › Panels entry is off, the panel is
+  // not on the screen, and Qt's entry turned on would not show it.
+  static bool hiddenBySystem(const QDockWidget* dock);
+
+  // Brings back `dock`'s window the system hid (hiddenBySystem): no longer
+  // minimized, shown, raised and active; its entry is on again. Returns
+  // whether there was such a window; nothing for any other dock.
+  static bool showAgain(QDockWidget* dock);
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;

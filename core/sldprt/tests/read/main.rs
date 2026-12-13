@@ -18,3 +18,4 @@ mod corpus;
 mod history_corpus;
 mod history_nist;
 mod mates_corpus;
+mod reading_time;

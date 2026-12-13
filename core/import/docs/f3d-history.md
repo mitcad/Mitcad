@@ -1651,6 +1651,17 @@ left the file:
   through it, took a sliver of 0.052 mm² outside the loop for inside
   (0.078 mm³ over the extrusion's 1.5 mm). The gaps of such a loop are
   closed with lines before the rule is applied.
+- **Pieces numbered before a later edit** (`profiles::readings`,
+  mitcad#4545). A line running along another line of the profile's loop
+  was lengthened after the extrusion was made: the file numbers both as
+  cut into two pieces, the sketch now cuts the longer into three (its
+  ends stick out of the loop) and the shorter not at all, so a record
+  named a piece the curve no longer has and the selection, right as it
+  was, counted as neither read nor inferred. Each record whose curve the
+  cuts do not number as the file counts is now read as each piece of its
+  curve or as none; where every reading that closes the loops selects
+  the same regions (pieces lying on each other counted once), the
+  selection is exact.
 - **A profile older than its sketch's linked curves** (the decoder's
   `build/profiles.rs`, `ids_by_ends`; mitcad#4210). The linked curves of a
   sketch were projected again after the extrusion was made: the new
@@ -2268,6 +2279,204 @@ history state turned in the file's order, the guess), and
 model of `MITCAD_F3D_MODELS` fully parametric with its inputs read and
 the quarter tube's volume).
 
+## Fillet and chamfer edges proven by the history step; fillets and chamfers without parameters (mitcad#4375)
+
+The forms as the cadmpeg format description gives them (CC BY 4.0,
+attributed to the cadmpeg project).
+
+**Edges proven by the history step** (`core/f3d-names/src/transition.rs`,
+`core/f3d-design/src/inputs.rs`, `prove_dressup_edges`). A fillet's or
+chamfer's set whose edge inputs did not all decode or were not all found
+by their names took its edges from the import's geometric guesses
+(inferred). Now the decoder reads them from the item's own history step,
+the state before the item against the item's state (entities keep their
+numbers from one state to the next):
+
+- a **treatment face** is a face of the item's state on a surface no face
+  before it has (the rounding, the bevel);
+- a face of the item's state **maps** to the face before it that is the
+  same entity on the same surface, else to the one face before it on its
+  surface; the **supports** of a treatment face are the faces beside it
+  that map to one;
+- every edge before the item that two supports of one treatment face
+  share and that the item's state no longer has is a replaced edge, unless
+  its two faces still meet in a new edge of the item's state (an edge a
+  rounding only shortened, such as a wall's edge where the rounding runs
+  into it, is made again as a new entity: it was trimmed), and when it
+  fits the treatment: along a cylinder's axis, round a torus' axis, in
+  a direction of a bevel plane between two planar supports, round a bevel
+  cone's axis (the bevel of a circular edge, such as a rounded corner in a
+  chamfer's tangent chain) (these two a chamfer only); another surface (a variable, chord-length, asymmetric or
+  curvature continuous rounding) when its supports share exactly one such
+  edge. Directions agree within 1e-6 (unit vectors; the description asks
+  for 1e-9, which the file's floating-point directions need not meet).
+
+A fillet or chamfer of one set takes every replaced edge. With several
+sets, each treatment goes to the one set of its size: a rounding's radius
+(a cylinder's, a torus' minor radius) the set's constant radius, a
+bevel's two setbacks (the distances from the replaced edge to the bevel's
+edges on its supports) the set's distance twice or its two distances in
+either order, within 1e-6 mm; a corner's face of no set's size must only
+repeat edges the sets' treatments replaced; no edge may be two sets'.
+Anything else, or an edge a set's names found that is not among its
+proven edges, and no set takes any. The proven edges replace the inputs of
+the sets that had one not found (in the order of their entities), each
+an edge input whose `_f3d.found` starts with `proven by the item's
+history step`; the replay counts them as read, like edges found by their
+names (`import-replay/src/features.rs`, `named_edges_read`). A set the
+step proves nothing for keeps its inputs and its guesses (inferred). An
+item suppressed in the file has no step and is left as before.
+
+**Sizes without parameters** (`core/f3d-design/src/build/fixed_dressups.rs`).
+A fillet or chamfer no Design parameter belongs to keeps its sizes as
+fixed scalar lanes: parameter holders of the item without a parameter,
+each `u8 1 | u32 1 | ref item | u32 ordinal | 00 + f64` (or `01 + u32 0
++ f64`), read in ordinal order. A fillet: one lane a constant radius
+(cm); two a tangency weight and a radius; an odd count of three or more a
+tangency weight, the start and end radii and `(radius, position)` pairs
+(positions strictly increasing between 0 and 1): one variable law; an
+even count of four or more one `(weight, radius)` pair a group. Where
+each set record links its own holders and group, each set's lanes are its
+own. A chamfer: one positive lane an equal distance, two the two
+distances; they apply to the one group, or to the one group of edges
+among face groups. The sizes come in as numbers without a parameter name
+(`radius` with unit `mm` and the value in cm, as other lengths), the
+options (continuity, tangent chain) from the set record that holds the
+lanes, or the fillet's one set record. Before, such items had no sets and
+fell back.
+
+**Full round** (`FullRoundFilletEdgeSet`). A fillet with no lanes and one
+group whose set input selects 4, of one face, is a full round of that
+face (the face it takes away). The decoder finds the face by its names in
+the state before the item and takes as the set's edges those of its edges
+the step deleted between it and a rounding's supports, along the rounding
+(`transition::full_round_edges`); the replay builds MitCad's Full Round
+set (mitcad#2279) on them, whose radius the geometry kernel works out.
+
+**Fillet face groups.** A fillet's group of edges (8) with the set's
+holders and a group of faces (16) of the same selection set after it
+without holders, the scope's only two groups, are one set: the faces'
+edges take the set's size too (`build.rs`, `edge_groups`). A chamfer's
+face groups stay groups of their own.
+
+The six fallback proofs for edge recipes that do not decode and the
+binding by a lineage key (asset and context UUID) came with mitcad#4386
+(the next section); they add evidence per input where the step above
+does not prove the edges of a whole set.
+The step's group assignment covers constant radii and chamfer distances;
+sets of other sizes in an item of several sets are not assigned.
+
+Tests: `transition::tests` (`mitcad-f3d-names`: a rounding, a bevel with
+its setbacks, an edge the state keeps, a face made again on its surface, a
+full round's side edges), `fixed_fillet_radius_lanes`,
+`fixed_fillet_variable_law`, `fixed_chamfer_distance_lanes`,
+`full_round_fillet_group`,
+`fillet_face_group_after_its_edge_group_takes_its_radius` (`mitcad-f3d-design`),
+and `step_proven_dressup_edges_match_the_reference_dumps`
+(`core/f3d/tests/read/design_models.rs`: on the reference models of
+`MITCAD_F3D_MODELS`, each fillet's and chamfer's dump edges are among the
+edges the step proves for its set).
+
+## Fillet and chamfer edges by their recipe's topology and their lineage key (mitcad#4386)
+
+The forms as the cadmpeg format description gives them (CC BY 4.0,
+attributed to the cadmpeg project).
+
+**Members that do not decode** (`core/f3d-design/src/build.rs`,
+`member_input`). A fillet's or chamfer's group with one member whose
+recipe did not decode (its names do not read, or it has no recipe: a
+compact persistent identity) lost all its members, and the item's other
+sets lost theirs where they were read together. Now such a member stays in
+its group as an edge input marked `_f3d.undecoded`, with what the decoder
+reads of it: the words after its recipe's type `edge_recipe_data`
+(`_f3d.program`) and its **lineage key**, the asset and context GUID of
+its reference (`_f3d.lineage`, every member carries one; a context GUID in
+braces reads as the same GUID). The decoder keeps the members of a set with
+such a member under `_f3d_members` and gives the set no edges
+(`park_undecoded`), so that a dump read without the inputs' pass is as it
+was; the inputs' pass takes them back (`inputs::unpark_members`), proves
+what it can, and gives a set with a member still not proven no edges again
+(`drop_undecoded`): the import guesses them, as before.
+
+**The program** (`core/f3d-names/src/recipe_program.rs`). An edge recipe's
+words after its type: a prelude (`-1 -1 2 0 t 1 t`, or `0 t n 1 t … n t`),
+the clause count and a tag, and each side clause (its header count and
+value, its scalars, each followed by a tag; a field-program prefix, the
+compact `0` or fields `x1 … xk f 0 0 -1`; a count of topology entries of
+eight words: selector, the edge count of the loop it names, and two
+triplets `[v, e, v]`), each side followed by one tag. Tags are -1, 0 or 1.
+The program is the **standard structured tail** when exactly one division
+of its words into these parts exists. An input whose program is not
+standard keeps it (`_f3d.program`); it is read as a surface patch edge's
+alternate tail (root 2, two clauses of six `-1`-delimited fields, entries,
+`-1`, an optional final 0), else as its counted blocks of well-formed
+entries in order (nonnegative, strictly increasing selectors, positive
+counts, triplets whose vertex lies in the loop). A triplet names the edge
+before its vertex (`e = v - 1`: ordinal `(v + count - 2) mod count`) or
+after it (`e = v`: `v - 1`).
+
+**The six fallback proofs** (`core/f3d-names/src/recipe_proofs.rs`). On the
+item's history step, the edges before the item that it **deleted** and
+those it **changed** (deleted, or kept with another record: a new
+revision), and each face's loops in coedge order:
+
+- each prefix reference (an entity of the recipe's names) names faces
+  before the item, and faces new in the item's state mapped to the one face
+  before on their surface; its **changed reference-edge set** is the
+  changed edges of their loops;
+- a selector's **boundary-count set** is the changed edges with a loop of
+  each of its entries' counts, its **incidence set** (where every triplet of
+  it names an edge) those with each count and ordinal its triplets name; a
+  triplet's **historical set** is the changed edges at its ordinal in a
+  loop of its count.
+
+The proofs intersect, with the nonempty changed reference-edge sets: the
+sets themselves (at least two: reference), every selector's incidence set
+(incidence), every boundary-count set (cardinality), the historical sets
+of every entry whose two triplets name one edge (common triplet), per
+selector of the first two sides the first triplets' and the second
+triplets' historical sets as two pairs (cross-clause triplet); and every
+historical set with the deleted edges (deleted triplet, which must lie in
+the reference sets where they share edges). A proof resolves when one edge
+is left; every resolving proof must name the same edge, in one history
+only (`inputs::prove_recipe_edges`).
+
+**The lineage key** (`inputs::lineage_binding`). Where several histories
+hold the item's state, each other fillet or chamfer whose members carry the
+same key and whose state one history alone holds contributes that history
+when it is one of the item's; all must name the same, and one must. The
+step proof of mitcad#4375 and the fallback proofs then look only there. A
+member without a recipe, the only member of the item's only set, takes the
+one edge its bound step treats (the whole deleted set does not assign it).
+
+**Order.** After the names (and the inputs they found) and the step's set
+proof of mitcad#4375, an input still not found takes the edge of its
+fallback proofs or its lineage key; the note (`_f3d.found`) is `proven by
+the item's history step and the topology of its edge recipe (…)` with the
+proofs that named the edge, or `… and the lineage key of its reference`,
+followed by the history and state; the replay counts it as read. The guess stays only where no proof applies,
+still inferred. An item suppressed in the file has no step and keeps its
+inputs.
+
+Not done: the description's whole-body recipe operands of a lineage key
+(their persistent face references as a selector of the history): the
+decoder reads no whole-body operand of a fillet or chamfer, and a design's
+other bodies' operands are not matched by key. Which of the fallback
+chain's fillet and
+chamfer ranks the proofs change is measured with the bundle (no import
+was run with this change).
+
+Tests: `recipe_program::tests` (`mitcad-f3d-names`: triplets, the standard
+tail, counted preludes and extended prefixes, programs outside the grammar,
+a surface patch tail, scanned entries), `recipe_proofs::tests` (the six
+proofs on a made-up step: references, entries with references, triplets
+of two sides without references, disagreeing proofs, an underived
+triplet), `recipe::tests::reads_an_edge_program_after_its_type`
+(`mitcad-f3d-decode`),
+`fillet_member_that_does_not_decode_keeps_its_group` and
+`inputs::tests::a_set_with_a_member_that_does_not_decode_is_taken_back_then_left_without_edges`
+(`mitcad-f3d-design`).
+
 ## Replace faces, stored scale factors and offset faces by the history (mitcad#4376)
 
 From cadmpeg's format description (CC BY 4.0, the cadmpeg project; its
@@ -2409,6 +2618,22 @@ Tests: `a_face_on_another_one_is_the_one_facing_the_files_way`
 offset of the eight pockets on one body, the item parametric, verified and
 read, or falling back with the kernel's offset of those faces only; no
 other fallback but base features).
+
+**The kernel's cause (mitcad#4470).** With the offset's exact input in DRAW
+(`MITCAD_OFFSET_DUMP`, [development.md](../../../docs/development.md)) the
+failing face is not a pocket but the bore beside one: each pocket pierces
+the bore, and the image of the bore's edge to a pocket was the whole ring
+of the bore's section with the pocket's sphere, closed on itself
+(`ConnexIntByInt` returned at `GetEdgesOrientedInFace`'s empty chain,
+mitcad#3384, not in `ExtentEdge`); behind it the rim's edges to the web and
+to a torus lie on one circle and their images met in no point. Port patch
+4470 fixes both (`third_party/vcpkg-ports/docs/opencascade-patch-tests.md`,
+section 4470): the eight pockets' offset is a valid solid of 33.752 mm³
+(the file's 33.733), and `cli.f3d_offset_pockets` requires the item
+parametric, verified and read. The final bodies still differ from the
+file's: the two halves of that piece (split after the offset) by +0.06 %
+in volume, above the 0.01 % of the final bodies' warning; where the
+0.019 mm³ lie is not yet found.
 
 ## Replace faces carrying their tangent chain; surface extrusions along named curves (mitcad#4429)
 

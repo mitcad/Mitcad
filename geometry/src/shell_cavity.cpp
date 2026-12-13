@@ -44,6 +44,8 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <ChFi3d.hxx>
+#include <ChFiDS_TypeOfConcavity.hxx>
 #include <ElCLib.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2d_Curve.hxx>
@@ -253,24 +255,31 @@ std::optional<gp_Dir> normal_along(const TopoDS_Face& face, const TopoDS_Edge& e
 // How two faces meet along an edge.
 enum class Crease { Convex, Concave, Smooth };
 
-// A point just off the edge, out of the first face and into the second's
-// side: outside the body where the edge is convex, inside where it is
-// concave.
-Crease crease(BRepClass3d_SolidClassifier& body, const TopoDS_Edge& edge, const TopoDS_Face& a,
-              const TopoDS_Face& b) {
+// How the faces turn at the edge's middle, from their normals and the edge's
+// direction in the first face (the geometry kernel's local test, as OCCT
+// types the edges it blends). Not from a point classified just off the edge
+// (until mitcad#4522): where a face beside the edge is narrower than the
+// probe's step (a boss whose side runs 0.00001 inside the outer edge of the
+// face it stands on, the strip of that face between them), the point lies
+// beyond that face, outside the body, and the boss's foot read as convex,
+// so the part grown across it took the whole body.
+Crease crease(const TopoDS_Edge& edge, const TopoDS_Face& a, const TopoDS_Face& b) {
   const std::optional<gp_Dir> na = normal_along(a, edge);
   const std::optional<gp_Dir> nb = normal_along(b, edge);
   if (!na || !nb || na->Angle(*nb) < 1.0e-2) {
     return Crease::Smooth;
   }
-  const BRepAdaptor_Curve curve(edge);
-  const gp_Pnt middle = curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2);
-  constexpr double kProbe = 1.0e-3;
-  body.Perform(middle.Translated((gp_Vec(*na) - gp_Vec(*nb)) * kProbe), 1.0e-7);
-  switch (body.State()) {
-  case TopAbs_IN:
+  ChFiDS_TypeOfConcavity type = ChFiDS_Other;
+  try {
+    OCC_CATCH_SIGNALS
+    type = ChFi3d::DefineConnectType(edge, a, b, 1.0e-4, false);
+  } catch (const Standard_Failure&) {
+    return Crease::Smooth;
+  }
+  switch (type) {
+  case ChFiDS_Concave:
     return Crease::Concave;
-  case TopAbs_OUT:
+  case ChFiDS_Convex:
     return Crease::Convex;
   default:
     return Crease::Smooth;
@@ -328,7 +337,6 @@ std::vector<std::vector<int>> thin_parts(const Shape& body, const std::set<int>&
     return parts;
   }
   const EdgeFaces edge_faces(body);
-  BRepClass3d_SolidClassifier classifier(body.occt());
   // Whether each face (not thin) is narrow, measured once.
   std::map<int, bool> narrow_faces;
   const auto is_narrow = [&](int g) {
@@ -359,7 +367,7 @@ std::vector<std::vector<int>> thin_parts(const Shape& body, const std::set<int>&
             continue;
           }
           if (thin.count(g) == 0) {
-            const Crease kind = crease(classifier, TopoDS::Edge(e.Current()), body.face(f), body.face(g));
+            const Crease kind = crease(TopoDS::Edge(e.Current()), body.face(f), body.face(g));
             const bool away = kind == Crease::Convex ||
                               (kind == Crease::Smooth &&
                                tighter_than(body.face(g), std::numeric_limits<double>::infinity()));
@@ -386,7 +394,7 @@ std::vector<std::vector<int>> thin_parts(const Shape& body, const std::set<int>&
           }
           for (const int g : edge_faces.at(edge)) {
             if (g != f && in.count(g) > 0 &&
-                crease(classifier, TopoDS::Edge(e.Current()), body.face(f), body.face(g)) == Crease::Concave) {
+                crease(TopoDS::Edge(e.Current()), body.face(f), body.face(g)) == Crease::Concave) {
               beside = true;
               break;
             }
@@ -406,6 +414,66 @@ std::vector<std::vector<int>> thin_parts(const Shape& body, const std::set<int>&
     }
   }
   return parts;
+}
+
+// The part of the body standing at a vertex where the moved surfaces of the
+// faces meeting there have no common point (mitcad#4467): grown from the
+// face `seed` across the edges where it turns away from its neighbour
+// (convex edges, and smooth ones into convex roundings), not across the
+// concave edges where the part stands on the rest of the body, so that it
+// is bounded by the edges of its foot (a boss whose foot runs past the side
+// of the face it stands on: its underside beyond that side, its side and
+// its top). Empty where it reaches a removed face or would take every kept
+// face (no part stands there, the faces at the vertex are the body's own),
+// and where it meets the rest of the body along no concave edge (convex
+// roundings tighter than the wall, which the cavity takes away later as
+// roundings).
+std::vector<int> standing_part(const Shape& body, int seed, const std::set<int>& removed,
+                               const EdgeFaces& edge_faces) {
+  std::vector<int> part{seed};
+  std::set<int> in{seed};
+  // Whether the part meets the rest of the body along a concave edge.
+  bool stands = false;
+  for (std::size_t i = 0; i < part.size(); ++i) {
+    throw_if_cancelled();
+    const int f = part[i];
+    for (TopExp_Explorer e(body.face(f), TopAbs_EDGE); e.More(); e.Next()) {
+      const int edge = body.edge_index(e.Current());
+      if (edge < 0) {
+        continue;
+      }
+      for (const int g : edge_faces.at(edge)) {
+        if (g == f || in.count(g) > 0) {
+          continue;
+        }
+        const Crease kind = crease(TopoDS::Edge(e.Current()), body.face(f), body.face(g));
+        const bool away =
+            kind == Crease::Convex ||
+            (kind == Crease::Smooth && tighter_than(body.face(g), std::numeric_limits<double>::infinity()));
+        if (!away) {
+          stands = stands || kind == Crease::Concave;
+          continue;
+        }
+        if (removed.count(g) > 0) {
+          shell_trace("cavity: the part grown from " + primary_name(body, seed) + " reaches " +
+                      primary_name(body, g) + ", a removed one, beside " + primary_name(body, f));
+          return {};
+        }
+        in.insert(g);
+        part.push_back(g);
+      }
+    }
+  }
+  if (!stands) {
+    shell_trace("cavity: the part grown from " + primary_name(body, seed) + " (" + std::to_string(part.size()) +
+                " faces) meets the rest of the body along no concave edge");
+    return {};
+  }
+  if (part.size() + removed.size() >= static_cast<std::size_t>(body.face_count())) {
+    shell_trace("cavity: the part grown from " + primary_name(body, seed) + " takes every kept face");
+    return {};
+  }
+  return part;
 }
 
 // The planar face swept into the material by `depth`.
@@ -527,6 +595,12 @@ TopoDS_Shape without_faces(const TopoDS_Shape& body, const std::vector<TopoDS_Sh
   if (!defeature.IsDone() || defeature.HasErrors() ||
       defeature.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) ||
       !is_valid(defeature.Shape())) {
+    // (Why, for the trace: mitcad#4466.)
+    shell_trace(std::string("cavity: the faces could not be taken away: ") +
+                (!defeature.IsDone() || defeature.HasErrors() ? "the geometry kernel failed"
+                 : defeature.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature))
+                     ? "no face beside them extends over their roots"
+                     : "the body without them is not valid"));
     return TopoDS_Shape();
   }
   history = defeature.History();
@@ -696,7 +770,6 @@ std::vector<TopoDS_Shape> parts_at_roots(const TopoDS_Shape& shape, const std::v
   }
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> edge_faces;
   TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, edge_faces);
-  BRepClass3d_SolidClassifier classifier(shape);
   // Each thin face's root: its edges where it stands concavely on another
   // face, and that face.
   std::vector<std::vector<std::pair<TopoDS_Edge, TopoDS_Face>>> roots;
@@ -712,7 +785,7 @@ std::vector<TopoDS_Shape> parts_at_roots(const TopoDS_Shape& shape, const std::v
           continue;
         }
         const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
-        if (crease(classifier, edge, face, TopoDS::Face(other)) == Crease::Concave) {
+        if (crease(edge, face, TopoDS::Face(other)) == Crease::Concave) {
           root.emplace_back(edge, TopoDS::Face(other));
         }
       }
@@ -1187,6 +1260,24 @@ private:
 bool solid_where_void_belongs(const std::string& feature, const Shape& body, const std::set<int>& removed,
                               double thickness, GeomAbs_JoinType join, const Shape& hollowed,
                               bool every_face = false) {
+  Bnd_Box box;
+  BRepBndLib::Add(body.occt(), box);
+  if (box.IsVoid()) {
+    return false;
+  }
+  double x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
+  box.Get(x1, y1, z1, x2, y2, z2);
+  const double margin = 0.25 * thickness;
+  const double least_width = std::min({x2 - x1, y2 - y1, z2 - z1});
+  // A thin closed body can have room for a cavity even when no point can
+  // be more than two wall thicknesses from its faces. Use the existing
+  // every-face check in that case, so a partial cavity cannot mask solid
+  // material where the void belongs.
+  every_face = every_face || (removed.empty() && least_width < 2 * (2 * thickness + margin));
+  const double far = every_face ? thickness + margin : 2 * thickness + margin;
+  if ((!every_face || removed.empty()) && least_width < 2 * far) {
+    return false;
+  }
   BRep_Builder builder;
   TopoDS_Compound walled;
   builder.MakeCompound(walled);
@@ -1207,21 +1298,6 @@ bool solid_where_void_belongs(const std::string& feature, const Shape& body, con
     }
   }
   if (with_wall.IsEmpty()) {
-    return false;
-  }
-  Bnd_Box box;
-  BRepBndLib::Add(body.occt(), box);
-  if (box.IsVoid()) {
-    return false;
-  }
-  double x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
-  box.Get(x1, y1, z1, x2, y2, z2);
-  const double margin = 0.25 * thickness;
-  const double far = every_face ? thickness + margin : 2 * thickness + margin;
-  // A body nowhere as thick as that has no such point: with every face kept,
-  // each point of it is within half the box's least width of one. (A point
-  // beside a removed face may be further from every kept face.)
-  if ((!every_face || removed.empty()) && std::min({x2 - x1, y2 - y1, z2 - z1}) < 2 * far) {
     return false;
   }
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> around;
@@ -1544,15 +1620,32 @@ TopoDS_Shape cut_cylinder(const CylinderCut& cut, double low, double high, doubl
   if (join != GeomAbs_Arc || (!cut.floor_from && !cut.floor_to)) {
     return cylinder(cut.radius + grow, start - below, end + above);
   }
+  // The points within `grow` of the floor's rim. Where the wall is as wide
+  // as the cut's radius or wider (mitcad#4517: the holes of a pattern 1.6
+  // across under a wall of 0.96), the torus round the rim crosses its own
+  // axis (a spindle torus, which makes no valid solid); its outer half (the
+  // points of the tube at least the cut's radius from the axis) is the part
+  // the cylinders do not hold, and the floor's grown rim all the same: the
+  // tube's inner half lies within the cut's cylinder run on by `grow` past
+  // the floor. Checked against the geometry kernel's own offset with every
+  // offset face intersected with every other: the same cavity.
+  const auto rim = [&](double t) {
+    const gp_Ax2 frame(at(t), direction);
+    if (grow < cut.radius) {
+      return BRepPrimAPI_MakeTorus(frame, cut.radius, grow).Shape();
+    }
+    const double quarter = 0.5 * std::acos(-1.0);
+    return BRepPrimAPI_MakeTorus(frame, cut.radius, grow, -quarter, quarter).Shape();
+  };
   NCollection_List<TopoDS_Shape> arguments;
   arguments.Append(cylinder(cut.radius + grow, start, end));
   NCollection_List<TopoDS_Shape> tools;
   tools.Append(cylinder(cut.radius, start - below, end + above));
   if (cut.floor_from) {
-    tools.Append(BRepPrimAPI_MakeTorus(gp_Ax2(at(start), direction), cut.radius, grow).Shape());
+    tools.Append(rim(start));
   }
   if (cut.floor_to) {
-    tools.Append(BRepPrimAPI_MakeTorus(gp_Ax2(at(end), direction), cut.radius, grow).Shape());
+    tools.Append(rim(end));
   }
   BRepAlgoAPI_Fuse fuse;
   fuse.SetArguments(arguments);
@@ -1634,8 +1727,9 @@ ShapePtr filled_cuts(const Shape& body, const std::vector<CylinderCut>& cuts, co
   return filled;
 }
 
-// The volume of `shape` less the solids.
-double volume_less(const TopoDS_Shape& shape, const TopoDS_Shape& solids) {
+// The volume of `shape` less the solids (`fuzzy`: the boolean's fuzzy
+// value, none at 0).
+double volume_less(const TopoDS_Shape& shape, const TopoDS_Shape& solids, double fuzzy = 0.0) {
   BRepAlgoAPI_Cut cut;
   NCollection_List<TopoDS_Shape> arguments;
   arguments.Append(shape);
@@ -1646,6 +1740,9 @@ double volume_less(const TopoDS_Shape& shape, const TopoDS_Shape& solids) {
   cut.SetArguments(arguments);
   cut.SetTools(tools);
   cut.SetNonDestructive(true);
+  if (fuzzy > 0.0) {
+    cut.SetFuzzyValue(fuzzy);
+  }
   build(cut);
   if (!cut.IsDone() || cut.HasErrors()) {
     return -1.0;
@@ -1654,8 +1751,8 @@ double volume_less(const TopoDS_Shape& shape, const TopoDS_Shape& solids) {
 }
 
 // The volume `shape` and the solids have in common, or -1 where it cannot
-// be made.
-double volume_in(const TopoDS_Shape& shape, const TopoDS_Shape& solids) {
+// be made (`fuzzy` as in volume_less).
+double volume_in(const TopoDS_Shape& shape, const TopoDS_Shape& solids, double fuzzy = 0.0) {
   BRepAlgoAPI_Common common;
   NCollection_List<TopoDS_Shape> arguments;
   arguments.Append(shape);
@@ -1666,11 +1763,79 @@ double volume_in(const TopoDS_Shape& shape, const TopoDS_Shape& solids) {
   common.SetArguments(arguments);
   common.SetTools(tools);
   common.SetNonDestructive(true);
+  if (fuzzy > 0.0) {
+    common.SetFuzzyValue(fuzzy);
+  }
   build(common);
   if (!common.IsDone() || common.HasErrors()) {
     return -1.0;
   }
   return precise_volume(common.Shape());
+}
+
+// How much the body changes where `after` takes the place of `before`, for
+// the checks that what is taken away (a thin part, roundings) holds no more
+// than the wall times its area (`allowed`): the difference of the two
+// bodies' volumes, and where that is more than `allowed`, the volumes of the
+// pieces where they differ (each less the other) by the adaptive
+// integration. The fixed-order volume of a body bounded by a long spline is
+// off by mm3, by a different amount after each change of a face the spline
+// bounds (solid_volume, precise_volume, mitcad#4370), and the face a part
+// stands on is extended over its root when the part is taken away: on the
+// stress items' plate 1000 across and 1 thick, that noise is more than a
+// part under a 0.24 wall is allowed (a ball 0.8 across, 0.24 mm3; a tube
+// 0.4 across, 0.6 mm3), and neither was taken away (mitcad#4466). The
+// pieces are small, bounded by the part's own faces and the extended one,
+// not by the spline. Where they cannot be made, the difference of the
+// volumes stands. So does it where the pieces do not account for it: what
+// they add less what they take differs from the change of the volume, by
+// either integration, by more than that change is known to (the body
+// without the faces is then not what the pieces say: the geometry kernel's
+// removal of faces can come back as another body, mitcad#2968, or one
+// turned inside out, whose pieces the booleans do not measure; checked
+// together with the part at a corner, mitcad#4467, the pieces alone let a
+// hexagonal cap on a flange come back solid). The change is known to a ten-thousandth of the body
+// (3.5 mm3 in 160 921 was a cut's, mitcad#4370) where the two
+// integrations agree on both bodies, and only to their disagreement where
+// they do not: on the plate above, the fixed-order volumes said 94 mm3
+// for the ball's 0.134 (mitcad#4466). The bodies of planes, cylinders and
+// roundings the integrations agree on are judged as before.
+double volume_change(const TopoDS_Shape& before, const TopoDS_Shape& after, double allowed) {
+  const double before_volume = solid_volume(before);
+  const double after_volume = solid_volume(after);
+  const double whole = std::abs(after_volume - before_volume);
+  if (!(whole > allowed)) {
+    return whole;
+  }
+  const double taken = volume_less(before, after);
+  const double added = volume_less(after, before);
+  if (taken < 0.0 || added < 0.0) {
+    return whole;
+  }
+  const double pieces = taken + added;
+  const double change = added - taken;
+  const double least = 1.0e-4 * std::max(std::abs(before_volume), std::abs(after_volume));
+  bool accounted = after_volume > 0.0 && std::abs((after_volume - before_volume) - change) <= least;
+  double precise_change = 0.0;
+  double known = least;
+  if (!accounted && after_volume > 0.0) {
+    const double before_precise = precise_volume(before);
+    const double after_precise = precise_volume(after);
+    precise_change = after_precise - before_precise;
+    known = least + std::abs(before_volume - before_precise) + std::abs(after_volume - after_precise);
+    accounted = after_precise > 0.0 && (std::abs((after_volume - before_volume) - change) <= known ||
+                                        std::abs(precise_change - change) <= known);
+  }
+  if (shell_tracing()) {
+    char line[320];
+    std::snprintf(line, sizeof line,
+                  "cavity: the bodies' volumes differ by %.6f mm3 (adaptive: %.6f), the pieces where they differ "
+                  "hold %.6f (%.6f taken, %.6f added; %.6f allowed; the change known to %.6f)%s",
+                  whole, precise_change, pieces, taken, added, allowed, known,
+                  accounted ? "" : ", which do not account for the difference");
+    shell_trace(line);
+  }
+  return accounted ? pieces : whole;
 }
 
 // The cuts filled before the cavity was built (mitcad#2968): the body as it
@@ -1846,7 +2011,10 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
       for (const TopoDS_Shape& image : images) {
         area += face_area(image);
       }
-      if (std::abs(solid_volume(plain) - solid_volume(trimmed)) > thickness * area + kTolerance) {
+      // (Measured where the bodies differ when their volumes differ by more,
+      // volume_change: mitcad#4466.)
+      const double allowed = thickness * area + kTolerance;
+      if (volume_change(trimmed, plain, allowed) > allowed) {
         shell_trace("cavity: the thin part " + named(faces) +
                     " taken away changes the body by more than the wall times its area");
         return false;
@@ -1882,15 +2050,11 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
     // times its area (take_away), which keeps the body's own faces.
     if (join == GeomAbs_Intersection) {
       const std::vector<UnmetSharpEdge> unmet = unmet_sharp_edges(body, removed, thickness);
-      std::optional<BRepClass3d_SolidClassifier> classifier;
       for (const UnmetSharpEdge& edge : unmet) {
         if (taken_away.count(edge.a) > 0 || taken_away.count(edge.b) > 0) {
           continue;
         }
-        if (!classifier) {
-          classifier.emplace(body.occt());
-        }
-        if (crease(*classifier, edge.edge, body.face(edge.a), body.face(edge.b)) != Crease::Concave) {
+        if (crease(edge.edge, body.face(edge.a), body.face(edge.b)) != Crease::Concave) {
           continue;
         }
         std::vector<int> seeds{edge.a, edge.b};
@@ -1947,6 +2111,70 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
       return made;
     };
     TopoDS_Shape cavity = cavity_of(trimmed, steps, Depths());
+    if (cavity.IsNull() && !cut_off.empty()) {
+      // What the plates leave of the faces they cut, lying wholly between
+      // the two faces of a plate (mitcad#4427): the part of a pad below the
+      // plate cut off, where the pad's sides run on down past the face it
+      // stands on (a ball's flat moved out past a pad near its edge, the
+      // pad's corner outside the ball below the flat). It is no thicker
+      // than the wall but no ray finds it thin (its sides meet at a corner,
+      // and rays from them run on into the body); the inward offset with it
+      // is invalid. Taken away as the thin parts are, the faces round it
+      // extended over it; it stays solid in the shell.
+      const auto within_a_plate = [&](const TopoDS_Shape& face) {
+        const std::vector<Sample> points = samples(TopoDS::Face(face));
+        if (points.empty()) {
+          return false;
+        }
+        for (const auto& [f, g] : thin.pairs) {
+          const gp_Pln a = *face_plane(body.face(f));
+          const gp_Pln b = *face_plane(body.face(g));
+          const gp_Vec normal(a.Axis().Direction());
+          const double gap = std::abs(gp_Vec(a.Location(), b.Location()).Dot(normal));
+          const bool between = std::all_of(points.begin(), points.end(), [&](const Sample& sample) {
+            const double to_a = std::abs(gp_Vec(a.Location(), sample.point).Dot(normal));
+            const double to_b = std::abs(gp_Vec(b.Location(), sample.point).Dot(normal));
+            return to_a + to_b <= gap + kTolerance;
+          });
+          if (between) {
+            return true;
+          }
+        }
+        return false;
+      };
+      std::vector<int> left_over;
+      const ShapeMap all = faces_of(trimmed);
+      for (int g = 0; g < body.face_count(); ++g) {
+        if (removed.count(g) > 0) {
+          continue;
+        }
+        const std::vector<TopoDS_Shape> images = face_images(steps, body.face(g), all);
+        if (images.empty() || (images.size() == 1 && images.front().IsSame(body.face(g)))) {
+          continue; // cut away whole, or not cut
+        }
+        if (std::all_of(images.begin(), images.end(), within_a_plate)) {
+          left_over.push_back(g);
+        }
+      }
+      shell_trace("cavity: the offset failed; " + std::to_string(left_over.size()) +
+                  " faces the plates leave between their faces to take away");
+      // Kept only where the cavity then builds: otherwise the steps below
+      // go on from the body as it was (GitHub #642's cone with five
+      // notches, which a step below shells, failed at a corner of a notch
+      // when they went on from the body with these faces taken away).
+      const TopoDS_Shape trimmed_before = trimmed;
+      const std::vector<History> steps_before = steps;
+      const std::set<int> taken_before = taken_away;
+      if (!left_over.empty() && take_away(left_over)) {
+        cavity = cavity_of(trimmed, steps, Depths());
+        if (cavity.IsNull()) {
+          shell_trace("cavity: the offset failed with them taken away too; they stay");
+          trimmed = trimmed_before;
+          steps = steps_before;
+          taken_away = taken_before;
+        }
+      }
+    }
     if (cavity.IsNull()) {
       // The thin parts that could not be taken away (no face round them
       // extends over their roots) split off at their roots (mitcad#1240).
@@ -2001,7 +2229,8 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
         for (const TopoDS_Shape& face : taken) {
           taken_area += face_area(face);
         }
-        if (std::abs(solid_volume(plain) - solid_volume(trimmed)) > thickness * taken_area + kTolerance) {
+        const double allowed = thickness * taken_area + kTolerance;
+        if (volume_change(trimmed, plain, allowed) > allowed) {
           shell_trace("cavity: " + std::to_string(taken.size()) +
                       " faces taken away change the body by more than the wall times their area");
           continue;
@@ -2032,6 +2261,72 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
         shell_trace("cavity: the offset failed; every planar face's offset intersected with every other");
         complete = true;
         cavity = cavity_of(trimmed, steps, Depths());
+      }
+      // (mitcad#4467) Where the offset still fails with sharp joins: a part
+      // standing at a vertex where the moved surfaces of the faces meeting
+      // there have no common point (a boss whose foot runs past the side of
+      // the face it stands on: its underside there and that face, moved the
+      // wall into the material, are parallel planes twice the wall apart),
+      // so that a sharp inside of the wall has no corner to meet in. As at
+      // an edge above, the part stays solid: taken away, the faces round its
+      // foot extended over it, and the cavity built without it. Grown from a
+      // face at the vertex, the smallest first, across the edges where it
+      // turns away from its neighbours (standing_part); the part must change
+      // the body by no more than the wall times its area (take_away). Last,
+      // after every other way above, so that a body any of them builds keeps
+      // its walls as they were (a hexagonal cap on a flange thinner than the
+      // wall is built by them with the cap hollow; taken first, the whole cap
+      // stood solid on the flange).
+      if (cavity.IsNull() && join == GeomAbs_Intersection) {
+        const std::vector<UnmetSharpCorner> corners = unmet_sharp_corners(body, removed, thickness);
+        bool stood = false;
+        if (!corners.empty()) {
+          const EdgeFaces edge_faces(body);
+          // The part grown from each face, grown once; the parts tried.
+          std::map<int, std::vector<int>> grown;
+          std::set<std::vector<int>> tried;
+          for (const UnmetSharpCorner& corner : corners) {
+            if (std::any_of(corner.faces.begin(), corner.faces.end(),
+                            [&](int f) { return taken_away.count(f) > 0; })) {
+              continue;
+            }
+            std::vector<std::pair<double, int>> by_area;
+            for (const int f : corner.faces) {
+              by_area.emplace_back(face_area(body.face(f)), f);
+            }
+            std::sort(by_area.begin(), by_area.end());
+            std::vector<int> seeds;
+            for (const std::pair<double, int>& face : by_area) {
+              seeds.push_back(face.second);
+            }
+            shell_trace("cavity: the moved surfaces of " + named(seeds) +
+                        " have no common point at their corner; the part standing there left solid");
+            for (const int seed : seeds) {
+              auto known = grown.find(seed);
+              if (known == grown.end()) {
+                known = grown.emplace(seed, standing_part(body, seed, removed, edge_faces)).first;
+              }
+              std::vector<int> part = known->second;
+              if (part.empty()) {
+                continue;
+              }
+              std::sort(part.begin(), part.end());
+              if (std::any_of(part.begin(), part.end(), [&](int f) { return taken_away.count(f) > 0; }) ||
+                  !tried.insert(part).second) {
+                continue;
+              }
+              if (take_away(part)) {
+                stood = true;
+                break;
+              }
+            }
+          }
+        }
+        if (stood) {
+          // The body's own offset, as first tried, without the part.
+          complete = false;
+          cavity = cavity_of(trimmed, steps, Depths());
+        }
       }
       if (cavity.IsNull()) {
         shell_trace("cavity: no inward offset could be built");
@@ -2321,13 +2616,60 @@ struct WithoutThinParts {
 // cut's cylinder grown by the wall keeps the wall there. Before, such a
 // floor made its bore a cut beside a thin part, left unfilled, and the
 // body's own cavity was all that was left.
+//
+// The same for the walls of a cut (mitcad#4422) where no face beside them
+// (sharing an edge with them, other than the cut's own) is thin: a hole
+// nearer than twice the wall to the body's side (a pattern's holes 1.2 to
+// 1.6 mm from a spline outline under a 1.6 mm wall) has thin walls, but it
+// goes with its cut too, and the cut's cylinder grown by the wall keeps the
+// wall round it. Before, each such hole was taken away as a thin part
+// (filled) and its cut, beside a thin part, left unfilled; of three such
+// holes the third could not be taken away, whichever it was, and the
+// inward offset of the body was then invalid or empty. The bore a modelled
+// thread runs along stays as it was: the teeth beside it are thin.
 WithoutThinParts without_thin_parts(const Shape& body, const std::set<int>& removed, double thickness,
-                                    const std::set<int>& floors) {
+                                    const std::vector<CylinderCut>& cuts) {
   WithoutThinParts out;
   Thinness thin = thinness(body, removed, thickness);
-  for (const int f : floors) {
-    if (thin.thin.erase(f) > 0) {
-      shell_trace("cavity: the floor " + primary_name(body, f) +
+  const EdgeFaces edge_faces(body);
+  for (const CylinderCut& cut : cuts) {
+    for (const int f : cut.floors) {
+      if (thin.thin.erase(f) > 0) {
+        shell_trace("cavity: the floor " + primary_name(body, f) +
+                    " of a cut along a cylinder is thin; it goes with its cut, not as a thin part");
+      }
+    }
+  }
+  // (Each cut judged on the thin faces as found, then their walls taken out
+  // of them: the order of the cuts does not matter.)
+  std::vector<int> walls_going;
+  for (const CylinderCut& cut : cuts) {
+    std::set<int> own(cut.walls.begin(), cut.walls.end());
+    own.insert(cut.floors.begin(), cut.floors.end());
+    bool any_thin = false;
+    bool thin_beside = false;
+    for (const int w : cut.walls) {
+      any_thin = any_thin || thin.thin.count(w) > 0;
+      for (TopExp_Explorer e(body.face(w), TopAbs_EDGE); e.More() && !thin_beside; e.Next()) {
+        const int edge = body.edge_index(e.Current());
+        if (edge < 0) {
+          continue;
+        }
+        for (const int g : edge_faces.at(edge)) {
+          if (own.count(g) == 0 && thin.thin.count(g) > 0) {
+            thin_beside = true;
+            break;
+          }
+        }
+      }
+    }
+    if (any_thin && !thin_beside) {
+      walls_going.insert(walls_going.end(), cut.walls.begin(), cut.walls.end());
+    }
+  }
+  for (const int w : walls_going) {
+    if (thin.thin.erase(w) > 0) {
+      shell_trace("cavity: the wall " + primary_name(body, w) +
                   " of a cut along a cylinder is thin; it goes with its cut, not as a thin part");
     }
   }
@@ -2339,7 +2681,6 @@ WithoutThinParts without_thin_parts(const Shape& body, const std::set<int>& remo
     return out;
   }
   std::set<int> beside = part_faces;
-  const EdgeFaces edge_faces(body);
   for (int f = 0; f < body.face_count(); ++f) {
     for (TopExp_Explorer e(body.face(f), TopAbs_EDGE); e.More() && beside.count(f) == 0; e.Next()) {
       const int edge = body.edge_index(e.Current());
@@ -2365,9 +2706,10 @@ WithoutThinParts without_thin_parts(const Shape& body, const std::set<int>& remo
   History history;
   const TopoDS_Shape plain = without_faces(body.occt(), faces, history);
   // As in cavity_shell_of: a part no thicker than twice the wall holds less
-  // than the wall times the area of its faces.
+  // than the wall times the area of its faces (measured as there,
+  // volume_change).
   if (plain.IsNull() ||
-      std::abs(solid_volume(plain) - solid_volume(body.occt())) > thickness * area + kTolerance) {
+      volume_change(body.occt(), plain, thickness * area + kTolerance) > thickness * area + kTolerance) {
     shell_trace("cavity: the thin parts could not be taken away before filling the cuts along cylinders");
     return out;
   }
@@ -2430,24 +2772,16 @@ ShapePtr shell_by_filled_cuts(const std::string& feature, const Shape& body, con
     // the thread there was not finished within the time limit, and the
     // cavity's wall runs round them as it is.
     //
-    // (Rounded joins round the rim of a floor: by a torus, which needs the
-    // wall thinner than the cut's radius.)
+    // (Rounded joins round the rim of a floor by a torus, cut_cylinder; a
+    // wall as wide as the cut's radius or wider too, mitcad#4517: before,
+    // such cuts were not filled, and the holes of a pattern narrower than
+    // the wall, whose walls cross, were left to offsets that fail.)
     const auto fillable = [&](const Shape& shape, const std::set<int>& shape_removed) {
-      std::vector<CylinderCut> found = cylinder_cuts(shape, shape_removed);
-      found.erase(std::remove_if(found.begin(), found.end(),
-                                 [&](const CylinderCut& cut) {
-                                   return join == GeomAbs_Arc && (cut.floor_from || cut.floor_to) &&
-                                          !(thickness < cut.radius);
-                                 }),
-                  found.end());
-      return found;
+      return cylinder_cuts(shape, shape_removed);
     };
-    // The floors of the body's cuts, which go with their cuts (mitcad#4441).
-    std::set<int> floors;
-    for (const CylinderCut& cut : fillable(body, removed)) {
-      floors.insert(cut.floors.begin(), cut.floors.end());
-    }
-    const WithoutThinParts plain = without_thin_parts(body, removed, thickness, floors);
+    // The floors of the body's cuts, and their walls with no thin face
+    // beside them, go with their cuts (mitcad#4441, mitcad#4422).
+    const WithoutThinParts plain = without_thin_parts(body, removed, thickness, fillable(body, removed));
     const Shape& base = plain.shape ? *plain.shape : body;
     const std::set<int>& base_removed = plain.shape ? plain.removed : removed;
     if (plain.shape) {
@@ -2485,6 +2819,14 @@ ShapePtr shell_by_filled_cuts(const std::string& feature, const Shape& body, con
     // are small near the cuts, mitcad#4370 and mitcad#4394.)
     const double volume = precise_volume(base.occt());
     const double tolerance = 1.0e-5 * std::max(1.0, volume);
+    // (mitcad#4422) The fuzzy value of the check's second measure: a
+    // millionth of the body's size (4e-6 mm for a body 4 mm across, 2.6e-3 mm
+    // for one 2600 mm across).
+    const double fuzzy = [&] {
+      Bnd_Box box;
+      BRepBndLib::Add(base.occt(), box);
+      return box.IsVoid() ? 0.0 : kTolerance * std::sqrt(box.SquareExtent());
+    }();
     const double past = 1.0 + 2.0 * thickness;
     // The cuts' cylinders (grown by `grow`), or null where one cannot be made.
     const auto cylinders = [&](const std::vector<CylinderCut>& chosen, double grow) {
@@ -2523,24 +2865,37 @@ ShapePtr shell_by_filled_cuts(const std::string& feature, const Shape& body, con
       builder.MakeCompound(tools_and_body);
       builder.Add(tools_and_body, tools);
       builder.Add(tools_and_body, base.occt());
-      const double inside = volume_in(base.occt(), tools);
-      const double added = volume_less(filled.occt(), tools_and_body);
-      const double lost = volume_less(base.occt(), filled.occt());
       const auto none = [&](double v) { return v >= 0.0 && v < tolerance; };
-      const bool same = none(inside) && none(added) && none(lost);
-      if (!same && shell_tracing()) {
-        // (mitcad#4370: which differs, and by how much; -1 is a boolean the
-        // geometry kernel could not make.)
-        char line[256];
-        std::snprintf(line, sizeof line,
-                      "cavity: the body inside the cylinders %.6f, the filled body outside them and the body "
-                      "%.6f, the body outside the filled body %.6f mm3 (within %.6f)",
-                      inside, added, lost, tolerance);
-        shell_trace(line);
-        shell_dump("cuts-cylinders", tools);
-        shell_dump("cuts-filled", filled.occt());
+      const auto measured = [&](double fuzz) {
+        const double inside = volume_in(base.occt(), tools, fuzz);
+        const double added = volume_less(filled.occt(), tools_and_body, fuzz);
+        const double lost = volume_less(base.occt(), filled.occt(), fuzz);
+        const bool same = none(inside) && none(added) && none(lost);
+        if (!same && shell_tracing()) {
+          // (mitcad#4370: which differs, and by how much; -1 is a boolean the
+          // geometry kernel could not make.)
+          char line[320];
+          std::snprintf(line, sizeof line,
+                        "cavity: the body inside the cylinders %.6f, the filled body outside them and the body "
+                        "%.6f, the body outside the filled body %.6f mm3 (within %.6f; fuzzy value %g)",
+                        inside, added, lost, tolerance, fuzz);
+          shell_trace(line);
+        }
+        return same;
+      };
+      if (measured(0.0)) {
+        return true;
       }
-      return same;
+      shell_dump("cuts-cylinders", tools);
+      shell_dump("cuts-filled", filled.occt());
+      // (mitcad#4422) Measured again with the fuzzy value of the body's
+      // size: the filled body's face on the spline side, rebuilt over the
+      // slit, lies on the body's side within a few millionths of the body's
+      // size, which at 1000 mm is more than the boolean's own tolerance; it
+      // then took the two for different faces and kept the whole filled
+      // body less the cylinders as "outside the body" (3.18e9 mm3 of a
+      // body of 3.18e9, against a tolerance of 31845).
+      return fuzzy > 0.0 && measured(fuzzy);
     };
     std::set<int> removed_in_filled;
     ShapePtr filled = filled_cuts(base, cuts, base_removed, removed_in_filled);
@@ -3065,6 +3420,21 @@ void note_missing_walls(const std::string& feature, const Shape& body, const std
   }
   if (missing.empty()) {
     return;
+  }
+  if (shell_tracing()) {
+    // (mitcad#4486) Which faces have no offset named after them, and the
+    // names the inside of the wall has.
+    std::string listed;
+    for (const int f : missing) {
+      listed += " " + primary_name(body, f);
+    }
+    std::string inside;
+    for (int i = 0; i < result.face_count(); ++i) {
+      for (const std::string& name : result.face_names(i)) {
+        inside += " " + name;
+      }
+    }
+    shell_trace("walls' notes: no offset named after" + listed + "; the result's names:" + inside);
   }
   // (mitcad#3891) Faces whose part is the walls asked for, down to an
   // opening: neither left solid nor run past.

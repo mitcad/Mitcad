@@ -1,0 +1,479 @@
+{
+  "format": "mitcad",
+  "version": 2,
+  "units": {"length": "mm", "angle": "deg"},
+  "parameters": [],
+  "features": [],
+  "library_sources": [
+    {
+      "id": "S1",
+      "library": {
+        "library": "mitcad-parts",
+        "url": "https://github.com/mitcad/parts.git",
+        "rev": "5c8961c7a5e6ffdd3fc55043b5150901afa38433",
+        "label": "v2.12.0",
+        "component": "hss-square-a500",
+        "path": "steel-tubes/hss-square-a500.mitcad",
+        "license": "MIT",
+        "designation": "HSS {Size}x{Size}x{Thickness} L={L}"
+      },
+      "name": "Square steel tube ASTM A500 (HSS, inch)",
+      "standard": "ASTM A500",
+      "design": {
+        "text": {
+          "format": "mitcad",
+          "version": 2,
+          "units": {"length": "mm", "angle": "deg"},
+          "parameters": [
+            {"name": "L", "expression": "700 mm", "unit": "mm", "min": "10 mm", "max": "12192 mm"},
+            {"name": "B", "expression": "50.8 mm", "unit": "mm"},
+            {"name": "T", "expression": "3.175 mm", "unit": "mm"},
+            {"name": "RO", "expression": "6.35 mm", "unit": "mm"},
+            {"name": "RI", "expression": "3.175 mm", "unit": "mm"},
+            {
+              "name": "d1",
+              "expression": "-B / 2 + RO",
+              "unit": "mm",
+              "comment": "Section horizontal_distance",
+              "owner": "F1"
+            },
+            {"name": "d2", "expression": "-B / 2", "unit": "mm", "comment": "Section vertical_distance", "owner": "F1"},
+            {"name": "d3", "expression": "B / 2 - RO", "unit": "mm", "comment": "Section horizontal_distance", "owner": "F1"},
+            {"name": "d4", "expression": "-B / 2", "unit": "mm", "comment": "Section vertical_distance", "owner": "F1"},
+            {"name": "d5", "expression": "B / 2", "unit": "mm", "comment": "Section horizontal_distance", "owner": "F1"},
+            {"name": "d6", "expression": "-B / 2 + RO", "unit": "mm", "comment": "Section vertical_distance", "owner": "F1"},
+            {"name": "d7", "expression": "B / 2", "unit": "mm", "comment": "Section horizontal_distance", "owner": "F1"},
+            {"name": "d8", "expression": "B / 2 - RO", "unit": "mm", "comment": "Section vertical_distance", "owner": "F1"},
+            {"name": "d9", "expression": "B / 2 - RO", "unit": "mm", "comment": "Section horizontal_distance", "owner": "F1"},
+            {"name": "d10", "expression": "B / 2", "unit": "mm", "comment": "Section vertical_distance", "owner": "F1"},
+            {
+              "name": "d11",
+              "expression": "-B / 2 + RO",
+              "unit": "mm",
+              "comment": "Section horizontal_distance",
+              "owner": "F1"
+            },
+            {"name": "d12", "expression": "B / 2", "unit": "mm", "comment": "Section vertical_distance", "owner": "F1"},
+            {"name": "d13", "expression": "-B / 2", "unit": "mm", "comment": "Section horizontal_distance", "owner": "F1"},
+            {"name": "d14", "expression": "B / 2 - RO", "unit": "mm", "comment": "Section vertical_distance", "owner": "F1"},
+            {"name": "d15", "expression": "-B / 2", "unit": "mm", "comment": "Section horizontal_distance", "owner": "F1"},
+            {"name": "d16", "expression": "-B / 2 + RO", "unit": "mm", "comment": "Section vertical_distance", "owner": "F1"},
+            {
+              "name": "d17",
+              "expression": "-B / 2 + RO",
+              "unit": "mm",
+              "comment": "Section horizontal_distance",
+              "owner": "F1"
+            },
+            {"name": "d18", "expression": "-B / 2 + RO", "unit": "mm", "comment": "Section vertical_distance", "owner": "F1"},
+            {
+              "name": "d19",
+              "expression": "B / 2 - RO",
+              "unit": "mm",
+              "comment": "Section horizontal_distance",
+              "owner": "F1"
+            },
+            {"name": "d20", "expression": "-B / 2 + RO", "unit": "mm", "comment": "Section vertical_distance", "owner": "F1"},
+            {
+              "name": "d21",
+              "expression": "B / 2 - RO",
+              "unit": "mm",
+              "comment": "Section horizontal_distance",
+              "owner": "F1"
+            },
+            {"name": "d22", "expression": "B / 2 - RO", "unit": "mm", "comment": "Section vertical_distance", "owner": "F1"},
+            {
+              "name": "d23",
+              "expression": "-B / 2 + RO",
+              "unit": "mm",
+              "comment": "Section horizontal_distance",
+              "owner": "F1"
+            },
+            {"name": "d24", "expression": "B / 2 - RO", "unit": "mm", "comment": "Section vertical_distance", "owner": "F1"},
+            {
+              "name": "d25",
+              "expression": "T - B / 2 + RI",
+              "unit": "mm",
+              "comment": "Bore section horizontal_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d26",
+              "expression": "T - B / 2",
+              "unit": "mm",
+              "comment": "Bore section vertical_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d27",
+              "expression": "B / 2 - T - RI",
+              "unit": "mm",
+              "comment": "Bore section horizontal_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d28",
+              "expression": "T - B / 2",
+              "unit": "mm",
+              "comment": "Bore section vertical_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d29",
+              "expression": "B / 2 - T",
+              "unit": "mm",
+              "comment": "Bore section horizontal_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d30",
+              "expression": "T - B / 2 + RI",
+              "unit": "mm",
+              "comment": "Bore section vertical_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d31",
+              "expression": "B / 2 - T",
+              "unit": "mm",
+              "comment": "Bore section horizontal_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d32",
+              "expression": "B / 2 - T - RI",
+              "unit": "mm",
+              "comment": "Bore section vertical_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d33",
+              "expression": "B / 2 - T - RI",
+              "unit": "mm",
+              "comment": "Bore section horizontal_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d34",
+              "expression": "B / 2 - T",
+              "unit": "mm",
+              "comment": "Bore section vertical_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d35",
+              "expression": "T - B / 2 + RI",
+              "unit": "mm",
+              "comment": "Bore section horizontal_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d36",
+              "expression": "B / 2 - T",
+              "unit": "mm",
+              "comment": "Bore section vertical_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d37",
+              "expression": "T - B / 2",
+              "unit": "mm",
+              "comment": "Bore section horizontal_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d38",
+              "expression": "B / 2 - T - RI",
+              "unit": "mm",
+              "comment": "Bore section vertical_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d39",
+              "expression": "T - B / 2",
+              "unit": "mm",
+              "comment": "Bore section horizontal_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d40",
+              "expression": "T - B / 2 + RI",
+              "unit": "mm",
+              "comment": "Bore section vertical_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d41",
+              "expression": "T - B / 2 + RI",
+              "unit": "mm",
+              "comment": "Bore section horizontal_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d42",
+              "expression": "T - B / 2 + RI",
+              "unit": "mm",
+              "comment": "Bore section vertical_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d43",
+              "expression": "B / 2 - T - RI",
+              "unit": "mm",
+              "comment": "Bore section horizontal_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d44",
+              "expression": "T - B / 2 + RI",
+              "unit": "mm",
+              "comment": "Bore section vertical_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d45",
+              "expression": "B / 2 - T - RI",
+              "unit": "mm",
+              "comment": "Bore section horizontal_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d46",
+              "expression": "B / 2 - T - RI",
+              "unit": "mm",
+              "comment": "Bore section vertical_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d47",
+              "expression": "T - B / 2 + RI",
+              "unit": "mm",
+              "comment": "Bore section horizontal_distance",
+              "owner": "F3"
+            },
+            {
+              "name": "d48",
+              "expression": "B / 2 - T - RI",
+              "unit": "mm",
+              "comment": "Bore section vertical_distance",
+              "owner": "F3"
+            },
+            {"name": "d49", "expression": "B / 2", "unit": "mm", "comment": "Plane of face_xp distance", "owner": "F8"},
+            {"name": "d50", "expression": "B / 2", "unit": "mm", "comment": "Plane of face_xn distance", "owner": "F10"},
+            {"name": "d51", "expression": "B / 2", "unit": "mm", "comment": "Plane of face_yp distance", "owner": "F12"},
+            {"name": "d52", "expression": "B / 2", "unit": "mm", "comment": "Plane of face_yn distance", "owner": "F14"},
+            {"name": "Size", "expression": "'2'", "unit": "Text"},
+            {"name": "Thickness", "expression": "'1/8'", "unit": "Text"}
+          ],
+          "features": [
+            {
+              "uid": "F1",
+              "name": "Section",
+              "type": "sketch",
+              "plane": "xy",
+              "entities": [
+                {"id": "p1", "type": "point", "at": [0.0, 0.0], "fixed": true},
+                {"id": "p2", "type": "point", "at": [-19.05, -25.4]},
+                {"id": "p5", "type": "point", "at": [19.05, -25.4]},
+                {"id": "p8", "type": "point", "at": [25.4, -19.05]},
+                {"id": "p11", "type": "point", "at": [25.4, 19.05]},
+                {"id": "p14", "type": "point", "at": [19.05, 25.4]},
+                {"id": "p17", "type": "point", "at": [-19.05, 25.4]},
+                {"id": "p20", "type": "point", "at": [-25.4, 19.05]},
+                {"id": "p23", "type": "point", "at": [-25.4, -19.05]},
+                {"id": "p26", "type": "point", "at": [-19.05, -19.05]},
+                {"id": "c29", "type": "arc", "center": "p26", "start": "p23", "end": "p2"},
+                {"id": "c30", "type": "line", "start": "p2", "end": "p5"},
+                {"id": "p31", "type": "point", "at": [19.05, -19.05]},
+                {"id": "c34", "type": "arc", "center": "p31", "start": "p5", "end": "p8"},
+                {"id": "c35", "type": "line", "start": "p8", "end": "p11"},
+                {"id": "p36", "type": "point", "at": [19.05, 19.05]},
+                {"id": "c39", "type": "arc", "center": "p36", "start": "p11", "end": "p14"},
+                {"id": "c40", "type": "line", "start": "p14", "end": "p17"},
+                {"id": "p41", "type": "point", "at": [-19.05, 19.05]},
+                {"id": "c44", "type": "arc", "center": "p41", "start": "p17", "end": "p20"},
+                {"id": "c45", "type": "line", "start": "p20", "end": "p23"}
+              ],
+              "dimensions": [
+                {"id": "k3", "type": "horizontal_distance", "a": "p1", "b": "p2", "signed": true, "value": "d1"},
+                {"id": "k4", "type": "vertical_distance", "a": "p1", "b": "p2", "signed": true, "value": "d2"},
+                {"id": "k6", "type": "horizontal_distance", "a": "p1", "b": "p5", "signed": true, "value": "d3"},
+                {"id": "k7", "type": "vertical_distance", "a": "p1", "b": "p5", "signed": true, "value": "d4"},
+                {"id": "k9", "type": "horizontal_distance", "a": "p1", "b": "p8", "signed": true, "value": "d5"},
+                {"id": "k10", "type": "vertical_distance", "a": "p1", "b": "p8", "signed": true, "value": "d6"},
+                {"id": "k12", "type": "horizontal_distance", "a": "p1", "b": "p11", "signed": true, "value": "d7"},
+                {"id": "k13", "type": "vertical_distance", "a": "p1", "b": "p11", "signed": true, "value": "d8"},
+                {"id": "k15", "type": "horizontal_distance", "a": "p1", "b": "p14", "signed": true, "value": "d9"},
+                {"id": "k16", "type": "vertical_distance", "a": "p1", "b": "p14", "signed": true, "value": "d10"},
+                {"id": "k18", "type": "horizontal_distance", "a": "p1", "b": "p17", "signed": true, "value": "d11"},
+                {"id": "k19", "type": "vertical_distance", "a": "p1", "b": "p17", "signed": true, "value": "d12"},
+                {"id": "k21", "type": "horizontal_distance", "a": "p1", "b": "p20", "signed": true, "value": "d13"},
+                {"id": "k22", "type": "vertical_distance", "a": "p1", "b": "p20", "signed": true, "value": "d14"},
+                {"id": "k24", "type": "horizontal_distance", "a": "p1", "b": "p23", "signed": true, "value": "d15"},
+                {"id": "k25", "type": "vertical_distance", "a": "p1", "b": "p23", "signed": true, "value": "d16"},
+                {"id": "k27", "type": "horizontal_distance", "a": "p1", "b": "p26", "signed": true, "value": "d17"},
+                {"id": "k28", "type": "vertical_distance", "a": "p1", "b": "p26", "signed": true, "value": "d18"},
+                {"id": "k32", "type": "horizontal_distance", "a": "p1", "b": "p31", "signed": true, "value": "d19"},
+                {"id": "k33", "type": "vertical_distance", "a": "p1", "b": "p31", "signed": true, "value": "d20"},
+                {"id": "k37", "type": "horizontal_distance", "a": "p1", "b": "p36", "signed": true, "value": "d21"},
+                {"id": "k38", "type": "vertical_distance", "a": "p1", "b": "p36", "signed": true, "value": "d22"},
+                {"id": "k42", "type": "horizontal_distance", "a": "p1", "b": "p41", "signed": true, "value": "d23"},
+                {"id": "k43", "type": "vertical_distance", "a": "p1", "b": "p41", "signed": true, "value": "d24"}
+              ]
+            },
+            {
+              "uid": "F2",
+              "name": "Tube",
+              "type": "extrude",
+              "profiles": [
+                {
+                  "sketch": "F1",
+                  "region": "r{c29[c45,c30],c30[c29,c34],c34[c30,c35],c35[c34,c39],c39[c35,c40],c40[c39,c44],c44[c40,c45],c45[c44,c29]}"
+                }
+              ],
+              "extent": {"type": "distance", "distance": "L"},
+              "operation": "new_body"
+            },
+            {
+              "uid": "F3",
+              "name": "Bore section",
+              "type": "sketch",
+              "plane": "xy",
+              "entities": [
+                {"id": "p1", "type": "point", "at": [0.0, 0.0], "fixed": true},
+                {"id": "p2", "type": "point", "at": [-19.05, -22.225]},
+                {"id": "p5", "type": "point", "at": [19.05, -22.225]},
+                {"id": "p8", "type": "point", "at": [22.225, -19.05]},
+                {"id": "p11", "type": "point", "at": [22.225, 19.05]},
+                {"id": "p14", "type": "point", "at": [19.05, 22.225]},
+                {"id": "p17", "type": "point", "at": [-19.05, 22.225]},
+                {"id": "p20", "type": "point", "at": [-22.225, 19.05]},
+                {"id": "p23", "type": "point", "at": [-22.225, -19.05]},
+                {"id": "p26", "type": "point", "at": [-19.05, -19.05]},
+                {"id": "c29", "type": "arc", "center": "p26", "start": "p23", "end": "p2"},
+                {"id": "c30", "type": "line", "start": "p2", "end": "p5"},
+                {"id": "p31", "type": "point", "at": [19.05, -19.05]},
+                {"id": "c34", "type": "arc", "center": "p31", "start": "p5", "end": "p8"},
+                {"id": "c35", "type": "line", "start": "p8", "end": "p11"},
+                {"id": "p36", "type": "point", "at": [19.05, 19.05]},
+                {"id": "c39", "type": "arc", "center": "p36", "start": "p11", "end": "p14"},
+                {"id": "c40", "type": "line", "start": "p14", "end": "p17"},
+                {"id": "p41", "type": "point", "at": [-19.05, 19.05]},
+                {"id": "c44", "type": "arc", "center": "p41", "start": "p17", "end": "p20"},
+                {"id": "c45", "type": "line", "start": "p20", "end": "p23"}
+              ],
+              "dimensions": [
+                {"id": "k3", "type": "horizontal_distance", "a": "p1", "b": "p2", "signed": true, "value": "d25"},
+                {"id": "k4", "type": "vertical_distance", "a": "p1", "b": "p2", "signed": true, "value": "d26"},
+                {"id": "k6", "type": "horizontal_distance", "a": "p1", "b": "p5", "signed": true, "value": "d27"},
+                {"id": "k7", "type": "vertical_distance", "a": "p1", "b": "p5", "signed": true, "value": "d28"},
+                {"id": "k9", "type": "horizontal_distance", "a": "p1", "b": "p8", "signed": true, "value": "d29"},
+                {"id": "k10", "type": "vertical_distance", "a": "p1", "b": "p8", "signed": true, "value": "d30"},
+                {"id": "k12", "type": "horizontal_distance", "a": "p1", "b": "p11", "signed": true, "value": "d31"},
+                {"id": "k13", "type": "vertical_distance", "a": "p1", "b": "p11", "signed": true, "value": "d32"},
+                {"id": "k15", "type": "horizontal_distance", "a": "p1", "b": "p14", "signed": true, "value": "d33"},
+                {"id": "k16", "type": "vertical_distance", "a": "p1", "b": "p14", "signed": true, "value": "d34"},
+                {"id": "k18", "type": "horizontal_distance", "a": "p1", "b": "p17", "signed": true, "value": "d35"},
+                {"id": "k19", "type": "vertical_distance", "a": "p1", "b": "p17", "signed": true, "value": "d36"},
+                {"id": "k21", "type": "horizontal_distance", "a": "p1", "b": "p20", "signed": true, "value": "d37"},
+                {"id": "k22", "type": "vertical_distance", "a": "p1", "b": "p20", "signed": true, "value": "d38"},
+                {"id": "k24", "type": "horizontal_distance", "a": "p1", "b": "p23", "signed": true, "value": "d39"},
+                {"id": "k25", "type": "vertical_distance", "a": "p1", "b": "p23", "signed": true, "value": "d40"},
+                {"id": "k27", "type": "horizontal_distance", "a": "p1", "b": "p26", "signed": true, "value": "d41"},
+                {"id": "k28", "type": "vertical_distance", "a": "p1", "b": "p26", "signed": true, "value": "d42"},
+                {"id": "k32", "type": "horizontal_distance", "a": "p1", "b": "p31", "signed": true, "value": "d43"},
+                {"id": "k33", "type": "vertical_distance", "a": "p1", "b": "p31", "signed": true, "value": "d44"},
+                {"id": "k37", "type": "horizontal_distance", "a": "p1", "b": "p36", "signed": true, "value": "d45"},
+                {"id": "k38", "type": "vertical_distance", "a": "p1", "b": "p36", "signed": true, "value": "d46"},
+                {"id": "k42", "type": "horizontal_distance", "a": "p1", "b": "p41", "signed": true, "value": "d47"},
+                {"id": "k43", "type": "vertical_distance", "a": "p1", "b": "p41", "signed": true, "value": "d48"}
+              ]
+            },
+            {
+              "uid": "F4",
+              "name": "Bore",
+              "type": "extrude",
+              "profiles": [
+                {
+                  "sketch": "F3",
+                  "region": "r{c29[c45,c30],c30[c29,c34],c34[c30,c35],c35[c34,c39],c39[c35,c40],c40[c39,c44],c44[c40,c45],c45[c44,c29]}"
+                }
+              ],
+              "extent": {"type": "distance", "distance": "L"},
+              "operation": "cut"
+            },
+            {"uid": "F5", "name": "mount:end_a", "type": "joint_origin", "geometry": "xy", "flip": true},
+            {
+              "uid": "F6",
+              "name": "End B plane",
+              "type": "construction_plane",
+              "definition": {"type": "offset", "plane": "xy", "distance": "L"}
+            },
+            {"uid": "F7", "name": "mount:end_b", "type": "joint_origin", "geometry": "F6"},
+            {
+              "uid": "F8",
+              "name": "Plane of face_xp",
+              "type": "construction_plane",
+              "definition": {
+                "type": "offset",
+                "plane": {"normal": [1.0, 0.0, 0.0], "origin": [0.0, 0.0, 0.0], "x_axis": [0.0, 0.0, 1.0]},
+                "distance": "d49"
+              }
+            },
+            {"uid": "F9", "name": "mount:face_xp", "type": "joint_origin", "geometry": "F8"},
+            {
+              "uid": "F10",
+              "name": "Plane of face_xn",
+              "type": "construction_plane",
+              "definition": {
+                "type": "offset",
+                "plane": {"normal": [-1.0, 0.0, 0.0], "origin": [0.0, 0.0, 0.0], "x_axis": [0.0, 0.0, 1.0]},
+                "distance": "d50"
+              }
+            },
+            {"uid": "F11", "name": "mount:face_xn", "type": "joint_origin", "geometry": "F10"},
+            {
+              "uid": "F12",
+              "name": "Plane of face_yp",
+              "type": "construction_plane",
+              "definition": {
+                "type": "offset",
+                "plane": {"normal": [0.0, 1.0, 0.0], "origin": [0.0, 0.0, 0.0], "x_axis": [0.0, 0.0, 1.0]},
+                "distance": "d51"
+              }
+            },
+            {"uid": "F13", "name": "mount:face_yp", "type": "joint_origin", "geometry": "F12"},
+            {
+              "uid": "F14",
+              "name": "Plane of face_yn",
+              "type": "construction_plane",
+              "definition": {
+                "type": "offset",
+                "plane": {"normal": [0.0, -1.0, 0.0], "origin": [0.0, 0.0, 0.0], "x_axis": [0.0, 0.0, 1.0]},
+                "distance": "d52"
+              }
+            },
+            {"uid": "F15", "name": "mount:face_yn", "type": "joint_origin", "geometry": "F14"}
+          ],
+          "bodies": [{"uid": "F2.b0", "name": "Body1", "appearance": "steel_satin"}]
+        }
+      },
+      "build": {
+        "role": "profile",
+        "material": {"density": 7850},
+        "length": {"parameter": "L", "min": 10, "max": 12192, "default": 1000, "stock": [6096, 7315.2]},
+        "section": {"width": "50.8 mm", "height": "50.8 mm"},
+        "mass_per_metre": "4.544 kg",
+        "tube": {"shape": "square", "thickness": "3.175 mm", "outer_radius": "6.35 mm", "inner_radius": "3.175 mm", "area": 578.878},
+        "frames": [
+          {"name": "end_a", "kind": "end"},
+          {"name": "end_b", "kind": "end"},
+          {"name": "face_xp", "kind": "face"},
+          {"name": "face_xn", "kind": "face"},
+          {"name": "face_yp", "kind": "face"},
+          {"name": "face_yn", "kind": "face"}
+        ]
+      }
+    }
+  ]
+}

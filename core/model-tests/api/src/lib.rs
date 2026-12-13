@@ -214,3 +214,11 @@ mod plane_along_path_handle_3895_tests;
 // saves of A and of B in place, C's refused save with its edits kept
 // (mitcad#4278).
 mod save_targets_4278_tests;
+
+// Where a sketch of a component placed several times was made, saved with
+// the design (mitcad#4478).
+mod sketch_place_4478_tests;
+
+// Each body's kind in the `bodies` query, for the Browser's icon of a
+// solid, surface or mesh body (mitcad#4534).
+mod body_kinds_4534_tests;

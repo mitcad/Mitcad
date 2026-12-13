@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/parameter-group-add.mitcad-ui (mitcad#4495): the user parameters bolt = 6 mm and plate = 10 mm in the group Bracket, rib = 4 mm in the group Frame/Bracket (a second group named Bracket, inside Frame), the empty group Empty, and width = 100 mm in no group; no feature."},
+  {"cmd": "add_parameter", "name": "bolt", "unit": "mm", "expression": "6 mm", "group": "Bracket"},
+  {"cmd": "add_parameter", "name": "plate", "unit": "mm", "expression": "10 mm", "group": "Bracket"},
+  {"cmd": "add_parameter", "name": "rib", "unit": "mm", "expression": "4 mm", "group": "Frame/Bracket"},
+  {"cmd": "add_parameter_group", "group": "Empty"},
+  {"cmd": "add_parameter", "name": "width", "unit": "mm", "expression": "100 mm"}
+]

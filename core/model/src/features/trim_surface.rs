@@ -4,12 +4,16 @@
 //! operation's: a plane (moved by `offset`), a face (of any body, extended
 //! along its surface with `extend`, the default), a body, or sketch curves
 //! (open or closed) swept both ways along `direction` (the sketch normal by
-//! default). The body keeps its id; its faces keep their names (`#k` for
-//! pieces).
+//! default), open chains that do not reach across the body lengthened at
+//! their free ends with `extend` (mitcad#4509, `tool_curves.rs`). The body
+//! keeps its id; its faces keep their names (`#k` for pieces).
 
 use serde::{Deserialize, Serialize};
 
-use super::face_refs::{check_tool, extended_tools, kernel_error, map_offset, resolve_tool};
+use super::face_refs::{
+    Resolved, chains_sheet, check_tool, extended_open_chains, extended_tools, kernel_error,
+    map_offset, resolve_tool,
+};
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::path::{self, SketchCurves};
@@ -22,7 +26,9 @@ use crate::exchange::BodyKind;
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
+use crate::profile::SketchFrame;
 use crate::surface_modelling::{TrimSpec, TrimTool};
+use crate::sweeps::PathCurve;
 use mitcad_vec3::unit;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -110,20 +116,7 @@ impl<K: Kernel> Evaluate<K> for TrimSurfaceDef {
         }
         // Sketch curves are swept as chains, open ones too; other tools
         // are a face operation's.
-        let trimmed = if let GeomRef::SketchCurves { sketch, curves } = &self.tool {
-            let curves = SketchCurves {
-                sketch: *sketch,
-                curves: curves.clone(),
-                chain: false,
-                reversed: false,
-            };
-            let output = ctx.sketch(*sketch)?;
-            let frame = output.frame;
-            let chains = path::wall_chains(curves.curves_on(ctx, &frame)?, &frame)?;
-            let direction = match self.direction {
-                Some(d) => unit(d).ok_or("the direction is zero")?,
-                None => frame.normal(),
-            };
+        let trimmed = if let Some((_, chains, direction)) = self.curve_chains(ctx, &shape)? {
             let spec = TrimSpec {
                 body: &shape,
                 tool: TrimTool::Curves {
@@ -135,7 +128,14 @@ impl<K: Kernel> Evaluate<K> for TrimSurfaceDef {
             };
             ctx.kernel.trim_surface(&spec).map_err(kernel_error)?
         } else {
-            let tool = resolve_tool(ctx, &self.tool, self.offset, self.direction, &[&shape])?;
+            let tool = resolve_tool(
+                ctx,
+                &self.tool,
+                self.offset,
+                self.direction,
+                &[&shape],
+                self.extend,
+            )?;
             let spec = TrimSpec {
                 body: &shape,
                 tool: TrimTool::Tool(tool.input()),
@@ -151,13 +151,63 @@ impl<K: Kernel> Evaluate<K> for TrimSurfaceDef {
     }
 
     /// The tool as the trim extends it, for the open command's preview
-    /// only (mitcad#712); sketch curves are swept, not extended.
+    /// only (mitcad#712); sketch curves swept as the trim sweeps them, open
+    /// ones lengthened (mitcad#4509).
     fn preview_tool(&self, ctx: &mut EvalContext<'_, K>) -> Option<K::Shape> {
-        if !self.extend || matches!(self.tool, GeomRef::SketchCurves { .. }) {
+        if !self.extend {
             return None;
         }
         let shape = ctx.surface_body(self.body).ok()?;
-        let tool = resolve_tool(ctx, &self.tool, self.offset, self.direction, &[&shape]).ok()?;
+        let tool = match self.curve_chains(ctx, &shape).ok()? {
+            Some((frame, chains, direction)) => Resolved::Sheet {
+                shape: chains_sheet(ctx, &frame, &chains, direction, &[&shape]).ok()?,
+            },
+            None => resolve_tool(
+                ctx,
+                &self.tool,
+                self.offset,
+                self.direction,
+                &[&shape],
+                self.extend,
+            )
+            .ok()?,
+        };
         extended_tools(ctx.kernel, &[&shape], &[&tool], self.extend)
     }
 }
+
+impl TrimSurfaceDef {
+    /// A sketch-curve tool's chains as the trim sweeps them, with the
+    /// sketch's frame and the unit sweep direction: every chain of the
+    /// curves, open ones lengthened by Extend Trimming Tool when they do not
+    /// reach across the body (mitcad#4509). None for other tools.
+    fn curve_chains<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        shape: &K::Shape,
+    ) -> Result<Option<CurveChains>, String> {
+        let GeomRef::SketchCurves { sketch, curves } = &self.tool else {
+            return Ok(None);
+        };
+        let curves = SketchCurves {
+            sketch: *sketch,
+            curves: curves.clone(),
+            chain: false,
+            reversed: false,
+        };
+        let output = ctx.sketch(*sketch)?;
+        let frame = output.frame;
+        let mut chains = path::wall_chains(curves.curves_on(ctx, &frame)?, &frame)?;
+        let direction = match self.direction {
+            Some(d) => unit(d).ok_or("the direction is zero")?,
+            None => frame.normal(),
+        };
+        if self.extend {
+            chains = extended_open_chains(ctx, &frame, chains, direction, &[shape]);
+        }
+        Ok(Some((frame, chains, direction)))
+    }
+}
+
+/// A sketch-curve tool's frame, chains and unit sweep direction.
+type CurveChains = (SketchFrame, Vec<Vec<PathCurve>>, [f64; 3]);

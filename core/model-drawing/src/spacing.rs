@@ -28,8 +28,8 @@ use mitcad_vec3::vec2::{add as add2, dot as dot2, norm as len2, scale as mul2, s
 
 use super::P2;
 use super::annotate::{
-    AnnotationType, Frame, Seen, ViewAnnotation, corner, linear_axes, mid, moved, ordinate_axes,
-    placed_at, unit2,
+    AnnotationType, Frame, Seen, ViewAnnotation, angle_rays, linear_axes, mid, moved,
+    ordinate_axes, placed_at, unit2,
 };
 use super::compose::Bounds;
 
@@ -103,7 +103,7 @@ pub fn gauge(annotation: &ViewAnnotation, seen: &[Seen], frame: &Frame<'_>) -> O
             if seen.len() < 2 {
                 return None;
             }
-            let (c, r1, r2) = corner(seen).ok()?;
+            let (c, r1, r2) = angle_rays(annotation, seen).ok()?;
             Some(Gauge {
                 family: Family::Arc,
                 value: radius,

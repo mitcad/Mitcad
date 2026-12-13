@@ -31,7 +31,7 @@ use mitcad_model::Document;
 use mitcad_model::ids::{ComponentUid, FeatureUid};
 use mitcad_model::test_support::def;
 use mitcad_model::testing::MockKernel;
-use mitcad_model_build::screw_length;
+use mitcad_model_build::{PartsBuild, screw_length};
 use mitcad_model_tests_support::test_library::*;
 
 /// Geometric comparisons allow a micrometre.
@@ -325,4 +325,191 @@ fn the_screw_reaches_through_the_component_into_the_rivet_nut() {
     // A 10 mm plate on an M5 rivet nut of the 3-5.5 grip (1 mm head, 14
     // mm body): 25.
     assert_eq!(screw_length(10.0 + 15.0), Some(25.0));
+}
+
+/// The mount's fields on the tube with drilled or tapped holes through the
+/// first wall and `hardware` (none for null), as `rivet_fields` places it.
+fn wall_fields(tube: &Value, made: ComponentUid, kind: &str, hardware: Value) -> Value {
+    let mut fields = rivet_fields(tube, made, json!({}));
+    fields["hole"] = json!({"kind": kind, "depth": "first_wall"});
+    if hardware.is_null() {
+        fields.as_object_mut().unwrap().remove("hardware");
+    } else {
+        fields["hardware"] = hardware;
+    }
+    fields
+}
+
+#[test]
+fn first_wall_drills_and_taps_the_near_wall_only() {
+    // mitcad#4533: a tube whose inner faces were oriented into its material
+    // had its first leaving at the far wall, and First wall drilled and
+    // tapped through both walls. The crossings are read in their order.
+    for reversed in [false, true] {
+        let (doc, tube, made) = setup(2.0);
+        doc.kernel().square_tube_inner_reversed.set(reversed);
+        for kind in ["drill", "tapped"] {
+            let planned = preview(&doc, &wall_fields(&tube, made, kind, Value::Null));
+            let holes = planned["holes"].as_array().expect("its holes");
+            assert_eq!(holes.len(), 4, "{planned}");
+            for h in holes {
+                assert!(
+                    (h["depth"].as_f64().unwrap() - 2.0).abs() < EPS,
+                    "{kind}, inner faces reversed {reversed}: {h}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_tapped_screw_in_a_tube_ends_short_of_its_far_wall() {
+    // Walls 8 thick leave a 24 mm cavity, which the holes at y = +-10 cross:
+    // the far wall's inner face is 32 from the side. M24 engages 36 by its
+    // diameter, held to 31 so that it ends a millimetre short of it: the
+    // bracket's 4 and 31 need 35, a standard length (40 would reach the
+    // wall). The ISO screw's length is planned whether the library has its
+    // row of M24 or not.
+    let (doc, tube, made) = setup(8.0);
+    let planned = preview(
+        &doc,
+        &wall_fields(
+            &tube,
+            made,
+            "tapped",
+            json!({"washer": false, "size": "M24"}),
+        ),
+    );
+    let holes = planned["holes"].as_array().expect("its holes");
+    assert_eq!(holes.len(), 4, "{planned}");
+    for h in holes {
+        assert_eq!(h["thread"], "M24", "{h}");
+        assert!((h["depth"].as_f64().unwrap() - 8.0).abs() < EPS, "{h}");
+        assert!(
+            (h["screw_length"].as_f64().unwrap() - 35.0).abs() < EPS,
+            "{h}"
+        );
+    }
+    assert_eq!(screw_length(4.0 + 36.0), Some(40.0));
+}
+
+#[test]
+fn a_library_screw_takes_its_row_of_the_size_and_length() {
+    // The library's ISO 4762 in rows M5x16, M5x20 and M5x25 (mitcad#4533):
+    // tapped M5 in the 2 mm wall needs 4 + 7.5, so the row M5x16.
+    let (mut doc, tube, made) = setup(2.0);
+    let screw = json!({"library": "test-fasteners", "url": URL, "rev": "v1.0.0",
+                       "component": "iso4762"});
+    let fields = wall_fields(
+        &tube,
+        made,
+        "tapped",
+        json!({"screw_part": screw, "washer": false, "size": "M5"}),
+    );
+    let planned = preview(&doc, &fields);
+    for h in planned["holes"].as_array().expect("its holes") {
+        assert!(
+            (h["screw_length"].as_f64().unwrap() - 16.0).abs() < EPS,
+            "{h}"
+        );
+    }
+    let mounted = command(&mut doc, fields).unwrap();
+    all_ok(&doc);
+    assert_eq!(
+        mounted["hardware"].as_array().unwrap().len(),
+        4,
+        "{mounted}"
+    );
+}
+
+/// A component's placement in the design.
+fn world(doc: &Document<MockKernel>, c: ComponentUid) -> mitcad_model::transform::Transform {
+    let path = doc.placed_in_host(c).unwrap();
+    doc.host_placement().after(&doc.path_transform(&path))
+}
+
+#[test]
+fn screws_lie_along_their_holes_with_their_heads_on_the_component() {
+    // mitcad#4533: tapped M5 in the 2 mm wall, the ISO 4762 default and the
+    // library's ISO 4762 in rows, each held by its `seat` frame (under the
+    // head, z along the shank; at z = 20 of the test screw, z -Z): its z
+    // along the hole frame's (-X, into the tube from its x+ side at x =
+    // 20), its head on the bracket's top, 4 mm off the side (x = 24).
+    let library = json!({"library": "test-fasteners", "url": URL, "rev": "v1.0.0",
+                         "component": "iso4762"});
+    for hardware in [
+        json!({"washer": false, "size": "M5"}),
+        json!({"screw_part": library, "washer": false, "size": "M5"}),
+    ] {
+        let (mut doc, tube, made) = setup(2.0);
+        let mounted = command(
+            &mut doc,
+            wall_fields(&tube, made, "tapped", hardware.clone()),
+        )
+        .unwrap_or_else(|e| panic!("{hardware}: {e}"));
+        all_ok(&doc);
+        let screws = mounted["hardware"].as_array().unwrap();
+        assert_eq!(screws.len(), 4, "{hardware}: {mounted}");
+        for screw in screws {
+            let c: ComponentUid = screw.as_str().unwrap().parse().unwrap();
+            let at = world(&doc, c);
+            let z = at.apply_vector([0.0, 0.0, -1.0]);
+            let seat = at.apply_point([0.0, 0.0, 20.0]);
+            assert!(
+                (z[0] + 1.0).abs() < EPS && z[1].abs() < EPS && z[2].abs() < EPS,
+                "{hardware}: the screw's axis {z:?}"
+            );
+            assert!(
+                (seat[0] - 24.0).abs() < EPS,
+                "{hardware}: its head at {seat:?}"
+            );
+            assert!(
+                (seat[1].abs() - 10.0).abs() < EPS,
+                "{hardware}: its head at {seat:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_screw_without_a_mounting_frame_or_sizes_is_refused_and_a_set_up_one_kept() {
+    // mitcad#4533: the test fasteners' plain M6x12 block has no frame to
+    // hold it by: refused in words, nothing changed. The seated one is set
+    // up as a screw of one size and length (its `seat` frame's diameter 6
+    // and height 12): in M5's holes it keeps them, said in words.
+    let (mut doc, tube, made) = setup(2.0);
+    let before = doc.to_json();
+    let plain = json!({"library": "test-fasteners", "url": URL, "rev": "v1.0.0",
+                       "component": "screw6"});
+    let error = command(
+        &mut doc,
+        wall_fields(
+            &tube,
+            made,
+            "tapped",
+            json!({"screw_part": plain, "washer": false}),
+        ),
+    )
+    .unwrap_err();
+    assert!(error.contains("no mounting frame"), "{error}");
+    assert_eq!(doc.to_json(), before);
+    let seated = json!({"library": "test-fasteners", "url": URL, "rev": "v1.0.0",
+                        "component": "screw6-seat"});
+    let planned = preview(
+        &doc,
+        &wall_fields(
+            &tube,
+            made,
+            "tapped",
+            json!({"screw_part": seated, "washer": false}),
+        ),
+    );
+    for h in planned["holes"].as_array().expect("its holes") {
+        assert!(
+            (h["screw_length"].as_f64().unwrap() - 12.0).abs() < EPS,
+            "{h}"
+        );
+    }
+    let warnings = planned["warnings"].to_string();
+    assert!(warnings.contains("not resized"), "{planned}");
 }

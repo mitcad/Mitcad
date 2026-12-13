@@ -2,8 +2,8 @@
 # The offset of a ball retainer's spherical pockets after a split by its
 # balls (mitcad#4443; f3d-offset-pockets-test.py), the design found by its
 # content id in MITCAD_F3D_MODELS or MITCAD_F3D_BACKUP: one offset of the
-# eight pockets on one body, parametric (verified and read) or failing only
-# in the kernel's offset of those faces, no other fallback but base
+# eight pockets on one body, parametric, verified and read (the kernel
+# offset of the pockets since port patch 4470, mitcad#4470), no other fallback but base
 # features; skipped without the design.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)

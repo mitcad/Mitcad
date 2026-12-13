@@ -48,6 +48,7 @@
 #include "framework/AppTheme.hpp"
 #include "framework/ChromeStyle.hpp"
 #include "framework/DebugLog.hpp"
+#include "framework/DesignSwitch.hpp"
 #include "framework/AccessibilityClients.hpp"
 #include "framework/HangWatchdog.hpp"
 #include "framework/RibbonLabels.hpp"
@@ -245,6 +246,13 @@ int runApplication(int argc, char* argv[]) {
   QSurfaceFormat::setDefaultFormat(mitcad::viewportSurfaceFormat());
 
   useStoredSettings();
+  {
+    // Ctrl+Tab's order for a profile without the setting (mitcad#4515),
+    // before anything else writes one: recently used for a new profile, tab
+    // order for one of an earlier version; a stored choice is kept.
+    QSettings settings;
+    qInfo().noquote() << QStringLiteral("Ctrl+Tab switches: %1").arg(mitcad::settleDesignSwitchOrder(settings));
+  }
 #ifdef _WIN32
   // The dedicated GPU only where it can help (mitcad#2874,
   // platform/GpuPreference.hpp): before the application object, whose

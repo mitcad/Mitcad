@@ -427,8 +427,11 @@ echo "     sketch pixels: shaded $blue_shaded, rendered $blue_rendered"
 echo "ok   the sketch under the block is hidden in the rendered view, as in the shaded one"
 
 ui_step "Edit Parameters" ui_command "Edit Parameters"
-ui_expect_log "Parameters d6 expression at" "the parameters' cells are logged"
+ui_expect_log "Parameters tab Model Parameters at" "the parameters' tabs are logged"
 ui_focus_dialog '^Parameters$'
+# d6 is a model parameter: on Model Parameters (mitcad#4492).
+ui_parameters_tab "Model Parameters"
+ui_expect_new "Parameters d6 expression at" "the parameters' cells are logged"
 ui_mark
 ui_double_click_logged "Parameters d6 expression"
 ui_sync

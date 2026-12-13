@@ -63,6 +63,10 @@ struct FileOut<'a> {
     // Edges the features have found, for their refusals after a reopen.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     found_edges: BTreeMap<FeatureUid, &'a BTreeSet<EdgeName>>,
+    // Where features' edges were when their names last found them
+    // (mitcad#4547), for a tie a later sketch change leaves.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    edge_places: BTreeMap<FeatureUid, &'a BTreeMap<EdgeName, [f64; 3]>>,
     // The number the next feature takes where it is not one past the
     // largest listed (mitcad#1320).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -677,6 +681,11 @@ pub(super) fn save_with_conversation(
             .iter()
             .filter_map(|f| state.found_edges.get(&f.uid).map(|edges| (f.uid, edges)))
             .collect(),
+        edge_places: state
+            .features
+            .iter()
+            .filter_map(|f| state.edge_places.get(&f.uid).map(|places| (f.uid, places)))
+            .collect(),
         next_feature: next_feature_out(state),
         bodies: state
             .body_names
@@ -1272,7 +1281,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 69] = [
+const TOP_FIELDS: [&str; 70] = [
     "format",
     "version",
     "units",
@@ -1283,6 +1292,7 @@ const TOP_FIELDS: [&str; 69] = [
     "active_component",
     "features",
     "found_edges",
+    "edge_places",
     "bodies",
     "marker",
     "views",
@@ -2651,6 +2661,12 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             serde_json::from_value(value).map_err(|e| schema(format!("found_edges: {e}")))?;
         found.retain(|uid, edges| feature_uids.contains(uid) && !edges.is_empty());
         state.found_edges = Arc::new(found);
+    }
+    if let Some(value) = top.remove("edge_places") {
+        let mut places: crate::recompute::EdgePlaces =
+            serde_json::from_value(value).map_err(|e| schema(format!("edge_places: {e}")))?;
+        places.retain(|uid, places| feature_uids.contains(uid) && !places.is_empty());
+        state.edge_places = Arc::new(places);
     }
     assembly.check(&feature_uids).map_err(invalid)?;
     // Placements a little off a rotation, straightened (mitcad#1664).

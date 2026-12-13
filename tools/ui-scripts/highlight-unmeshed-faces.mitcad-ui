@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# Highlights of a feature whose body has a face the display job could not
+# mesh (mitcad#4562, tools/ui-highlight-unmeshed-faces-test.sh): the
+# cylinder's side is left without a triangulation
+# (MITCAD_TEST_DISPLAY_MESH_FAIL=cylinder). The timeline's hover of
+# Extrude1 highlights its three faces and its selection the body, the side
+# left unfilled and not meshed by the view; the window keeps answering.
+wait-idle 30
+expect-viewport
+command view.fit
+expect-ever 'faces that could not be meshed'
+expect-ever 'Timeline Extrude1 at '
+expect-selection 0 0
+mark
+hover-logged '^Timeline Extrude1 at '
+expect-timeline-hover F2
+expect-log '^Timeline hover highlighted: F2 3$'
+expect-log '^View highlight faces without a mesh left unfilled: 1$'
+timeline-leave
+expect-timeline-hover none
+expect-log '^Timeline hover highlighted: none$'
+mark
+click-logged '^Timeline Extrude1 at '
+timeline-leave
+expect-selection 1 0
+expect-log '^View body highlights: F2\.b0$'
+expect-log '^View highlight faces without a mesh left unfilled: 1$'
+# The selected body hovered in the view.
+hover-logged '^Body F2\.b0 at '
+wait-idle 30
+key Escape
+expect-selection 0 0

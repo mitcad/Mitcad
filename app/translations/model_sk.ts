@@ -12536,12 +12536,24 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 %2: nepomenúva žiadne teleso</translation>
     </message>
     <message>
+        <source>%1 (major diameter %2 mm, pitch %3 mm)</source>
+        <translation>%1 (hlavný priemer %2 mm, rozteč %3 mm)</translation>
+    </message>
+    <message>
         <source>%1 Move it within them, or take it out of the pattern.</source>
         <translation>%1 Presuňte ho v rámci nich, alebo ho vyberte zo vzoru.</translation>
     </message>
     <message>
         <source>%1 appearances made, expected %2</source>
         <translation>Vytvorených vzhľadov: %1, očakávaných %2</translation>
+    </message>
+    <message>
+        <source>%1 cannot be patterned or mirrored as a feature: a %2 has no tool body to repeat; to copy what it made, choose Bodies as the type and select its bodies</source>
+        <translation>%1 sa nedá ako prvok rozmnožiť ani zrkadliť: %2 nemá nástrojové teleso na opakovanie; ak chcete skopírovať, čo vytvoril, zvoľte ako typ Telesá a vyberte jeho telesá</translation>
+    </message>
+    <message>
+        <source>%1 conflicts: version %2 of its id is known with other values (%3); nothing was imported</source>
+        <translation>%1 je v konflikte: verzia %2 jeho ID je známa s inými hodnotami (%3); nič sa neimportovalo</translation>
     </message>
     <message>
         <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount</source>
@@ -12592,8 +12604,32 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 nasleduje po %2, ktorý je mimo vzorku dráhy nástroja a jeho kópie by rezali do neopracovaného materiálu. Pridajte k vzoru %3 alebo odstráňte %4.</translation>
     </message>
     <message>
+        <source>%1 follows an offset; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>%1 sleduje posun; vyberte všetky krivky posunu, aby ste ich zmazali spolu, alebo použite Konverzia na geometriu neprepojenej skice</translation>
+    </message>
+    <message>
+        <source>%1 follows offset %2; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>%1 sleduje posun %2; vyberte všetky krivky posunu, aby ste ich zmazali spolu, alebo použite Konverzia na geometriu neprepojenej skice</translation>
+    </message>
+    <message>
         <source>%1 has a mount frame %2 already: give the face another name</source>
         <translation>%1 už má montážny rám %2: dajte stene iný názov</translation>
+    </message>
+    <message>
+        <source>%1 has a thread list of that name already</source>
+        <translation>%1 už má zoznam závitov s týmto názvom</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size %2 already</source>
+        <translation>%1 už má veľkosť závitu %2</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already</source>
+        <translation>%1 už má veľkosť závitu s týmto ID</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already: an id is unique within its place</source>
+        <translation>%1 už má veľkosť závitu s týmto ID: ID je jedinečné v rámci svojho miesta</translation>
     </message>
     <message>
         <source>%1 has an operation the setup does not have.</source>
@@ -12636,12 +12672,32 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 nemá prípravu montáže: vyberte stenu, na ktorej leží, a jeho montážne otvory, potom nahraďte znova</translation>
     </message>
     <message>
+        <source>%1 has no newer library size to take</source>
+        <translation>%1 nemá novšiu veľkosť z knižnice, ktorú by bolo možné prevziať</translation>
+    </message>
+    <message>
         <source>%1 has no operations.</source>
         <translation>%1 nemá operácie.</translation>
     </message>
     <message>
         <source>%1 has no result before the sketch</source>
         <translation>%1 nemá pred náčrtom výsledok</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread list</source>
+        <translation>%1 nemá taký zoznam závitov</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread size</source>
+        <translation>%1 nemá takú veľkosť závitu</translation>
+    </message>
+    <message>
+        <source>%1 has no thread list “%2”</source>
+        <translation>%1 nemá zoznam závitov „%2“</translation>
+    </message>
+    <message>
+        <source>%1 has no thread size %2</source>
+        <translation>%1 nemá veľkosť závitu %2</translation>
     </message>
     <message>
         <source>%1 holds the component the Build parts go in: mount another component</source>
@@ -12652,8 +12708,16 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 je teleso z %2, nie z %3</translation>
     </message>
     <message>
+        <source>%1 is a copy of a set of mounts: pattern the set&apos;s first mount</source>
+        <translation>%1 je kópia súboru montáží: vytvorte vzor z prvej montáže súboru</translation>
+    </message>
+    <message>
         <source>%1 is an open edge of a surface, which a 3D sketch does not keep linked (it keeps named edges, vertices and sketch entities one by one)</source>
         <translation>%1 je otvorená hrana plochy, ktorú 3D náčrt nedrží prepojenú (drží pomenované hrany, vrcholy a prvky náčrtu po jednom)</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself and cannot be a property of the template</source>
+        <translation>%1 sa vypĺňa samo a nemôže byť vlastnosťou šablóny</translation>
     </message>
     <message>
         <source>%1 is in %2 and %3: an operation is in one pattern only.</source>
@@ -12676,6 +12740,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 nie je namontovaný komponent</translation>
     </message>
     <message>
+        <source>%1 is not a joint whose frames can be shown</source>
+        <translation>%1 nie je kĺb, ktorého rámy možno zobraziť</translation>
+    </message>
+    <message>
         <source>%1 is not a model edge: a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or an edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
         <translation>%1 nie je hrana modelu: koniec prechodu je krivka náčrtu („c3“) alebo hrana, {&quot;body&quot;, &quot;edge&quot;} alebo {&quot;body&quot;, &quot;free_edges&quot;}</translation>
     </message>
@@ -12684,12 +12752,28 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 nie je jedna krivka náčrtu ani jedna hrana telesa</translation>
     </message>
     <message>
+        <source>%1 is not placed in the component the Build parts go in</source>
+        <translation>%1 nie je umiestnený v komponente, do ktorého patria súčasti Výstavba</translation>
+    </message>
+    <message>
+        <source>%1 is the first of a repeated set: this pattern puts its copies elsewhere than along its profile; change the set&apos;s count and distance, or pattern a mount of its own</source>
+        <translation>%1 je prvý z opakovaného súboru: tento vzor umiestňuje jeho kópie inde než pozdĺž jeho profilu; zmeňte počet a vzdialenosť súboru alebo vytvorte vzor z vlastnej montáže</translation>
+    </message>
+    <message>
         <source>%1 items on the sheet are set aside as forming operations: hardware pressed into it, or features formed into it; the sheet and the Flat Pattern keep the hole each leaves through the sheet</source>
         <translation>Položky na plechu (%1) sú vyčlenené ako tvárniace operácie: súčasti zalisované do plechu alebo tvary v ňom vytvarované; plech aj plochý vzor si ponechajú otvor, ktorý každá z nich v plechu zanecháva</translation>
     </message>
     <message>
         <source>%1 items set aside are fused into the sheet with no trace of the holes they are mounted in: the sheet and the Flat Pattern keep their bores, which may be smaller; cut each mounting hole there with a Hole of its diameter</source>
         <translation>%1 odložených položiek je zavarených do plechu bez stopy po otvoroch, v ktorých sú namontované: plech a Plochý vzor si ponechajú svoje otvory, ktoré môžu byť menšie; vyrežte tam každý montážny otvor Dierou jeho priemeru</translation>
+    </message>
+    <message>
+        <source>%1 library thread sizes have this designation: %2; name the basis, or choose by library and id</source>
+        <translation>%1 veľkostí závitov v knižnici má toto označenie: %2; uveďte základ alebo vyberte podľa knižnice a ID</translation>
+    </message>
+    <message>
+        <source>%1 made no surface body to copy</source>
+        <translation>%1 nevytvoril žiadne plošné teleso na kopírovanie</translation>
     </message>
     <message>
         <source>%1 must be written in one of G54 to G59.</source>
@@ -12736,8 +12820,32 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1 presahuje koniec %2</translation>
     </message>
     <message>
+        <source>%1 refers to a parameter and cannot be a property of the template</source>
+        <translation>%1 odkazuje na parameter a nemôže byť vlastnosťou šablóny</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself through %2: a value cannot refer back to itself</source>
+        <translation>%1 odkazuje samo na seba cez %2: hodnota nemôže odkazovať späť sama na seba</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself: a value cannot refer back to itself</source>
+        <translation>%1 odkazuje samo na seba: hodnota nemôže odkazovať späť sama na seba</translation>
+    </message>
+    <message>
+        <source>%1 sews its patch onto the body it fills, which a copy of the feature cannot repeat: to copy that body with its patch, choose Bodies as the type and select the body</source>
+        <translation>%1 prišíva svoju záplatu k telesu, ktoré vypĺňa, čo kópia prvku nedokáže zopakovať: ak chcete toto teleso skopírovať aj s jeho záplatou, zvoľte ako typ Telesá a vyberte teleso</translation>
+    </message>
+    <message>
         <source>%1 sides were read, not two</source>
         <translation>načítané strany: %1, nie dve</translation>
+    </message>
+    <message>
+        <source>%1 sizes of the file have the id of a size of %2 with other values (%3): choose Keep existing, Replace or Keep both</source>
+        <translation>%1 veľkostí zo súboru má ID veľkosti z %2, ale iné hodnoty (%3): vyberte Ponechať existujúce, Nahradiť alebo Ponechať obe</translation>
+    </message>
+    <message>
+        <source>%1 would fail with the newer library size, so none was updated: %2</source>
+        <translation>%1 by zlyhalo s novšou veľkosťou z knižnice, preto sa nič neaktualizovalo: %2</translation>
     </message>
     <message>
         <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
@@ -12772,6 +12880,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>%1: diel neodkazuje na žiadne súbory</translation>
     </message>
     <message>
+        <source>%1: it has two properties named %2</source>
+        <translation>%1: má dve vlastnosti s názvom %2</translation>
+    </message>
+    <message>
         <source>%1: its component list names no assembly</source>
         <translation>%1: jeho zoznam komponentov neuvádza žiadnu zostavu</translation>
     </message>
@@ -12790,6 +12902,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>%1: reading configuration %2</source>
         <translation>%1: načítava sa konfigurácia %2</translation>
+    </message>
+    <message>
+        <source>%1: the label of the field %2 has no height</source>
+        <translation>%1: štítok poľa %2 nemá výšku</translation>
     </message>
     <message>
         <source>%1: the license %2 is not one MitCad accepts for shared libraries</source>
@@ -12826,6 +12942,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>%1: the name is used by another row</source>
         <translation>%1: názov je použitý iným riadkom</translation>
+    </message>
+    <message>
+        <source>%1: the newer library size cannot be taken: %2</source>
+        <translation>%1: novšiu veľkosť z knižnice nie je možné prevziať: %2</translation>
     </message>
     <message>
         <source>%1: the nozzle diameter must be greater than zero</source>
@@ -17226,6 +17346,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Kopírovať %1 z knižnice</translation>
     </message>
     <message>
+        <source>Copy Thread Size %1</source>
+        <translation>Kopírovať veľkosť závitu %1</translation>
+    </message>
+    <message>
         <source>Copy in %1</source>
         <translation>Kopírovať v %1</translation>
     </message>
@@ -17686,6 +17810,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Vymazať tabuľku %1</translation>
     </message>
     <message>
+        <source>Delete Thread List %1</source>
+        <translation>Vymazať zoznam závitov %1</translation>
+    </message>
+    <message>
+        <source>Delete Thread Size %1</source>
+        <translation>Vymazať veľkosť závitu %1</translation>
+    </message>
+    <message>
         <source>Delete a profile</source>
         <translation>Odstránenie profilu</translation>
     </message>
@@ -17826,6 +17958,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Duplicitné CAM operácie</translation>
     </message>
     <message>
+        <source>Duplicate Thread Size %1</source>
+        <translation>Duplikovať veľkosť závitu %1</translation>
+    </message>
+    <message>
         <source>Each strain and stress of the stress–strain curve must be a number</source>
         <translation>Každá deformácia a napätie krivky napätia-deformácie musí byť číslo</translation>
     </message>
@@ -17952,6 +18088,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Edit Text in %1</source>
         <translation>Upraviť text v %1</translation>
+    </message>
+    <message>
+        <source>Edit Thread Size %1</source>
+        <translation>Upraviť veľkosť závitu %1</translation>
     </message>
     <message>
         <source>Edit hatching on %1 of %2</source>
@@ -19036,6 +19176,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Skryť Rozmery %1</translation>
     </message>
     <message>
+        <source>Hide Joints</source>
+        <translation>Skryť kĺby</translation>
+    </message>
+    <message>
         <source>Hide Origin</source>
         <translation>Skryť pôvod</translation>
     </message>
@@ -19290,6 +19434,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Import Table %1</source>
         <translation>Dovozná tabuľka %1</translation>
+    </message>
+    <message>
+        <source>Import Thread List %1</source>
+        <translation>Importovať zoznam závitov %1</translation>
     </message>
     <message>
         <source>Import levels and grids</source>
@@ -19698,6 +19846,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Keep %1 model annotations in %2</source>
         <translation>Udržujte %1 modelových anotácií v %2</translation>
+    </message>
+    <message>
+        <source>Keep Thread Sizes</source>
+        <translation>Ponechať veľkosti závitov</translation>
     </message>
     <message>
         <source>Keep a formula result within bounds</source>
@@ -20614,6 +20766,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Multi-tool ramming objem</translation>
     </message>
     <message>
+        <source>My library</source>
+        <translation>Moja knižnica</translation>
+    </message>
+    <message>
         <source>Name Bodies</source>
         <translation>Názov orgánov</translation>
     </message>
@@ -20668,6 +20824,14 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>New Component %1</source>
         <translation>Nový komponent %1</translation>
+    </message>
+    <message>
+        <source>New Thread List %1</source>
+        <translation>Nový zoznam závitov %1</translation>
+    </message>
+    <message>
+        <source>New Thread Size %1</source>
+        <translation>Nová veľkosť závitu %1</translation>
     </message>
     <message>
         <source>Newer on the remote</source>
@@ -22342,6 +22506,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
         <translation>Odkaz%1 je v inom dokumente</translation>
     </message>
     <message>
+        <source>Refers to nothing in this design: %1; shown as written</source>
+        <translation>Nič v tomto modeli nezodpovedá: %1; zobrazené tak, ako je zapísané</translation>
+    </message>
+    <message>
         <source>Refreshing the index</source>
         <translation>Obnovenie indexu</translation>
     </message>
@@ -22516,6 +22684,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Rename Table %1 to %2</source>
         <translation>Premenovanie tabuľky %1 na %2</translation>
+    </message>
+    <message>
+        <source>Rename Thread List %1</source>
+        <translation>Premenovať zoznam závitov %1</translation>
     </message>
     <message>
         <source>Renamed from %1</source>
@@ -23308,6 +23480,10 @@ Knižnica komponentov MitCad (%2). Načítajte ju v MitCad cez Knižnice &gt; Pr
     <message>
         <source>Show Folded Body</source>
         <translation>Zobraziť zložené telo</translation>
+    </message>
+    <message>
+        <source>Show Joints</source>
+        <translation>Zobraziť kĺby</translation>
     </message>
     <message>
         <source>Show Origin</source>
@@ -26710,6 +26886,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Tento príspevok bol uložený novším MitCad, ktorý píše programy spôsobmi, ktoré tento MitCad nepozná: odmieta s ním prispievať skôr ako napísať program inak.</translation>
     </message>
     <message>
+        <source>This project</source>
+        <translation>Tento projekt</translation>
+    </message>
+    <message>
         <source>This remote does not accept MitCad&apos;s lock references</source>
         <translation>Tento diaľkový ovládač neakceptuje referencie zámku MitCad</translation>
     </message>
@@ -26756,6 +26936,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>Thread Angle (deg)</source>
         <translation>Uhol závitu (stupeň)</translation>
+    </message>
+    <message>
+        <source>Thread Sizes</source>
+        <translation>Veľkosti závitov</translation>
     </message>
     <message>
         <source>Thread depth</source>
@@ -27496,12 +27680,24 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Aktualizácia CAM Nástroje</translation>
     </message>
     <message>
+        <source>Update Filament Print Settings</source>
+        <translation>Aktualizovať nastavenia tlače filamentu</translation>
+    </message>
+    <message>
         <source>Update Library Components</source>
         <translation>Aktualizácia komponentov knižnice</translation>
     </message>
     <message>
         <source>Update Link %1</source>
         <translation>Odkaz na aktualizáciu %1</translation>
+    </message>
+    <message>
+        <source>Update Thread Size from Library</source>
+        <translation>Aktualizovať veľkosť závitu z knižnice</translation>
+    </message>
+    <message>
+        <source>Update Thread Sizes from Library</source>
+        <translation>Aktualizovať veľkosti závitov z knižnice</translation>
     </message>
     <message>
         <source>Update the proposed weld symbols of %1</source>
@@ -28018,10 +28214,6 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 frame has no footprint (a foot&apos;s)</source>
         <translation>Rám %1 nemá žiadnu stopu (stopa)</translation>
-    </message>
-    <message>
-        <source>a %1 frame has no height (a grid&apos;s or a foot&apos;s)</source>
-        <translation>Rám %1 nemá žiadnu výšku (mriežka alebo noha)</translation>
     </message>
     <message>
         <source>a %1 frame has no pitch (a grid&apos;s or a foot&apos;s)</source>
@@ -29968,6 +30160,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>vybrané teleso nevzniklo z prvkov modelu: zrušte jeho označenie</translation>
     </message>
     <message>
+        <source>a chosen thread has no newer library size to take</source>
+        <translation>vybraný závit nemá novšiu veľkosť z knižnice, ktorú by bolo možné prevziať</translation>
+    </message>
+    <message>
         <source>a chunk %1 where its name was expected</source>
         <translation>kus %1, kde sa očakávalo jeho meno</translation>
     </message>
@@ -31230,10 +31426,6 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a custom thread has no designation: its major diameter and pitch are given (`custom`)</source>
         <translation>Vlastný závit nemá označenie: zadajte vonkajší priemer a stúpanie (`custom`)</translation>
-    </message>
-    <message>
-        <source>a custom thread has no tolerance class</source>
-        <translation>Vlastný závit nemá tolerančnú triedu</translation>
     </message>
     <message>
         <source>a custom thread needs its size: `custom` with its `major` diameter and `pitch`</source>
@@ -33176,6 +33368,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Vytvorený ohyb nie je tam, kde ho položia jeho ploché plochy: nedotýkajú sa ho pozdĺž jeho dotykových línií</translation>
     </message>
     <message>
+        <source>a formed bend split by a hole or cut-out across it cannot be developed from its faces: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>tvarovaný ohyb rozdelený otvorom alebo výrezom, ktorý ním prechádza, nemožno rozvinúť z jeho plôch: kusy jeho valca nekončia tam, kde končia hrany jeho rovinných plôch</translation>
+    </message>
+    <message>
         <source>a formed bend&apos;s wall is %1 mm thick between its two cylindrical faces, but the rules&apos; thickness is %2 mm: choose rules of the body&apos;s thickness</source>
         <translation>Stena ohybu je medzi dvoma valcovými plochami hrubá %1 mm, ale hrúbka pravidiel je %2 mm: zvoľte pravidlá podľa hrúbky telesa</translation>
     </message>
@@ -34156,6 +34352,18 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Textúra knižnice potrebuje presný commit komponentu</translation>
     </message>
     <message>
+        <source>a library thread size gives the thread&apos;s size: leave out `custom.%1`</source>
+        <translation>veľkosť závitu z knižnice určuje veľkosť závitu: vynechajte `custom.%1`</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`, or by its `designation` (and `basis`): %1</source>
+        <translation>veľkosť závitu z knižnice sa určuje pomocou `library` a `id` alebo pomocou `designation` (a `basis`): %1</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`: %1</source>
+        <translation>veľkosť závitu z knižnice sa určuje pomocou `library` a `id`: %1</translation>
+    </message>
+    <message>
         <source>a library&apos;s item keeps its own version and origin</source>
         <translation>Položka knižnice si zachováva svoju vlastnú verziu a pôvod</translation>
     </message>
@@ -34182,6 +34390,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a line does not start at its anchor</source>
         <translation>Čiara sa nezačína na svojej kotve</translation>
+    </message>
+    <message>
+        <source>a line drawn in the view or an edge extension&apos;s line is a reference of an angle dimension only</source>
+        <translation>čiara nakreslená v zobrazení alebo čiara predĺženia hrany je len odkazom uhlovej kóty</translation>
     </message>
     <message>
         <source>a line has a length</source>
@@ -35080,6 +35292,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>namontovaný komponent sa meria od konca A, konca B alebo od stredu</translation>
     </message>
     <message>
+        <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
+        <translation>namontovaný komponent sa vzoruje Obdĺžnikovým, Kruhovým alebo Vzorom pozdĺž dráhy alebo Zrkadlom, nie %1</translation>
+    </message>
+    <message>
         <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
         <translation>namontovaný komponent sa otáča po štvrťotáčkach: 0, 90, 180 alebo 270 stupňov</translation>
     </message>
@@ -35830,6 +36046,14 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a pattern of %1 places %2</source>
         <translation>Vzor %1 miest %2</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component patterns it alone: leave the other components out of the pattern of %1</source>
+        <translation>vzor namontovaného komponentu vzoruje iba jeho: ostatné komponenty vynechajte zo vzoru %1</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component takes no other fields</source>
+        <translation>vzor namontovaného komponentu neprijíma žiadne ďalšie polia</translation>
     </message>
     <message>
         <source>a pattern of components is spaced by Spacing or Extent</source>
@@ -36812,6 +37036,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Tlačová doska</translation>
     </message>
     <message>
+        <source>a print settings update needs one filament preset</source>
+        <translation>aktualizácia nastavení tlače vyžaduje jednu predvoľbu filamentu</translation>
+    </message>
+    <message>
         <source>a printed ball of %1 mm does not reach the print bed in a %2 mm wide bearing: %3 mm at least</source>
         <translation>Tlačená guľa s priemerom %1 mm nedosiahne tlačovú dosku v ložisku so šírkou %2 mm: najmenej %3 mm</translation>
     </message>
@@ -37030,6 +37258,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a property needs a key</source>
         <translation>Objekt potrebuje kľúč</translation>
+    </message>
+    <message>
+        <source>a property needs a name</source>
+        <translation>vlastnosť potrebuje názov</translation>
     </message>
     <message>
         <source>a property set needs a name</source>
@@ -38452,6 +38684,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Veľkosť mimo pamäti</translation>
     </message>
     <message>
+        <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
+        <translation>veľkosť s viacchodým závitom nie je možné duplikovať do knižnice závitov</translation>
+    </message>
+    <message>
         <source>a sketch curve</source>
         <translation>Krivka náčrtu</translation>
     </message>
@@ -39440,6 +39676,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>Kužeľ na povrchovej extruzii kriviek</translation>
     </message>
     <message>
+        <source>a taper thread cannot be duplicated into a thread library</source>
+        <translation>kužeľový závit nie je možné duplikovať do knižnice závitov</translation>
+    </message>
+    <message>
         <source>a tapered curved face: FreeCAD tapers by offsetting planar wires (its own extrusion fails)</source>
         <translation>kužeľovitá zakrivená plocha: FreeCAD sa zužuje posunutím rovinných drôtov (jeho vlastné vytláčanie zlyhá)</translation>
     </message>
@@ -39672,6 +39912,26 @@ Znenie licencie: https://spdx.org/licenses/%2.html
         <translation>závit, z ktorého nie je nástroj známy</translation>
     </message>
     <message>
+        <source>a thread library is My library (`user`) or This project (`project`)</source>
+        <translation>knižnica závitov je Moja knižnica (`user`) alebo Tento projekt (`project`)</translation>
+    </message>
+    <message>
+        <source>a thread list needs a name</source>
+        <translation>zoznam závitov potrebuje názov</translation>
+    </message>
+    <message>
+        <source>a thread list needs its schema version</source>
+        <translation>zoznam závitov potrebuje verziu schémy</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name may have at most %1 characters</source>
+        <translation>názov zoznamu závitov môže mať najviac %1 znakov</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name must be one line of text</source>
+        <translation>názov zoznamu závitov musí byť jeden riadok textu</translation>
+    </message>
+    <message>
         <source>a thread of several starts is not made with rounded crests and roots</source>
         <translation>viacchodý závit sa nerobí so zaoblenými hrebeňmi a koreňmi</translation>
     </message>
@@ -39690,6 +39950,42 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread over the whole wall has no room to fade out: give it a depth</source>
         <translation>Vlákno cez celú stenu nemá priestor na vyblednutie: dať mu hĺbku</translation>
+    </message>
+    <message>
+        <source>a thread size needs its designation, major diameter and pitch</source>
+        <translation>veľkosť závitu potrebuje označenie, hlavný priemer a rozteč</translation>
+    </message>
+    <message>
+        <source>a thread size of a library needs a designation</source>
+        <translation>veľkosť závitu v knižnici potrebuje označenie</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s id is 1 to %1 letters, digits, hyphens, underscores or dots</source>
+        <translation>ID veľkosti závitu tvorí 1 až %1 písmen, číslic, spojovníkov, podčiarkovníkov alebo bodiek</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s major diameter must be greater than zero</source>
+        <translation>hlavný priemer veľkosti závitu musí byť väčší ako nula</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin is a thread library, `user` or `project`, not `%1`</source>
+        <translation>pôvod veľkosti závitu je knižnica závitov, `user` alebo `project`, nie `%1`</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the id of the library&apos;s size</source>
+        <translation>pôvod veľkosti závitu potrebuje ID veľkosti z knižnice</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the version copied, 1 or more</source>
+        <translation>pôvod veľkosti závitu potrebuje skopírovanú verziu, 1 alebo vyššiu</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s pitch must be greater than zero</source>
+        <translation>rozteč veľkosti závitu musí byť väčšia ako nula</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s version is 1 or more</source>
+        <translation>verzia veľkosti závitu je 1 alebo vyššia</translation>
     </message>
     <message>
         <source>a thread with rounded crests and roots takes no extra clearance</source>
@@ -39714,6 +40010,18 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread without its lead</source>
         <translation>Vlákno bez vodiča</translation>
+    </message>
+    <message>
+        <source>a thread would fail with the newer library size, so none was updated: %1</source>
+        <translation>závit by zlyhal s novšou veľkosťou z knižnice, preto sa nič neaktualizovalo: %1</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are measured by a diameter dimension</source>
+        <translation>čiary závitu sa kótujú kótou priemeru</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are picked by its threaded face alone</source>
+        <translation>čiary závitu sa vyberajú len cez jeho závitovú plochu</translation>
     </message>
     <message>
         <source>a thread&apos;s major diameter must be greater than zero, got %1</source>
@@ -41294,6 +41602,10 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge extension takes one or two straight edges</source>
         <translation>Predĺženie hrany zaberie jednu alebo dve rovné hrany</translation>
+    </message>
+    <message>
+        <source>an edge extension&apos;s line or a line drawn in the view is picked whole</source>
+        <translation>čiara predĺženia hrany alebo čiara nakreslená v zobrazení sa vyberá celá</translation>
     </message>
     <message>
         <source>an edge flange on a sheet no contour base flange read made is not translated yet</source>
@@ -42918,6 +43230,26 @@ Znenie licencie: https://spdx.org/licenses/%2.html
     <message>
         <source>another of its kind has the same size: their edges are not told apart</source>
         <translation>iný prvok rovnakého druhu má rovnakú veľkosť: ich hrany sa nerozlišujú</translation>
+    </message>
+    <message>
+        <source>%1 is not mounted by Mount Component: there is no mount to %2</source>
+        <translation>%1 nie je namontovaný pomocou Namontovať komponent: neexistuje montáž (%2)</translation>
+    </message>
+    <message>
+        <source>Dissolve the mount of %1</source>
+        <translation>Rozdeliť montáž %1</translation>
+    </message>
+    <message>
+        <source>Remove the mount of %1</source>
+        <translation>Odstrániť montáž %1</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no height (a grid&apos;s, a foot&apos;s or a shaft&apos;s)</source>
+        <translation>rám %1 nemá výšku (má ju len rám mriežky, pätky alebo drieku)</translation>
+    </message>
+    <message>
+        <source>a mount frame&apos;s body is not in the component</source>
+        <translation>teleso montážneho rámu nie je v komponente</translation>
     </message>
     <message>
         <source>another reference</source>
@@ -57506,10 +57838,6 @@ ament_package()
         <translation>Žiadne uloženie tohto súboru čaká</translation>
     </message>
     <message>
-        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links or libraries</source>
-        <translation>%1: cesty, problémy, spätná väzba, komunita, skupiny, groups-pro, aktivita, odkazy alebo knižnice</translation>
-    </message>
-    <message>
         <source>no second direction</source>
         <translation>Žiadny druhý smer</translation>
     </message>
@@ -58558,6 +58886,10 @@ ament_package()
         <translation>hrana rozrezania %1 leží tam, kde sa žiadne dve steny plechu nestretávajú bez ohybu medzi nimi</translation>
     </message>
     <message>
+        <source>setup is for the preview only: give the component its mount setup first (build_mount_setup)</source>
+        <translation>setup slúži len na náhľad: najprv dajte komponentu jeho nastavenie montáže (build_mount_setup)</translation>
+    </message>
+    <message>
         <source>several stored bodies carry the moved body&apos;s faces</source>
         <translation>steny posunutého telesa nesie viacero uložených telies</translation>
     </message>
@@ -59290,6 +59622,10 @@ ament_package()
         <translation>kde ho zostava uložila</translation>
     </message>
     <message>
+        <source>“%1” is no choice for a preset of a name the target has: copy, override or update_print_settings</source>
+        <translation>„%1“ nemožno použiť, ak už v cieli existuje predvoľba s rovnakým názvom. Povolené možnosti: copy, override alebo update_print_settings</translation>
+    </message>
+    <message>
         <source>“%1” is no map: base_color, normal, roughness, metalness, occlusion or displacement</source>
         <translation>„%1“ nie je mapa: base_color, normal, roughness, metalness, occlusion alebo displacement</translation>
     </message>
@@ -59426,8 +59762,20 @@ ament_package()
         <translation>%1; jeho parametre z neho robia: %2, rozlíšené podľa výsledku súboru</translation>
     </message>
     <message>
+        <source>A newer version</source>
+        <translation>Novšia verzia</translation>
+    </message>
+    <message>
         <source>a blend curve joins ends of sketch curves, model edges or curve features: pick one curve of a sketch or a 3D sketch, one edge of a body or a curve feature</source>
         <translation>krivka prechodu spája konce kriviek skíc, hrán modelu alebo prvkov kriviek: vyberte jednu krivku skice alebo 3D skice, jednu hranu telesa alebo prvok krivky</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the Whitworth profile leaves no core (the pitch must be under %3 mm)</source>
+        <translation>rozteč %1 mm vlastného závitu je pre jeho priemer %2 mm príliš hrubá: profil Whitworth nenecháva žiadne jadro (rozteč musí byť menšia ako %3 mm)</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the trapezoidal profile with its crest clearance leaves no core</source>
+        <translation>rozteč %1 mm vlastného závitu je pre jeho priemer %2 mm príliš hrubá: lichobežníkový profil s vôľou na špičke nenecháva žiadne jadro</translation>
     </message>
     <message>
         <source>a decal goes on a face that unrolls flat; this face bends in two directions</source>
@@ -59462,6 +59810,14 @@ ament_package()
         <translation>zúžená oblasť na stene má vrch pre každú zo svojich slučiek</translation>
     </message>
     <message>
+        <source>a thread&apos;s designation may have at most %1 characters, got %2</source>
+        <translation>označenie závitu môže mať najviac %1 znakov, zadaných %2</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s designation must be one line of text without control characters</source>
+        <translation>označenie závitu musí byť jeden riadok textu bez riadiacich znakov</translation>
+    </message>
+    <message>
         <source>a value of a text is not a finite number</source>
         <translation>hodnota textu nie je konečné číslo</translation>
     </message>
@@ -59490,6 +59846,10 @@ ament_package()
         <translation>posun konca jeho steny nebol dekódovaný</translation>
     </message>
     <message>
+        <source>another size of the list has this designation: a designation is unique within its list</source>
+        <translation>iná veľkosť v zozname má toto označenie: označenie je jedinečné v rámci svojho zoznamu</translation>
+    </message>
+    <message>
         <source>bend position %1: MitCad&apos;s flange has no such position (inside, outside, bend line, edge, side tangent)</source>
         <translation>poloha ohybu %1: príruba MitCad takú polohu nemá (vnútri, zvonka, os ohybu, hrana, dotyčnica k strane)</translation>
     </message>
@@ -59500,6 +59860,38 @@ ament_package()
     <message>
         <source>bodies[%1]: grain must be a direction with a length</source>
         <translation>bodies[%1]: vlákna musia byť smer s dĺžkou</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 cannot be mounted where the pattern puts it: %3 mm or a turn off</source>
+        <translation>kópiu %1 z %2 nemožno namontovať tam, kam ju vzor umiestňuje: odchýlka %3 mm alebo otočenie</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 is turned by %3° on its side: a mounted component turns in quarter turns</source>
+        <translation>kópia %1 z %2 je otočená o %3° nabok: namontovaný komponent sa otáča po štvrtinách otáčky</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no side of a profile: a mounted component&apos;s pattern puts each copy on a profile&apos;s side (turned about a profile&apos;s axis, mirrored across a plane of the frame or repeated along a profile)</source>
+        <translation>kópia %1 z %2 nepripadá na žiadnu stranu profilu: vzor namontovaného komponentu umiestňuje každú kópiu na stranu profilu (otočenú okolo osi profilu, zrkadlenú cez rovinu rámu alebo opakovanú pozdĺž profilu)</translation>
+    </message>
+    <message>
+        <source>copy the size to the other place</source>
+        <translation>skopírovať veľkosť na iné miesto</translation>
+    </message>
+    <message>
+        <source>cross-clause triplet</source>
+        <translation>trojica naprieč klauzulami</translation>
+    </message>
+    <message>
+        <source>every copy of the faces lands where the faces are, so the body does not change</source>
+        <translation>každá kópia stien leží tam, kde sú steny, takže sa teleso nemení</translation>
+    </message>
+    <message>
+        <source>formed bend %1, split by a hole or cut-out across it: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>tvarovaný ohyb %1, rozdelený otvorom alebo výrezom, ktorý ním prechádza: kusy jeho valca nekončia tam, kde končia hrany jeho rovinných plôch</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend would shorten it, and a hole or cut-out across it splits it</source>
+        <translation>tvarovaný ohyb %1: roztrhnutie tam, kde sa steny stretávajú bez ohybu, by ho skrátilo a otvor alebo výrez naprieč ním ho rozdeľuje</translation>
     </message>
     <message>
         <source>give the holes&apos; depth: a distance above 0</source>
@@ -59514,6 +59906,14 @@ ament_package()
         <translation>jej značka stredu už nie je na okrúhlej ploche videnej zboku</translation>
     </message>
     <message>
+        <source>its designation is also the designation of %1 in the same list</source>
+        <translation>jeho označenie je aj označením %1 v tom istom zozname</translation>
+    </message>
+    <message>
+        <source>its edge is not one of its edge extension&apos;s</source>
+        <translation>jej hrana nie je jednou z hrán jej predĺženia hrany</translation>
+    </message>
+    <message>
         <source>its edge&apos;s length was not found</source>
         <translation>dĺžka jeho hrany sa nenašla</translation>
     </message>
@@ -59522,12 +59922,24 @@ ament_package()
         <translation>jeho bajt otočenia nie je známy</translation>
     </message>
     <message>
+        <source>its id is also the id of %1 in the same list</source>
+        <translation>jeho ID je aj ID %1 v tom istom zozname</translation>
+    </message>
+    <message>
+        <source>its id is also used by the list “%1” (%2): neither list is loaded</source>
+        <translation>jeho ID používa aj zoznam „%1“ (%2): ani jeden zoznam sa nenačíta</translation>
+    </message>
+    <message>
         <source>its parameters are those of no hem form</source>
         <translation>jeho parametre nepatria žiadnej podobe lemu</translation>
     </message>
     <message>
         <source>its round face is no longer seen from the side: no centerline runs along it</source>
         <translation>jej okrúhla plocha už nie je videná zboku: žiadna stredová čiara nevedie pozdĺž nej</translation>
+    </message>
+    <message>
+        <source>its sizes must be a list</source>
+        <translation>jeho veľkosti musia byť zoznam</translation>
     </message>
     <message>
         <source>its stored form (%1) is not the form of its parameters</source>
@@ -59546,8 +59958,20 @@ ament_package()
         <translation>konce jeho steny sú posunuté od vybraných plôch, bodov alebo rovín: príruba MitCad siaha iba medzi vybranými objektmi bez posunu</translation>
     </message>
     <message>
+        <source>no library thread size is designated %1</source>
+        <translation>žiadna veľkosť závitu v knižnici nemá označenie %1</translation>
+    </message>
+    <message>
+        <source>no proof of the edge recipe&apos;s topology names one edge</source>
+        <translation>žiadny dôkaz topológie receptu hrany nepomenúva jednu hranu</translation>
+    </message>
+    <message>
         <source>no rivet nut for the screw size %1: the sizes are %2</source>
         <translation>pre veľkosť skrutky %1 neexistuje nitovacia matica: veľkosti sú %2</translation>
+    </message>
+    <message>
+        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries or library-versions</source>
+        <translation>žiadny scenár %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries alebo library-versions</translation>
     </message>
     <message>
         <source>no screw size fits the hole %1 of %2 mm: give the rivet nut&apos;s size</source>
@@ -59558,8 +59982,28 @@ ament_package()
         <translation>žiadna veľkosť skrutky nepasuje na otvor %1 s priemerom %2 mm: nedostane skrutku</translation>
     </message>
     <message>
+        <source>no thread of the design has a newer library size</source>
+        <translation>žiadny závit modelu nemá novšiu veľkosť z knižnice</translation>
+    </message>
+    <message>
         <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
         <translation>žiadna veľkosť závitu nepasuje na otvor %1 s priemerom %2 mm: zadajte závit</translation>
+    </message>
+    <message>
+        <source>no thread size of the libraries has that designation</source>
+        <translation>žiadna veľkosť závitu v knižniciach nemá toto označenie</translation>
+    </message>
+    <message>
+        <source>not a JSON file: %1</source>
+        <translation>nie je súbor JSON: %1</translation>
+    </message>
+    <message>
+        <source>not a thread list</source>
+        <translation>nie je zoznam závitov</translation>
+    </message>
+    <message>
+        <source>not a thread list (its format is not %1)</source>
+        <translation>nie je zoznam závitov (jeho formát nie je %1)</translation>
     </message>
     <message>
         <source>not an object</source>
@@ -60342,6 +60786,10 @@ ament_package()
         <translation>Ofsetové plochy</translation>
     </message>
     <message>
+        <source>offset faces carrying their tangent faces</source>
+        <translation>odsadenie stien spolu s ich dotykovými stenami</translation>
+    </message>
+    <message>
         <source>offset from %1 by its attachment offset</source>
         <translation>Offset z %1 podľa jeho prílohy offset</translation>
     </message>
@@ -60610,6 +61058,10 @@ ament_package()
         <translation>iba vlastné vlákno (štandardné `custom`) má `custom` veľkosť</translation>
     </message>
     <message>
+        <source>only a custom thread can be saved as a library size</source>
+        <translation>ako veľkosť z knižnice je možné uložiť iba vlastný závit</translation>
+    </message>
+    <message>
         <source>only a cut chooses the walls it leaves in sheet metal</source>
         <translation>Iba rez si vyberá steny, ktoré zanecháva v plechu</translation>
     </message>
@@ -60864,6 +61316,14 @@ ament_package()
     <message>
         <source>only a weld symbol has welds</source>
         <translation>Iba symbol zvaru má zvary</translation>
+    </message>
+    <message>
+        <source>only an ISO Metric, Unified, Whitworth or trapezoidal size can be duplicated into a thread library</source>
+        <translation>do knižnice závitov je možné duplikovať iba veľkosť ISO metrickú, Unified, Whitworth alebo trapézovú</translation>
+    </message>
+    <message>
+        <source>only an angle dimension measures another corner of its lines</source>
+        <translation>iba uhlová kóta meria iný roh svojich čiar</translation>
     </message>
     <message>
         <source>only an annotation on a view is hidden or shown again</source>
@@ -62366,6 +62826,10 @@ ament_package()
         <translation>Zmazané tlačové profily: %1</translation>
     </message>
     <message>
+        <source>print settings can only be updated in My library without merging separate materials</source>
+        <translation>nastavenia tlače možno aktualizovať iba v časti „Moja knižnica“ bez zlúčenia samostatných materiálov</translation>
+    </message>
+    <message>
         <source>print_colors must be true or false</source>
         <translation>print_colors musí mať hodnotu true alebo false</translation>
     </message>
@@ -62560,6 +63024,10 @@ ament_package()
     <message>
         <source>property_types[%1]: the type %2 is defined twice</source>
         <translation>property_types[%1]: typ %2 je definovaný dvakrát</translation>
+    </message>
+    <message>
+        <source>proven by the item&apos;s history step</source>
+        <translation>preukázané krokom histórie položky</translation>
     </message>
     <message>
         <source>published on the form</source>
@@ -63100,6 +63568,10 @@ ament_package()
         <translation>Obrátené steny</translation>
     </message>
     <message>
+        <source>review the filament&apos;s print settings before updating</source>
+        <translation>pred aktualizáciou skontrolujte nastavenia tlače filamentu</translation>
+    </message>
+    <message>
         <source>revolution extent %1 is not known</source>
         <translation>Rozsah revolúcie %1 nie je známy</translation>
     </message>
@@ -63588,6 +64060,10 @@ ament_package()
         <translation>Segmenty sú okrúhle</translation>
     </message>
     <message>
+        <source>select a material to update in My library</source>
+        <translation>v časti „Moja knižnica“ vyberte materiál, ktorý chcete aktualizovať</translation>
+    </message>
+    <message>
         <source>select an occurrence for the %1&apos;s component</source>
         <translation>Vyberte výskyt pre komponent %1</translation>
     </message>
@@ -63606,6 +64082,10 @@ ament_package()
     <message>
         <source>select features or bodies</source>
         <translation>Vyberte vlastnosti alebo telá</translation>
+    </message>
+    <message>
+        <source>select one preset per material, printer and nozzle</source>
+        <translation>pre každú kombináciu materiálu, tlačiarne a trysky vyberte jednu predvoľbu</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -65420,6 +65900,14 @@ ament_package()
         <translation>ktoré sa ohýbajú</translation>
     </message>
     <message>
+        <source>that is no valid thread size id</source>
+        <translation>toto nie je platné ID veľkosti závitu</translation>
+    </message>
+    <message>
+        <source>that size of My library is shadowed by the size of the same id in This project: choose the project&apos;s</source>
+        <translation>táto veľkosť z Mojej knižnice je zatienená veľkosťou rovnakého ID z položky Tento projekt: vyberte veľkosť projektu</translation>
+    </message>
+    <message>
         <source>that version deleted the design: it has nothing to release</source>
         <translation>Táto verzia vymazala dizajn: nemá nič na uvoľnenie</translation>
     </message>
@@ -67140,6 +67628,10 @@ ament_package()
         <translation>Polomer ohybu cez hranu</translation>
     </message>
     <message>
+        <source>the bend relief beside an end of the face&apos;s bend reaches into a bend beside it on the sheet&apos;s edge: a face whose edge stops further from that bend, or a narrower bend relief in the sheet&apos;s rules, leaves that bend whole</source>
+        <translation>odľahčenie ohybu pri konci ohybu plochy zasahuje do susedného ohybu na okraji plechu: plocha, ktorej hrana končí ďalej od tohto ohybu, alebo užšie odľahčenie ohybu v pravidlách plechu nechá tento ohyb celý</translation>
+    </message>
+    <message>
         <source>the bend reliefs at the ends of a %1 mm boundary leave no flange</source>
         <translation>Ohybové úľavy na koncoch hranice %1 mm nezanechávajú žiadnu prírubu</translation>
     </message>
@@ -68036,6 +68528,10 @@ ament_package()
         <translation>Hrúbka dna musí byť väčšia ako nula</translation>
     </message>
     <message>
+        <source>the bound history step does not treat exactly one edge</source>
+        <translation>viazaný krok histórie nespracúva presne jednu hranu</translation>
+    </message>
+    <message>
         <source>the bound length changes its own placement</source>
         <translation>Viazaná dĺžka mení svoje vlastné umiestnenie</translation>
     </message>
@@ -68258,6 +68754,10 @@ ament_package()
     <message>
         <source>the build has no items</source>
         <translation>Zostava nemá žiadne položky</translation>
+    </message>
+    <message>
+        <source>the built-in thread sizes are MitCad&apos;s and cannot change: duplicate a size into My library or This project</source>
+        <translation>zabudované veľkosti závitov patria MitCadu a nedajú sa zmeniť: duplikujte veľkosť do položky Moja knižnica alebo Tento projekt</translation>
     </message>
     <message>
         <source>the built-in transfer stopped unexpectedly</source>
@@ -68702,6 +69202,18 @@ ament_package()
     <message>
         <source>the chosen parts of %1 have no bodies to show</source>
         <translation>Vybrané časti %1 nemajú žiadne telá na zobrazenie</translation>
+    </message>
+    <message>
+        <source>the chosen screw comes in no row of %1: the hole %2 gets it as it is</source>
+        <translation>zvolená skrutka nie je v žiadnom riadku %1: otvor %2 ju dostane taká, aká je</translation>
+    </message>
+    <message>
+        <source>the chosen screw has no mounting frame or no sizes and lengths: choose another screw</source>
+        <translation>zvolená skrutka nemá montážny rám alebo veľkosti a dĺžky: zvoľte inú skrutku</translation>
+    </message>
+    <message>
+        <source>the chosen screw is %1 mm thick and the hole %2 is for %3: it is not resized</source>
+        <translation>zvolená skrutka má hrúbku %1 mm a otvor %2 je pre %3: jej veľkosť sa nemení</translation>
     </message>
     <message>
         <source>the chunk %1 at an offset has a length of %2, %3 bytes left</source>
@@ -69358,6 +69870,10 @@ ament_package()
     <message>
         <source>the copies could not be taken out: %1</source>
         <translation>Kópie sa nepodarilo vybrať: %1</translation>
+    </message>
+    <message>
+        <source>the copies of %1 were mounted by a pattern, not repeated along its profile: edit each mount, or remove the copies and pattern it again</source>
+        <translation>kópie %1 boli namontované vzorom, nie opakované pozdĺž jeho profilu: upravte každú montáž alebo kópie odstráňte a vytvorte vzor znova</translation>
     </message>
     <message>
         <source>the copies of %1: %2</source>
@@ -70468,6 +70984,10 @@ ament_package()
         <translation>Návrh nie je v žiadnom projekte</translation>
     </message>
     <message>
+        <source>the design is in no project: save it in a project folder first</source>
+        <translation>model nie je v žiadnom projekte: najprv ho uložte do priečinka projektu</translation>
+    </message>
+    <message>
         <source>the design is larger than the %1 MB a library&apos;s component may hold</source>
         <translation>Návrh je väčší ako %1 MB, ktoré môže komponent knižnice obsahovať</translation>
     </message>
@@ -70546,6 +71066,10 @@ ament_package()
     <message>
         <source>the design&apos;s SHA-256 is %1, not %2</source>
         <translation>SHA-256 dizajnu je %1, nie %2</translation>
+    </message>
+    <message>
+        <source>the design&apos;s copy of the same id and version has other values (%1): correct the size&apos;s id or version</source>
+        <translation>kópia modelu s rovnakým ID a verziou má iné hodnoty (%1): opravte ID alebo verziu veľkosti</translation>
     </message>
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
@@ -71178,6 +71702,10 @@ ament_package()
     <message>
         <source>the edge does not run along the face: pick an edge of the face&apos;s plane</source>
         <translation>Okraj nebieha pozdĺž steny: vyberte okraj z roviny steny</translation>
+    </message>
+    <message>
+        <source>the edge extension whose line it is is gone</source>
+        <translation>predĺženie hrany, ktorého je čiarou, už neexistuje</translation>
     </message>
     <message>
         <source>the edge faces into a hollow the part closes round</source>
@@ -72292,6 +72820,10 @@ ament_package()
         <translation>Počet stien %1: %2</translation>
     </message>
     <message>
+        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>steny panelu, ktorý výrez rozdeľuje na %1 kusov, netvoria každá jeden región (%2 nájdených)</translation>
+    </message>
+    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>Všetky plochy závitu musia byť vnútorné alebo všetky vonkajšie</translation>
     </message>
@@ -72306,6 +72838,14 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>Sieť nemôže byť obrátená jedným smerom (je jednostranná)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>steny panelu jednej steny, ktorý výrez rozdeľuje na %1 kusov, netvoria každá jeden región (%2 nájdených)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
+        <translation>steny panelu steny %1, ktorý výrez rozdeľuje na %2 kusov, netvoria každá jeden región (%3 nájdených)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>
@@ -72422,6 +72962,10 @@ ament_package()
     <message>
         <source>the feature is gone</source>
         <translation>Funkcia je vypnutá</translation>
+    </message>
+    <message>
+        <source>the feature is not a custom thread</source>
+        <translation>prvok nie je vlastný závit</translation>
     </message>
     <message>
         <source>the feature name is empty</source>
@@ -72548,6 +73092,10 @@ ament_package()
         <translation>Zmeny vlákna vo výškach tlače idú do projektu slicer: dať slicer (dialect), aby ich napísal</translation>
     </message>
     <message>
+        <source>the filament does not match the selected material</source>
+        <translation>filament nezodpovedá vybranému materiálu</translation>
+    </message>
+    <message>
         <source>the filament&apos;s density is the material&apos;s density</source>
         <translation>Hustota vlákna je hustota materiálu</translation>
     </message>
@@ -72586,6 +73134,10 @@ ament_package()
     <message>
         <source>the file could not be imported because it needs more memory than the system has left%1: the import was stopped at %2 before the system would end the process, and the design is as it was before the import</source>
         <translation>Súbor nebolo možné importovať, pretože potrebuje viac pamäte ako systém má%1: import bol zastavený na %2 predtým, než systém ukončil proces a dizajn je taký, aký bol pred importom</translation>
+    </message>
+    <message>
+        <source>the file could not be read: %1</source>
+        <translation>súbor sa nepodarilo načítať: %1</translation>
     </message>
     <message>
         <source>the file could not be written: %1</source>
@@ -72810,6 +73362,10 @@ ament_package()
     <message>
         <source>the file is outside the project, so the link is not followed; to follow it, move the file into the project, or make the folder that holds both a project (File › New Project…), then Update Link</source>
         <translation>Súbor je mimo projektu, takže odkaz nie je sledovaný; ak ho chcete sledovať, presuňte súbor do projektu alebo vytvorte priečinok, ktorý obsahuje projekt (Súbor › Nový projekt…) a potom Aktualizovať odkaz</translation>
+    </message>
+    <message>
+        <source>the file is too large</source>
+        <translation>súbor je príliš veľký</translation>
     </message>
     <message>
         <source>the file is version %1 of the document; the design uses version %2</source>
@@ -73386,6 +73942,10 @@ ament_package()
     <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>Flex dotaz potrebuje uid položky</translation>
+    </message>
+    <message>
+        <source>the fold&apos;s bend relief at an end of its line reaches into a bend beside that end: a fold line that stops further from that bend, or a narrower relief, leaves the bend whole</source>
+        <translation>odľahčenie ohybu prehybu na konci jeho čiary zasahuje do ohybu vedľa tohto konca: čiara prehybu, ktorá končí ďalej od tohto ohybu, alebo užšie odľahčenie nechá ohyb celý</translation>
     </message>
     <message>
         <source>the fold&apos;s bend runs through a bead: fold clear of the bead by half its width</source>
@@ -74196,10 +74756,6 @@ ament_package()
         <translation>Veľkosť otvoru na závit: %1</translation>
     </message>
     <message>
-        <source>the hole frame %1 is gone</source>
-        <translation>rám otvoru %1 zmizol</translation>
-    </message>
-    <message>
         <source>the hole has no position</source>
         <translation>Diera nemá žiadnu pozíciu</translation>
     </message>
@@ -74488,6 +75044,10 @@ ament_package()
         <translation>Import bol zastavený predtým, ako sa návrh otočil</translation>
     </message>
     <message>
+        <source>the import would give the list “%1” two sizes designated %2; nothing was imported</source>
+        <translation>import by dal zoznamu „%1“ dve veľkosti s označením %2; nič sa neimportovalo</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>Limit pamäte pre import</translation>
     </message>
@@ -74654,6 +75214,10 @@ ament_package()
     <message>
         <source>the item&apos;s fixed length is too short to reach between its ends</source>
         <translation>Pevná dĺžka predmetu je príliš krátka na to, aby sa dostala medzi jeho konce</translation>
+    </message>
+    <message>
+        <source>the item&apos;s history step rounds no two edges of the face</source>
+        <translation>krok histórie položky nezaoblí žiadne dve hrany plochy</translation>
     </message>
     <message>
         <source>the item&apos;s nodes are all at one point</source>
@@ -75272,6 +75836,10 @@ ament_package()
         <translation>Limity alebo cieľ %1 sú neplatné</translation>
     </message>
     <message>
+        <source>the line drawn in the view is gone</source>
+        <translation>čiara nakreslená v zobrazení už neexistuje</translation>
+    </message>
+    <message>
         <source>the line has no direction</source>
         <translation>Čiara nemá smer</translation>
     </message>
@@ -75322,6 +75890,10 @@ ament_package()
     <message>
         <source>the line&apos;s offset is a number</source>
         <translation>Posun riadku je číslo</translation>
+    </message>
+    <message>
+        <source>the lineage key of its reference</source>
+        <translation>kľúč pôvodu jeho odkazu</translation>
     </message>
     <message>
         <source>the lines and arcs drawn there branch: a boundary is one closed loop</source>
@@ -75390,6 +75962,14 @@ ament_package()
     <message>
         <source>the lip&apos;s side draft needs a draft angle, or a plastic rule to take it from</source>
         <translation>Bočný návrh pery potrebuje uhol návrhu alebo plastové pravítko, z ktorého sa vezme</translation>
+    </message>
+    <message>
+        <source>the list could not be read: %1</source>
+        <translation>zoznam sa nepodarilo načítať: %1</translation>
+    </message>
+    <message>
+        <source>the list has a size designated %1 already</source>
+        <translation>zoznam už obsahuje veľkosť s označením %1</translation>
     </message>
     <message>
         <source>the list of releases is not GitHub&apos;s (%1)</source>
@@ -76358,6 +76938,10 @@ ament_package()
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>Nová hodnota by nadmerne obmedzovala skicu: neberie žiadnu slobodu, ostatní už opravili všetko, čo obmedzuje</translation>
+    </message>
+    <message>
+        <source>the newer library size cannot be taken: %1</source>
+        <translation>novšiu veľkosť z knižnice nie je možné prevziať: %1</translation>
     </message>
     <message>
         <source>the next part number is a whole number from 1 on</source>
@@ -77600,8 +78184,16 @@ ament_package()
         <translation>Vzor je vyrobený v %1 kópiách, viac ako %2 jeho stupnice počíta</translation>
     </message>
     <message>
+        <source>the pattern makes no copies of %1: pattern its occurrence, with the Pattern Type Components</source>
+        <translation>vzor nevytvára žiadne kópie %1: vytvorte vzor z jeho výskytu s Typom vzorky Komponenty</translation>
+    </message>
+    <message>
         <source>the pattern needs a direction</source>
         <translation>Vzor potrebuje smer</translation>
+    </message>
+    <message>
+        <source>the pattern of %1 fails: %2</source>
+        <translation>vzor %1 zlyhal: %2</translation>
     </message>
     <message>
         <source>the pattern offset must be finite</source>
@@ -77666,6 +78258,10 @@ ament_package()
     <message>
         <source>the pattern&apos;s guide curve is gone: its copies are plain copies again</source>
         <translation>Vodiaca krivka vzoru je preč: jeho kópie sú opäť obyčajné kópie</translation>
+    </message>
+    <message>
+        <source>the pattern: %1</source>
+        <translation>vzor: %1</translation>
     </message>
     <message>
         <source>the patterned item</source>
@@ -77974,6 +78570,10 @@ ament_package()
     <message>
         <source>the place must be finite, got %1 at %2</source>
         <translation>Miesto musí byť konečné, dostal %1 na %2</translation>
+    </message>
+    <message>
+        <source>the place of %1 is not an occurrence of the sketch&apos;s component</source>
+        <translation>miesto %1 nie je výskytom komponentu náčrtu</translation>
     </message>
     <message>
         <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
@@ -78588,6 +79188,10 @@ ament_package()
         <translation>Zobrazené body mraku bodov musia byť od 1 do %1, získali sme %2</translation>
     </message>
     <message>
+        <source>the points the line drawn in the view refers to are no longer in the view</source>
+        <translation>body, na ktoré sa čiara nakreslená v zobrazení odkazuje, už nie sú v zobrazení</translation>
+    </message>
+    <message>
         <source>the points to draw must be at least 1</source>
         <translation>Počet bodov, ktoré sa majú nakresliť, musí byť aspoň 1</translation>
     </message>
@@ -78746,6 +79350,10 @@ ament_package()
     <message>
         <source>the print plates write the bodies they hold: leave out visible</source>
         <translation>Na tlačových doskách sú napísané telá, ktoré držia: vynechajte viditeľné</translation>
+    </message>
+    <message>
+        <source>the print settings changed since the review; reopen Import Presets to review them again</source>
+        <translation>nastavenia tlače sa od kontroly zmenili. Otvorte znova „Importovať predvoľby“ a znovu ich skontrolujte</translation>
     </message>
     <message>
         <source>the print settings were imported before their templates were read, so the printer&apos;s start and end G-code and other template values may be the base preset&apos;s: import the printer and its materials again with Import from Slicer…, the first row of Send to Slicer</source>
@@ -79472,8 +80080,20 @@ ament_package()
         <translation>Projekcie zostavy sú aktuálne</translation>
     </message>
     <message>
+        <source>the proofs name an edge in several histories</source>
+        <translation>dôkazy pomenúvajú hranu vo viacerých históriách</translation>
+    </message>
+    <message>
+        <source>the proofs of the edge recipe&apos;s topology name different edges</source>
+        <translation>dôkazy topológie receptu hrany pomenúvajú rôzne hrany</translation>
+    </message>
+    <message>
         <source>the property forms file is from a newer version of MitCad</source>
         <translation>Súbor formulárov vlastností je z novšej verzie MitCad</translation>
+    </message>
+    <message>
+        <source>the property name %1 holds a brace</source>
+        <translation>názov vlastnosti %1 obsahuje zloženú zátvorku</translation>
     </message>
     <message>
         <source>the pull direction has no length</source>
@@ -80484,6 +81104,10 @@ ament_package()
         <translation>Rovnaká krivka je zachytená viac ako raz: odstráňte opakovaný výber</translation>
     </message>
     <message>
+        <source>the same id and version were seen with other values (%1): correct the size&apos;s id or version</source>
+        <translation>rovnaké ID a verzia sa vyskytli s inými hodnotami (%1): opravte ID alebo verziu veľkosti</translation>
+    </message>
+    <message>
         <source>the same on the remote</source>
         <translation>Rovnaké na diaľkovom ovládači</translation>
     </message>
@@ -81402,6 +82026,10 @@ ament_package()
         <translation>Sketch je v inej komponente</translation>
     </message>
     <message>
+        <source>the sketch is not in the design</source>
+        <translation>náčrt nie je v návrhu</translation>
+    </message>
+    <message>
         <source>the sketch is not on a curved face</source>
         <translation>Náčrt nie je na zakrivenej stene</translation>
     </message>
@@ -82046,6 +82674,10 @@ ament_package()
         <translation>Slnečné zuby musia byť celé číslo aspoň 5</translation>
     </message>
     <message>
+        <source>the supplementary angle is flipped from the sector it measures: give it without the rays&apos; ways</source>
+        <translation>doplnkový uhol sa prepína voči výseči, ktorú meria: zadajte ho bez smerov polpriamok</translation>
+    </message>
+    <message>
         <source>the support plane has no frame (its axes are parallel)</source>
         <translation>Podporná rovina nemá rám (jej osi sú paralelné)</translation>
     </message>
@@ -82550,8 +83182,24 @@ ament_package()
         <translation>Tretia reťaz: %1</translation>
     </message>
     <message>
+        <source>the thread came from no thread library</source>
+        <translation>závit nepochádza z knižnice závitov</translation>
+    </message>
+    <message>
+        <source>the thread has no designation: give the library size one</source>
+        <translation>závit nemá označenie: zadajte ho vo veľkosti z knižnice</translation>
+    </message>
+    <message>
         <source>the thread length must be greater than zero, got %1</source>
         <translation>Dĺžka závitu musí byť väčšia ako nula, dostal %1</translation>
+    </message>
+    <message>
+        <source>the thread library has no such size</source>
+        <translation>knižnica závitov takú veľkosť nemá</translation>
+    </message>
+    <message>
+        <source>the thread list was changed outside MitCad since it was shown: refresh the Thread Library and try again</source>
+        <translation>zoznam závitov sa po zobrazení zmenil mimo MitCadu: obnovte Knižnicu závitov a skúste to znova</translation>
     </message>
     <message>
         <source>the thread offset must not be negative, got %1</source>
@@ -82564,6 +83212,10 @@ ament_package()
     <message>
         <source>the thread reaches the end of the wall where it is to fade out: a fade needs wall past the thread</source>
         <translation>Vlákno dosiahne koniec steny, kde sa má vyblednúť: vyblednutie potrebuje stenu za vláknom</translation>
+    </message>
+    <message>
+        <source>the thread whose lines the dimension was picked on is gone</source>
+        <translation>závit, na ktorého čiarach bola kóta vybratá, už neexistuje</translation>
     </message>
     <message>
         <source>the thread&apos;s %1 must be a finite length of 0 or more, got %2</source>
@@ -82620,6 +83272,10 @@ ament_package()
     <message>
         <source>the thread&apos;s undercut runs past the end of the wall: narrow the undercut or shorten the thread</source>
         <translation>Podrez závitu prechádza cez koniec steny: zužte podrez alebo skráťte závit</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s values could not be read</source>
+        <translation>hodnoty závitu sa nepodarilo načítať</translation>
     </message>
     <message>
         <source>the three planes do not meet in one point</source>
@@ -82808,6 +83464,10 @@ ament_package()
     <message>
         <source>the tools do not close off the region of a cell: it is open where the surfaces end; extend them or add a surface or a plane across the gap</source>
         <translation>Nástroje neuzatvárajú oblasť bunky: je otvorená tam, kde končí plocha; rozšíriť ju alebo pridať plochu alebo rovinu cez medzeru</translation>
+    </message>
+    <message>
+        <source>the topology of its edge recipe (%1)</source>
+        <translation>topológia jeho receptu hrany (%1)</translation>
     </message>
     <message>
         <source>the torus section is too large for its diameter</source>
@@ -83266,6 +83926,10 @@ ament_package()
         <translation>Pohľad neukazuje telo %1%2</translation>
     </message>
     <message>
+        <source>the view does not show the body of the thread&apos;s lines</source>
+        <translation>pohľad neukazuje teleso čiar závitu</translation>
+    </message>
+    <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>V zobrazení sa nezobrazuje telo, na ktorom bol vybratý obrys</translation>
     </message>
@@ -83304,6 +83968,10 @@ ament_package()
     <message>
         <source>the view sees no tangent point of the circle that way</source>
         <translation>Žiadny dotýkajúci sa bod na kružnici nie je viditeľný v tomto smere</translation>
+    </message>
+    <message>
+        <source>the view sees the thread at a slant: its diameter is measured from the side or end on</source>
+        <translation>pohľad vidí závit šikmo: jeho priemer sa kótuje z boku alebo spredu</translation>
     </message>
     <message>
         <source>the view shows no edge of the %1 joint of %2 and %3</source>
@@ -84286,8 +84954,16 @@ ament_package()
         <translation>Tento hárok nemá žiadny panel</translation>
     </message>
     <message>
+        <source>this thread size is conflicting: its id and version were seen with other values. Correct its id or version in the Thread Library first</source>
+        <translation>táto veľkosť závitu je v konflikte: jej ID a verzia sa vyskytli s inými hodnotami. Najprv opravte jej ID alebo verziu v Knižnici závitov</translation>
+    </message>
+    <message>
         <source>those points are not kept on the sketch plane</source>
         <translation>Tieto body nie sú uložené v rovine náčrtu</translation>
+    </message>
+    <message>
+        <source>thread library command</source>
+        <translation>príkaz knižnice závitov</translation>
     </message>
     <message>
         <source>thread mill</source>
@@ -84296,6 +84972,10 @@ ament_package()
     <message>
         <source>thread type %1 is not supported</source>
         <translation>Typ závitu %1 nie je podporovaný</translation>
+    </message>
+    <message>
+        <source>thread_library.save_size takes a custom thread (`feature`) or its `major` diameter and `pitch` (and `basis`)</source>
+        <translation>thread_library.save_size berie vlastný závit (`feature`) alebo jeho priemer `major` a rozteč `pitch` (a `basis`)</translation>
     </message>
     <message>
         <source>threading at a constant surface speed</source>
@@ -85786,6 +86466,10 @@ ament_package()
         <translation>Kde jeho hrúbka leží nebol prečítaný</translation>
     </message>
     <message>
+        <source>where walls of the sheet meet without a bend, a rip would shorten a formed bend that a hole or cut-out across it splits; the conversion cannot end such a bend at a rip</source>
+        <translation>kde sa steny plechu stretávajú bez ohybu, roztrhnutie by skrátilo tvarovaný ohyb, ktorý rozdeľuje otvor alebo výrez naprieč ním; prevod nemôže taký ohyb ukončiť na roztrhnutí</translation>
+    </message>
+    <message>
         <source>where walls of the sheet meet without a bend, the rip leaves no room for a formed bend; make the Corner Gap smaller</source>
         <translation>tam, kde sa steny plechu stretávajú bez ohybu, rozrezanie nenecháva miesto pre tvarovaný ohyb; zmenšite Rohovú medzeru</translation>
     </message>
@@ -85892,6 +86576,10 @@ ament_package()
         <translation>Zapisovanie súborov</translation>
     </message>
     <message>
+        <source>written by a newer MitCad (schema version %1; this MitCad reads up to %2): not loaded</source>
+        <translation>zapísané novšou verziou MitCadu (verzia schémy %1; tento MitCad číta do %2): nenačítané</translation>
+    </message>
+    <message>
         <source>yes or no</source>
         <translation>Áno alebo nie</translation>
     </message>
@@ -85970,10 +86658,6 @@ ament_package()
     <message>
         <source>“%1” is no body</source>
         <translation>“%1” nie je telo</translation>
-    </message>
-    <message>
-        <source>“%1” is no choice for a preset of a name the target has: copy or override</source>
-        <translation>„%1“ nie je voľba pre prednastavenie názvu, ktorý má cieľ: kopírovať alebo prepísať</translation>
     </message>
     <message>
         <source>“%1” is no color #RRGGBB</source>

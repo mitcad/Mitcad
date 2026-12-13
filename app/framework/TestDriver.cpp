@@ -170,6 +170,9 @@ const TestDriver::StepSpec kSpecs[] = {
     {"dialog-dblclick-logged", 1, 1, TestDriver::kInputOfTarget},
     // A drag in a dialog (mitcad#2011): the logged place and two offsets.
     {"dialog-drag-logged", 5, 5, TestDriver::kInputOfTarget},
+    // A drag in a dialog from one logged place to another, dy pixels
+    // below it (mitcad#4501: Parameters table rows onto other rows).
+    {"dialog-drag-between", 2, 3, TestDriver::kInputOfTarget},
     {"click-pick", 1, 2, TestDriver::kInputOfMain},
     // A double-click on a pick place (mitcad#4143).
     {"dblclick-pick", 1, 2, TestDriver::kInputOfMain},
@@ -632,9 +635,8 @@ static bool revealedPalettePlace(QWidget* main, QWidget* top, const QString& log
 // value never reached it (0.80.0's macOS gate, sketch3d line 629). The
 // widget is scrolled into the card's view first, vertically and as little
 // as it takes; its middle then, in `top`'s coordinates. False when the line
-// names no such visible widget (Keep Axis and the other boxes logged by
-// their text), and the logged place stands. A place that moved is noted in
-// the log.
+// names no such visible widget (for example Keep Axis), and the logged
+// place stands. A place that moved is noted in the log.
 static bool revealedSketch3dPlace(QWidget* main, QWidget* top, const QString& logged, QPoint& at) {
   static const QRegularExpression line(QStringLiteral("^3D sketch (field|control) (.+) at (-?\\d+),(-?\\d+)$"));
   const QRegularExpressionMatch match = line.match(logged);
@@ -643,7 +645,11 @@ static bool revealedSketch3dPlace(QWidget* main, QWidget* top, const QString& lo
   }
   const QString prefix = match.captured(1) == QStringLiteral("field") ? QStringLiteral("sketch3dField ")
                                                                       : QStringLiteral("sketch3dControl ");
-  QWidget* target = namedWidget(main, prefix + match.captured(2), true);
+  const QString name = match.captured(2);
+  const QString objectName = prefix == QStringLiteral("sketch3dControl ") && name == QStringLiteral("Construction")
+                                 ? QStringLiteral("sketch3dConstruction")
+                                 : prefix + name;
+  QWidget* target = namedWidget(main, objectName, true);
   if (target == nullptr || !target->isVisible()) {
     return false;
   }
@@ -2764,6 +2770,34 @@ void TestDriver::run(const Step& step) {
                 queueDialogDrag(*at + QPoint(qRound(d0), qRound(d1)), *at + QPoint(qRound(d2), qRound(d3)));
               },
               targetWindow());
+  } else if (name == QLatin1String("dialog-drag-between")) {
+    // dialog-drag-between <from regex> <to regex> [dy]: the left button
+    // pressed on the first logged place, moved in steps to the second (dy
+    // pixels below it) and let go there, in the dialog (mitcad#4501: a
+    // Parameters table drag, which runs Qt's own drag loop from its first
+    // move on; the moves and the release reach it as the platform's do).
+    QRegularExpression first;
+    QRegularExpression second;
+    if (!regex(a.at(0), first) || !regex(a.at(1), second)) {
+      return;
+    }
+    double dy = 0;
+    if (a.size() > 2 && !toNumber(a.at(2), dy)) {
+      fail(line, QStringLiteral("dialog-drag-between <from regex> <to regex> [dy]"));
+      return;
+    }
+    const auto from = std::make_shared<QPoint>();
+    const auto to = std::make_shared<QPoint>();
+    whenReady(
+        [this, first, second, from, to, dy] {
+          if (!loggedPoint(first, 0, *from) || !loggedPoint(second, 0, *to)) {
+            return false;
+          }
+          *to += QPoint(0, qRound(dy));
+          return true;
+        },
+        6, QStringLiteral("no place logged for '%1' or '%2'").arg(a.at(0), a.at(1)),
+        [this, from, to] { queueDialogDrag(*from, *to); }, targetWindow());
   } else if (name == QLatin1String("drag-logged") || name == QLatin1String("drag-from")) {
     const bool relative = name == QLatin1String("drag-from");
     QRegularExpression first;

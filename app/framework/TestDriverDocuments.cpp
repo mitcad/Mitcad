@@ -12,9 +12,12 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QElapsedTimer>
+#include <QListWidget>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QOpenGLWidget>
+#include <QPointer>
+#include <QRegularExpression>
 #include <QSet>
 #include <QTabBar>
 #include <QtLogging>
@@ -150,6 +153,64 @@ bool TestDriver::runDocumentFrameStep(const QString& name, const QStringList& a,
         QCoreApplication::sendEvent(tabs, &event);
       });
     }
+  } else if (name == QLatin1String("document-tab-list-click")) {
+    // A click on the open designs' list's line (mitcad#4515: Open Designs…
+    // or a held Next Design) whose name matches the regular expression.
+    const QRegularExpression re(a.at(0));
+    if (!re.isValid()) { fail(line, QStringLiteral("bad regular expression '%1'").arg(a.at(0))); return true; }
+    queue([this, re, line] {
+      QWidget* popup = QApplication::activePopupWidget();
+      auto* list = popup != nullptr ? popup->findChild<QListWidget*>(QStringLiteral("openDesignsListView")) : nullptr;
+      if (list == nullptr) { fail(line, QStringLiteral("no open designs list is shown")); return; }
+      QListWidgetItem* found = nullptr;
+      for (int row = 0; row < list->count() && found == nullptr; ++row) {
+        QListWidgetItem* item = list->item(row);
+        if (!item->isHidden() && (item->flags() & Qt::ItemIsEnabled) && re.match(item->text()).hasMatch()) found = item;
+      }
+      if (found == nullptr) { fail(line, QStringLiteral("no line of the open designs list matches")); return; }
+      list->scrollToItem(found);
+      const QPoint point = list->visualItemRect(found).center();
+      QPointer<QWidget> viewport = list->viewport();
+      for (const bool press : {true, false}) {
+        if (!viewport) return;
+        QMouseEvent event(press ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, QPointF(point),
+                          QPointF(viewport->mapToGlobal(point)), Qt::LeftButton,
+                          press ? Qt::MouseButtons(Qt::LeftButton) : Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(viewport, &event);
+      }
+    });
+  } else if (name == QLatin1String("expect-document-frame-list-button")) {
+    // The open designs' ˅ after the tabs (mitcad#4515): "shown" wholly in
+    // its window, beside the tab bar, or "hidden".
+    const bool shown = a.at(0) == QLatin1String("shown");
+    if (!shown && a.at(0) != QLatin1String("hidden")) {
+      fail(line, QStringLiteral("expect-document-frame-list-button shown|hidden")); return true;
+    }
+    whenReady([this, frame, tabs, shown] {
+      const auto* button = frame ? frame->findChild<QWidget*>(QStringLiteral("documentTabsList")) : nullptr;
+      const bool visible = button != nullptr && button->isVisible();
+      if (!shown) return !visible;
+      if (!visible || !tabs || !button->isEnabled()) return false;
+      const QWidget* window = button->window();
+      const QRect place(button->mapTo(window, QPoint(0, 0)), button->size());
+      const QRect bar(tabs->mapTo(window, QPoint(0, 0)), tabs->size());
+      m_waitDetail = QStringLiteral("the button at %1..%2, the bar at %3..%4, the window %5 wide")
+                         .arg(place.left()).arg(place.right()).arg(bar.left()).arg(bar.right()).arg(window->width());
+      return window->rect().contains(place) && place.left() >= bar.right();
+    }, 6, QStringLiteral("the open designs' list button is not %1").arg(a.at(0)));
+  } else if (name == QLatin1String("expect-document-frame-tab-whole")) {
+    // The tab wholly in sight in its bar, with its × (mitcad#4515).
+    bool ok = false;
+    const int index = a.at(0).toInt(&ok);
+    if (!ok || index < 0) { fail(line, QStringLiteral("expect-document-frame-tab-whole <index>")); return true; }
+    whenReady([this, tabs, index] {
+      if (!tabs || index >= tabs->count()) return false;
+      const QRect tab = tabs->tabRect(index);
+      const QWidget* close = tabs->tabButton(index, QTabBar::RightSide);
+      m_waitDetail = QStringLiteral("tab %1..%2 in a bar %3 wide").arg(tab.left()).arg(tab.right()).arg(tabs->width());
+      return tabs->rect().contains(tab) && close != nullptr && close->isVisible() &&
+             tabs->rect().contains(close->geometry());
+    }, 6, QStringLiteral("document tab %1 is not wholly in sight").arg(index));
   } else if (name == QLatin1String("document-tab-close")) {
     // The tab's × (mitcad#2142): a press and a release on its close button.
     int index = -1;
@@ -289,6 +350,11 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // the Start page with no design open.
     {"document-tab-close", 1, 1, TestDriver::kInputOfMain},
     {"expect-document-frame-design", 1, 1, TestDriver::kIdle},
+    // The open designs' list (mitcad#4515): a click on a line by its name,
+    // and a tab wholly in sight in the row.
+    {"document-tab-list-click", 1, 1, TestDriver::kInputOfMain},
+    {"expect-document-frame-tab-whole", 1, 1, TestDriver::kIdle},
+    {"expect-document-frame-list-button", 1, 1, TestDriver::kIdle},
 };
 
 } // namespace

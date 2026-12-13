@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Mount Component tools UI test (mitcad#4374; tools/ui-build-mount-tools-test.sh): Upright (C1, Upright:1 O1, its derived part F1, its body F1.b0), the side-middle test library's 20x40 profile (LIBRARY_URL, replaced by the test) placed by BUILD standing at the origin, 500 long: its x+ side at x = 10 from y = -20 to 20. Plate (C2, Plate:1 O2): a plate 40 x 40 x 4 (F2.b0, its top F2:top) with four through holes of 5.5 mm cut by the cylinders F3 to F6, 12 from its middle each way, and no mount setup; placed beside the upright on the other side from where the library's bracket is mounted, turned to face +X (its plate from x = 0 to 4, y = -100 to -60, z = 230 to 270). All geometry is synthetic."},
+  {"cmd": "build_place", "part": {"library": "test-profiles", "url": "LIBRARY_URL", "rev": "HEAD", "component": "p-two-slot-test"},
+   "at": {"point": [0, 0, 0]}, "length": 500, "name": "Upright"},
+  {"cmd": "create_component", "name": "Plate", "transform": [[0, 0, 1, 0], [0, 1, 0, -80], [-1, 0, 0, 250]]},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-20, -20], "length": 40, "width": 40, "height": 4, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [-12, -12], "diameter": 5.5, "height": 6, "operation": "cut"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [12, -12], "diameter": 5.5, "height": 6, "operation": "cut"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [12, 12], "diameter": 5.5, "height": 6, "operation": "cut"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "fixed", "origin": [0, 0, -1], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "center": [-12, 12], "diameter": 5.5, "height": 6, "operation": "cut"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 2}}
+]

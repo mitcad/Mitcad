@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: MIT
+# Mount Component's tools (mitcad#4374), on build-mount-tools.json with the
+# test library the runner makes (the side-middle test's 20x40 profile and
+# the bracket of build-mount-tools-bracket.json, a plate 40 x 40 x 4 with
+# its mount setup): Upright (F1) standing 500 long at the origin, its x+
+# side at x = 10; Plate (F2.b0, four 5.5 mm holes, no mount setup) beside
+# it facing +X (x = 0 to 4). Seen from the right (+X). Mount Component is
+# hidden in the UI (mitcad#4451): it is started by its id.
+#   1. Source From Library...: Insert from Library's browser, the bracket
+#      chosen and inserted as a copy, which becomes the Component (it has
+#      its mount setup); Offset 100, Drill, a click on the upright's x+
+#      side, Mount: four holes cut.
+#   2. Bring the Holes Along: a linked point moved before the mount's joint,
+#      then the joint driven along the side, leaves that point where the
+#      bracket was: out of date. The Browser marks the bracket's row and
+#      the timeline the mount's cell, which holds its points and holes
+#      (mitcad#4578); the row's menu brings them along. Out of date again,
+#      the mount cell's menu does it too.
+#   3. Mount Setup: Replace Component with Plate, a component of the design
+#      without a mount setup; OK opens Mount Setup on it: its top face and
+#      its four hole rims picked, Replace replaces the bracket and cuts
+#      the holes again, one mount listed.
+# Run by tools/ui-build-mount-tools-test.sh (Linux),
+# tools/ui-windows-build-mount-tools-test.ps1 (Windows) and
+# tools/ui-macos-build-mount-tools-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.right
+wait-idle
+command view.fit
+wait-idle
+
+# 1. From Library: the bracket inserted as a copy and mounted.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+# Source is a row of icon buttons (mitcad#4533): From Library is clicked.
+click-logged '^Panel Mount Component input source=library at '
+focus-dialog '^Insert from Library$' 30
+focus-widget librarySearch
+type 'Bracket'
+wait-log '^Library browser selected test-profiles/bracket: version ' 30
+wait-idle
+mark
+button '^Insert$' libraryPrimary
+wait-log '^Mount Component: library part bracket inserted as ' 60
+focus-main
+wait-log '^Mount Component: .* has its mount setup' 30
+wait-log '^Message band: hint Mount Component: Click a side of a profile' 30
+wait-idle
+type-in '^Panel Mount Component input offset at ' '100'
+wait-idle
+click-logged '^Panel Mount Component input hole=drill at '
+wait-idle
+mark
+click-view-point 10,1.5,150
+wait-log '^Inspect Mount Component: mount .* on .*: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Component: .* mounted, 4 hole[(]s[)], 0 hardware' 60
+wait-idle 30
+key Escape
+wait-idle
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.out_of_date' '^false$'
+
+# 2. Out of date: the first linked point moved before the joint (it reads
+# the bracket's own placement, where the mount put it), then the joint
+# driven to 200 along the side: the bracket moves, the point stays.
+capture-model-text joint '{"query": "build_mounts"}' 'mounts.0.joint'
+capture-model-text point '{"query": "build_mounts"}' 'mounts.0.features.0'
+capture-model-text pointname '{"query": "feature", "uid": "${point}"}' 'name'
+capture-model-number at '{"query": "feature", "uid": "${joint}"}' 'index'
+mark
+model-command '{"cmd": "reorder_feature", "uid": "${point}", "index": ${at}}'
+wait-idle
+model-command '{"cmd": "drive_joint", "joint": "${joint}", "values": {"tx": 200}}'
+wait-log '^Browser holes out of date Root/' 30
+wait-log '^Timeline holes out of date: .*${pointname}' 30
+wait-idle
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.out_of_date' '^true$'
+# The mount's joint and points opened their folders (Root/Joints,
+# Upright:1/Construction) and pushed the bracket's row below the Browser's
+# fold on a small screen: Upright:1 is folded to bring it into view.
+mark
+click-logged '^Browser arrow Root/Upright:1 at '
+wait-log '^Browser Root/Bracket[^/]* at ' 30
+wait-idle
+# The Browser row's menu brings the holes along.
+mark
+context-menu-logged '^Browser Root/Bracket[^/]* at ' 'Bring the Holes Along'
+wait-log '^Bring the Holes Along of .*: done$' 30
+wait-log '^Timeline holes out of date: none$' 30
+wait-idle
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.out_of_date' '^false$'
+# Out of date again; the mount cell's menu (the point has no cell of its
+# own: the mount's cell stands for it, mitcad#4578).
+capture-model-number at '{"query": "feature", "uid": "${joint}"}' 'index'
+mark
+model-command '{"cmd": "reorder_feature", "uid": "${point}", "index": ${at}}'
+wait-idle
+model-command '{"cmd": "drive_joint", "joint": "${joint}", "values": {"tx": 180}}'
+wait-log '^Timeline holes out of date: .*${pointname}' 30
+wait-idle
+mark
+context-menu-logged '^Timeline mount Bracket at ' 'Bring the Holes Along'
+wait-log '^Bring the Holes Along of .*: done$' 30
+wait-log '^Timeline holes out of date: none$' 30
+wait-idle
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.out_of_date' '^false$'
+
+# 3. Replace with Plate, which has no mount setup: Mount Setup.
+mark
+context-menu-logged '^Browser Root/Bracket[^/]* at ' 'Replace Component'
+wait-log '^Replace Component dialog opened: ' 30
+focus-dialog '^Replace Component$' 20
+qt-choice replaceComponentWith 'Plate'
+wait-log '^Replace Component preview: .* needs its mount setup$' 60
+wait-idle
+focus-dialog '^Replace Component$' 20
+button '^OK$'
+focus-main
+wait-log '^Replace Component: .* needs its mount setup$' 30
+wait-log '^Command Mount Setup started' 30
+wait-idle
+mark
+click-pick 'occurrence face F2[.]b0/F2:top in O3 '
+wait-log '^Inspect Mount Setup: asks: Pick the replacement.s mount holes' 30
+wait-idle
+# Seen from the right the hole walls are edge-on: their rims on the top
+# face, of the replaced occurrence (O3; O2 is the design's own plate).
+mark
+click-pick 'occurrence edge F2[.]b0/E[{]F2:top[|]F3:side0[}] in O3 '
+wait-idle
+click-pick 'occurrence edge F2[.]b0/E[{]F2:top[|]F4:side0[}] in O3 '
+wait-idle
+click-pick 'occurrence edge F2[.]b0/E[{]F2:top[|]F5:side0[}] in O3 '
+wait-idle
+click-pick 'occurrence edge F2[.]b0/E[{]F2:top[|]F6:side0[}] in O3 '
+wait-log '^Inspect Mount Setup: setup of .* with 4 hole[(]s[)]$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Setup: .* set up with 4 hole[(]s[)] and replaced$' 60
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.out_of_date' '^false$'
+expect-never 'TestDriver: FAIL'

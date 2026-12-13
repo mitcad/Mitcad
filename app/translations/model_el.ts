@@ -14348,6 +14348,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Μια νέα κατεργασία χρειάζεται τον τύπο της.</translation>
     </message>
     <message>
+        <source>A newer version</source>
+        <translation>Μια νεότερη έκδοση</translation>
+    </message>
+    <message>
         <source>A part changed since it was nested: nest the parts again before writing the PDF.</source>
         <translation>Ένα τεμάχιο άλλαξε μετά τη διάταξή του. Διατάξτε ξανά τα τεμάχια πριν γράψετε το PDF.</translation>
     </message>
@@ -23162,6 +23166,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>μια οπή με κωνική βύθιση αναπτύσσεται ως στρογγυλή οπή με τη μικρότερη διάμετρό της μέσα στο έλασμα: οι οπές ενός ελάσματος κόβονται κάθετα σε αυτό</translation>
     </message>
     <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the Whitworth profile leaves no core (the pitch must be under %3 mm)</source>
+        <translation>το βήμα %1 mm ενός προσαρμοσμένου σπειρώματος είναι πολύ μεγάλο για τη διάμετρό του %2 mm: το προφίλ Whitworth δεν αφήνει πυρήνα (το βήμα πρέπει να είναι κάτω από %3 mm)</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the trapezoidal profile with its crest clearance leaves no core</source>
+        <translation>το βήμα %1 mm ενός προσαρμοσμένου σπειρώματος είναι πολύ μεγάλο για τη διάμετρό του %2 mm: το τραπεζοειδές προφίλ με το διάκενο κορυφής δεν αφήνει πυρήνα</translation>
+    </message>
+    <message>
         <source>a flange with both widths and offsets: not seen</source>
         <translation>χείλος με πλάτη και μετατοπίσεις: δεν εντοπίστηκε</translation>
     </message>
@@ -23180,6 +23192,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>a rip edge must lie where two walls of the sheet meet without a bend between them</source>
         <translation>μια ακμή σχισίματος πρέπει να βρίσκεται εκεί όπου δύο τοιχώματα του ελάσματος συναντώνται χωρίς κάμψη ανάμεσά τους</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s designation may have at most %1 characters, got %2</source>
+        <translation>η ονομασία ενός σπειρώματος μπορεί να έχει το πολύ %1 χαρακτήρες, βρέθηκαν %2</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s designation must be one line of text without control characters</source>
+        <translation>η ονομασία ενός σπειρώματος πρέπει να είναι μία γραμμή κειμένου χωρίς χαρακτήρες ελέγχου</translation>
     </message>
     <message>
         <source>an edge of it has no width of its own</source>
@@ -23216,6 +23236,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>formed bend %1: a rip where walls meet without a bend would take all of it; make the corner gap smaller</source>
         <translation>διαμορφωμένη κάμψη %1: μια σχισμή εκεί όπου τα τοιχώματα συναντώνται χωρίς κάμψη θα καταλάμβανε ολόκληρη την κάμψη. Μειώστε το διάκενο γωνίας</translation>
+    </message>
+    <message>
+        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries or library-versions</source>
+        <translation>δεν υπάρχει σενάριο %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries ή library-versions</translation>
     </message>
     <message>
         <source>nothing was copied to paste: copy bodies or components first</source>
@@ -23304,6 +23328,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>where walls of the sheet meet without a bend, the rip would take all of a formed bend; make the Corner Gap smaller</source>
         <translation>όπου τα τοιχώματα του ελάσματος συναντώνται χωρίς κάμψη, το σχίσιμο θα καταλάμβανε ολόκληρη τη διαμορφωμένη κάμψη: μειώστε το Διάκενο γωνίας</translation>
+    </message>
+    <message>
+        <source>“%1” is no choice for a preset of a name the target has: copy, override or update_print_settings</source>
+        <translation>Η επιλογή «%1» δεν είναι διαθέσιμη όταν ο προορισμός έχει προεπιλογή με το ίδιο όνομα. Επιλέξτε copy, override ή update_print_settings</translation>
     </message>
     <message>
         <source>“%1” is no map: base_color, normal, roughness, metalness, occlusion or displacement</source>
@@ -27312,10 +27340,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>ένα πλαίσιο %1 δεν έχει αποτύπωμα (αποτύπωμα πέλματος)</translation>
     </message>
     <message>
-        <source>a %1 frame has no height (a grid&apos;s or a foot&apos;s)</source>
-        <translation>ένα πλαίσιο %1 δεν έχει ύψος (ύψος καννάβου ή πέλματος)</translation>
-    </message>
-    <message>
         <source>a %1 frame has no pitch (a grid&apos;s or a foot&apos;s)</source>
         <translation>ένα πλαίσιο %1 δεν έχει βήμα (βήμα καννάβου ή πέλματος)</translation>
     </message>
@@ -30150,10 +30174,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a custom thread has no designation: its major diameter and pitch are given (`custom`)</source>
         <translation>Το προσαρμοσμένο σπείρωμα δεν έχει ονομασία. Ορίζονται η μεγάλη διάμετρος και το βήμα του (`custom`)</translation>
-    </message>
-    <message>
-        <source>a custom thread has no tolerance class</source>
-        <translation>Το προσαρμοσμένο σπείρωμα δεν έχει κλάση ανοχής</translation>
     </message>
     <message>
         <source>a custom thread needs its size: `custom` with its `major` diameter and `pitch`</source>
@@ -49114,8 +49134,44 @@ ament_package()
         <translation>άλλο του ίδιου τύπου έχει το ίδιο μέγεθος: οι ακμές τους δεν ξεχωρίζουν</translation>
     </message>
     <message>
+        <source>%1 (major diameter %2 mm, pitch %3 mm)</source>
+        <translation>%1 (μεγάλη διάμετρος %2 mm, βήμα %3 mm)</translation>
+    </message>
+    <message>
+        <source>%1 cannot be patterned or mirrored as a feature: a %2 has no tool body to repeat; to copy what it made, choose Bodies as the type and select its bodies</source>
+        <translation>Το %1 δεν μπορεί να επαναληφθεί ή να κατοπτριστεί ως χαρακτηριστικό: το %2 δεν έχει σώμα εργαλείου για επανάληψη· για να αντιγράψετε ό,τι δημιούργησε, επιλέξτε Σώματα ως τύπο και επιλέξτε τα σώματά του</translation>
+    </message>
+    <message>
+        <source>%1 conflicts: version %2 of its id is known with other values (%3); nothing was imported</source>
+        <translation>Το %1 συγκρούεται: η έκδοση %2 του αναγνωριστικού του είναι γνωστή με άλλες τιμές (%3)· δεν εισήχθη τίποτα</translation>
+    </message>
+    <message>
+        <source>%1 follows an offset; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>Το %1 ακολουθεί μια μετατόπιση· επιλέξτε όλες τις καμπύλες της μετατόπισης για να τις διαγράψετε μαζί ή χρησιμοποιήστε την εντολή Μετατροπή σε ασύνδετη γεωμετρία σκαριφήματος</translation>
+    </message>
+    <message>
+        <source>%1 follows offset %2; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>Το %1 ακολουθεί τη μετατόπιση %2· επιλέξτε όλες τις καμπύλες της μετατόπισης για να τις διαγράψετε μαζί ή χρησιμοποιήστε την εντολή Μετατροπή σε ασύνδετη γεωμετρία σκαριφήματος</translation>
+    </message>
+    <message>
         <source>%1 has a mount frame %2 already: give the face another name</source>
         <translation>Το %1 έχει ήδη πλαίσιο στερέωσης %2: δώστε στην έδρα άλλο όνομα</translation>
+    </message>
+    <message>
+        <source>%1 has a thread list of that name already</source>
+        <translation>Το %1 έχει ήδη λίστα σπειρωμάτων με αυτό το όνομα</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size %2 already</source>
+        <translation>Το %1 έχει ήδη μέγεθος σπειρώματος %2</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already</source>
+        <translation>Το %1 έχει ήδη μέγεθος σπειρώματος με αυτό το αναγνωριστικό</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already: an id is unique within its place</source>
+        <translation>Το %1 έχει ήδη μέγεθος σπειρώματος με αυτό το αναγνωριστικό: το αναγνωριστικό είναι μοναδικό μέσα στη θέση του</translation>
     </message>
     <message>
         <source>%1 has no bodies: %2</source>
@@ -49146,8 +49202,36 @@ ament_package()
         <translation>Το %1 δεν έχει ρύθμιση στερέωσης: επιλέξτε την έδρα στην οποία ακουμπά και τις οπές στερέωσής του, και μετά αντικαταστήστε ξανά</translation>
     </message>
     <message>
+        <source>%1 has no newer library size to take</source>
+        <translation>Το %1 δεν έχει νεότερο μέγεθος βιβλιοθήκης για χρήση</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread list</source>
+        <translation>Το %1 δεν έχει τέτοια λίστα σπειρωμάτων</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread size</source>
+        <translation>Το %1 δεν έχει τέτοιο μέγεθος σπειρώματος</translation>
+    </message>
+    <message>
+        <source>%1 has no thread list “%2”</source>
+        <translation>Το %1 δεν έχει λίστα σπειρωμάτων «%2»</translation>
+    </message>
+    <message>
+        <source>%1 has no thread size %2</source>
+        <translation>Το %1 δεν έχει μέγεθος σπειρώματος %2</translation>
+    </message>
+    <message>
         <source>%1 holds the component the Build parts go in: mount another component</source>
         <translation>Το %1 περιέχει το εξάρτημα στο οποίο μπαίνουν τα στοιχεία της καρτέλας Κατασκευή: στερεώστε άλλο εξάρτημα</translation>
+    </message>
+    <message>
+        <source>%1 is a copy of a set of mounts: pattern the set&apos;s first mount</source>
+        <translation>το %1 είναι αντίγραφο ενός συνόλου στερεώσεων: εφαρμόστε μοτίβο στην πρώτη στερέωση του συνόλου</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself and cannot be a property of the template</source>
+        <translation>το %1 συμπληρώνεται αυτόματα και δεν μπορεί να είναι ιδιότητα του προτύπου</translation>
     </message>
     <message>
         <source>%1 is mounted already: repeat it, or mount a copy</source>
@@ -49162,8 +49246,56 @@ ament_package()
         <translation>Το %1 δεν είναι στερεωμένο εξάρτημα</translation>
     </message>
     <message>
+        <source>%1 is not a joint whose frames can be shown</source>
+        <translation>Το %1 δεν είναι άρθρωση της οποίας τα πλαίσια μπορούν να εμφανιστούν</translation>
+    </message>
+    <message>
+        <source>%1 is not mounted by Mount Component: there is no mount to %2</source>
+        <translation>το %1 δεν έχει στερεωθεί με τη Στερέωση εξαρτήματος: δεν υπάρχει στερέωση (%2)</translation>
+    </message>
+    <message>
+        <source>%1 is not placed in the component the Build parts go in</source>
+        <translation>το %1 δεν τοποθετείται στο εξάρτημα όπου μπαίνουν τα μέρη της Κατασκευής</translation>
+    </message>
+    <message>
+        <source>%1 is the first of a repeated set: this pattern puts its copies elsewhere than along its profile; change the set&apos;s count and distance, or pattern a mount of its own</source>
+        <translation>το %1 είναι το πρώτο ενός επαναλαμβανόμενου συνόλου: αυτό το μοτίβο τοποθετεί τα αντίγραφά του αλλού και όχι κατά μήκος του προφίλ του· αλλάξτε το πλήθος και την απόσταση του συνόλου ή εφαρμόστε μοτίβο σε μια δική του στερέωση</translation>
+    </message>
+    <message>
+        <source>%1 library thread sizes have this designation: %2; name the basis, or choose by library and id</source>
+        <translation>%1 μεγέθη σπειρωμάτων της βιβλιοθήκης έχουν αυτή την ονομασία: %2· ορίστε τη βάση ή επιλέξτε με βιβλιοθήκη και αναγνωριστικό</translation>
+    </message>
+    <message>
+        <source>%1 made no surface body to copy</source>
+        <translation>Το %1 δεν δημιούργησε επιφανειακό σώμα προς αντιγραφή</translation>
+    </message>
+    <message>
         <source>%1 reaches past an end of %2</source>
         <translation>Το %1 εκτείνεται πέρα από ένα άκρο του %2</translation>
+    </message>
+    <message>
+        <source>%1 refers to a parameter and cannot be a property of the template</source>
+        <translation>το %1 αναφέρεται σε παράμετρο και δεν μπορεί να είναι ιδιότητα του προτύπου</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself through %2: a value cannot refer back to itself</source>
+        <translation>Το %1 αναφέρεται στον εαυτό του μέσω του %2: μια τιμή δεν μπορεί να αναφέρεται στον εαυτό της</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself: a value cannot refer back to itself</source>
+        <translation>Το %1 αναφέρεται στον εαυτό του: μια τιμή δεν μπορεί να αναφέρεται στον εαυτό της</translation>
+    </message>
+    <message>
+        <source>%1 sews its patch onto the body it fills, which a copy of the feature cannot repeat: to copy that body with its patch, choose Bodies as the type and select the body</source>
+        <translation>Το %1 ράβει την επιφάνεια πλήρωσής του στο σώμα που γεμίζει, κάτι που ένα αντίγραφο του χαρακτηριστικού δεν μπορεί να επαναλάβει· για να αντιγράψετε αυτό το σώμα με την επιφάνεια πλήρωσής του, επιλέξτε Σώματα ως τύπο και επιλέξτε το σώμα</translation>
+    </message>
+    <message>
+        <source>%1 sizes of the file have the id of a size of %2 with other values (%3): choose Keep existing, Replace or Keep both</source>
+        <translation>%1 μεγέθη του αρχείου έχουν το αναγνωριστικό μεγέθους του %2 με άλλες τιμές (%3): επιλέξτε Διατήρηση υπαρχόντων, Αντικατάσταση ή Διατήρηση και των δύο</translation>
+    </message>
+    <message>
+        <source>%1 would fail with the newer library size, so none was updated: %2</source>
+        <translation>Το %1 θα αποτύγχανε με το νεότερο μέγεθος βιβλιοθήκης, γι&apos; αυτό δεν ενημερώθηκε κανένα: %2</translation>
     </message>
     <message>
         <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
@@ -49174,12 +49306,24 @@ ament_package()
         <translation>Η πολιτική μοντέλου του %1 δεν επιτρέπει σε άλλα εξαρτήματα να το αναφέρουν: οι οπές του προφίλ δεν μπορούν να το ακολουθήσουν. Επιτρέψτε αναφορές από άλλα</translation>
     </message>
     <message>
+        <source>%1: it has two properties named %2</source>
+        <translation>%1: έχει δύο ιδιότητες με το όνομα %2</translation>
+    </message>
+    <message>
         <source>%1: mount frame %2: diameter %3</source>
         <translation>%1: πλαίσιο στερέωσης %2: διάμετρος %3</translation>
     </message>
     <message>
         <source>%1: mount frame %2: diameter is %3 mm; it must be above 0</source>
         <translation>%1: πλαίσιο στερέωσης %2: η διάμετρος είναι %3 mm. Πρέπει να είναι μεγαλύτερη από 0</translation>
+    </message>
+    <message>
+        <source>%1: the label of the field %2 has no height</source>
+        <translation>%1: η ετικέτα του πεδίου %2 δεν έχει ύψος</translation>
+    </message>
+    <message>
+        <source>%1: the newer library size cannot be taken: %2</source>
+        <translation>%1: δεν είναι δυνατή η χρήση του νεότερου μεγέθους βιβλιοθήκης: %2</translation>
     </message>
     <message>
         <source>%1: unknown field `%2`; a placement is %3</source>
@@ -49218,8 +49362,44 @@ ament_package()
         <translation>Εκκαθάριση φοράς ινών του</translation>
     </message>
     <message>
+        <source>Copy Thread Size %1</source>
+        <translation>Αντιγραφή μεγέθους σπειρώματος %1</translation>
+    </message>
+    <message>
+        <source>Delete Thread List %1</source>
+        <translation>Διαγραφή λίστας σπειρωμάτων %1</translation>
+    </message>
+    <message>
+        <source>Delete Thread Size %1</source>
+        <translation>Διαγραφή μεγέθους σπειρώματος %1</translation>
+    </message>
+    <message>
+        <source>Dissolve the mount of %1</source>
+        <translation>Διάλυση της στερέωσης του %1</translation>
+    </message>
+    <message>
+        <source>Duplicate Thread Size %1</source>
+        <translation>Δημιουργία αντιγράφου μεγέθους σπειρώματος %1</translation>
+    </message>
+    <message>
+        <source>Edit Thread Size %1</source>
+        <translation>Επεξεργασία μεγέθους σπειρώματος %1</translation>
+    </message>
+    <message>
+        <source>Hide Joints</source>
+        <translation>Απόκρυψη αρθρώσεων</translation>
+    </message>
+    <message>
         <source>Holes of %1 that its mount no longer needs stay: other features use them.</source>
         <translation>Οι οπές του %1 που η στερέωσή του δεν χρειάζεται πια παραμένουν: άλλες λειτουργίες τις χρησιμοποιούν.</translation>
+    </message>
+    <message>
+        <source>Import Thread List %1</source>
+        <translation>Εισαγωγή λίστας σπειρωμάτων %1</translation>
+    </message>
+    <message>
+        <source>Keep Thread Sizes</source>
+        <translation>Διατήρηση μεγεθών σπειρωμάτων</translation>
     </message>
     <message>
         <source>Lies wholly inside the cut, so it is left as it is.</source>
@@ -49234,12 +49414,40 @@ ament_package()
         <translation>Μετακίνηση της στερέωσης του %1</translation>
     </message>
     <message>
+        <source>My library</source>
+        <translation>Η βιβλιοθήκη μου</translation>
+    </message>
+    <message>
+        <source>New Thread List %1</source>
+        <translation>Νέα λίστα σπειρωμάτων %1</translation>
+    </message>
+    <message>
+        <source>New Thread Size %1</source>
+        <translation>Νέο μέγεθος σπειρώματος %1</translation>
+    </message>
+    <message>
+        <source>Refers to nothing in this design: %1; shown as written</source>
+        <translation>Δεν αναφέρεται σε τίποτα σε αυτό το μοντέλο: %1· εμφανίζεται όπως γράφτηκε</translation>
+    </message>
+    <message>
+        <source>Remove the mount of %1</source>
+        <translation>Αφαίρεση της στερέωσης του %1</translation>
+    </message>
+    <message>
+        <source>Rename Thread List %1</source>
+        <translation>Μετονομασία λίστας σπειρωμάτων %1</translation>
+    </message>
+    <message>
         <source>Replace with %1</source>
         <translation>Αντικατάσταση με το %1</translation>
     </message>
     <message>
         <source>Set Grain Direction of</source>
         <translation>Ορισμός φοράς ινών του</translation>
+    </message>
+    <message>
+        <source>Show Joints</source>
+        <translation>Εμφάνιση αρθρώσεων</translation>
     </message>
     <message>
         <source>The cut would only take away whole bodies of other components, so they are left as they are and nothing is cut.</source>
@@ -49266,12 +49474,36 @@ ament_package()
         <translation>Το ύψος διόρθωσης μήκους του μεταεπεξεργαστή πρέπει να είναι αριθμός.</translation>
     </message>
     <message>
+        <source>This project</source>
+        <translation>Αυτό το έργο</translation>
+    </message>
+    <message>
+        <source>Thread Sizes</source>
+        <translation>Μεγέθη σπειρωμάτων</translation>
+    </message>
+    <message>
         <source>Trim Walls to Bend needs a corner of two edges of one flat face whose bends leave the face on either side of the corner; choose another shape for that corner.</source>
         <translation>Η Περικοπή τοιχωμάτων έως την κάμψη απαιτεί γωνία δύο ακμών της ίδιας επίπεδης έδρας, με κάμψεις που εκτείνονται από την έδρα και στις δύο πλευρές της γωνίας. Επιλέξτε άλλο σχήμα για αυτή τη γωνία.</translation>
     </message>
     <message>
+        <source>Update Filament Print Settings</source>
+        <translation>Ενημέρωση ρυθμίσεων εκτύπωσης νήματος</translation>
+    </message>
+    <message>
+        <source>Update Thread Size from Library</source>
+        <translation>Ενημέρωση μεγέθους σπειρώματος από τη βιβλιοθήκη</translation>
+    </message>
+    <message>
+        <source>Update Thread Sizes from Library</source>
+        <translation>Ενημέρωση μεγεθών σπειρωμάτων από τη βιβλιοθήκη</translation>
+    </message>
+    <message>
         <source>a %1 frame has no diameter (a hole&apos;s or a shaft&apos;s)</source>
         <translation>ένα πλαίσιο %1 δεν έχει διάμετρο (οπής ή άξονα)</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no height (a grid&apos;s, a foot&apos;s or a shaft&apos;s)</source>
+        <translation>ένα πλαίσιο %1 δεν έχει ύψος (ύψος καννάβου, πέλματος ή άξονα)</translation>
     </message>
     <message>
         <source>a blend curve joins ends of sketch curves, model edges or curve features: pick one curve of a sketch or a 3D sketch, one edge of a body or a curve feature</source>
@@ -49284,6 +49516,10 @@ ament_package()
     <message>
         <source>a centerline is picked whole or by its start or its end</source>
         <translation>μια κεντρική γραμμή επιλέγεται ολόκληρη ή από την αρχή ή το τέλος της</translation>
+    </message>
+    <message>
+        <source>a chosen thread has no newer library size to take</source>
+        <translation>ένα επιλεγμένο σπείρωμα δεν έχει νεότερο μέγεθος βιβλιοθήκης για χρήση</translation>
     </message>
     <message>
         <source>a component of its new one is the image of several mirrored ones</source>
@@ -49310,8 +49546,32 @@ ament_package()
         <translation>μια χαλκομανία τοποθετείται σε έδρα της οποίας οι ευθείες συναντιούνται σε ένα σημείο ή τρέχουν παράλληλα· οι ευθείες αυτής της έδρας δεν κάνουν ούτε το ένα ούτε το άλλο</translation>
     </message>
     <message>
+        <source>a formed bend split by a hole or cut-out across it cannot be developed from its faces: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>μια διαμορφωμένη κάμψη που χωρίζεται από οπή ή αποκοπή που την διασχίζει δεν μπορεί να αναπτυχθεί από τις έδρες της: τα τμήματα του κυλίνδρου της δεν τελειώνουν εκεί όπου τελειώνουν οι ακμές των επίπεδων εδρών της</translation>
+    </message>
+    <message>
         <source>a glyph a text lays out</source>
         <translation>μια γλυφή που διατάσσει το κείμενο</translation>
+    </message>
+    <message>
+        <source>a library thread size gives the thread&apos;s size: leave out `custom.%1`</source>
+        <translation>ένα μέγεθος σπειρώματος βιβλιοθήκης ορίζει το μέγεθος του σπειρώματος: παραλείψτε το `custom.%1`</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`, or by its `designation` (and `basis`): %1</source>
+        <translation>ένα μέγεθος σπειρώματος βιβλιοθήκης ορίζεται με τα `library` και `id`, ή με το `designation` (και το `basis`): %1</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`: %1</source>
+        <translation>ένα μέγεθος σπειρώματος βιβλιοθήκης ορίζεται με τα `library` και `id`: %1</translation>
+    </message>
+    <message>
+        <source>a line drawn in the view or an edge extension&apos;s line is a reference of an angle dimension only</source>
+        <translation>μια γραμμή που σχεδιάστηκε στην προβολή ή η γραμμή μιας προέκτασης ακμών είναι μόνο αναφορά διάστασης γωνίας</translation>
+    </message>
+    <message>
+        <source>a mount frame&apos;s body is not in the component</source>
+        <translation>το σώμα ενός συστήματος αναφοράς στερέωσης δεν ανήκει στο εξάρτημα</translation>
     </message>
     <message>
         <source>a mount hole is a round edge or a hole&apos;s round face of the component</source>
@@ -49338,6 +49598,10 @@ ament_package()
         <translation>ένα στερεωμένο εξάρτημα μετριέται από το άκρο Α, το άκρο Β ή το μέσο</translation>
     </message>
     <message>
+        <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
+        <translation>ένα στερεωμένο εξάρτημα παίρνει Ορθογώνιο μοτίβο, Κυκλικό μοτίβο, μοτίβο διαδρομής ή Κατοπτρισμό, όχι %1</translation>
+    </message>
+    <message>
         <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
         <translation>ένα στερεωμένο εξάρτημα στρέφεται κατά τέταρτα της στροφής: 0, 90, 180 ή 270 μοίρες</translation>
     </message>
@@ -49350,8 +49614,24 @@ ament_package()
         <translation>ένας αριθμός σε ακτίνια ή μια γωνία με τη μονάδα της (&quot;90 deg&quot;)</translation>
     </message>
     <message>
+        <source>a pattern of a mounted component patterns it alone: leave the other components out of the pattern of %1</source>
+        <translation>το μοτίβο ενός στερεωμένου εξαρτήματος εφαρμόζεται μόνο σε αυτό: αφήστε τα άλλα εξαρτήματα εκτός του μοτίβου του %1</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component takes no other fields</source>
+        <translation>το μοτίβο ενός στερεωμένου εξαρτήματος δεν δέχεται άλλα πεδία</translation>
+    </message>
+    <message>
         <source>a piece of a cut is picked by a point on it</source>
         <translation>ένα κομμάτι μιας τομής επιλέγεται με ένα σημείο πάνω του</translation>
+    </message>
+    <message>
+        <source>a print settings update needs one filament preset</source>
+        <translation>Για την ενημέρωση των ρυθμίσεων εκτύπωσης, επιλέξτε μία προεπιλογή νήματος</translation>
+    </message>
+    <message>
+        <source>a property needs a name</source>
+        <translation>μια ιδιότητα χρειάζεται όνομα</translation>
     </message>
     <message>
         <source>a repeat makes at most 1000 copies</source>
@@ -49370,6 +49650,14 @@ ament_package()
         <translation>η οπή ενός περικοχλίου πριτσινιού είναι απλή οπή: χωρίς κυλινδρική βύθιση, κωνική βύθιση, αντιδιάτρηση ή υποδοχή περικοχλίου</translation>
     </message>
     <message>
+        <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
+        <translation>ένα μέγεθος με πολλαπλή αρχή δεν μπορεί να αντιγραφεί σε βιβλιοθήκη σπειρωμάτων</translation>
+    </message>
+    <message>
+        <source>a taper thread cannot be duplicated into a thread library</source>
+        <translation>ένα κωνικό σπείρωμα δεν μπορεί να αντιγραφεί σε βιβλιοθήκη σπειρωμάτων</translation>
+    </message>
+    <message>
         <source>a tapered loop on the face has a top curve for each of its curves</source>
         <translation>ένας βρόχος με κλίση στην έδρα έχει μια πάνω καμπύλη για κάθε καμπύλη του</translation>
     </message>
@@ -49378,12 +49666,84 @@ ament_package()
         <translation>μια περιοχή με κλίση στην έδρα έχει μια πάνω πλευρά για κάθε βρόχο της</translation>
     </message>
     <message>
+        <source>a thread library is My library (`user`) or This project (`project`)</source>
+        <translation>μια βιβλιοθήκη σπειρωμάτων είναι η Βιβλιοθήκη μου (`user`) ή Αυτό το έργο (`project`)</translation>
+    </message>
+    <message>
+        <source>a thread list needs a name</source>
+        <translation>μια λίστα σπειρωμάτων χρειάζεται όνομα</translation>
+    </message>
+    <message>
+        <source>a thread list needs its schema version</source>
+        <translation>μια λίστα σπειρωμάτων χρειάζεται την έκδοση του σχήματός της</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name may have at most %1 characters</source>
+        <translation>το όνομα μιας λίστας σπειρωμάτων μπορεί να έχει το πολύ %1 χαρακτήρες</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name must be one line of text</source>
+        <translation>το όνομα μιας λίστας σπειρωμάτων πρέπει να είναι μία γραμμή κειμένου</translation>
+    </message>
+    <message>
+        <source>a thread size needs its designation, major diameter and pitch</source>
+        <translation>ένα μέγεθος σπειρώματος χρειάζεται ονομασία, μεγάλη διάμετρο και βήμα</translation>
+    </message>
+    <message>
+        <source>a thread size of a library needs a designation</source>
+        <translation>ένα μέγεθος σπειρώματος βιβλιοθήκης χρειάζεται ονομασία</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s id is 1 to %1 letters, digits, hyphens, underscores or dots</source>
+        <translation>το αναγνωριστικό ενός μεγέθους σπειρώματος έχει 1 έως %1 γράμματα, ψηφία, παύλες, κάτω παύλες ή τελείες</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s major diameter must be greater than zero</source>
+        <translation>η μεγάλη διάμετρος ενός μεγέθους σπειρώματος πρέπει να είναι μεγαλύτερη από το μηδέν</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin is a thread library, `user` or `project`, not `%1`</source>
+        <translation>η προέλευση ενός μεγέθους σπειρώματος είναι μια βιβλιοθήκη σπειρωμάτων, `user` ή `project`, όχι `%1`</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the id of the library&apos;s size</source>
+        <translation>η προέλευση ενός μεγέθους σπειρώματος χρειάζεται το αναγνωριστικό του μεγέθους της βιβλιοθήκης</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the version copied, 1 or more</source>
+        <translation>η προέλευση ενός μεγέθους σπειρώματος χρειάζεται την αντιγραμμένη έκδοση, 1 ή μεγαλύτερη</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s pitch must be greater than zero</source>
+        <translation>το βήμα ενός μεγέθους σπειρώματος πρέπει να είναι μεγαλύτερο από το μηδέν</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s version is 1 or more</source>
+        <translation>η έκδοση ενός μεγέθους σπειρώματος είναι 1 ή μεγαλύτερη</translation>
+    </message>
+    <message>
+        <source>a thread would fail with the newer library size, so none was updated: %1</source>
+        <translation>ένα σπείρωμα θα αποτύγχανε με το νεότερο μέγεθος βιβλιοθήκης, γι&apos; αυτό δεν ενημερώθηκε κανένα: %1</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are measured by a diameter dimension</source>
+        <translation>οι γραμμές ενός σπειρώματος μετρώνται με διάσταση διαμέτρου</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are picked by its threaded face alone</source>
+        <translation>οι γραμμές ενός σπειρώματος επιλέγονται μόνο μέσω της σπειρωτής του επιφάνειας</translation>
+    </message>
+    <message>
         <source>a value of a text is not a finite number</source>
         <translation>μια τιμή κειμένου δεν είναι πεπερασμένος αριθμός</translation>
     </message>
     <message>
         <source>a view label&apos;s letters are %1 to %2 mm high</source>
         <translation>τα γράμματα μιας ετικέτας όψης έχουν ύψος από %1 έως %2 mm</translation>
+    </message>
+    <message>
+        <source>an edge extension&apos;s line or a line drawn in the view is picked whole</source>
+        <translation>η γραμμή μιας προέκτασης ακμών ή μια γραμμή που σχεδιάστηκε στην προβολή επιλέγεται ολόκληρη</translation>
     </message>
     <message>
         <source>an extension line&apos;s gap is 0 to %1 mm</source>
@@ -49396,6 +49756,10 @@ ament_package()
     <message>
         <source>an object with axis and angle</source>
         <translation>ένα αντικείμενο με άξονα και γωνία</translation>
+    </message>
+    <message>
+        <source>another size of the list has this designation: a designation is unique within its list</source>
+        <translation>άλλο μέγεθος της λίστας έχει αυτή την ονομασία: η ονομασία είναι μοναδική μέσα στη λίστα της</translation>
     </message>
     <message>
         <source>appearance %1: not on a body</source>
@@ -49546,6 +49910,22 @@ ament_package()
         <translation>το περίγραμμα %1 δεν διατάχθηκε ξανά</translation>
     </message>
     <message>
+        <source>copy %1 of %2 cannot be mounted where the pattern puts it: %3 mm or a turn off</source>
+        <translation>το αντίγραφο %1 του %2 δεν μπορεί να στερεωθεί εκεί που το τοποθετεί το μοτίβο: απόκλιση %3 mm ή μιας στροφής</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 is turned by %3° on its side: a mounted component turns in quarter turns</source>
+        <translation>το αντίγραφο %1 του %2 είναι περιστραμμένο κατά %3° στο πλάι: ένα στερεωμένο εξάρτημα περιστρέφεται σε τέταρτα στροφής</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no side of a profile: a mounted component&apos;s pattern puts each copy on a profile&apos;s side (turned about a profile&apos;s axis, mirrored across a plane of the frame or repeated along a profile)</source>
+        <translation>το αντίγραφο %1 του %2 δεν πέφτει σε καμία πλευρά προφίλ: το μοτίβο ενός στερεωμένου εξαρτήματος τοποθετεί κάθε αντίγραφο σε μια πλευρά προφίλ (περιστραμμένο γύρω από τον άξονα ενός προφίλ, κατοπτρισμένο ως προς ένα επίπεδο του συστήματος αναφοράς ή επαναλαμβανόμενο κατά μήκος ενός προφίλ)</translation>
+    </message>
+    <message>
+        <source>copy the size to the other place</source>
+        <translation>αντιγραφή του μεγέθους στην άλλη θέση</translation>
+    </message>
+    <message>
         <source>corner_relief.type: the rule&apos;s %1 corner has no MitCad relief type</source>
         <translation>corner_relief.type: η γωνία %1 του κανόνα δεν έχει αντίστοιχο τύπο εκτόνωσης στο MitCad</translation>
     </message>
@@ -49588,6 +49968,10 @@ ament_package()
     <message>
         <source>creation date</source>
         <translation>ημερομηνία δημιουργίας</translation>
+    </message>
+    <message>
+        <source>cross-clause triplet</source>
+        <translation>τριάδα μεταξύ ρητρών</translation>
     </message>
     <message>
         <source>curve %1 bounds none of the extrusion&apos;s profiles</source>
@@ -49678,6 +50062,10 @@ ament_package()
         <translation>τα άκρα των καμπυλών βρίσκονται πολύ κοντά στο επισημασμένο σημείο και δεν ξεχωρίζει ποια ενώνονται</translation>
     </message>
     <message>
+        <source>every copy of the faces lands where the faces are, so the body does not change</source>
+        <translation>κάθε αντίγραφο των εδρών καταλήγει εκεί που βρίσκονται οι έδρες, άρα το σώμα δεν αλλάζει</translation>
+    </message>
+    <message>
         <source>every join of the path is a sharp corner: there is no stretch of two or more pieces to convert</source>
         <translation>κάθε σύνδεση της διαδρομής είναι αιχμηρή γωνία: δεν υπάρχει τμήμα δύο ή περισσότερων τμημάτων για μετατροπή</translation>
     </message>
@@ -49762,6 +50150,10 @@ ament_package()
         <translation>η διαμορφωμένη κάμψη %1 συναντά πάνω από μία επίπεδη έδρα στην απέναντι πλευρά. Δεν είναι κάμψη μεταξύ δύο φλαντζών</translation>
     </message>
     <message>
+        <source>formed bend %1, split by a hole or cut-out across it: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>διαμορφωμένη κάμψη %1, χωρισμένη από οπή ή αποκοπή που την διασχίζει: τα τμήματα του κυλίνδρου της δεν τελειώνουν εκεί όπου τελειώνουν οι ακμές των επίπεδων εδρών της</translation>
+    </message>
+    <message>
         <source>formed bend %1: %2</source>
         <translation>διαμορφωμένη κάμψη %1: %2</translation>
     </message>
@@ -49772,6 +50164,10 @@ ament_package()
     <message>
         <source>formed bend %1: a face does not run from it</source>
         <translation>Διαμορφωμένη κάμψη %1: μια έδρα δεν ξεκινά από αυτήν</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend would shorten it, and a hole or cut-out across it splits it</source>
+        <translation>διαμορφωμένη κάμψη %1: μια σχισμή εκεί όπου τα τοιχώματα συναντιούνται χωρίς κάμψη θα την μίκρυνε, και μια οπή ή αποκοπή που την διασχίζει την χωρίζει</translation>
     </message>
     <message>
         <source>formed bend %1: cylindrical face %2 covers %3 mm², the strip between the edges of its flat faces %4 mm²: a hole or a cut-out in the bend, or ends not cut square across the sheet</source>
@@ -52978,6 +53374,10 @@ ament_package()
         <translation>το σχέδιό του δεν έχει σώματα προς εμφάνιση</translation>
     </message>
     <message>
+        <source>its designation is also the designation of %1 in the same list</source>
+        <translation>η ονομασία του είναι και η ονομασία του %1 στην ίδια λίστα</translation>
+    </message>
+    <message>
         <source>its diameter was not read</source>
         <translation>η διάμετρός του δεν διαβάστηκε</translation>
     </message>
@@ -53080,6 +53480,10 @@ ament_package()
     <message>
         <source>its edge is not on a panel&apos;s surface</source>
         <translation>η ακμή του δεν βρίσκεται σε επιφάνεια πάνελ</translation>
+    </message>
+    <message>
+        <source>its edge is not one of its edge extension&apos;s</source>
+        <translation>η ακμή της δεν είναι μία από τις ακμές της προέκτασης ακμών της</translation>
     </message>
     <message>
         <source>its edge is not straight</source>
@@ -53508,6 +53912,14 @@ ament_package()
     <message>
         <source>its host %1</source>
         <translation>το αντικείμενο υποδοχής του %1</translation>
+    </message>
+    <message>
+        <source>its id is also the id of %1 in the same list</source>
+        <translation>το αναγνωριστικό του είναι και το αναγνωριστικό του %1 στην ίδια λίστα</translation>
+    </message>
+    <message>
+        <source>its id is also used by the list “%1” (%2): neither list is loaded</source>
+        <translation>το αναγνωριστικό του χρησιμοποιείται και από τη λίστα «%1» (%2): καμία λίστα δεν φορτώθηκε</translation>
     </message>
     <message>
         <source>its import did not run</source>
@@ -54508,6 +54920,10 @@ ament_package()
     <message>
         <source>its size was not read</source>
         <translation>το μέγεθός του δεν διαβάστηκε</translation>
+    </message>
+    <message>
+        <source>its sizes must be a list</source>
+        <translation>τα μεγέθη του πρέπει να αποτελούν λίστα</translation>
     </message>
     <message>
         <source>its sketch (item %1) was not imported</source>
@@ -57542,6 +57958,10 @@ ament_package()
         <translation>καμία πηγή βιβλιοθήκης προς αλλαγή</translation>
     </message>
     <message>
+        <source>no library thread size is designated %1</source>
+        <translation>κανένα μέγεθος σπειρώματος βιβλιοθήκης δεν έχει ονομασία %1</translation>
+    </message>
+    <message>
         <source>no license</source>
         <translation>δεν υπάρχει άδεια</translation>
     </message>
@@ -57946,6 +58366,10 @@ ament_package()
         <translation>καμία προβολή αυτού του μοντέλου δεν συνδέεται με εκείνη τη συναρμολόγηση</translation>
     </message>
     <message>
+        <source>no proof of the edge recipe&apos;s topology names one edge</source>
+        <translation>καμία απόδειξη της τοπολογίας της συνταγής ακμής δεν κατονομάζει μία ακμή</translation>
+    </message>
+    <message>
         <source>no quantity</source>
         <translation>δεν υπάρχει ποσότητα</translation>
     </message>
@@ -58008,10 +58432,6 @@ ament_package()
     <message>
         <source>no save of that file waits</source>
         <translation>δεν εκκρεμεί αποθήκευση αυτού του αρχείου</translation>
-    </message>
-    <message>
-        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links or libraries</source>
-        <translation>δεν υπάρχει σενάριο %1. Επιλογές: journeys, troubles, feedback, community, groups, groups-pro, activity, links ή libraries</translation>
     </message>
     <message>
         <source>no screw size fits the hole %1 of %2 mm: give the rivet nut&apos;s size</source>
@@ -58354,8 +58774,16 @@ ament_package()
         <translation>Δεν έχει οριστεί μήκος σπειρώματος</translation>
     </message>
     <message>
+        <source>no thread of the design has a newer library size</source>
+        <translation>κανένα σπείρωμα του μοντέλου δεν έχει νεότερο μέγεθος βιβλιοθήκης</translation>
+    </message>
+    <message>
         <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
         <translation>κανένα μέγεθος σπειρώματος δεν ταιριάζει στην οπή %1 των %2 mm: δώστε το σπείρωμα</translation>
+    </message>
+    <message>
+        <source>no thread size of the libraries has that designation</source>
+        <translation>κανένα μέγεθος σπειρώματος των βιβλιοθηκών δεν έχει αυτή την ονομασία</translation>
     </message>
     <message>
         <source>no thread type</source>
@@ -58642,6 +59070,10 @@ ament_package()
         <translation>δεν είναι εντολή JSON: %1</translation>
     </message>
     <message>
+        <source>not a JSON file: %1</source>
+        <translation>δεν είναι αρχείο JSON: %1</translation>
+    </message>
+    <message>
         <source>not a MitCad Cloud command: %1</source>
         <translation>δεν είναι εντολή του MitCad Cloud: %1</translation>
     </message>
@@ -58840,6 +59272,14 @@ ament_package()
     <message>
         <source>not a text or a list of texts, which the slicer reads: left out</source>
         <translation>δεν είναι κείμενο ή λίστα κειμένων, που διαβάζει ο τεμαχιστής: παραλείφθηκε</translation>
+    </message>
+    <message>
+        <source>not a thread list</source>
+        <translation>δεν είναι λίστα σπειρωμάτων</translation>
+    </message>
+    <message>
+        <source>not a thread list (its format is not %1)</source>
+        <translation>δεν είναι λίστα σπειρωμάτων (η μορφή της δεν είναι %1)</translation>
     </message>
     <message>
         <source>not a tool library: %1</source>
@@ -59746,6 +60186,10 @@ ament_package()
         <translation>μετατόπιση εδρών</translation>
     </message>
     <message>
+        <source>offset faces carrying their tangent faces</source>
+        <translation>μετατόπιση όψεων που παρασύρει τις εφαπτόμενες όψεις τους</translation>
+    </message>
+    <message>
         <source>offset from %1 by its attachment offset</source>
         <translation>μετατοπισμένο από το %1 κατά τη μετατόπιση προσάρτησής του</translation>
     </message>
@@ -60022,6 +60466,10 @@ ament_package()
         <translation>Μόνο το προσαρμοσμένο σπείρωμα (πρότυπο `custom`) έχει προσαρμοσμένο μέγεθος `custom`</translation>
     </message>
     <message>
+        <source>only a custom thread can be saved as a library size</source>
+        <translation>μόνο ένα προσαρμοσμένο σπείρωμα μπορεί να αποθηκευτεί ως μέγεθος βιβλιοθήκης</translation>
+    </message>
+    <message>
         <source>only a cut chooses the walls it leaves in sheet metal</source>
         <translation>μόνο η κοπή επιτρέπει να επιλέξετε τα τοιχώματα που αφήνει στη λαμαρίνα</translation>
     </message>
@@ -60280,6 +60728,14 @@ ament_package()
     <message>
         <source>only a weld symbol has welds</source>
         <translation>μόνο ένα σύμβολο συγκόλλησης έχει ραφές</translation>
+    </message>
+    <message>
+        <source>only an ISO Metric, Unified, Whitworth or trapezoidal size can be duplicated into a thread library</source>
+        <translation>μόνο ένα μέγεθος ISO Metric, Unified, Whitworth ή τραπεζοειδές μπορεί να αντιγραφεί σε βιβλιοθήκη σπειρωμάτων</translation>
+    </message>
+    <message>
+        <source>only an angle dimension measures another corner of its lines</source>
+        <translation>μόνο μια διάσταση γωνίας μετρά άλλη γωνία των γραμμών της</translation>
     </message>
     <message>
         <source>only an annotation on a view is hidden or shown again</source>
@@ -61814,6 +62270,10 @@ ament_package()
         <translation>διαγράφηκαν προφίλ εκτύπωσης: %1</translation>
     </message>
     <message>
+        <source>print settings can only be updated in My library without merging separate materials</source>
+        <translation>Οι ρυθμίσεις εκτύπωσης μπορούν να ενημερωθούν μόνο στην ενότητα «Η βιβλιοθήκη μου», χωρίς συγχώνευση ξεχωριστών υλικών</translation>
+    </message>
+    <message>
         <source>print_colors must be true or false</source>
         <translation>το print_colors πρέπει να είναι true ή false</translation>
     </message>
@@ -62020,6 +62480,10 @@ ament_package()
     <message>
         <source>property_types[%1]: the type %2 is defined twice</source>
         <translation>property_types[%1]: ο τύπος %2 ορίζεται δύο φορές</translation>
+    </message>
+    <message>
+        <source>proven by the item&apos;s history step</source>
+        <translation>αποδεικνύεται από το βήμα ιστορικού του στοιχείου</translation>
     </message>
     <message>
         <source>published on the form</source>
@@ -62568,6 +63032,10 @@ ament_package()
         <translation>έδρες με αντεστραμμένη φορά</translation>
     </message>
     <message>
+        <source>review the filament&apos;s print settings before updating</source>
+        <translation>Ελέγξτε τις ρυθμίσεις εκτύπωσης του νήματος πριν από την ενημέρωση</translation>
+    </message>
+    <message>
         <source>revolution extent %1 is not known</source>
         <translation>η έκταση περιστροφής %1 δεν αναγνωρίζεται</translation>
     </message>
@@ -63060,6 +63528,10 @@ ament_package()
         <translation>τμήματα γύρω από την περιφέρεια</translation>
     </message>
     <message>
+        <source>select a material to update in My library</source>
+        <translation>Επιλέξτε υλικό για ενημέρωση στην ενότητα «Η βιβλιοθήκη μου»</translation>
+    </message>
+    <message>
         <source>select an occurrence for the %1&apos;s component</source>
         <translation>επιλέξτε παρουσία για το εξάρτημα του %1</translation>
     </message>
@@ -63078,6 +63550,10 @@ ament_package()
     <message>
         <source>select features or bodies</source>
         <translation>επιλέξτε χαρακτηριστικά ή σώματα</translation>
+    </message>
+    <message>
+        <source>select one preset per material, printer and nozzle</source>
+        <translation>Επιλέξτε μία προεπιλογή ανά συνδυασμό υλικού, εκτυπωτή και ακροφυσίου</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -63170,6 +63646,10 @@ ament_package()
     <message>
         <source>settings by height ranges of objects</source>
         <translation>ρυθμίσεις κατά εύρος ύψους αντικειμένων</translation>
+    </message>
+    <message>
+        <source>setup is for the preview only: give the component its mount setup first (build_mount_setup)</source>
+        <translation>το setup είναι μόνο για την προεπισκόπηση: δώστε πρώτα στο εξάρτημα ρύθμιση στερέωσης (build_mount_setup)</translation>
     </message>
     <message>
         <source>several annotations change together without a new name or picks</source>
@@ -64960,6 +65440,14 @@ ament_package()
         <translation>αυτή η κάμψη</translation>
     </message>
     <message>
+        <source>that is no valid thread size id</source>
+        <translation>αυτό δεν είναι έγκυρο αναγνωριστικό μεγέθους σπειρώματος</translation>
+    </message>
+    <message>
+        <source>that size of My library is shadowed by the size of the same id in This project: choose the project&apos;s</source>
+        <translation>αυτό το μέγεθος της Βιβλιοθήκης μου επισκιάζεται από το μέγεθος του ίδιου αναγνωριστικού στο Αυτό το έργο: επιλέξτε το μέγεθος του έργου</translation>
+    </message>
+    <message>
         <source>that version deleted the design: it has nothing to release</source>
         <translation>αυτή η έκδοση διέγραψε το σχέδιο και δεν έχει περιεχόμενο προς κυκλοφορία</translation>
     </message>
@@ -66704,6 +67192,10 @@ ament_package()
         <translation>η ακτίνα κάμψης στην ακμή</translation>
     </message>
     <message>
+        <source>the bend relief beside an end of the face&apos;s bend reaches into a bend beside it on the sheet&apos;s edge: a face whose edge stops further from that bend, or a narrower bend relief in the sheet&apos;s rules, leaves that bend whole</source>
+        <translation>η εγκοπή εκτόνωσης κάμψης δίπλα στο άκρο της κάμψης της όψης φτάνει σε γειτονική κάμψη στην άκρη του ελάσματος: μια όψη της οποίας η ακμή τελειώνει πιο μακριά από αυτή την κάμψη, ή μια στενότερη εγκοπή εκτόνωσης στους κανόνες του ελάσματος, αφήνει την κάμψη ακέραιη</translation>
+    </message>
+    <message>
         <source>the bend reliefs at the ends of a %1 mm boundary leave no flange</source>
         <translation>οι εγκοπές ανακούφισης κάμψης στα άκρα του περιγράμματος μήκους %1 mm δεν αφήνουν υλικό για χείλος</translation>
     </message>
@@ -67600,6 +68092,10 @@ ament_package()
         <translation>το πάχος του πυθμένα πρέπει να είναι μεγαλύτερο από μηδέν</translation>
     </message>
     <message>
+        <source>the bound history step does not treat exactly one edge</source>
+        <translation>το δεσμευμένο βήμα ιστορικού δεν επεξεργάζεται ακριβώς μία ακμή</translation>
+    </message>
+    <message>
         <source>the bound length changes its own placement</source>
         <translation>Το δεσμευμένο μήκος αλλάζει τη δική του τοποθέτηση</translation>
     </message>
@@ -67822,6 +68318,10 @@ ament_package()
     <message>
         <source>the build has no items</source>
         <translation>η κατασκευή δεν έχει στοιχεία</translation>
+    </message>
+    <message>
+        <source>the built-in thread sizes are MitCad&apos;s and cannot change: duplicate a size into My library or This project</source>
+        <translation>τα ενσωματωμένα μεγέθη σπειρωμάτων ανήκουν στο MitCad και δεν αλλάζουν: δημιουργήστε αντίγραφο ενός μεγέθους στη Βιβλιοθήκη μου ή σε Αυτό το έργο</translation>
     </message>
     <message>
         <source>the built-in transfer stopped unexpectedly</source>
@@ -68270,6 +68770,18 @@ ament_package()
     <message>
         <source>the chosen parts of %1 have no bodies to show</source>
         <translation>τα επιλεγμένα τεμάχια του %1 δεν έχουν σώματα προς εμφάνιση</translation>
+    </message>
+    <message>
+        <source>the chosen screw comes in no row of %1: the hole %2 gets it as it is</source>
+        <translation>ο επιλεγμένος κοχλίας δεν έχει γραμμή για %1: η οπή %2 τον παίρνει όπως είναι</translation>
+    </message>
+    <message>
+        <source>the chosen screw has no mounting frame or no sizes and lengths: choose another screw</source>
+        <translation>ο επιλεγμένος κοχλίας δεν έχει σύστημα αναφοράς στερέωσης ή μεγέθη και μήκη: επιλέξτε άλλον κοχλία</translation>
+    </message>
+    <message>
+        <source>the chosen screw is %1 mm thick and the hole %2 is for %3: it is not resized</source>
+        <translation>ο επιλεγμένος κοχλίας έχει πάχος %1 mm και η οπή %2 είναι για %3: δεν αλλάζει μέγεθος</translation>
     </message>
     <message>
         <source>the chunk %1 at an offset has a length of %2, %3 bytes left</source>
@@ -68954,6 +69466,10 @@ ament_package()
     <message>
         <source>the copies could not be taken out: %1</source>
         <translation>Δεν ήταν δυνατή η αφαίρεση των αντιγράφων: %1</translation>
+    </message>
+    <message>
+        <source>the copies of %1 were mounted by a pattern, not repeated along its profile: edit each mount, or remove the copies and pattern it again</source>
+        <translation>τα αντίγραφα του %1 στερεώθηκαν με μοτίβο και δεν επαναλήφθηκαν κατά μήκος του προφίλ του: επεξεργαστείτε κάθε στερέωση ή αφαιρέστε τα αντίγραφα και εφαρμόστε ξανά μοτίβο</translation>
     </message>
     <message>
         <source>the copies of %1: %2</source>
@@ -70068,6 +70584,10 @@ ament_package()
         <translation>το σχέδιο δεν ανήκει σε κανένα έργο</translation>
     </message>
     <message>
+        <source>the design is in no project: save it in a project folder first</source>
+        <translation>το μοντέλο δεν ανήκει σε κανένα έργο: αποθηκεύστε το πρώτα σε φάκελο έργου</translation>
+    </message>
+    <message>
         <source>the design is larger than the %1 MB a library&apos;s component may hold</source>
         <translation>Το σχέδιο υπερβαίνει τα %1 MB που μπορεί να περιέχει ένα εξάρτημα βιβλιοθήκης</translation>
     </message>
@@ -70146,6 +70666,10 @@ ament_package()
     <message>
         <source>the design&apos;s SHA-256 is %1, not %2</source>
         <translation>η σύνοψη SHA-256 του σχεδίου είναι %1 και όχι %2</translation>
+    </message>
+    <message>
+        <source>the design&apos;s copy of the same id and version has other values (%1): correct the size&apos;s id or version</source>
+        <translation>το αντίγραφο του μοντέλου με το ίδιο αναγνωριστικό και την ίδια έκδοση έχει άλλες τιμές (%1): διορθώστε το αναγνωριστικό ή την έκδοση του μεγέθους</translation>
     </message>
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
@@ -70778,6 +71302,10 @@ ament_package()
     <message>
         <source>the edge does not run along the face: pick an edge of the face&apos;s plane</source>
         <translation>η ακμή δεν ακολουθεί την έδρα. Επιλέξτε ακμή στο επίπεδο της έδρας</translation>
+    </message>
+    <message>
+        <source>the edge extension whose line it is is gone</source>
+        <translation>η προέκταση ακμών της οποίας είναι η γραμμή δεν υπάρχει πια</translation>
     </message>
     <message>
         <source>the edge faces into a hollow the part closes round</source>
@@ -71928,6 +72456,10 @@ ament_package()
         <translation>οι έδρες του %1: %2</translation>
     </message>
     <message>
+        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>οι έδρες ενός πάνελ που μια αποκοπή χωρίζει σε %1 κομμάτια δεν σχηματίζουν η καθεμία μία περιοχή (βρέθηκαν %2)</translation>
+    </message>
+    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>Οι έδρες ενός σπειρώματος πρέπει να είναι όλες εσωτερικές ή όλες εξωτερικές</translation>
     </message>
@@ -71942,6 +72474,14 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>οι έδρες του πλέγματος δεν μπορούν να έχουν όλες τον ίδιο προσανατολισμό (η επιφάνειά του είναι μονόπλευρη)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>οι έδρες του πάνελ μιας έδρας που μια αποκοπή χωρίζει σε %1 κομμάτια δεν σχηματίζουν η καθεμία μία περιοχή (βρέθηκαν %2)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
+        <translation>οι έδρες του πάνελ της έδρας %1 που μια αποκοπή χωρίζει σε %2 κομμάτια δεν σχηματίζουν η καθεμία μία περιοχή (βρέθηκαν %3)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>
@@ -72062,6 +72602,10 @@ ament_package()
     <message>
         <source>the feature is gone</source>
         <translation>το χαρακτηριστικό δεν υπάρχει πλέον</translation>
+    </message>
+    <message>
+        <source>the feature is not a custom thread</source>
+        <translation>η λειτουργία δεν είναι προσαρμοσμένο σπείρωμα</translation>
     </message>
     <message>
         <source>the feature name is empty</source>
@@ -72196,6 +72740,10 @@ ament_package()
         <translation>οι αλλαγές νήματος σε ύψη εκτύπωσης γράφονται σε έργο τεμαχιστή. Ορίστε τον τεμαχιστή με dialect για να γραφτούν</translation>
     </message>
     <message>
+        <source>the filament does not match the selected material</source>
+        <translation>Το νήμα δεν αντιστοιχεί στο επιλεγμένο υλικό</translation>
+    </message>
+    <message>
         <source>the filament&apos;s density is the material&apos;s density</source>
         <translation>η πυκνότητα του νήματος είναι η πυκνότητα του υλικού</translation>
     </message>
@@ -72238,6 +72786,10 @@ ament_package()
     <message>
         <source>the file could not be imported because it needs more memory than the system has left%1: the import was stopped at %2 before the system would end the process, and the design is as it was before the import</source>
         <translation>αδυναμία εισαγωγής του αρχείου, επειδή απαιτεί περισσότερη μνήμη από όση διαθέτει ακόμη το σύστημα%1. Η εισαγωγή διακόπηκε στο %2 πριν τερματίσει το σύστημα τη διεργασία, και το μοντέλο παραμένει όπως πριν από την εισαγωγή</translation>
+    </message>
+    <message>
+        <source>the file could not be read: %1</source>
+        <translation>δεν ήταν δυνατή η ανάγνωση του αρχείου: %1</translation>
     </message>
     <message>
         <source>the file could not be written: %1</source>
@@ -72470,6 +73022,10 @@ ament_package()
     <message>
         <source>the file is read-only</source>
         <translation>το αρχείο είναι μόνο για ανάγνωση</translation>
+    </message>
+    <message>
+        <source>the file is too large</source>
+        <translation>το αρχείο είναι πολύ μεγάλο</translation>
     </message>
     <message>
         <source>the file is version %1 of the document; the design uses version %2</source>
@@ -73074,6 +73630,10 @@ ament_package()
     <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>το ερώτημα flex απαιτεί το uid του στοιχείου</translation>
+    </message>
+    <message>
+        <source>the fold&apos;s bend relief at an end of its line reaches into a bend beside that end: a fold line that stops further from that bend, or a narrower relief, leaves the bend whole</source>
+        <translation>η εγκοπή εκτόνωσης κάμψης της δίπλωσης σε ένα άκρο της γραμμής της φτάνει σε κάμψη δίπλα σε αυτό το άκρο: μια γραμμή δίπλωσης που τελειώνει πιο μακριά από αυτή την κάμψη, ή μια στενότερη εγκοπή, αφήνει την κάμψη ακέραιη</translation>
     </message>
     <message>
         <source>the fold&apos;s bend runs through a bead: fold clear of the bead by half its width</source>
@@ -73908,10 +74468,6 @@ ament_package()
         <translation>Η οπή προσαρμόστηκε στο σπείρωμα: %1</translation>
     </message>
     <message>
-        <source>the hole frame %1 is gone</source>
-        <translation>το πλαίσιο οπής %1 δεν υπάρχει πια</translation>
-    </message>
-    <message>
         <source>the hole has no position</source>
         <translation>η οπή δεν έχει θέση</translation>
     </message>
@@ -74200,6 +74756,10 @@ ament_package()
         <translation>η εισαγωγή διακόπηκε πριν προλάβει να περιστρέψει το μοντέλο</translation>
     </message>
     <message>
+        <source>the import would give the list “%1” two sizes designated %2; nothing was imported</source>
+        <translation>η εισαγωγή θα έδινε στη λίστα «%1» δύο μεγέθη με ονομασία %2· δεν εισήχθη τίποτα</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>το όριο μνήμης της εισαγωγής</translation>
     </message>
@@ -74390,6 +74950,10 @@ ament_package()
     <message>
         <source>the item&apos;s fixed length is too short to reach between its ends</source>
         <translation>το σταθερό μήκος του στοιχείου δεν αρκεί για να συνδέσει τα άκρα του</translation>
+    </message>
+    <message>
+        <source>the item&apos;s history step rounds no two edges of the face</source>
+        <translation>το βήμα ιστορικού του στοιχείου δεν στρογγυλεύει δύο ακμές της όψης</translation>
     </message>
     <message>
         <source>the item&apos;s nodes are all at one point</source>
@@ -75016,6 +75580,10 @@ ament_package()
         <translation>τα όρια ή ο στόχος του %1 δεν είναι έγκυρα</translation>
     </message>
     <message>
+        <source>the line drawn in the view is gone</source>
+        <translation>η γραμμή που σχεδιάστηκε στην προβολή δεν υπάρχει πια</translation>
+    </message>
+    <message>
         <source>the line has no direction</source>
         <translation>η γραμμή δεν έχει κατεύθυνση</translation>
     </message>
@@ -75066,6 +75634,10 @@ ament_package()
     <message>
         <source>the line&apos;s offset is a number</source>
         <translation>η μετατόπιση της γραμμής είναι αριθμός</translation>
+    </message>
+    <message>
+        <source>the lineage key of its reference</source>
+        <translation>το κλειδί καταγωγής της αναφοράς της</translation>
     </message>
     <message>
         <source>the lines and arcs drawn there branch: a boundary is one closed loop</source>
@@ -75134,6 +75706,14 @@ ament_package()
     <message>
         <source>the lip&apos;s side draft needs a draft angle, or a plastic rule to take it from</source>
         <translation>τα πλευρικά τοιχώματα του χείλους χρειάζονται γωνία αποκόλλησης ή κανόνα πλαστικού που την ορίζει</translation>
+    </message>
+    <message>
+        <source>the list could not be read: %1</source>
+        <translation>δεν ήταν δυνατή η ανάγνωση της λίστας: %1</translation>
+    </message>
+    <message>
+        <source>the list has a size designated %1 already</source>
+        <translation>η λίστα έχει ήδη μέγεθος με ονομασία %1</translation>
     </message>
     <message>
         <source>the list of releases is not GitHub&apos;s (%1)</source>
@@ -76138,6 +76718,10 @@ ament_package()
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>η νέα τιμή θα περιόριζε υπερβολικά το σκαρίφημα. Δεν αφαιρεί βαθμούς ελευθερίας, επειδή τα στοιχεία της δεσμεύονται ήδη από τους άλλους περιορισμούς</translation>
+    </message>
+    <message>
+        <source>the newer library size cannot be taken: %1</source>
+        <translation>δεν είναι δυνατή η χρήση του νεότερου μεγέθους βιβλιοθήκης: %1</translation>
     </message>
     <message>
         <source>the next part number is a whole number from 1 on</source>
@@ -77412,8 +77996,16 @@ ament_package()
         <translation>το μοτίβο δημιουργεί %1 αντίγραφα, περισσότερα από τα %2 που καλύπτει η κλιμάκωσή του</translation>
     </message>
     <message>
+        <source>the pattern makes no copies of %1: pattern its occurrence, with the Pattern Type Components</source>
+        <translation>το μοτίβο δεν δημιουργεί αντίγραφα του %1: εφαρμόστε μοτίβο στην εμφάνισή του, με Τύπο διάταξης Εξαρτήματα</translation>
+    </message>
+    <message>
         <source>the pattern needs a direction</source>
         <translation>το μοτίβο χρειάζεται διεύθυνση</translation>
+    </message>
+    <message>
+        <source>the pattern of %1 fails: %2</source>
+        <translation>το μοτίβο του %1 απέτυχε: %2</translation>
     </message>
     <message>
         <source>the pattern offset must be finite</source>
@@ -77478,6 +78070,10 @@ ament_package()
     <message>
         <source>the pattern&apos;s guide curve is gone: its copies are plain copies again</source>
         <translation>η καμπύλη οδηγού του μοτίβου δεν υπάρχει πλέον. Τα αντίγραφά του είναι ξανά απλά αντίγραφα</translation>
+    </message>
+    <message>
+        <source>the pattern: %1</source>
+        <translation>το μοτίβο: %1</translation>
     </message>
     <message>
         <source>the patterned item</source>
@@ -77786,6 +78382,10 @@ ament_package()
     <message>
         <source>the place must be finite, got %1 at %2</source>
         <translation>η θέση πρέπει να είναι πεπερασμένη. Δόθηκε %1 στο %2</translation>
+    </message>
+    <message>
+        <source>the place of %1 is not an occurrence of the sketch&apos;s component</source>
+        <translation>η θέση του %1 δεν είναι εμφάνιση του εξαρτήματος του σκίτσου</translation>
     </message>
     <message>
         <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
@@ -78408,6 +79008,10 @@ ament_package()
         <translation>το πλήθος των εμφανιζόμενων σημείων ενός νέφους πρέπει να είναι από 1 έως %1. Δόθηκε %2</translation>
     </message>
     <message>
+        <source>the points the line drawn in the view refers to are no longer in the view</source>
+        <translation>τα σημεία στα οποία αναφέρεται η γραμμή που σχεδιάστηκε στην προβολή δεν βρίσκονται πια στην προβολή</translation>
+    </message>
+    <message>
         <source>the points to draw must be at least 1</source>
         <translation>το πλήθος των σημείων προς σχεδίαση πρέπει να είναι τουλάχιστον 1</translation>
     </message>
@@ -78566,6 +79170,10 @@ ament_package()
     <message>
         <source>the print plates write the bodies they hold: leave out visible</source>
         <translation>οι πλάκες εκτύπωσης γράφουν τα σώματα που περιέχουν. Παραλείψτε το visible</translation>
+    </message>
+    <message>
+        <source>the print settings changed since the review; reopen Import Presets to review them again</source>
+        <translation>Οι ρυθμίσεις εκτύπωσης άλλαξαν μετά τον έλεγχο. Ανοίξτε ξανά την «Εισαγωγή προεπιλογών» για να τις ελέγξετε</translation>
     </message>
     <message>
         <source>the print settings were imported before their templates were read, so the printer&apos;s start and end G-code and other template values may be the base preset&apos;s: import the printer and its materials again with Import from Slicer…, the first row of Send to Slicer</source>
@@ -79300,8 +79908,20 @@ ament_package()
         <translation>οι προβολές της συναρμολόγησης είναι ενημερωμένες</translation>
     </message>
     <message>
+        <source>the proofs name an edge in several histories</source>
+        <translation>οι αποδείξεις κατονομάζουν μια ακμή σε περισσότερα ιστορικά</translation>
+    </message>
+    <message>
+        <source>the proofs of the edge recipe&apos;s topology name different edges</source>
+        <translation>οι αποδείξεις της τοπολογίας της συνταγής ακμής κατονομάζουν διαφορετικές ακμές</translation>
+    </message>
+    <message>
         <source>the property forms file is from a newer version of MitCad</source>
         <translation>το αρχείο φορμών ιδιοτήτων είναι από νεότερη έκδοση του MitCad</translation>
+    </message>
+    <message>
+        <source>the property name %1 holds a brace</source>
+        <translation>το όνομα ιδιότητας %1 περιέχει άγκιστρο</translation>
     </message>
     <message>
         <source>the pull direction has no length</source>
@@ -80360,6 +80980,10 @@ ament_package()
         <translation>η ίδια καμπύλη χρησιμοποιείται πάνω από μία φορά. Αφαιρέστε τη διπλή επιλογή</translation>
     </message>
     <message>
+        <source>the same id and version were seen with other values (%1): correct the size&apos;s id or version</source>
+        <translation>το ίδιο αναγνωριστικό και η ίδια έκδοση εντοπίστηκαν με άλλες τιμές (%1): διορθώστε το αναγνωριστικό ή την έκδοση του μεγέθους</translation>
+    </message>
+    <message>
         <source>the same on the remote</source>
         <translation>ίδιο στο απομακρυσμένο αποθετήριο</translation>
     </message>
@@ -81286,6 +81910,10 @@ ament_package()
         <translation>το σκίτσο βρίσκεται σε άλλο εξάρτημα</translation>
     </message>
     <message>
+        <source>the sketch is not in the design</source>
+        <translation>το σκίτσο δεν βρίσκεται στο σχέδιο</translation>
+    </message>
+    <message>
         <source>the sketch is not on a curved face</source>
         <translation>το σκίτσο δεν βρίσκεται σε καμπύλη έδρα</translation>
     </message>
@@ -81974,6 +82602,10 @@ ament_package()
         <translation>ο αριθμός δοντιών του ήλιου πρέπει να είναι ακέραιος και τουλάχιστον 5</translation>
     </message>
     <message>
+        <source>the supplementary angle is flipped from the sector it measures: give it without the rays&apos; ways</source>
+        <translation>η συμπληρωματική γωνία εναλλάσσεται σε σχέση με τον τομέα που μετρά: δώστε την χωρίς τις φορές των ακτίνων</translation>
+    </message>
+    <message>
         <source>the support has no normal at the end</source>
         <translation>η στήριξη δεν έχει κάθετο στο άκρο</translation>
     </message>
@@ -82506,8 +83138,24 @@ ament_package()
         <translation>η τρίτη αλυσίδα: %1</translation>
     </message>
     <message>
+        <source>the thread came from no thread library</source>
+        <translation>το σπείρωμα δεν προέρχεται από βιβλιοθήκη σπειρωμάτων</translation>
+    </message>
+    <message>
+        <source>the thread has no designation: give the library size one</source>
+        <translation>το σπείρωμα δεν έχει ονομασία: ορίστε μία στο μέγεθος της βιβλιοθήκης</translation>
+    </message>
+    <message>
         <source>the thread length must be greater than zero, got %1</source>
         <translation>Το μήκος του σπειρώματος πρέπει να είναι μεγαλύτερο από μηδέν. Δόθηκε %1</translation>
+    </message>
+    <message>
+        <source>the thread library has no such size</source>
+        <translation>η βιβλιοθήκη σπειρωμάτων δεν έχει τέτοιο μέγεθος</translation>
+    </message>
+    <message>
+        <source>the thread list was changed outside MitCad since it was shown: refresh the Thread Library and try again</source>
+        <translation>η λίστα σπειρωμάτων άλλαξε εκτός MitCad από τότε που εμφανίστηκε: ανανεώστε τη Βιβλιοθήκη σπειρωμάτων και δοκιμάστε ξανά</translation>
     </message>
     <message>
         <source>the thread offset must not be negative, got %1</source>
@@ -82520,6 +83168,10 @@ ament_package()
     <message>
         <source>the thread reaches the end of the wall where it is to fade out: a fade needs wall past the thread</source>
         <translation>Το σπείρωμα φτάνει στην άκρη του τοιχώματος όπου πρέπει να σβήσει. Για ομαλή απόληξη, το τοίχωμα πρέπει να συνεχίζεται πέρα από το σπείρωμα</translation>
+    </message>
+    <message>
+        <source>the thread whose lines the dimension was picked on is gone</source>
+        <translation>το σπείρωμα στις γραμμές του οποίου επιλέχθηκε η διάσταση δεν υπάρχει πια</translation>
     </message>
     <message>
         <source>the thread&apos;s %1 must be a finite length of 0 or more, got %2</source>
@@ -82576,6 +83228,10 @@ ament_package()
     <message>
         <source>the thread&apos;s undercut runs past the end of the wall: narrow the undercut or shorten the thread</source>
         <translation>Η αυλάκωση εκτόνωσης εκτείνεται πέρα από την άκρη του τοιχώματος. Μειώστε το πλάτος της αυλάκωσης ή το μήκος του σπειρώματος</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s values could not be read</source>
+        <translation>δεν ήταν δυνατή η ανάγνωση των τιμών του σπειρώματος</translation>
     </message>
     <message>
         <source>the three planes do not meet in one point</source>
@@ -82768,6 +83424,10 @@ ament_package()
     <message>
         <source>the tools do not close off the region of a cell: it is open where the surfaces end; extend them or add a surface or a plane across the gap</source>
         <translation>τα εργαλεία δεν περικλείουν την περιοχή του κελιού. Παραμένει ανοιχτή εκεί όπου τελειώνουν οι επιφάνειες. Επεκτείνετέ τις ή προσθέστε επιφάνεια ή επίπεδο στο διάκενο</translation>
+    </message>
+    <message>
+        <source>the topology of its edge recipe (%1)</source>
+        <translation>η τοπολογία της συνταγής ακμής της (%1)</translation>
     </message>
     <message>
         <source>the torus section is too large for its diameter</source>
@@ -83234,6 +83894,10 @@ ament_package()
         <translation>η όψη δεν εμφανίζει το σώμα %1%2</translation>
     </message>
     <message>
+        <source>the view does not show the body of the thread&apos;s lines</source>
+        <translation>η όψη δεν εμφανίζει το σώμα των γραμμών του σπειρώματος</translation>
+    </message>
+    <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>η όψη δεν εμφανίζει το σώμα στο οποίο επιλέχθηκε το περίγραμμα</translation>
     </message>
@@ -83272,6 +83936,10 @@ ament_package()
     <message>
         <source>the view sees no tangent point of the circle that way</source>
         <translation>κανένα εφαπτόμενο σημείο στον κύκλο δεν είναι ορατό σε αυτή την κατεύθυνση</translation>
+    </message>
+    <message>
+        <source>the view sees the thread at a slant: its diameter is measured from the side or end on</source>
+        <translation>η όψη βλέπει το σπείρωμα λοξά: η διάμετρός του μετριέται από το πλάι ή από το άκρο</translation>
     </message>
     <message>
         <source>the view shows no edge of the %1 joint of %2 and %3</source>
@@ -84294,8 +84962,16 @@ ament_package()
         <translation>αυτή η λαμαρίνα δεν έχει πάνελ</translation>
     </message>
     <message>
+        <source>this thread size is conflicting: its id and version were seen with other values. Correct its id or version in the Thread Library first</source>
+        <translation>αυτό το μέγεθος σπειρώματος βρίσκεται σε σύγκρουση: το αναγνωριστικό και η έκδοσή του εντοπίστηκαν με άλλες τιμές. Διορθώστε πρώτα το αναγνωριστικό ή την έκδοσή του στη Βιβλιοθήκη σπειρωμάτων</translation>
+    </message>
+    <message>
         <source>those points are not kept on the sketch plane</source>
         <translation>αυτά τα σημεία δεν δεσμεύονται στο επίπεδο του σκίτσου</translation>
+    </message>
+    <message>
+        <source>thread library command</source>
+        <translation>εντολή βιβλιοθήκης σπειρωμάτων</translation>
     </message>
     <message>
         <source>thread mill</source>
@@ -84304,6 +84980,10 @@ ament_package()
     <message>
         <source>thread type %1 is not supported</source>
         <translation>Ο τύπος σπειρώματος %1 δεν υποστηρίζεται</translation>
+    </message>
+    <message>
+        <source>thread_library.save_size takes a custom thread (`feature`) or its `major` diameter and `pitch` (and `basis`)</source>
+        <translation>το thread_library.save_size δέχεται ένα προσαρμοσμένο σπείρωμα (`feature`) ή τη μεγάλη διάμετρο `major` και το βήμα `pitch` (και το `basis`)</translation>
     </message>
     <message>
         <source>threading at a constant surface speed</source>
@@ -85794,6 +86474,10 @@ ament_package()
         <translation>εκεί όπου το αποθήκευσε η συναρμολόγηση</translation>
     </message>
     <message>
+        <source>where walls of the sheet meet without a bend, a rip would shorten a formed bend that a hole or cut-out across it splits; the conversion cannot end such a bend at a rip</source>
+        <translation>εκεί όπου τα τοιχώματα του ελάσματος συναντιούνται χωρίς κάμψη, μια σχισμή θα μίκρυνε μια διαμορφωμένη κάμψη που χωρίζεται από οπή ή αποκοπή που την διασχίζει· η μετατροπή δεν μπορεί να τερματίσει μια τέτοια κάμψη σε σχισμή</translation>
+    </message>
+    <message>
         <source>whether it scales alike along every axis was not decoded</source>
         <translation>δεν αποκωδικοποιήθηκε αν η κλιμάκωση είναι ίδια κατά μήκος όλων των αξόνων</translation>
     </message>
@@ -85892,6 +86576,10 @@ ament_package()
         <translation>εγγραφή αρχείων</translation>
     </message>
     <message>
+        <source>written by a newer MitCad (schema version %1; this MitCad reads up to %2): not loaded</source>
+        <translation>γράφτηκε από νεότερο MitCad (έκδοση σχήματος %1· αυτό το MitCad διαβάζει έως %2): δεν φορτώθηκε</translation>
+    </message>
+    <message>
         <source>yes or no</source>
         <translation>yes ή no</translation>
     </message>
@@ -85970,10 +86658,6 @@ ament_package()
     <message>
         <source>“%1” is no body</source>
         <translation>Το «%1» δεν είναι σώμα</translation>
-    </message>
-    <message>
-        <source>“%1” is no choice for a preset of a name the target has: copy or override</source>
-        <translation>Το «%1» δεν είναι έγκυρη επιλογή για προκαθορισμένη ρύθμιση με όνομα που υπάρχει ήδη στον στόχο. Επιλέξτε copy ή override</translation>
     </message>
     <message>
         <source>“%1” is no color #RRGGBB</source>

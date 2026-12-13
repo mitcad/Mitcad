@@ -1077,7 +1077,8 @@ pub fn measure(annotation: &ViewAnnotation, seen: &[Seen]) -> Result<Option<f64>
             Ok(Some(dot2(sub2(seen[1].point(), seen[0].point()), d)))
         }
         AnnotationType::Angle => {
-            let (_, r1, r2) = corner(seen)?;
+            // Of the sector chosen (mitcad#4500).
+            let (_, r1, r2) = angle_rays(annotation, seen)?;
             Ok(Some(dot2(r1, r2).clamp(-1.0, 1.0).acos()))
         }
         AnnotationType::Radius | AnnotationType::Diameter => {
@@ -1229,6 +1230,85 @@ pub(crate) fn corner(seen: &[Seen]) -> Result<(P2, P2, P2), String> {
     let r1 = unit2(sub2(far(a1, b1), c));
     let r2 = unit2(sub2(far(a2, b2), c));
     Ok((c, r1, r2))
+}
+
+/// An angle dimension's corner and the unit rays of the sector it measures
+/// (mitcad#4500): [`corner`]'s rays to the far ends, each reversed where
+/// the annotation says (`reverse_a`, `reverse_b`), so that its value, arc,
+/// arrows, extension lines and run-on follow the sector chosen.
+pub fn angle_rays(annotation: &ViewAnnotation, seen: &[Seen]) -> Result<(P2, P2, P2), String> {
+    let (c, r1, r2) = corner(seen)?;
+    let way = |r: P2, reversed: bool| if reversed { mul2(r, -1.0) } else { r };
+    Ok((
+        c,
+        way(r1, annotation.reverse_a),
+        way(r2, annotation.reverse_b),
+    ))
+}
+
+/// The sector of the four an angle's lines make that a placing click `at`
+/// (sheet) is in (mitcad#4500), as the sketch's angle dimension takes it
+/// from its cursor: `at - corner = s·r1 + t·r2` with [`corner`]'s rays,
+/// a ray reversed where its factor is negative. None where the picks make
+/// no corner, and on the lines themselves (`at` on the corner or on a
+/// line: the factor zero keeps that ray).
+pub fn placed_sector(seen: &[Seen], frame: &Frame<'_>, at: P2) -> Option<(bool, bool)> {
+    let (c, r1, r2) = corner(seen).ok()?;
+    let d = sub2(at, frame.at(c));
+    let det = vec2::cross(r1, r2);
+    if det.abs() < 1e-12 {
+        return None;
+    }
+    let s = vec2::cross(d, r2) / det;
+    let t = vec2::cross(r1, d) / det;
+    Some((s < 0.0, t < 0.0))
+}
+
+/// An angle placed at `at` (sheet, mitcad#4500): its sector the one `at`
+/// is in ([`placed_sector`]); left as it is where the picks make none.
+pub fn place_sector(annotation: &mut ViewAnnotation, seen: &[Seen], frame: &Frame<'_>, at: P2) {
+    if annotation.kind != AnnotationType::Angle {
+        return;
+    }
+    if let Some((a, b)) = placed_sector(seen, frame, at) {
+        annotation.reverse_a = a;
+        annotation.reverse_b = b;
+    }
+}
+
+/// Flip to Supplementary Angle (mitcad#4500): an angle's sector turned to
+/// the one beside it, so that it measures 180° less its value, by
+/// reversing one ray: of the two sectors beside it, the one whose middle
+/// lies nearer its value as drawn (its text offset along the arc), the
+/// ray reversed already when they are as near (a second flip of a value
+/// left where it was gives the first sector back), else its first ray.
+/// Err where the picks make no angle.
+pub fn flip_supplementary(
+    annotation: &mut ViewAnnotation,
+    seen: &[Seen],
+    frame: &Frame<'_>,
+) -> Result<(), String> {
+    let (_, r1, r2) = angle_rays(annotation, seen)?;
+    let middle = unit2(add2(r1, r2));
+    let radius = arc_radius(annotation, seen, frame);
+    let [u, v] = annotation.text_offset.unwrap_or([0.0, 0.0]);
+    let value = add2(mul2(middle, radius + v), mul2(perp(middle), u));
+    // Each candidate's middle: the first ray reversed, or the second.
+    let first = unit2(sub2(r2, r1));
+    let second = unit2(sub2(r1, r2));
+    let (near_first, near_second) = (dot2(first, value), dot2(second, value));
+    let tie = 1e-9 * (1.0 + radius.abs());
+    let reverse_first = if (near_first - near_second).abs() <= tie {
+        annotation.reverse_a || !annotation.reverse_b
+    } else {
+        near_first > near_second
+    };
+    if reverse_first {
+        annotation.reverse_a = !annotation.reverse_a;
+    } else {
+        annotation.reverse_b = !annotation.reverse_b;
+    }
+    Ok(())
 }
 
 /// Where a dimension's text goes with its value: what the caller worked
@@ -1873,6 +1953,28 @@ fn arm(seen: &Seen, center: P2, frame: &Frame<'_>) -> (f64, f64) {
     }
 }
 
+/// How far an angle's edge reaches along one of its rays from the corner
+/// (sheet), its nearer and its farther end: [`arm`]'s distances along a
+/// ray to the edge's far end; along a ray reversed (mitcad#4500) its ends'
+/// signed places on the ray, an edge behind the corner reaching less than
+/// nothing, so that the ray's extension line runs from the edge's end on
+/// through the corner to the arc.
+fn ray_arm(seen: &Seen, center: P2, ray: P2, reversed: bool, frame: &Frame<'_>) -> (f64, f64) {
+    if !reversed {
+        return arm(seen, center, frame);
+    }
+    match *seen {
+        Seen::Line(a, b) => {
+            let (sa, sb) = (
+                dot2(sub2(frame.at(a), center), ray),
+                dot2(sub2(frame.at(b), center), ray),
+            );
+            (sa.min(sb), sa.max(sb))
+        }
+        _ => (0.0, 0.0),
+    }
+}
+
 /// An angle's arc radius on the sheet: its own, else three fifths of the
 /// shorter edge's reach from the corner, 8 mm at least.
 fn arc_radius(annotation: &ViewAnnotation, seen: &[Seen], frame: &Frame<'_>) -> f64 {
@@ -1898,10 +2000,11 @@ fn angle(
     frame: &Frame<'_>,
     words: &ValueText,
 ) -> Result<(), String> {
-    let (c, r1, r2) = corner(seen)?;
+    // The sector chosen (mitcad#4500).
+    let (c, r1, r2) = angle_rays(annotation, seen)?;
     let center = frame.at(c);
-    let (n1, f1) = arm(&seen[0], center, frame);
-    let (n2, f2) = arm(&seen[1], center, frame);
+    let (n1, f1) = ray_arm(&seen[0], center, r1, annotation.reverse_a, frame);
+    let (n2, f2) = ray_arm(&seen[1], center, r2, annotation.reverse_b, frame);
     let radius = arc_radius(annotation, seen, frame);
     let (t1, t2) = (r1[1].atan2(r1[0]), r2[1].atan2(r2[0]));
     let sweep = dot2(r1, r2).clamp(-1.0, 1.0).acos();
@@ -3335,6 +3438,45 @@ fn edge_extension(
     }
 }
 
+/// The line an edge extension draws along its edge `which` with the edge
+/// itself (mitcad#4500: picked as a line an angle measures from), view mm:
+/// `edges` its edges (view mm), `reach` its one edge's length on beyond
+/// each end and `gap` the drawing's gap off the edge (paper mm), `scale`
+/// the view's (paper mm a view mm). One edge: from its reach before its
+/// start to its reach past its end; two: from the edge's far end from
+/// their crossing to 2 mm past it, as [`lay_out`] draws it (the edge
+/// alone where the crossing lies on it).
+pub fn extension_line(
+    edges: &[(P2, P2)],
+    which: usize,
+    reach: f64,
+    gap: f64,
+    scale: f64,
+) -> Result<(P2, P2), String> {
+    let (a, b) = *edges
+        .get(which)
+        .ok_or_else(|| "its edge is not one of its edge extension's".to_owned())?;
+    let d = unit2(sub2(b, a));
+    let scale = scale.max(1e-12);
+    match edges {
+        [_] => {
+            let run = (gap + reach.max(0.5)) / scale;
+            Ok((sub2(a, mul2(d, run)), add2(b, mul2(d, run))))
+        }
+        [(a1, b1), (a2, b2)] => {
+            let corner = extension_crossing([*a1, *b1], [*a2, *b2])?;
+            let (ta, tb) = (dot2(sub2(a, corner), d), dot2(sub2(b, corner), d));
+            if ta.min(tb) <= 0.0 && ta.max(tb) >= 0.0 {
+                return Ok((a, b));
+            }
+            let (near, far) = if ta.abs() <= tb.abs() { (a, b) } else { (b, a) };
+            let out = unit2(sub2(corner, near));
+            Ok((far, add2(corner, mul2(out, EXTENSION_BEYOND / scale))))
+        }
+        _ => Err("an edge extension takes one or two straight edges".to_owned()),
+    }
+}
+
 /// Where the lines of two straight edges cross (mitcad#729): the corner an
 /// edge extension of the two runs its lines on to, the theoretical sharp
 /// corner of a corner rounded or chamfered away; a dimension picks it
@@ -4151,7 +4293,7 @@ pub fn moved(
             annotation.line_offset = Some(level + dot2(delta, n));
         }
         AnnotationType::Angle => {
-            if let Ok((_, r1, r2)) = corner(seen) {
+            if let Ok((_, r1, r2)) = angle_rays(annotation, seen) {
                 let middle = unit2(add2(r1, r2));
                 let radius = arc_radius(annotation, seen, frame);
                 annotation.line_offset = Some((radius + dot2(delta, middle)).max(2.0));
@@ -4479,7 +4621,7 @@ pub fn placing_point(annotation: &ViewAnnotation, seen: &[Seen], frame: &Frame<'
             Some(add2(origin, mul2(n, annotation.line_offset?)))
         }
         AnnotationType::Angle => {
-            let (c, r1, r2) = corner(seen).ok()?;
+            let (c, r1, r2) = angle_rays(annotation, seen).ok()?;
             let middle = unit2(add2(r1, r2));
             let radius = arc_radius(annotation, seen, frame);
             Some(add2(frame.at(c), mul2(middle, radius)))

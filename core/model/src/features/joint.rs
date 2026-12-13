@@ -1128,8 +1128,10 @@ pub struct MountSpec<P = ValueInput> {
     /// mm along the frame's z, away from what it mounts on (mitcad#2912):
     /// a grid's free height above its cells (a lid, the drawer above), so
     /// that a part reaching higher is refused; a foot's part's height above
-    /// it, where its bodies' bounds do not give it. A number or a value of
-    /// the design's parameters, as the pitch (mitcad#2949).
+    /// it, where its bodies' bounds do not give it; a shaft's length from
+    /// the frame to its tip (a screw of one size, mitcad#4533). A
+    /// number or a value of the design's parameters, as the pitch
+    /// (mitcad#2949).
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub height: Option<MountValue<P>>,
     /// A grid's system (mitcad#3997): the name of what its cells are made
@@ -1424,10 +1426,14 @@ impl<P> MountSpec<P> {
         if self.kind == MountKind::Grid && self.pitch.is_none() {
             return Err("a grid gives its pitch".to_owned());
         }
+        // A shaft's height: a screw's length under its head (mitcad#4533).
         if let Some(height) = &self.height {
-            if !matches!(self.kind, MountKind::Grid | MountKind::Foot) {
+            if !matches!(
+                self.kind,
+                MountKind::Grid | MountKind::Foot | MountKind::Shaft
+            ) {
                 return Err(format!(
-                    "a {kind} frame has no height (a grid's or a foot's)"
+                    "a {kind} frame has no height (a grid's, a foot's or a shaft's)"
                 ));
             }
             if height.number().is_some_and(|h| !(h.is_finite() && h > 0.0)) {

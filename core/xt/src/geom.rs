@@ -213,14 +213,52 @@ pub fn nurbs_surface(n: NodeRef<'_>) -> Result<NurbsSurface, String> {
     })
 }
 
+/// The most poles one evaluation without allocation takes: the order of
+/// the highest degree the reader accepts (25). Higher ones (none read) are
+/// evaluated by [`de_boor`].
+const MAX_ORDER: usize = 26;
+/// The order of the triangles evaluated in less stack (degrees up to 7, the
+/// files' usual ones).
+const SMALL_ORDER: usize = 8;
+
+/// The knot span of `t` among `n` poles of degree `p` (`p < n`): the
+/// largest k in `[p, n - 1]` with `knots[k] <= t`, else p, by bisection.
+/// The same span as a scan from p up (mitcad#4516: a surface of hundreds
+/// of spans scanned them all on each of its millions of evaluations).
+fn span_of(knots: &[f64], p: usize, n: usize, t: f64) -> usize {
+    let below = knots[..n].partition_point(|&x| x <= t);
+    below.saturating_sub(1).clamp(p, n - 1)
+}
+
+/// De Boor's triangle on `d[..=p]`, the homogeneous poles `k - p..=k` of
+/// the knot span k: the point at `t` is left in `d[p]`. The arithmetic of
+/// [`de_boor`] in the same order (the same values to the last bit), on the
+/// stack: the exact intersections evaluate surfaces millions of times, and
+/// the allocations of each evaluation took most of a part's reading time
+/// (mitcad#4516).
+fn de_boor_in<const W: usize>(p: usize, knots: &[f64], k: usize, d: &mut [[f64; W]], t: f64) {
+    for r in 1..=p {
+        for j in (r..=p).rev() {
+            let i = k + j - p;
+            let denom = knots[i + p + 1 - r] - knots[i];
+            let a = if denom.abs() < 1e-300 {
+                0.0
+            } else {
+                (t - knots[i]) / denom
+            };
+            let prev = d[j - 1];
+            for (x, q) in d[j].iter_mut().zip(prev) {
+                *x = (1.0 - a) * q + a * *x;
+            }
+        }
+    }
+}
+
 /// De Boor's evaluation of homogeneous poles at `t`.
 fn de_boor(degree: usize, knots: &[f64], poles: &[Vec<f64>], t: f64) -> Vec<f64> {
     let n = poles.len();
     let p = degree.min(n.saturating_sub(1));
-    let mut k = p;
-    while k < n - 1 && knots[k + 1] <= t {
-        k += 1;
-    }
+    let k = span_of(knots, p, n, t);
     let mut d: Vec<Vec<f64>> = (0..=p).map(|j| poles[k + j - p].clone()).collect();
     for r in 1..=p {
         for j in (r..=p).rev() {
@@ -261,6 +299,95 @@ impl Nurbs {
         let w = h[h.len() - 1];
         let w = if w.abs() < 1e-300 { 1.0 } else { w };
         h[..h.len() - 1].iter().map(|x| x / w).collect()
+    }
+
+    /// [`Nurbs::eval`] without allocating, for poles of `W` values (`W - 1`
+    /// coordinates and the weight): the coordinates in the first `W - 1`
+    /// entries, the same values to the last bit. None for poles of another
+    /// width or a degree past [`MAX_ORDER`] (then [`Nurbs::eval`]).
+    fn eval_fixed<const W: usize>(&self, t: f64) -> Option<[f64; W]> {
+        let (a, b) = self.range();
+        let t = if self.periodic && b > a && !(a..=b).contains(&t) {
+            a + (t - a).rem_euclid(b - a)
+        } else {
+            t
+        };
+        let t = t.clamp(a, b);
+        let n = self.poles.len();
+        let p = self.degree.min(n.saturating_sub(1));
+        if n == 0 {
+            return None;
+        }
+        let k = span_of(&self.knots, p, n, t);
+        let mut h = if p < SMALL_ORDER {
+            self.triangle::<W, SMALL_ORDER>(p, k, t)?
+        } else if p < MAX_ORDER {
+            self.triangle::<W, MAX_ORDER>(p, k, t)?
+        } else {
+            return None;
+        };
+        let w = h[W - 1];
+        let w = if w.abs() < 1e-300 { 1.0 } else { w };
+        for x in &mut h[..W - 1] {
+            *x /= w;
+        }
+        Some(h)
+    }
+
+    /// De Boor's triangle of the span k (degree p) at t in `N` poles of the
+    /// stack: the homogeneous point.
+    fn triangle<const W: usize, const N: usize>(
+        &self,
+        p: usize,
+        k: usize,
+        t: f64,
+    ) -> Option<[f64; W]> {
+        let mut d = [[0.0; W]; N];
+        for (j, pole) in self.poles[k - p..=k].iter().enumerate() {
+            d[j] = <[f64; W]>::try_from(pole.as_slice()).ok()?;
+        }
+        de_boor_in(p, &self.knots, k, &mut d[..=p], t);
+        Some(d[p])
+    }
+
+    /// The point at `t` of a curve in 3D, without allocating where it can
+    /// ([`Nurbs::eval`]'s values); None when the curve is not in 3D.
+    pub(crate) fn point(&self, t: f64) -> Option<[f64; 3]> {
+        if let Some(h) = self.eval_fixed::<4>(t) {
+            return Some([h[0], h[1], h[2]]);
+        }
+        let p = self.eval(t);
+        (p.len() >= 3).then(|| [p[0], p[1], p[2]])
+    }
+
+    /// The point at `t` of a curve in 2D (an SP-curve's parameters), without
+    /// allocating where it can ([`Nurbs::eval`]'s values); None when the
+    /// curve is not in 2D or 3D.
+    pub(crate) fn point_2d(&self, t: f64) -> Option<[f64; 2]> {
+        if let Some(h) = self.eval_fixed::<3>(t) {
+            return Some([h[0], h[1]]);
+        }
+        let p = self.eval(t);
+        (p.len() >= 2).then(|| [p[0], p[1]])
+    }
+
+    /// [`Nurbs::eval_continued`] of a curve in 3D, without allocating where
+    /// it can (the same values); None when the curve is not in 3D.
+    pub(crate) fn point_continued(&self, t: f64) -> Option<[f64; 3]> {
+        let (a, b) = self.range();
+        if self.periodic || b <= a || (a..=b).contains(&t) {
+            return self.point(t);
+        }
+        let (e, h) = if t < a {
+            (a, 1e-6 * (b - a))
+        } else {
+            (b, -1e-6 * (b - a))
+        };
+        let (p0, p1, p2) = (self.point(e)?, self.point(e + h)?, self.point(e + 2.0 * h)?);
+        Some([0, 1, 2].map(|k| {
+            let d = (-3.0 * p0[k] + 4.0 * p1[k] - p2[k]) / (2.0 * h);
+            p0[k] + (t - e) * d
+        }))
     }
 
     /// The point at `t`, an open curve continued past its range along the
@@ -486,9 +613,9 @@ impl NurbsSurface {
         // times where points are found on it, crate::exact): each along v,
         // then those points along u with the span's knots.
         let p = self.u_degree.min(self.nu.saturating_sub(1));
-        let mut k = p;
-        while k < self.nu - 1 && self.u_knots[k + 1] <= u {
-            k += 1;
+        let k = span_of(&self.u_knots, p, self.nu, u);
+        if let Some(point) = self.eval_on_stack(p, k, u, v) {
+            return point;
         }
         let col: Vec<Vec<f64>> = (k - p..=k)
             .map(|iu| {
@@ -503,6 +630,52 @@ impl NurbsSurface {
         let h = de_boor(p, &self.u_knots[k - p..=k + p], &col, u);
         let w = if h[3].abs() < 1e-300 { 1.0 } else { h[3] };
         [h[0] / w, h[1] / w, h[2] / w]
+    }
+
+    /// [`NurbsSurface::eval`] at (u, v) within the ranges, u in the knot
+    /// span k of degree p, on the stack: the rows of the span along v, then
+    /// those points along u, in [`de_boor`]'s arithmetic (the same values to
+    /// the last bit). None where a pole is not 3D homogeneous or a degree
+    /// lies past [`MAX_ORDER`] (then the allocating evaluation).
+    fn eval_on_stack(&self, p: usize, k: usize, u: f64, v: f64) -> Option<[f64; 3]> {
+        let q = self.v_degree.min(self.nv.saturating_sub(1));
+        if self.nv == 0 {
+            return None;
+        }
+        // Triangles of the common degrees (up to 7) in less stack to clear.
+        if p < SMALL_ORDER && q < SMALL_ORDER {
+            self.eval_in::<SMALL_ORDER>([p, q], k, u, v)
+        } else if p < MAX_ORDER && q < MAX_ORDER {
+            self.eval_in::<MAX_ORDER>([p, q], k, u, v)
+        } else {
+            None
+        }
+    }
+
+    /// [`NurbsSurface::eval_on_stack`] in triangles of `N` poles (more
+    /// than both degrees).
+    fn eval_in<const N: usize>(
+        &self,
+        [p, q]: [usize; 2],
+        k: usize,
+        u: f64,
+        v: f64,
+    ) -> Option<[f64; 3]> {
+        let kv = span_of(&self.v_knots, q, self.nv, v);
+        let mut col = [[0.0; 4]; N];
+        let mut row = [[0.0; 4]; N];
+        for (c, iu) in (k - p..=k).enumerate() {
+            let poles = &self.poles[iu * self.nv + kv - q..=iu * self.nv + kv];
+            for (j, pole) in poles.iter().enumerate() {
+                row[j] = <[f64; 4]>::try_from(pole.as_slice()).ok()?;
+            }
+            de_boor_in(q, &self.v_knots, kv, &mut row[..=q], v);
+            col[c] = row[q];
+        }
+        de_boor_in(p, &self.u_knots, k, &mut col[..=p], u);
+        let h = col[p];
+        let w = if h[3].abs() < 1e-300 { 1.0 } else { h[3] };
+        Some([h[0] / w, h[1] / w, h[2] / w])
     }
 
     /// The point at (u, v), the surface continued past its ranges (those
@@ -780,13 +953,99 @@ pub fn curve_point(file: &XtFile, curve: u32, t: f64) -> Option<[f64; 3]> {
     Eval::new(file).curve_point(curve, t)
 }
 
+/// A surface node's data for its evaluation, read from its fields once
+/// ([`Eval`]; mitcad#4516: the fields looked up by name on each of millions
+/// of evaluations). The frames' third axes are `axis x x` (`normal x x`
+/// for a plane), as the parameterisations above take them.
+pub(crate) enum SurfaceData {
+    Plane {
+        origin: [f64; 3],
+        x: [f64; 3],
+        y: [f64; 3],
+    },
+    Cylinder {
+        origin: [f64; 3],
+        axis: [f64; 3],
+        x: [f64; 3],
+        y: [f64; 3],
+        radius: f64,
+    },
+    Cone {
+        origin: [f64; 3],
+        axis: [f64; 3],
+        x: [f64; 3],
+        y: [f64; 3],
+        radius: f64,
+        tan: f64,
+    },
+    Sphere {
+        centre: [f64; 3],
+        axis: [f64; 3],
+        x: [f64; 3],
+        y: [f64; 3],
+        radius: f64,
+    },
+    Torus {
+        centre: [f64; 3],
+        axis: [f64; 3],
+        x: [f64; 3],
+        y: [f64; 3],
+        major: f64,
+        minor: f64,
+    },
+    BSurface(Rc<NurbsSurface>),
+    Swept {
+        section: u32,
+        sweep: [f64; 3],
+    },
+    Spun {
+        profile: u32,
+        base: [f64; 3],
+        /// The unit axis.
+        axis: [f64; 3],
+    },
+    Offset {
+        basis: u32,
+        /// The offset with the surface's sense.
+        offset: f64,
+    },
+}
+
+/// A curve node's data for its evaluation, read from its fields once.
+enum CurveData {
+    Line {
+        origin: [f64; 3],
+        direction: [f64; 3],
+    },
+    /// A circle or an ellipse: `centre + a x cos t + b y sin t`.
+    Conic {
+        centre: [f64; 3],
+        x: [f64; 3],
+        y: [f64; 3],
+        a: f64,
+        b: f64,
+    },
+    BCurve(Rc<Nurbs>),
+    Trimmed {
+        basis: u32,
+    },
+    Sp {
+        uv: Rc<Nurbs>,
+        surface: u32,
+    },
+}
+
 /// The evaluation of a file's curves and surfaces, its NURBS data parsed
-/// once (a surface evaluated many times: feet of points, intersection
-/// curves, blends; [`crate::exact`]).
+/// once and each node's fields read once (a surface evaluated many times:
+/// feet of points, intersection curves, blends; [`crate::exact`]).
 pub struct Eval<'a> {
     pub file: &'a XtFile,
     surfaces: RefCell<HashMap<u32, Option<Rc<NurbsSurface>>>>,
     curves: RefCell<HashMap<u32, Option<Rc<Nurbs>>>>,
+    /// By surface node.
+    surface_data: RefCell<HashMap<u32, Option<Rc<SurfaceData>>>>,
+    /// By curve node.
+    curve_data: RefCell<HashMap<u32, Option<Rc<CurveData>>>>,
 }
 
 impl<'a> Eval<'a> {
@@ -795,7 +1054,157 @@ impl<'a> Eval<'a> {
             file,
             surfaces: RefCell::default(),
             curves: RefCell::default(),
+            surface_data: RefCell::default(),
+            curve_data: RefCell::default(),
         }
+    }
+
+    /// A surface node's data (None for kinds it cannot evaluate, or data
+    /// that is incomplete).
+    pub(crate) fn surface_data(&self, surface: u32) -> Option<Rc<SurfaceData>> {
+        if let Some(d) = self.surface_data.borrow().get(&surface) {
+            return d.clone();
+        }
+        let d = self
+            .file
+            .node(surface)
+            .and_then(|s| self.read_surface(s))
+            .map(Rc::new);
+        self.surface_data.borrow_mut().insert(surface, d.clone());
+        d
+    }
+
+    fn read_surface(&self, s: NodeRef<'_>) -> Option<SurfaceData> {
+        let around = |x: [f64; 3], axis: [f64; 3]| (x, cross(axis, x));
+        Some(match s.node_type() {
+            node::PLANE => {
+                let n = s.vector("normal")?;
+                let x = s.vector("x_axis")?;
+                SurfaceData::Plane {
+                    origin: s.vector("pvec")?,
+                    x,
+                    y: cross(n, x),
+                }
+            }
+            node::CYLINDER => {
+                let axis = s.vector("axis")?;
+                let (x, y) = around(s.vector("x_axis")?, axis);
+                SurfaceData::Cylinder {
+                    origin: s.vector("pvec")?,
+                    axis,
+                    x,
+                    y,
+                    radius: s.real("radius")?,
+                }
+            }
+            node::CONE => {
+                let axis = s.vector("axis")?;
+                let (x, y) = around(s.vector("x_axis")?, axis);
+                SurfaceData::Cone {
+                    origin: s.vector("pvec")?,
+                    axis,
+                    x,
+                    y,
+                    radius: s.real("radius")?,
+                    tan: s.real("sin_half_angle")? / s.real("cos_half_angle")?,
+                }
+            }
+            node::SPHERE => {
+                let axis = s.vector("axis")?;
+                let (x, y) = around(s.vector("x_axis")?, axis);
+                SurfaceData::Sphere {
+                    centre: s.vector("centre")?,
+                    axis,
+                    x,
+                    y,
+                    radius: s.real("radius")?,
+                }
+            }
+            node::TORUS => {
+                let axis = s.vector("axis")?;
+                let (x, y) = around(s.vector("x_axis")?, axis);
+                SurfaceData::Torus {
+                    centre: s.vector("centre")?,
+                    axis,
+                    x,
+                    y,
+                    major: s.real("major_radius")?,
+                    minor: s.real("minor_radius")?,
+                }
+            }
+            node::B_SURFACE => SurfaceData::BSurface(self.nurbs_surface(s.to("nurbs")?)?),
+            node::SWEPT_SURF => SurfaceData::Swept {
+                section: s.ptr("section")?,
+                sweep: s.vector("sweep")?,
+            },
+            node::SPUN_SURF => SurfaceData::Spun {
+                profile: s.ptr("profile")?,
+                base: s.vector("base")?,
+                axis: unit(s.vector("axis")?),
+            },
+            node::OFFSET_SURF => {
+                let sense = if s.char("sense") == Some('-') {
+                    -1.0
+                } else {
+                    1.0
+                };
+                SurfaceData::Offset {
+                    basis: s.ptr("surface")?,
+                    offset: s.real("offset")? * sense,
+                }
+            }
+            _ => return None,
+        })
+    }
+
+    /// A curve node's data (None for kinds it cannot evaluate, or data that
+    /// is incomplete).
+    fn curve_data(&self, curve: u32) -> Option<Rc<CurveData>> {
+        if let Some(d) = self.curve_data.borrow().get(&curve) {
+            return d.clone();
+        }
+        let d = self
+            .file
+            .node(curve)
+            .and_then(|c| self.read_curve(c))
+            .map(Rc::new);
+        self.curve_data.borrow_mut().insert(curve, d.clone());
+        d
+    }
+
+    fn read_curve(&self, c: NodeRef<'_>) -> Option<CurveData> {
+        Some(match c.node_type() {
+            node::LINE => CurveData::Line {
+                origin: c.vector("pvec")?,
+                direction: c.vector("direction")?,
+            },
+            node::CIRCLE | node::ELLIPSE => {
+                let (a, b) = if c.node_type() == node::CIRCLE {
+                    let r = c.real("radius")?;
+                    (r, r)
+                } else {
+                    (c.real("major_radius")?, c.real("minor_radius")?)
+                };
+                let n = c.vector("normal")?;
+                let x = c.vector("x_axis")?;
+                CurveData::Conic {
+                    centre: c.vector("centre")?,
+                    x,
+                    y: cross(n, x),
+                    a,
+                    b,
+                }
+            }
+            node::B_CURVE => CurveData::BCurve(self.nurbs_curve(c.to("nurbs")?)?),
+            node::TRIMMED_CURVE => CurveData::Trimmed {
+                basis: c.ptr("basis_curve")?,
+            },
+            node::SP_CURVE => CurveData::Sp {
+                uv: self.nurbs_curve(c.to("b_curve")?.to("nurbs")?)?,
+                surface: c.ptr("surface")?,
+            },
+            _ => return None,
+        })
     }
 
     pub(crate) fn nurbs_surface(&self, n: NodeRef<'_>) -> Option<Rc<NurbsSurface>> {
@@ -834,41 +1243,22 @@ impl<'a> Eval<'a> {
     }
 
     fn curve_point_depth(&self, curve: u32, t: f64, depth: usize) -> Option<[f64; 3]> {
-        let file = self.file;
         if depth > 8 {
             return None;
         }
-        let c = file.node(curve)?;
-        match c.node_type() {
-            node::LINE => Some(add(c.vector("pvec")?, scale(c.vector("direction")?, t))),
-            node::CIRCLE | node::ELLIPSE => {
-                let (a, b) = if c.node_type() == node::CIRCLE {
-                    let r = c.real("radius")?;
-                    (r, r)
-                } else {
-                    (c.real("major_radius")?, c.real("minor_radius")?)
-                };
-                let n = c.vector("normal")?;
-                let x = c.vector("x_axis")?;
-                let y = cross(n, x);
-                Some(add(
-                    c.vector("centre")?,
-                    add(scale(x, a * t.cos()), scale(y, b * t.sin())),
-                ))
+        let data = self.curve_data(curve)?;
+        match &*data {
+            CurveData::Line { origin, direction } => Some(add(*origin, scale(*direction, t))),
+            CurveData::Conic { centre, x, y, a, b } => Some(add(
+                *centre,
+                add(scale(*x, a * t.cos()), scale(*y, b * t.sin())),
+            )),
+            CurveData::BCurve(n) => n.point(t),
+            CurveData::Trimmed { basis } => self.curve_point_depth(*basis, t, depth + 1),
+            CurveData::Sp { uv, surface } => {
+                let [u, v] = uv.point_2d(t)?;
+                self.surface_point_depth(*surface, u, v, depth + 1)
             }
-            node::B_CURVE => {
-                let p = self.nurbs_curve(c.to("nurbs")?)?.eval(t);
-                (p.len() >= 3).then(|| [p[0], p[1], p[2]])
-            }
-            node::TRIMMED_CURVE => self.curve_point_depth(c.ptr("basis_curve")?, t, depth + 1),
-            node::SP_CURVE => {
-                let uv = self.nurbs_curve(c.to("b_curve")?.to("nurbs")?)?.eval(t);
-                if uv.len() < 2 {
-                    return None;
-                }
-                self.surface_point_depth(c.ptr("surface")?, uv[0], uv[1], depth + 1)
-            }
-            _ => None,
         }
     }
 
@@ -876,106 +1266,101 @@ impl<'a> Eval<'a> {
     /// past its range along its end's tangent ([`Nurbs::eval_continued`]),
     /// any other curve as it is.
     fn section_point(&self, curve: u32, t: f64, depth: usize) -> Option<[f64; 3]> {
-        let c = self.file.node(curve)?;
-        if c.node_type() == node::B_CURVE {
-            let p = self.nurbs_curve(c.to("nurbs")?)?.eval_continued(t);
-            return (p.len() >= 3).then(|| [p[0], p[1], p[2]]);
+        if let CurveData::BCurve(n) = &*self.curve_data(curve)? {
+            return n.point_continued(t);
         }
         self.curve_point_depth(curve, t, depth)
     }
 
     fn surface_point_depth(&self, surface: u32, u: f64, v: f64, depth: usize) -> Option<[f64; 3]> {
-        let file = self.file;
         if depth > 8 {
             return None;
         }
-        let s = file.node(surface)?;
-        let around = |x: [f64; 3], axis: [f64; 3]| (x, cross(axis, x));
-        match s.node_type() {
-            node::PLANE => {
-                let n = s.vector("normal")?;
-                let x = s.vector("x_axis")?;
-                Some(add(
-                    s.vector("pvec")?,
-                    add(scale(x, u), scale(cross(n, x), v)),
-                ))
+        let data = self.surface_data(surface)?;
+        Some(match &*data {
+            SurfaceData::Plane { origin, x, y } => add(*origin, add(scale(*x, u), scale(*y, v))),
+            SurfaceData::Cylinder {
+                origin,
+                axis,
+                x,
+                y,
+                radius,
+            } => add(
+                *origin,
+                add(
+                    scale(add(scale(*x, u.cos()), scale(*y, u.sin())), *radius),
+                    scale(*axis, v),
+                ),
+            ),
+            SurfaceData::Cone {
+                origin,
+                axis,
+                x,
+                y,
+                radius,
+                tan,
+            } => {
+                let rho = radius + v * tan;
+                add(
+                    add(*origin, scale(*axis, v)),
+                    scale(add(scale(*x, u.cos()), scale(*y, u.sin())), rho),
+                )
             }
-            node::CYLINDER => {
-                let a = s.vector("axis")?;
-                let (x, y) = around(s.vector("x_axis")?, a);
-                let r = s.real("radius")?;
-                Some(add(
-                    s.vector("pvec")?,
-                    add(
-                        scale(add(scale(x, u.cos()), scale(y, u.sin())), r),
-                        scale(a, v),
+            SurfaceData::Sphere {
+                centre,
+                axis,
+                x,
+                y,
+                radius,
+            } => add(
+                *centre,
+                add(
+                    scale(
+                        add(scale(*x, u.cos()), scale(*y, u.sin())),
+                        radius * v.cos(),
                     ),
-                ))
-            }
-            node::CONE => {
-                let a = s.vector("axis")?;
-                let (x, y) = around(s.vector("x_axis")?, a);
-                let tan = s.real("sin_half_angle")? / s.real("cos_half_angle")?;
-                let rho = s.real("radius")? + v * tan;
-                Some(add(
-                    add(s.vector("pvec")?, scale(a, v)),
-                    scale(add(scale(x, u.cos()), scale(y, u.sin())), rho),
-                ))
-            }
-            node::SPHERE => {
-                let a = s.vector("axis")?;
-                let (x, y) = around(s.vector("x_axis")?, a);
-                let r = s.real("radius")?;
-                Some(add(
-                    s.vector("centre")?,
-                    add(
-                        scale(add(scale(x, u.cos()), scale(y, u.sin())), r * v.cos()),
-                        scale(a, r * v.sin()),
+                    scale(*axis, radius * v.sin()),
+                ),
+            ),
+            SurfaceData::Torus {
+                centre,
+                axis,
+                x,
+                y,
+                major,
+                minor,
+            } => add(
+                *centre,
+                add(
+                    scale(
+                        add(scale(*x, u.cos()), scale(*y, u.sin())),
+                        major + minor * v.cos(),
                     ),
-                ))
+                    scale(*axis, minor * v.sin()),
+                ),
+            ),
+            SurfaceData::BSurface(n) => n.eval_continued(u, v),
+            SurfaceData::Swept { section, sweep } => {
+                let c = self.section_point(*section, u, depth + 1)?;
+                add(c, scale(*sweep, v))
             }
-            node::TORUS => {
-                let a = s.vector("axis")?;
-                let (x, y) = around(s.vector("x_axis")?, a);
-                let major = s.real("major_radius")?;
-                let minor = s.real("minor_radius")?;
-                Some(add(
-                    s.vector("centre")?,
-                    add(
-                        scale(
-                            add(scale(x, u.cos()), scale(y, u.sin())),
-                            major + minor * v.cos(),
-                        ),
-                        scale(a, minor * v.sin()),
-                    ),
-                ))
-            }
-            node::B_SURFACE => Some(self.nurbs_surface(s.to("nurbs")?)?.eval_continued(u, v)),
-            node::SWEPT_SURF => {
-                let c = self.section_point(s.ptr("section")?, u, depth + 1)?;
-                Some(add(c, scale(s.vector("sweep")?, v)))
-            }
-            node::SPUN_SURF => {
-                let c = self.curve_point_depth(s.ptr("profile")?, u, depth + 1)?;
-                let base = s.vector("base")?;
-                let a = unit(s.vector("axis")?);
+            SurfaceData::Spun {
+                profile,
+                base,
+                axis,
+            } => {
+                let c = self.curve_point_depth(*profile, u, depth + 1)?;
+                let (base, a) = (*base, *axis);
                 let z = add(base, scale(a, dot(sub(c, base), a)));
                 let r = sub(c, z);
-                Some(add(z, add(scale(r, v.cos()), scale(cross(a, r), v.sin()))))
+                add(z, add(scale(r, v.cos()), scale(cross(a, r), v.sin())))
             }
-            node::OFFSET_SURF => {
-                let basis = s.ptr("surface")?;
-                let p = self.surface_point_depth(basis, u, v, depth + 1)?;
-                let n = self.surface_normal_depth(basis, u, v, depth + 1)?;
-                let sense = if s.char("sense") == Some('-') {
-                    -1.0
-                } else {
-                    1.0
-                };
-                Some(add(p, scale(n, s.real("offset")? * sense)))
+            SurfaceData::Offset { basis, offset } => {
+                let p = self.surface_point_depth(*basis, u, v, depth + 1)?;
+                let n = self.surface_normal_depth(*basis, u, v, depth + 1)?;
+                add(p, scale(n, *offset))
             }
-            _ => None,
-        }
+        })
     }
 
     fn surface_normal_depth(&self, surface: u32, u: f64, v: f64, depth: usize) -> Option<[f64; 3]> {
@@ -1200,5 +1585,128 @@ mod tests {
         let (k, m) = distinct(&[0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0]);
         assert_eq!(k, vec![0.0, 0.5, 1.0]);
         assert_eq!(m, vec![3, 1, 3]);
+    }
+
+    /// The knot span by bisection is the scan's from the degree up
+    /// (mitcad#4516): at and between knots, repeated knots, before the
+    /// first and past the last, and NaN.
+    #[test]
+    fn the_knot_span_is_the_scans() {
+        let scan = |knots: &[f64], p: usize, n: usize, t: f64| {
+            let mut k = p;
+            while k < n - 1 && knots[k + 1] <= t {
+                k += 1;
+            }
+            k
+        };
+        let knots = [0.0, 0.0, 0.0, 0.3, 0.3, 0.45, 0.7, 1.0, 1.0, 1.0];
+        let (p, n) = (2, 7);
+        let mut ts = vec![-1.0, 2.0, f64::NAN, 0.0, 0.3, 0.45, 0.7, 1.0];
+        ts.extend((0..=40).map(|i| -0.1 + f64::from(i) * 0.03));
+        for t in ts {
+            assert_eq!(span_of(&knots, p, n, t), scan(&knots, p, n, t), "at {t}");
+        }
+        // Degree 1 of two poles, and one pole of degree 0.
+        let line = [0.0, 0.0, 1.0, 1.0];
+        for t in [-1.0, 0.0, 0.5, 1.0, 3.0] {
+            assert_eq!(span_of(&line, 1, 2, t), scan(&line, 1, 2, t));
+            assert_eq!(span_of(&line, 0, 1, t), scan(&line, 0, 1, t));
+        }
+    }
+
+    /// The evaluation on the stack gives the allocating evaluation's values
+    /// to the last bit (mitcad#4516): a rational surface of several spans
+    /// each way, a curve in 3D and one in 2D, and a curve continued past
+    /// its ends.
+    #[test]
+    fn the_evaluation_on_the_stack_is_the_allocating_ones() {
+        let poles: Vec<Vec<f64>> = (0..6)
+            .flat_map(|i| {
+                (0..5).map(move |j| {
+                    let w = 1.0 + 0.1 * f64::from(i * 5 + j % 3);
+                    let (x, y) = (f64::from(i), f64::from(j));
+                    vec![x * w, y * w, (x * y).sin() * w, w]
+                })
+            })
+            .collect();
+        let s = NurbsSurface {
+            u_degree: 2,
+            v_degree: 3,
+            u_knots: vec![0.0, 0.0, 0.0, 0.3, 0.45, 0.8, 1.0, 1.0, 1.0],
+            v_knots: vec![0.0, 0.0, 0.0, 0.0, 0.7, 2.0, 2.0, 2.0, 2.0],
+            nu: 6,
+            nv: 5,
+            poles,
+            rational: true,
+            u_periodic: false,
+            v_periodic: false,
+            u_closed: false,
+            v_closed: false,
+        };
+        // The allocating evaluation: the span's rows by `de_boor`.
+        let allocating = |u: f64, v: f64| {
+            let (u, v) = (u.clamp(0.0, 1.0), v.clamp(0.0, 2.0));
+            let p = 2;
+            let k = span_of(&s.u_knots, p, s.nu, u);
+            let col: Vec<Vec<f64>> = (k - p..=k)
+                .map(|iu| de_boor(3, &s.v_knots, &s.poles[iu * 5..(iu + 1) * 5], v))
+                .collect();
+            let h = de_boor(p, &s.u_knots[k - p..=k + p], &col, u);
+            [h[0] / h[3], h[1] / h[3], h[2] / h[3]]
+        };
+        for i in -2..=22 {
+            for j in -2..=22 {
+                let (u, v) = (f64::from(i) / 20.0, f64::from(j) / 10.0);
+                let (a, b) = (s.eval(u, v), allocating(u, v));
+                assert_eq!(a.map(f64::to_bits), b.map(f64::to_bits), "at {u} {v}");
+            }
+        }
+        let curve = |width: usize| Nurbs {
+            degree: 3,
+            knots: vec![0.0, 0.0, 0.0, 0.0, 0.25, 0.6, 1.0, 1.0, 1.0, 1.0],
+            poles: (0..6)
+                .map(|i| {
+                    let w = 1.0 + 0.2 * f64::from(i % 2);
+                    let x = f64::from(i);
+                    let mut q = vec![x * w, (x * 0.7).cos() * w, x * x * 0.1 * w, w];
+                    q.drain(width - 1..3);
+                    q
+                })
+                .collect(),
+            rational: true,
+            periodic: false,
+            closed: false,
+        };
+        let (c3, c2) = (curve(4), curve(3));
+        let bits = |p: &[f64]| p.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        for i in -10..=30 {
+            let t = f64::from(i) / 20.0;
+            assert_eq!(bits(&c3.point(t).unwrap()), bits(&c3.eval(t)), "at {t}");
+            assert_eq!(bits(&c2.point_2d(t).unwrap()), bits(&c2.eval(t)), "at {t}");
+            assert_eq!(
+                bits(&c3.point_continued(t).unwrap()),
+                bits(&c3.eval_continued(t)),
+                "at {t}"
+            );
+        }
+        assert!(c2.point(0.5).is_none());
+        // A degree past the small triangles' (9: the larger ones).
+        let high = Nurbs {
+            degree: 9,
+            knots: [vec![0.0; 10], vec![1.0; 10]].concat(),
+            poles: (0..10)
+                .map(|i| {
+                    let x = f64::from(i);
+                    vec![x, x.sin(), 0.1 * x * x, 1.0]
+                })
+                .collect(),
+            rational: false,
+            periodic: false,
+            closed: false,
+        };
+        for i in 0..=10 {
+            let t = f64::from(i) / 10.0;
+            assert_eq!(bits(&high.point(t).unwrap()), bits(&high.eval(t)), "at {t}");
+        }
     }
 }

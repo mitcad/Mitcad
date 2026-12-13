@@ -14,6 +14,7 @@
 
 #include <GeomAbs_JoinType.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Pnt.hxx>
 
 #include "mitcad/geometry/shape.hpp"
@@ -43,6 +44,17 @@ namespace mitcad::geometry::detail {
 //     is and taken away the same way, with the same check that it changes
 //     the body by no more than the wall times its area (mitcad#4369): the
 //     part stays solid, the wall under it thicker than given;
+//   - with sharp joins, last, where every other way below fails too
+//     (splitting thin parts off, taking roundings away, the complete
+//     intersection), a part standing at a vertex
+//     where the moved surfaces of the faces there have no common point
+//     (unmet_sharp_corners: a boss whose foot runs past the side of the face
+//     it stands on, its underside beyond that side facing down): grown from
+//     a face at the vertex, the smallest first, across the edges where it
+//     turns away from its neighbours (convex edges, smooth ones into convex
+//     roundings), not across the concave edges it stands on (at least
+//     one), reaching no removed face and not every kept face, and taken
+//     away with the same volume check (mitcad#4467): the part stays solid;
 //   - the part under a face no further from a removed face than the wall
 //     (its offset lies past the removed face, outside the body);
 //   - when the offset fails on them, convex roundings tighter than the wall
@@ -120,6 +132,25 @@ struct UnmetSharpEdge {
 // than the wall above it). Defined in faceops.cpp beside the shell's check
 // that says so in words (unmet_sharp_corner, mitcad#2968).
 std::vector<UnmetSharpEdge> unmet_sharp_edges(const Shape& body, const std::set<int>& removed, double thickness);
+
+// A vertex of the body where the kept faces `faces` (indices into the body)
+// meet and their surfaces, moved the wall into the material, have no common
+// point near it (mitcad#4467).
+struct UnmetSharpCorner {
+  TopoDS_Vertex vertex;
+  std::vector<int> faces;
+};
+
+// The vertices of `body` where three or more kept faces (the faces
+// `removed` open) meet, not all planar, whose surfaces, moved `thickness`
+// into the material, stay further apart than a twentieth of the wall near
+// the vertex: a sharp inside of the wall has no corner to meet in there (a
+// boss whose foot runs past the side of the face it stands on: its
+// underside there and that face, moved the wall into the material, are
+// parallel planes twice the wall apart). Defined in faceops.cpp beside the
+// shell's check that says so in words (unmet_sharp_corner, mitcad#2699).
+std::vector<UnmetSharpCorner> unmet_sharp_corners(const Shape& body, const std::set<int>& removed,
+                                                  double thickness);
 
 // Notes on the result of a shell of the body (inside, by `thickness`, the
 // faces `removed` open) for the body's named faces that have no inside of

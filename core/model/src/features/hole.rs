@@ -284,7 +284,8 @@ pub struct HoleThread<P = ParamId> {
     #[serde(default, skip_serializing_if = "is_false")]
     pub taper: bool,
     /// A custom thread's size (`standard` `custom`, mitcad#893): its major
-    /// diameter and pitch, as the thread feature's; the bore is its minor
+    /// diameter and pitch, as the thread feature's (its basis and designation
+    /// too, mitcad#4503); the bore is its basis's basic minor
     /// diameter.
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub custom: Option<CustomSize<P>>,
@@ -1170,7 +1171,8 @@ impl FeatureInfo for HoleDef {
             } else if thread.radial_clearance.is_some() || thread.flank_clearance.is_some() {
                 return Err("only a modeled thread has extra clearance".to_owned());
             }
-            check_custom(&thread.size(), thread.custom.is_some())?;
+            // (A custom thread's class is a nut's too, mitcad#4503.)
+            check_custom(&thread.size(), thread.custom.as_ref(), Some(true))?;
             if thread.custom.is_none() {
                 thread.size().check(Some(true))?;
             }
@@ -1510,7 +1512,7 @@ impl FeatureInfo for HoleDef {
             clearance_value("radial clearance", thread.radial_clearance.map(value))?;
             clearance_value("flank clearance", thread.flank_clearance.map(value))?;
             if let Some(custom) = &thread.custom {
-                super::thread_table::ThreadData::custom(value(custom.major), value(custom.pitch))?;
+                custom.data(value(custom.major), value(custom.pitch))?;
             }
             if let Some(starts) = thread.starts {
                 let starts = starts_value(value(starts))?;

@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# A base plate with bosses, roundings and mirrors, a linked reference
+# design and a component of frame pieces, pieces of which are copied
+# and pasted into the root (78 items, mitcad#4471 and mitcad#4480).
+# The copies of another component's bodies are derives where the
+# bodies are seen (mitcad#4471). Fillet2 rounds two corner lines on a
+# boss's side flush with the plate's side, each two collinear edges
+# whose second face changes where a sliver of the plate's top ends in a
+# point: the lower edge's rounding rolls on past it, one cylinder cut by
+# the boss's side (port patch 4480). Mirror2's inputs are checked
+# against the history (inferred). The other items place occurrences,
+# group items or are a base feature that changes nothing (skipped).
+parametric: #22,#35,#42,#43,#45,#46
+inferred: #35

@@ -26,12 +26,14 @@
 #include "SketchController.hpp"
 #include "SketchLengthText.hpp"
 #include "SketchPreferences.hpp"
+#include "SketchReadouts.hpp"
 #include "SketchTool.hpp"
 #include "SnapMarkers.hpp"
 #include "SymbolFilter.hpp"
 #include "../framework/Cursors.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/TestSync.hpp"
+#include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../view/SelectionLook.hpp"
 #include "../view/SketchDashes.hpp"
@@ -82,12 +84,12 @@ const QColor kAxisLineColor = [] {
   line.setAlpha(0x90);
   return line;
 }();
-// The ink and the boxes of labels over the view, and the solve status's
-// words: free (blue), fully constrained (dark), conflicting (the error's).
+// The ink and the boxes of labels over the view, and the free blue of a
+// sketch text's words. The readouts at the lower corner (the solve
+// status, the pointer's place, the view's size) take the app theme's
+// colors instead (SketchReadouts.hpp, mitcad#4493).
 const QColor kInk = sketchRole(ColorRole::ViewInk);
 const QColor kStatusFree = sketchRole(ColorRole::SketchPreview);
-const QColor kStatusFixed = sketchRole(ColorRole::Text);
-const QColor kStatusConflict = themeColor(ColorRole::ErrorText, false);
 // The constraints and dimensions that block a refused edit, and the curves
 // and points they are on (mitcad#1566): the error's lines and fill.
 const QColor kConflictColor = themeColor(ColorRole::ErrorBorder, false);
@@ -1736,6 +1738,37 @@ std::vector<SketchOverlay::Glyph> SketchOverlay::glyphs(const std::vector<Dimens
       curves.push_back(glyphCurve(entityOutline(c.id)));
     }
   }
+  // Every point the view lets the user pick, as a curve of a single point
+  // (mitcad#4564: an Equal symbol inside a small circle lay on its centre
+  // and took the clicks and drags meant for it), its own included: as the
+  // view shows them (ModelShapes' sketchEntities), not an axis line's far
+  // end, of a derived offset's spline only its ends. While Show points is
+  // off only the centres keep their markers and the points on no curve
+  // their crosses (mitcad#3669); the others are not drawn then. Projected
+  // points the symbol filter hides (mitcad#3239) cannot be picked.
+  {
+    const bool allPoints = m_c.showPoints();
+    const bool projected = filter.showsProjected();
+    QSet<QString> centres;
+    QSet<QString> ends;
+    QSet<QString> onCurves;
+    for (const CurveData& c : model.curves) {
+      centres.insert(c.center);
+      ends << c.start << c.end << c.center;
+      for (const QString& id : c.points) {
+        onCurves.insert(id);
+      }
+      onCurves << c.start << c.end << c.center << c.apex;
+    }
+    for (const PointData& p : model.points) {
+      if (!p.axis.isEmpty() || (p.derived && !ends.contains(p.id)) || (p.reference && !projected)) {
+        continue;
+      }
+      if (allPoints || centres.contains(p.id) || !onCurves.contains(p.id)) {
+        curves.push_back(glyphCurve({m_c.toScreen(p.at)}));
+      }
+    }
+  }
   // The rows placed so far, which a later row keeps clear of.
   std::vector<QRectF> placedRows;
   // The row each glyph goes into: its entity's, but points at one place
@@ -3090,26 +3123,26 @@ void SketchOverlay::paint(QPainter& painter) {
         },
         Qt::QueuedConnection);
   }
-  painter.setPen(QPen(layout.color.lighter(160), 1.0));
-  painter.setBrush(labelBox(220));
-  painter.drawRoundedRect(layout.badge, 4, 4);
-  painter.setPen(layout.color);
-  painter.drawText(layout.badge, Qt::AlignCenter, layout.status);
+  // The readouts in the app's theme (mitcad#4493), read at each paint so
+  // that a switch of Light and Dark repaints them (themeChanged), whatever
+  // the view's own background: one fill, one text color for all three; a
+  // conflict says so in its words and with the error's wider outline.
+  const ReadoutLook look = readoutLook(isDarkTheme());
+  const auto readout = [&painter, &look](const QRectF& box, const QString& text, bool conflict) {
+    painter.setPen(conflict ? QPen(look.conflict, kReadoutConflictOutline) : QPen(look.outline, kReadoutOutline));
+    painter.setBrush(look.fill);
+    painter.drawRoundedRect(box, 4, 4);
+    painter.setPen(look.text);
+    painter.drawText(box, Qt::AlignCenter, text);
+  };
+  readout(layout.badge, layout.status, layout.conflict);
   if (!layout.pointer.isEmpty()) {
-    painter.setPen(QPen(kGuideColor, 1.0));
-    painter.setBrush(labelBox(220));
-    painter.drawRoundedRect(layout.place, 4, 4);
-    painter.setPen(kStatusFixed);
-    painter.drawText(layout.place, Qt::AlignCenter, layout.pointer);
+    readout(layout.place, layout.pointer, false);
   }
   // The view's size (mitcad#3234), as the pointer's place is drawn; also
   // while the pointer is outside the view.
   if (!layout.size.isEmpty()) {
-    painter.setPen(QPen(kGuideColor, 1.0));
-    painter.setBrush(labelBox(220));
-    painter.drawRoundedRect(layout.sizePlace, 4, 4);
-    painter.setPen(kStatusFixed);
-    painter.drawText(layout.sizePlace, Qt::AlignCenter, layout.size);
+    readout(layout.sizePlace, layout.size, false);
   }
   logBadge(layout.status, layout.badge.toAlignedRect(), layout.place.toAlignedRect());
   if (!navigating) {
@@ -3124,13 +3157,13 @@ SketchOverlay::BadgeLayout SketchOverlay::badgeLayout() const {
   QString status = model.fullyConstrained()
                        ? tr("%1: fully constrained").arg(model.name)
                        : tr("%1: %n degree(s) of freedom", nullptr, model.dof).arg(model.name);
-  QColor statusColor = model.fullyConstrained() ? kStatusFixed : kStatusFree;
+  // A conflict is an error (mitcad#1041): its words and the error's
+  // outline round the badge (mitcad#4493), in the same text color.
   if (!model.error.isEmpty() || !model.conflicts.empty()) {
     status = tr("%1: conflicting constraints").arg(model.name);
-    statusColor = kStatusConflict; // an error (mitcad#1041), not the trim's red
+    out.conflict = true;
   }
   out.status = status;
-  out.color = statusColor;
   const QFontMetricsF metrics(font());
   // Above what floats over the bottom of the view (the timeline card).
   const int bottomInset = m_view.overlayInsets().bottom();
@@ -3172,42 +3205,38 @@ SketchOverlay::BadgeLayout SketchOverlay::badgeLayout() const {
     }
   }
   out.size = size;
-  const int rows = size.isEmpty() ? 2 : 3;
-  const qreal blockHeight = rows * rowHeight + (rows - 1) * 4.0;
-  QRectF badge;
-  QRectF place;
-  QRectF sizePlace;
+  const bool sizeShown = !size.isEmpty();
+  const int rows = sizeShown ? 3 : 2;
+  constexpr qreal kRowGap = 4.0;
+  const qreal blockHeight = rows * rowHeight + (rows - 1) * kRowGap;
+  // One width for every row shown (mitcad#4493): the widest of the
+  // measured texts and the minimums above, so that the pointer's motion
+  // and the zoom do not resize the stack; the view size's row counts only
+  // while it is shown. Painted, reserved and clicked the same.
+  const qreal stackWidth = readoutWidth(badgeWidth, pointerWidth, sizeWidth, sizeShown);
+  ReadoutRows stack;
   if (bottomInset > 0) {
     // Floating: at the lower left, above the timeline card, the pointer's
     // place above the badge (the view's size between them); all clear of
     // the cards and rows over the view (mitcad#1756: the Browser card, the
     // navigation bar, the chat panel), as the version watermark is.
-    QRectF block(14.0, height() - bottomInset - 8.0 - blockHeight, std::max({badgeWidth, pointerWidth, sizeWidth}),
-                 blockHeight);
+    QRectF block(14.0, height() - bottomInset - 8.0 - blockHeight, stackWidth, blockHeight);
     const QRectF free(0.0, topInset, width(), height() - topInset - bottomInset);
     block = clearOfCards(block, free, covered);
-    place = QRectF(block.left(), block.top(), pointerWidth, rowHeight);
-    if (!size.isEmpty()) {
-      sizePlace = QRectF(block.left(), place.bottom() + 4.0, sizeWidth, rowHeight);
-    }
-    badge = QRectF(block.left(), block.bottom() - rowHeight, badgeWidth, rowHeight);
+    stack = readoutRowsFromTop(block.topLeft(), stackWidth, rowHeight, sizeShown, kRowGap);
     // The navigation bar and the status pill keep right of it.
     out.room = static_cast<int>(std::ceil(block.right()));
   } else {
     // Docked: at the lower right, clear of the command card on the right;
-    // the view's size above the badge and the pointer's place above that.
-    badge = QRectF(width() - badgeWidth - 8.0, height() - metrics.height() - 14.0, badgeWidth, rowHeight);
-    qreal above = badge.top();
-    if (!size.isEmpty()) {
-      sizePlace = QRectF(badge.right() - sizeWidth, above - rowHeight - 4.0, sizeWidth, rowHeight);
-      above = sizePlace.top();
-    }
-    place = QRectF(badge.right() - pointerWidth, above - rowHeight - 4.0, pointerWidth, rowHeight);
+    // the view's size above the badge and the pointer's place above that,
+    // all right-aligned at one width.
+    const QPointF bottomRight(width() - 8.0, height() - metrics.height() - 14.0 + rowHeight);
+    stack = readoutRowsFromBottomRight(bottomRight, stackWidth, rowHeight, sizeShown, kRowGap);
     out.room = 0;
   }
-  out.badge = badge;
-  out.place = place;
-  out.sizePlace = sizePlace;
+  out.badge = stack.badge;
+  out.place = stack.pointer;
+  out.sizePlace = stack.size;
   return out;
 }
 

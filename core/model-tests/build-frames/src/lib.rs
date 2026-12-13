@@ -85,3 +85,12 @@ mod mount_rivet_nut_4373_tests;
 // Mount Component follow-up: the slot nut of the profile's system, a
 // repeated set edited as one (mitcad#4374).
 mod mount_component_4374_tests;
+// A mount edited later from its features: build_mounts names what it
+// made, the preview of a mounted component, null clears (mitcad#4533).
+mod mount_edit_4533_tests;
+// A mount dissolved into separate features before one of them is edited
+// on its own (mitcad#4578).
+mod mount_dissolve_4578_tests;
+// What a mount's timeline cell holds besides its own features: its
+// component's setup frames, a copy's features (mitcad#4578).
+mod mount_cell_4578_tests;

@@ -300,7 +300,17 @@ pub struct Model {
     /// in the family's xy plane), by family element (mitcad#333).
     #[serde(skip)]
     pub profiles: BTreeMap<i64, Vec<crate::building::Curve>>,
+    /// The elements' places in `elements` by id, made at the first
+    /// [`Model::element`] (mitcad#4561).
+    #[serde(skip)]
+    pub element_index: ElementIndex,
 }
+
+/// The places of a model's elements by id ([`Model::element`],
+/// mitcad#4561), made from the elements at its first use (a default one
+/// is not made yet).
+#[derive(Debug, Clone, Default)]
+pub struct ElementIndex(std::sync::OnceLock<HashMap<i64, usize>>);
 
 /// Where an element's latest records are: (partition index, slot index).
 type Latest = HashMap<i64, (usize, usize)>;
@@ -763,8 +773,25 @@ impl Model {
         }
     }
 
+    /// The element of an id (the first, should the table list one twice).
     pub fn element(&self, id: i64) -> Option<&Element> {
-        self.elements.iter().find(|e| e.id == id)
+        // By the elements' places, indexed at the first lookup (mitcad#4561:
+        // the import looks elements up by id for each element it builds,
+        // and going through a large project's 26,000 elements each time
+        // added up); one the index does not have where it is (elements
+        // added or moved since) is searched for.
+        let index = self.element_index.0.get_or_init(|| {
+            let mut index = HashMap::with_capacity(self.elements.len());
+            for (i, e) in self.elements.iter().enumerate() {
+                index.entry(e.id).or_insert(i);
+            }
+            index
+        });
+        index
+            .get(&id)
+            .and_then(|i| self.elements.get(*i))
+            .filter(|e| e.id == id)
+            .or_else(|| self.elements.iter().find(|e| e.id == id))
     }
 
     /// Where a multistory stair repeats an element of one of its stairs
@@ -1165,6 +1192,35 @@ pub fn category_counts(elements: &[Element]) -> BTreeMap<String, usize> {
 mod tests {
     use super::*;
     use crate::testfile;
+
+    // mitcad#4561: elements by id through the index, also those added or
+    // moved after it was made; of an id listed twice, the first.
+    #[test]
+    fn elements_are_found_by_id_after_changes_too() {
+        let element = |id: i64, name: &str| Element {
+            id,
+            name: Some(name.to_owned()),
+            ..Element::default()
+        };
+        let mut model = Model {
+            elements: vec![element(5, "a"), element(7, "b"), element(5, "c")],
+            ..Model::default()
+        };
+        let name = |model: &Model, id: i64| model.element(id).and_then(|e| e.name.clone());
+        assert_eq!(name(&model, 5).as_deref(), Some("a"));
+        assert_eq!(name(&model, 7).as_deref(), Some("b"));
+        assert_eq!(name(&model, 9), None);
+        // Added after the index was made.
+        model.elements.push(element(9, "d"));
+        assert_eq!(name(&model, 9).as_deref(), Some("d"));
+        // Moved: the first of id 5 is now the third.
+        model.elements.swap(0, 1);
+        assert_eq!(name(&model, 7).as_deref(), Some("b"));
+        assert_eq!(name(&model, 5).as_deref(), Some("a"));
+        // A copy finds them as the model does.
+        let copy = model.clone();
+        assert_eq!(name(&copy, 9).as_deref(), Some("d"));
+    }
 
     #[test]
     fn the_written_project_reads() {

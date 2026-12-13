@@ -416,7 +416,10 @@ fn angle_design() -> String {
 }
 
 /// A block with one mount frame `seat` of `kind` at `origin`, its z along
-/// -Z, as the parts library's fasteners have theirs (mitcad#2001).
+/// -Z, as the parts library's fasteners have theirs (mitcad#2001); a
+/// `shaft` frame gives the block's width as its diameter and the length
+/// from it to the block's bottom as its height, as a screw set up for
+/// mounting does (mitcad#4533: a screw of one size and length).
 fn seated_design(size: [f64; 3], corner: [f64; 2], kind: &str, origin: [f64; 3]) -> String {
     let mut doc = Document::new(MockKernel::default());
     let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
@@ -437,10 +440,15 @@ fn seated_design(size: [f64; 3], corner: [f64; 2], kind: &str, origin: [f64; 3])
         None,
     )
     .unwrap();
+    let mut mount = json!({"name": "seat", "kind": kind});
+    if kind == "shaft" {
+        mount["diameter"] = json!(size[0]);
+        mount["height"] = json!(origin[2]);
+    }
     doc.add_feature(
         &def(json!({"type": "joint_origin",
                     "geometry": {"origin": origin, "normal": [0.0, 0.0, -1.0], "x_axis": [1.0, 0.0, 0.0]},
-                    "mount": {"name": "seat", "kind": kind}})),
+                    "mount": mount})),
         Some("Mount seat"),
     )
     .unwrap();

@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: MIT
+# A Build mount's timeline cell (mitcad#4578), on build-mount.json with
+# the profile library the runner makes (as build-mount.mitcad-ui): the
+# bracket is mounted with Mount Component as in build-mount.mitcad-ui's
+# steps 1-3 (drilled holes, 100 from End A), then
+#   1. The timeline shows the mount as one cell, "Mount Bracket", holding
+#      the joint, the four points and holes and the bracket's five mount
+#      setup frames (14 features, none of the frames beside it); a click
+#      on it opens Mount Component on the mount; Esc changes nothing.
+#   2. The pointer resting on the cell opens the list of what the mount
+#      contains (joint, points, holes, component, its setup frames), each
+#      row with its component's colour mark (the profile's points and
+#      holes in the profile's, the component and its frames in the
+#      bracket's); the pointer on the joint's row marks the joint (the
+#      timeline's hover).
+#   3. A click on the joint's row warns (Edit on Its Own); Continue
+#      dissolves the mount and opens the joint's own panel; Esc there
+#      takes the dissolve back: the mount is there again.
+#   4. Again with Return: the mount is dissolved (no cell, build_mounts
+#      empty), its features kept; one undo brings the mount back.
+#   5. Delete on the cell (its context menu) removes the mount as one undo
+#      step: its features go, the profile gets its volume back, the bracket
+#      and its setup frames stay (as many features as before the mount);
+#      one undo brings the mount back.
+#   6. A Shift+Mount copy (build_mount's copy): its cell holds the copy's
+#      setup frames and its plate besides what the mount made (15
+#      features), its list's rows of the copy marked in the copy's colour;
+#      Delete on its cell leaves the copy with its features.
+# Run by tools/ui-windows-timeline-mount-cell-test.ps1 and its macOS twin.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.right
+wait-idle
+command view.fit
+wait-idle
+# The components' timeline colours (the mount list's marks).
+capture upright '^Timeline component colors: (?:.*, )?Upright (#[0-9a-f]{6})'
+capture bracket '^Timeline component colors: (?:.*, )?Bracket (#[0-9a-f]{6})'
+capture-model-number features_before '{"query": "document"}' features
+
+# The mount, as build-mount.mitcad-ui's steps 1-3.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-view-point 4,80,250
+wait-log '^Mount Component: .* has its mount setup' 30
+wait-idle
+button '.*' input_hole_drill
+wait-idle
+mark
+click-view-point 10,1.5,150
+wait-log '^Inspect Mount Component: mount Bracket on .*: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+qt-choice input_from 'End A'
+wait-idle
+mark
+type-in '^Panel Mount Component input offset at ' '100'
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Component: .* mounted, 4 hole[(]s[)], 0 hardware' 60
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+capture-model-text joint '{"query": "build_mounts"}' mounts.0.joint
+capture-model-number features0 '{"query": "document"}' features
+
+# 1. One cell for the mount, its setup frames inside it; a click edits
+#    the mount.
+wait-log '^Timeline mounts: Bracket [(]14 features[)]$' 30
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.setup' '^\["F[0-9]+"(?:,"F[0-9]+"){4}\]$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.copied' '^false$'
+sleep 600
+mark
+click-logged '^Timeline mount Bracket at '
+wait-log '^Timeline mount Bracket clicked: edit the mount$' 30
+wait-log '^Editing F[0-9]+ with Mount Component$' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Mount Component cancelled$' 30
+wait-idle
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+
+# 2. The list of what the mount contains; the joint's row marks the joint.
+timeline-leave
+wait-idle
+mark
+hover-logged '^Timeline mount Bracket at '
+wait-log '^Mount list shown for Mount Bracket: Joint: .*Hole: .*, Component: Bracket, Mount setup: mount:base, Mount setup: mount:hole_1, Mount setup: mount:hole_2, Mount setup: mount:hole_3, Mount setup: mount:hole_4$' 30
+wait-log '^Mount list marks for Mount Bracket: Joint: [^,]+ (?:root|#[0-9a-f]{6}), (?:Point: [^,]+ ${upright}, ){4}(?:Hole: [^,]+ ${upright}, ){4}Component: Bracket ${bracket}(?:, Mount setup: mount:[a-z0-9_]+ ${bracket}){5}$' 30
+mark
+hover-row timelineMountList 0
+wait-log '^Mount list row Joint: .* hovered$' 30
+expect-timeline-hover ${joint}
+
+# 3. The joint's row: the warning, Continue, the joint's own panel; Esc
+#    takes the dissolve back.
+mark
+click-row timelineMountList 0
+wait-log '^Mount list row Joint: .* clicked$' 30
+wait-log '^Edit .* on its own: dissolve the mount of Bracket[?]$' 30
+focus-dialog '^Edit on Its Own$'
+button '^Continue$'
+wait-log '^Mount of Bracket dissolved; editing ' 30
+wait-log '^Editing F[0-9]+ with (?!Mount Component)' 30
+wait-idle
+expect-model-text '{"query": "build_mounts"}' 'count' '^0$'
+mark
+key Escape
+wait-log '^Edit of .* cancelled: the mount of Bracket is back$' 30
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+wait-log '^Timeline mounts: Bracket [(]14 features[)]$' 30
+
+# 4. Again, kept with Return: the mount is separate features, nothing of
+#    it deleted; one undo brings the mount back.
+timeline-leave
+wait-idle
+sleep 600
+mark
+hover-logged '^Timeline mount Bracket at '
+wait-log '^Mount list shown for Mount Bracket: ' 30
+mark
+click-row timelineMountList 0
+focus-dialog '^Edit on Its Own$'
+button '^Continue$'
+wait-log '^Timeline mounts: none$' 30
+wait-log '^Editing F[0-9]+ with (?!Mount Component)' 30
+wait-idle
+mark
+key Return
+wait-log '^Edited .* on its own' 30
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^0$'
+capture-model-number features1 '{"query": "document"}' features
+expect-near ${features1} ${features0}
+mark
+command edit.undo
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+wait-log '^Timeline mounts: Bracket [(]14 features[)]$' 30
+
+# 5. Delete on the cell removes the whole mount, the bracket kept.
+timeline-leave
+wait-idle
+sleep 600
+capture-model-number volume1 '{"query": "properties", "bodies": ["F1.b0"]}' total.volume
+mark
+context-menu-logged '^Timeline mount Bracket at ' 'Delete'
+wait-log '^Removed the mount of Bracket$' 30
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^0$'
+wait-log '^Timeline mounts: none$' 30
+capture-model-number features2 '{"query": "document"}' features
+expect-less ${features2} ${features0}
+# The bracket's setup frames stay, loose again: as many features as
+# before the mount.
+expect-near ${features2} ${features_before}
+capture-model-number volume2 '{"query": "properties", "bodies": ["F1.b0"]}' total.volume
+expect-less ${volume1} ${volume2}
+capture-model-number bracket '{"query": "properties", "bodies": ["F2.b0"]}' total.volume
+mark
+command edit.undo
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+capture-model-number volume3 '{"query": "properties", "bodies": ["F1.b0"]}' total.volume
+expect-near ${volume3} ${volume1}
+wait-log '^Timeline mounts: Bracket [(]14 features[)]$' 30
+
+# 6. A Shift+Mount copy: the copy's setup frames and plate in its cell,
+#    its rows in the copy's colour; Delete on its cell leaves the copy.
+timeline-leave
+wait-idle
+capture-model-number features3 '{"query": "document"}' features
+mark
+model-command '{"cmd": "build_mount", "component": "Bracket", "copy": true, "at": {"occurrence": "O1", "point": [10, 1.5, 400], "offset": 300, "from": "a"}, "hole": {"kind": "drill", "depth": "through"}}'
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^2$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.1.copied' '^true$'
+wait-log '^Timeline mounts: Bracket [(]14 features[)], Bracket [(]1[)] [(]15 features[)]$' 30
+capture copy '^Timeline component colors: (?:.*, )?Bracket [(]1[)] (#[0-9a-f]{6})' 30
+capture-model-number features4 '{"query": "document"}' features
+sleep 600
+mark
+hover-logged '^Timeline mount Bracket [(]1[)] at '
+wait-log '^Mount list shown for Mount Bracket [(]1[)]: ' 30
+wait-log '^Mount list marks for Mount Bracket [(]1[)]: Joint: [^,]+ (?:root|#[0-9a-f]{6}), (?:Point: [^,]+ ${upright}, ){4}(?:Hole: [^,]+ ${upright}, ){4}Component: Bracket [(]1[)] ${copy}(?:, Mount setup: mount:[a-z0-9_]+ ${copy}){5}, Copied feature: [^,]+ ${copy}$' 30
+timeline-leave
+wait-idle
+sleep 600
+mark
+context-menu-logged '^Timeline mount Bracket [(]1[)] at ' 'Delete'
+wait-log '^Removed the mount of Bracket [(]1[)]$' 30
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+wait-log '^Timeline mounts: Bracket [(]14 features[)]$' 30
+# The copy, its plate and its setup frames stay, loose.
+capture-model-number features5 '{"query": "document"}' features
+expect-less ${features3} ${features5}
+expect-less ${features5} ${features4}
+expect-never 'TestDriver: FAIL'

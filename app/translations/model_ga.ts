@@ -12536,12 +12536,24 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>%1 %2: ní ainmníonn sé aon chorp</translation>
     </message>
     <message>
+        <source>%1 (major diameter %2 mm, pitch %3 mm)</source>
+        <translation>%1 (trastomhas mór %2 mm, pas %3 mm)</translation>
+    </message>
+    <message>
         <source>%1 Move it within them, or take it out of the pattern.</source>
         <translation>%1 Bog é laistigh díobh, nó é a thógáil amach as an bpatrún.</translation>
     </message>
     <message>
         <source>%1 appearances made, expected %2</source>
         <translation>Cruthaíodh %1 cuma, bhíothas ag súil le %2</translation>
+    </message>
+    <message>
+        <source>%1 cannot be patterned or mirrored as a feature: a %2 has no tool body to repeat; to copy what it made, choose Bodies as the type and select its bodies</source>
+        <translation>Ní féidir %1 a phatrúnú ná a scáthánú mar ghné: níl aon chorp uirlise ag %2 le hathrá; chun cóip a dhéanamh de na rinne sé, roghnaigh Coirp mar chineál agus roghnaigh a choirp</translation>
+    </message>
+    <message>
+        <source>%1 conflicts: version %2 of its id is known with other values (%3); nothing was imported</source>
+        <translation>Tá coimhlint ag %1: tá leagan %2 dá id ar eolas le luachanna eile (%3); níor iompórtáladh faic</translation>
     </message>
     <message>
         <source>%1 could not be joined to %2: the joined body would leave it out, as can happen where their faces touch or lie exactly on each other; move it by a small amount</source>
@@ -12592,8 +12604,32 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>Leanann %1 %2, atá lasmuigh den phatrún cosán uirlisí. Gearradh a chóipeanna in ábhar neamh- mheaisithe. Cuir %3 leis an bpatrún nó bain %4.</translation>
     </message>
     <message>
+        <source>%1 follows an offset; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>Leanann %1 fritháireamh; roghnaigh cuair uile an fhritháirimh chun iad a scriosadh le chéile, nó úsáid Tiontaigh go Céimseata Sceitse Neamhnasctha</translation>
+    </message>
+    <message>
+        <source>%1 follows offset %2; select all of the offset&apos;s curves to delete them together, or use Convert to Unlinked Sketch Geometry</source>
+        <translation>Leanann %1 fritháireamh %2; roghnaigh cuair uile an fhritháirimh chun iad a scriosadh le chéile, nó úsáid Tiontaigh go Céimseata Sceitse Neamhnasctha</translation>
+    </message>
+    <message>
         <source>%1 has a mount frame %2 already: give the face another name</source>
         <translation>Tá fráma feistithe %2 ag %1 cheana: tabhair ainm eile don aghaidh</translation>
+    </message>
+    <message>
+        <source>%1 has a thread list of that name already</source>
+        <translation>Tá liosta snáithe den ainm sin ag %1 cheana</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size %2 already</source>
+        <translation>Tá méid snáithe %2 ag %1 cheana</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already</source>
+        <translation>Tá méid snáithe den id sin ag %1 cheana</translation>
+    </message>
+    <message>
+        <source>%1 has a thread size of that id already: an id is unique within its place</source>
+        <translation>Tá méid snáithe den id sin ag %1 cheana: tá id uathúil laistigh dá áit</translation>
     </message>
     <message>
         <source>%1 has an operation the setup does not have.</source>
@@ -12636,12 +12672,32 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>Níl socrú feistithe ag %1: roghnaigh an aghaidh a luíonn sé uirthi agus a poill fheistithe, ansin ionadaigh arís</translation>
     </message>
     <message>
+        <source>%1 has no newer library size to take</source>
+        <translation>Níl méid leabharlainne níos nuaí ag %1 le glacadh</translation>
+    </message>
+    <message>
         <source>%1 has no operations.</source>
         <translation>Níl aon oibríochtaí ag %1.</translation>
     </message>
     <message>
         <source>%1 has no result before the sketch</source>
         <translation>níl toradh ag %1 roimh an sceitse</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread list</source>
+        <translation>Níl a leithéid de liosta snáithe ag %1</translation>
+    </message>
+    <message>
+        <source>%1 has no such thread size</source>
+        <translation>Níl a leithéid de mhéid snáithe ag %1</translation>
+    </message>
+    <message>
+        <source>%1 has no thread list “%2”</source>
+        <translation>Níl liosta snáithe “%2” ag %1</translation>
+    </message>
+    <message>
+        <source>%1 has no thread size %2</source>
+        <translation>Níl méid snáithe %2 ag %1</translation>
     </message>
     <message>
         <source>%1 holds the component the Build parts go in: mount another component</source>
@@ -12652,8 +12708,16 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>Is corp de %2 é %1, ní de %3</translation>
     </message>
     <message>
+        <source>%1 is a copy of a set of mounts: pattern the set&apos;s first mount</source>
+        <translation>is cóip de shraith feistithe é %1: déan patrún de chéad fheistiú na sraithe</translation>
+    </message>
+    <message>
         <source>%1 is an open edge of a surface, which a 3D sketch does not keep linked (it keeps named edges, vertices and sketch entities one by one)</source>
         <translation>Is imeall oscailte dromchla é %1, nach gcoinníonn sceitse 3D nasctha é (coinníonn sé imill ainmnithe, rinn agus eintitis sceitse ceann ar cheann)</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself and cannot be a property of the template</source>
+        <translation>líontar %1 isteach go huathoibríoch agus ní féidir é a bheith ina airí den teimpléad</translation>
     </message>
     <message>
         <source>%1 is in %2 and %3: an operation is in one pattern only.</source>
@@ -12676,6 +12740,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>Ní comhpháirt fheistithe é %1</translation>
     </message>
     <message>
+        <source>%1 is not a joint whose frames can be shown</source>
+        <translation>Ní alt é %1 ar féidir a fhrámaí a thaispeáint</translation>
+    </message>
+    <message>
         <source>%1 is not a model edge: a blend&apos;s end is a curve of the sketch (&quot;c3&quot;) or an edge, {&quot;body&quot;, &quot;edge&quot;} or {&quot;body&quot;, &quot;free_edges&quot;}</source>
         <translation>Ní imeall samhla é %1: is cuar den sceitse (&quot;c3&quot;) nó imeall é deireadh cumaisc, {&quot;body&quot;, &quot;edge&quot;} nó {&quot;body&quot;, &quot;free_edges&quot;}</translation>
     </message>
@@ -12684,12 +12752,28 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>Ní cuar amháin den sceitse é %1 ná imeall amháin de chorp</translation>
     </message>
     <message>
+        <source>%1 is not placed in the component the Build parts go in</source>
+        <translation>níl %1 curtha sa chomhpháirt a dtéann páirteanna na Tógála isteach inti</translation>
+    </message>
+    <message>
+        <source>%1 is the first of a repeated set: this pattern puts its copies elsewhere than along its profile; change the set&apos;s count and distance, or pattern a mount of its own</source>
+        <translation>is é %1 an chéad cheann de shraith athdhéanta: cuireann an patrún seo a chóipeanna in áit éigin seachas feadh a phróifíle; athraigh líon agus achar na sraithe, nó déan patrún de fheistiú dá chuid féin</translation>
+    </message>
+    <message>
         <source>%1 items on the sheet are set aside as forming operations: hardware pressed into it, or features formed into it; the sheet and the Flat Pattern keep the hole each leaves through the sheet</source>
         <translation>Cuirtear %1 mír ar an mbileog i leataobh mar oibríochtaí foirmithe: crua-earraí brúite inti, nó gnéithe foirmithe inti; coinníonn an bhileog agus an Patrún Maol an poll a fhágann gach ceann acu tríd an mbileog</translation>
     </message>
     <message>
         <source>%1 items set aside are fused into the sheet with no trace of the holes they are mounted in: the sheet and the Flat Pattern keep their bores, which may be smaller; cut each mounting hole there with a Hole of its diameter</source>
         <translation>Tá %1 mír curtha ar leataobh comhleáite isteach sa leathán gan lorg ar na poill ina bhfuil siad feistithe: coinníonn an leathán agus an Patrún Maol a gcuasa, a d&apos;fhéadfadh a bheith níos lú; gearr gach poll feistithe ansin le Poll dá thrastomhas</translation>
+    </message>
+    <message>
+        <source>%1 library thread sizes have this designation: %2; name the basis, or choose by library and id</source>
+        <translation>Tá an t-ainmniúchán seo ag méideanna snáithe leabharlainne (%1 ar fad): %2; ainmnigh an bonn, nó roghnaigh de réir leabharlainne agus id</translation>
+    </message>
+    <message>
+        <source>%1 made no surface body to copy</source>
+        <translation>Níor rinne %1 aon chorp dromchla le cóipeáil</translation>
     </message>
     <message>
         <source>%1 must be written in one of G54 to G59.</source>
@@ -12736,8 +12820,32 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>Sroicheann %1 thar deireadh %2</translation>
     </message>
     <message>
+        <source>%1 refers to a parameter and cannot be a property of the template</source>
+        <translation>tagraíonn %1 do pharaiméadar agus ní féidir é a bheith ina airí den teimpléad</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself through %2: a value cannot refer back to itself</source>
+        <translation>Tagraíonn %1 di féin trí %2: ní féidir le luach tagairt dó féin</translation>
+    </message>
+    <message>
+        <source>%1 refers to itself: a value cannot refer back to itself</source>
+        <translation>Tagraíonn %1 di féin: ní féidir le luach tagairt dó féin</translation>
+    </message>
+    <message>
+        <source>%1 sews its patch onto the body it fills, which a copy of the feature cannot repeat: to copy that body with its patch, choose Bodies as the type and select the body</source>
+        <translation>Fuaigheann %1 a phaiste ar an gcorp a líonann sé, rud nach féidir le cóip den ghné a athdhéanamh: chun an corp sin a chóipeáil lena phaiste, roghnaigh Coirp mar chineál agus roghnaigh an corp</translation>
+    </message>
+    <message>
         <source>%1 sides were read, not two</source>
         <translation>taobhanna léite: %1, ní dhá cheann</translation>
+    </message>
+    <message>
+        <source>%1 sizes of the file have the id of a size of %2 with other values (%3): choose Keep existing, Replace or Keep both</source>
+        <translation>Tá id méide de chuid %2 ar mhéideanna sa chomhad (%1 ar fad), ach luachanna eile acu (%3): roghnaigh Coinnigh na cinn atá ann, Ionadaigh nó Coinnigh an dá cheann</translation>
+    </message>
+    <message>
+        <source>%1 would fail with the newer library size, so none was updated: %2</source>
+        <translation>Theipfeadh ar %1 leis an méid leabharlainne is nuaí, mar sin níor nuashonraíodh aon cheann: %2</translation>
     </message>
     <message>
         <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
@@ -12772,6 +12880,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>%1: ní thagraíonn páirt d&apos;aon chomhad</translation>
     </message>
     <message>
+        <source>%1: it has two properties named %2</source>
+        <translation>%1: tá dhá airí leis an ainm %2 ann</translation>
+    </message>
+    <message>
         <source>%1: its component list names no assembly</source>
         <translation>%1: ní ainmníonn a liosta comhpháirteanna aon chóimeáil</translation>
     </message>
@@ -12790,6 +12902,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
     <message>
         <source>%1: reading configuration %2</source>
         <translation>%1: cumraíocht %2 á léamh</translation>
+    </message>
+    <message>
+        <source>%1: the label of the field %2 has no height</source>
+        <translation>%1: níl aon airde ag lipéad an réimse %2</translation>
     </message>
     <message>
         <source>%1: the license %2 is not one MitCad accepts for shared libraries</source>
@@ -12826,6 +12942,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
     <message>
         <source>%1: the name is used by another row</source>
         <translation>%1: úsáideann ró eile an t-ainm</translation>
+    </message>
+    <message>
+        <source>%1: the newer library size cannot be taken: %2</source>
+        <translation>%1: ní féidir glacadh leis an méid leabharlainne is nuaí: %2</translation>
     </message>
     <message>
         <source>%1: the nozzle diameter must be greater than zero</source>
@@ -17226,6 +17346,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>Cóipeáil %1 ón Leabharlann</translation>
     </message>
     <message>
+        <source>Copy Thread Size %1</source>
+        <translation>Cóipeáil méid snáithe %1</translation>
+    </message>
+    <message>
         <source>Copy in %1</source>
         <translation>Cóipeáil i %1</translation>
     </message>
@@ -17686,6 +17810,14 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>Scrios Tábla %1</translation>
     </message>
     <message>
+        <source>Delete Thread List %1</source>
+        <translation>Scrios liosta snáithe %1</translation>
+    </message>
+    <message>
+        <source>Delete Thread Size %1</source>
+        <translation>Scrios méid snáithe %1</translation>
+    </message>
+    <message>
         <source>Delete a profile</source>
         <translation>Scrios próifíl</translation>
     </message>
@@ -17826,6 +17958,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>Dúblach CAM Oibríocht</translation>
     </message>
     <message>
+        <source>Duplicate Thread Size %1</source>
+        <translation>Dúblaigh méid snáithe %1</translation>
+    </message>
+    <message>
         <source>Each strain and stress of the stress–strain curve must be a number</source>
         <translation>Ní mór do gach brú agus strus an chuar strus-brú a bheith ina uimhir</translation>
     </message>
@@ -17952,6 +18088,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
     <message>
         <source>Edit Text in %1</source>
         <translation>Cuir Téacs in Eagar i %1</translation>
+    </message>
+    <message>
+        <source>Edit Thread Size %1</source>
+        <translation>Cuir méid snáithe %1 in eagar</translation>
     </message>
     <message>
         <source>Edit hatching on %1 of %2</source>
@@ -19036,6 +19176,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>Hide Toisí de %1</translation>
     </message>
     <message>
+        <source>Hide Joints</source>
+        <translation>Folaigh Ailt</translation>
+    </message>
+    <message>
         <source>Hide Origin</source>
         <translation>Folaigh Bunús</translation>
     </message>
@@ -19290,6 +19434,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
     <message>
         <source>Import Table %1</source>
         <translation>Iompórtáil Tábla %1</translation>
+    </message>
+    <message>
+        <source>Import Thread List %1</source>
+        <translation>Iompórtáil liosta snáithe %1</translation>
     </message>
     <message>
         <source>Import levels and grids</source>
@@ -19698,6 +19846,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
     <message>
         <source>Keep %1 model annotations in %2</source>
         <translation>Coinnigh %1 annotations samhail i %2</translation>
+    </message>
+    <message>
+        <source>Keep Thread Sizes</source>
+        <translation>Coinnigh méideanna snáithe</translation>
     </message>
     <message>
         <source>Keep a formula result within bounds</source>
@@ -20614,6 +20766,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>Imleabhar il-uirlisí</translation>
     </message>
     <message>
+        <source>My library</source>
+        <translation>Mo leabharlann</translation>
+    </message>
+    <message>
         <source>Name Bodies</source>
         <translation>Coirp Ainmneacha</translation>
     </message>
@@ -20668,6 +20824,14 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
     <message>
         <source>New Component %1</source>
         <translation>Comhpháirt Nua %1Comment</translation>
+    </message>
+    <message>
+        <source>New Thread List %1</source>
+        <translation>Liosta snáithe nua %1</translation>
+    </message>
+    <message>
+        <source>New Thread Size %1</source>
+        <translation>Méid snáithe nua %1</translation>
     </message>
     <message>
         <source>Newer on the remote</source>
@@ -22342,6 +22506,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
         <translation>Tá tagairt%1 i ndoiciméad eile</translation>
     </message>
     <message>
+        <source>Refers to nothing in this design: %1; shown as written</source>
+        <translation>Ní thagraíonn sé d&apos;aon ní sa dearadh seo: %1; taispeántar é mar a scríobhadh</translation>
+    </message>
+    <message>
         <source>Refreshing the index</source>
         <translation>An t- innéacs á athnuachan</translation>
     </message>
@@ -22516,6 +22684,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
     <message>
         <source>Rename Table %1 to %2</source>
         <translation>Athainmnigh Tábla %1 go %2</translation>
+    </message>
+    <message>
+        <source>Rename Thread List %1</source>
+        <translation>Athainmnigh liosta snáithe %1</translation>
     </message>
     <message>
         <source>Renamed from %1</source>
@@ -23308,6 +23480,10 @@ Leabharlann chomhpháirteanna Mitcad (%2). Faigh í in Mitcad le Leabharlanna &g
     <message>
         <source>Show Folded Body</source>
         <translation>Taispeáin Corp Fillte</translation>
+    </message>
+    <message>
+        <source>Show Joints</source>
+        <translation>Taispeáin Ailt</translation>
     </message>
     <message>
         <source>Show Origin</source>
@@ -26710,6 +26886,10 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
         <translation>Sábháladh an post seo le MitCad níos nuaí, a scríobhann cláir ar bhealaí nach bhfuil a fhios ag an MitCad seo: diúltaíonn sé post a chur leis seachas an clár a scríobh go difriúil.</translation>
     </message>
     <message>
+        <source>This project</source>
+        <translation>An tionscadal seo</translation>
+    </message>
+    <message>
         <source>This remote does not accept MitCad&apos;s lock references</source>
         <translation>Ní ghlacann an cianrialtán seo le tagairtí glasála MitCad</translation>
     </message>
@@ -26756,6 +26936,10 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
     <message>
         <source>Thread Angle (deg)</source>
         <translation>Snáithe Uillinn (céim)</translation>
+    </message>
+    <message>
+        <source>Thread Sizes</source>
+        <translation>Méideanna snáithe</translation>
     </message>
     <message>
         <source>Thread depth</source>
@@ -27496,12 +27680,24 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
         <translation>Nuashonraigh CAM Uirlisí</translation>
     </message>
     <message>
+        <source>Update Filament Print Settings</source>
+        <translation>Nuashonraigh Socruithe Priontála an Fhiliméid</translation>
+    </message>
+    <message>
         <source>Update Library Components</source>
         <translation>Nuashonraigh Comhpháirteanna na Leabharlainne</translation>
     </message>
     <message>
         <source>Update Link %1</source>
         <translation>Nuashonraigh Nasc %1</translation>
+    </message>
+    <message>
+        <source>Update Thread Size from Library</source>
+        <translation>Nuashonraigh méid snáithe ón leabharlann</translation>
+    </message>
+    <message>
+        <source>Update Thread Sizes from Library</source>
+        <translation>Nuashonraigh méideanna snáithe ón leabharlann</translation>
     </message>
     <message>
         <source>Update the proposed weld symbols of %1</source>
@@ -28018,10 +28214,6 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
     <message>
         <source>a %1 frame has no footprint (a foot&apos;s)</source>
         <translation>níl aon lorg ag fráma %1 (cos)</translation>
-    </message>
-    <message>
-        <source>a %1 frame has no height (a grid&apos;s or a foot&apos;s)</source>
-        <translation>níl aon airde ag fráma %1 (eangach nó cos)</translation>
     </message>
     <message>
         <source>a %1 frame has no pitch (a grid&apos;s or a foot&apos;s)</source>
@@ -29968,6 +30160,10 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
         <translation>níl corp roghnaithe déanta ag gnéithe an dearaidh: bain an tic de</translation>
     </message>
     <message>
+        <source>a chosen thread has no newer library size to take</source>
+        <translation>níl méid leabharlainne níos nuaí ag snáithe roghnaithe le glacadh</translation>
+    </message>
+    <message>
         <source>a chunk %1 where its name was expected</source>
         <translation>chunk %1 i gcás ina raibh súil a ainm</translation>
     </message>
@@ -31230,10 +31426,6 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
     <message>
         <source>a custom thread has no designation: its major diameter and pitch are given (`custom`)</source>
         <translation>Níl sonrúchán ag snáithe saincheaptha. Tugtar a mhórtrastomhas agus a phas (`custom`)</translation>
-    </message>
-    <message>
-        <source>a custom thread has no tolerance class</source>
-        <translation>Níl aon aicme lamháltais ag snáithe saincheaptha</translation>
     </message>
     <message>
         <source>a custom thread needs its size: `custom` with its `major` diameter and `pitch`</source>
@@ -33176,6 +33368,10 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
         <translation>nach bhfuil lúb déanta sa chás go gcuireann a aghaidheanna cothroma é: ní dhéanann siad teagmháil leis ar feadh a línte tangent</translation>
     </message>
     <message>
+        <source>a formed bend split by a hole or cut-out across it cannot be developed from its faces: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>ní féidir lúbadh múnlaithe a roinneann poll nó gearradh amach trasna air a fhorbairt óna aghaidheanna: ní chríochnaíonn píosaí a shorcóir san áit a gcríochnaíonn ciumhaiseanna a aghaidheanna cothroma</translation>
+    </message>
+    <message>
         <source>a formed bend&apos;s wall is %1 mm thick between its two cylindrical faces, but the rules&apos; thickness is %2 mm: choose rules of the body&apos;s thickness</source>
         <translation>tá balla lúbtha %1 mm tiubha idir a dhá aghaidh sorcóireacha, ach is é %2 mm tiús na rialacha: roghnaigh rialacha thiús an choirp</translation>
     </message>
@@ -34156,6 +34352,18 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
         <translation>Teastaíonn an tiomnú beacht den chomhpháirt le haghaidh uigeacht leabharlainne</translation>
     </message>
     <message>
+        <source>a library thread size gives the thread&apos;s size: leave out `custom.%1`</source>
+        <translation>sonraíonn méid snáithe leabharlainne méid an tsnáithe: fág `custom.%1` ar lár</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`, or by its `designation` (and `basis`): %1</source>
+        <translation>ainmnítear méid snáithe leabharlainne lena `library` agus `id`, nó lena `designation` (agus `basis`): %1</translation>
+    </message>
+    <message>
+        <source>a library thread size is named by its `library` and `id`: %1</source>
+        <translation>ainmnítear méid snáithe leabharlainne lena `library` agus `id`: %1</translation>
+    </message>
+    <message>
         <source>a library&apos;s item keeps its own version and origin</source>
         <translation>coinníonn mír leabharlainne a leagan agus bunús féin</translation>
     </message>
@@ -34182,6 +34390,10 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
     <message>
         <source>a line does not start at its anchor</source>
         <translation>ní thosaíonn líne ag a hoiriúntóir</translation>
+    </message>
+    <message>
+        <source>a line drawn in the view or an edge extension&apos;s line is a reference of an angle dimension only</source>
+        <translation>is tagairt do thoise uilleach amháin líne a tarraingíodh san amharc nó líne síneadh ciumhais</translation>
     </message>
     <message>
         <source>a line has a length</source>
@@ -35080,6 +35292,10 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
         <translation>tomhaistear comhpháirt fheistithe ó dheireadh A, ó dheireadh B nó ón lár</translation>
     </message>
     <message>
+        <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
+        <translation>déantar patrún de chomhpháirt fheistithe le Patrún Dronuilleogach, Patrún Ciorclach, Patrún Cosáin nó Scáthánú, ní le %1</translation>
+    </message>
+    <message>
         <source>a mounted component turns in quarter turns: 0, 90, 180 or 270 degrees</source>
         <translation>casann comhpháirt fheistithe i gceathrúna de chasadh: 0, 90, 180 nó 270 céim</translation>
     </message>
@@ -35830,6 +36046,14 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
     <message>
         <source>a pattern of %1 places %2</source>
         <translation>patrún de %1 áiteanna %2</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component patterns it alone: leave the other components out of the pattern of %1</source>
+        <translation>ní dhéanann patrún de chomhpháirt fheistithe patrún ach di féin: fág na comhpháirteanna eile as patrún %1</translation>
+    </message>
+    <message>
+        <source>a pattern of a mounted component takes no other fields</source>
+        <translation>ní ghlacann patrún de chomhpháirt fheistithe le réimsí eile</translation>
     </message>
     <message>
         <source>a pattern of components is spaced by Spacing or Extent</source>
@@ -36812,6 +37036,10 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
         <translation>pláta priontála</translation>
     </message>
     <message>
+        <source>a print settings update needs one filament preset</source>
+        <translation>Roghnaigh réamhshocrú filiméid amháin chun na socruithe priontála a nuashonrú</translation>
+    </message>
+    <message>
         <source>a printed ball of %1 mm does not reach the print bed in a %2 mm wide bearing: %3 mm at least</source>
         <translation>ní shroicheann liathróid chlóite de %1 mm an leaba chlóite in imthacaí %2 mm ar leithead: %3 mm ar a laghad</translation>
     </message>
@@ -37030,6 +37258,10 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
     <message>
         <source>a property needs a key</source>
         <translation>tá eochair ag teastáil ó mhaoin</translation>
+    </message>
+    <message>
+        <source>a property needs a name</source>
+        <translation>tá ainm de dhíth ar airí</translation>
     </message>
     <message>
         <source>a property set needs a name</source>
@@ -38452,6 +38684,10 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
         <translation>méid níos mó ná an chuimhne</translation>
     </message>
     <message>
+        <source>a size with a lead of several starts cannot be duplicated into a thread library</source>
+        <translation>ní féidir méid ilthosaigh a dhúbláil isteach i leabharlann snáithe</translation>
+    </message>
+    <message>
         <source>a sketch curve</source>
         <translation>cuar sceitseála</translation>
     </message>
@@ -39440,6 +39676,10 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
         <translation>taper ar easbhrú dromchla na gcuaraí</translation>
     </message>
     <message>
+        <source>a taper thread cannot be duplicated into a thread library</source>
+        <translation>ní féidir snáithe cónúil a dhúbláil isteach i leabharlann snáithe</translation>
+    </message>
+    <message>
         <source>a tapered curved face: FreeCAD tapers by offsetting planar wires (its own extrusion fails)</source>
         <translation>aghaidh chuartha barrchaolaithe: tapers FreeCAD trí shreanga planar a fhritháireamh (teipeann ar a easbhrú féin)</translation>
     </message>
@@ -39672,6 +39912,26 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
         <translation>snáithe ó áit nach bhfuil an uirlis ar eolas</translation>
     </message>
     <message>
+        <source>a thread library is My library (`user`) or This project (`project`)</source>
+        <translation>is é Mo leabharlann (`user`) nó An tionscadal seo (`project`) leabharlann snáithe</translation>
+    </message>
+    <message>
+        <source>a thread list needs a name</source>
+        <translation>teastaíonn ainm ó liosta snáithe</translation>
+    </message>
+    <message>
+        <source>a thread list needs its schema version</source>
+        <translation>teastaíonn leagan scéime ó liosta snáithe</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name may have at most %1 characters</source>
+        <translation>carachtair ar a mhéad in ainm liosta snáithe: %1</translation>
+    </message>
+    <message>
+        <source>a thread list&apos;s name must be one line of text</source>
+        <translation>caithfidh ainm liosta snáithe a bheith ina líne amháin téacs</translation>
+    </message>
+    <message>
         <source>a thread of several starts is not made with rounded crests and roots</source>
         <translation>ní dhéantar snáithe le roinnt tosach le bairr agus fréamhacha cruinnithe</translation>
     </message>
@@ -39690,6 +39950,42 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread over the whole wall has no room to fade out: give it a depth</source>
         <translation>níl aon seomra ag snáithe thar an mballa ar fad chun céimnithe amach: tabhair doimhneacht dó</translation>
+    </message>
+    <message>
+        <source>a thread size needs its designation, major diameter and pitch</source>
+        <translation>teastaíonn ainmniúchán, trastomhas mór agus pas ó mhéid snáithe</translation>
+    </message>
+    <message>
+        <source>a thread size of a library needs a designation</source>
+        <translation>teastaíonn ainmniúchán ó mhéid snáithe de chuid leabharlainne</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s id is 1 to %1 letters, digits, hyphens, underscores or dots</source>
+        <translation>is éard atá in id méide snáithe litreacha, digití, fleiscíní, íoslaigh nó poncanna (carachtair: 1 go %1)</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s major diameter must be greater than zero</source>
+        <translation>caithfidh trastomhas mór méide snáithe a bheith níos mó ná nialas</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin is a thread library, `user` or `project`, not `%1`</source>
+        <translation>is leabharlann snáithe, `user` nó `project`, tionscnamh méide snáithe, ní `%1`</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the id of the library&apos;s size</source>
+        <translation>teastaíonn id mhéid na leabharlainne ó thionscnamh méide snáithe</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s origin needs the version copied, 1 or more</source>
+        <translation>teastaíonn an leagan cóipeáilte ó thionscnamh méide snáithe, 1 nó níos mó</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s pitch must be greater than zero</source>
+        <translation>caithfidh pas méide snáithe a bheith níos mó ná nialas</translation>
+    </message>
+    <message>
+        <source>a thread size&apos;s version is 1 or more</source>
+        <translation>is é 1 nó níos mó leagan méide snáithe</translation>
     </message>
     <message>
         <source>a thread with rounded crests and roots takes no extra clearance</source>
@@ -39714,6 +40010,18 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
     <message>
         <source>a thread without its lead</source>
         <translation>snáithe gan a luaidhe</translation>
+    </message>
+    <message>
+        <source>a thread would fail with the newer library size, so none was updated: %1</source>
+        <translation>theipfeadh ar shnáithe leis an méid leabharlainne is nuaí, mar sin níor nuashonraíodh aon cheann: %1</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are measured by a diameter dimension</source>
+        <translation>tomhaistear línte snáithe le toise trastomhais</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s lines are picked by its threaded face alone</source>
+        <translation>ní roghnaítear línte snáithe ach trína aghaidh snáithe</translation>
     </message>
     <message>
         <source>a thread&apos;s major diameter must be greater than zero, got %1</source>
@@ -41294,6 +41602,10 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge extension takes one or two straight edges</source>
         <translation>Bíonn síneadh ciumhais amháin nó dhá ciumhaiseanna dhíreach</translation>
+    </message>
+    <message>
+        <source>an edge extension&apos;s line or a line drawn in the view is picked whole</source>
+        <translation>roghnaítear líne síneadh ciumhais nó líne a tarraingíodh san amharc ina hiomláine</translation>
     </message>
     <message>
         <source>an edge flange on a sheet no contour base flange read made is not translated yet</source>
@@ -42918,6 +43230,26 @@ Téacs an cheadúnais: https://spdx.org/licenses/%2.html
     <message>
         <source>another of its kind has the same size: their edges are not told apart</source>
         <translation>tá an méid céanna ag ceann eile dá chineál: ní féidir a gciumhaiseanna a aithint óna chéile</translation>
+    </message>
+    <message>
+        <source>%1 is not mounted by Mount Component: there is no mount to %2</source>
+        <translation>níl %1 feistithe le Feistigh Comhpháirt: níl aon fheistiú ann (%2)</translation>
+    </message>
+    <message>
+        <source>Dissolve the mount of %1</source>
+        <translation>Díscaoil feistiú %1</translation>
+    </message>
+    <message>
+        <source>Remove the mount of %1</source>
+        <translation>Bain feistiú %1</translation>
+    </message>
+    <message>
+        <source>a %1 frame has no height (a grid&apos;s, a foot&apos;s or a shaft&apos;s)</source>
+        <translation>níl aon airde ag fráma %1 (airde eangaí, coise nó seafta)</translation>
+    </message>
+    <message>
+        <source>a mount frame&apos;s body is not in the component</source>
+        <translation>níl corp fráma feistithe sa chomhpháirt</translation>
     </message>
     <message>
         <source>another reference</source>
@@ -57506,10 +57838,6 @@ ament_package()
         <translation>níl aon shábháil den chomhad sin ag fanacht</translation>
     </message>
     <message>
-        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links or libraries</source>
-        <translation>aon chás %1: turais, trioblóidí, aiseolas, pobal, grúpaí, grúpa-pro, gníomhaíocht, naisc nó leabharlanna</translation>
-    </message>
-    <message>
         <source>no second direction</source>
         <translation>gan dara treo</translation>
     </message>
@@ -58558,6 +58886,10 @@ ament_package()
         <translation>luíonn ciumhais sracta %1 san áit nach mbuaileann dhá bhalla den bhileog le chéile gan lúb eatarthu</translation>
     </message>
     <message>
+        <source>setup is for the preview only: give the component its mount setup first (build_mount_setup)</source>
+        <translation>is don réamhamharc amháin setup: tabhair socrú feistithe don chomhpháirt ar dtús (build_mount_setup)</translation>
+    </message>
+    <message>
         <source>several stored bodies carry the moved body&apos;s faces</source>
         <translation>iompraíonn roinnt corp stóráilte aghaidheanna an choirp a bogadh</translation>
     </message>
@@ -59290,6 +59622,10 @@ ament_package()
         <translation>san áit ar shábháil an chóimeáil é</translation>
     </message>
     <message>
+        <source>“%1” is no choice for a preset of a name the target has: copy, override or update_print_settings</source>
+        <translation>Ní féidir “%1” a roghnú má tá réamhshocrú den ainm céanna sa sprioc. Roghnaigh copy, override nó update_print_settings</translation>
+    </message>
+    <message>
         <source>“%1” is no map: base_color, normal, roughness, metalness, occlusion or displacement</source>
         <translation>ní léarscáil é “%1”: base_color, normal, roughness, metalness, occlusion nó displacement</translation>
     </message>
@@ -59426,8 +59762,20 @@ ament_package()
         <translation>%1; déanann a pharaiméadair %2 de, idirdhealaithe ag toradh an chomhaid</translation>
     </message>
     <message>
+        <source>A newer version</source>
+        <translation>Leagan níos nuaí</translation>
+    </message>
+    <message>
         <source>a blend curve joins ends of sketch curves, model edges or curve features: pick one curve of a sketch or a 3D sketch, one edge of a body or a curve feature</source>
         <translation>ceanglaíonn cuar cumaisc foircinn cuar sceitse, ciumhaiseanna múnla nó gnéithe cuair: roghnaigh cuar amháin de sceitse nó de sceitse 3D, ciumhais amháin de chorp nó gné chuair</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the Whitworth profile leaves no core (the pitch must be under %3 mm)</source>
+        <translation>tá pas %1 mm snáithe saincheaptha rómhór dá thrastomhas %2 mm: ní fhágann an phróifíl Whitworth croí (caithfidh an pas a bheith faoi bhun %3 mm)</translation>
+    </message>
+    <message>
+        <source>a custom thread&apos;s pitch of %1 mm is too coarse for its diameter of %2 mm: the trapezoidal profile with its crest clearance leaves no core</source>
+        <translation>tá pas %1 mm snáithe saincheaptha rómhór dá thrastomhas %2 mm: ní fhágann an phróifíl thraipéasóideach lena imréiteach binne croí</translation>
     </message>
     <message>
         <source>a decal goes on a face that unrolls flat; this face bends in two directions</source>
@@ -59462,6 +59810,14 @@ ament_package()
         <translation>tá barr ag réigiún caolaithe ar an aghaidh do gach ceann dá lúba</translation>
     </message>
     <message>
+        <source>a thread&apos;s designation may have at most %1 characters, got %2</source>
+        <translation>ní fhéadfaidh ainmniúchán snáithe a bheith níos faide ná %1 carachtar, fuarthas %2</translation>
+    </message>
+    <message>
+        <source>a thread&apos;s designation must be one line of text without control characters</source>
+        <translation>caithfidh ainmniúchán snáithe a bheith ina líne amháin téacs gan carachtair rialaithe</translation>
+    </message>
+    <message>
         <source>a value of a text is not a finite number</source>
         <translation>ní uimhir chríochta é luach téacs</translation>
     </message>
@@ -59490,6 +59846,10 @@ ament_package()
         <translation>níor díchódaíodh fritháireamh dheireadh a bhalla</translation>
     </message>
     <message>
+        <source>another size of the list has this designation: a designation is unique within its list</source>
+        <translation>tá an t-ainmniúchán seo ag méid eile den liosta: tá ainmniúchán uathúil laistigh dá liosta</translation>
+    </message>
+    <message>
         <source>bend position %1: MitCad&apos;s flange has no such position (inside, outside, bend line, edge, side tangent)</source>
         <translation>suíomh lúbtha %1: níl a leithéid de shuíomh ag flange MitCad (istigh, lasmuigh, líne lúibe, imeall, tadhlaí taoibh)</translation>
     </message>
@@ -59500,6 +59860,38 @@ ament_package()
     <message>
         <source>bodies[%1]: grain must be a direction with a length</source>
         <translation>bodies[%1]: caithfidh an ghráin a bheith ina treo le fad</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 cannot be mounted where the pattern puts it: %3 mm or a turn off</source>
+        <translation>ní féidir cóip %1 de %2 a fheistiú san áit a gcuireann an patrún í: %3 mm nó casadh amach</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 is turned by %3° on its side: a mounted component turns in quarter turns</source>
+        <translation>tá cóip %1 de %2 casta %3° ar a taobh: casann comhpháirt fheistithe i gceathrúna de chasadh</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no side of a profile: a mounted component&apos;s pattern puts each copy on a profile&apos;s side (turned about a profile&apos;s axis, mirrored across a plane of the frame or repeated along a profile)</source>
+        <translation>ní thuirlingíonn cóip %1 de %2 ar thaobh ar bith de phróifíl: cuireann patrún comhpháirte feistithe gach cóip ar thaobh próifíle (casta timpeall ais próifíle, scáthánaithe trasna plána den fhráma nó athdhéanta feadh próifíle)</translation>
+    </message>
+    <message>
+        <source>copy the size to the other place</source>
+        <translation>cóipeáil an méid go dtí an áit eile</translation>
+    </message>
+    <message>
+        <source>cross-clause triplet</source>
+        <translation>triúr thar chlásail</translation>
+    </message>
+    <message>
+        <source>every copy of the faces lands where the faces are, so the body does not change</source>
+        <translation>tuirlingíonn gach cóip de na haghaidheanna san áit a bhfuil na haghaidheanna, mar sin ní athraíonn an corp</translation>
+    </message>
+    <message>
+        <source>formed bend %1, split by a hole or cut-out across it: the pieces of its cylinder do not end where its flat faces&apos; edges do</source>
+        <translation>lúbadh múnlaithe %1, roinnte ag poll nó gearradh amach trasna air: ní chríochnaíonn píosaí a shorcóir san áit a gcríochnaíonn ciumhaiseanna a aghaidheanna cothroma</translation>
+    </message>
+    <message>
+        <source>formed bend %1: a rip where walls meet without a bend would shorten it, and a hole or cut-out across it splits it</source>
+        <translation>lúbadh múnlaithe %1: ghearrfadh rip san áit a gcastar ballaí ar a chéile gan lúbadh é, agus roinneann poll nó gearradh amach trasna air é</translation>
     </message>
     <message>
         <source>give the holes&apos; depth: a distance above 0</source>
@@ -59514,6 +59906,14 @@ ament_package()
         <translation>níl a marc lárnach ar aghaidh chruinn a fheictear ón taobh a thuilleadh</translation>
     </message>
     <message>
+        <source>its designation is also the designation of %1 in the same list</source>
+        <translation>is é a ainmniúchán ainmniúchán %1 sa liosta céanna freisin</translation>
+    </message>
+    <message>
+        <source>its edge is not one of its edge extension&apos;s</source>
+        <translation>ní ceann de chiumhaiseanna a síneadh ciumhais a ciumhais</translation>
+    </message>
+    <message>
         <source>its edge&apos;s length was not found</source>
         <translation>níor aimsíodh fad a imill</translation>
     </message>
@@ -59522,12 +59922,24 @@ ament_package()
         <translation>níl a bhearta iompaithe ar eolas</translation>
     </message>
     <message>
+        <source>its id is also the id of %1 in the same list</source>
+        <translation>is é a id id %1 sa liosta céanna freisin</translation>
+    </message>
+    <message>
+        <source>its id is also used by the list “%1” (%2): neither list is loaded</source>
+        <translation>úsáideann an liosta “%1” (%2) a id freisin: níor luchtaíodh ceachtar liosta</translation>
+    </message>
+    <message>
         <source>its parameters are those of no hem form</source>
         <translation>ní hiad a pharaiméadair paraiméadair aon fhoirme fillte</translation>
     </message>
     <message>
         <source>its round face is no longer seen from the side: no centerline runs along it</source>
         <translation>ní fheictear a aghaidh chruinn ón taobh a thuilleadh: ní rith lárlíne ar a fhad</translation>
+    </message>
+    <message>
+        <source>its sizes must be a list</source>
+        <translation>caithfidh a mhéideanna a bheith ina liosta</translation>
     </message>
     <message>
         <source>its stored form (%1) is not the form of its parameters</source>
@@ -59546,8 +59958,20 @@ ament_package()
         <translation>tá deirí a bhalla fritháirithe ó aghaidheanna, pointí nó plánaí roghnaithe: ritheann flange MitCad idir réada roghnaithe amháin gan fritháireamh</translation>
     </message>
     <message>
+        <source>no library thread size is designated %1</source>
+        <translation>níl aon mhéid snáithe leabharlainne ainmnithe %1</translation>
+    </message>
+    <message>
+        <source>no proof of the edge recipe&apos;s topology names one edge</source>
+        <translation>ní ainmníonn aon chruthúnas ar thopeolaíocht oideas an chiumhais ach ciumhais amháin</translation>
+    </message>
+    <message>
         <source>no rivet nut for the screw size %1: the sizes are %2</source>
         <translation>níl aon chnó seamaire ann do mhéid an scriú %1: is iad na méideanna %2</translation>
+    </message>
+    <message>
+        <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries or library-versions</source>
+        <translation>níl aon chás %1 ann: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries nó library-versions</translation>
     </message>
     <message>
         <source>no screw size fits the hole %1 of %2 mm: give the rivet nut&apos;s size</source>
@@ -59558,8 +59982,28 @@ ament_package()
         <translation>ní oireann aon mhéid scriú don pholl %1 de %2 mm: ní fhaigheann sé aon scriú</translation>
     </message>
     <message>
+        <source>no thread of the design has a newer library size</source>
+        <translation>níl méid leabharlainne níos nuaí ag aon snáithe den dearadh</translation>
+    </message>
+    <message>
         <source>no thread size fits the hole %1 of %2 mm: give the thread</source>
         <translation>ní oireann aon mhéid snáithe don pholl %1 de %2 mm: tabhair an snáithe</translation>
+    </message>
+    <message>
+        <source>no thread size of the libraries has that designation</source>
+        <translation>níl an t-ainmniúchán sin ag aon mhéid snáithe sna leabharlanna</translation>
+    </message>
+    <message>
+        <source>not a JSON file: %1</source>
+        <translation>ní comhad JSON é: %1</translation>
+    </message>
+    <message>
+        <source>not a thread list</source>
+        <translation>ní liosta snáithe é</translation>
+    </message>
+    <message>
+        <source>not a thread list (its format is not %1)</source>
+        <translation>ní liosta snáithe é (ní %1 a formáid)</translation>
     </message>
     <message>
         <source>not an object</source>
@@ -60342,6 +60786,10 @@ ament_package()
         <translation>fritháireamh aghaidheanna</translation>
     </message>
     <message>
+        <source>offset faces carrying their tangent faces</source>
+        <translation>aghaidheanna a fhritháireamh agus a n-aghaidheanna tadhlacha leo</translation>
+    </message>
+    <message>
         <source>offset from %1 by its attachment offset</source>
         <translation>fritháireamh ó %1 ag a fhritháireamh ceangaltán</translation>
     </message>
@@ -60610,6 +61058,10 @@ ament_package()
         <translation>ach amháin snáithe saincheaptha (caighdeánach `custom`) tá méid `custom`</translation>
     </message>
     <message>
+        <source>only a custom thread can be saved as a library size</source>
+        <translation>ní féidir ach snáithe saincheaptha a shábháil mar mhéid leabharlainne</translation>
+    </message>
+    <message>
         <source>only a cut chooses the walls it leaves in sheet metal</source>
         <translation>roghnaíonn ach gearrtha na ballaí a fhágann sé i leathán miotail</translation>
     </message>
@@ -60864,6 +61316,14 @@ ament_package()
     <message>
         <source>only a weld symbol has welds</source>
         <translation>níl ach siombail weld le welds</translation>
+    </message>
+    <message>
+        <source>only an ISO Metric, Unified, Whitworth or trapezoidal size can be duplicated into a thread library</source>
+        <translation>ní féidir ach méid ISO Méadrach, Aontaithe, Whitworth nó traipéasóideach a dhúbláil isteach i leabharlann snáithe</translation>
+    </message>
+    <message>
+        <source>only an angle dimension measures another corner of its lines</source>
+        <translation>ní thomhaiseann ach toise uilleach cúinne eile dá línte</translation>
     </message>
     <message>
         <source>only an annotation on a view is hidden or shown again</source>
@@ -62366,6 +62826,10 @@ ament_package()
         <translation>Próifílí priontála a scriosadh: %1</translation>
     </message>
     <message>
+        <source>print settings can only be updated in My library without merging separate materials</source>
+        <translation>Ní féidir na socruithe priontála a nuashonrú ach i Mo leabharlann, gan ábhair ar leithligh a chumasc</translation>
+    </message>
+    <message>
         <source>print_colors must be true or false</source>
         <translation>Ní mór print_colors a bheith fíor nó bréagach</translation>
     </message>
@@ -62560,6 +63024,10 @@ ament_package()
     <message>
         <source>property_types[%1]: the type %2 is defined twice</source>
         <translation>property_types[%1]: tá an cineál %2 sainithe faoi dhó</translation>
+    </message>
+    <message>
+        <source>proven by the item&apos;s history step</source>
+        <translation>cruthaithe ag céim staire an mhír</translation>
     </message>
     <message>
         <source>published on the form</source>
@@ -63100,6 +63568,10 @@ ament_package()
         <translation>aghaidheanna droim ar ais</translation>
     </message>
     <message>
+        <source>review the filament&apos;s print settings before updating</source>
+        <translation>Athbhreithnigh socruithe priontála an fhiliméid sula nuashonraíonn tú iad</translation>
+    </message>
+    <message>
         <source>revolution extent %1 is not known</source>
         <translation>nach bhfuil réabhlóid méid %1 ar eolas</translation>
     </message>
@@ -63588,6 +64060,10 @@ ament_package()
         <translation>deighleoga babhta</translation>
     </message>
     <message>
+        <source>select a material to update in My library</source>
+        <translation>Roghnaigh ábhar le nuashonrú i Mo leabharlann</translation>
+    </message>
+    <message>
         <source>select an occurrence for the %1&apos;s component</source>
         <translation>roghnaigh tarlú don chomhpháirt %1</translation>
     </message>
@@ -63606,6 +64082,10 @@ ament_package()
     <message>
         <source>select features or bodies</source>
         <translation>roghnaigh gnéithe nó coirp</translation>
+    </message>
+    <message>
+        <source>select one preset per material, printer and nozzle</source>
+        <translation>Roghnaigh réamhshocrú amháin do gach teaglaim d’ábhar, de phrintéir agus de shoc</translation>
     </message>
     <message>
         <source>selected sheet domain is not planar</source>
@@ -65420,6 +65900,14 @@ ament_package()
         <translation>that bend</translation>
     </message>
     <message>
+        <source>that is no valid thread size id</source>
+        <translation>ní id bhailí méide snáithe é sin</translation>
+    </message>
+    <message>
+        <source>that size of My library is shadowed by the size of the same id in This project: choose the project&apos;s</source>
+        <translation>tá an méid sin de chuid Mo leabharlann faoi scáth mhéid an id chéanna in An tionscadal seo: roghnaigh méid an tionscadail</translation>
+    </message>
+    <message>
         <source>that version deleted the design: it has nothing to release</source>
         <translation>an leagan sin scriosadh an dearadh: tá sé aon rud a scaoileadh</translation>
     </message>
@@ -67140,6 +67628,10 @@ ament_package()
         <translation>an ga lúbtha thar an chiumhais</translation>
     </message>
     <message>
+        <source>the bend relief beside an end of the face&apos;s bend reaches into a bend beside it on the sheet&apos;s edge: a face whose edge stops further from that bend, or a narrower bend relief in the sheet&apos;s rules, leaves that bend whole</source>
+        <translation>sroicheann an faoiseamh lúbtha cois foircinn de lúbadh an aghaidh lúbadh in aice láimhe ar imeall na leathanaigh: fágann aghaidh a dtagann a ciumhais chun críche níos faide ón lúbadh sin, nó faoiseamh lúbtha níos caoile i rialacha na leathanaigh, an lúbadh sin slán</translation>
+    </message>
+    <message>
         <source>the bend reliefs at the ends of a %1 mm boundary leave no flange</source>
         <translation>ní fhágann na faoisimh lúbtha ag foircinn teorann %1 mm aon flange</translation>
     </message>
@@ -68036,6 +68528,10 @@ ament_package()
         <translation>ní mór tiús an bhun a bheith níos mó ná nialas</translation>
     </message>
     <message>
+        <source>the bound history step does not treat exactly one edge</source>
+        <translation>ní láimhseálann an chéim staire cheangailte ciumhais amháin go beacht</translation>
+    </message>
+    <message>
         <source>the bound length changes its own placement</source>
         <translation>athraíonn an fad faoi cheangal a shocrú féin</translation>
     </message>
@@ -68258,6 +68754,10 @@ ament_package()
     <message>
         <source>the build has no items</source>
         <translation>Níl aon mhíreanna sa tógáil</translation>
+    </message>
+    <message>
+        <source>the built-in thread sizes are MitCad&apos;s and cannot change: duplicate a size into My library or This project</source>
+        <translation>is le MitCad na méideanna snáithe ionsuite agus ní féidir iad a athrú: dúblaigh méid isteach i Mo leabharlann nó isteach in An tionscadal seo</translation>
     </message>
     <message>
         <source>the built-in transfer stopped unexpectedly</source>
@@ -68702,6 +69202,18 @@ ament_package()
     <message>
         <source>the chosen parts of %1 have no bodies to show</source>
         <translation>na codanna roghnaithe de %1 nach bhfuil aon coirp a thaispeáint</translation>
+    </message>
+    <message>
+        <source>the chosen screw comes in no row of %1: the hole %2 gets it as it is</source>
+        <translation>níl an scriú roghnaithe in aon ró de %1: faigheann an poll %2 é mar atá</translation>
+    </message>
+    <message>
+        <source>the chosen screw has no mounting frame or no sizes and lengths: choose another screw</source>
+        <translation>níl fráma feistithe ná méideanna agus faid ag an scriú roghnaithe: roghnaigh scriú eile</translation>
+    </message>
+    <message>
+        <source>the chosen screw is %1 mm thick and the hole %2 is for %3: it is not resized</source>
+        <translation>tá an scriú roghnaithe %1 mm ar tiús agus is do %3 an poll %2: ní athraítear a mhéid</translation>
     </message>
     <message>
         <source>the chunk %1 at an offset has a length of %2, %3 bytes left</source>
@@ -69358,6 +69870,10 @@ ament_package()
     <message>
         <source>the copies could not be taken out: %1</source>
         <translation>Níorbh fhéidir na cóipeanna a thógáil amach: %1</translation>
+    </message>
+    <message>
+        <source>the copies of %1 were mounted by a pattern, not repeated along its profile: edit each mount, or remove the copies and pattern it again</source>
+        <translation>feistíodh cóipeanna %1 le patrún, níor athdhéanadh feadh a phróifíle iad: cuir gach feistiú in eagar, nó bain na cóipeanna agus déan patrún arís</translation>
     </message>
     <message>
         <source>the copies of %1: %2</source>
@@ -70468,6 +70984,10 @@ ament_package()
         <translation>Níl an dearadh in aon tionscadal</translation>
     </message>
     <message>
+        <source>the design is in no project: save it in a project folder first</source>
+        <translation>níl an dearadh in aon tionscadal: sábháil i bhfillteán tionscadail é ar dtús</translation>
+    </message>
+    <message>
         <source>the design is larger than the %1 MB a library&apos;s component may hold</source>
         <translation>go bhfuil an dearadh níos mó ná an %1 MB is féidir le comhpháirt leabharlainne a shealbhú</translation>
     </message>
@@ -70546,6 +71066,10 @@ ament_package()
     <message>
         <source>the design&apos;s SHA-256 is %1, not %2</source>
         <translation>is é SHA-256 an dearaidh ná %1, ní %2</translation>
+    </message>
+    <message>
+        <source>the design&apos;s copy of the same id and version has other values (%1): correct the size&apos;s id or version</source>
+        <translation>tá luachanna eile ag cóip an deartha den id agus den leagan céanna (%1): ceartaigh id nó leagan an mhéide</translation>
     </message>
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
@@ -71178,6 +71702,10 @@ ament_package()
     <message>
         <source>the edge does not run along the face: pick an edge of the face&apos;s plane</source>
         <translation>ní ritheann an chiumhais ar feadh an aghaidh: roghnaigh ciumhais de phlána an aghaidh</translation>
+    </message>
+    <message>
+        <source>the edge extension whose line it is is gone</source>
+        <translation>níl an síneadh ciumhais arb í a líne ann a thuilleadh</translation>
     </message>
     <message>
         <source>the edge faces into a hollow the part closes round</source>
@@ -72292,6 +72820,10 @@ ament_package()
         <translation>na aghaidheanna de %1: %2</translation>
     </message>
     <message>
+        <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>ní dhéanann aghaidheanna painéil a roinneann gearradh amach ina %1 phíosa réigiún amháin an ceann (%2 fuair)</translation>
+    </message>
+    <message>
         <source>the faces of a thread must all be internal or all external</source>
         <translation>ní mór na aghaidheanna snáithe a bheith go léir inmheánach nó go léir seachtrach</translation>
     </message>
@@ -72306,6 +72838,14 @@ ament_package()
     <message>
         <source>the faces of the net cannot all face one way (its surface is one-sided)</source>
         <translation>ní féidir le aghaidheanna an líonta aghaidh a thabhairt ar bhealach amháin (tá a dhromchla aon-thaobhach)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of a face that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
+        <translation>ní dhéanann aghaidheanna phainéal aghaidhe a roinneann gearradh amach ina %1 phíosa réigiún amháin an ceann (%2 fuair)</translation>
+    </message>
+    <message>
+        <source>the faces of the panel of face %1 that a cut-out splits into %2 pieces do not make one region each (%3 found)</source>
+        <translation>ní dhéanann aghaidheanna phainéal aghaidh %1 a roinneann gearradh amach ina %2 phíosa réigiún amháin an ceann (%3 fuair)</translation>
     </message>
     <message>
         <source>the faces of tool mesh %1 do not build a closed solid for the boolean (%2 of %3 left out)</source>
@@ -72422,6 +72962,10 @@ ament_package()
     <message>
         <source>the feature is gone</source>
         <translation>Tá an ghné imithe</translation>
+    </message>
+    <message>
+        <source>the feature is not a custom thread</source>
+        <translation>ní snáithe saincheaptha í an ghné</translation>
     </message>
     <message>
         <source>the feature name is empty</source>
@@ -72548,6 +73092,10 @@ ament_package()
         <translation>téann na hathruithe filament ag airde priontála isteach i dtionscadal slicer: tabhair an slicer (canúint) chun iad a scríobh</translation>
     </message>
     <message>
+        <source>the filament does not match the selected material</source>
+        <translation>Ní mheaitseálann an filiméad an t-ábhar roghnaithe</translation>
+    </message>
+    <message>
         <source>the filament&apos;s density is the material&apos;s density</source>
         <translation>is é dlús an fhiliméad ná dlús na hábhair</translation>
     </message>
@@ -72586,6 +73134,10 @@ ament_package()
     <message>
         <source>the file could not be imported because it needs more memory than the system has left%1: the import was stopped at %2 before the system would end the process, and the design is as it was before the import</source>
         <translation>níorbh fhéidir an comhad a iompórtáil toisc go dteastaíonn níos mó cuimhne uaidh ná mar atá fágtha ag an gcóras%1: stopadh an t-iompórtáil ag %2 sula gcuirfeadh an córas deireadh leis an bpróiseas, agus tá an dearadh mar a bhí sé roimh an iompórtáil</translation>
+    </message>
+    <message>
+        <source>the file could not be read: %1</source>
+        <translation>níorbh fhéidir an comhad a léamh: %1</translation>
     </message>
     <message>
         <source>the file could not be written: %1</source>
@@ -72810,6 +73362,10 @@ ament_package()
     <message>
         <source>the file is outside the project, so the link is not followed; to follow it, move the file into the project, or make the folder that holds both a project (File › New Project…), then Update Link</source>
         <translation>Tá an comhad lasmuigh den tionscadal, mar sin ní leantar an nasc; chun é a leanúint, bog an comhad isteach sa tionscadal, nó déan an fillteán ina bhfuil tionscadal araon (Comhad › Tionscadal Nua…), ansin Nasc Nuashonraithe</translation>
+    </message>
+    <message>
+        <source>the file is too large</source>
+        <translation>tá an comhad rómhór</translation>
     </message>
     <message>
         <source>the file is version %1 of the document; the design uses version %2</source>
@@ -73386,6 +73942,10 @@ ament_package()
     <message>
         <source>the flex query needs the item&apos;s uid</source>
         <translation>tá aitheantas úsáideora na míre ag teastáil ón iarratas fleisc</translation>
+    </message>
+    <message>
+        <source>the fold&apos;s bend relief at an end of its line reaches into a bend beside that end: a fold line that stops further from that bend, or a narrower relief, leaves the bend whole</source>
+        <translation>sroicheann faoiseamh lúbtha an fhillte ag foirceann a línte lúbadh cois an fhoircinn sin: fágann líne fillte a thagann chun críche níos faide ón lúbadh sin, nó faoiseamh níos caoile, an lúbadh slán</translation>
     </message>
     <message>
         <source>the fold&apos;s bend runs through a bead: fold clear of the bead by half its width</source>
@@ -74196,10 +74756,6 @@ ament_package()
         <translation>an poll atá feistithe leis an snáithe: %1</translation>
     </message>
     <message>
-        <source>the hole frame %1 is gone</source>
-        <translation>tá an fráma poill %1 imithe</translation>
-    </message>
-    <message>
         <source>the hole has no position</source>
         <translation>Níl aon seasamh ag an bpoll</translation>
     </message>
@@ -74488,6 +75044,10 @@ ament_package()
         <translation>stopadh an t-iompórtáil sula ndearnadh an dearadh a iompú</translation>
     </message>
     <message>
+        <source>the import would give the list “%1” two sizes designated %2; nothing was imported</source>
+        <translation>thabharfadh an t-iompórtáil dhá mhéid leis an ainmniúchán %2 don liosta “%1”; níor iompórtáladh faic</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>teorainn chuimhne an iompórtála</translation>
     </message>
@@ -74654,6 +75214,10 @@ ament_package()
     <message>
         <source>the item&apos;s fixed length is too short to reach between its ends</source>
         <translation>go bhfuil fad seasta na míre ró-ghearr chun teacht idir a foircinn</translation>
+    </message>
+    <message>
+        <source>the item&apos;s history step rounds no two edges of the face</source>
+        <translation>ní chruinníonn céim staire an mhír aon dá imeall den aghaidh</translation>
     </message>
     <message>
         <source>the item&apos;s nodes are all at one point</source>
@@ -75272,6 +75836,10 @@ ament_package()
         <translation>tá na teorainneacha nó sprioc %1 neamhbhailí</translation>
     </message>
     <message>
+        <source>the line drawn in the view is gone</source>
+        <translation>níl an líne a tarraingíodh san amharc ann a thuilleadh</translation>
+    </message>
+    <message>
         <source>the line has no direction</source>
         <translation>níl aon treo ag an líne</translation>
     </message>
@@ -75322,6 +75890,10 @@ ament_package()
     <message>
         <source>the line&apos;s offset is a number</source>
         <translation>is uimhir é fritháireamh na líne</translation>
+    </message>
+    <message>
+        <source>the lineage key of its reference</source>
+        <translation>eochair shinsearachta a thagartha</translation>
     </message>
     <message>
         <source>the lines and arcs drawn there branch: a boundary is one closed loop</source>
@@ -75390,6 +75962,14 @@ ament_package()
     <message>
         <source>the lip&apos;s side draft needs a draft angle, or a plastic rule to take it from</source>
         <translation>ní mór uillinn dréachta a bheith ag dréacht taobh an liopa, nó riail phlaisteach chun é a ghlacadh ó</translation>
+    </message>
+    <message>
+        <source>the list could not be read: %1</source>
+        <translation>níorbh fhéidir an liosta a léamh: %1</translation>
+    </message>
+    <message>
+        <source>the list has a size designated %1 already</source>
+        <translation>tá méid leis an ainmniúchán %1 sa liosta cheana</translation>
     </message>
     <message>
         <source>the list of releases is not GitHub&apos;s (%1)</source>
@@ -76358,6 +76938,10 @@ ament_package()
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>bheadh an luach nua ró-srianta ar an sceitse: ní ghlacann sé aon saoirse ar shiúl, socraíonn na daoine eile cheana féin gach rud a chuireann srian air</translation>
+    </message>
+    <message>
+        <source>the newer library size cannot be taken: %1</source>
+        <translation>ní féidir glacadh leis an méid leabharlainne is nuaí: %1</translation>
     </message>
     <message>
         <source>the next part number is a whole number from 1 on</source>
@@ -77600,8 +78184,16 @@ ament_package()
         <translation>Déanann an patrún %1 cóipeanna, níos mó ná an %2 a chomhaireamh scála</translation>
     </message>
     <message>
+        <source>the pattern makes no copies of %1: pattern its occurrence, with the Pattern Type Components</source>
+        <translation>ní dhéanann an patrún aon chóipeanna de %1: déan patrún dá tharlú, leis an gCineál Patrún Comhpháirteanna</translation>
+    </message>
+    <message>
         <source>the pattern needs a direction</source>
         <translation>ní mór treo don phatrún</translation>
+    </message>
+    <message>
+        <source>the pattern of %1 fails: %2</source>
+        <translation>theip ar phatrún %1: %2</translation>
     </message>
     <message>
         <source>the pattern offset must be finite</source>
@@ -77666,6 +78258,10 @@ ament_package()
     <message>
         <source>the pattern&apos;s guide curve is gone: its copies are plain copies again</source>
         <translation>tá cuar treorach an phatrúin imithe: is gnáthchóipeanna arís iad a chóipeanna</translation>
+    </message>
+    <message>
+        <source>the pattern: %1</source>
+        <translation>an patrún: %1</translation>
     </message>
     <message>
         <source>the patterned item</source>
@@ -77974,6 +78570,10 @@ ament_package()
     <message>
         <source>the place must be finite, got %1 at %2</source>
         <translation>ní mór an áit a bheith críochnaithe, fuair %1 ag %2</translation>
+    </message>
+    <message>
+        <source>the place of %1 is not an occurrence of the sketch&apos;s component</source>
+        <translation>ní hásc de chomhpháirt na sceitse é áit %1</translation>
     </message>
     <message>
         <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
@@ -78588,6 +79188,10 @@ ament_package()
         <translation>ní mór na pointí a thaispeántar de scamall pointe a bheith ó 1 go %1, fuair %2</translation>
     </message>
     <message>
+        <source>the points the line drawn in the view refers to are no longer in the view</source>
+        <translation>níl na pointí lena dtagraíonn an líne a tarraingíodh san amharc san amharc a thuilleadh</translation>
+    </message>
+    <message>
         <source>the points to draw must be at least 1</source>
         <translation>ní mór na pointí a tharraingt a bheith ar a laghad 1</translation>
     </message>
@@ -78746,6 +79350,10 @@ ament_package()
     <message>
         <source>the print plates write the bodies they hold: leave out visible</source>
         <translation>scríobhann na plátaí priontála na coirp a shealbhaíonn siad: fág amach infheicthe</translation>
+    </message>
+    <message>
+        <source>the print settings changed since the review; reopen Import Presets to review them again</source>
+        <translation>D’athraigh na socruithe priontála tar éis an athbhreithnithe. Oscail Iompórtáil Réamhshocruithe arís chun iad a athbhreithniú</translation>
     </message>
     <message>
         <source>the print settings were imported before their templates were read, so the printer&apos;s start and end G-code and other template values may be the base preset&apos;s: import the printer and its materials again with Import from Slicer…, the first row of Send to Slicer</source>
@@ -79472,8 +80080,20 @@ ament_package()
         <translation>go bhfuil réamhaisnéisí an tionóil cothrom le dáta</translation>
     </message>
     <message>
+        <source>the proofs name an edge in several histories</source>
+        <translation>ainmníonn na cruthúnais ciumhais i stair éagsúla</translation>
+    </message>
+    <message>
+        <source>the proofs of the edge recipe&apos;s topology name different edges</source>
+        <translation>ainmníonn cruthúnais thopeolaíocht oideas an chiumhais ciumhaiseanna éagsúla</translation>
+    </message>
+    <message>
         <source>the property forms file is from a newer version of MitCad</source>
         <translation>Is é an comhad foirmeacha maoine ó leagan níos nuaí de MitCad</translation>
+    </message>
+    <message>
+        <source>the property name %1 holds a brace</source>
+        <translation>tá lúibín craobhach in ainm an airí %1</translation>
     </message>
     <message>
         <source>the pull direction has no length</source>
@@ -80484,6 +81104,10 @@ ament_package()
         <translation>tógtar an cuar céanna níos mó ná uair amháin: bain an roghnú arís</translation>
     </message>
     <message>
+        <source>the same id and version were seen with other values (%1): correct the size&apos;s id or version</source>
+        <translation>chonacthas an id agus an leagan céanna le luachanna eile (%1): ceartaigh id nó leagan an mhéide</translation>
+    </message>
+    <message>
         <source>the same on the remote</source>
         <translation>mar an gcéanna ar an iargúlta</translation>
     </message>
@@ -81402,6 +82026,10 @@ ament_package()
         <translation>tá an sceitse i gcomhpháirt eile</translation>
     </message>
     <message>
+        <source>the sketch is not in the design</source>
+        <translation>níl an sceitse sa dearadh</translation>
+    </message>
+    <message>
         <source>the sketch is not on a curved face</source>
         <translation>níl an sceitse ar aghaidh chuartha</translation>
     </message>
@@ -82046,6 +82674,10 @@ ament_package()
         <translation>ní mór fiacla na gréine a bheith ina slánuimhir de 5 ar a laghad</translation>
     </message>
     <message>
+        <source>the supplementary angle is flipped from the sector it measures: give it without the rays&apos; ways</source>
+        <translation>aistrítear an uillinn fhorlíontach ón earnáil a thomhaiseann sí: tabhair í gan treoracha na gathanna</translation>
+    </message>
+    <message>
         <source>the support plane has no frame (its axes are parallel)</source>
         <translation>níl aon fhráma ag an plána tacaíochta (tá a aiseanna comhthreomhar)</translation>
     </message>
@@ -82550,8 +83182,24 @@ ament_package()
         <translation>an tríú slabhra: %1</translation>
     </message>
     <message>
+        <source>the thread came from no thread library</source>
+        <translation>ní tháinig an snáithe ó aon leabharlann snáithe</translation>
+    </message>
+    <message>
+        <source>the thread has no designation: give the library size one</source>
+        <translation>níl ainmniúchán ag an snáithe: tabhair ceann don mhéid leabharlainne</translation>
+    </message>
+    <message>
         <source>the thread length must be greater than zero, got %1</source>
         <translation>ní mór an fad snáithe a bheith níos mó ná nialas, fuair %1</translation>
+    </message>
+    <message>
+        <source>the thread library has no such size</source>
+        <translation>níl a leithéid de mhéid sa leabharlann snáithe</translation>
+    </message>
+    <message>
+        <source>the thread list was changed outside MitCad since it was shown: refresh the Thread Library and try again</source>
+        <translation>athraíodh an liosta snáithe lasmuigh de MitCad ó taispeánadh é: athnuaigh an Leabharlann snáithe agus bain triail eile as</translation>
     </message>
     <message>
         <source>the thread offset must not be negative, got %1</source>
@@ -82564,6 +83212,10 @@ ament_package()
     <message>
         <source>the thread reaches the end of the wall where it is to fade out: a fade needs wall past the thread</source>
         <translation>Sroicheann an snáithe deireadh an bhalla nuair a bhíonn sé le céimnithe amach: ní mór balla pas a fháil sa snáithe</translation>
+    </message>
+    <message>
+        <source>the thread whose lines the dimension was picked on is gone</source>
+        <translation>tá an snáithe ar ar roghnaíodh an toise ar a línte imithe</translation>
     </message>
     <message>
         <source>the thread&apos;s %1 must be a finite length of 0 or more, got %2</source>
@@ -82620,6 +83272,10 @@ ament_package()
     <message>
         <source>the thread&apos;s undercut runs past the end of the wall: narrow the undercut or shorten the thread</source>
         <translation>ritheann an snáithe faoi bhun deireadh an bhalla: caol an t-uasghearradh nó giorraigh an snáithín</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s values could not be read</source>
+        <translation>níorbh fhéidir luachanna an tsnáithe a léamh</translation>
     </message>
     <message>
         <source>the three planes do not meet in one point</source>
@@ -82808,6 +83464,10 @@ ament_package()
     <message>
         <source>the tools do not close off the region of a cell: it is open where the surfaces end; extend them or add a surface or a plane across the gap</source>
         <translation>ní dhúnann na huirlisí réigiún cille: tá sé oscailte nuair a chríochnaíonn na dromchlaí; iad a leathnú nó dromchla nó plána a chur leis thar an mbearna</translation>
+    </message>
+    <message>
+        <source>the topology of its edge recipe (%1)</source>
+        <translation>topeolaíocht a oideas ciumhais (%1)</translation>
     </message>
     <message>
         <source>the torus section is too large for its diameter</source>
@@ -83266,6 +83926,10 @@ ament_package()
         <translation>nach bhfuil an dearcadh a thaispeáint ar an gcorp %1%2</translation>
     </message>
     <message>
+        <source>the view does not show the body of the thread&apos;s lines</source>
+        <translation>ní thaispeánann an t-amharc corp línte an tsnáithe</translation>
+    </message>
+    <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>ní thaispeánann an t-amharc an corp ar a roghnaíodh an imlíne</translation>
     </message>
@@ -83304,6 +83968,10 @@ ament_package()
     <message>
         <source>the view sees no tangent point of the circle that way</source>
         <translation>níl aon phointe tangent ar an gciorcal le feiceáil sa treo sin</translation>
+    </message>
+    <message>
+        <source>the view sees the thread at a slant: its diameter is measured from the side or end on</source>
+        <translation>feiceann an t-amharc an snáithe ar sceabha: tomhaistear a thrastomhas ón taobh nó ón ceann</translation>
     </message>
     <message>
         <source>the view shows no edge of the %1 joint of %2 and %3</source>
@@ -84286,8 +84954,16 @@ ament_package()
         <translation>Níl aon phainéal sa bhileog seo</translation>
     </message>
     <message>
+        <source>this thread size is conflicting: its id and version were seen with other values. Correct its id or version in the Thread Library first</source>
+        <translation>tá coimhlint ag an méid snáithe seo: chonacthas a id agus a leagan le luachanna eile. Ceartaigh a id nó a leagan sa Leabharlann snáithe ar dtús</translation>
+    </message>
+    <message>
         <source>those points are not kept on the sketch plane</source>
         <translation>nach gcoinnítear na pointí sin ar an plána sceitse</translation>
+    </message>
+    <message>
+        <source>thread library command</source>
+        <translation>ordú leabharlainne snáithe</translation>
     </message>
     <message>
         <source>thread mill</source>
@@ -84296,6 +84972,10 @@ ament_package()
     <message>
         <source>thread type %1 is not supported</source>
         <translation>Ní thacaítear le cineál snáithe %1</translation>
+    </message>
+    <message>
+        <source>thread_library.save_size takes a custom thread (`feature`) or its `major` diameter and `pitch` (and `basis`)</source>
+        <translation>glacann thread_library.save_size le snáithe saincheaptha (`feature`) nó lena thrastomhas `major` agus a phas `pitch` (agus `basis`)</translation>
     </message>
     <message>
         <source>threading at a constant surface speed</source>
@@ -85786,6 +86466,10 @@ ament_package()
         <translation>i gcás ina luíonn a tiús ní raibh léite</translation>
     </message>
     <message>
+        <source>where walls of the sheet meet without a bend, a rip would shorten a formed bend that a hole or cut-out across it splits; the conversion cannot end such a bend at a rip</source>
+        <translation>san áit a gcastar ballaí na leatháin ar a chéile gan lúbadh, ghearrfadh rip lúbadh múnlaithe a roinneann poll nó gearradh amach trasna air; ní féidir leis an tiontú lúbadh den sórt sin a chríochnú ag rip</translation>
+    </message>
+    <message>
         <source>where walls of the sheet meet without a bend, the rip leaves no room for a formed bend; make the Corner Gap smaller</source>
         <translation>san áit a mbuaileann ballaí den bhileog le chéile gan lúb, ní fhágann an sracadh spás do lúb fhoirmithe; laghdaigh an Bhearna Cúinne</translation>
     </message>
@@ -85892,6 +86576,10 @@ ament_package()
         <translation>comhaid á scríobh</translation>
     </message>
     <message>
+        <source>written by a newer MitCad (schema version %1; this MitCad reads up to %2): not loaded</source>
+        <translation>scríobh MitCad níos nuaí é (leagan scéime %1; léann an MitCad seo suas go %2): níor luchtaíodh</translation>
+    </message>
+    <message>
         <source>yes or no</source>
         <translation>tá nó níl</translation>
     </message>
@@ -85970,10 +86658,6 @@ ament_package()
     <message>
         <source>“%1” is no body</source>
         <translation>Níl aon chorp i “%1”</translation>
-    </message>
-    <message>
-        <source>“%1” is no choice for a preset of a name the target has: copy or override</source>
-        <translation>Níl aon rogha ag “%1” le haghaidh réamhshocrú ainm atá ag an sprioc: cóip nó sárú</translation>
     </message>
     <message>
         <source>“%1” is no color #RRGGBB</source>

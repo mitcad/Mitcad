@@ -902,4 +902,66 @@ ShapePtr seams_moved_from(const Shape& target, const Shape& tool) {
   return current;
 }
 
+ShapePtr seams_moved_from_lone_edges(const Shape& body) {
+  // How far (mm) a point of an edge may lie from the seam's line and still
+  // count as on it: the boolean leaves the cut's edge on the line itself.
+  constexpr double kOnLine = 1e-4;
+  BRep_Builder builder;
+  TopoDS_Compound lone;
+  builder.MakeCompound(lone);
+  int found = 0;
+  try {
+    OCC_CATCH_SIGNALS
+    for (int f = 0; f < body.face_count(); ++f) {
+      const TopoDS_Face face = TopoDS::Face(body.face(f).Oriented(TopAbs_FORWARD));
+      const std::optional<Round> round = round_of(face);
+      if (!round) {
+        continue;
+      }
+      bool seam = false;
+      for (TopExp_Explorer it(face, TopAbs_EDGE); it.More() && !seam; it.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+        seam = !BRep_Tool::Degenerated(edge) && BRep_Tool::IsClosed(edge, face);
+      }
+      if (!seam) {
+        continue;
+      }
+      for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+        if (BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, face)) {
+          continue;
+        }
+        // Every point of the edge off the axis on the line at u = 0, which
+        // is the seam's (round_of: a point's angle is its u).
+        int counted = 0;
+        bool along = true;
+        for (const gp_Pnt& point : edge_points(edge)) {
+          const std::optional<double> a = round->angle(point);
+          if (!a) {
+            continue;
+          }
+          const gp_Pnt local =
+              round->location.IsIdentity() ? point : point.Transformed(round->location.Transformation().Inverted());
+          const double off = std::min(*a, kTurn - *a) * round->radial(local).Magnitude();
+          if (off > kOnLine) {
+            along = false;
+            break;
+          }
+          ++counted;
+        }
+        if (along && counted >= 2) {
+          builder.Add(lone, edge);
+          ++found;
+        }
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return nullptr;
+  }
+  if (found == 0) {
+    return nullptr;
+  }
+  return seams_moved_from(body, Shape(lone));
+}
+
 } // namespace mitcad::geometry::detail

@@ -1166,6 +1166,101 @@ bool LayoutUserLayer::moveGroupToTab(const CommandLayout& defaults, const QStrin
   return true;
 }
 
+bool LayoutUserLayer::renameGroup(const CommandLayout& defaults, const QString& tab, const QString& from,
+                                  const QString& to) {
+  if (defaults.group(tab, to) == nullptr || defaults.group(tab, from) != nullptr) {
+    return false;
+  }
+  const QString oldPlace = tab + QLatin1Char('/') + from;
+  const QString newPlace = tab + QLatin1Char('/') + to;
+  // The place renamed when it is the group's or one of its submenus'.
+  const auto renamed = [&oldPlace, &newPlace](const QString& place) -> QString {
+    if (place == oldPlace || place.startsWith(oldPlace + QLatin1Char('/'))) {
+      return newPlace + place.mid(oldPlace.size());
+    }
+    return QString();
+  };
+  bool changed = false;
+  for (LayoutChange& change : changes) {
+    if (change.op == LayoutChange::Op::Group) {
+      if (change.place != tab) {
+        continue;
+      }
+      if (change.id == from) {
+        change.id = to;
+        changed = true;
+      }
+      if (change.after == from) {
+        change.after = to;
+        changed = true;
+      }
+      continue;
+    }
+    const QString place = renamed(change.place);
+    if (!place.isEmpty()) {
+      change.place = place;
+      changed = true;
+    }
+  }
+  for (QString& hidden : hiddenGroups) {
+    const QString place = renamed(hidden);
+    if (!place.isEmpty()) {
+      hidden = place;
+      changed = true;
+    }
+  }
+  hiddenGroups.removeDuplicates();
+  // The maps' keys renamed; a key the new name already has keeps its value.
+  const auto renameKeys = [&renamed, &changed](auto& map) {
+    const QStringList keys = map.keys();
+    for (const QString& key : keys) {
+      const QString place = renamed(key);
+      if (place.isEmpty()) {
+        continue;
+      }
+      const auto value = map.take(key);
+      if (!map.contains(place)) {
+        map.insert(place, value);
+      }
+      changed = true;
+    }
+  };
+  renameKeys(submenuButtons);
+  renameKeys(buttonOrders);
+  return changed;
+}
+
+bool LayoutUserLayer::moveCommandChanges(const CommandLayout& defaults, const QString& id, const QString& from,
+                                         const QString& to) {
+  if (defaults.commandPlace(to, id) != to || !defaults.commandPlace(from, id).isEmpty()) {
+    return false;
+  }
+  const auto added = [this, &id](const QString& place) {
+    return std::any_of(changes.begin(), changes.end(), [&id, &place](const LayoutChange& change) {
+      return change.op == LayoutChange::Op::Add && change.place == place && change.id == id;
+    });
+  };
+  // The user's own additions stay theirs: a command the user added back to
+  // `from` keeps its changes there, and the user's own move of the command
+  // into `to` (a hide at `from` and an add at `to`) stays as it is: its
+  // hide is moot once the default has the command at `to` too.
+  if (added(from)) {
+    return false;
+  }
+  const bool addedThere = added(to);
+  bool changed = false;
+  for (LayoutChange& change : changes) {
+    if (change.place != from || change.id != id) {
+      continue;
+    }
+    if (change.op == LayoutChange::Op::Button || (change.op == LayoutChange::Op::Hide && !addedThere)) {
+      change.place = to;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 CommandLayout LayoutUserLayer::applied(const CommandLayout& base) const {
   CommandLayout layout = base;
   for (const LayoutChange& change : changes) {
@@ -1485,7 +1580,18 @@ void CommandLayoutStore::load() {
   if (groupMoved) {
     qInfo().noquote() << QStringLiteral("Layout: the user's changes of SOLID/ASSEMBLE also applied to ASSEMBLY/ASSEMBLE");
   }
-  if (pinsMoved || groupMoved) {
+  // The Build tab's PROFILE group renamed PLACE, with Mount Component moved
+  // into it from CONNECT (mitcad#4609): a layer saved before keeps its
+  // changes of both, once (neither does anything again: the default has
+  // no PROFILE group and no Mount Component in CONNECT).
+  const bool groupRenamed = m_user.renameGroup(m_defaults, QStringLiteral("BUILD"), QStringLiteral("PROFILE"),
+                                               QStringLiteral("PLACE"));
+  const bool mountMoved = m_user.moveCommandChanges(m_defaults, QStringLiteral("build.mount"),
+                                                    QStringLiteral("BUILD/CONNECT"), QStringLiteral("BUILD/PLACE"));
+  if (groupRenamed || mountMoved) {
+    qInfo().noquote() << QStringLiteral("Layout: the user's changes of BUILD/PROFILE applied to BUILD/PLACE");
+  }
+  if (pinsMoved || groupMoved || groupRenamed || mountMoved) {
     save();
   }
   apply();

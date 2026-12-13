@@ -518,6 +518,9 @@ struct VariantHead {
     /// Edges this evaluation found, so restoring it also records them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     found_edges: Vec<crate::topo::EdgeName>,
+    /// Where they were (mitcad#4547), so restoring it also records that.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    edge_places: Vec<(crate::topo::EdgeName, [f64; 3])>,
 }
 
 /// A stored result: its head and its shapes, zlib-compressed.
@@ -1051,6 +1054,7 @@ impl ResultStore {
                 setback_corners: output.setback_corners.clone(),
                 made_from: output.made_from.clone(),
                 found_edges: output.found_edges.clone(),
+                edge_places: output.edge_places.clone(),
             },
             shapes,
         };
@@ -1423,6 +1427,7 @@ fn restore<K: Kernel>(
         found_edges: head.found_edges.clone(),
         // The store only writes successful results.
         gone_edges: Vec::new(),
+        edge_places: head.edge_places.clone(),
         // Not stored: construction features are not storable (mitcad#3529).
         path_limits: None,
         // Not stored: a Composite Curve is not storable (mitcad#3866).

@@ -6,14 +6,15 @@ command view.fit
 expect-model-bodies 2 8000
 command solid.extrude
 expect-log 'Command Extrude started'
+mark
 focus-widget input_distance
 key ctrl+a
 type 50
 expect-log '^Extrude Distance: 50( mm)? = 50 mm$'
-# Leaving the distance field starts its preview. Let that preview suggest
-# Join before opening the popup to choose the starting operation by hand.
+# Leaving the distance field starts its preview. Wait for the operation
+# suggestion before explicitly choosing the starting operation to convert.
 key Tab
-wait-log '^Extrude: automatic Operation = Join$'
+wait-log '^Extrude: automatic Operation = (Join|Cut)$'
 wait-idle
 qt-choice input_operation "${MITCAD_CONVERSION_START_LABEL}"
 button '^OK$'

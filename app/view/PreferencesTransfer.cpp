@@ -65,6 +65,8 @@
 #include "OriginPlaneNames.hpp"
 #include "SelectionLook.hpp"
 #include "ConstrainedCurveLook.hpp"
+#include "ProfileFillLook.hpp"
+#include "ProjectedCurveWidth.hpp"
 #include "SmallCirclesPreference.hpp"
 #include "TransparencyPreference.hpp"
 #include "PointerPreference.hpp"
@@ -72,6 +74,7 @@
 #include "BodyEdgeLook.hpp"
 #include "ShadedBrightnessPreference.hpp"
 #include "VersionWatermark.hpp"
+#include "../framework/MessageBandHints.hpp"
 
 namespace mitcad {
 namespace {
@@ -426,6 +429,15 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
                                    QStringLiteral("sketch/constrainedLineWidth")},
                                   [] { return ConstrainedCurveLook::load(QSettings()); },
                                   [](const ConstrainedCurveLook& look) { saveConstrainedCurveLook(look); });
+    // The sketches' region fill (mitcad#4496).
+    through<ProfileFillLook>(before,
+                             {QStringLiteral("sketch/profileFillColor"), QStringLiteral("sketch/profileFillOpacity")},
+                             [] { return ProfileFillLook::load(QSettings()); },
+                             [](const ProfileFillLook& look) { saveProfileFillLook(look); });
+    // The projected curves' line width (mitcad#4536).
+    through<ProjectedLineWidth>(before, {QStringLiteral("sketch/projectedLineWidth")},
+                                [] { return loadProjectedLineWidth(QSettings()); },
+                                [](const ProjectedLineWidth& width) { saveProjectedLineWidth(width); });
     through<OriginDisplay>(
         before,
         {QStringLiteral("view/originStyle"), QStringLiteral("view/originSize"), QStringLiteral("view/originSizeMm")},
@@ -522,6 +534,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // The orientation cube's place (mitcad#3347): every view follows.
     through<CubePlace>(before, {cubePlaceKey()}, [] { return savedCubePlace(); },
                        [](const CubePlace& place) { saveCubePlace(place); });
+    // Hints in the message band (mitcad#4535): every window's band follows.
+    through<bool>(before, {messageBandHintsKey()}, [] { return savedMessageBandHints(); },
+                  [](const bool& shown) { saveMessageBandHints(shown); });
     const ThemeChoice themeNow = themePreference();
     if (themeNow != was.theme) {
       applyThemePreference(themeNow);
@@ -549,6 +564,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // Show Autoselect after sketching (mitcad#3797): every window's idle
     // card as imported.
     emit sketch::SketchPreferenceNotifier::instance().autoselectChanged(sketch::showAutoselectAfterSketching());
+    // Keep the selection after a constraint (mitcad#4537): every Sketch
+    // Palette's Keep selection as imported.
+    emit sketch::SketchPreferenceNotifier::instance().keepSelectionChanged(sketch::keepSelectionAfterConstraint());
     if (generalChanged) {
       generalChanged();
     }

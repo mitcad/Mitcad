@@ -712,9 +712,17 @@ fn dressup_edges_match_the_reference_dumps() {
                         missing += 1;
                         continue;
                     }
-                    if mine.len() == theirs.len()
-                        && mine.iter().all(|m| theirs.iter().any(|t| near(m, t)))
-                    {
+                    // Edges the history step proves (mitcad#4375) are the
+                    // whole chain the item rounded: the dump's among them.
+                    let stepped = ours[s].edges.iter().flatten().any(|r| {
+                        matches!(r, ir::Reference::Edge(fp) if fp.f3d.as_ref()
+                            .and_then(|f| f.found.as_deref())
+                            .is_some_and(design::inputs::proven_by_step))
+                    });
+                    let chain = stepped && theirs.iter().all(|t| mine.iter().any(|m| near(m, t)));
+                    let same = mine.len() == theirs.len()
+                        && mine.iter().all(|m| theirs.iter().any(|t| near(m, t)));
+                    if chain || same {
                         found += 1;
                     } else {
                         differ.push(format!("{what}: set {s}: {mine:?}, dump {theirs:?}"));
@@ -2234,4 +2242,83 @@ fn construction_item_names_match_the_reference_dumps() {
     }
     assert!(differ.is_empty(), "{differ:#?}");
     assert!(agree > 0 || models_dir().is_none());
+}
+
+/// Fillet and chamfer edges proven by the item's history step (mitcad#4375,
+/// `inputs::step_proofs`, whatever the names find): each set's edges in the
+/// dump are among the edges the step proves for that set (by the middle
+/// point; a tangent chain's other edges come with the one picked).
+#[test]
+fn step_proven_dressup_edges_match_the_reference_dumps() {
+    let Some(dir) = models_dir() else {
+        eprintln!("reference models not found; skipped");
+        return;
+    };
+    let (mut agree, mut unproven) = (0usize, 0usize);
+    let mut dressups = false;
+    let mut differ = Vec::new();
+    let near = |a: &ir::Vec3, b: &ir::Vec3| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-6);
+    for (id, f3d, json) in models(&dir) {
+        let text = std::fs::read_to_string(&json).unwrap();
+        let reference = ir::Dump::from_json(&text).unwrap_or_else(|e| panic!("{id}: {e}"));
+        let documents = design::documents(&f3d).unwrap_or_else(|e| panic!("{id}: {e}"));
+        let Some((label, doc)) = documents.into_iter().next() else {
+            continue;
+        };
+        let decoded = design::decode_document(&doc, &label).unwrap_or_else(|e| panic!("{id}: {e}"));
+        let Some(dump) = decoded.dump else { continue };
+        let proofs = design::inputs::step_proofs(&dump, &doc);
+        for kind in ["FilletFeature", "ChamferFeature"] {
+            let positions: Vec<usize> = dump
+                .timeline_items()
+                .iter()
+                .enumerate()
+                .filter(|(_, i)| i.object_type() == Some(kind))
+                .map(|(p, _)| p)
+                .collect();
+            for (k, item) in of_kind(&reference, kind).into_iter().enumerate() {
+                dressups = true;
+                let Some(position) = positions.get(k) else {
+                    continue;
+                };
+                let what = format!("{id}: {}", item.name().unwrap_or("?"));
+                let Some((_, sets)) = proofs.iter().find(|(p, _)| p == position) else {
+                    unproven += 1;
+                    continue;
+                };
+                let dumped = edge_sets(item);
+                if dumped.len() != sets.len() {
+                    differ.push(format!(
+                        "{what}: {} sets, dump {}",
+                        sets.len(),
+                        dumped.len()
+                    ));
+                    continue;
+                }
+                for (s, (theirs, proven)) in dumped.iter().zip(sets).enumerate() {
+                    let theirs = mid_points(theirs);
+                    if theirs.is_empty() {
+                        continue;
+                    }
+                    if theirs.iter().all(|t| proven.iter().any(|p| near(t, p))) {
+                        agree += 1;
+                    } else {
+                        differ.push(format!(
+                            "{what}: set {s}: proven {proven:?}, dump {theirs:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "fillet and chamfer sets proven by the history step: {agree} agree, {} differ, \
+         {unproven} items not proven",
+        differ.len()
+    );
+    for d in &differ {
+        println!("  {d}");
+    }
+    assert!(differ.is_empty(), "{differ:#?}");
+    assert!(agree > 0 || !dressups);
 }

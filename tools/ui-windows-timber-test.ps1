@@ -61,7 +61,7 @@ Timber-Init
 Ui-StartApp 'timber-new'
 Ui-Mark
 Ui-Step 'the BUILD tab'                  { Ui-ClickTab 'BUILD' }
-Ui-ExpectNew 'Ribbon BUILD/PROFILE at' 'its PROFILE group'
+Ui-ExpectNew 'Ribbon BUILD/PLACE at' 'its PLACE group'
 Ui-ExpectLog 'Ribbon button build.timber at' 'the Timber button on the BUILD tab'
 
 Write-Host '--- 1. The pickers, the first start'

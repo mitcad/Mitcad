@@ -117,6 +117,9 @@ private:
   // and the table read again when it is activated in another edit.
   void updateScope();
   bool event(QEvent* event) override;
+  // Logs the tab the window opens on: the window is kept, and so is its
+  // tab (mitcad#4492).
+  void showEvent(QShowEvent* event) override;
   ParameterEditScope m_scope;
   QLabel* m_scopeNote = nullptr;
   QString m_loggedScope;
@@ -151,8 +154,9 @@ private:
   configurations::Report m_options;
   QStringList m_optionRows; // for the log
   QString m_loggedOptions;
-  // Two tabs (mitcad#667): Parameters (the table above) and Tables, the
-  // design's tables of data that formulas look up (TablesPage).
+  // The tabs (mitcad#667, mitcad#4492): User Parameters and Model
+  // Parameters (the table above, below), Form and Tables, the design's
+  // tables of data that formulas look up (TablesPage).
   QTabWidget* m_tabs = nullptr;
   TablesPage* m_tablesPage = nullptr;
 
@@ -207,7 +211,16 @@ private:
   // refuses stays typed in the row, with the reason in the message line.
   // Each user parameter's row ends in a delete button, disabled with what
   // uses the parameter in its tooltip; deleting is undone as any change.
+  //
+  // A group's Add User Parameter (mitcad#4495, GitHub mitcad/Mitcad#1575):
+  // each draft has its destination, `group`: empty for the row at the end
+  // of User Parameters, a group's full path for a row at the top of that
+  // group (after its subgroups), whose parameter `add_parameter` makes in
+  // the group. One draft is typed in at a time (m_new); the others keep
+  // what was typed in them, each in its own row (m_drafts), and a group's
+  // draft with nothing typed is dropped when another one takes over.
   struct NewRow {
+    QString group;
     QString name;
     QString unit; // the model's unit: empty for Number
     bool unitChosen = false; // else the design's length unit
@@ -218,17 +231,33 @@ private:
     // the line when the row is typed in again while the line still says it
     // (mitcad#3049).
     QString message;
+    // Whether anything was typed in it that a takeover must keep.
+    bool typed() const { return !name.isEmpty() || !expression.isEmpty() || !comment.isEmpty(); }
   };
   // The new row's refusal or cancel said in the message line, and that line
   // taken away again when the row changes while the line still says it
   // (mitcad#3049).
   void setNewRowMessage(const QString& text);
   void clearNewRowMessage();
+  // The row of the draft typed in now (m_new), wherever it is.
   QTreeWidgetItem* newRow() const;
   void addNewRow(QTreeWidgetItem* users, const QString& after);
+  // A draft's row, not yet in the table (mitcad#4495).
+  QTreeWidgetItem* makeDraftRow(NewRow& draft);
+  // The draft for `group` made the one typed in (mitcad#4495): the one
+  // typed in before is kept with its destination when anything was typed
+  // in it (User Parameters' always). False when it already was.
+  bool activateDraft(const QString& group);
+  // The draft for `group`: m_new's or a kept one's; null for none.
+  NewRow* draftOf(const QString& group);
   void newRowEdited(QTreeWidgetItem* item, int column);
   void newRowEditorClosed(int column, int hint);
   void createFromNewRow(bool asked);
+  // The draft for `group` made a parameter in that group (mitcad#4495),
+  // also when another draft is typed in meanwhile.
+  void createFromDraft(bool asked, const QString& group);
+  QHash<QString, NewRow> m_drafts;          // the drafts not typed in now, by destination
+  QHash<QString, QString> m_loggedDraftRows; // the groups' drafts as last told
   // Edit Formula for the empty row (mitcad#2290), from its Expression
   // cell's fx (whose editing ends first, without applying it) or the
   // Edit Formula… button, with `text`: OK makes the row a parameter with
@@ -266,7 +295,6 @@ private:
   void openGroupFormProperties(const QString& group);
   void runFormPropertiesCommands(const QString& subject, const QJsonArray& commands);
   void showFormMenu(const QString& name, const QString& group, const QPoint& global);
-  QWidget* m_parametersPage = nullptr;
   QScrollArea* m_formPage = nullptr;
   ParameterForm* m_form = nullptr;
 
@@ -298,13 +326,18 @@ private:
   // (the button's tooltip says so while they do) and the message line says
   // what was cleared. What the row holds stays typed.
   void addUserParameter();
+  // A group's Add User Parameter (mitcad#4495, GitHub mitcad/Mitcad#1575):
+  // as the button, with the draft at the top of the group given by its
+  // full path; the group and the groups around it opened when closed.
+  // `group` empty: the button's row at the end of User Parameters.
+  void addUserParameterIn(const QString& group);
   void updateAddParameterTip(bool rowHidden);
   QPushButton* m_addParameter = nullptr;
 
   // Grouping by model location or by parameter name (mitcad#3255, GitHub
   // mitcad/Mitcad#957; ParameterLocations.hpp). Two lists above the table:
-  // No grouping (the default: the table as without it, with the user's
-  // own groups), Group by model location or Group by parameter name, and
+  // Standard view (the default, No grouping until mitcad#4492: the table
+  // as without it, with the user's own groups), Group by model location or Group by parameter name, and
   // the scope, User parameters or All parameters (disabled while not
   // grouped). Both views come from the model's `parameter_locations`
   // answer and are read again at each refresh, so they follow a sketch
@@ -317,7 +350,7 @@ private:
   // parameters by the table's sort. Every parameter's row is the editable
   // row of the table, wherever it is. With User parameters the model
   // parameters stay under their features in Model Parameters; with All
-  // parameters one section, Parameters, takes all. The choice is kept per
+  // parameters each parameter tab groups its own kind (mitcad#4492). The choice is kept per
   // design (ParameterGroupingChoice::load), and the heading rows opened or
   // closed are kept per design for the session. A right-click on a name of
   // a model path offers Find in Browser and Find in Timeline when it has
@@ -326,10 +359,13 @@ private:
   void followDesign();
   void chooseGrouping(const ParameterGroupingChoice& choice, const QString& by);
   void updateGroupingControls();
+  // The grouped rows of one kind (`models`: the model parameters, else
+  // the user parameters) in `section`, their headings' log parts added to
+  // `logged`; the first row of `current`, if any.
   QTreeWidgetItem* addGroupedRows(QTreeWidgetItem* section, const QJsonArray& parameters,
-                                  const std::vector<int>& order, bool all,
+                                  const std::vector<int>& order, bool models,
                                   const QHash<QString, QVector<ParameterReference>>& locations,
-                                  const QString& current);
+                                  const QString& current, QStringList& logged);
   QTreeWidgetItem* addHeadingRow(QTreeWidgetItem* parent, ParameterHeading::Kind kind, const QString& key,
                                  const QString& label, const ModelPath& path, const QString& detail);
   bool showPathMenu(QTreeWidgetItem* item, const QPoint& at);
@@ -342,6 +378,46 @@ private:
   QHash<QString, ModelPath> m_paths; // the heading rows' paths by their keys
   Navigation m_navigation;
   QString m_loggedGrouped;       // the grouped view as shown
+
+  // User Parameters and Model Parameters (mitcad#4492, GitHub
+  // mitcad/Mitcad#1572): two tabs for the one table, each showing its kind
+  // of parameter. The table's pane (its row of buttons and lists, the rows
+  // and the message line) moves to the parameter tab shown; the other
+  // tab's sections are hidden (applyFilter): User Parameters shows
+  // Published, User Parameters with its groups and the empty row, Model
+  // Parameters the model's parameters under their owners. Grouped with
+  // All parameters, each tab's section holds its own kind's grouped rows.
+  // Add User Parameter and New Group… are User Parameters' only.
+  enum class ParameterPage { User, Model };
+  void showParameterPage(QWidget* page);
+  // Whether a row's section is on the parameter tab shown.
+  bool onPage(const QTreeWidgetItem* item) const;
+  ParameterPage m_page = ParameterPage::User;
+  QWidget* m_userPage = nullptr;
+  QWidget* m_modelPage = nullptr;
+  QWidget* m_tablePane = nullptr;
+
+  // The tabs dragged into another order (mitcad#4492): kept as a user's
+  // setting (parameters/tabOrder) by the pages' own names (user, model,
+  // form, tables), restored when the window opens.
+  static QString pageId(const QWidget* page);
+  QString tabLabel(const QWidget* page) const;
+  void saveTabOrder();
+  void tabShown(int index);
+
+  // Search across the tabs (mitcad#4492; the interaction of Preferences'
+  // search): above every tab, it filters both parameter tables as before
+  // (names, comments, groups, uses; Only limited still applies) and finds
+  // the Form's shown labels, help and values and the Tables' names,
+  // comments, column labels and cells (ParametersSearch). Every matching
+  // tab's title takes the search's colour; the tab shown stays when it
+  // matches, else the first matching tab in the tabs' order opens, and its
+  // first hit is brought into view. The keyboard stays in Search.
+  // Cleared, the marks go and each page is as without a search.
+  void searchTabs(bool open);
+  void revealHit(QWidget* page);
+  bool m_searching = false; // a tab opened by the search keeps the keyboard in Search
+  QString m_loggedSearch;
 };
 
 } // namespace mitcad

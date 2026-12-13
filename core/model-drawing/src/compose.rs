@@ -287,7 +287,9 @@ pub struct PlacedView {
     /// Faces shaded under the lines, each a polygon in view coordinates
     /// with its gradient in its body's colour (mitcad#2660), the farthest
     /// first.
-    pub shading: Vec<(Vec<P2>, Gradient)>,
+    /// Shared with the drawing cache's shading where the view has no
+    /// breaks (mitcad#4558: not copied for every sheet drawn).
+    pub shading: std::sync::Arc<Vec<(Vec<P2>, Gradient)>>,
     /// The holes of the bodies it shows (indices into the sheet's holes);
     /// all of them when None.
     pub holes: Option<Vec<usize>>,
@@ -1525,7 +1527,7 @@ pub fn compose(options: &DrawingOptions, units: Units, input: &SheetInput) -> Co
             label_offset: [0.0, 0.0],
             label_height: LABEL_HEIGHT,
             hatch: true,
-            shading: Vec::new(),
+            shading: Default::default(),
             holes: None,
             pens: LinePens::default(),
             notes: Vec::new(),
@@ -1648,7 +1650,7 @@ pub fn render(
         polygonal |= view.projection.polygonal;
         let mut g = Group::new("view");
         g.id = Some(view.id.clone());
-        for (polygon, paint) in &view.shading {
+        for (polygon, paint) in view.shading.iter() {
             let Some(&first) = polygon.first() else {
                 continue;
             };

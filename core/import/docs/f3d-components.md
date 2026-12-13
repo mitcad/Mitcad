@@ -1215,8 +1215,24 @@ uses them (`linked.rs`):
   (`core/f3d-design/src/inputs.rs`): its point, inside the face, is in
   the coordinates of the face's body; an external dump's point is moved
   as the sketch's frame is. The same point orders the planar faces of the
-  sketch's own component. Two faces left (two parts' faces at one height)
-  leave the fixed plane. A sketch drawn on a profile of another sketch (a
+  sketch's own component. Before the point, the file's record of the face
+  says where it is (`FaceOwner`, `by_owner`, mitcad#4318): the faces of
+  the occurrence placed where the face was selected (`_f3d.context`, in
+  the coordinates of the item's component in the file, the root's for a
+  sketch the file gives the root as owner, taken into the design's) are
+  kept where any is, then of those the faces of the component whose
+  history holds the face's names (`_f3d.component`) where any is; the
+  placement first, as the decoder takes the first of two histories that
+  name a face alike. (Both after the occurrences the reference's object
+  is found in, `in_occurrences`, mitcad#4313, which tells copies of one
+  component apart; this tells components placed apart.) GitHub #1473's
+  metal case: a sketch of the root on
+  the back faces of two components' sheets, both placed apart from the
+  component the cut is in and in one plane under all of its points, whose
+  record point lies on both faces in their own coordinates, came in on a
+  fixed plane; the record now picks the face, linked through its
+  occurrence. Two faces left (two parts' faces at one height) leave the
+  fixed plane. A sketch drawn on a profile of another sketch (a
   `referencePlane` of kind `profile`) takes that sketch's `plane` and
   `plane_link` where both are sketches of one component in one plane
   facing one way: MitCad has no plane of a profile of its own, and a
@@ -1893,6 +1909,33 @@ T-nut where the idler's document stores it, the row holds where the file
 places the idler after the item. Joints are measured as before: a joint on
 a bearing inside an inserted wheel of a reported package holds where the
 copy starts the bearing and not where its document stores it.
+
+**Parts moved inside a copy through an earlier relationship
+(mitcad#4511).** A relationship whose rows name no part inside a copy may
+still move one there: it moves an occurrence that an earlier
+relationship ties to a part inside a copy, and the file slides that part
+inside the copy rather than moving the copy. Where the set's solve would
+move an occurrence of a copy of another document that the file places
+where it is after the item, and a part inside that copy (down to four
+levels) is elsewhere than where the design's next captured position
+places it inside (`Captures::next_in_copy`), the copy's occurrence (each
+level down to the part's parent) is made flexible and the set added
+again, at most three times, the first moved occurrence that qualifies
+each time (`Relationships::add_flexing`). Such a retry is kept only where
+every row of the set holds and no occurrence moves off where it may be;
+else the flexible ones are taken back and the reason is the first try's.
+The item's note says an occurrence is flexible for it. Before, a frame
+assembly's relationship that puts a nut block flush with a second one,
+whose axis an earlier relationship holds on a threaded rod inside an
+inserted frame, moved the whole frame 1.684 mm with the frame rigid (and
+the solve the rest of the frame far off), so its fourth row was left out
+and the item partial; the file has the rod 15.28 mm along inside the frame
+from then on. With the frame made flexible, its parts' rows (which
+disagree by up to 2.5e-4 mm in the file) came into the solve and were
+left 5e-4 to 6e-4 mm off, within the solver's tolerance but not the row
+check's, until a row holds as well as the solve that placed it has it
+([A row holds as well as its solve has it](../../model-api/src/commands.md#a-row-holds-as-well-as-its-solve-has-it-mitcad4511)).
+Now the set comes in whole, the frame flexible for it.
 
 **Checked when added.** The set is added; every occurrence must stay
 where it was, where the file places it after the item, or where it ends

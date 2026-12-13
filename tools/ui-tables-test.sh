@@ -17,7 +17,7 @@
 #     does (mm to cm and back, said in the status bar); cells typed: M4 7,
 #     Add Row, M5; `abc` in dk is refused and stays red with the model's
 #     reason; 8.5 is taken.
-#   - The Parameters tab: d3 = XLOOKUP('M5'; Screws.Size; Screws.dk), the
+#   - The Model Parameters tab: d3 = XLOOKUP('M5'; Screws.Size; Screws.dk), the
 #     block 8.5 mm high; the table says d3 uses it; M5's dk = 10 makes the
 #     block 10 mm high.
 #   - Import CSV...: a file with M5's dk 9 and a row M6 10, previewed (the
@@ -162,8 +162,8 @@ ui_expect_new "Table Screws refused cells: none" "nothing refused any more"
 echo "--- A dimension through XLOOKUP"
 ui_mark
 ui_focus_dialog '^Parameters$'
-ui_step "the Parameters tab"             ui_click_logged "Parameters tab Parameters"
-ui_expect_new "Parameters tab shown: Parameters" "the Parameters tab"
+ui_step "the Model Parameters tab"       ui_click_logged "Parameters tab Model Parameters"
+ui_expect_new "Parameters tab shown: Model Parameters" "the Model Parameters tab (d3 is the model's)"
 ui_expect_log "Parameters d3 expression at" "d3's cells are logged"
 ui_mark
 ui_focus_dialog '^Parameters$'
@@ -207,8 +207,9 @@ expect_volume 21600 "the block 60 x 40 x 9"
 echo "--- The Formula Editor completes Screws."
 ui_mark
 ui_focus_dialog '^Parameters$'
-ui_step "the Parameters tab"             ui_click_logged "Parameters tab Parameters"
-ui_expect_new "Parameters tab shown: Parameters" "the Parameters tab"
+ui_step "the Model Parameters tab"       ui_click_logged "Parameters tab Model Parameters"
+ui_expect_new "Parameters tab shown: Model Parameters" "the Model Parameters tab (d3 is the model's)"
+ui_expect_new "Parameters d3 name at" "d3's cells are logged again"
 ui_step "select d3"                      ui_click_logged "Parameters d3 name"
 ui_sync
 ui_mark

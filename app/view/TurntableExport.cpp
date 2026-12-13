@@ -25,6 +25,7 @@
 
 #include <QColor>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -354,8 +355,30 @@ private:
       return false;
     }
     m_render = new render::FinalRender(this);
+    // The frame is written at the worker's "done", but the next frame
+    // rewrites its job file and scene in the same folder: it starts once
+    // this worker has exited, successfully (mitcad#4556; on Windows the
+    // ending worker's files cannot be replaced).
     connect(m_render, &render::FinalRender::finished, this, [this](const QString&, const QSize&, int, double) {
+      if (m_done) {
+        return;
+      }
+      m_sinceImage.start();
       logFrame(m_renderDirection);
+    });
+    connect(m_render, &render::FinalRender::exited, this, [this](const QString& problem) {
+      if (m_done) {
+        return;
+      }
+      if (!problem.isEmpty()) {
+        fail(QObject::tr("Could not render the frame %1: %2.").arg(m_frame + 1).arg(problem),
+             QStringLiteral("frame %1 not rendered: %2").arg(m_frame + 1).arg(problem));
+        return;
+      }
+      qDebug().noquote() << QStringLiteral("Turntable frame %1 of %2: render worker exited %3 ms after its image")
+                                .arg(m_frame + 1)
+                                .arg(m_choice.frames)
+                                .arg(m_sinceImage.isValid() ? m_sinceImage.elapsed() : 0);
       frameWritten();
     });
     connect(m_render, &render::FinalRender::failed, this, [this](const QString& reason) {
@@ -410,6 +433,9 @@ private:
     if (!m_render->start(m_worker, job, m_renderFolder->filePath(QStringLiteral("job.json")))) {
       return; // failed() follows
     }
+    qDebug().noquote() << QStringLiteral("Turntable frame %1 of %2: render job written, worker started")
+                              .arg(m_frame + 1)
+                              .arg(m_choice.frames);
     if (m_progress) {
       m_progress->setLabelText(QObject::tr("Rendering frame %1 of %2…").arg(m_frame + 1).arg(m_choice.frames));
     }
@@ -524,7 +550,9 @@ private:
     if (m_ffmpeg != nullptr && m_ffmpeg->state() != QProcess::NotRunning) {
       m_ffmpeg->kill();
     }
-    if (m_render != nullptr && m_render->isRunning()) {
+    // Also a worker that has written its frame and is still ending
+    // (mitcad#4556).
+    if (m_render != nullptr && m_render->hasProcess()) {
       m_render->cancel();
     }
     qInfo().noquote() << QStringLiteral("Turntable cancelled after %1 of %2 frames").arg(m_frame).arg(m_choice.frames);
@@ -583,6 +611,7 @@ private:
   QColor m_bottom;
   render::FinalRender* m_render = nullptr;
   gp_Dir m_renderDirection;
+  QElapsedTimer m_sinceImage; // from the worker's "done" to its exit
   // The video.
   QProcess* m_ffmpeg = nullptr;
   QString m_encoder;

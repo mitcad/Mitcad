@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "ComponentOrigin.hpp"
 
+#include "SketchPlace.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -67,13 +69,25 @@ bool isOriginItem(const SelectionItem& item) {
 
 bool componentActive(const DocumentSnapshot& snapshot) { return activeOf(snapshot) != kRootComponent; }
 
-QString drawnAt(const DocumentSnapshot& snapshot) {
+QString originOccurrence(const DocumentSnapshot& snapshot) {
   if (!componentActive(snapshot)) {
     return QString();
   }
-  const QString first = snapshot.firstOccurrence(activeOf(snapshot));
-  const DocumentSnapshot::Occurrence* placed = occurrenceAt(snapshot, first);
-  return placed == nullptr || identity(placed->world) ? QString() : first;
+  // Where a sketch of the component that keeps no place of its own is
+  // drawn (mitcad#4478): its first shown occurrence that the isolation
+  // keeps, so that a sketch on an origin plane is edited where it will be
+  // drawn; without an isolation the first shown one (mitcad#1194), as
+  // DocumentSnapshot::firstOccurrence gives it.
+  return sketch_place::drawnAt(snapshot, snapshot.isolation, activeOf(snapshot), QStringList());
+}
+
+QString drawnAt(const DocumentSnapshot& snapshot) {
+  const QString at = originOccurrence(snapshot);
+  if (at.isEmpty()) {
+    return QString();
+  }
+  const DocumentSnapshot::Occurrence* placed = occurrenceAt(snapshot, at);
+  return placed == nullptr || identity(placed->world) ? QString() : at;
 }
 
 bool rootOriginAside(const DocumentSnapshot& snapshot) { return !drawnAt(snapshot).isEmpty(); }
@@ -81,7 +95,7 @@ bool rootOriginAside(const DocumentSnapshot& snapshot) { return !drawnAt(snapsho
 bool drawnFor(const DocumentSnapshot& snapshot, const QString& component, const QString& occurrence) {
   // Not while its origins are hidden for it alone (mitcad#3997).
   return componentActive(snapshot) && activeOf(snapshot) == component && !occurrence.isEmpty() &&
-         snapshot.firstOccurrence(component) == occurrence &&
+         originOccurrence(snapshot) == occurrence &&
          snapshot.folderShown(component, DocumentSnapshot::Folder::Origins);
 }
 

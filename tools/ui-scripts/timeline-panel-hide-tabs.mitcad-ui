@@ -1,0 +1,206 @@
+# SPDX-License-Identifier: MIT
+# One Timeline window in sight for the active design (mitcad#4494, GitHub
+# mitcad/Mitcad#1560), Docked, the Timeline floated (Timeline in Separate
+# Window), designs as tabs, a fresh profile, a box in the first design:
+#   1. History list; the Timeline floated beside the window: one in sight.
+#   2. File › New Design: a tab beside the first; its Timeline floats where
+#      the first's is, the first's hidden with its tab (before: the first's
+#      shown again by its Timeline's re-applied state, two in sight).
+#      The new design's moved elsewhere.
+#   3. The tabs switched: each design's Timeline at its own place, one in
+#      sight.
+#   4. With the first behind the new design's tab: Alt+Shift+T off and on,
+#      Preferences › Display › Timeline: Strip; the first's stays hidden.
+#      Back on the first's tab: its Timeline where it was.
+#   5. Hidden with the first's tab behind: going back keeps it hidden;
+#      shown again, one in sight.
+#   6. Designs in separate windows: a new design's window floats its
+#      Timeline over the first's, which is covered; Alt+Shift+T off and on
+#      keeps it covered.
+#   7. The new window's Timeline moved away, Alt+Shift+T off and on: the
+#      first's, under nothing now, shown again where it was (mitcad#4544).
+# Run by tools/ui-timeline-panel-test.sh (Docked).
+expect-ever 'View area' 30
+wait-idle
+window-resize 1000 800
+window-move 10 10
+sleep 300
+wait-idle
+# A feature in the first design: File › New Design reuses an empty
+# untitled design's window (WindowManager::reusable) instead of opening a
+# tab or window beside it.
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":10,"height":5,"operation":"new_body"}}'
+wait-log '^Timeline Box1 at ' 30
+wait-idle
+
+# 1. The History list, floated beside the window.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+wait-idle
+dock-float timelineDock 1100 40 300 500
+expect-dock-float timelineDock 1100 40 300 500
+expect-dock timelineDock shown
+wait-idle
+sleep 300
+expect-floating-docks timelineDock 1
+
+# 2. A new design as a tab: its Timeline where the first's is, the first's
+# hidden with its tab and not shown again.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-log '^Floating panels hidden with their design: .*timelineDock' 10
+wait-idle
+sleep 600
+expect-dock-area timelineDock floating
+expect-dock-float timelineDock 1100 40 300 500
+expect-dock timelineDock shown
+expect-floating-docks timelineDock 1
+dock-float timelineDock 1100 300 300 400
+expect-dock-float timelineDock 1100 300 300 400
+wait-idle
+sleep 300
+expect-floating-docks timelineDock 1
+
+# 3. Each tab shows its own design's Timeline at its place, one in sight.
+mark
+document-tab-click 0
+wait-log '^Floating panels shown with their design: .*timelineDock' 10
+wait-log '^Floating panels hidden with their design: .*timelineDock' 10
+wait-idle
+sleep 600
+expect-dock-float timelineDock 1100 40 300 500
+expect-dock timelineDock shown
+expect-floating-docks timelineDock 1
+mark
+document-tab-click 1
+wait-log '^Floating panels shown with their design: .*timelineDock' 10
+wait-log '^Floating panels hidden with their design: .*timelineDock' 10
+wait-idle
+sleep 600
+expect-dock-float timelineDock 1100 300 300 400
+expect-dock timelineDock shown
+expect-floating-docks timelineDock 1
+
+# 4. The first behind the new design's tab: Alt+Shift+T off and on and the
+# Strip in Preferences show no Timeline of it.
+focus-main
+mark
+key alt+shift+t
+wait-log '^Timeline hidden \(Alt\+Shift\+T\)$'
+wait-idle
+sleep 300
+expect-floating-docks timelineDock 0
+mark
+key alt+shift+t
+wait-log '^Timeline shown$'
+wait-log '^Floating panel kept hidden with its design: timelineDock '
+wait-idle
+sleep 600
+expect-dock-float timelineDock 1100 300 300 400
+expect-floating-docks timelineDock 1
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'Strip'
+key Return
+wait-log '^Preferences: timeline strip$'
+focus-main
+wait-idle
+sleep 600
+expect-setting timeline/presentation strip
+expect-dock-float timelineDock 1100 300 300 400
+expect-floating-docks timelineDock 1
+mark
+document-tab-click 0
+wait-log '^Floating panels shown with their design: .*timelineDock' 10
+wait-idle
+sleep 600
+expect-dock-float timelineDock 1100 40 300 500
+expect-dock timelineDock shown
+expect-floating-docks timelineDock 1
+
+# 5. Hidden while the first is behind the new design's tab: going back to
+# it keeps it hidden; shown again, the first's alone in sight.
+mark
+document-tab-click 1
+wait-log '^Floating panels hidden with their design: .*timelineDock' 10
+wait-idle
+focus-main
+mark
+key alt+shift+t
+wait-log '^Timeline hidden \(Alt\+Shift\+T\)$'
+wait-idle
+mark
+document-tab-click 0
+wait-idle
+sleep 600
+expect-floating-docks timelineDock 0
+focus-main
+mark
+key alt+shift+t
+wait-log '^Timeline shown$'
+wait-idle
+sleep 600
+expect-dock-float timelineDock 1100 40 300 500
+expect-floating-docks timelineDock 1
+
+# 6. Separate design windows: the new window's Timeline over the first's,
+# which is covered and stays so through Alt+Shift+T off and on.
+set-setting documents/openDesignsIn windows
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-log '^Floating panels covered by the active design.s: .*timelineDock' 30
+wait-idle
+sleep 600
+expect-dock-float timelineDock 1100 40 300 500
+expect-floating-docks timelineDock 1
+focus-main
+mark
+key alt+shift+t
+wait-log '^Timeline hidden \(Alt\+Shift\+T\)$'
+wait-idle
+sleep 300
+expect-floating-docks timelineDock 0
+mark
+key alt+shift+t
+wait-log '^Timeline shown$'
+wait-log '^Floating panel kept covered by the active design.s: timelineDock '
+wait-idle
+sleep 600
+expect-dock-float timelineDock 1100 40 300 500
+expect-floating-docks timelineDock 1
+
+# 7. The covering Timeline moved away from the first's place: the first's
+# stays covered (the cover is weighed as a window is activated, and none
+# is). Alt+Shift+T off and on: the first's, kept covered as it is shown
+# again, is weighed again at once and shown where it was, beside the new
+# window's (mitcad#4544; before: hidden until a window was next activated).
+dock-float timelineDock 300 560 600 300
+expect-dock-float timelineDock 300 560 600 300
+wait-idle
+sleep 300
+expect-floating-docks timelineDock 1
+mark
+key alt+shift+t
+wait-log '^Timeline hidden \(Alt\+Shift\+T\)$'
+wait-idle
+sleep 300
+expect-floating-docks timelineDock 0
+mark
+key alt+shift+t
+wait-log '^Timeline shown$'
+wait-log '^Floating panel kept covered by the active design.s: timelineDock '
+wait-log '^Floating panels uncovered: timelineDock ' 10
+wait-idle
+sleep 600
+expect-dock-float timelineDock 300 560 600 300
+expect-floating-docks timelineDock 2
+set-setting documents/openDesignsIn tabs
+expect-never 'TestDriver: FAIL'

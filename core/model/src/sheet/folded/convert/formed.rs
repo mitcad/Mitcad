@@ -31,7 +31,19 @@
 //!   obliquely across it, as at the corners of a tray whose walls run
 //!   past its base), the strip's ends join the ends of the two edges, as a
 //!   fold across edges oblique to its line has them (mitcad#1424). Such an
-//!   end is straight in the development, a helix on the bend's surfaces.
+//!   end is straight in the development, a helix on the bend's surfaces;
+//! - where the body's bend ends otherwise (mitcad#4514: in two oblique
+//!   pieces meeting on its middle, as a blank's two edges meeting on a bend
+//!   line fold, or cut across at a mitred corner), its strip is its front
+//!   cylinder's faces as the kernel develops them, exactly ([`body_strip`]);
+//! - coaxial pieces of a front cylinder between the same two flat faces
+//!   (a hole or cut-out across the whole bend splits it) are one bend, a
+//!   stretch of its tangent lines for each piece (mitcad#4514), its strip
+//!   the pieces as they develop. Where the cut-out runs on across the whole
+//!   panel after the bend (a window cut across a run of bends and panels,
+//!   which meet again beyond it), the pieces lead to faces in one plane:
+//!   they are pieces of one panel (mitcad#4602), its outline a region for
+//!   each, and the bends beyond it are split the same way.
 //!
 //! The bends are developed at the rules' neutral surface (their K-factor
 //! or allowance), with the holes and cut-outs of the faces' outlines. The
@@ -82,6 +94,9 @@ const PARALLEL: f64 = 1e-8;
 /// generated curves `g<990000+20k>` on, bend `k`'s.
 const RELIEFS: u32 = 990_000;
 
+/// A straight edge of the body and its two ends.
+type StraightEdge = (EdgeName, V3, V3);
+
 /// A formed bend: the front's cylindrical face between the flat faces
 /// `from` and `to`, tangent to both.
 pub(super) struct Formed {
@@ -96,6 +111,25 @@ pub(super) struct Formed {
     /// after it.
     from_edge: (EdgeName, V3, V3),
     to_edge: (EdgeName, V3, V3),
+    /// The other pieces of its front cylinder between the same two flat
+    /// faces, where a hole or cut-out across the bend splits it
+    /// (mitcad#4514): each piece's face and its two tangent edges.
+    more: Vec<(FaceName, StraightEdge, StraightEdge)>,
+}
+
+impl Formed {
+    /// Whether `face` is a piece of this bend's front cylinder.
+    fn holds(&self, face: &FaceName) -> bool {
+        self.face == *face || self.more.iter().any(|(f, _, _)| f == face)
+    }
+
+    /// Whether the cylinder (`origin`, unit `axis`, `radius`) is this
+    /// bend's front cylinder.
+    fn same_cylinder(&self, origin: V3, axis: V3, radius: f64) -> bool {
+        norm(cross(self.axis, axis)) <= PARALLEL
+            && off_axis(origin, self.axis_point, self.axis) <= NEAR
+            && (self.radius - radius).abs() <= NEAR
+    }
 }
 
 /// The panels' faces (the picked one first) and the formed bends between
@@ -160,14 +194,14 @@ pub(super) fn reach<K: Kernel>(
         next += 1;
         let mut found: Vec<(Formed, Face)> = Vec::new();
         for (edge, start, end) in &lines {
-            let Some(round) = beside(&faces[i].name, edge) else {
+            let Some(round) = faces[i].names().find_map(|name| beside(name, edge)) else {
                 continue;
             };
             if bends
                 .iter()
                 .chain(found.iter().map(|(b, _)| b))
-                .any(|b| b.face == round)
-                || faces.iter().any(|f| f.name == round)
+                .any(|b| b.holds(&round))
+                || faces.iter().any(|f| f.is(&round))
             {
                 continue;
             }
@@ -191,7 +225,7 @@ pub(super) fn reach<K: Kernel>(
                 let Some(name) = beside(&round, other) else {
                     continue;
                 };
-                if name == faces[i].name || far.iter().any(|(_, f)| f.name == name) {
+                if faces[i].is(&name) || far.iter().any(|(_, f)| f.name == name) {
                     continue;
                 }
                 let Ok(SurfaceGeometry::Plane { .. }) = ctx.kernel.face_geometry(shape, &name)
@@ -217,8 +251,27 @@ pub(super) fn reach<K: Kernel>(
             let Some((to_edge, flat)) = far.pop() else {
                 continue;
             };
-            let reached_before = faces.iter().any(|f| f.name == flat.name)
-                || found.iter().any(|(_, f)| f.name == flat.name);
+            // Another piece of a bend found from this panel to the same
+            // face (mitcad#4514): a hole or cut-out across the bend splits
+            // its cylinder; one bend, no loop. Or to another face in the
+            // same plane (mitcad#4602): a cut-out across the whole panel
+            // after the bend splits that panel too, into pieces the bend's
+            // pieces lead to, one panel (a window cut across a run of
+            // bends and panels, which meet again beyond it).
+            if let Some((known, panel)) = found.iter_mut().find(|(b, f)| {
+                b.same_cylinder(origin, axis, radius) && (f.is(&flat.name) || coplanar(f, &flat))
+            }) {
+                if !panel.is(&flat.name) {
+                    panel.pieces.push(flat.name.clone());
+                    panel.curves.extend(flat.curves);
+                }
+                known
+                    .more
+                    .push((round, (edge.clone(), *start, *end), to_edge));
+                continue;
+            }
+            let reached_before = faces.iter().any(|f| f.is(&flat.name))
+                || found.iter().any(|(_, f)| f.is(&flat.name));
             if reached_before {
                 return Err(placed_at(
                     vec![
@@ -243,6 +296,7 @@ pub(super) fn reach<K: Kernel>(
                     to: 0,
                     from_edge: (edge.clone(), *start, *end),
                     to_edge,
+                    more: Vec::new(),
                 },
                 flat,
             ));
@@ -257,6 +311,14 @@ pub(super) fn reach<K: Kernel>(
         return Ok(None);
     }
     Ok(Some(Reached { faces, bends }))
+}
+
+/// Whether the flat faces `a` and `b` lie in one plane, facing the same
+/// way (mitcad#4602): pieces of one panel.
+fn coplanar(a: &Face, b: &Face) -> bool {
+    norm(cross(a.normal, b.normal)) <= PARALLEL
+        && dot(a.normal, b.normal) > 0.0
+        && dot(sub(b.origin, a.origin), a.normal).abs() <= NEAR
 }
 
 /// Whether the cylinder `surface` lies about the axis through `point`
@@ -322,6 +384,9 @@ struct Placed {
     from_piece: CurvePieceRef,
     /// The piece of the panel after it along its tangent line.
     to_piece: CurvePieceRef,
+    /// The panels' pieces along the tangent lines of the bend's other
+    /// pieces (mitcad#4514): before it, after it.
+    more: Vec<(CurvePieceRef, CurvePieceRef)>,
     port: PortFrame,
     metrics: BendMetrics,
     cylinder: CylinderEmbedding,
@@ -331,12 +396,16 @@ struct Placed {
 
 /// What a formed bend's strip was developed from (mitcad#3830): its two
 /// cylinders' radii, its sweep (radians) and the mean of its two tangent
-/// lines' lengths, so that each cylinder's area is `radius sweep length`
-/// when the bend is the strip between its flat faces' edges.
+/// lines' lengths (or, for a strip developed from the body's faces, its
+/// area over its developed width, mitcad#4514), so that each cylinder's
+/// area is `radius sweep length` when the bend is the strip between its
+/// flat faces' edges.
 struct Developed {
     /// The bend this formed bend became.
     id: BendId,
-    face: FaceName,
+    /// Its front cylinder's faces (one, or the pieces of a bend split by a
+    /// hole or cut-out across it).
+    faces: Vec<String>,
     axis_point: V3,
     axis: V3,
     radii: [f64; 2],
@@ -368,6 +437,293 @@ fn piece_along(
     })
 }
 
+/// The stretches of a placed bend's tangent lines (mitcad#4514): its sides
+/// on the panel before it and on the panel after it, one per piece of its
+/// cylinder, each list in the order of their axial coordinates.
+fn stretches(
+    state: &SheetState,
+    p: &Placed,
+) -> Result<(Vec<ShapePortSide>, Vec<ShapePortSide>), String> {
+    let (before, after) = (chart(state, p.from)?, chart(state, p.to)?);
+    let mut s = vec![side(before, &p.from_piece, p.port.to_operation)?];
+    let mut m = vec![side(after, &p.to_piece, Isometry2::IDENTITY)?];
+    for (a, b) in &p.more {
+        s.push(side(before, a, p.port.to_operation)?);
+        m.push(side(after, b, Isometry2::IDENTITY)?);
+    }
+    s.sort_by(|x, y| coverage(x)[0].total_cmp(&coverage(y)[0]));
+    m.sort_by(|x, y| coverage(x)[0].total_cmp(&coverage(y)[0]));
+    Ok((s, m))
+}
+
+/// The axial interval the stretches `sides` span, lower end first.
+fn hull(sides: &[ShapePortSide]) -> [f64; 2] {
+    sides
+        .iter()
+        .map(coverage)
+        .fold([f64::INFINITY, f64::NEG_INFINITY], |h, c| {
+            [h[0].min(c[0]), h[1].max(c[1])]
+        })
+}
+
+/// The curves of the strips developed from the body's faces
+/// (mitcad#4514): bend `n`'s from `STRIP_ENDS + 100 n`, at most 100.
+const STRIP_ENDS: u32 = 4_000_000;
+
+/// How far apart (mm) the ends of a bend face's edges may lie and still
+/// meet, an edge's ends from a tangent line and still lie on it, and an
+/// end from the straight line between its tangent lines' ends and still be
+/// that line (mitcad#4514): the `.ipt` import's geometric tolerance
+/// (mitcad#224), within which approximated curves meet.
+const JOIN: f64 = 0.01;
+
+/// The strip of formed bend `n` as the body has it (mitcad#4514): the
+/// faces of `shape` on its front cylinder (`cylinder` the bend's chart,
+/// `radius` the front's, `width` the strip's developed width) as the
+/// kernel develops them into the chart, exactly (no curve sampled or
+/// approximated). For each stretch of its tangent lines (`ends`: the
+/// stationary and the moving side's axial interval, one pair per piece of a
+/// bend split by a hole or cut-out across it), the region between the two
+/// tangent lines and the faces' edges from the lower ends of the two to
+/// each other and from the upper ends to each other: the ends of the body's
+/// bend, however they run (in oblique pieces, or cut on a plane across the
+/// bend, as two flanges' bends at a mitred corner are). Its sides are the
+/// strip's curves `43 + 100 n` (stationary) and `41 + 100 n` (moving), the
+/// k-th stretch their piece k, its ends the curves `40 + 100 n` and `42 +
+/// 100 n` and from `STRIP_ENDS + 100 n` on. The edges' ends are moved onto
+/// each other and onto the tangent lines' ends where they lie within
+/// [`JOIN`] (a line's ends, a spline's end poles); holes inside the bend
+/// stay out, for [`holes_in_bends`].
+///
+/// None where the kernel cannot develop the faces, where they do not run
+/// between the tangent lines' ends, and for an unsplit bend whose two ends
+/// are each straight between its tangent lines' ends (within [`JOIN`]):
+/// the strip [`convert`] has always made is that one.
+fn body_strip<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shape: &K::Shape,
+    (cylinder, radius, width): (&CylinderEmbedding, f64, f64),
+    n: usize,
+    ends: &[([f64; 2], [f64; 2])],
+) -> Option<Vec<MaterialRegion>> {
+    use crate::sheet::{BoundedCurve2Ext, MaterialRegionExt};
+    use crate::sketch::geometry::dist;
+    let faces = ctx
+        .kernel
+        .sheet_cylinder_footprint(shape, cylinder, radius, NEAR)
+        .ok()?;
+    let low = ends
+        .iter()
+        .map(|(s, m)| s[0].min(m[0]))
+        .fold(f64::INFINITY, f64::min)
+        - JOIN;
+    let high = ends
+        .iter()
+        .map(|(s, m)| s[1].max(m[1]))
+        .fold(f64::NEG_INFINITY, f64::max)
+        + JOIN;
+    // The edges of the faces between the tangent lines and along them:
+    // each with its two ends.
+    let mut edges: Vec<(SegmentGeometry, [f64; 2], [f64; 2])> = Vec::new();
+    for face in faces {
+        let mut mine = Vec::new();
+        let (mut within, mut along) = (true, false);
+        for e in face {
+            let (a, b) = BoundedCurve2::from_geometry(e.geometry.clone())
+                .and_then(|c| c.ends())
+                .ok()?;
+            for q in [a, b] {
+                within &= q[0] >= -JOIN && q[0] <= width + JOIN;
+                along |= q[1] >= low && q[1] <= high;
+            }
+            mine.push((e.geometry, a, b));
+        }
+        if within && along {
+            edges.extend(mine);
+        }
+    }
+    let on = |q: [f64; 2], u: f64| (q[0] - u).abs() <= JOIN;
+    // The edges along the tangent lines are the strip's sides.
+    let mut used: Vec<bool> = edges
+        .iter()
+        .map(|(_, a, b)| (on(*a, 0.0) && on(*b, 0.0)) || (on(*a, width) && on(*b, width)))
+        .collect();
+    // The edges from `from` to `to` end to end, each with whether it runs
+    // from its end to its start.
+    let mut walk = |from: [f64; 2], to: [f64; 2]| -> Option<Vec<(usize, bool)>> {
+        let mut at = from;
+        let mut chain = Vec::new();
+        while chain.is_empty() || dist(at, to) > JOIN {
+            if chain.len() >= 100 {
+                return None;
+            }
+            let (k, reversed) = (0..edges.len())
+                .filter(|&k| !used[k])
+                .flat_map(|k| [(k, false), (k, true)])
+                .map(|(k, r)| {
+                    let first = if r { edges[k].2 } else { edges[k].1 };
+                    (dist(first, at), k, r)
+                })
+                .filter(|(d, _, _)| *d <= JOIN)
+                .min_by(|x, y| x.0.total_cmp(&y.0))
+                .map(|(_, k, r)| (k, r))?;
+            used[k] = true;
+            at = if reversed { edges[k].1 } else { edges[k].2 };
+            chain.push((k, reversed));
+        }
+        Some(chain)
+    };
+    let id = |slot: u32| SheetCurveId::Generated {
+        feature: ctx.uid,
+        slot,
+    };
+    let base = 100 * n as u32;
+    let mut next = STRIP_ENDS + base;
+    let mut straight = true;
+    let mut regions = Vec::new();
+    for (k, (s, m)) in ends.iter().enumerate() {
+        let (from_low, to_low) = ([0.0, s[0]], [width, m[0]]);
+        let (from_high, to_high) = ([0.0, s[1]], [width, m[1]]);
+        let lower = walk(from_low, to_low)?;
+        let upper = walk(from_high, to_high)?;
+        // A chain whose edges all keep to the straight line between its
+        // ends (an end the import stored in pieces, or approximated).
+        let keeps_straight = |chain: &[(usize, bool)], from: [f64; 2], to: [f64; 2]| {
+            let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+            let length = dx.hypot(dy);
+            length > 0.0
+                && chain.iter().all(|(k, _)| {
+                    let Ok(curve) = BoundedCurve2::from_geometry(edges[*k].0.clone()) else {
+                        return false;
+                    };
+                    let (t0, t1) = (curve.range.first, curve.range.last);
+                    (0..=8).all(|i| {
+                        curve
+                            .point(t0 + (t1 - t0) * f64::from(i) / 8.0)
+                            .is_ok_and(|q| {
+                                ((q[0] - from[0]) * dy - (q[1] - from[1]) * dx).abs() / length
+                                    <= JOIN
+                            })
+                    })
+                })
+        };
+        straight &=
+            keeps_straight(&lower, from_low, to_low) && keeps_straight(&upper, from_high, to_high);
+        // The chain's edges with their ends moved onto the joints between
+        // them, from `from` to `to`.
+        let mut segments: Vec<SheetSegment> = Vec::new();
+        let mut chained = |chain: &[(usize, bool)],
+                           from: [f64; 2],
+                           to: [f64; 2],
+                           first: Option<u32>,
+                           segments: &mut Vec<SheetSegment>|
+         -> Option<()> {
+            let mut points = vec![from];
+            for pair in chain.windows(2) {
+                let (j, rj) = pair[0];
+                let (l, rl) = pair[1];
+                let end = if rj { edges[j].1 } else { edges[j].2 };
+                let start = if rl { edges[l].2 } else { edges[l].1 };
+                points.push([(end[0] + start[0]) / 2.0, (end[1] + start[1]) / 2.0]);
+            }
+            points.push(to);
+            for (i, (k, reversed)) in chain.iter().enumerate() {
+                let (a, b) = (points[i], points[i + 1]);
+                let (start, end) = if *reversed { (b, a) } else { (a, b) };
+                let slot = match (i, first) {
+                    (0, Some(slot)) => slot,
+                    _ => {
+                        next += 1;
+                        if next >= STRIP_ENDS + base + 100 {
+                            return None;
+                        }
+                        next
+                    }
+                };
+                segments.push(SheetSegment {
+                    id: id(slot),
+                    geometry: snapped(&edges[*k].0, start, end)?,
+                });
+            }
+            Some(())
+        };
+        let (first_low, first_high) = if k == 0 {
+            (Some(40 + base), Some(42 + base))
+        } else {
+            (None, None)
+        };
+        chained(&lower, from_low, to_low, first_low, &mut segments)?;
+        segments.push(SheetSegment {
+            id: id(41 + base),
+            geometry: SegmentGeometry::Line {
+                start: to_low,
+                end: to_high,
+            },
+        });
+        // The upper chain from its moving end back to its stationary one.
+        let mut back = Vec::new();
+        chained(&upper, from_high, to_high, first_high, &mut back)?;
+        back.reverse();
+        segments.extend(back);
+        segments.push(SheetSegment {
+            id: id(43 + base),
+            geometry: SegmentGeometry::Line {
+                start: from_high,
+                end: from_low,
+            },
+        });
+        let mut region = MaterialRegion::from_legacy(&SheetRegion {
+            loops: vec![SheetLoop { segments }],
+        })
+        .ok()?;
+        for edge in region.loops.iter_mut().flat_map(|l| &mut l.edges) {
+            if edge.piece.curve == id(41 + base) || edge.piece.curve == id(43 + base) {
+                edge.piece.piece = k as u32;
+            }
+        }
+        orient(&mut region).ok()?;
+        regions.push(region);
+    }
+    if straight && ends.len() == 1 {
+        return None;
+    }
+    Some(regions)
+}
+
+/// `geometry` with its own start moved exactly onto `start` and its end
+/// onto `end` (mitcad#4514): a line's ends, a spline's end poles (where
+/// they are its ends); another curve only where its ends already lie
+/// there.
+fn snapped(geometry: &SegmentGeometry, start: [f64; 2], end: [f64; 2]) -> Option<SegmentGeometry> {
+    use crate::sheet::BoundedCurve2Ext;
+    use crate::sketch::geometry::dist;
+    let (a, b) = BoundedCurve2::from_geometry(geometry.clone())
+        .and_then(|c| c.ends())
+        .ok()?;
+    match geometry {
+        SegmentGeometry::Line { .. } => Some(SegmentGeometry::Line { start, end }),
+        SegmentGeometry::BSpline {
+            poles,
+            periodic: false,
+            ..
+        } if poles.len() >= 2
+            && dist(poles[0], a) <= 1e-9
+            && dist(poles[poles.len() - 1], b) <= 1e-9 =>
+        {
+            let mut moved = geometry.clone();
+            if let SegmentGeometry::BSpline { poles, .. } = &mut moved {
+                let last = poles.len() - 1;
+                poles[0] = start;
+                poles[last] = end;
+            }
+            Some(moved)
+        }
+        _ => (dist(a, start) <= crate::sheet::TOLERANCE / 2.0
+            && dist(b, end) <= crate::sheet::TOLERANCE / 2.0)
+            .then(|| geometry.clone()),
+    }
+}
+
 /// The sheet of the faces reached across formed bends: the panels placed
 /// from the picked face's chart in `state` (its curves `slot` on), the
 /// bends between them, checked against the body.
@@ -393,7 +749,11 @@ pub(super) fn convert<K: Kernel>(
     // them, the picked face's chart again where its own changed.
     let axes: Vec<(FaceName, V3, V3)> = bends
         .iter()
-        .map(|b| (b.face.clone(), b.axis_point, b.axis))
+        .flat_map(|b| {
+            std::iter::once(&b.face)
+                .chain(b.more.iter().map(|(f, _, _)| f))
+                .map(|f| (f.clone(), b.axis_point, b.axis))
+        })
         .collect();
     let aside = super::aside::analyse(ctx, shape, &faces, &axes, t, mode)?;
     for (face, curves) in faces.iter_mut().zip(&aside.curves) {
@@ -546,19 +906,29 @@ pub(super) fn convert<K: Kernel>(
         let SheetEmbedding::Plane { front_frame, .. } = &constructed.moving else {
             return Err("a bend's moving panel is not planar".into());
         };
-        let region = outline(to, front_frame, uid, &mut slot)?;
+        // One region for each piece of a panel a cut-out splits
+        // (mitcad#4602).
+        let regions = outlines(to, front_frame, uid, &mut slot)?;
         state.charts.push(SheetPatch {
             domain: SheetDomainRef::Panel(to_id),
-            regions: vec![region],
+            regions,
             embedding: constructed.moving.clone(),
         });
         // Read before the rips cut the panels (mitcad#4088).
         let to_piece = piece_along(&state, to_id, (bend.to_edge.1, bend.to_edge.2), bend)?;
+        let mut more = Vec::new();
+        for (_, (_, a, b), (_, c, e)) in &bend.more {
+            more.push((
+                piece_along(&state, from_id, (*a, *b), bend)?,
+                piece_along(&state, to_id, (*c, *e), bend)?,
+            ));
+        }
         placed.push(Placed {
             from: from_id,
             to: to_id,
             from_piece,
             to_piece,
+            more,
             port,
             metrics,
             cylinder: constructed.cylinder,
@@ -619,16 +989,8 @@ pub(super) fn convert<K: Kernel>(
     let mut limited_bends: Vec<bool> = Vec::new();
     for (n, (bend, p)) in bends.iter().zip(&placed).enumerate() {
         let places = vec![NoticePlace::face(bend.face.to_string())];
-        let s = coverage(&side(
-            chart(&state, p.from)?,
-            &p.from_piece,
-            p.port.to_operation,
-        )?);
-        let m = coverage(&side(
-            chart(&state, p.to)?,
-            &p.to_piece,
-            Isometry2::IDENTITY,
-        )?);
+        let (before, after) = stretches(&state, p)?;
+        let (s, m) = (hull(&before), hull(&after));
         let keeps: Vec<Keep> = contacts
             .iter()
             .flat_map(|c| c.keeps_of(n, bend.from, bend.to))
@@ -689,6 +1051,19 @@ pub(super) fn convert<K: Kernel>(
         if !limited {
             continue;
         }
+        if !bend.more.is_empty() {
+            return Err(placed_at(
+                places,
+                "where walls of the sheet meet without a bend, a rip would shorten a formed bend \
+                 that a hole or cut-out across it splits; the conversion cannot end such a bend \
+                 at a rip",
+                format!(
+                    "formed bend {}: a rip where walls meet without a bend would shorten it, and \
+                     a hole or cut-out across it splits it",
+                    bend.face
+                ),
+            ));
+        }
         if s2[1] - s2[0] <= NEAR || m2[1] - m2[0] <= NEAR {
             return Err(placed_at(
                 places,
@@ -743,19 +1118,20 @@ pub(super) fn convert<K: Kernel>(
     for (n, ((bend, p), limited)) in bends.iter().zip(placed).zip(limited_bends).enumerate() {
         let places = vec![NoticePlace::face(bend.face.to_string())];
         let width = p.port.width;
-        let stationary = side(chart(&state, p.from)?, &p.from_piece, p.port.to_operation)?;
-        let moving = side(chart(&state, p.to)?, &p.to_piece, Isometry2::IDENTITY)?;
-        // Each side's interval along the axis, from the stationary tangent
-        // line's start (the moving panel's chart runs along the axis from
-        // the same point).
-        let (s, m) = (coverage(&stationary), coverage(&moving));
+        // Each side's stretches (one, or one per piece of a bend split by a
+        // hole or cut-out across it, mitcad#4514) and their interval along
+        // the axis, from the stationary tangent line's start (the moving
+        // panel's chart runs along the axis from the same point).
+        let (stationary, moving) = stretches(&state, &p)?;
+        let (s, m) = (hull(&stationary), hull(&moving));
         // Shortened by a rip, its own or the reliefs and cut walls of the
         // bends beside it (mitcad#4088): shorter than the tangent lines the
         // body has, so the body's bend runs on past its strip.
         let shorter = |c: [f64; 2], (_, a, b): &(EdgeName, V3, V3)| {
             c[1] - c[0] < norm(sub(*b, *a)) - crate::sheet::TOLERANCE
         };
-        let limited = limited || shorter(s, &bend.from_edge) || shorter(m, &bend.to_edge);
+        let limited = limited
+            || (bend.more.is_empty() && (shorter(s, &bend.from_edge) || shorter(m, &bend.to_edge)));
         if s[1] - s[0] <= NEAR || m[1] - m[0] <= NEAR {
             return Err(placed_at(
                 places,
@@ -778,10 +1154,49 @@ pub(super) fn convert<K: Kernel>(
         // oblique to its line (mitcad#1424). Its left side (curve
         // `43 + 100 n`) is the stationary tangent line, its right (`41 +
         // 100 n`) the moving one, as the rectangle's.
-        let strip = if whole(s) && whole(m) {
+        //
+        // Where the body's bend ends otherwise (mitcad#4514: an end in two
+        // oblique pieces, or cut on a plane across the bend, as where two
+        // flanges' bends meet at a mitred corner), or a hole or cut-out
+        // across it splits it, the strip is the body's own: its front
+        // cylinder's faces as the kernel develops them, exactly.
+        let a = p.metrics.allowance;
+        let ends: Vec<([f64; 2], [f64; 2])> = stationary
+            .iter()
+            .zip(&moving)
+            .map(|(x, y)| (coverage(x), coverage(y)))
+            .collect();
+        let body_strip = if limited {
             None
         } else {
-            let a = p.metrics.allowance;
+            body_strip(ctx, shape, (&p.cylinder, bend.radius, a), n, &ends)
+        };
+        let length = match &body_strip {
+            Some(regions) => {
+                let mut area = 0.0;
+                for region in regions {
+                    area += region_area(region)?;
+                }
+                area / a
+            }
+            None => (s[1] - s[0] + m[1] - m[0]) / 2.0,
+        };
+        let strip = if let Some(regions) = body_strip {
+            Some(regions)
+        } else if !bend.more.is_empty() {
+            return Err(placed_at(
+                places,
+                "a formed bend split by a hole or cut-out across it cannot be developed from its \
+                 faces: the pieces of its cylinder do not end where its flat faces' edges do",
+                format!(
+                    "formed bend {}, split by a hole or cut-out across it: the pieces of its \
+                     cylinder do not end where its flat faces' edges do",
+                    bend.face
+                ),
+            ));
+        } else if whole(s) && whole(m) {
+            None
+        } else {
             Some(vec![polygon(
                 ctx.uid,
                 40 + 100 * n as u32,
@@ -793,24 +1208,19 @@ pub(super) fn convert<K: Kernel>(
                 feature: ctx.uid,
                 slot: n as u32,
             },
-            face: bend.face.clone(),
+            faces: std::iter::once(&bend.face)
+                .chain(bend.more.iter().map(|(f, _, _)| f))
+                .map(|f| f.to_string())
+                .collect(),
             axis_point: bend.axis_point,
             axis: bend.axis,
             radii: [bend.radius, p.back],
             sweep: p.metrics.angle.abs(),
-            length: (s[1] - s[0] + m[1] - m[0]) / 2.0,
+            length,
             limited,
         });
         add_bend_strip(
-            ctx,
-            &mut state,
-            &p.metrics,
-            p.cylinder,
-            vec![stationary],
-            vec![moving],
-            width,
-            strip,
-            n as u32,
+            ctx, &mut state, &p.metrics, p.cylinder, stationary, moving, width, strip, n as u32,
         )?;
     }
     // Where the sheet may differ from the body (mitcad#4088): the items set
@@ -841,7 +1251,17 @@ pub(super) fn convert<K: Kernel>(
             Ok(Some(found)) if not_the_strip(ctx, shape, &developed, &found.areas).is_none() => {
                 holes = Some(found);
             }
-            _ => return Err(why),
+            _ => {
+                // An end cut across a bend at a slant (mitcad#4602: a
+                // bend's end on a plane leaning 12.5 degrees from square to
+                // both flanges) also keeps its cylinders from being the
+                // strip, as does a hole cut straight through a bend along
+                // one panel's normal and on into the next panel (its walls
+                // there 30 degrees off square); the face cut off square is
+                // the cause to name.
+                leaning(ctx, shape, &faces, &bends, rules.thickness, &aside.faces)?;
+                return Err(why);
+            }
         }
     }
     let (output, rebuilt) = match &holes {
@@ -1056,7 +1476,6 @@ fn not_the_strip<K: Kernel>(
     let areas = ctx.kernel.faces(shape).ok()?;
     let surfaces = ctx.kernel.face_geometries(shape).ok()?;
     for d in developed.iter().filter(|d| !d.limited) {
-        let front = d.face.to_string();
         let taken = holes
             .iter()
             .find(|(id, _)| *id == d.id)
@@ -1067,7 +1486,7 @@ fn not_the_strip<K: Kernel>(
             let mut first: Option<String> = None;
             for (names, surface) in &surfaces {
                 let mine = if k == 0 {
-                    names.contains(&front)
+                    d.faces.iter().any(|f| names.contains(f))
                 } else {
                     coaxial(surface, d.axis_point, d.axis, radius)
                 };
@@ -1095,7 +1514,7 @@ fn not_the_strip<K: Kernel>(
                         "formed bend {}: cylindrical face {name} covers {area:.3} mm², the strip \
                          between the edges of its flat faces {strip:.3} mm²: a hole or a cut-out \
                          in the bend, or ends not cut square across the sheet",
-                        d.face
+                        d.faces[0]
                     ),
                 ));
             }
@@ -1161,17 +1580,18 @@ fn leaning<K: Kernel>(
                 continue;
             };
             let [a, b] = edge.faces();
-            let other = if *a == flat.name {
-                b
-            } else if *b == flat.name {
-                a
+            // The panel's face or a piece of it (mitcad#4602).
+            let (mine, other) = if flat.is(a) {
+                (a, b)
+            } else if flat.is(b) {
+                (b, a)
             } else {
                 continue;
             };
             // Items set aside and countersinks (mitcad#4088) are no edges
             // of the sheet.
-            if faces.iter().any(|f| f.name == *other)
-                || bends.iter().any(|b| b.face == *other)
+            if faces.iter().any(|f| f.is(other))
+                || bends.iter().any(|b| b.holds(other))
                 || aside.contains(&other.to_string())
             {
                 continue;
@@ -1197,20 +1617,20 @@ fn leaning<K: Kernel>(
             };
             let places = vec![
                 NoticePlace::face(other.to_string()),
-                NoticePlace::face(flat.name.to_string()),
+                NoticePlace::face(mine.to_string()),
             ];
             match off {
                 Some(sine) if sine > limit => {
-                    return Err(off_square(other, &flat.name, sine));
+                    return Err(off_square(other, mine, sine));
                 }
                 Some(sine) if sine > 1e-6 => {
                     match found.iter_mut().find(|(f, _, _)| *f == *other) {
                         Some(known) if known.2 < sine => {
-                            known.1 = flat.name.clone();
+                            known.1 = mine.clone();
                             known.2 = sine;
                         }
                         Some(_) => {}
-                        None => found.push((other.clone(), flat.name.clone(), sine)),
+                        None => found.push((other.clone(), mine.clone(), sine)),
                     }
                 }
                 Some(_) => {}
@@ -1221,9 +1641,8 @@ fn leaning<K: Kernel>(
                          countersink): a sheet's edges and holes are cut square to its faces, so \
                          the body is no such sheet there",
                         format!(
-                            "face {other} beside face {} is cone-shaped (a countersink): a \
-                             sheet's edges and holes are cut square to its faces",
-                            flat.name
+                            "face {other} beside face {mine} is cone-shaped (a countersink): a \
+                             sheet's edges and holes are cut square to its faces"
                         ),
                     ));
                 }

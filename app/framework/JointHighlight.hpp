@@ -101,4 +101,9 @@ QStringList jointHighlightLog(const JointHighlight& joint);
 // body", "a sketch"). Never a topological name or an id.
 QString jointCardText(const JointHighlight& joint, const std::function<QString(const QString&)>& name);
 
+// The geometry of a drawn joint's frame line as the view picks it (mitcad#4351):
+// a feature item of the joint, told from an Intersection Curve's by it
+// ("joint frame").
+QString drawnJointGeometry();
+
 } // namespace mitcad

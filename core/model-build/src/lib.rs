@@ -55,6 +55,11 @@ pub(crate) mod wood_list;
 // Mount Component: any component on a profile, its holes cut into the
 // profile (mitcad#4345).
 pub(crate) mod mount;
+// A mount dissolved into separate features (mitcad#4578).
+pub(crate) mod mount_dissolve;
+// What a mount's timeline cell holds: its component's setup, a copy's
+// features (mitcad#4578).
+pub(crate) mod mount_cell;
 
 // What the design file keeps of BUILD: the sources, the records and the
 // libraries' `build` blocks (mitcad#777).
@@ -110,6 +115,11 @@ pub use mount::{
 };
 // Mount Component's Rivet nut holes (mitcad#4373).
 pub use mount::{MountRivetNut, RivetNutInput};
+pub use mount::{MountSetupPicks, plan_move as mount_plan_move};
+// A mount dissolved (mitcad#4578).
+pub use mount_dissolve::{MountDissolveBuild, MountDissolved};
+// What a mount's timeline cell holds (mitcad#4578).
+pub use mount_cell::{MountFold, mount_folds};
 
 // The document's BUILD methods (mitcad#777).
 pub use connect::{ConnectBuild, SetMembersBuild};
@@ -167,6 +177,8 @@ pub mod prelude {
     pub use super::panel_joint::PanelJointBuild;
     // Mount Component (mitcad#4345).
     pub use super::mount::MountBuild;
+    // A mount dissolved (mitcad#4578).
+    pub use super::mount_dissolve::MountDissolveBuild;
 }
 
 /// Items other Mitcad crates use; not part of this crate's API.

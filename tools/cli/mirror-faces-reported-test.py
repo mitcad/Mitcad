@@ -15,11 +15,13 @@ The checks, each by mitcad-cli run on the design, as the reporter's Mirror
 panel was set (Type Faces, the faces the cut left on Body3), across Plane1
 and across the origin YZ plane, with Compute Option Adjust and Identical:
 
-- Type Faces: the mirror either builds (status ok; across Plane1 Body3 then
-  has less volume: the cut again on the other side) or is refused in words
-  that say what Type Faces copies and name Type Features and Bodies, never
-  in the kernel's terms ("the openings of the faces must lie ..."), and
-  Body3 keeps its volume. Each case prints which it was.
+- Type Faces: the mirror builds (status ok, mitcad#4476: the cut's opening
+  runs over Body3's flat face and its swept face, tangent where the cut
+  ends, and is closed by the two faces as Body3 had them, meeting along
+  their edge). Across Plane1 Body3 then has less volume: the cut again on
+  the other side. The cut is symmetric about the YZ plane, so across it the
+  mirror lands on the cut itself: it builds with the warning that the body
+  does not change, and Body3 keeps its volume.
 - Type Features of Loft1: the mirror builds (status ok) and makes one more
   body.
 
@@ -49,7 +51,7 @@ PLANES = {
 }
 COMPUTES = ("adjust", "identical")
 ADVICE = "Pattern Type Faces copies the faces of a pocket or a boss"
-NAMED = ("Pattern Type Features", "Pattern Type Bodies")
+ON_ITSELF = "every copy of the faces lands where the faces are, so the body does not change"
 KERNEL_TERMS = "the openings of the faces must lie"
 
 
@@ -61,10 +63,10 @@ def bodies(cli, work, case, design, steps):
 
 
 def status(cli, work, case, design, steps):
-    """The new mirror's status and error after `steps`."""
+    """The new mirror's status, error and warnings after `steps`."""
     _, answer = run(cli, work, case, design, steps, query={"query": "feature", "uid": NEW})
     check(isinstance(answer, dict), f"{case}: the feature query answered {str(answer)[:400]}")
-    return answer.get("status"), answer.get("error") or ""
+    return answer.get("status"), answer.get("error") or "", answer.get("warnings") or []
 
 
 def cut_faces(cli, work, design):
@@ -107,21 +109,23 @@ def main():
             steps = [{"cmd": "add_feature", "def": {
                 "type": "mirror", "objects": {"type": "faces", "body": BODY, "faces": faces},
                 "plane": plane, "compute": compute}}]
-            state, error = status(options.cli, work, tag, design, steps)
+            state, error, warnings = status(options.cli, work, tag, design, steps)
             check(KERNEL_TERMS not in error, f"{case}: refused in the kernel's terms: {error}")
+            check(ADVICE not in error, f"{case}: refused: {error}")
             after = bodies(options.cli, work, tag + "-bodies", design, steps)
-            if state in ("ok", "warning"):
-                if plane_name == "Plane1":
-                    check(after[BODY] < before[BODY] - 1e-3,
-                          f"{case}: built, but Body3 has {after[BODY]} mm3, before {before[BODY]}")
-                print(f"ok   {case}: builds, Body3 {after[BODY]:.3f} mm3")
+            check(BODY in after, f"{case}: Body3 is gone: {sorted(after)}")
+            if plane_name == "Plane1":
+                check(state == "ok", f"{case}: status {state}: {error} {warnings}")
+                check(after[BODY] < before[BODY] - 1e-3,
+                      f"{case}: built, but Body3 has {after[BODY]} mm3, before {before[BODY]}")
             else:
-                check(state == "error", f"{case}: status {state}")
-                check(ADVICE in error and all(n in error for n in NAMED),
-                      f"{case}: refused without saying what Type Faces copies and what to use: {error}")
+                # The copy lands on the cut itself: built, with the warning
+                # that says the body does not change (mitcad#4476).
+                check(state in ("ok", "warning"), f"{case}: status {state}: {error}")
+                check(state == "ok" or ON_ITSELF in warnings, f"{case}: warnings {warnings}")
                 check(abs(after[BODY] - before[BODY]) <= 1e-6 * max(1.0, before[BODY]),
-                      f"{case}: refused, but Body3 changed from {before[BODY]} to {after[BODY]} mm3")
-                print(f"ok   {case}: refused in words: {error}")
+                      f"{case}: built, but Body3 changed from {before[BODY]} to {after[BODY]} mm3")
+            print(f"ok   {case}: builds ({state}), Body3 {after[BODY]:.3f} mm3 (before {before[BODY]:.3f})")
 
     for plane_name, plane in PLANES.items():
         for compute in COMPUTES:
@@ -130,7 +134,7 @@ def main():
             steps = [{"cmd": "add_feature", "def": {
                 "type": "mirror", "objects": {"type": "features", "features": [LOFT]},
                 "plane": plane, "compute": compute}}]
-            state, error = status(options.cli, work, tag, design, steps)
+            state, error, _ = status(options.cli, work, tag, design, steps)
             check(state == "ok", f"{case}: status {state}: {error}")
             after = bodies(options.cli, work, tag + "-bodies", design, steps)
             check(len(after) == len(before) + 1, f"{case}: {len(after)} bodies, before {len(before)}")

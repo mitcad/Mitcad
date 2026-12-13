@@ -145,6 +145,22 @@ std::shared_ptr<const SectionCaps> sectionCapsOf(const TopoDS_Shape& cut, const 
 QString testClipFailure(const QString& uid, const std::shared_ptr<geometry::Shape>& clipped,
                         const std::shared_ptr<geometry::Shape>& source);
 
+// The new shapes a section round meshed for the view (mitcad#4530; the
+// clips of Section Analysis' and a feature preview's rounds) marked as
+// meshed to the end for display (geometry::Shape::set_display_meshed), as
+// a job marks the bodies it meshed (framework/DisplayMeshes): the view's
+// drawers then draw them from those meshes and never run OCCT's mesher
+// over them on the UI thread (view/ViewTessellation.hpp's drawerMeshes and
+// viewMeshes). Unmarked, every new clip was meshed again there as each
+// frame was drawn, and a face the round's meshing failed on or gave up on
+// was tried again there without a time limit, which on a large assembly
+// left the window without a response while its memory grew. `complete`:
+// the meshing ran to its end (not stopped, not thrown): every shape is
+// marked, a face left without a triangulation then not drawn; otherwise
+// only the shapes whose faces all have a triangulation. Null shapes are
+// skipped.
+void markMeshedForView(const std::vector<std::shared_ptr<geometry::Shape>>& shapes, bool complete);
+
 // Logs how a body's clip was made when it took more than the plain cut
 // (mitcad#1230; the clip's geometry::Shape::infos): "Section: F2.b0
 // clipped at attempt 2, with a fuzzy value of 1e-06 mm (plain cut: the

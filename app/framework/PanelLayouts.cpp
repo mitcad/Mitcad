@@ -143,6 +143,17 @@ bool floatingFrameCovered(const QRect& frame, const QList<QRect>& over) {
   return false;
 }
 
+DockShownAgain dockShownAgain(bool floating, bool covered, bool tabShown) {
+  // A docked panel goes with its window, which its tab shows or hides.
+  if (!floating) {
+    return DockShownAgain::Shown;
+  }
+  if (covered) {
+    return DockShownAgain::Covered;
+  }
+  return tabShown ? DockShownAgain::Shown : DockShownAgain::WithTab;
+}
+
 QStringList dockShapesText(const DockShapes& shapes) {
   QStringList names = shapes.keys();
   names.sort();

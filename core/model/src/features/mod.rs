@@ -492,6 +492,9 @@ pub mod curve_through_points;
 pub use curve_through_points::{
     CurveThroughPointsDef, PointsEnd, ThroughEnd, ThroughForm, ThroughPoint,
 };
+// Open sketch curves of a split's or a trim's tool lengthened by Extend
+// Splitting Tool (mitcad#4509).
+pub(crate) mod tool_curves;
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -1348,6 +1351,14 @@ pub(crate) struct Env<'a, S> {
     /// for messages that name a body (mitcad#4219). Not a read: a
     /// rename does not evaluate a feature again.
     pub body_names: &'a BTreeMap<BodyUid, String>,
+    /// Where each feature's edges were when their names last found them
+    /// (`recompute::Cache::edge_places`, mitcad#4547): a name that ties
+    /// between edges after a sketch change takes the one nearest to its
+    /// place ([`EvalContext::edge_on`]). Not a read: a place is written
+    /// only by an evaluation whose name found its edge, and read only by
+    /// one whose name did not, which a change of the feature's inputs
+    /// made; the same inputs give the same places again.
+    pub edge_places: &'a crate::recompute::EdgePlaces,
 }
 
 // (References only: an evaluation and its preview's extra see the same,
@@ -1489,6 +1500,10 @@ pub struct EvalContext<'a, K: Kernel> {
     /// setback (mitcad#3952): its panel starts a listed corner's distance
     /// at it; kept also when the fillet or chamfer failed.
     pub(crate) setback_corners: Option<Vec<crate::kernel::CornerSetback>>,
+    /// The middles of the edges it found by their names, each as the
+    /// definition names it (mitcad#4547, [`EvalContext::edge_on`]): the
+    /// cache keeps them for a later evaluation whose name ties.
+    pub(crate) edge_places: Vec<(EdgeName, [f64; 3])>,
 }
 
 impl<'a, K: Kernel> EvalContext<'a, K> {
@@ -1542,6 +1557,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             gone_edges: Vec::new(),
             in_position: None,
             setback_corners: None,
+            edge_places: Vec::new(),
         }
     }
 

@@ -4,10 +4,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
+#include <memory>
 #include <utility>
+#include <vector>
 
 #include <QContextMenuEvent>
+#include <QCoreApplication>
+#include <QSet>
+#include <QThreadPool>
 #include <QEnterEvent>
 #include <QHideEvent>
 #include <QShowEvent>
@@ -125,6 +131,49 @@ QBrush shadeBrush(const QJsonObject& item, bool dim) {
   gradient.setSpread(QGradient::PadSpread);
   return QBrush(gradient);
 }
+
+// A `shade` item's colour `i` (mitcad#4558) as shadeBrush reads it.
+QColor shadeColor(const QJsonArray& colors, int i) {
+  const QJsonArray c = colors.at(i).toArray();
+  const auto channel = [&c](int k) { return static_cast<float>(std::clamp(c.at(k).toDouble(0.8), 0.0, 1.0)); };
+  return QColor::fromRgbF(channel(0), channel(1), channel(2));
+}
+
+// A shaded area's paint from its colours as read (mitcad#4558), as
+// shadeBrush gives it from its item.
+QBrush areaBrush(const QColor& first, const QColor& second, const QPointF& from, const QPointF& to) {
+  if (first == second || QLineF(from, to).length() < 1e-9) {
+    return QBrush(first);
+  }
+  QLinearGradient gradient(from, to);
+  gradient.setColorAt(0.0, first);
+  gradient.setColorAt(1.0, second);
+  gradient.setSpread(QGradient::PadSpread);
+  return QBrush(gradient);
+}
+
+// Shaded areas painted with the painter in sheet mm at `zoom` (mitcad#4558),
+// as paintItems paints `shade` items: each outlined in its own paint a hair
+// wide, so that no seam of the paper shows between neighbouring faces.
+void paintAreas(QPainter& painter, const ShadeAreas& areas, double zoom) {
+  const double hair = std::max(0.06, 0.75 / std::max(zoom, 1e-6));
+  int start = 0;
+  for (int k = 0; k < areas.size(); ++k) {
+    const int end = areas.ends[static_cast<std::size_t>(k)];
+    const auto at = static_cast<std::size_t>(k);
+    const QBrush paint = areaBrush(areas.first[at], areas.second[at], areas.from[at], areas.to[at]);
+    QPen seam(paint, hair);
+    seam.setJoinStyle(Qt::RoundJoin);
+    painter.setPen(seam);
+    painter.setBrush(paint);
+    painter.drawPolygon(areas.points.data() + start, end - start);
+    start = end;
+  }
+}
+
+// How many areas make a layer (DrawingSheetView::setLayeredShades); below
+// zero while not set.
+int g_layeredShades = -1;
 
 // A group's ink on the sheet: an annotation's own color as the model gives
 // it (`color`, #rrggbb; mitcad#3188), else the paper's black.
@@ -282,6 +331,54 @@ QPolygonF textArea(const QJsonObject& item) {
 
 } // namespace
 
+ShadeAreas readShadeAreas(const QJsonArray& items, int count) {
+  ShadeAreas out;
+  const int n = std::min(count, static_cast<int>(items.size()));
+  const auto reserved = static_cast<std::size_t>(std::max(n, 0));
+  out.points.reserve(reserved * 3);
+  out.ends.reserve(reserved);
+  out.from.reserve(reserved);
+  out.to.reserve(reserved);
+  out.first.reserve(reserved);
+  out.second.reserve(reserved);
+  const QString shade = QStringLiteral("shade");
+  const QString from = QStringLiteral("from");
+  const QString to = QStringLiteral("to");
+  const QString colors = QStringLiteral("colors");
+  for (int i = 0; i < n; ++i) {
+    const QJsonObject item = items.at(i).toObject();
+    const QJsonArray corners = item.value(shade).toArray();
+    if (corners.isEmpty()) {
+      continue;
+    }
+    for (const QJsonValue& corner : corners) {
+      out.points.push_back(pointOf(corner));
+    }
+    out.ends.push_back(static_cast<int>(out.points.size()));
+    out.from.push_back(pointOf(item.value(from)));
+    out.to.push_back(pointOf(item.value(to)));
+    const QJsonArray paint = item.value(colors).toArray();
+    out.first.push_back(shadeColor(paint, 0));
+    out.second.push_back(shadeColor(paint, 1));
+  }
+  return out;
+}
+
+QImage paintShadeLayer(const ShadeAreas& areas, const ShadeFrame& frame) {
+  QImage image(frame.pixels.expandedTo(QSize(1, 1)), QImage::Format_ARGB32_Premultiplied);
+  image.setDevicePixelRatio(frame.ratio);
+  image.fill(Qt::transparent);
+  QPainter painter(&image);
+  // As the sheet picture's painter has the sheet (paintSheet, paintItems).
+  painter.translate(-frame.at);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.translate(frame.origin);
+  painter.scale(frame.zoom, -frame.zoom);
+  paintAreas(painter, areas, frame.zoom);
+  painter.end();
+  return image;
+}
+
 SheetTextFace sheetTextFace(const QString& text, double pixels, double width, const QPaintDevice* device) {
   SheetTextFace face;
   const int size = std::max(1, static_cast<int>(std::lround(pixels)));
@@ -395,7 +492,10 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
     entry.json = a;
     m_annotations.append(entry);
   }
-  m_groups = sheet.value(QStringLiteral("groups")).toArray();
+  // Shaded views' areas in layers of their own, kept by their keys
+  // (mitcad#4558): the groups keep their lines.
+  int layeredAreas = 0;
+  m_groups = takeShadeLayers(sheet.value(QStringLiteral("groups")).toArray(), &layeredAreas);
   m_pens = sheet.value(QStringLiteral("pens")).toObject();
   m_annotationColors = sheet.value(QStringLiteral("annotation_colors")).toArray();
   // For UI tests: the annotations drawn in a color of their own
@@ -568,9 +668,10 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
   // The out-of-date views' markers (mitcad#3649), placed by sheetMoved.
   updateStaleMarkers();
   sheetMoved();
-  int items = 0;
+  // The layered areas counted as the items they came as (mitcad#4558).
+  int items = layeredAreas;
   int marks = 0;
-  m_shadedAreas = 0;
+  m_shadedAreas = layeredAreas;
   // A cut sheet's cutting paths drawn over it (mitcad#2570): the loops the
   // torch cuts, one polyline each.
   int cutPaths = -1;
@@ -1590,6 +1691,39 @@ void DrawingSheetView::paintPreview(QPainter& painter) const {
         painter.fillRect(box, labelBacking);
         painter.drawText(box, Qt::AlignCenter, m_previewLabel);
       }
+    } else if (m_previewKind.startsWith(QStringLiteral("angle")) && m_previewPoints.size() == 3) {
+      // An angle (mitcad#4500), as the model lays it out for a click here:
+      // its arc about the corner through the pointer between the rays of
+      // the sector the pointer is in (the model's), the rays dashed from
+      // the corner to the arc, its value at the pointer.
+      const QPointF c = m_previewPoints[0];
+      const QPointF r1 = m_previewPoints[1] - c;
+      const QPointF r2 = m_previewPoints[2] - c;
+      const QPointF out = pointer - c;
+      const double radius = std::hypot(out.x(), out.y());
+      const double cross = r1.x() * r2.y() - r1.y() * r2.x();
+      const double sweep = std::acos(std::clamp(r1.x() * r2.x() + r1.y() * r2.y(), -1.0, 1.0));
+      const double start = cross >= 0.0 ? std::atan2(r1.y(), r1.x()) : std::atan2(r2.y(), r2.x());
+      painter.drawLine(toWidget(c), toWidget(c + r1 * radius));
+      painter.drawLine(toWidget(c), toWidget(c + r2 * radius));
+      QPen line(kSelected, 1.5);
+      line.setCosmetic(true);
+      painter.setPen(line);
+      QPolygonF arc;
+      const int steps = std::max(8, static_cast<int>(std::ceil(sweep / 0.05)));
+      for (int i = 0; i <= steps; ++i) {
+        const double a = start + sweep * static_cast<double>(i) / static_cast<double>(steps);
+        arc << toWidget(c + QPointF(std::cos(a), std::sin(a)) * radius);
+      }
+      painter.drawPolyline(arc);
+      if (!m_previewLabel.isEmpty()) {
+        const QFontMetricsF metrics(painter.font());
+        const double w = metrics.horizontalAdvance(m_previewLabel) + 8.0;
+        const double h = metrics.height() + 2.0;
+        const QRectF box(now.x() - w / 2.0, now.y() - h - 3.0, w, h);
+        painter.fillRect(box, labelBacking);
+        painter.drawText(box, Qt::AlignCenter, m_previewLabel);
+      }
     } else {
       // A leader from the pick to where its text or symbol goes, its
       // value in the box where the model says it (mitcad#1691).
@@ -1791,6 +1925,31 @@ int DrawingSheetView::viewAt(const QPointF& sheet) const {
   return best;
 }
 
+int DrawingSheetView::pickViewAt(const QPointF& sheet) const {
+  const int under = viewAt(sheet);
+  if (under != 0) {
+    return under;
+  }
+  // Near its lines as annotationAt reaches, whatever else is drawn there
+  // (a dimension's extension line often runs along an Edge Extension's).
+  const double reach = std::max(0.8, 4.0 / m_zoom);
+  int best = 0;
+  double nearest = 0.0;
+  for (const SheetAnnotation& a : m_annotations) {
+    if (a.view == 0 || (a.type != QStringLiteral("edge_extension") && a.type != QStringLiteral("line"))) {
+      continue;
+    }
+    for (const QLineF& line : a.lines) {
+      const double d = segmentDistance(sheet, line);
+      if (d <= reach && (best == 0 || d < nearest)) {
+        best = a.view;
+        nearest = d;
+      }
+    }
+  }
+  return best;
+}
+
 void DrawingSheetView::fit() {
   const double margin = 24.0;
   // Beside what covers it, unless that leaves too little.
@@ -1985,7 +2144,16 @@ void DrawingSheetView::paintSheet(qreal ratio, const QString& why) {
   painter.fillRect(paper.translated(3.0, 3.0), QColor(0, 0, 0, 40));
   painter.fillRect(paper, Qt::white);
   const QJsonObject dragged = m_draggedCallout.value(QStringLiteral("group")).toObject();
-  paintItems(painter, m_groups, dragged.value(QStringLiteral("id")).toString());
+  // The shaded views' layers for this picture, painted on workers when
+  // they are not yet (mitcad#4558).
+  ShadeFrame frame;
+  frame.zoom = m_zoom;
+  frame.origin = m_origin;
+  frame.at = m_pictureAt;
+  frame.pixels = m_sheetPicture.size();
+  frame.ratio = ratio;
+  prepareShadeLayers(frame);
+  paintItems(painter, m_groups, dragged.value(QStringLiteral("id")).toString(), &frame);
   m_sheetPainted = true;
   ++m_sheetPaints;
   // For UI tests (mitcad#3390): the shaded views are walked again only
@@ -2615,16 +2783,29 @@ void DrawingSheetView::paintBlockEditor(QPainter& painter) const {
     painter.setBrush(on ? QColor(kSelected.red(), kSelected.green(), kSelected.blue(), 30) : QColor(Qt::transparent));
     painter.drawRect(cell);
     painter.setPen(Qt::black);
-    // As the model writes them: the label small in the upper left corner,
-    // the text (its names in braces as typed) at the bottom.
-    if (!field.label.isEmpty() && 2.0 * m_zoom >= 3.0) {
-      painter.setFont(face(2.0));
-      painter.drawText(at(QPointF(field.cell.left() + 1.5, field.cell.top() + field.cell.height() - 3.5)), field.label);
+    // As the model writes them: the label small at the cell's top, the
+    // text (its names in braces as typed) at its bottom, each 1.5 mm off
+    // its left or right edge or in its middle (mitcad#4505: the field's
+    // Align), the label as high as its Label Height.
+    const auto aligned = [&](const QString& text, double y) {
+      const double width = QFontMetricsF(painter.font()).horizontalAdvance(text) / m_zoom;
+      double x = field.cell.left() + 1.5;
+      if (field.align == FieldAlign::Center) {
+        x = field.cell.left() + (field.cell.width() - width) / 2.0;
+      } else if (field.align == FieldAlign::Right) {
+        x = field.cell.left() + field.cell.width() - 1.5 - width;
+      }
+      painter.drawText(at(QPointF(x, y)), text);
+    };
+    const double labelLetters = field.labelHeight > 0.0 ? field.labelHeight : 2.0;
+    if (!field.label.isEmpty() && labelLetters * m_zoom >= 3.0) {
+      painter.setFont(face(labelLetters));
+      aligned(field.label, field.cell.top() + field.cell.height() - 1.5 - labelLetters);
     }
     const double letters = field.height > 0.0 ? field.height : 3.5;
     if (!field.text.isEmpty() && letters * m_zoom >= 3.0) {
       painter.setFont(face(letters));
-      painter.drawText(at(QPointF(field.cell.left() + 1.5, field.cell.top() + 2.0)), field.text);
+      aligned(field.text, field.cell.top() + 2.0);
     }
   }
   for (int i = 0; i < static_cast<int>(editor.lines().size()); ++i) {
@@ -2656,10 +2837,26 @@ void DrawingSheetView::paintBlockEditor(QPainter& painter) const {
     painter.setBrush(kSelected);
     painter.drawEllipse(at(editor.pointer()), 3.0, 3.0);
   }
+  // The selected item's handles (mitcad#4505): a square on each end of a
+  // line, on each corner and edge's middle of a cell or an image, in the
+  // handles' color (docs/ui-conventions.md, Handles in the view); a drag
+  // on one resizes the item.
+  const QVector<std::pair<BlockHandle, QPointF>> grips = editor.handles();
+  if (!grips.isEmpty()) {
+    QPen edge(themeColor(ColorRole::Handle, false).darker(140), 1.0);
+    edge.setCosmetic(true);
+    painter.setPen(edge);
+    painter.setBrush(themeColor(ColorRole::Handle, false));
+    const double h = kHandlePixels;
+    for (const auto& grip : grips) {
+      painter.drawRect(QRectF(at(grip.second) - QPointF(h / 2.0, h / 2.0), QSizeF(h, h)));
+    }
+  }
   painter.restore();
 }
 
-void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, const QString& hiddenGroup) const {
+void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, const QString& hiddenGroup,
+                                  const ShadeFrame* frame) const {
   // The widget's own coordinates as the painter has them (the sheet's
   // picture's are moved by its margin, mitcad#3390).
   const QTransform widgetTransform = painter.worldTransform();
@@ -2738,6 +2935,17 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
     ink = groupInk(groupValue.toObject());
     const QPointF place = dim ? found->place : QPointF();
     const double factor = dim ? found->factor : 1.0;
+    // Its shaded layer under its lines (mitcad#4558).
+    if (frame != nullptr) {
+      const QString slot = m_layeredGroups.value(groupValue.toObject().value(QStringLiteral("id")).toString());
+      const auto layer = slot.isEmpty() ? m_shadeLayers.constEnd() : m_shadeLayers.constFind(slot);
+      if (layer != m_shadeLayers.constEnd() && !layer->image.isNull()) {
+        painter.save();
+        painter.setWorldTransform(widgetTransform);
+        paintShadeLayerOf(painter, *layer, dim, place, factor);
+        painter.restore();
+      }
+    }
     if (dim) {
       painter.save();
       painter.translate(place);
@@ -3135,7 +3343,9 @@ void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
   }
   // The title block editor follows the pointer (mitcad#1625).
   if (m_blockEditor != nullptr) {
-    m_blockEditor->moveTo(at);
+    // The press's reach (mitcad#4505): a tool's point snaps to items
+    // within it as its click does.
+    m_blockEditor->moveTo(at, std::max(0.5, 5.0 / m_zoom));
     update();
     return;
   }
@@ -3166,7 +3376,10 @@ void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
   // A section's line's or a break's second click snaps on the view of its
   // first (mitcad#1362), wherever it is.
   if (asksHover()) {
-    emit hoverRequested(m_pick == SheetPick::Line && !m_picks.points.isEmpty() ? m_picks.view : under, at);
+    emit hoverRequested(m_pick == SheetPick::Line && !m_picks.points.isEmpty() ? m_picks.view
+                        : m_pick == SheetPick::Picks                           ? pickViewAt(at)
+                                                                               : under,
+                        at);
   }
   // Where a dimension placed snaps (mitcad#1173); Shift or Alt held:
   // where it is clicked (mitcad#1362).
@@ -3188,7 +3401,10 @@ void DrawingSheetView::enterEvent(QEnterEvent* event) {
   // what a click there would pick is asked again (mitcad#753).
   if (asksHover() && m_drag == Drag::None) {
     const QPointF at = toSheet(event->position());
-    emit hoverRequested(m_pick == SheetPick::Line && !m_picks.points.isEmpty() ? m_picks.view : viewAt(at), at);
+    emit hoverRequested(m_pick == SheetPick::Line && !m_picks.points.isEmpty() ? m_picks.view
+                        : m_pick == SheetPick::Picks                           ? pickViewAt(at)
+                                                                               : viewAt(at),
+                        at);
   }
 }
 
@@ -3582,8 +3798,9 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
     }
     break;
   case SheetPick::Picks:
-    // The workspace asks the model what the click picks.
-    emit pickRequested(under, at);
+    // The workspace asks the model what the click picks; beside every
+    // view, on an Edge Extension's or a drawn Line's view (mitcad#4500).
+    emit pickRequested(pickViewAt(at), at);
     break;
   case SheetPick::ViewThenPlace:
     // The view (a table's), then where it goes.
@@ -3900,6 +4117,255 @@ std::int64_t DrawingSheetView::spaceMouseNow() {
 
 void DrawingSheetView::spaceMouseInput(bool deflected) {
   m_spaceMouseWheel.motion(spaceMouseNow(), deflected);
+}
+
+int DrawingSheetView::layeredShades() {
+  if (g_layeredShades <= 0) {
+    bool given = false;
+    const int asked = qEnvironmentVariableIntValue("MITCAD_SHADE_LAYER_AREAS", &given);
+    g_layeredShades = given && asked > 0 ? asked : kLayeredShades;
+  }
+  return g_layeredShades;
+}
+
+void DrawingSheetView::setLayeredShades(int areas) { g_layeredShades = areas > 0 ? areas : kLayeredShades; }
+
+void DrawingSheetView::setShadeScope(const QString& scope) { m_shadeScope = scope; }
+
+QJsonObject DrawingSheetView::knownShading() const {
+  QJsonObject out;
+  const QString prefix = m_shadeScope + QLatin1Char('|');
+  for (auto it = m_shadeLayers.cbegin(); it != m_shadeLayers.cend(); ++it) {
+    if (it.key().startsWith(prefix) && (it->areas || !it->items.isEmpty())) {
+      out.insert(it.key().mid(prefix.size()), it->key);
+    }
+  }
+  return out;
+}
+
+int DrawingSheetView::shadeLayersPending() const {
+  int pending = 0;
+  for (const QString& slot : std::as_const(m_layeredGroups)) {
+    const auto layer = m_shadeLayers.constFind(slot);
+    if (layer != m_shadeLayers.constEnd() && (layer->busy || layer->image.isNull())) {
+      ++pending;
+    }
+  }
+  return pending;
+}
+
+QJsonArray DrawingSheetView::takeShadeLayers(const QJsonArray& groups, int* layeredAreas) {
+  m_layeredGroups.clear();
+  *layeredAreas = 0;
+  QJsonArray out;
+  bool missing = false;
+  for (const QJsonValue& value : groups) {
+    QJsonObject group = value.toObject();
+    const QString key = group.value(QStringLiteral("shade_key")).toString();
+    const int count = group.value(QStringLiteral("shade_count")).toInt();
+    const QString id = group.value(QStringLiteral("id")).toString();
+    const bool kept = group.value(QStringLiteral("shades_kept")).toBool();
+    // A few areas are painted with the lines, as before.
+    if (key.isEmpty() || count <= 0 || id.isEmpty() || (!kept && count < layeredShades())) {
+      out.append(group);
+      continue;
+    }
+    const QString slot = m_shadeScope + QLatin1Char('|') + id;
+    auto layer = m_shadeLayers.find(slot);
+    if (kept && (layer == m_shadeLayers.end() || layer->key != key || (!layer->areas && layer->items.isEmpty()))) {
+      // Left out, yet not held: the sheet is asked again with them.
+      qDebug().noquote() << QStringLiteral("Drawing shaded view %1: its areas are not held").arg(id);
+      if (layer != m_shadeLayers.end()) {
+        m_shadeLayers.erase(layer);
+      }
+      missing = true;
+      out.append(group);
+      continue;
+    }
+    const QJsonArray items = group.value(QStringLiteral("items")).toArray();
+    if (layer == m_shadeLayers.end() || layer->key != key) {
+      ShadeLayer fresh;
+      fresh.key = key;
+      fresh.count = count;
+      fresh.items = items;
+      layer = m_shadeLayers.insert(slot, fresh);
+    }
+    if (!kept) {
+      // The lines after its areas.
+      QJsonArray rest;
+      for (qsizetype i = count; i < items.size(); ++i) {
+        rest.append(items.at(i));
+      }
+      group.insert(QStringLiteral("items"), rest);
+    }
+    layer->used = ++m_shadeUse;
+    m_layeredGroups.insert(id, slot);
+    *layeredAreas += layer->count;
+    out.append(group);
+  }
+  // Other sheets' layers: without their pictures; the least recently used
+  // go beyond kKeptShadeAreas areas.
+  QSet<QString> shown;
+  for (const QString& slot : std::as_const(m_layeredGroups)) {
+    shown.insert(slot);
+  }
+  std::vector<std::pair<quint64, QString>> others;
+  for (auto it = m_shadeLayers.begin(); it != m_shadeLayers.end(); ++it) {
+    if (!shown.contains(it.key())) {
+      it->image = QImage();
+      it->wanted.reset();
+      others.emplace_back(it->used, it.key());
+    }
+  }
+  std::sort(others.begin(), others.end(),
+            [](const std::pair<quint64, QString>& a, const std::pair<quint64, QString>& b) { return a.first > b.first; });
+  qint64 keptAreas = 0;
+  for (const std::pair<quint64, QString>& other : others) {
+    const auto it = m_shadeLayers.find(other.second);
+    keptAreas += it->count;
+    if (keptAreas > kKeptShadeAreas) {
+      m_shadeLayers.erase(it);
+    }
+  }
+  if (missing) {
+    // After this answer is shown.
+    QTimer::singleShot(0, this, [this] { emit shadingMissing(); });
+  }
+  return out;
+}
+
+void DrawingSheetView::prepareShadeLayers(const ShadeFrame& frame) {
+  if (m_layeredGroups.isEmpty()) {
+    return;
+  }
+  int reused = 0;
+  int painting = 0;
+  for (const QString& slot : std::as_const(m_layeredGroups)) {
+    const auto layer = m_shadeLayers.find(slot);
+    if (layer == m_shadeLayers.end()) {
+      continue;
+    }
+    if (!layer->image.isNull() && layer->frame == frame) {
+      ++reused;
+      continue;
+    }
+    ++painting;
+    layer->wanted = frame;
+    if (!layer->busy) {
+      startShadeLayer(slot);
+    }
+  }
+  qDebug().noquote() << QStringLiteral("Drawing shaded layers: %1 reused, %2 painting").arg(reused).arg(painting);
+}
+
+void DrawingSheetView::startShadeLayer(const QString& slot) {
+  const auto layer = m_shadeLayers.find(slot);
+  if (layer == m_shadeLayers.end() || !layer->wanted) {
+    return;
+  }
+  if (!m_self) {
+    m_self = std::make_shared<QPointer<DrawingSheetView>>(this);
+  }
+  layer->busy = true;
+  const ShadeFrame frame = *layer->wanted;
+  layer->wanted.reset();
+  std::shared_ptr<const ShadeAreas> areas = layer->areas;
+  QJsonArray items = areas ? QJsonArray() : layer->items;
+  const int count = layer->count;
+  const QString key = layer->key;
+  const std::shared_ptr<QPointer<DrawingSheetView>> self = m_self;
+  // Read (the first time) and painted off the window's thread; handed back
+  // to it when done.
+  QThreadPool::globalInstance()->start([self, slot, key, areas, items, count, frame]() mutable {
+    QElapsedTimer clock;
+    clock.start();
+    qint64 readMs = -1;
+    if (!areas) {
+      areas = std::make_shared<const ShadeAreas>(readShadeAreas(items, count));
+      items = QJsonArray();
+      readMs = clock.restart();
+    }
+    const QImage image = paintShadeLayer(*areas, frame);
+    const qint64 paintMs = clock.elapsed();
+    QCoreApplication* app = QCoreApplication::instance();
+    if (app == nullptr) {
+      return;
+    }
+    QMetaObject::invokeMethod(
+        app,
+        [self, slot, key, areas, image, frame, readMs, paintMs] {
+          if (DrawingSheetView* view = self->data()) {
+            view->shadeLayerDone(slot, key, areas, image, frame, readMs, paintMs);
+          }
+        },
+        Qt::QueuedConnection);
+  });
+}
+
+void DrawingSheetView::shadeLayerDone(const QString& slot, const QString& key,
+                                      const std::shared_ptr<const ShadeAreas>& areas, const QImage& image,
+                                      const ShadeFrame& frame, qint64 readMs, qint64 paintMs) {
+  const auto layer = m_shadeLayers.find(slot);
+  if (layer == m_shadeLayers.end() || layer->key != key) {
+    return; // another shading came meanwhile
+  }
+  layer->busy = false;
+  if (!layer->areas) {
+    layer->areas = areas;
+    layer->items = QJsonArray();
+  }
+  ++m_shadeLayerPaints;
+  bool shown = false;
+  for (const QString& own : std::as_const(m_layeredGroups)) {
+    shown = shown || own == slot;
+  }
+  const QString group = slot.mid(slot.lastIndexOf(QLatin1Char('|')) + 1);
+  qDebug().noquote() << QStringLiteral("Drawing shaded view %1: %2 areas, %3painted in %4 ms")
+                            .arg(group)
+                            .arg(areas->size())
+                            .arg(readMs >= 0 ? QStringLiteral("read in %1 ms, ").arg(readMs) : QString())
+                            .arg(paintMs);
+  if (!shown) {
+    layer->wanted.reset();
+    return; // another sheet now: its picture is not kept
+  }
+  layer->image = image;
+  layer->frame = frame;
+  const bool again = layer->wanted.has_value() && *layer->wanted != frame;
+  if (!again) {
+    layer->wanted.reset();
+  }
+  // The sheet's picture painted again with it.
+  m_sheetPainted = false;
+  m_paintWhy = QStringLiteral("shading ready");
+  update();
+  if (again) {
+    startShadeLayer(slot);
+  }
+}
+
+void DrawingSheetView::paintShadeLayerOf(QPainter& painter, const ShadeLayer& layer, bool dim, const QPointF& place,
+                                         double factor) const {
+  // The painter in the widget's coordinates.
+  if (dim) {
+    // Scaled about the view's place as its lines are, and lighter as they
+    // are: a third of its paint over the white paper.
+    const QPointF at = toWidget(place);
+    painter.translate(at);
+    painter.scale(factor, factor);
+    painter.translate(-at);
+    painter.setOpacity(1.0 / 3.0);
+  }
+  if (layer.frame.zoom > 0.0 && (layer.frame.zoom != m_zoom || layer.frame.origin != m_origin)) {
+    // Painted at another zoom or origin: its points where their sheet
+    // points are now, scaled smoothly, until it is painted again.
+    const double k = m_zoom / layer.frame.zoom;
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.translate(m_origin);
+    painter.scale(k, k);
+    painter.translate(-layer.frame.origin);
+  }
+  painter.drawImage(layer.frame.at, layer.image);
 }
 
 } // namespace mitcad::drawings

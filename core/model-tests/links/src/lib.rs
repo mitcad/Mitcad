@@ -164,3 +164,6 @@ mod save_targets_2781_tests;
 // A design without components linked in a row keeps its sketches: Insert
 // Component, Update Link, Edit Options and a bound value (mitcad#4271).
 mod insert_row_sketches_4271_tests;
+// A linked design's properties on the component that links it, followed
+// through Update Link (mitcad#4504).
+mod linked_properties_4504_tests;

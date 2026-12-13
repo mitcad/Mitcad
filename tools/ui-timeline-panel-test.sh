@@ -6,10 +6,13 @@
 # check-all sources: app/framework/FloatingLayout.cpp app/framework/GlassCard.cpp
 # check-all sources: app/browser/MainWindowTimelineList.cpp app/MainWindow.cpp app/WindowManager.cpp
 # check-all sources: tools/ui-scripts/timeline-panel-hide.mitcad-ui tools/ui-scripts/timeline-panel-hide-restart.mitcad-ui
+# check-all sources: tools/ui-scripts/timeline-panel-hide-tabs.mitcad-ui app/MainWindowDocks.cpp
+# check-all sources: tools/ui-scripts/timeline-panel-hide-tabs-floating.mitcad-ui app/WindowManager.hpp
+# check-all sources: app/MainWindowPanelLayouts.cpp app/framework/PanelLayouts.cpp app/framework/TestDriverDocks.cpp
 # View › Panels › Timeline and Timeline in Separate Window (mitcad#3663,
 # GitHub mitcad/Mitcad#1238) through the real UI, in the Floating and the
 # Docked layout, each with a fresh profile and two starts of MitCad running
-# the shared input scripts:
+# the shared input scripts, and in the Docked layout a third start:
 #   1. tools/ui-scripts/timeline-panel-hide.mitcad-ui: Alt+Shift+T hides the
 #      Timeline (the view's room grows, the way back said once), a rest at
 #      the view's bottom edge reveals it over the view (the room stays), its
@@ -20,6 +23,15 @@
 #   2. tools/ui-scripts/timeline-panel-hide-restart.mitcad-ui: hidden at the
 #      next start, shown again in its window, back in the design window,
 #      revealed at the edge, Alt+Shift+T shows it and keeps it so.
+#   3. Docked, a fresh profile: tools/ui-scripts/timeline-panel-hide-tabs.mitcad-ui
+#      (mitcad#4494, GitHub mitcad/Mitcad#1560): two designs as tabs, each
+#      with its floated Timeline, one in sight, through tab switches,
+#      Alt+Shift+T and Preferences › Display › Timeline; a separate design
+#      window's Timeline covering the first's; that window's Timeline moved
+#      away, Alt+Shift+T off and on: the first's shown again (mitcad#4544).
+#   4. Floating, a fresh profile: tools/ui-scripts/timeline-panel-hide-tabs-floating.mitcad-ui
+#      (mitcad#4544): two designs as tabs with Timeline in Separate Window,
+#      one Timeline window in sight through tab switches and Alt+Shift+T.
 # A window on a second display and its recovery when that display is gone
 # need a real second display: checked by hand (the unit test
 # timeline_window_place covers the placement rule).
@@ -91,6 +103,14 @@ for layout in floating docked; do
   if [[ $layout == floating ]]; then
     grep -q '^timelineWindow\\detached=false$' "$CONF" || ui_fail "$layout: back in the design window is not kept in $CONF"
     echo "ok   $layout: back in the design window kept in the settings"
+    : > "$CONF"
+    run "$layout" "-tabs-floating" "$layout: one Timeline window in sight with two designs as tabs"
+    grep -E '^TestDriver: floating timelineWindow ' "$UI_LOG" | sed 's/^/     /'
+  fi
+  if [[ $layout == docked ]]; then
+    : > "$CONF"
+    run "$layout" "-tabs" "$layout: one floated Timeline in sight with two designs as tabs and windows"
+    grep -E '^Floating (panel|panels) ' "$UI_LOG" | sed 's/^/     /'
   fi
 done
 

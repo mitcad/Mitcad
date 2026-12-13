@@ -118,6 +118,13 @@
 #       it never reads its own ssh's end (exit 255 with nothing said) as
 #       lost nodes; the lowest first left four sound nodes out of a stopped
 #       check's run
+#   step_order_reap_ended CALLBACK PID...
+#       for each of this shell's background jobs given whose process has
+#       ended (kill -0 fails), waits for it and runs CALLBACK PID; a job
+#       that still runs is left alone. The UI round sweeps its UI tests so
+#       after each `wait -n` (mitcad#4569): `wait -n` collects one ended job
+#       a pass, and when that was the round's one-second sleep the tests
+#       that had ended stayed counted as running and held the nodes' room
 # Run:
 #   tools/check-step-order.sh --self-test
 #       checks each with its cases and that tools/check-all.sh starts its
@@ -199,6 +206,17 @@ step_order_kill_tree() {
   children=$(pgrep -P "$1" 2> /dev/null)
   kill "$1" 2> /dev/null
   for child in $children; do step_order_kill_tree "$child"; done
+}
+
+step_order_reap_ended() {
+  local callback=$1 pid
+  shift
+  for pid in "$@"; do
+    kill -0 "$pid" 2> /dev/null && continue
+    wait "$pid" 2> /dev/null
+    "$callback" "$pid"
+  done
+  return 0
 }
 
 # The self-test: its scratch files, overwritten by each run, in the folder
@@ -353,6 +371,48 @@ step_order_self_test() {
   )
   [ "$out" = "1 2 4 3 " ] || fail "kill tree: stopped in the order \"$out\", not \"1 2 4 3 \""
 
+  # The UI round's sweep (mitcad#4569): three jobs that have ended and one
+  # that runs; `wait -n` collects one of the ended ones, the sweep the other
+  # two, each once, and leaves the running one. `wait -n -p` needs bash 5.1
+  # (the check script's own need); an older bash (macOS's) skips the case.
+  local quick=() long swept=() first="" job
+  step_order_self_test_swept() { swept+=("$1"); }
+  if [ "${BASH_VERSINFO[0]}" -gt 5 ] || { [ "${BASH_VERSINFO[0]}" = 5 ] && [ "${BASH_VERSINFO[1]}" -ge 1 ]; }; then
+    sleep 30 9>&- &
+    long=$!
+    for job in 1 2 3; do
+      : 9>&- &
+      quick+=("$!")
+    done
+    for _ in $(seq 100); do
+      kill -0 "${quick[0]}" 2> /dev/null || kill -0 "${quick[1]}" 2> /dev/null ||
+        kill -0 "${quick[2]}" 2> /dev/null || break
+      sleep 0.05
+    done
+    wait -n -p first
+  fi
+  if [ -z "${long:-}" ]; then
+    :
+  elif [ -z "$first" ] || [ "$first" = "$long" ]; then
+    fail "reap ended: wait -n returned \"$first\", not one of the ended jobs"
+  else
+    local others=()
+    for job in "${quick[@]}"; do
+      [ "$job" = "$first" ] || others+=("$job")
+    done
+    step_order_reap_ended step_order_self_test_swept "${others[@]}" "$long"
+    [ "${swept[*]}" = "${others[*]}" ] ||
+      fail "reap ended: swept \"${swept[*]}\", not the two other ended jobs \"${others[*]}\""
+    swept=()
+    step_order_reap_ended step_order_self_test_swept "$long"
+    [ ${#swept[@]} = 0 ] || fail "reap ended: swept the job that still runs"
+  fi
+  if [ -n "${long:-}" ]; then
+    kill "$long" 2> /dev/null
+    wait "$long" 2> /dev/null
+  fi
+  unset -f step_order_self_test_swept
+
   # The check script decides by these and starts its steps in this order.
   check="$(dirname "${BASH_SOURCE[0]}")/check-all.sh"
   # line text: the number of the first line holding the text.
@@ -371,7 +431,7 @@ step_order_self_test() {
     'per=$(step_order_early_job_mib "${MITCAD_CARGO_JOB_MIB:-}")' \
     'jobs=$(cargo_jobs_default "${RESERVE_MIB:-0}" "$per")' \
     'step_order_build_failed "$BUILD_PHASE"' 'step_order_build_gate "$BUILD_PHASE"' \
-    'step_order_kill_tree "$pid"'; do
+    'step_order_kill_tree "$pid"' 'step_order_reap_ended ui_ended "${!UI_PIDS[@]}"'; do
     grep -qF -e "$want" "$check" || fail "check-all.sh does not use $want"
   done
   local early build beside normal ui_plan_after ui_call queued with_build running defined

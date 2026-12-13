@@ -74,9 +74,10 @@ QStringList sketchConstraintCommands();
 void registerSheetMetalCommands(CommandRegistry& registry, const CommandContext& context,
                                 const CommandDef& editRules, const CommandDef& showFlat);
 
-// The BUILD tab (mitcad#375, BuildCommands.cpp): PROFILE (Profile, Panel,
-// Linear Component), TIMBER (Timber, Wall, Floor / Roof; mitcad#520), CONNECT
-// (Connector, Fasteners, Swap Fastener), MODIFY (Length, Ends, Flip, Rotate
+// The BUILD tab (mitcad#375, BuildCommands.cpp): PLACE (Profile, Panel,
+// Casework, Linear Component, Gear Drive, Mount Component; mitcad#4609),
+// TIMBER (Timber, Wall, Floor / Roof; mitcad#520), CONNECT (Connector,
+// Fasteners, Wood Joint, Weld, Swap Fastener), MODIFY (Length, Ends, Flip, Rotate
 // 90 deg, Spacing Set, Timber Frame), OUTPUT (Cut List, Parts List). `host` runs their model
 // commands; the lists' dialogs open over `window` with the design's name.
 void registerBuildCommands(CommandRegistry& registry, const CommandContext& context, DocumentHost& host,

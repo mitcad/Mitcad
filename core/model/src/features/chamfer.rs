@@ -418,6 +418,55 @@ impl<P> ChamferDef<P> {
     }
 }
 
+/// A refusal's largest distance that fits, "at most 2 mm fits" (the
+/// geometry's words in millimetres: a bevel that would cross itself round
+/// a rounded corner, mitcad#4563), in the design's length unit: "at most
+/// 0.07874 in fits". Rounded down (what is named fits), three decimals of
+/// a millimetre's worth; the rest of the error as it is.
+fn fits_in_unit(error: String, unit: crate::expr::LengthUnit) -> String {
+    // (Word by word: these are no messages of their own.)
+    const START: &str = "most ";
+    const MM: &str = " mm";
+    const FITS: &str = " fits";
+    if unit == crate::expr::LengthUnit::Millimetre || !error.contains(FITS) {
+        return error;
+    }
+    let per_unit = unit.millimetres();
+    let decimals = (3.0 + per_unit.log10().ceil()).clamp(0.0, 9.0) as usize;
+    let scale = 10f64.powi(decimals as i32);
+    let mut out = String::with_capacity(error.len());
+    let mut rest = error.as_str();
+    while let Some(at) = rest.find(START) {
+        let after = &rest[at + START.len()..];
+        out.push_str(&rest[..at + START.len()]);
+        let digits = after
+            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .unwrap_or(after.len());
+        match after[..digits].parse::<f64>() {
+            Ok(mm)
+                if after[digits..].starts_with(MM)
+                    && after[digits + MM.len()..].starts_with(FITS) =>
+            {
+                let value = (mm / per_unit * scale + 1e-6).floor() / scale;
+                let text = format!("{value:.decimals$}");
+                let text = if text.contains('.') {
+                    text.trim_end_matches('0').trim_end_matches('.')
+                } else {
+                    text.as_str()
+                };
+                out.push_str(text);
+                out.push(' ');
+                out.push_str(unit.symbol());
+                out.push_str(FITS);
+                rest = &after[digits + MM.len() + FITS.len()..];
+            }
+            _ => rest = after,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn check_angle(angle: f64) -> Result<(), String> {
     if angle > 0.0 && angle < std::f64::consts::FRAC_PI_2 {
         Ok(())
@@ -785,13 +834,14 @@ impl ChamferDef {
                 .chamfer_setback_corners(shape, &sets, self.corner)
                 .ok();
         }
+        let unit = ctx.env.params.context().default_length_unit;
         let bevelled = if setbacks.is_empty() {
             ctx.kernel.chamfer(feature, shape, &sets, self.corner)
         } else {
             ctx.kernel
                 .chamfer_with_setbacks(feature, shape, &sets, self.corner, setbacks)
         }
-        .map_err(kernel_error)?;
+        .map_err(|error| fits_in_unit(kernel_error(error), unit))?;
         ctx.warn_notes(&bevelled);
         Ok(bevelled)
     }
@@ -803,6 +853,43 @@ mod tests {
 
     fn parse(json: &str) -> FeatureDef<ValueInput> {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn the_distance_that_fits_is_named_in_the_designs_unit() {
+        // mitcad#4563: the geometry names it in millimetres, in the message
+        // and in the detail of its last line alike.
+        use crate::expr::LengthUnit;
+        let error = "chamfer failed; the chamfer is wider than the rounded corner its edges run round \
+                     and would cross itself there; at most 2 mm fits\n[placed: {\"message\":\"… at most 2 mm \
+                     fits\",\"detail\":\"… at most 2 mm fits as Distance 2\",\"places\":[]}]";
+        assert_eq!(
+            super::fits_in_unit(error.to_owned(), LengthUnit::Millimetre),
+            error
+        );
+        let inches = super::fits_in_unit(error.to_owned(), LengthUnit::Inch);
+        assert_eq!(
+            inches.matches("at most 0.07874 in fits").count(),
+            3,
+            "{inches}"
+        );
+        assert!(!inches.contains(" mm fits"), "{inches}");
+        assert!(
+            inches.ends_with("as Distance 2\",\"places\":[]}]"),
+            "{inches}"
+        );
+        // Rounded down: 1 mm is 0.0393700787 in.
+        let one = super::fits_in_unit("at most 1 mm fits".to_owned(), LengthUnit::Inch);
+        assert_eq!(one, "at most 0.03937 in fits");
+        let centimetres =
+            super::fits_in_unit("at most 0.75 mm fits".to_owned(), LengthUnit::Centimetre);
+        assert_eq!(centimetres, "at most 0.075 cm fits");
+        // Other numbers stay as they are.
+        let other = "at most 3 bevels; reaches 2 mm along it";
+        assert_eq!(
+            super::fits_in_unit(other.to_owned(), LengthUnit::Inch),
+            other
+        );
     }
 
     #[test]

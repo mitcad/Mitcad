@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowBrowserHover.cpp app/browser/BrowserPanel.cpp app/browser/BrowserController.cpp
-# check-all sources: tools/cli
+# check-all sources: app/MainWindowOrigin.cpp app/OcctViewer.cpp tools/cli
 # The browser's hover on a large assembly (mitcad#1022): a row under the
 # pointer highlights its bodies in the view without meshing or computing
 # anything, so that moving the pointer quickly down the rows stays smooth.
@@ -17,7 +17,9 @@
 #     bodies), <ms> ms, <k> faces meshed") is under 50 ms, no hover meshes
 #     a face, and nothing is meshed meanwhile (no "mesh-trace:
 #     presentation" or "Display meshes of" line);
-#   - off the rows the highlight goes; the selection stays as it was.
+#   - off the rows the highlight goes; the selection stays as it was;
+#   - hidden origins and construction geometry preview on hover with no
+#     visibility or selection change, also during Offset Plane (mitcad#4506).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-browser-hover-test.sh
@@ -54,7 +56,9 @@ ROWS=50
   for i in $(seq 1 59); do
     echo "  {\"cmd\": \"copy_occurrence\", \"occurrence\": \"Assembly:1/Row:1\", \"transform\": {\"translation\": [0, $((16 * i)), 0]}},"
   done
-  echo '  {"cmd": "activate_component", "component": "C0"}'
+  echo '  {"cmd": "activate_component", "component": "C0"},'
+  echo '  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 8}}},'
+  echo '  {"cmd": "set_view_show", "construction": false}'
   echo ']'
 } > "$WORK/assembly.json"
 "$CLI" run "$WORK/assembly.json" --save "$WORK/assembly.mitcad" > "$WORK/cli.log" 2>&1 ||
@@ -121,6 +125,61 @@ tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qE "^(Selected: |View body highlight
 [ "$(grep "^Browser selected: " "$UI_LOG" | tail -1)" = "$selected_before" ] ||
   ui_fail "the selection changed with the hovers"
 echo "ok   the selection and the visibility unchanged"
+echo "--- Hidden origins and construction geometry"
+if grep -o "Design origin .*" "$UI_LOG" | tail -1 | grep -q "light bulb on$"; then
+  ui_mark
+  ui_step "hide the origin" ui_click_logged "Browser eye Root/Origin"
+  ui_expect_new "Visibility Root/Origin: hidden" "the origin is hidden by its eye"
+fi
+
+ui_step "open the root's Origin folder" ui_click_logged "Browser arrow Root/Origin"
+ui_expect_log "Construction shown: none" "View Show hides construction geometry"
+
+hover_datum() {
+  local at
+  at=$(ui_logged_at "Browser $1") || ui_fail "no position for $1"
+  xdotool mousemove $(ui_view_at 60 45)
+  ui_sync
+  ui_mark
+  xdotool mousemove $at
+  ui_expect_new "Browser hover datum: $1" "preview $1"
+}
+
+expect_datum_cleared() {
+  ui_mark
+  xdotool mousemove $(ui_view_at 60 45)
+  ui_expect_new "Browser hover datum: none" "the datum preview clears outside the Browser"
+}
+
+for datum in XY XZ YZ X Y Z O; do
+  hover_datum "Root/Origin/$datum"
+done
+expect_datum_cleared
+ui_browser_reveal "Browser Root/Assembly:1/Row:2/Origin"
+if ! ui_place_valid "Browser Root/Assembly:1/Row:2/Origin"; then
+  ui_step "open Row:2" ui_click_logged "Browser arrow Root/Assembly:1/Row:2"
+fi
+ui_step "open the translated occurrence's Origin folder" ui_click_logged "Browser arrow Root/Assembly:1/Row:2/Origin"
+hover_datum "Root/Assembly:1/Row:2/Origin/XY"
+expect_datum_cleared
+ui_browser_reveal "Browser Root/Construction/Plane1"
+if ! ui_place_valid "Browser Root/Construction/Plane1"; then
+  ui_step "open Construction" ui_click_logged "Browser arrow Root/Construction"
+fi
+hover_datum "Root/Construction/Plane1"
+expect_datum_cleared
+
+ui_mark
+ui_step "offset plane (search)" ui_command "Offset Plane"
+ui_expect_new "Command Offset Plane started" "Offset Plane started"
+hover_datum "Root/Construction/Plane1"
+expect_datum_cleared
+hover_datum "Root/Origin/XY"
+ui_pick_origin_row XY
+ui_expect_new "Offset Plane Plane: 1 plane [plane xy]" "the hidden origin row still picks the plane"
+expect_datum_cleared
+ui_key Escape
+
 ui_crashed && ui_fail "the application crashed"
 
 ui_finish "UI browser hover test"

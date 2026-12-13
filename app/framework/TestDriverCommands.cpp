@@ -71,6 +71,7 @@
 #include <QSettings>
 #include <QShortcut>
 #include <QStyleHints>
+#include <QTabWidget>
 #include <QThread>
 #include <QTimer>
 #include <QToolBar>
@@ -424,6 +425,30 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
     }
     if (!row || row->isHidden()) {
       fail(line, QStringLiteral("parameter %1 is not visible").arg(a.at(0))); return;
+    }
+    // A row of the other parameter tab (mitcad#4492: User Parameters and
+    // Model Parameters share the table, the other tab's sections hidden):
+    // its tab shown first, as a click on the tab would.
+    const QTreeWidgetItem* section = row;
+    while (section->parent() != nullptr) {
+      section = section->parent();
+    }
+    if (section->isHidden()) {
+      const QString role = section->data(0, Qt::UserRole + 72).toString(); // the dialog's section role
+      const bool model = role == QStringLiteral("models") || role == QStringLiteral("grouped-models");
+      auto* tabs = window->findChild<QTabWidget*>(QStringLiteral("parametersTabs"));
+      QWidget* page = tabs != nullptr ? tabs->findChild<QWidget*>(model ? QStringLiteral("parametersModelPage")
+                                                                         : QStringLiteral("parametersUserPage"))
+                                      : nullptr;
+      if (page == nullptr || tabs->indexOf(page) < 0) {
+        fail(line, QStringLiteral("parameter %1 is on no parameter tab").arg(a.at(0))); return;
+      }
+      tabs->setCurrentWidget(page);
+      if (page->layout() != nullptr) {
+        page->layout()->activate();
+      }
+      qDebug().noquote() << QStringLiteral("TestDriver: parameter %1 on the %2 tab")
+                                .arg(a.at(0), model ? QStringLiteral("Model Parameters") : QStringLiteral("User Parameters"));
     }
     if (mac::test::active()) {
       const QString identifier = QStringLiteral("parameter.%1.%2").arg(a.at(0)).arg(column);

@@ -139,6 +139,10 @@ public:
   // (InputDef::hidesConstruction, mitcad#394); false shows them as they
   // are again.
   virtual void setConstructionHidden(bool /*hidden*/) {}
+  // Occurrences (paths from the root, with what is inside them) left out of
+  // the view, not hidden in the design, while an inspection draws them
+  // elsewhere (Inspection::hides, mitcad#4533); empty shows them again.
+  virtual void setOccurrencesHidden(const QStringList& /*occurrences*/) {}
   virtual void showHint(const QString& message) = 0;
   // Bodies at the marker.
   virtual QStringList bodyUids() const = 0;
@@ -346,6 +350,9 @@ public:
   // Whether everything to pick was there when the panel opened: the
   // keyboard then goes to the first value, else the view keeps it.
   bool startsWithValues() const { return m_selectionsComplete; }
+  // Whether the panel has ended (OK, Cancel or its end); the session may
+  // still be the host's until the end is done.
+  bool done() const { return m_done; }
   const CommandDef& def() const { return m_def; }
   // Repeat (mitcad#1686), before start: a new feature's panel starts from
   // these settings (the values, choices and checks of the command's last
@@ -860,6 +867,13 @@ private:
   // window's own job, mitcad#2577, or the native window's): no result, and
   // a change of an input inspects again.
   void showCancelledInspection();
+  // The occurrences the view leaves out for the inspection's preview
+  // (Inspection::hides, mitcad#4533): set with its ghost, empty when the
+  // ghost goes (no answer, an error, OK, Cancel, the panel's end); kept
+  // in m_previewHides so that a refused OK can put them back.
+  // `unhighlighted`: occurrences left in sight whose picks are not
+  // highlighted (Inspection::unhighlighted).
+  void setPreviewHides(const QStringList& occurrences, const QStringList& unhighlighted = {});
   // The inspection's later measurement (Inspection::laterQuery, mitcad#438),
   // asked of the host; its answer updates the panel unless the inputs
   // changed or a newer one was asked for.
@@ -1244,6 +1258,9 @@ private:
   bool m_cancelRequested = false;
   QJsonValue m_checkpoint;
   bool m_finalizing = false;
+  QStringList m_previewHides; // setPreviewHides (mitcad#4533)
+  QStringList m_previewUnhighlighted; // setPreviewHides (mitcad#4533)
+  QString m_loggedHiddenPicks; // the count last logged (inPreviewHide)
   int m_appliedDepth = -1; // undo depth before an applied sketch preview
   QJsonValue m_sectionBefore; // the section shown before an inspection
   QJsonObject m_analysis; // the analysis edited (mitcad#41), else empty
@@ -1429,6 +1446,10 @@ private:
   std::optional<QSet<QString>> m_shownBodies;
   // Whether an input's item is highlighted: not on a body hidden meanwhile.
   bool onShownBody(const SelectionItem& item) const;
+  // Whether an input's item is on an occurrence the preview draws elsewhere
+  // (m_previewHides, mitcad#4533): its highlight is left out with it, so
+  // that the component's old place shows nothing.
+  bool inPreviewHide(const SelectionItem& item) const;
   // After a change: the preview again (applied again for a sketch command,
   // else drawn again), the highlights and the active input's pick places.
   void visibilityChanged(bool sketchPreviewTakenBack);

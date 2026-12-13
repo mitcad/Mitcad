@@ -736,6 +736,22 @@ impl Kernel for TestKernel {
             .offset_faces(feature, body, faces, distance, tangent_chain)
     }
 
+    // Offset face carrying its tangent chain (mitcad#4531): as above.
+    fn offset_faces_carrying_tangent(
+        &self,
+        feature: FeatureUid,
+        body: &MockShape,
+        faces: &[mitcad_model::FaceName],
+        distance: f64,
+    ) -> Result<MockShape, KernelError> {
+        self.hook("offset_faces");
+        if !self.face_listing {
+            return Err(KernelError::Unsupported("offset faces"));
+        }
+        self.mock
+            .offset_faces_carrying_tangent(feature, body, faces, distance)
+    }
+
     fn move_faces(
         &self,
         feature: FeatureUid,

@@ -822,6 +822,13 @@ record! {
     pub struct ConstraintF3d {
         /// Type bit mask (timeline format study, 10.3).
         "mask" => mask: u64,
+        /// The three bytes of a tangency relation (class `24DB790E`,
+        /// mitcad#4377), each 0 or 1, for its curves in `refs` order: the
+        /// first curve's end at the contact (1 its stored start, 0 its
+        /// end), the second curve's, and whether the two curves' own
+        /// directions point the same way there (1) or opposite ways (0).
+        /// Absent for a tangency kept in the shared relation class.
+        "tangency" => tangency: Vec<u8>,
     }
 }
 
@@ -857,6 +864,30 @@ record! {
         /// axis, not the radius (flag 4 or 8 of the last eight flag bytes,
         /// where the reference models' radius dimensions have 1 or 2).
         "axisLength" => axis_length: bool,
+        /// An angular dimension's stored measurement (mitcad#4377).
+        "angular" => angular: AngularMeasurement,
+    }
+}
+
+record! {
+    /// The measurement an angular dimension stores (mitcad#4377): the
+    /// angle, the sector it is shown in and the points it was measured on,
+    /// sketch space (cm, radians).
+    pub struct AngularMeasurement {
+        "angle" => angle: f64,
+        /// The sector, 0 to 3. With `points` `P0` to `P3`, the angle is
+        /// the one between `P0 - P1` and `P2 - P3` for 0 and 2 and its
+        /// supplement for 1 and 3; the sectors follow each other round the
+        /// corner: 0 between `P0 - P1` and `P2 - P3`, 1 with `P0 - P1`
+        /// reversed, 2 with both, 3 with `P2 - P3` reversed.
+        "quadrant" => quadrant: u32,
+        /// The second quadrant word, as stored (its meaning is open).
+        "quadrantWord" => quadrant_word: u32,
+        /// Two points of the first measured line, then two of the second.
+        "points" => points: Vec<Vec3>,
+        /// A point of the dimension's arc, in the sector it shows.
+        "arcPoint" => arc_point: Vec3,
+        "arcRadius" => arc_radius: f64,
     }
 }
 
@@ -1228,6 +1259,20 @@ record! {
         /// The import takes the one that lies on the bodies of that
         /// occurrence's component.
         "candidates" => candidates: Vec<Fingerprint>,
+        /// A fillet's or chamfer's edge input whose recipe program does not
+        /// decode as the standard structured tail (mitcad#4386): the
+        /// program's words, which the fallback proofs of its topology read
+        /// (`mitcad_f3d_names::recipe_proofs`).
+        "program" => program: Vec<i64>,
+        /// A fillet's or chamfer's member whose recipe does not decode
+        /// (mitcad#4386): its lineage key, the asset and the context GUID
+        /// of its reference (lower case), which binds the item's history.
+        "lineage" => lineage: Vec<String>,
+        /// A fillet's or chamfer's member whose recipe does not decode, kept
+        /// in its set so that the set keeps its other members (mitcad#4386):
+        /// the decoder proves its edge or leaves the set without edges, as
+        /// before.
+        "undecoded" => undecoded: bool,
     }
 }
 

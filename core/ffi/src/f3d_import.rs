@@ -195,6 +195,10 @@ pub struct StoredFile {
     /// blob is read, as the inputs are found at the same time (from the
     /// dump before they are), so which ones they name is not known yet.
     copies: Vec<usize>,
+    /// The flat patterns the file keeps in assets of their own
+    /// (mitcad#4318): their blobs are not read, as their bodies are no
+    /// bodies of the design.
+    flat_patterns: usize,
 }
 
 /// Which global states the replay asks for by the timeline
@@ -349,6 +353,7 @@ impl StoredFile {
             healed: Arc::new(Mutex::new(HashMap::new())),
             meshes: read_meshes(doc, dump),
             copies: Vec::new(),
+            flat_patterns: doc.flat_pattern_assets().len(),
         };
         // The threads converting the bodies, shared with the large bodies
         // healed while the file is read (mitcad#245), which take at most
@@ -359,7 +364,14 @@ impl StoredFile {
             faces_left: EARLY_FACES,
             builds: Vec::new(),
         };
-        for blob in doc.body_blobs() {
+        // A flat pattern's blobs (mitcad#4318) hold the developed blank of
+        // a sheet-metal component, with a history of its own: no body of
+        // the design, in no state the replay passes through.
+        for blob in doc
+            .body_blobs()
+            .into_iter()
+            .filter(|b| !b.in_flat_pattern())
+        {
             let data = doc
                 .read_large(&blob.entry)
                 .map_err(|e| format!("{}: {e}", blob.entry))?;
@@ -2195,6 +2207,11 @@ impl StoredGeometry<SharedPtr<Shape>> for F3dGeometry {
             .find(|&v| file.variants[v].record == record)?;
         let (mut bodies, _) = self.bodies(&[variant]);
         bodies.pop()
+    }
+
+    // Flat patterns (mitcad#4318).
+    fn flat_patterns(&mut self) -> usize {
+        self.file.flat_patterns
     }
 }
 

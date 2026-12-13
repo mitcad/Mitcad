@@ -92,17 +92,22 @@ impl Document {
             .around(&progress, || {
                 // (The links are listed without the geometry the file
                 // keeps: reading it took most of the listing's time.)
+                let reading = std::time::Instant::now();
                 let model = if options.list_links {
                     Model::read_elements(&rvt, &schema)?
                 } else {
                     Model::read(&rvt, &schema)?
                 };
+                let read = reading.elapsed();
                 let import =
                     if rvt.kind == Kind::Project && !options.report_only && !options.list_links {
-                        Some(
-                            self.import_rvt_model(path, file, &model, options, &progress)
-                                .map_err(|e| mitcad_rvt::RvtError::Stream(e.to_string()))?,
-                        )
+                        let mut import = self
+                            .import_rvt_model(path, file, &model, options, &progress)
+                            .map_err(|e| mitcad_rvt::RvtError::Stream(e.to_string()))?;
+                        // (Where the time went, mitcad#4561: the file's
+                        // reading too.)
+                        mitcad_import_rvt::add_time(&mut import, "read", read);
+                        Some(import)
                     } else {
                         None
                     };
@@ -542,6 +547,7 @@ impl Document {
             }
             None => (None, false),
         };
+        let referencing = std::time::Instant::now();
         let (reference, openings) = match &reference_path {
             Some(r) => {
                 let (reference, openings) = ifc_reference(r)?;
@@ -549,6 +555,8 @@ impl Document {
             }
             None => (None, IfcOpenings::new()),
         };
+        let referenced = referencing.elapsed();
+        let linking = std::time::Instant::now();
         let mut import_options = mitcad_import_rvt::RvtOptions {
             progress: Some(progress),
             reference: reference.as_ref(),
@@ -628,8 +636,12 @@ impl Document {
                 )),
             }
         }
+        let linked = linking.elapsed();
         let mut report = mitcad_import_rvt::import_rvt(&mut self.0, file, model, &import_options)
             .map_err(|e| e.to_string())?;
+        // Where the time went (mitcad#4561).
+        mitcad_import_rvt::add_time(&mut report, "reference", referenced);
+        mitcad_import_rvt::add_time(&mut report, "linked_models", linked);
         if found_beside {
             report.warnings.push(format!(
                 "the IFC export next to the project ({}) is the reference the elements are checked against",

@@ -432,6 +432,15 @@ ChecksWhereChanged checks_where_changed();
 // edges need, in place: only on a shape of one's own (a working copy).
 int inflated_vertices(const TopoDS_Shape& shape, bool tighten);
 
+// The vertices of a shape whose tolerance is more than ten times what the
+// vertex's edges need (as inflated_vertices says) and at least as wide as a
+// face at the vertex (twice its area over its perimeter: a strip's width)
+// (mitcad#4463: a bevel of 0.00002 whose ends the geometry kernel gave a
+// tolerance of 0.0001, five times its width, on which a later shell's steps
+// failed). With `tighten`, each such tolerance is set to what its edges
+// need, in place: only on a shape of one's own (a working copy).
+int vertices_wider_than_their_faces(const TopoDS_Shape& shape, bool tighten);
+
 // The pieces of the input's edges in a dressup's result (new edges on an
 // input edge's 3D curve, which OCCT's build shares with it) whose curves on
 // their faces lie off the 3D curve beyond their tolerance, but no farther
@@ -443,6 +452,18 @@ int inflated_vertices(const TopoDS_Shape& shape, bool tighten);
 // only the result's own edges, not the input's (dressup.cpp). The number
 // widened.
 int widen_inherited_curve_tolerances(const TopoDS_Shape& result, const TopoDS_Shape& input);
+
+// Whether every face and edge OCCT's checker rejects in an operation's
+// result is one of its input's that the operation left as it was, rejected
+// there too, with only faces of the input beside it: stored bodies of
+// imported designs are at times invalid in places (a self-intersecting wire
+// of a planar face, mitcad#107; slivers a revolve left along a cavity,
+// mitcad#4512), and an operation elsewhere on them is then as good as its
+// input. A problem of the shell or solid as a whole does not count as
+// inherited, nor one of a face in `touched` (a dressup's faces at its
+// edges, which it should have changed). The dressups (dressup.cpp, which
+// defines it) and the booleans (boolean.cpp) take such results.
+bool inherited_faults_only(const TopoDS_Shape& result, const TopoDS_Shape& input, const ShapeMap& touched);
 
 // The volume of a shape by OCCT's BRepGProp, negative for a solid turned
 // inside out. (brep_import.cpp's analysed_volume_of integrates with the

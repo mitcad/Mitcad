@@ -879,13 +879,9 @@ impl PatternObjects {
                         && !is_dressup(&entry.def)
                         && !changes_sheet(&entry.def)
                         && !makes_sheets(&entry.def)
+                        && !makes_surfaces(&entry.def)
                     {
-                        return Err(format!(
-                            "{} ({}) cannot be patterned or mirrored: a {} has no tool body",
-                            entry.name,
-                            entry.uid,
-                            entry.def.type_name()
-                        ));
+                        return Err(not_repeatable(entry));
                     }
                 }
                 Ok(())
@@ -906,6 +902,33 @@ impl PatternObjects {
     /// Copies of components are occurrences, not bodies (mitcad#3111).
     pub(crate) fn creates_bodies(&self) -> bool {
         !matches!(self, Self::Components { .. })
+    }
+}
+
+/// Why a feature picked as Features cannot be repeated (mitcad#4557), in
+/// terms of the feature, and where its copies can be had through Bodies
+/// instead: a Patch sewn onto the body it fills, and other features that
+/// make bodies without a tool to repeat, point there; a feature that makes
+/// no body keeps the words it had.
+fn not_repeatable(entry: &FeatureEntry) -> String {
+    let name = &entry.name;
+    match &entry.def {
+        FeatureDef::Patch(patch) if patch.boundary.as_ref().is_some_and(|b| b.stitch) => format!(
+            "{name} sews its patch onto the body it fills, which a copy of the feature cannot \
+             repeat: to copy that body with its patch, choose Bodies as the type and select the \
+             body"
+        ),
+        def if def.info().creates_bodies() => format!(
+            "{name} cannot be patterned or mirrored as a feature: a {} has no tool body to \
+             repeat; to copy what it made, choose Bodies as the type and select its bodies",
+            def.type_name()
+        ),
+        def => format!(
+            "{} ({}) cannot be patterned or mirrored: a {} has no tool body",
+            name,
+            entry.uid,
+            def.type_name()
+        ),
     }
 }
 
@@ -1411,6 +1434,83 @@ pub(crate) fn makes_sheets(def: &FeatureDef) -> bool {
     matches!(def, FeatureDef::SheetFace(d) if d.body.is_none())
 }
 
+/// A feature whose results are surface bodies of its own, with no tool
+/// for its copies to repeat (mitcad#4557): a Patch that sews nothing onto
+/// a body (one body per sketch region, and one for its loop) and a
+/// Boundary Surface. A pattern's or a mirror's copy of it is a copy of
+/// each body it made ([`repeat_surface_bodies`]). A Patch sewn onto the
+/// body it fills changes that body and is not one of these.
+pub(crate) fn makes_surfaces(def: &FeatureDef) -> bool {
+    match def {
+        FeatureDef::Patch(patch) => patch.boundary.as_ref().is_none_or(|b| !b.stitch),
+        FeatureDef::BoundarySurface(_) => true,
+        _ => false,
+    }
+}
+
+/// The surface bodies a feature of [`makes_surfaces`] made, as it made
+/// them (not as later features changed them), in the order it made them:
+/// what its copies repeat, as another feature's tool.
+pub(crate) fn made_surfaces<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    uid: FeatureUid,
+) -> Result<Vec<(BodyUid, K::Shape)>, String> {
+    let made: Vec<(BodyUid, K::Shape)> = ctx
+        .feature_body_changes(uid)?
+        .into_iter()
+        .filter(|(body, _)| body.feature == uid)
+        .filter_map(|(body, shape)| shape.map(|shape| (body, shape)))
+        .collect();
+    if made.is_empty() {
+        return Err(format!(
+            "{} made no surface body to copy",
+            ctx.feature_name(uid)
+        ));
+    }
+    Ok(made)
+}
+
+/// The copies of a feature that makes surface bodies of its own
+/// ([`makes_surfaces`], mitcad#4557): each body the feature made, as it
+/// made it, moved through the place's steps and then to each element, a
+/// surface body of its own, so a Patch of several regions gives as many
+/// bodies at each copy, in the order it made them. Adjust and Identical
+/// give the same copies: the feature takes nothing from the bodies at a
+/// copy's place that would rebuild it otherwise. Each copy takes the
+/// material and appearance of the body it copies (mitcad#3103).
+fn repeat_surface_bodies<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    set: &mut BodySet<K::Shape>,
+    place: &Placed,
+    elements: &[Element],
+) -> Result<bool, String> {
+    let made = made_surfaces(ctx, place.feature)?;
+    let entry = ctx.feature_entry(place.feature)?;
+    // A table pattern's row whose values the feature takes: its copy keeps
+    // the feature's sizes, and says so (mitcad#2691).
+    let rows = ctx.table_rows.clone();
+    for element in elements {
+        if let Some(row) = rows.as_ref().and_then(|rows| rows.get(element.index)) {
+            super::table_pattern::warn_kept_sizes(ctx, row, &entry);
+        }
+        let instance = element.instance(ctx.uid);
+        for (source, shape) in &made {
+            let copy = placed_copy(
+                ctx,
+                shape,
+                &place.steps,
+                &element.transform,
+                instance,
+                false,
+            )?;
+            let body = ctx.new_body();
+            set.set(body, copy);
+            ctx.pieces.made_from.insert(body, *source);
+        }
+    }
+    Ok(true)
+}
+
 /// The copies of a sheet feature's change at the elements (mitcad#242):
 /// the material it added to a body (its result less the body before it)
 /// joined and the material it removed (the body before it less its result)
@@ -1535,6 +1635,7 @@ fn originals<K: Kernel>(
         || is_dressup(&entry.def)
         || changes_sheet(&entry.def)
         || makes_sheets(&entry.def)
+        || makes_surfaces(&entry.def)
     {
         return Ok(vec![Placed {
             feature: uid,
@@ -2318,6 +2419,13 @@ fn first_center<K: Kernel>(
             // A pattern of bodies' original: its first body before it.
             let tool = match body_leaf(ctx, place.feature)? {
                 Some(bodies) => source_body(ctx, place.feature, bodies[0])?,
+                // A Patch's or Boundary Surface's first body (mitcad#4557).
+                None if ctx
+                    .feature_entry(place.feature)
+                    .is_ok_and(|e| makes_surfaces(&e.def)) =>
+                {
+                    made_surfaces(ctx, place.feature)?.swap_remove(0).1
+                }
                 None => ctx.feature_tool(place.feature)?,
             };
             ctx.kernel
@@ -3571,7 +3679,17 @@ fn repeat_inner_elements<K: Kernel>(
                 }
             }
             if !reached && !elements.is_empty() {
-                return Err("no copy of the faces reaches the body".to_owned());
+                // Copies that are the faces' own solid at their own place (a
+                // mirror across the plane a pocket or a boss is symmetric
+                // about, mitcad#4476) touch the body only where the faces
+                // are and change nothing: said, not refused.
+                if coincident_copies(ctx, &tool, elements).len() == elements.len() {
+                    ctx.warn(
+                        "every copy of the faces lands where the faces are, so the body does not change",
+                    );
+                } else {
+                    return Err("no copy of the faces reaches the body".to_owned());
+                }
             }
             Ok(FeatureOutput {
                 changes: set.changes(),
@@ -4220,6 +4338,11 @@ impl Copying<'_> {
         let entry = ctx.feature_entry(*uid)?;
         if changes_sheet(&entry.def) {
             return repeat_sheet_change(ctx, set, place, elements);
+        }
+        // Patches and boundary surfaces: copies of their bodies
+        // (mitcad#4557).
+        if makes_surfaces(&entry.def) {
+            return repeat_surface_bodies(ctx, set, place, elements);
         }
         // The time of each step, for the booleans' trace (mitcad#3628: a
         // pattern of holes on a body of thousands of faces).
@@ -6143,6 +6266,16 @@ fn originals_box<K: Kernel>(
                             .iter()
                             .filter_map(|b| source_body(ctx, place.feature, *b).ok())
                             .collect(),
+                        // A Patch's or Boundary Surface's bodies (mitcad#4557).
+                        Ok(None)
+                            if ctx
+                                .feature_entry(place.feature)
+                                .is_ok_and(|e| makes_surfaces(&e.def)) =>
+                        {
+                            made_surfaces(ctx, place.feature)
+                                .map(|made| made.into_iter().map(|(_, shape)| shape).collect())
+                                .unwrap_or_default()
+                        }
                         Ok(None) => ctx.feature_tool(place.feature).ok().into_iter().collect(),
                         Err(_) => Vec::new(),
                     };

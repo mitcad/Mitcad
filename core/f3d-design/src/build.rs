@@ -54,6 +54,8 @@ mod boards;
 mod mirror_component;
 // Side face names of extrusions and revolutions, items' operations (mitcad#3998).
 mod side_faces;
+// Fillets and chamfers without parameters, full rounds (mitcad#4375).
+mod fixed_dressups;
 
 /// Helpers for the decoder's tests.
 #[cfg(test)]
@@ -245,6 +247,11 @@ fn edge_input(seg: &Segment, input: u64) -> Option<Reference> {
             .map(|f| f.into_iter().map(|i| i as i64).collect())
             .collect()
     });
+    // A program that is not the standard structured tail, for the
+    // fallback proofs of its topology (mitcad#4386).
+    let program = mitcad_f3d_names::recipe_program::words(&details.tail)
+        .filter(|w| mitcad_f3d_names::recipe_program::standard(w).is_none())
+        .map(|w| w.into_iter().map(i64::from).collect());
     let recipe = details.recipe;
     Some(Reference::Edge(Box::new(Fingerprint {
         object_type: Some("BRepEdge".to_owned()),
@@ -253,6 +260,7 @@ fn edge_input(seg: &Segment, input: u64) -> Option<Reference> {
             recipe: Some(recipe.kind),
             entities: Some(recipe.entities),
             end_faces,
+            program,
             // The edge's curve as the input saw it (mitcad#306).
             curves: super::curve::of_input(seg, input).map(|c| {
                 c.iter()
@@ -265,6 +273,74 @@ fn edge_input(seg: &Segment, input: u64) -> Option<Reference> {
         }),
         ..Fingerprint::default()
     })))
+}
+
+/// A member of a fillet's or chamfer's group of edges or faces: its edge or
+/// face input, else (its recipe does not decode, or it has none: a compact
+/// persistent identity) an edge input marked `undecoded` with what the
+/// decoder reads of it (mitcad#4386): the program after its recipe's type,
+/// its lineage key and its document. Such a member keeps its group's other
+/// members; [`park_undecoded`] puts the set aside for the inputs' pass,
+/// which proves its edge or leaves the set without edges as before. Every
+/// member carries its lineage key (`_f3d.lineage`), which binds the item's
+/// history where several hold its state.
+fn member_input(seg: &Segment, input: u64) -> Reference {
+    let mut r = edge_input(seg, input)
+        .or_else(|| face_input(seg, input))
+        .unwrap_or_else(|| undecoded_member(seg, input));
+    if let Reference::Edge(fp) | Reference::Face(fp) = &mut r
+        && let Some(f) = fp.f3d.as_mut()
+        && f.lineage.is_none()
+    {
+        f.lineage = recipe::lineage_key(seg, input).map(Vec::from);
+    }
+    r
+}
+
+/// [`member_input`]'s marked edge input.
+fn undecoded_member(seg: &Segment, input: u64) -> Reference {
+    let program = recipe::edge_program_of_input(seg, input);
+    Reference::Edge(Box::new(Fingerprint {
+        object_type: Some("BRepEdge".to_owned()),
+        f3d: Some(FingerprintF3d {
+            object_id: Some(input),
+            recipe: program.is_some().then(|| "edge".to_owned()),
+            program: program.map(|w| w.into_iter().map(i64::from).collect()),
+            lineage: recipe::lineage_key(seg, input).map(Vec::from),
+            document: recipe::owner_guid(seg, input),
+            context: decode::slot_contexts(seg).get(&input).copied(),
+            undecoded: Some(true),
+            ..FingerprintF3d::default()
+        }),
+        ..Fingerprint::default()
+    }))
+}
+
+/// Whether an input is [`member_input`]'s marked one.
+pub(crate) fn is_undecoded(r: &Reference) -> bool {
+    matches!(r, Reference::Edge(fp)
+        if fp.f3d.as_ref().is_some_and(|f| f.undecoded == Some(true)))
+}
+
+/// The key under which a set keeps its members while one does not decode
+/// ([`park_undecoded`]).
+pub(crate) const PARKED_MEMBERS: &str = "_f3d_members";
+
+/// A fillet's or chamfer's sets with a member that does not decode
+/// ([`member_input`]) keep their members under [`PARKED_MEMBERS`] and have
+/// no edges, as a set with such a member had before (mitcad#4386): a dump
+/// read without the inputs' pass is as it was, and the pass
+/// (`inputs::unpark_members`) takes them back.
+fn park_undecoded(sets: &mut [EdgeSet]) {
+    for s in sets {
+        if s.edges.iter().flatten().any(is_undecoded) {
+            let members = s.edges.take().unwrap_or_default();
+            s.other.insert(
+                PARKED_MEMBERS.to_owned(),
+                serde_json::to_value(&members).expect("serializes"),
+            );
+        }
+    }
 }
 
 /// A construction plane's or point's definition code: after the root part a
@@ -765,8 +841,16 @@ fn rigid_matrix(d: &[u8]) -> Option<Mat4> {
 /// the next group that has some (`B e.. B f.. H H`: edges and a face of one
 /// set; `H B f.. B f.. H`). Holders before every group, where no group has
 /// holders after it (`H H B e.. B f..`, mitcad#3992), are the holders of
-/// all the groups as one set.
-fn edge_groups(seg: &Segment, inputs: &[Option<u64>]) -> Vec<(Option<Vec<Reference>>, Vec<u64>)> {
+/// all the groups as one set. With `face_groups` (a fillet's), a group of
+/// faces (16) without holders after the one group of edges (8) with them,
+/// the scope's only two groups, is the face group of the same selection set
+/// (`B e.. H B f..`, mitcad#4375): both take the set's size. A chamfer's
+/// face groups do not take its size and stay groups of their own.
+fn edge_groups(
+    seg: &Segment,
+    inputs: &[Option<u64>],
+    face_groups: bool,
+) -> Vec<(Option<Vec<Reference>>, Vec<u64>)> {
     // (Edges, holders, what the set input selects.)
     type Group = (Option<Vec<Reference>>, Vec<u64>, Option<u32>);
     let mut groups: Vec<Group> = Vec::new();
@@ -780,14 +864,12 @@ fn edge_groups(seg: &Segment, inputs: &[Option<u64>]) -> Vec<(Option<Vec<Referen
                     if g.2 == Some(9) {
                         continue;
                     }
-                    let entity = edge_input(seg, i).or_else(|| face_input(seg, i));
-                    g.0 = match (g.0.take(), entity) {
-                        (Some(mut v), Some(e)) => {
-                            v.push(e);
-                            Some(v)
-                        }
-                        _ => None,
-                    };
+                    // (A member that does not decode is kept, marked:
+                    // mitcad#4386.)
+                    let entity = member_input(seg, i);
+                    if let Some(v) = g.0.as_mut() {
+                        v.push(entity);
+                    }
                 }
             }
             Some(PARAMETER_HOLDER) => match groups.last_mut() {
@@ -805,6 +887,27 @@ fn edge_groups(seg: &Segment, inputs: &[Option<u64>]) -> Vec<(Option<Vec<Referen
         && let Some(last) = groups.last_mut()
     {
         last.1 = leading;
+    }
+    // A fillet's edge group with holders and its face group after it
+    // without (mitcad#4375): one set. (Groups of a face the next group
+    // repeats, 9, hold nothing.)
+    let selections: Vec<usize> = (0..groups.len())
+        .filter(|&k| groups[k].2 != Some(9))
+        .collect();
+    if face_groups
+        && let [a, b] = selections.as_slice()
+        && groups[*a].2 == Some(8)
+        && groups[*b].2 == Some(16)
+        && !groups[*a].1.is_empty()
+        && groups[*b].1.is_empty()
+        && groups[*b + 1..].iter().all(|g| g.1.is_empty())
+    {
+        let faces = groups[*b].0.take();
+        groups[*a].0 = groups[*a].0.take().zip(faces).map(|(mut x, y)| {
+            x.extend(y);
+            x
+        });
+        groups.remove(*b);
     }
     // Groups without holders joined to the next one with holders.
     let mut out: Vec<(Option<Vec<Reference>>, Vec<u64>)> = Vec::new();
@@ -1893,11 +1996,7 @@ impl Builder<'_> {
         }
         inputs
             .into_iter()
-            .map(|input| {
-                (seg.guid_of(input) == Some(FACE_REF))
-                    .then(|| edge_input(seg, input).or_else(|| face_input(seg, input)))
-                    .flatten()
-            })
+            .map(|input| (seg.guid_of(input) == Some(FACE_REF)).then(|| member_input(seg, input)))
             .collect()
     }
 
@@ -1918,7 +2017,8 @@ impl Builder<'_> {
         }
         let tail = it.tail.as_ref()?;
         let inputs = tail_inputs(self.seg, self.seg.data_of(it.id), tail.start)?;
-        let groups = edge_groups(self.seg, &inputs);
+        let fillet = it.type_name == Some("FilletFeature");
+        let groups = edge_groups(self.seg, &inputs, fillet);
         if params.len() == 1 && groups.len() == 1 {
             return groups[0]
                 .0
@@ -1951,7 +2051,7 @@ impl Builder<'_> {
     ) -> Option<Vec<EdgeSet>> {
         let tail = it.tail.as_ref()?;
         let inputs = tail_inputs(self.seg, self.seg.data_of(it.id), tail.start)?;
-        let groups = edge_groups(self.seg, &inputs);
+        let groups = edge_groups(self.seg, &inputs, true);
         if groups.is_empty() {
             return None;
         }
@@ -2894,8 +2994,16 @@ impl Builder<'_> {
             Some("FilletFeature") => {
                 let mut x = FilletDetail::default();
                 let options = fillet_options(seg, fid);
+                // The holders of each set's fixed lanes (mitcad#4375), for
+                // its options below.
+                let mut fixed_holders: Vec<Vec<u64>> = Vec::new();
                 if let Some(sets) = self.fillet_sets(it, &rl) {
                     x.edge_sets = Some(sets);
+                } else if rl.is_empty()
+                    && let Some(fixed) = self.fixed_fillet_sets(it)
+                {
+                    fixed_holders = fixed.iter().map(|(_, h)| h.clone()).collect();
+                    x.edge_sets = Some(fixed.into_iter().map(|(s, _)| s).collect());
                 } else if let Some(radii) = rl.get("Radius").filter(|r| !r.is_empty()) {
                     let mut edges = self.set_edges(it, radii).map(Vec::into_iter);
                     x.edge_sets = Some(
@@ -2929,8 +3037,10 @@ impl Builder<'_> {
                 }) = options
                 {
                     x.is_rolling_ball_corner = rolling;
+                    let fixed = !fixed_holders.is_empty();
                     if let Some(sets) = x.edge_sets.as_mut() {
-                        for s in sets.iter_mut() {
+                        let single = sets.len() == 1 && opts.len() == 1;
+                        for (k, s) in sets.iter_mut().enumerate() {
                             let chord: Option<Reference> = s
                                 .other
                                 .get("chordLength")
@@ -2951,14 +3061,33 @@ impl Builder<'_> {
                                         })
                                     })
                                     .and_then(|p| p.holder);
-                            let Some(holder) = holder else { continue };
-                            let matching: Vec<&FilletSetOptions> = opts
-                                .iter()
-                                .filter(|(id, _)| {
-                                    inputs_of(seg, *id, PARAMETER_HOLDER).contains(&holder)
-                                })
-                                .map(|(_, options)| options)
-                                .collect();
+                            // A fixed set's lanes (mitcad#4375), or the one
+                            // record of a fixed fillet's one set (a full
+                            // round has no lanes).
+                            let lanes: &[u64] = if holder.is_none() && fixed {
+                                fixed_holders.get(k).map_or(&[][..], Vec::as_slice)
+                            } else {
+                                &[]
+                            };
+                            let matching: Vec<&FilletSetOptions> =
+                                if holder.is_none() && fixed && single {
+                                    opts.iter().map(|(_, options)| options).collect()
+                                } else {
+                                    let wanted: Vec<u64> = match holder {
+                                        Some(h) => vec![h],
+                                        None => lanes.to_vec(),
+                                    };
+                                    if wanted.is_empty() {
+                                        continue;
+                                    }
+                                    opts.iter()
+                                        .filter(|(id, _)| {
+                                            let held = inputs_of(seg, *id, PARAMETER_HOLDER);
+                                            wanted.iter().any(|h| held.contains(h))
+                                        })
+                                        .map(|(_, options)| options)
+                                        .collect()
+                                };
                             let [o] = matching.as_slice() else { continue };
                             s.continuity = Some(
                                 if o.curvature {
@@ -2977,6 +3106,7 @@ impl Builder<'_> {
                 }
                 if let Some(sets) = x.edge_sets.as_mut() {
                     self.edge_set_bodies(sets);
+                    park_undecoded(sets);
                 }
                 Detail::Fillet(Box::new(x))
             }
@@ -3017,6 +3147,16 @@ impl Builder<'_> {
                             .collect(),
                     );
                 }
+                // No parameter: the sizes of its fixed lanes (mitcad#4375),
+                // with the lanes' holders for its options below.
+                let mut fixed_holders: Vec<u64> = Vec::new();
+                if rl.is_empty()
+                    && let Some((kind, set, holders)) = self.fixed_chamfer_set(it)
+                {
+                    x.chamfer_type = Some(kind.into());
+                    x.edge_sets = Some(vec![set]);
+                    fixed_holders = holders;
+                }
                 // The edges of each set, by a parameter of the set.
                 let set_params: Option<Vec<&ParameterEntry>> = match x.chamfer_type.as_deref() {
                     Some("TwoDistancesChamferType") => rl
@@ -3055,13 +3195,20 @@ impl Builder<'_> {
                                     .iter()
                                     .find(|p| p.owner_feature == Some(fid) && p.name == name)
                             })
-                            .and_then(|p| p.holder);
+                            .and_then(|p| p.holder)
+                            // A fixed set: its first lane (mitcad#4375).
+                            .or_else(|| fixed_holders.first().copied());
                         let Some(holder) = holder else { continue };
-                        let matching: Vec<u64> = records
+                        let mut matching: Vec<u64> = records
                             .iter()
                             .copied()
                             .filter(|&r| inputs_of(seg, r, PARAMETER_HOLDER).contains(&holder))
                             .collect();
+                        // A fixed chamfer's one set record need not list
+                        // its lanes.
+                        if matching.is_empty() && !fixed_holders.is_empty() && records.len() == 1 {
+                            matching = records.clone();
+                        }
                         if let [record] = matching.as_slice() {
                             s.is_tangent_chain = chamfer_set_tangent_chain(seg, *record);
                             if s.distance_one.is_some() || s.angle.is_some() {
@@ -3079,6 +3226,7 @@ impl Builder<'_> {
                 }
                 if let Some(sets) = x.edge_sets.as_mut() {
                     self.edge_set_bodies(sets);
+                    park_undecoded(sets);
                 }
                 Detail::Chamfer(Box::new(x))
             }

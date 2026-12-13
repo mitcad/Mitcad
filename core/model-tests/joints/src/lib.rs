@@ -141,3 +141,6 @@ mod joint_delete_keeps_body_4329_tests;
 // A constraint set moves only the parts on its own rows: one whose rows
 // already hold moves nothing (mitcad#4315).
 mod holding_set_not_solved_4315_tests;
+// Joints drawn in the view by their eyes: a joint's row and its Joints
+// folder (mitcad#4351).
+mod joint_eye_4351_tests;

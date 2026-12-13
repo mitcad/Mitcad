@@ -774,6 +774,30 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("build_mount_refresh", Model),
     // A body's own grain direction (mitcad#4366).
     ("set_body_grain", Model),
+    // The eye of a joint's row (mitcad#4351): display state.
+    ("set_joint_shown", Model),
+    // A mount dissolved into separate features (mitcad#4578).
+    ("build_mount_dissolve", Model),
+    // A mount removed, its component kept (mitcad#4578).
+    ("build_mount_remove", Model),
+    // Thread libraries of one's own (mitcad#4520): their list files read
+    // and written.
+    ("thread_library.new_list", FileIo),
+    ("thread_library.rename_list", FileIo),
+    ("thread_library.delete_list", FileIo),
+    ("thread_library.new_size", FileIo),
+    ("thread_library.edit_size", FileIo),
+    ("thread_library.delete_size", FileIo),
+    ("thread_library.duplicate_size", FileIo),
+    ("thread_library.copy_size", FileIo),
+    ("thread_library.save_size", FileIo),
+    ("thread_library.import_list", FileIo),
+    ("thread_library.export_list", FileIo),
+    ("thread_library.update", FileIo),
+    ("thread_library.keep", FileIo),
+    // Where a sketch of a component placed several times was made
+    // (mitcad#4478): display state.
+    ("set_sketch_place", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1244,6 +1268,9 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("build_mount_preview", Model),
     ("build_mount_holes", Model),
     ("build_mounts", Model),
+    // Thread libraries of one's own (mitcad#4520): their list files read.
+    ("thread_library", FileIo),
+    ("thread_library_import", FileIo),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {
@@ -1336,6 +1363,14 @@ pub fn file_path_read(request: &serde_json::Value) -> Option<String> {
 /// [`command_class`].
 pub fn command_class_with(request: &serde_json::Value) -> Option<ApiClass> {
     let name = request.get("cmd")?.as_str()?;
+    // A thread or a tapped hole that chooses a library size reads the
+    // thread libraries' list files (mitcad#4520).
+    if matches!(name, "add_feature" | "edit_feature")
+        && (request.pointer("/def/custom/library_size").is_some()
+            || request.pointer("/def/thread/custom/library_size").is_some())
+    {
+        return Some(FileIo);
+    }
     if matches!(
         name,
         "create_appearance"
@@ -1475,6 +1510,13 @@ pub fn query_class_with(request: &serde_json::Value) -> Option<ApiClass> {
     let name = request.get("query")?.as_str()?;
     if name == "mount_preview" && installed_library_form(request) {
         return Some(Model);
+    }
+    // `thread_sizes` with the libraries' sizes reads their list files
+    // (mitcad#4520).
+    if name == "thread_sizes"
+        && request.get("library").and_then(serde_json::Value::as_bool) == Some(true)
+    {
+        return Some(FileIo);
     }
     query_class(name)
 }

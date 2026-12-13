@@ -121,3 +121,9 @@ mod detail_cut_tests;
 // A drawing's Extension Line Gap and extension lines from a marked hole
 // centre (mitcad#4359).
 mod extension_gap_tests;
+// A thread's lines as a dimension's pick, written as its designation
+// (mitcad#4573).
+mod thread_dimension_tests;
+// A shaded sheet's view content reused by its key and a dragged balloon's
+// preview (mitcad#4558).
+mod shaded_reuse_4558_tests;

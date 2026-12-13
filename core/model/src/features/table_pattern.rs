@@ -36,7 +36,7 @@ use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::pattern::{
     Combine, ComputeOption, Element, PatternObjects, changes_sheet, check_suppressed, makes_sheets,
-    repeat, repeated, report_element_points,
+    makes_surfaces, repeat, repeated, report_element_points,
 };
 use super::{
     CheckContext, EvalContext, Evaluate, FeatureDef, FeatureEntry, FeatureInfo, FeatureOutput,
@@ -583,7 +583,8 @@ fn leave_outs<K: Kernel>(
         let from_original = super::dressup_copies::is_dressup(&entry.def)
             || repeated(&entry.def).is_some()
             || changes_sheet(&entry.def)
-            || makes_sheets(&entry.def);
+            || makes_sheets(&entry.def)
+            || makes_surfaces(&entry.def);
         let mut out = BTreeSet::new();
         for element in elements {
             let row = rows.get(&element.index);
@@ -673,17 +674,29 @@ pub(crate) fn row_tool<K: Kernel>(
         ctx.warn(format!("row {}: {warning}", row.label));
     }
     if tool.is_none() {
-        let references = entry.def.references();
-        let uses = references.params.iter().any(|p| row.changed.contains(p))
-            || references.features.iter().any(|f| row.redone.contains(f));
-        if uses {
-            ctx.warn(format!(
-                "{} cannot be built again with a row's values: its copies keep its own sizes",
-                entry.name
-            ));
-        }
+        warn_kept_sizes(ctx, row, entry);
     }
     tool
+}
+
+/// Says that the feature's copy keeps the feature's own sizes where the
+/// row changes values the feature takes: its copy is not built again with
+/// them (a feature without [`super::Evaluate::placed_tool`], or a Patch's
+/// or Boundary Surface's bodies copied as they are, mitcad#4557).
+pub(crate) fn warn_kept_sizes<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    row: &RowValues,
+    entry: &FeatureEntry,
+) {
+    let references = entry.def.references();
+    let uses = references.params.iter().any(|p| row.changed.contains(p))
+        || references.features.iter().any(|f| row.redone.contains(f));
+    if uses {
+        ctx.warn(format!(
+            "{} cannot be built again with a row's values: its copies keep its own sizes",
+            entry.name
+        ));
+    }
 }
 
 /// The sketches whose profiles the features take (those of the features

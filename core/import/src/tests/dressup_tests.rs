@@ -1293,6 +1293,9 @@ fn a_one_face_offset_comes_in_with_its_inputs_read() {
     assert_eq!(def["body"], "F2.b0", "{def}");
     assert_eq!(def["faces"], json!([side.to_string()]), "{def}");
     assert_eq!(def["distance"], "d5", "{def}");
+    // The file's offset carries the smooth faces running along the face,
+    // its roundings across kept at their radius (mitcad#4531).
+    assert_eq!(def["carry_tangent"], true, "{def}");
 
     // With a reference that is not a face beside it: the face is still
     // offset, but its inputs are not all accounted for.

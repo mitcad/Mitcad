@@ -47,12 +47,26 @@ Three items that are not sheet metal fell back (mitcad#4300):
   component's plate with its drill point; it now lies on a plane of its
   own component where the file has the block's face.
 
+With those, the replay was still replaced at the end (mitcad#4318):
+
+- the file keeps each sheet-metal component's flat pattern in an asset of
+  its own, with a history of its own; their four bodies were read as
+  bodies of the design, which the replay never makes (a Flat Pattern is
+  derived from its sheet-metal body), and came in as stored bodies: they
+  are now kept out, and the report counts them;
+- the second cut's sketch, which the file gives the root as owner, lies on
+  the back faces of the third and fourth components' sheets, both placed
+  apart from the first component and in one plane under all of its points:
+  it came in on a fixed plane; the file's record of the face (the
+  occurrence it was selected in, the component whose history holds its
+  names) now picks the face, linked through that occurrence.
+
 Imported with its JSON report (`mitcad-cli import-f3d --report`): each of
 the eight sheet-metal items is parametric, the edge flanges with their
-inputs read; the three items above are parametric, no item falls back, and
-every final body agrees with the file's. The four sheet-metal components'
-flat patterns, stored as bodies of their own, still come in as stored
-bodies at the end (mitcad#4318): no other body may.
+inputs read; the three items above are parametric, no item falls back, the
+second cut's sketch lies on a face of another component, the four flat
+patterns are counted, the replay is kept, no final body is a stored one, and every
+final body agrees with the file's.
 
 Skipped when the folder or the archive is not there.
 
@@ -91,9 +105,17 @@ OTHER_ITEMS = {
 }
 # How far a final body's volume may be off the file's (mm³).
 VOLUME_TOLERANCE = 1e-3
-# The sheet-metal components' flat patterns, stored as bodies of their own,
-# which still come in as stored bodies (mitcad#4318).
+# The flat patterns the file keeps beside the design, out of its bodies
+# (mitcad#4318).
 FLAT_PATTERNS = 4
+# The second cut's sketch (mitcad#4318), on a face of another component
+# through its occurrence: the note of such a sketch, and that of one put on
+# a fixed plane for want of its face. (Three sketches inside components,
+# items 1, 17 and 44, lie on fixed planes for want of their faces as before
+# this ticket; not checked here.)
+SKETCH_ON_FACE = {36: "Sketch5"}
+ON_FACE = "on a face of"
+NO_FACE = "its face was not found"
 
 
 def content_id(data):
@@ -176,32 +198,37 @@ def main():
         if item.get("outcome") == "fallback":
             failures.append(f"item {item.get('index')} {item.get('name')} "
                             f"({item.get('component')}) falls back: {item.get('note')}")
+    # (mitcad#4318) The second cut's sketch on its face, through the
+    # occurrence the file selected it in.
+    for index, name in SKETCH_ON_FACE.items():
+        item = items.get(index)
+        note = (item or {}).get("note") or ""
+        if item is None or item.get("name") != name:
+            failures.append(f"item {index} is not {name}: {item}")
+        elif NO_FACE in note or ON_FACE not in note:
+            failures.append(f"item {index} {name} ({item.get('component')}) is not on its "
+                            f"face: {note}")
+    flat_patterns = report.get("history", {}).get("flat_patterns")
+    if flat_patterns != FLAT_PATTERNS:
+        failures.append(f"{flat_patterns} flat patterns counted, not {FLAT_PATTERNS}")
     replaced = report.get("replaced") or {}
-    if replaced.get("fallbacks") or replaced.get("first_deviation") is not None:
+    if (report.get("replay_result") == "replaced" or replaced.get("fallbacks")
+            or replaced.get("first_deviation") is not None):
         failures.append(f"the stored bodies replace the replay: {report.get('replay_message')}")
     bodies = report.get("bodies", [])
     if not bodies:
         failures.append("no final body compared with the file's")
-    # The blob each body is stored in: a flat pattern is in one of its own,
-    # which no replayed body comes from.
-    def blob(body):
-        return str(body.get("file", "")).split("#")[0]
-
-    replayed_blobs = {blob(b) for b in bodies if not b.get("stored")}
+    # No stored body at the end: the flat patterns stay out of the design's
+    # bodies (mitcad#4318).
     stored = [b for b in bodies if b.get("stored")]
     for body in bodies:
         difference = body.get("volume_difference")
-        if body.get("stored") and blob(body) in replayed_blobs:
+        if body.get("stored"):
             failures.append(f"{body.get('mitcad')} is the file's stored body")
         elif difference is None or abs(float(difference)) > VOLUME_TOLERANCE:
             failures.append(f"{body.get('mitcad')}: volume {body.get('mitcad_volume')} against "
                             f"the file's {body.get('file_volume')}")
-    # (The flat patterns, mitcad#4318: when they come in, this turns into no
-    # stored body at all.)
-    if len(stored) > FLAT_PATTERNS:
-        failures.append(f"{len(stored)} stored bodies at the end, not only the "
-                        f"{FLAT_PATTERNS} flat patterns: {report.get('replay_message')}")
-    print(f"note stored bodies at the end: {len(stored)} (the flat patterns, mitcad#4318)")
+    print(f"note stored bodies at the end: {len(stored)}")
     outcomes = {}
     for item in items.values():
         outcomes[item.get("outcome")] = outcomes.get(item.get("outcome"), 0) + 1

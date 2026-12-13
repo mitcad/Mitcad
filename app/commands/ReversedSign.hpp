@@ -31,4 +31,14 @@ QString reversedSign(const QString& expression);
 // an empty text is left as it is. Returns whether the text changed.
 bool reverseValueSign(CommandState& state, const QString& key);
 
+// A negative value's sign carried into a Flip (mitcad#4566, GitHub
+// mitcad/Mitcad#1595: Extrude's Distance when Extent becomes All or To
+// Next): when the value input `key` is negative, its sign is reversed as
+// reverseValueSign does (a formula keeps its parameters) and the check
+// `flip` is toggled, so that the side the two give together stays. The
+// value is set to the reversed number at once (the input may be hidden,
+// where the session evaluates nothing). Zero, a positive value or an
+// invalid one changes nothing. Returns whether it did.
+bool carrySignIntoFlip(CommandState& state, const QString& key, const QString& flip);
+
 } // namespace mitcad::cmd

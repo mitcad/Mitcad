@@ -466,7 +466,7 @@ pub(crate) fn measure_feet<K: Kernel>(
 
 /// The occurrences from component `from` down to `to` (the first way);
 /// empty when they are the same, None when `to` is not below `from`.
-fn path_down(
+pub(super) fn path_down(
     assembly: &Assembly,
     from: ComponentUid,
     to: ComponentUid,

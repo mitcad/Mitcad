@@ -72,6 +72,7 @@
 #include <TopoDS_Iterator.hxx>
 
 #include "../files/Print3d.hpp"
+#include "../framework/AlignedValues.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/Appearances.hpp"
 #include "../framework/CommandRegistry.hpp"
@@ -102,6 +103,7 @@
 #include "SurfaceAnalysis.hpp"
 #include "SymmetryCheck.hpp"
 #include "ThicknessAnalysis.hpp"
+#include "ThreadOfFace.hpp"
 #include "../view/MeasurementWire.hpp"
 #include "mitcad/geometry/datum.hpp"
 #include "mitcad/geometry/import.hpp"
@@ -330,6 +332,35 @@ void addBoundarySplitRows(std::vector<Inspection::Value>& values, const QJsonObj
   Inspection::Value innerRow = valueRow(QObject::tr("Inner"), lengthInUnit(inner.toDouble(), unit));
   innerRow.tip = QObject::tr("The boundaries of all the face's holes added together");
   values.push_back(innerRow);
+}
+
+// A picked face's thread (mitcad#4533): a Thread row, "M12x1.75,
+// cosmetic", when the `threads` query lists the face (a Thread feature's,
+// a Hole's, Mount Component's tapped holes); nothing else.
+void addThreadRow(std::vector<Inspection::Value>& values, const SelectionItem& item, const CommandContext& context) {
+  if (item.kind != SelectKind::Face || item.name.isEmpty() || item.owner.isEmpty()) {
+    return;
+  }
+  QJsonArray threads;
+  try {
+    threads = context.query(QJsonObject{{QStringLiteral("query"), QStringLiteral("threads")}}).toArray();
+  } catch (const std::exception&) {
+    return;
+  }
+  // The face, or a piece of it a later feature split off (mitcad#4533: a
+  // mount's tapped hole through both walls of a tube).
+  const QJsonObject thread = threadOfFace(threads, item.owner, item.name);
+  if (!thread.isEmpty()) {
+    QString text = thread.value(QStringLiteral("designation")).toString();
+    const double pitch = thread.value(QStringLiteral("pitch")).toDouble();
+    if (!text.contains(QLatin1Char('x'), Qt::CaseInsensitive) && pitch > 0.0) {
+      text += QStringLiteral("x%1").arg(QString::number(pitch, 'g', 6));
+    }
+    text += thread.value(QStringLiteral("modeled")).toBool() ? QObject::tr(", modeled") : QObject::tr(", cosmetic");
+    Inspection::Value row = valueRow(QObject::tr("Thread"), text);
+    row.tip = QObject::tr("The thread on this face: its size and pitch, drawn as rings (cosmetic) or modeled");
+    values.push_back(row);
+  }
 }
 
 // What the measure query says of one selection as the rows of its group in
@@ -1359,7 +1390,8 @@ bool hasRow(const std::vector<Inspection::Value>& values, const QString& name) {
 // a point's X, Y and Z; a body's Volume and Surface area; a full circle's
 // Diameter and Circumference; an arc's Diameter, Arc length and Chord
 // length; a planar face's Area and Total boundary length; a cylindrical
-// (or spherical) face's Diameter and Area; a toroidal face's ring and Area;
+// (or spherical) face's Diameter and Area (and a threaded one's Thread,
+// mitcad#4533); a toroidal face's ring and Area;
 // a straight or other edge's Length; anything else the panel's values that
 // are not positions or directions, by their names.
 QStringList calloutNames(const std::vector<Inspection::Value>& values, bool planar) {
@@ -1381,6 +1413,10 @@ QStringList calloutNames(const std::vector<Inspection::Value>& values, bool plan
               QObject::tr("Area")};
     }
     if (!planar && hasRow(values, QObject::tr("Diameter"))) {
+      // A threaded hole's Thread under them, as on the card (mitcad#4533).
+      if (hasRow(values, QObject::tr("Thread"))) {
+        return {QObject::tr("Diameter"), QObject::tr("Area"), QObject::tr("Thread")};
+      }
       return {QObject::tr("Diameter"), QObject::tr("Area")};
     }
     return {QObject::tr("Area"), QObject::tr("Total boundary length")};
@@ -2272,13 +2308,16 @@ CommandDef measureCommand() {
       parts << lines.join(QStringLiteral("<br>"));
     }
     // Each pick's rows under its kind (mitcad#1010).
+    // A threaded face's Thread too (mitcad#4533).
     const bool pickBodies = bodies(state);
-    result.groups.push_back(pickGroup(1, pickBodies, first.first(), context,
-                                      measuredValues(answer.value(QStringLiteral("a")).toObject(), unit)));
+    std::vector<Inspection::Value> rowsA = measuredValues(answer.value(QStringLiteral("a")).toObject(), unit);
+    addThreadRow(rowsA, first.first(), context);
+    result.groups.push_back(pickGroup(1, pickBodies, first.first(), context, rowsA));
     const bool pair = !second.isEmpty() && answer.contains(QStringLiteral("b"));
     if (pair) {
-      result.groups.push_back(pickGroup(2, pickBodies, second.first(), context,
-                                        measuredValues(answer.value(QStringLiteral("b")).toObject(), unit)));
+      std::vector<Inspection::Value> rowsB = measuredValues(answer.value(QStringLiteral("b")).toObject(), unit);
+      addThreadRow(rowsB, second.first(), context);
+      result.groups.push_back(pickGroup(2, pickBodies, second.first(), context, rowsB));
     }
     // The last pick's callout in the view (mitcad#3551): at its click,
     // placed where the model measured it; else at its own point of the
@@ -4720,6 +4759,9 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
       for (const int column : {0, 3, 4}) {
         item->setTextAlignment(column, Qt::AlignRight | Qt::AlignVCenter);
       }
+      // Mass in tabular digits (mitcad#4540): one unit and three decimals
+      // in every row, so its digits stand under each other.
+      item->setFont(3, tabularDigits(table->font()));
       table->addTopLevelItem(item);
     }
     // The rows' texts; the rows themselves, their bodies and the one

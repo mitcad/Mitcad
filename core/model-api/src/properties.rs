@@ -237,9 +237,21 @@ impl<K: Kernel> PropertiesCrateOps<K> for Document<K> {
                         source,
                     )?,
                 };
-                json!({"owner": owner, "set": set, "key": property.key,
+                let mut out = json!({"owner": owner, "set": set, "key": property.key,
                        "type": property.ty, "value": property.value.to_json(),
-                       "edited": property.edited()})
+                       "edited": property.edited()});
+                // A value that refers to others (mitcad#4504): what it shows,
+                // and what it names that is not there.
+                if let Some((text, missing, warning)) =
+                    self.property_reference_text(owner, &property)
+                {
+                    out["text"] = json!(text);
+                    if let Some(warning) = warning {
+                        out["missing"] = json!(missing);
+                        out["warning"] = json!(warning);
+                    }
+                }
+                out
             }
             PropertyCommand::RemoveProperty { owner, set, key } => {
                 let owner = self.property_owner_ref(&owner)?;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Gear Drive (mitcad#2608, mitcad#2827, mitcad#2932; app/COMMANDS.md,
-// BUILD › PROFILE, "Gear Drive"; commands.md, "Gear Drive"): a planetary
+// BUILD › PLACE, "Gear Drive"; commands.md, "Gear Drive"): a planetary
 // set, a gear train, a rack and pinion, a bevel pair, a worm drive or a
 // crown drive placed as one drive, its
 // moving members components on joints with motion links that keep the

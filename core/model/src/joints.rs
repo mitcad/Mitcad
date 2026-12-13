@@ -558,7 +558,10 @@ pub fn origin_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Transfo
         }
         GeomRef::Edge { body, edge } => {
             let shape = r.shape(*body)?;
-            let edge = &crate::features::renamed::edge_for(r, &shape, edge)?;
+            // A circular edge gives its circle alone: arcs of one circle
+            // that a sketch change made equally like the name are one
+            // frame (mitcad#4490).
+            let edge = &crate::features::renamed::edge_of_circle_for(r, &shape, edge)?;
             use crate::datum::CurveGeometry as C;
             match r.kernel().edge_geometry(&shape, edge).map_err(|e| {
                 crate::notice::about_place(
@@ -1568,6 +1571,17 @@ pub struct ActiveJoint {
     /// the components of `a` and `b`), also when earlier rows hold some of
     /// its turns and its equations no longer say so (mitcad#3530).
     pub parallel: Option<[Vec3; 2]>,
+    /// A constraint row's: the largest size (mm) of the converged solves
+    /// that placed it, where their rows were before them
+    /// ([`JointsState::solved_size`]); 0 when none did. The solver takes
+    /// rows that agree within 1e-6 of its size as holding (mitcad#3988), so
+    /// the row holds within that too ([`constraints::check_within`],
+    /// mitcad#4511: a frame assembly's rows inside a flexible frame copy
+    /// that disagree by up to 2.5e-4 mm in the file, solved together with a
+    /// relationship sliding a rod inside it, were left 5e-4 to 6e-4 mm off,
+    /// as the solve has them, and then read as not holding, so later solves
+    /// moved the frame far off to hold them).
+    pub agreed: f64,
 }
 
 impl ActiveJoint {
@@ -1592,7 +1606,8 @@ impl ActiveJoint {
     ) -> (bool, Option<f64>) {
         let (fa, fb) = self.frames(placements, flexed);
         let parts = self.parts.as_deref().unwrap_or_default();
-        let (holds, value) = constraints::check(&fa, &fb, parts, self.motions.first());
+        let (holds, value) =
+            constraints::check_within(&fa, &fb, parts, self.motions.first(), self.agreed);
         // The directions too where earlier rows hold some of its turns
         // and its equations no longer hold them along each other.
         let shared = !parts
@@ -1687,6 +1702,11 @@ pub struct JointsState {
     /// member carries the members of the other levels along (mitcad#4036,
     /// `with_groups`, `carry_levels`).
     pub level_groups: Vec<LevelGroup>,
+    /// The size (mm) of the last converged solve's joints and rows where
+    /// they were before it (the diagonal of their frames' box, at least 1),
+    /// 0 when the last solve moved nothing (mitcad#4511): the rows it placed
+    /// hold within 1e-6 of it ([`ActiveJoint::agreed`]).
+    pub solved_size: f64,
 }
 
 /// A rigid group across levels (mitcad#4012): the feature, its component
@@ -2447,9 +2467,15 @@ pub(crate) fn apply<K: Kernel>(
                 parts: Some(spec.parts),
                 under: Vec::new(),
                 parallel,
+                agreed: 0.0,
             });
         }
         let (state_now, changes) = solve_new(state, entry, &rows, &[], done)?;
+        // Its rows hold as well as the solve that placed them has them
+        // (mitcad#4511).
+        for row in &mut rows {
+            row.agreed = done.joints.solved_size;
+        }
         let results = set
             .rows
             .iter()
@@ -2615,6 +2641,7 @@ pub(crate) fn apply<K: Kernel>(
         parts: None,
         under: Vec::new(),
         parallel: None,
+        agreed: 0.0,
     };
     // A Rigid joint between two carriages: side b's carriage follows side
     // a's (mitcad#2274), its slide no longer driven by its own offset; kept
@@ -2728,6 +2755,7 @@ fn hold_group<S>(
             parts: None,
             under: Vec::new(),
             parallel: None,
+            agreed: 0.0,
         })
         .collect();
     let apart = rows
@@ -2852,6 +2880,7 @@ fn hold_levels<S>(
                 parts: None,
                 under: Vec::new(),
                 parallel: None,
+                agreed: 0.0,
             })
         })
         .collect();
@@ -2964,6 +2993,7 @@ pub(crate) fn solve_in<S>(
     hold: &[OccurrenceUid],
     done: &mut Recomputed<S>,
 ) -> Result<(JointState, Vec<PlacementChange>), String> {
+    done.joints.solved_size = 0.0;
     let assembly = &state.assembly;
     let joints = &done.joints;
     let unit = |path: &[OccurrenceUid]| unit_of(assembly, joints, component, path);
@@ -3163,6 +3193,14 @@ pub(crate) fn solve_in<S>(
             )
         })
         .flatten();
+    // The solve's size where its rows are before it, and the earlier rows
+    // it takes (mitcad#4511, [`ActiveJoint::agreed`]).
+    let size = solve_size(&cluster, &done.placements, &joints.flexed);
+    let solved_rows: Vec<RowKey> = taken_at
+        .iter()
+        .filter(|&&i| i < first_new && mine[i].row.is_some())
+        .map(|&i| row_key(mine[i]))
+        .collect();
     let (changes, flexed) = match own_solved {
         Some(solved) => solved,
         None => solve_cluster(
@@ -3187,12 +3225,63 @@ pub(crate) fn solve_in<S>(
     }
     place(state, entry, &changes, &mut done.placements)?;
     done.joints.flexed.extend(flexed);
+    // Its rows hold as well as the solve has them (mitcad#4511).
+    for j in done.joints.active.iter_mut() {
+        if j.row.is_some() && j.component == component && solved_rows.contains(&row_key(j)) {
+            j.agreed = j.agreed.max(size);
+        }
+    }
+    done.joints.solved_size = size;
     let joint_state = if moved.is_empty() {
         JointState::Satisfied
     } else {
         JointState::Placed(moved)
     };
     Ok((joint_state, changes))
+}
+
+/// A constraint row in effect, told apart from the others: its set, its
+/// row, the flexible occurrences it is brought in through and its paths.
+type RowKey = (
+    FeatureUid,
+    Option<usize>,
+    Vec<OccurrenceUid>,
+    Vec<OccurrenceUid>,
+    Vec<OccurrenceUid>,
+);
+
+fn row_key(j: &ActiveJoint) -> RowKey {
+    (j.uid, j.row, j.under.clone(), j.a.clone(), j.b.clone())
+}
+
+/// The size (mm) of a solve's joints and rows where they are, as the
+/// solver measures its own (the diagonal of the box of their frames'
+/// origins, at least 1; mitcad#4511).
+fn solve_size(
+    joints: &[&ActiveJoint],
+    placements: &BTreeMap<OccurrenceUid, Transform>,
+    flexed: &Flexed,
+) -> f64 {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for j in joints {
+        let (fa, fb) = j.frames(placements, flexed);
+        for p in [fa.translation, fb.translation] {
+            for i in 0..3 {
+                lo[i] = lo[i].min(p[i]);
+                hi[i] = hi[i].max(p[i]);
+            }
+        }
+    }
+    if lo
+        .iter()
+        .zip(&hi)
+        .any(|(l, h)| !(l.is_finite() && h.is_finite()))
+    {
+        return 1.0;
+    }
+    let d: f64 = (0..3).map(|i| (hi[i] - lo[i]).powi(2)).sum::<f64>().sqrt();
+    d.max(1.0)
 }
 
 /// The solve of new constraint rows where every joint and row they share
@@ -3889,6 +3978,10 @@ pub(crate) fn flex_into_parents<S>(
             }
             match solve_in(state, entry, parent, &brought, &[], &hold, done) {
                 Ok(_) => {
+                    let mut brought = brought;
+                    for j in brought.iter_mut().filter(|j| j.row.is_some()) {
+                        j.agreed = j.agreed.max(done.joints.solved_size);
+                    }
                     done.joints.active.extend(brought.iter().cloned());
                     todo.push((parent, brought));
                 }

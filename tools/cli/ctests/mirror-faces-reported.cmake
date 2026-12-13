@@ -4,9 +4,9 @@
 # MITCAD_MITCAD_REPORTED, with the real kernel
 # (mirror-faces-reported-test.py): Mirror of the faces a tapering cut left
 # on a body, across a construction plane and an origin plane, Adjust and
-# Identical, builds or is refused in words that name what to use instead,
-# never in the kernel's terms; Mirror of the loft's feature builds a body
-# (skipped without the design).
+# Identical, builds (mitcad#4476: the cut's opening over two tangent faces
+# is closed by them); Mirror of the loft's feature builds a body (skipped
+# without the design).
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME cli.mirror_faces_reported

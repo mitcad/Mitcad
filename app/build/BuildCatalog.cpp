@@ -529,6 +529,64 @@ void Catalog::refresh(const QString& role, const CommandContext& context) {
   m_refused.clear();
 }
 
+void Catalog::refreshScrews(const CommandContext& context) {
+  // The fasteners of a BUILD role and the design's sources, as before.
+  refresh(QStringLiteral("fastener"), context);
+  const QVector<Part> fasteners = parts(QStringLiteral("fastener"));
+  QHash<QString, QString> sources;
+  {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    sources = m_sources;
+  }
+  // Every fetched library's component held by a `shaft` mount frame, once
+  // (no rows: the mount sizes it), whatever its BUILD role: the component
+  // library's fastener screws have none.
+  const auto held = [](const Part& part) {
+    for (const QJsonValue& value : part.mounts.toArray()) {
+      if (text(value.toObject(), "kind") == QStringLiteral("shaft")) {
+        return true;
+      }
+    }
+    return false;
+  };
+  QVector<Part> out;
+  QSet<QString> seen;
+  const QJsonObject answer = libraryCommand({{QStringLiteral("cmd"), QStringLiteral("library_search")},
+                                             {QStringLiteral("unlicensed"), true}});
+  for (const QJsonValue& value : answer.value(QStringLiteral("components")).toArray()) {
+    for (Part part : partsOf(value.toObject())) {
+      if (!held(part) || seen.contains(libraryComponent(part))) {
+        continue;
+      }
+      // A BUILD fastener's table (its rows of sizes and lengths), which
+      // library_search leaves out.
+      for (const Part& fastener : fasteners) {
+        if (libraryComponent(fastener) == libraryComponent(part)) {
+          part.table = fastener.table;
+          break;
+        }
+      }
+      part.source = sources.value(libraryComponent(part));
+      part.key = keyOf(part);
+      seen.insert(libraryComponent(part));
+      out.append(part);
+    }
+  }
+  // A BUILD fastener only the design has (its library not fetched here),
+  // once.
+  for (const Part& part : fasteners) {
+    const QString id = part.source.isEmpty() ? libraryComponent(part) : part.source;
+    if (held(part) && !seen.contains(libraryComponent(part)) && !seen.contains(id)) {
+      seen.insert(libraryComponent(part));
+      seen.insert(id);
+      out.append(part);
+    }
+  }
+  qInfo().noquote() << QStringLiteral("BUILD parts screw: %1 held by a shaft frame").arg(out.size());
+  const std::lock_guard<std::mutex> lock(m_mutex);
+  m_byRole.insert(QStringLiteral("screw"), out);
+}
+
 QVector<Part> Catalog::parts(const QString& role) const {
   const std::lock_guard<std::mutex> lock(m_mutex);
   return m_byRole.value(role);

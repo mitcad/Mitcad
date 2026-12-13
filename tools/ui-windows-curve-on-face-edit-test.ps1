@@ -5,7 +5,8 @@
 # tools/ui-scripts/curve-on-face-edit.mitcad-ui on the block with a curve on
 # its top that mitcad-cli makes (tools/ui-scripts/curve-on-face-edit.json).
 # A point inserted on the curve and dragged, the start held Tangent to the
-# other curve, the curve added and reopened.
+# other curve, the curve added and reopened, a point dragged in the
+# reopened edit and kept (mitcad#4559).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-curve-on-face-edit-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -34,6 +35,7 @@ Ui-ExpectLog 'Curve on Face: point 2 inserted at ' 'a click on the curve inserte
 Ui-ExpectLog 'Curve on Face: point 2 dragged to ' 'a point was dragged along the face'
 Ui-ExpectLog 'Added curve on face through 3 points, start tangent' 'the curve was added with its held start'
 Ui-ExpectLog 'Curve on Face: loaded 3 points, start tangent, end free' 'the edit reopened with them'
+Ui-ExpectLog 'Edited F4' 'a point dragged in the reopened edit was kept (mitcad#4559)'
 Ui-ExpectLog 'TestDriver: done' 'Curve on Face edited like a spline (mitcad#4145): every step of the script'
 Ui-StopApp
 Write-Host 'PASS: Curve on Face edited like a spline (mitcad#4145)'

@@ -7,13 +7,18 @@
 #include <QList>
 #include <QStringList>
 
+class QKeyEvent;
 class QStackedWidget;
 class QTabBar;
+class QTimer;
+class QToolButton;
 class QVBoxLayout;
 
 namespace mitcad {
 class MainWindow;
+class OpenDesignsPopup;
 class WindowManager;
+struct OpenDesignEntry;
 
 // A presentation container only: each page retains its document, controllers,
 // selection and undo history when it moves to another frame.
@@ -85,7 +90,12 @@ private:
   void continueClosing();
   void scheduleClosing();
   QPointer<WindowManager> m_manager;
-  QTabBar* m_tabs;
+  // The frame's own, lent to the shown design's title row (placeTabs;
+  // TitleBar::hostDocumentTabs gives it back when that row goes). Guarded
+  // like the ˅ (m_listButton): the frame's end, which the window manager's
+  // end can run after every design window went (mitcad#4584), never
+  // touches a lent widget its borrower deleted.
+  QPointer<QTabBar> m_tabs;
   QStackedWidget* m_stack;
   QWidget* m_root = nullptr;           // the central widget: the tabs' own row
   QVBoxLayout* m_rootLayout = nullptr; // and the designs under it
@@ -112,5 +122,84 @@ public:
   // deleted later, or where the run keeps its document windows, hidden and
   // kept for make() with its native window (mitcad#4344).
   void retire();
+
+public:
+  // Every open design within reach (mitcad#4515, GitHub mitcad/Mitcad#1557):
+  // the open designs' list and the switch between designs.
+  //
+  // Open Designs… (window.open_designs, Ctrl+Shift+A; the ˅ after the
+  // design tabs): the list of `from`'s window's designs in tab order, then
+  // the other windows' under each window's name (OpenDesignsPopup), with a
+  // search. A design chosen of this window is shown as a click on its tab
+  // shows it (showAsTabClick: its whole tab in sight in the row), one of
+  // another window is presented with its window (WindowManager::present).
+  static void openDesignsList(MainWindow* from);
+  // Next Design (+1, window.next_design, Ctrl+Tab) and Previous Design (-1,
+  // window.previous_design, Ctrl+Shift+Tab), `modifiers` those of the key
+  // that ran it (none from a menu). In recently used order (Preferences ›
+  // General › Ctrl+Tab switches, framework/DesignSwitch.hpp) a key with
+  // Ctrl (else Alt) holds the switch: the window's designs in the order
+  // they were shown last, taken when it starts, the current one first and
+  // the previous one (Previous Design: the least recent one) selected; the
+  // key again, Tab, Shift+Tab and the arrow keys move the selection,
+  // wrapping; the modifier's release shows the selected design, Esc, a
+  // click elsewhere or another window activated ends it without a change;
+  // the list shows once the key is held a moment (MITCAD_TEST_DESIGN_
+  // SWITCH_LIST_MS for the UI tests). A key with neither switches at once.
+  // In tab order one tab right or left, wrapping, as before. Nothing with
+  // one design. Logs "Design switch started: 'Lid' 'Bracket' 'Plate';
+  // selected 'Bracket'", "Design switch selected: 'Plate'", "Design switch
+  // committed: 'Plate'", "Design switch canceled", "Design switch at
+  // once: 'Bracket'".
+  static void switchDesign(MainWindow* from, int direction, Qt::KeyboardModifiers modifiers);
+  // Next Tab (+1, window.next_tab, Ctrl+PgDown) and Previous Tab (-1,
+  // window.previous_tab, Ctrl+PgUp): one tab right or left, wrapping, in
+  // either order. Logs "Document tab stepped to 'Lid'".
+  static void stepTab(MainWindow* from, int direction);
+  // The window's designs, the one shown last first (each design moved here
+  // from another window comes first; logged "Recently shown designs:
+  // 'Lid' 'Bracket'" as it changes).
+  QList<MainWindow*> recentDocuments() const;
+  // `document` shown as a click on its tab shows it: its tab current (and
+  // in sight), its Start page left (mitcad#3041). The list's choice and a
+  // committed switch.
+  void showAsTabClick(MainWindow* document);
+
+private:
+  // The five commands' keys of the shown design (MainWindow::
+  // installedCommandKeys),
+  // matched to a key event: the command's id, empty for none. Matched
+  // here, not by the actions' shortcuts, so that they work from text
+  // fields and in a design lent to Edit in Place.
+  QString switchCommandFor(const QKeyEvent& key) const;
+  // Ctrl and Alt as the keys the application saw hold them.
+  static void noteModifierKey(const QKeyEvent& key);
+  void runSwitchCommand(const QString& id, Qt::KeyboardModifiers modifiers, bool spontaneous);
+  // A key while a switch runs, wherever it goes in the application; true
+  // when it was the switch's.
+  bool switchKey(QEvent* event);
+  void startSwitch(int direction, Qt::Key hold);
+  void moveSwitch(int step);
+  void endSwitch(bool commit);
+  void showSwitchList();
+  QList<OpenDesignEntry> switchEntries() const;
+  void stepTabs(int direction);
+  void showOpenDesignsList();
+  void chooseFromList(MainWindow* design);
+  void logRecent();
+  QList<QPointer<MainWindow>> m_recent;
+  // Lent to the shown design's title row (TitleBar::hostDocumentTabs gives
+  // it back when that row goes); guarded all the same.
+  QPointer<QToolButton> m_listButton;
+  QPointer<OpenDesignsPopup> m_openList;
+  bool m_switching = false;
+  QList<QPointer<MainWindow>> m_switchOrder;
+  int m_switchSelected = -1;
+  Qt::Key m_switchHold = Qt::Key_unknown;
+  QPointer<QWidget> m_switchFocus;
+  QPointer<OpenDesignsPopup> m_switchList;
+  QTimer* m_switchListTimer = nullptr;
+  QString m_loggedRecent;
+  QString m_loggedInSight;
 };
 } // namespace mitcad

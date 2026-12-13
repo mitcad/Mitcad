@@ -33,3 +33,6 @@ mod spatial_loop_plane_4223_tests;
 // A crash inside the kernel's profile offset is the feature's error
 // (mitcad#4364).
 mod profile_offset_crash_4364_tests;
+// The later features keep their faces when an Extrude or a Revolve changes
+// between one side and two (mitcad#4560).
+mod cap_sides_4560_tests;

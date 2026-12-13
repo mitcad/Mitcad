@@ -1341,7 +1341,10 @@ one.
   once the file is written, `error`, and with `--control` `cancelled`
   when stdin says `stop` or ends (the worker ends at once, exit status 4;
   so it never outlives the application or the command line tool). Exit
-  status 0 when the file is written.
+  status 0 when the file is written. The job file is read and closed
+  before the render starts (mitcad#4556): a handle kept open stops
+  Windows from replacing the file, and Export Turntable writes every
+  frame's job into the same file.
 - **Image file** (`RenderOutput.cpp`, worker only): PNG and JPEG through
   Qt (`render::outputImage`), with the exposure and view transform as the
   view shows them: an opaque 8-bit image is `displayImage`'s, so the file
@@ -1384,7 +1387,17 @@ one.
   `Render image saved <path> (render N of W x H pixels, finished
   <date time>)` names the render that was written. `render::FinalRender` starts
   the process, checks its `hello`, and ends it if it does not stop within
-  two seconds of a cancel.
+  two seconds of a cancel. It says `finished` at the worker's `done` (the
+  image is written) and `exited` once the process is gone (mitcad#4556),
+  with a problem when it then ended with another status than 0 or
+  crashed; `cancel` also ends a worker that is done and still ending. At
+  `done` it closes the worker's stdin: the worker's stdin reader, disarmed
+  before `done`, still blocks in stdin's stream, and on Linux the
+  process's teardown waits for that stream, so the worker ends only once
+  its stdin ends.
+  Render Image gives each render a folder of its own, so it goes on at
+  `finished`; a caller that writes the next job into the same files
+  waits for `exited`.
 - **Command line** (`tools/cli/render.cpp`): `mitcad-cli render
   <file> -o <image> [--view <name>] [--size WxH] [--samples N]
   [--time-limit S] [--format png|png16|jpeg|exr] [--quality Q]
@@ -1429,7 +1442,10 @@ Decisions and limits:
   "Export Turntable") are final renders too: the shown bodies written
   once as the scene (`render::writeShownScene`, which Render Image also
   uses), then one batch job a frame through the turned camera, PNG of the
-  frame's size and opaque, the render settings' samples and film.
+  frame's size and opaque, the render settings' samples and film. The
+  frames share the job file (and an animation's scene file), so each
+  next frame starts once the last frame's worker has exited cleanly
+  (`FinalRender::exited`, mitcad#4556).
 
 ## Devices
 

@@ -134,6 +134,14 @@ public:
   // "sheet" (`role: panel` with `mount: face`); "profile" lists no timber
   // and "panel" no sheets.
   void refresh(const QString& role, const CommandContext& context);
+  // Mount Component's screws (mitcad#4533) as the role "screw": every
+  // fetched library's component held by a `shaft` mount frame, once and
+  // without a row (the mount sizes it), whatever its BUILD role (the
+  // component library's fastener screws have none), a BUILD fastener's
+  // with its table; and the BUILD fasteners only the design has. Reads
+  // the role "fastener" too. Logs "BUILD parts screw: <n> held by a shaft
+  // frame".
+  void refreshScrews(const CommandContext& context);
   QVector<Part> parts(const QString& role) const;
   // A part by its key, from any role read; an options key (optionsKey)
   // gives its component's part in the key's row with the key's options.

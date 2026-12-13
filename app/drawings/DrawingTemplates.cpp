@@ -67,6 +67,10 @@ QList<TemplateChoice> templateChoices(const QJsonObject& answer) {
     item.projection = data.value(QStringLiteral("projection")).toString();
     item.standard = data.value(QStringLiteral("standard")).toString();
     item.titleBlock = data.value(QStringLiteral("show_title_block")).toBool(true);
+    for (const QJsonValue& property : data.value(QStringLiteral("properties")).toArray()) {
+      item.properties.append(property.toObject().value(QStringLiteral("name")).toString());
+      item.propertyDefaults.append(property.toObject().value(QStringLiteral("default")).toString());
+    }
     if (library == QStringLiteral("user")) {
       item.label = QCoreApplication::translate("DrawingTemplates", "%1 (User)").arg(name);
     } else if (library == QStringLiteral("project")) {

@@ -826,6 +826,10 @@ const char* offset_error_words(BRepOffset_Error error) {
     return "user break";
   case BRepOffset_MixedConnectivity:
     return "mixed connectivity";
+  case BRepOffset_VanishingBesideTube:
+    return "a face vanishing beside a tube (arc join)";
+  case BRepOffset_TangentCapCrossed:
+    return "a removed face met tangentially crossed (arc join)";
   }
   return "?";
 }

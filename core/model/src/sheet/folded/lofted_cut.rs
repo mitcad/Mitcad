@@ -761,15 +761,14 @@ pub(crate) fn sheet_cut<K: Kernel>(
             "the cut's sketch does not lie on the front or the back of a flat facet of the lofted \
              flange",
         )?;
-        let mut regions = Vec::new();
-        for profile in d.profiles.iter().filter(|p| p.sketch == uid) {
-            regions.extend(super::super::cut::found_profiles(
-                ctx,
-                &sketch,
-                uid,
-                &profile.region,
-            )?);
-        }
+        // Each region once, a stored piece inside an area found whole left
+        // out (mitcad#4410, mitcad#4490).
+        let regions = super::super::cut::found_profiles_of(
+            ctx,
+            &sketch,
+            uid,
+            d.profiles.iter().filter(|p| p.sketch == uid),
+        )?;
         // Through the thickness, a little past both surfaces.
         let over = (0.01 * t).min(0.01);
         let tool = ctx

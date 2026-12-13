@@ -3,11 +3,13 @@
 // profile assemblies"; app/COMMANDS.md, "BUILD"): frames of slot profiles
 // with their connectors, panels and linear parts.
 //
-//   PROFILE  Profile, Panel, Linear Component: the part as a tile that opens
-//            the part picker, then clicks; Place (Enter) keeps the panel
-//            open for the next one.
+//   PLACE    Profile, Panel, Casework, Linear Component, Gear Drive, Mount
+//            Component (mitcad#4609: the PROFILE group before): the part as
+//            a tile that opens the part picker, then clicks; Place (Enter)
+//            keeps the panel open for the next one.
 //   TIMBER   Timber (loose members), Wall, Floor / Roof (mitcad#520).
-//   CONNECT  Connector (a junction, the fitting connectors), Fasteners.
+//   CONNECT  Connector (a junction, the fitting connectors), Fasteners,
+//            Wood Joint, Weld, Swap Fastener.
 //   MODIFY   Length (bind, detach), Ends (mitres), Flip, Rotate 90 deg,
 //            Spacing Set, Timber Frame.
 //   OUTPUT   Cut List, Parts List.
@@ -9035,7 +9037,7 @@ void registerBuildCommands(CommandRegistry& registry, const CommandContext& cont
   // The part picker's window and the host its choices go through (mitcad#418).
   shared->window = window;
   shared->host = &host;
-  // PROFILE
+  // PLACE
   registry.add(placeCommand(shared, host, QStringLiteral("profile")));
   registry.add(panelCommand(shared, host));
   registry.add(placeCommand(shared, host, QStringLiteral("linear")));
@@ -9064,15 +9066,29 @@ void registerBuildCommands(CommandRegistry& registry, const CommandContext& cont
   // CONNECT: Weld, and OUTPUT: the Welds list (mitcad#2644).
   registry.add(cmd::weldCommand(context));
   registry.add(weldsListCommand(context, window, designName));
-  // PROFILE: Gear Drive, gears placed as components on joints with motion
+  // PLACE: Gear Drive, gears placed as components on joints with motion
   // links (mitcad#2608).
   registry.add(buildGearDriveCommand(host, context));
-  // PROFILE: Casework, a cabinet, a box or a drawer of wooden panels joined
+  // PLACE: Casework, a cabinet, a box or a drawer of wooden panels joined
   // by Wood Joints (mitcad#2604).
   registry.add(cmd::caseworkCommand(context));
-  // CONNECT: Mount Component, any component on a profile, its holes cut
-  // into the profile (mitcad#4345).
-  registry.add(buildMountCommand(host, context));
+  // PLACE: Mount Component, any component on a profile, its holes cut
+  // into the profile (mitcad#4345; in CONNECT before mitcad#4609).
+  // Its Screw from the component picker (mitcad#4533).
+  MountScrewPicker screws;
+  screws.ask = [shared](const QVector<Part>& parts, const QString& current) {
+    if (PartPicker* picker = partPicker(*shared, true)) {
+      PickerRequest request;
+      request.command = QStringLiteral("build.mount");
+      request.title = QObject::tr("Screw");
+      request.parts = pickerParts(parts);
+      request.current = current;
+      request.input = QStringLiteral("screw");
+      picker->ask(request);
+    }
+  };
+  screws.thumbnail = [shared](const Part& part) { return shared->thumbnail(part); };
+  registry.add(buildMountCommand(host, context, screws));
   // Mount Setup of a replacement, opened by Replace Component (mitcad#4374).
   registry.add(buildMountSetupCommand(host, context));
 }

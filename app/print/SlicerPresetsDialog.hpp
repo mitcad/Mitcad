@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 
 class QCheckBox;
 class QComboBox;
@@ -138,6 +139,9 @@ private:
   // The variant rows of the printers and nozzles unticked disabled and
   // unticked, the others enabled (mitcad#1054).
   void applyPrinters();
+  QJsonArray updateVariants(const QTreeWidgetItem* row, const QVector<QTreeWidgetItem*>& printers) const;
+  void selectChanged();
+  void acceptImport();
   // Adds a same-name choice beside `row` (a preset's or a filament's).
   void addSameChoice(QTreeWidgetItem* row, const QString& kind, const QString& name, const QJsonObject& same);
   void logRows();
@@ -153,6 +157,7 @@ private:
   QLabel* m_sameLabel = nullptr;
   QComboBox* m_sameAll = nullptr;
   QLineEdit* m_filter = nullptr;
+  QPushButton* m_changed = nullptr;
   QTreeWidget* m_list = nullptr;
   QCheckBox* m_mergeBox = nullptr;
   QPushButton* m_import = nullptr;

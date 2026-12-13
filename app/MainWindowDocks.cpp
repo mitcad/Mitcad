@@ -7,6 +7,7 @@
 // default arrangement again with Restore Default Layout. The model's docks
 // hidden while a drawing is open (mitcad#2082).
 #include "MainWindow.hpp"
+#include "WindowManager.hpp"
 
 #include <QAction>
 #include <QDockWidget>
@@ -25,6 +26,7 @@
 #include "framework/CommandRegistry.hpp"
 #include "framework/DockLayoutTransfer.hpp"
 #include "framework/DockState.hpp"
+#include "framework/PanelLayouts.hpp"
 #include "framework/SettingsTransfer.hpp"
 #include "framework/TestSync.hpp"
 #include "render/RenderWorkspace.hpp"
@@ -439,6 +441,7 @@ void MainWindow::updateDrawingDocks(bool open) {
 void MainWindow::showDocksAgain(const QStringList& names) {
   const bool start = startPageShown();
   const bool render = m_renderWorkspace != nullptr && m_renderWorkspace->isOpen();
+  bool keptCovered = false;
   for (const QString& name : names) {
     auto* dock = findChild<QDockWidget*>(name, Qt::FindDirectChildrenOnly);
     if (dock == nullptr) {
@@ -459,8 +462,64 @@ void MainWindow::showDocksAgain(const QStringList& names) {
       }
       continue;
     }
+    // A floating dock of a design whose tab is not shown waits for its tab,
+    // one under the active design's floating panels stays covered
+    // (mitcad#4494): the Timeline, the Favorite parameters and the docks a
+    // drawing hid go and come with their design as its Browser and Command
+    // windows do, one window of each in sight.
+    const DockShownAgain where =
+        m_nativeUi || m_floating != nullptr
+            ? DockShownAgain::Shown
+            : dockShownAgain(dock->isFloating(), m_coveredDocks.contains(name) || m_coveredFrames.contains(name),
+                             m_pagePanelsShown);
+    if (where == DockShownAgain::Covered) {
+      if (!m_coveredDocks.contains(name)) {
+        m_coveredDocks << name;
+      }
+      qInfo().noquote() << QStringLiteral("Floating panel kept covered by the active design's: %1 (%2)")
+                               .arg(name, designCueName());
+      keptCovered = true;
+      continue;
+    }
+    if (where == DockShownAgain::WithTab) {
+      if (!m_pageHiddenDocks.contains(name)) {
+        m_pageHiddenDocks << name;
+      }
+      // Its place as its tab hid it, else where it is now.
+      if (!m_pageHiddenFrames.contains(name)) {
+        m_pageHiddenFrames.insert(name, dock->geometry());
+      }
+      qInfo().noquote() << QStringLiteral("Floating panel kept hidden with its design: %1 (%2)")
+                               .arg(name, designCueName());
+      continue;
+    }
     dock->show();
   }
+  if (keptCovered) {
+    // Kept covered as the place was when it was last weighed: the active
+    // design's floating panels may have moved away meanwhile (while this one
+    // was off). Weighed again once every window has applied the change that
+    // showed it (View › Panels › Timeline shows the active design's first),
+    // so that one under nothing any more is shown where it was, not only
+    // when a window is next activated (mitcad#4544).
+    TestSync::singleShot(0, this, [] {
+      if (WindowManager* manager = WindowManager::instance()) {
+        manager->coverFloatingPanelsAgain();
+      }
+    });
+  }
+}
+
+void MainWindow::keepDockHidden(const QString& name) {
+  // Hidden for good (its View › Panels entry off): no page, tab or cover
+  // shows it again. Its place with its tab or under the active design's is
+  // kept, for when it is shown again while they still hide it
+  // (showDocksAgain, mitcad#4494).
+  m_startHiddenDocks.removeAll(name);
+  m_renderHiddenDocks.removeAll(name);
+  m_drawingHiddenDocks.removeAll(name);
+  m_pageHiddenDocks.removeAll(name);
+  m_coveredDocks.removeAll(name);
 }
 
 } // namespace mitcad

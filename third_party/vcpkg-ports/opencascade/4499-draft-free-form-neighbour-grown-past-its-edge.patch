@@ -1,0 +1,870 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Draft: the flat end of a swept body drafted under the sweep's curved faces,
+leaning in and out (mitcad#4499).
+
+The case: a reported design, a profile (an arc of radius 32 on top, a line
+4 below its ends at x = +-16) swept along a tangent chain of three arcs (a
+sphere, a torus and a nose turned from the profile's arc) and filled with a
+slab, so the body's faces are the three swept faces, the flat bottom and the
+two flat ends x = +-16. Each end drafted 15 degrees about the bottom:
+
+1. Leaning in, the end at x = 16 came out invalid (the torus's wire not
+closed) while the end at x = -16 was valid. The torus's face runs from
+v = -30 to 30 degrees across the surface's v seam; the new edge's curve on
+it, projected, came out at v = 330 degrees. NewCurve2d moved a projected
+curve by a period only on a cylinder, a sphere, a cone or a circle's
+extrusion, and only in u. On any other periodic surface the curve is now
+moved by whole periods in u and v to lie by the edge's old curve on the
+face.
+
+2. Leaning out, the plane of the end cuts the torus in two loops; where the
+intersection comes as B-spline lines, Perform took the line whose start
+lies nearest the edge's first vertex: the loop on the far side of the tube
+(a closed line starting 85 from the vertex and passing 59 from it; the
+near loop's lines start 123 from it and pass 8 from it), and the end came
+out below the body. With the
+profile's top a spline, the end's plane cuts the continued surface (3.) in
+two branches from one point, and the far one started nearer. It now takes,
+among the lines that pass nearest that vertex (within
+Precision::Confusion()), the one whose start lies nearest it, as before.
+One case refused before is now an invalid shape instead: the notch beside a
+closed spline side's seam of patch 3171, the side drafted inward, whose
+seam runs into the notch so that no draft keeps the body's topology. The
+line taken before for the notch's edge ran below the notch's floor, and the
+draft stopped there; the line taken now is the edge's (0.053 from its
+vertex, the side leaning 3 degrees at height 1), and the draft goes on to a
+body whose seam crosses the notch.
+
+3. Leaning out, the end meets the nose, a surface of revolution of the
+profile's arc trimmed to the face, only past the arc's end. Propagate grew
+a cylinder's or a cone's neighbour along its axis, but kept any other
+surface as it was. A neighbour the draft keeps is now continued past the
+bounds a drafted face leans out over (BoundReaches: at seven points of each
+edge it shares with a drafted face along a bound of its surface, where the
+surface neither closes nor repeats, the drafted face's new surface meets
+the surface's tangent across the bound at s = -d / (w.N); a bound is
+continued where s is above Precision::Confusion(), so a draft leaning in
+changes nothing):
+- a surface of revolution or of linear extrusion (also one trimmed to a
+  rectangle, taken as the surface it trims) on its swept curve's untrimmed
+  curve (a circle's arc as the circle: exactly), or a B-spline or Bezier
+  curve continued straight on along its tangent by twice the reach
+  (GeomLib::ExtendCurveToPoint, the curve's parameters kept);
+- a B-spline or Bezier surface along its tangents by twice the reach
+  (GeomLib::ExtendSurfByLength, continuity 1, the parameters kept, checked
+  to keep the old surface within Precision::Confusion()).
+The face takes the continued surface as patch 4457's planar patch does
+(new geometry, no root face): NewCurve2d gives its untouched edges their
+old curves. Continued straight on (not exactly), the edges of such a face
+whose vertices the draft moves are made again on it: an edge along the
+direction the surface grew (the profile's copy where two swept faces meet,
+tangentially, so that no intersection can make it) as that iso line of the
+grown surface, its curves on the faces lines in (u, v) where it is an iso
+line there too; any other edge where its faces' surfaces meet.
+
+4. A curve NewCurve2d could not project onto its face (null) is now a
+Standard_ConstructionError, not a null curve read (a crash).
+
+5. The same body with every arc made through three points
+(GC_MakeArcOfCircle: each circle starts at its arc's first point, so each
+swept surface of revolution has its seam where its arc starts):
+- The drafted end's edge on a swept face starts on that seam. The plane's
+  section comes as two B-spline lines meeting at the seam, one on each
+  side, equally near the vertex; the one running away from the face was
+  taken, and the draft stopped ("Impossible edge recomputation", the
+  spline top leaning in at x = -16). Among the lines passing nearest the
+  vertex, Perform now keeps those passing nearest the middle of the edge
+  (within Precision::Confusion()), then the one starting nearest the
+  vertex, as before.
+- Leaning out over the arc top's end, the copy of the profile where the
+  torus meets the nose (an edge the draft keeps, on the nose continued
+  on its profile's circle) runs on past its old range to the moved vertex.
+  Projected anew, its curve on the nose came out over a tenth of the range,
+  and the nose was invalid (BRepCheck_InvalidRange). On a face whose
+  surface was continued with its parameters kept, NewCurve2d now gives such
+  an edge its old curve on the face, untrimmed, where that lies on the
+  edge at seven points of the new range within the edge's tolerance.
+
+Still refused: where the drafted end would have to make a face vanish (the
+same profile swept along the first arc alone and joined to the slab, its
+end 15 degrees out: the sweep's end face between the slab's top and the
+sphere, 4 high, would need a negative height at the drafted end), the draft
+keeps the body's edges and corners ("Impossible edge recomputation").
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4499.
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+index ad7d6044..256f72a5 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+@@ -49,6 +49,7 @@
+ #include <TopoDS_Shape.hxx>
+ #include <TopoDS_Vertex.hxx>
+ #include <Geom2d_Line.hxx>
++#include <Geom2d_TrimmedCurve.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <Geom_Line.hxx>
+ #include <gp_Dir2d.hxx>
+@@ -478,6 +479,46 @@ bool Draft_Modification::NewCurve2d(const TopoDS_Edge& E,
+       {
+         return isGrown && anOldOnGrown();
+       }
++      // mitcad#4499: an edge the draft keeps on a face whose surface was
++      // continued past its bounds with its parameters kept (Propagate: a
++      // surface of revolution on its profile's circle) runs on past its old
++      // range where a drafted face's vertex moved out along it (the copy of
++      // the profile where a sweep's torus meets its nose, the drafted end
++      // leaning out over the profile arc's end). Its old curve on the face,
++      // untrimmed, is its curve on the continued surface (checked at seven
++      // points of the new range within the edge's tolerance); projected
++      // anew, it came out over a part of the range only, and the face was
++      // invalid.
++      if (isGrown)
++      {
++        double                    aF, aL;
++        occ::handle<Geom2d_Curve> anOld = BRep_Tool::CurveOnSurface(E, F, aF, aL);
++        while (const occ::handle<Geom2d_TrimmedCurve> aTrimmed = occ::down_cast<Geom2d_TrimmedCurve>(anOld))
++        {
++          anOld = aTrimmed->BasisCurve();
++        }
++        const occ::handle<Geom_Curve>& aC3d = myEMap.FindFromKey(E).Geometry();
++        // (Within the curves' domains, or on periodic ones: the profile's
++        // circle runs past its parameter 2 pi.)
++        if (!anOld.IsNull() && !aC3d.IsNull()
++            && (anOld->IsPeriodic() || (anOld->FirstParameter() <= Fp && Lp <= anOld->LastParameter()))
++            && (aC3d->IsPeriodic() || (aC3d->FirstParameter() <= Fp && Lp <= aC3d->LastParameter())))
++        {
++          const double aTol = std::max(Tol, Precision::Confusion());
++          bool         isOn = true;
++          for (int i = 0; i <= 6 && isOn; ++i)
++          {
++            const double   aT  = Fp + (Lp - Fp) * i / 6.;
++            const gp_Pnt2d aUV = anOld->Value(aT);
++            isOn               = SB->Value(aUV.X(), aUV.Y()).Distance(aC3d->Value(aT)) <= aTol;
++          }
++          if (isOn)
++          {
++            C = new Geom2d_TrimmedCurve(occ::down_cast<Geom2d_Curve>(anOld->Copy()), Fp, Lp);
++            return true;
++          }
++        }
++      }
+     }
+ 
+     //  if (!BRep_Tool::IsClosed(E,F)) {
+@@ -494,6 +535,13 @@ bool Draft_Modification::NewCurve2d(const TopoDS_Edge& E,
+       C = GeomProjLib::Curve2d(TC, Fp, Lp, SB, Tol);
+     }
+   }
++  // mitcad#4499: a curve the projection could not put on the face (an edge
++  // made anew beyond its face's surface) is a failure of the draft, not a
++  // null curve read below (a crash).
++  if (C.IsNull())
++  {
++    throw Standard_ConstructionError("Draft_Modification::NewCurve2d: the new edge lies off its face");
++  }
+ 
+   occ::handle<Standard_Type> typs = SB->DynamicType();
+   if (typs == STANDARD_TYPE(Geom_RectangularTrimmedSurface))
+@@ -550,6 +598,39 @@ bool Draft_Modification::NewCurve2d(const TopoDS_Edge& E,
+       C->Translate(aV2DT);
+     }
+   }
++  else if (SB->IsUPeriodic() || SB->IsVPeriodic())
++  {
++    // mitcad#4499: on any other periodic surface (a torus, a surface of
++    // revolution) the curve projected anew lies wherever the projection put
++    // it, in u and in v, a period away from the face's domain when the face
++    // lies across the surface's seam: the drafted end of a body swept along
++    // an arc beside a torus whose face runs from v = -30 to 30 degrees gave
++    // the new edge's curve at v = 330 degrees, and the torus's wire was not
++    // closed. The curve is moved by whole periods to lie by the edge's old
++    // curve on the face.
++    double                          aT1, aT2;
++    const occ::handle<Geom2d_Curve> anOld = BRep_Tool::CurveOnSurface(E, F, aT1, aT2);
++    if (!anOld.IsNull())
++    {
++      const gp_Pnt2d anOldMid = anOld->Value(0.5 * (aT1 + aT2));
++      const gp_Pnt2d aNewMid  = C->Value(0.5 * (Fp + Lp));
++      double         aDU = 0., aDV = 0.;
++      if (SB->IsUPeriodic())
++      {
++        const double aPeriod = SB->UPeriod();
++        aDU                  = aPeriod * std::round((anOldMid.X() - aNewMid.X()) / aPeriod);
++      }
++      if (SB->IsVPeriodic())
++      {
++        const double aPeriod = SB->VPeriod();
++        aDV                  = aPeriod * std::round((anOldMid.Y() - aNewMid.Y()) / aPeriod);
++      }
++      if (aDU != 0. || aDV != 0.)
++      {
++        C->Translate(gp_Vec2d(aDU, aDV));
++      }
++    }
++  }
+   //
+   occ::handle<Geom_Curve> aC3d = BRep_Tool::Curve(NewE, Fp, Lp);
+   Tol                          = BRepTools::EvalAndUpdateTol(NewE, aC3d, C, SB, Fp, Lp);
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+index 6c119aa4..a1217738 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+@@ -85,12 +85,16 @@
+ #include <TopoDS_Vertex.hxx>
+ #include <TopTools_ShapeMapHasher.hxx>
+ #include <NCollection_Map.hxx>
++#include <NCollection_DataMap.hxx>
+ #include <BRepBndLib.hxx>
+ #include <Bnd_Box.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <GeomLib.hxx>
+ #include <GeomLib_IsPlanarSurface.hxx>
+ #include <Geom_BoundedSurface.hxx>
++#include <Geom_BezierSurface.hxx>
++#include <Geom_BezierCurve.hxx>
++#include <Geom_SurfaceOfRevolution.hxx>
+ #include <Geom_OffsetCurve.hxx>
+ #include <GeomConvert.hxx>
+ #include <GeomConvert_ApproxCurve.hxx>
+@@ -577,6 +581,445 @@ static occ::handle<Geom_BoundedSurface> PlanarPatchGrown(const TopoDS_Face&
+   return aStill.IsPlanar() ? aGrown : aNull;
+ }
+ 
++// mitcad#4499: how far past each bound of the surface theS of the face theF
++// (located as the face is) a drafted face's new surface meets it, along the
++// surface's tangents across that bound: theReach[0..3] for the bounds U1,
++// U2, V1, V2. Only bounds in a direction where the surface neither closes
++// nor repeats, along which theF meets a drafted face (an edge of theF whose
++// curve on the face lies on the bound at seven points within the edge's
++// tolerance). At each of those points p the surface runs on past the bound
++// along its tangent w across it (out of its domain); the drafted face's new
++// surface, at signed distance d from p along its normal N, meets the line
++// p + s w at s = -d / (w.N). The largest s of each bound; 0 where none, and
++// negative where the drafted face leans in. Whether any bound was met.
++static bool BoundReaches(
++  const TopoDS_Face&                                                                       theF,
++  const occ::handle<Geom_Surface>&                                                         theS,
++  const NCollection_IndexedDataMap<TopoDS_Face, Draft_FaceInfo, TopTools_ShapeMapHasher>& theFMap,
++  const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
++          theEFMap,
++  double* theReach)
++{
++  for (int aBound = 0; aBound < 4; ++aBound)
++  {
++    theReach[aBound] = -Precision::Infinite();
++  }
++  double aU1, aU2, aV1, aV2;
++  theS->Bounds(aU1, aU2, aV1, aV2);
++  const bool isUOpen = !theS->IsUPeriodic() && !theS->IsUClosed() && !Precision::IsInfinite(aU1)
++                       && !Precision::IsInfinite(aU2);
++  const bool isVOpen = !theS->IsVPeriodic() && !theS->IsVClosed() && !Precision::IsInfinite(aV1)
++                       && !Precision::IsInfinite(aV2);
++  if (!isUOpen && !isVOpen)
++  {
++    return false;
++  }
++  const GeomAdaptor_Surface anAdaptor(theS);
++  constexpr int             aNbSamples = 7;
++  bool                      isMet      = false;
++  for (TopExp_Explorer anEdges(theF, TopAbs_EDGE); anEdges.More(); anEdges.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(anEdges.Current());
++    if (BRep_Tool::IsClosed(anE, theF) || BRep_Tool::Degenerated(anE) || !theEFMap.Contains(anE))
++    {
++      continue;
++    }
++    // The drafted face across the edge, and its new surface.
++    occ::handle<Geom_Surface> aDrafted;
++    for (NCollection_List<TopoDS_Shape>::Iterator aFaces(theEFMap.FindFromKey(anE)); aFaces.More();
++         aFaces.Next())
++    {
++      const TopoDS_Face& aG = TopoDS::Face(aFaces.Value());
++      if (!aG.IsSame(theF) && theFMap.Contains(aG) && !theFMap.FindFromKey(aG).RootFace().IsNull()
++          && theFMap.FindFromKey(aG).NewGeometry())
++      {
++        aDrafted = theFMap.FindFromKey(aG).Geometry();
++      }
++    }
++    if (aDrafted.IsNull())
++    {
++      continue;
++    }
++    double                          aFirst, aLast;
++    const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(anE, theF, aFirst, aLast);
++    if (aPC.IsNull())
++    {
++      continue;
++    }
++    const double aTol    = std::max(BRep_Tool::Tolerance(anE), Precision::Confusion());
++    const double aURes   = anAdaptor.UResolution(aTol);
++    const double aVRes   = anAdaptor.VResolution(aTol);
++    bool         isOn[4] = {isUOpen, isUOpen, isVOpen, isVOpen};
++    for (int i = 0; i < aNbSamples; ++i)
++    {
++      const gp_Pnt2d aP = aPC->Value(aFirst + (aLast - aFirst) * i / (aNbSamples - 1));
++      isOn[0]           = isOn[0] && std::abs(aP.X() - aU1) <= aURes;
++      isOn[1]           = isOn[1] && std::abs(aP.X() - aU2) <= aURes;
++      isOn[2]           = isOn[2] && std::abs(aP.Y() - aV1) <= aVRes;
++      isOn[3]           = isOn[3] && std::abs(aP.Y() - aV2) <= aVRes;
++    }
++    for (int aBound = 0; aBound < 4; ++aBound)
++    {
++      if (!isOn[aBound])
++      {
++        continue;
++      }
++      for (int i = 0; i < aNbSamples; ++i)
++      {
++        const gp_Pnt2d aP = aPC->Value(aFirst + (aLast - aFirst) * i / (aNbSamples - 1));
++        gp_Pnt         aPnt;
++        gp_Vec         aDU, aDV;
++        theS->D1(aP.X(), aP.Y(), aPnt, aDU, aDV);
++        gp_Vec aW = aBound < 2 ? aDU : aDV;
++        if (aBound == 0 || aBound == 2)
++        {
++          aW.Reverse();
++        }
++        if (aW.Magnitude() <= gp::Resolution())
++        {
++          continue;
++        }
++        aW.Normalize();
++        GeomAPI_ProjectPointOnSurf aProjector(aPnt, aDrafted);
++        if (!aProjector.IsDone() || aProjector.NbPoints() == 0)
++        {
++          continue;
++        }
++        double aPU, aPV;
++        aProjector.LowerDistanceParameters(aPU, aPV);
++        gp_Pnt aQ;
++        gp_Vec aQU, aQV;
++        aDrafted->D1(aPU, aPV, aQ, aQU, aQV);
++        gp_Vec aN = aQU.Crossed(aQV);
++        if (aN.Magnitude() <= gp::Resolution())
++        {
++          continue;
++        }
++        aN.Normalize();
++        const double aWN = aW.Dot(aN);
++        if (std::abs(aWN) < 1.e-3)
++        {
++          continue;
++        }
++        theReach[aBound] = std::max(theReach[aBound], -gp_Vec(aQ, aPnt).Dot(aN) / aWN);
++        isMet            = true;
++      }
++    }
++  }
++  return isMet;
++}
++
++// mitcad#4499: the surface theS of the face theF (located as the face is), a
++// B-spline or Bezier surface the draft does not tilt, grown past each of its
++// bounds a drafted face leans out over (BoundReaches above 0): the drafted end
++// of a swept or lofted body leaning out over the edge of its free-form top
++// meets the top only outside its surface. Each such bound is grown along the
++// surface's own tangents (GeomLib::ExtendSurfByLength, continuity 1: straight
++// on across the bound, keeping the surface's parameters) by twice the
++// furthest reach past it. Null where no bound needs it, for any other
++// surface, or where the grown surface does not keep the old one within
++// Precision::Confusion().
++static occ::handle<Geom_BSplineSurface> FreeFormGrown(
++  const TopoDS_Face&                                                                       theF,
++  const occ::handle<Geom_Surface>&                                                         theS,
++  const NCollection_IndexedDataMap<TopoDS_Face, Draft_FaceInfo, TopTools_ShapeMapHasher>& theFMap,
++  const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
++       theEFMap,
++  int& theAlong)
++{
++  theAlong = 0;
++  occ::handle<Geom_BSplineSurface> aNull;
++  occ::handle<Geom_BSplineSurface> aBS = occ::down_cast<Geom_BSplineSurface>(theS);
++  if (aBS.IsNull())
++  {
++    const occ::handle<Geom_BezierSurface> aBezier = occ::down_cast<Geom_BezierSurface>(theS);
++    if (aBezier.IsNull())
++    {
++      return aNull;
++    }
++    aBS = GeomConvert::SurfaceToBSplineSurface(aBezier);
++  }
++  double aReach[4];
++  if (!BoundReaches(theF, aBS, theFMap, theEFMap, aReach))
++  {
++    return aNull;
++  }
++  double aU1, aU2, aV1, aV2;
++  aBS->Bounds(aU1, aU2, aV1, aV2);
++  occ::handle<Geom_BoundedSurface> aGrown = occ::down_cast<Geom_BoundedSurface>(aBS->Copy());
++  bool                             isGrown = false;
++  try
++  {
++    for (int aBound = 0; aBound < 4; ++aBound)
++    {
++      if (aReach[aBound] > Precision::Confusion())
++      {
++        GeomLib::ExtendSurfByLength(aGrown, 2. * aReach[aBound], 1, aBound < 2, aBound % 2 == 1);
++        isGrown = true;
++        theAlong |= aBound < 2 ? 1 : 2;
++      }
++    }
++  }
++  catch (const Standard_Failure&)
++  {
++    return aNull;
++  }
++  const occ::handle<Geom_BSplineSurface> aResult = occ::down_cast<Geom_BSplineSurface>(aGrown);
++  if (!isGrown || aResult.IsNull())
++  {
++    return aNull;
++  }
++  // The old surface kept: its parameters and points.
++  double aGU1, aGU2, aGV1, aGV2;
++  aResult->Bounds(aGU1, aGU2, aGV1, aGV2);
++  if (aGU1 > aU1 + Precision::PConfusion() || aGU2 < aU2 - Precision::PConfusion()
++      || aGV1 > aV1 + Precision::PConfusion() || aGV2 < aV2 - Precision::PConfusion())
++  {
++    return aNull;
++  }
++  for (int i = 0; i <= 6; ++i)
++  {
++    for (int j = 0; j <= 6; ++j)
++    {
++      const double aU = aU1 + (aU2 - aU1) * i / 6.;
++      const double aV = aV1 + (aV2 - aV1) * j / 6.;
++      if (aResult->Value(aU, aV).Distance(aBS->Value(aU, aV)) > Precision::Confusion())
++      {
++        return aNull;
++      }
++    }
++  }
++  return aResult;
++}
++
++// mitcad#4499: where the edge theE of the face theF runs along a direction
++// in which theF's surface grew (theAlong: 1 along u, 2 along v; its curve
++// on the face an iso line of the other parameter, at seven points within
++// Precision::PConfusion()), that iso line of the grown surface theGrown,
++// running the way the edge's curve runs. Null for any other edge.
++static occ::handle<Geom_Curve> GrownIso(const TopoDS_Edge&               theE,
++                                        const TopoDS_Face&               theF,
++                                        const occ::handle<Geom_Surface>& theGrown,
++                                        const int                        theAlong)
++{
++  occ::handle<Geom_Curve>         aNull;
++  double                          aFirst, aLast;
++  const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(theE, theF, aFirst, aLast);
++  if (aPC.IsNull() || theGrown.IsNull())
++  {
++    return aNull;
++  }
++  const gp_Pnt2d aP0     = aPC->Value(aFirst);
++  bool           isUIso  = (theAlong & 2) != 0;
++  bool           isVIso  = (theAlong & 1) != 0;
++  for (int i = 1; i <= 6; ++i)
++  {
++    const gp_Pnt2d aP = aPC->Value(aFirst + (aLast - aFirst) * i / 6.);
++    isUIso            = isUIso && std::abs(aP.X() - aP0.X()) <= Precision::PConfusion();
++    isVIso            = isVIso && std::abs(aP.Y() - aP0.Y()) <= Precision::PConfusion();
++  }
++  if (!isUIso && !isVIso)
++  {
++    return aNull;
++  }
++  occ::handle<Geom_Curve> anIso = isUIso ? theGrown->UIso(aP0.X()) : theGrown->VIso(aP0.Y());
++  // The way the edge's curve runs: its tangent against the iso line's
++  // along the surface's parameter there.
++  double                         aF3, aL3;
++  TopLoc_Location                aLoc;
++  const occ::handle<Geom_Curve>  aC = BRep_Tool::Curve(theE, aLoc, aF3, aL3);
++  if (anIso.IsNull() || aC.IsNull())
++  {
++    return aNull;
++  }
++  gp_Pnt aP;
++  gp_Vec aD;
++  aC->D1(0.5 * (aF3 + aL3), aP, aD);
++  aD.Transform(aLoc.Transformation());
++  const gp_Pnt2d aMid = aPC->Value(0.5 * (aFirst + aLast));
++  gp_Pnt         aQ;
++  gp_Vec         aIsoD;
++  anIso->D1(isUIso ? aMid.Y() : aMid.X(), aQ, aIsoD);
++  if (aD.Dot(aIsoD) < 0.)
++  {
++    anIso = anIso->Reversed();
++  }
++  return anIso;
++}
++
++// mitcad#4499: the curve on the face theF of the edge theE, made anew as the
++// curve theC on theF's grown surface theS, where theE runs along an iso line
++// of theF (its old curve on the face at one u, or one v, at seven points
++// within Precision::PConfusion()) and theC is that iso line of theS in theC's
++// own parameter or in it reversed (checked at seven points within
++// Precision::Confusion()): a line in (u, v). Null for any other edge, where
++// the draft projects the curve as before.
++static occ::handle<Geom2d_Curve> IsoOnGrown(const TopoDS_Edge&               theE,
++                                            const TopoDS_Face&               theF,
++                                            const occ::handle<Geom_Curve>&   theC,
++                                            const occ::handle<Geom_Surface>& theS)
++{
++  occ::handle<Geom2d_Curve>       aNull;
++  double                          aFirst, aLast;
++  const occ::handle<Geom2d_Curve> aPC = BRep_Tool::CurveOnSurface(theE, theF, aFirst, aLast);
++  const double                    aF  = theC->FirstParameter();
++  const double                    aL  = theC->LastParameter();
++  if (aPC.IsNull() || theS.IsNull() || Precision::IsInfinite(aF) || Precision::IsInfinite(aL))
++  {
++    return aNull;
++  }
++  const gp_Pnt2d aP0    = aPC->Value(aFirst);
++  bool           isUIso = true;
++  bool           isVIso = true;
++  for (int i = 1; i <= 6; ++i)
++  {
++    const gp_Pnt2d aP = aPC->Value(aFirst + (aLast - aFirst) * i / 6.);
++    isUIso            = isUIso && std::abs(aP.X() - aP0.X()) <= Precision::PConfusion();
++    isVIso            = isVIso && std::abs(aP.Y() - aP0.Y()) <= Precision::PConfusion();
++  }
++  if (isUIso == isVIso)
++  {
++    return aNull;
++  }
++  for (int aWay = 0; aWay < 2; ++aWay)
++  {
++    // t -> the other parameter: t, or aF + aL - t.
++    const gp_Pnt2d aStart = isUIso ? gp_Pnt2d(aP0.X(), aWay == 0 ? 0. : aF + aL)
++                                   : gp_Pnt2d(aWay == 0 ? 0. : aF + aL, aP0.Y());
++    const double   aSense = aWay == 0 ? 1. : -1.;
++    const gp_Dir2d aDir   = isUIso ? gp_Dir2d(0., aSense) : gp_Dir2d(aSense, 0.);
++    occ::handle<Geom2d_Line> aLine = new Geom2d_Line(aStart, aDir);
++    bool                     isOn  = true;
++    for (int i = 0; i <= 6 && isOn; ++i)
++    {
++      const double   aT  = aF + (aL - aF) * i / 6.;
++      const gp_Pnt2d aUV = aLine->Value(aT);
++      isOn = theS->Value(aUV.X(), aUV.Y()).Distance(theC->Value(aT)) <= Precision::Confusion();
++    }
++    if (isOn)
++    {
++      return aLine;
++    }
++  }
++  return aNull;
++}
++
++// mitcad#4499: the surface theS of the face theF (located as the face is), a
++// surface of revolution or of linear extrusion the draft does not tilt,
++// continued past the ends of its swept curve a drafted face leans out over
++// (BoundReaches above 0 at the bounds along that curve: v of a revolution, u
++// of an extrusion): the drafted end of a body swept along an arc leans out
++// over the end of the profile's arc that its nose's surface of revolution
++// turns, and meets that surface only past the arc's end. A trimmed curve is
++// continued as the curve it trims (a circle's arc as the circle: exactly,
++// theIsExact); a B-spline or Bezier curve, which ends there, straight on
++// along its tangent (GeomLib::ExtendCurveToPoint, continuity 1, by twice the
++// reach; the curve's parameters kept). The same surface on the continued
++// curve; its parameters are the old ones. Null where no end needs it or the
++// curve cannot be continued.
++static occ::handle<Geom_Surface> SweptSurfaceContinued(
++  const TopoDS_Face&                                                                       theF,
++  const occ::handle<Geom_Surface>&                                                         theS,
++  const NCollection_IndexedDataMap<TopoDS_Face, Draft_FaceInfo, TopTools_ShapeMapHasher>& theFMap,
++  const NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
++          theEFMap,
++  bool& theIsExact)
++{
++  occ::handle<Geom_Surface>                        aNull;
++  const occ::handle<Geom_SurfaceOfRevolution>      aRevolution = occ::down_cast<Geom_SurfaceOfRevolution>(theS);
++  const occ::handle<Geom_SurfaceOfLinearExtrusion> anExtrusion =
++    occ::down_cast<Geom_SurfaceOfLinearExtrusion>(theS);
++  if (aRevolution.IsNull() && anExtrusion.IsNull())
++  {
++    return aNull;
++  }
++  double aReach[4];
++  if (!BoundReaches(theF, theS, theFMap, theEFMap, aReach))
++  {
++    return aNull;
++  }
++  // The bounds along the swept curve: before and after it.
++  const double aBefore = aRevolution.IsNull() ? aReach[0] : aReach[2];
++  const double anAfter = aRevolution.IsNull() ? aReach[1] : aReach[3];
++  if (aBefore <= Precision::Confusion() && anAfter <= Precision::Confusion())
++  {
++    return aNull;
++  }
++  const occ::handle<Geom_Curve> aCurve =
++    aRevolution.IsNull() ? anExtrusion->BasisCurve() : aRevolution->BasisCurve();
++  const double            aFirst = aCurve->FirstParameter();
++  const double            aLast  = aCurve->LastParameter();
++  occ::handle<Geom_Curve> aContinued = aCurve;
++  while (const occ::handle<Geom_TrimmedCurve> aTrimmed = occ::down_cast<Geom_TrimmedCurve>(aContinued))
++  {
++    aContinued = aTrimmed->BasisCurve();
++  }
++  theIsExact = !aContinued->IsKind(STANDARD_TYPE(Geom_BoundedCurve));
++  if (!theIsExact)
++  {
++    occ::handle<Geom_BSplineCurve> aBSpline = occ::down_cast<Geom_BSplineCurve>(aContinued->Copy());
++    if (aBSpline.IsNull())
++    {
++      const occ::handle<Geom_BezierCurve> aBezier = occ::down_cast<Geom_BezierCurve>(aContinued);
++      if (aBezier.IsNull())
++      {
++        return aNull;
++      }
++      aBSpline = GeomConvert::CurveToBSplineCurve(aBezier);
++    }
++    occ::handle<Geom_BoundedCurve> aGrown = aBSpline;
++    try
++    {
++      for (int anEnd = 0; anEnd < 2; ++anEnd)
++      {
++        const double aReachOf = anEnd == 0 ? aBefore : anAfter;
++        if (aReachOf <= Precision::Confusion())
++        {
++          continue;
++        }
++        const double aT = anEnd == 0 ? aGrown->FirstParameter() : aGrown->LastParameter();
++        gp_Pnt       aP;
++        gp_Vec       aD;
++        aGrown->D1(aT, aP, aD);
++        if (aD.Magnitude() <= gp::Resolution())
++        {
++          return aNull;
++        }
++        aD.Normalize();
++        if (anEnd == 0)
++        {
++          aD.Reverse();
++        }
++        GeomLib::ExtendCurveToPoint(aGrown, aP.Translated(2. * aReachOf * aD), 1, anEnd == 1);
++      }
++    }
++    catch (const Standard_Failure&)
++    {
++      return aNull;
++    }
++    // The old curve kept: its parameters and points.
++    if (aGrown->FirstParameter() > aFirst + Precision::PConfusion()
++        || aGrown->LastParameter() < aLast - Precision::PConfusion())
++    {
++      return aNull;
++    }
++    for (int i = 0; i <= 12; ++i)
++    {
++      const double aT = aFirst + (aLast - aFirst) * i / 12.;
++      if (aGrown->Value(aT).Distance(aCurve->Value(aT)) > Precision::Confusion())
++      {
++        return aNull;
++      }
++    }
++    aContinued = aGrown;
++  }
++  if (aRevolution.IsNull())
++  {
++    return new Geom_SurfaceOfLinearExtrusion(aContinued, anExtrusion->Direction());
++  }
++  return new Geom_SurfaceOfRevolution(aContinued, aRevolution->Axis());
++}
++
+ // mitcad#3459: where the face theF, a side extruded along the pull
+ // direction, was drafted by DraftedExtrusion into theNew (a B-spline surface
+ // linear in v between two rails, each lying in a plane square to the pull
+@@ -1122,6 +1565,9 @@ bool Draft_Modification::Propagate()
+   }
+ 
+   // Set faces containing modified edges
++  // (mitcad#4499: the free-form neighbours grown past their edges.)
++  // (Each one's directions of growth: 1 along u, 2 along v.)
++  NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> aFreeFormGrown;
+   for (int i = 1; i <= myEMap.Extent(); i++)
+   {
+     const TopoDS_Edge&                       Ed = myEMap.FindKey(i);
+@@ -1190,6 +1636,63 @@ bool Draft_Modification::Propagate()
+             isGrown = true;
+           }
+         }
++        // mitcad#4499: a free-form neighbour (a B-spline or Bezier surface
++        // the draft keeps) ends where its face ends, while the draft keeps a
++        // cylinder's or a cone's and a plane runs on: a drafted face leaning
++        // out over the neighbour's edge meets it outside its surface, and the
++        // draft failed or came out invalid (the flat end of a swept body
++        // drafted out under the sweep's top). Such a neighbour is grown past
++        // the bounds the drafted faces lean out over (FreeFormGrown), the
++        // face's new surface as patch 4457's planar patch: its edges the
++        // draft does not touch keep their old curves on it (NewCurve2d); its
++        // edges whose vertices the draft moves are made again on it below.
++        // (A surface trimmed to a rectangle, as a sweep's surface of
++        // revolution is, is taken as the surface it trims: the same
++        // parameters.)
++        occ::handle<Geom_Surface> aBare = NewS;
++        while (const occ::handle<Geom_RectangularTrimmedSurface> aTrimmed =
++                 occ::down_cast<Geom_RectangularTrimmedSurface>(aBare))
++        {
++          aBare = aTrimmed->BasisSurface();
++        }
++        const occ::handle<Standard_Type>& aBareType = aBare->DynamicType();
++        if (!isGrown
++            && (aBareType == STANDARD_TYPE(Geom_BSplineSurface)
++                || aBareType == STANDARD_TYPE(Geom_BezierSurface)))
++        {
++          int                                    anAlong = 0;
++          const occ::handle<Geom_BSplineSurface> aGrown  = FreeFormGrown(F, aBare, myFMap, myEFMap, anAlong);
++          if (!aGrown.IsNull())
++          {
++            NewS    = aGrown;
++            isGrown = true;
++            aFreeFormGrown.Bind(F, anAlong);
++          }
++        }
++        // mitcad#4499: a surface of revolution or extrusion the draft keeps
++        // ends where its swept curve ends (a nose turned from the profile's
++        // arc): continued past the ends a drafted face leans out over
++        // (SweptSurfaceContinued), the face's new surface as a grown one; its
++        // edges' curves on it stay. Continued straight on (a spline's), its
++        // edges whose vertices the draft moves are made again on it below.
++        if (!isGrown
++            && (aBareType == STANDARD_TYPE(Geom_SurfaceOfRevolution)
++                || aBareType == STANDARD_TYPE(Geom_SurfaceOfLinearExtrusion)))
++        {
++          bool                            isExact = true;
++          const occ::handle<Geom_Surface> aContinued =
++            SweptSurfaceContinued(F, aBare, myFMap, myEFMap, isExact);
++          if (!aContinued.IsNull())
++          {
++            NewS    = aContinued;
++            isGrown = true;
++            if (!isExact)
++            {
++              // Along the swept curve: v of a revolution, u of an extrusion.
++              aFreeFormGrown.Bind(F, aBareType == STANDARD_TYPE(Geom_SurfaceOfRevolution) ? 2 : 1);
++            }
++          }
++        }
+ 
+         Draft_FaceInfo FInf(NewS, isGrown);
+         myFMap.Add(F, FInf);
+@@ -1198,6 +1701,52 @@ bool Draft_Modification::Propagate()
+     }
+   }
+ 
++  // mitcad#4499: an edge of a free-form neighbour grown past its edges
++  // whose vertex the draft moves (taken in by that vertex, its curve kept)
++  // follows its vertex out onto the grown part, where the old curve does not
++  // lie on the grown surface (the surface runs on straight, the curve of the
++  // swept end's edge round): it is made again where its faces' surfaces
++  // meet, as an edge of a drafted face is. An edge running along the
++  // direction the surface grew (an iso line: a copy of the profile where a
++  // sweep's faces meet, tangentially, so that no intersection can make it)
++  // becomes that iso line of the grown surface, which runs on straight with
++  // it.
++  for (int i = 1; i <= myEMap.Extent(); i++)
++  {
++    Draft_EdgeInfo& Einf = myEMap.ChangeFromIndex(i);
++    if (Einf.NewGeometry() || Einf.FirstFace().IsNull() || Einf.SecondFace().IsNull())
++    {
++      continue;
++    }
++    const TopoDS_Edge& Ed = myEMap.FindKey(i);
++    if (BRep_Tool::Degenerated(Ed))
++    {
++      continue;
++    }
++    for (const TopoDS_Face& aFace : {Einf.FirstFace(), Einf.SecondFace()})
++    {
++      if (!aFreeFormGrown.IsBound(aFace) || BRep_Tool::IsClosed(Ed, aFace))
++      {
++        continue;
++      }
++      Einf.SetNewGeometry(true);
++      const occ::handle<Geom_Curve> anIso = GrownIso(Ed, aFace, myFMap.FindFromKey(aFace).Geometry(),
++                                                     aFreeFormGrown.Find(aFace));
++      if (!anIso.IsNull())
++      {
++        Einf.ChangeGeometry() = anIso;
++        // Its curves on its faces: lines in (u, v) where it runs along an
++        // iso line there too (on the face across a sweep's seam), rather
++        // than projected near the end of the grown surface, which failed.
++        Einf.ChangeFirstPC() =
++          IsoOnGrown(Ed, Einf.FirstFace(), anIso, myFMap.FindFromKey(Einf.FirstFace()).Geometry());
++        Einf.ChangeSecondPC() =
++          IsoOnGrown(Ed, Einf.SecondFace(), anIso, myFMap.FindFromKey(Einf.SecondFace()).Geometry());
++      }
++      break;
++    }
++  }
++
+   //  Try to add faces for free borders...
+   // JAG 09.11.95
+   for (int i = 1; i <= myEMap.Extent(); i++)
+@@ -1925,9 +2474,63 @@ void Draft_Modification::Perform()
+               occ::handle<Geom_Curve> FirstCurve;
+               if (Candidates.Length() > 1)
+               {
++                // mitcad#4499: the lines that pass nearest the edge's first
++                // vertex (within the nearest one's distance and
++                // Precision::Confusion()), not any line whose start lies
++                // nearest it: a drafted plane nearly square to a torus's
++                // axis cuts it in two loops, and the loop on the far side of
++                // the tube, a closed line starting nearer the vertex, was
++                // taken (the drafted end leaning out under the torus came
++                // out below the body); a drafted plane cutting a surface
++                // continued past its edge (FreeFormGrown,
++                // SweptSurfaceContinued) in two branches from one point took
++                // the far branch. Among those lines, the ones that pass
++                // nearest the middle of the edge (within the nearest one's
++                // distance and Precision::Confusion()): where the edge starts
++                // on the seam of a surface of revolution (the drafted end of
++                // a body swept along an arc whose circle starts at the arc's
++                // start), the plane's section comes as two lines meeting at
++                // the seam, one on each side of it, equally near the vertex,
++                // and only the one on the face's side runs along the edge.
++                // Among those, the one whose start lies nearest the vertex,
++                // as before.
++                const gp_Pnt aMiddle = C->Value(0.5 * (prmfv + prmlv));
++                const auto   aPassingFrom = [](const gp_Pnt& theP, const occ::handle<Geom_Curve>& theCurve) {
++                  GeomAPI_ProjectPointOnCurve aProjector(theP, theCurve);
++                  double aDist = std::min(theP.Distance(theCurve->Value(theCurve->FirstParameter())),
++                                          theP.Distance(theCurve->Value(theCurve->LastParameter())));
++                  if (aProjector.NbPoints() > 0)
++                  {
++                    aDist = std::min(aDist, aProjector.LowerDistance());
++                  }
++                  return aDist;
++                };
++                NCollection_Sequence<double> Passing;
++                double                       PassMin = Precision::Infinite();
++                for (i = 1; i <= Candidates.Length(); i++)
++                {
++                  const double aDist = aPassingFrom(pfv, Candidates(i));
++                  Passing.Append(aDist);
++                  PassMin = std::min(PassMin, aDist);
++                }
++                NCollection_Sequence<double> Middle;
++                double                       MiddleMin = Precision::Infinite();
++                for (i = 1; i <= Candidates.Length(); i++)
++                {
++                  const double aDist =
++                    Passing(i) > PassMin + Precision::Confusion() ? Precision::Infinite()
++                                                                  : aPassingFrom(aMiddle, Candidates(i));
++                  Middle.Append(aDist);
++                  MiddleMin = std::min(MiddleMin, aDist);
++                }
+                 double DistMin = Precision::Infinite();
+                 for (i = 1; i <= Candidates.Length(); i++)
+                 {
++                  if (Passing(i) > PassMin + Precision::Confusion()
++                      || Middle(i) > MiddleMin + Precision::Confusion())
++                  {
++                    continue;
++                  }
+                   occ::handle<Geom_Curve> aCurve = Candidates(i);
+                   gp_Pnt                  Pnt    = aCurve->Value(aCurve->FirstParameter());
+                   const double            Dist   = Pnt.Distance(pfv);

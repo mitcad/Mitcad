@@ -25,7 +25,9 @@
 //   of its sides).
 // - the joined body with its seam edge's tolerance set to 3e-5 (the line
 //   4.75e-5 off, more than 3e-5 + 1e-5): the seam projected (the patch's
-//   bound, just outside), not valid (without the patch: valid with no volume).
+//   bound, just outside); with patch 4499 (the projection moved by the
+//   side's period) valid with the drafted prism's volume, before 4499 not
+//   valid (without the patch: valid with no volume).
 // - the hole centred 1125.00001 out instead (its wall 1e-5 outside the
 //   closing point), joined: valid, the drafted prism's volume.
 // (The OCCT lab's case 3755-draft-closed-edge-and-leaning-seam: the same.)
@@ -251,7 +253,10 @@ void test_closed_rims_and_leaning_seam() {
   CHECK(test::near(volume(pieces), prism_drafted, 1e-4));
 
   // The boundary: the seam line farther off the closing point than its
-  // edge's tolerance (and 1e-5) is projected onto the drafted side.
+  // edge's tolerance (and 1e-5) is projected onto the drafted side. Since
+  // patch 4499 that projection is moved by the side's period to lie by the
+  // seam's old curve, and the draft is valid with the drafted prism's
+  // volume (before 4499 not valid).
   // The explorer meets the seam once per side of it (both orientations in
   // the side's wire); it is counted once.
   ShapeFix_ShapeTolerance                                tolerance;
@@ -263,8 +268,10 @@ void test_closed_rims_and_leaning_seam() {
   }
   CHECK(seams.Extent() == 1);
   const TopoDS_Shape beyond = drafted(plain.joined);
-  std::printf("the seam's tolerance 3e-5: drafted valid %d\n", port::valid(beyond) ? 1 : 0);
-  CHECK(!port::valid(beyond));
+  std::printf("the seam's tolerance 3e-5: drafted valid %d, volume %.6g\n", port::valid(beyond) ? 1 : 0,
+              beyond.IsNull() ? 0.0 : volume(beyond));
+  CHECK(port::valid(beyond));
+  CHECK(!beyond.IsNull() && test::near(volume(beyond), prism_drafted, 1e-3));
 }
 
 void test_hole_wall_outside_the_closing_point() {

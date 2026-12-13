@@ -1,0 +1,66 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+ShapeUpgrade_UnifySameDomain: the faces of one cone whose surfaces have
+their origins at different places on the axis are moved onto the
+reference face's parameters along the cone's slant line, not along its
+axis (mitcad#4527, GitHub mitcad/Mitcad#1578).
+
+Before merging faces on one surface, TransformPCurves gives the edges of
+each face pcurves on the reference face's surface: it translates them in v
+by the distance from the face's origin to the reference's, measured along
+the axis. That is the v of a cylinder, but a cone's v runs along its slant
+line: a point's distance along the axis is v times the cosine of the
+semi-angle. Two faces of one cone with their origins apart, as a
+revolution gives the pieces of a line that a sketch curve crossing it
+splits (each piece its own cone, its origin at the piece's start), got
+pcurves off their edges by the axial distance times (1 / cos - 1): the
+merged face's boundary on the reference surface lay elsewhere than its
+edges, which were given tolerances to cover the difference.
+
+A gear's ends chamfered by a full revolution cut whose 45 degree line a
+reference line crossed 2.8 mm along the axis from the line's start: each
+tooth's chamfer, a piece of either cone, was merged into one face whose
+pcurves lay 1.16 mm along the slant from the edges. The checker passed the
+result, but the edges across the tooth tips got a tolerance of about
+1.2 mm, longer than the edges (0.52 mm), the solid measured 17.6 mm3
+(3 %) too little, and the shaded view left triangles of the chamfers open
+at the tips.
+
+The distance along the axis is now divided by the cosine of the face's
+semi-angle where the face's surface is a cone (with its axis reversed
+against the reference's, the translation is mirrored as before). Nothing
+changes for cylinders, spheres, tori and planes, nor for faces of one cone
+whose origins coincide.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4527.
+diff --git a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+@@ -31,6 +31,7 @@
+ #include <Geom_BSplineCurve.hxx>
+ #include <Geom_BSplineSurface.hxx>
+ #include <Geom_Circle.hxx>
++#include <Geom_ConicalSurface.hxx>
+ #include <Geom_Ellipse.hxx>
+ #include <Geom_CylindricalSurface.hxx>
+ #include <Geom_ElementarySurface.hxx>
+@@ -1424,6 +1425,17 @@ static void TransformPCurves(
+
+     double aParam = ElCLib::LineParameter(AxisOfSurfFace.Axis(), OriginRefSurf);
+
++    // A cone's V runs along its slant line, not along its axis: the
++    // reference's origin lies aParam along the face's axis, which is
++    // aParam / cos(semi-angle) along the face's V. (Moved by aParam, the
++    // pcurves of a face of the same cone whose origin lies elsewhere, two
++    // pieces of a revolved line, lay off their edges by the difference.)
++    occ::handle<Geom_ConicalSurface> ConeOfSurfFace = occ::down_cast<Geom_ConicalSurface>(SurfFace);
++    if (!ConeOfSurfFace.IsNull())
++    {
++      aParam /= std::cos(ConeOfSurfFace->SemiAngle());
++    }
++
+     if (std::abs(aParam) > Precision::PConfusion())
+     {
+       aTranslation = -aParam;

@@ -18,6 +18,11 @@
 #   - Joint1's cell in the timeline highlights it as its row does; a click
 #     on nothing in the view clears it.
 #   - The pointer over Joint2's row previews it; off the rows, nothing.
+#   - Joints drawn by their eyes (mitcad#4351): none at first; Joint1's
+#     eye draws its two frames; the pointer on a drawn frame marks
+#     Joint1's row and a click selects it; the Joints folder's eye draws
+#     Joint2 too; undo takes the folder's eye back, then Joint1's, each one
+#     step; the pointer over Joint1's row still previews it.
 # Then a BUILD joint, in a design with a small library of synthetic parts
 # made here (mitcad-cli: a 300 x 200 timber member; no supplier's files),
 # fetched from a local git repository: a post on the ground and a member
@@ -28,6 +33,9 @@
 # Usage: tools/ui-joint-highlight-test.sh
 
 source "$(dirname "$0")/ui-test-lib.sh"
+# Where a click takes a drawn joint's frame (mitcad#4351): "Drawn joint
+# Joint1 frame b at x,y".
+export MITCAD_LOG_PICKS=1
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
@@ -218,6 +226,56 @@ fi
 ui_mark
 ui_step "point at the view"                xdotool mousemove $(ui_view_at 3 50)
 ui_expect_new "Joint hover preview: none" "the preview goes with the pointer"
+
+echo "--- Joints drawn by their eyes (mitcad#4351)"
+# expect_drawn TEXT DESCRIPTION: the last "Joints drawn: " line since the
+# mark is "Joints drawn: TEXT".
+expect_drawn() {
+  local line
+  ui_expect_new "Joints drawn: $1" "$2"
+  line=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Joints drawn: " | tail -1)
+  [ "$line" = "Joints drawn: $1" ] || ui_fail "$2: '$line'"
+}
+J1="Joint1 frame a at 20.0,20.0,10.0; Joint1 frame b at 20.0,20.0,10.0"
+ui_expect_log "Joints drawn: none" "no joint is drawn while the eyes are off"
+ui_mark
+ui_step "turn Joint1's eye on"             ui_click_logged "Browser eye Root/Joints/Joint1"
+expect_drawn "$J1" "Joint1's eye draws its frames where the faces meet"
+if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Selected: 1 feature"; then
+  ui_fail "the eye selected the joint"
+fi
+ui_mark
+ui_step "point at Joint1's drawn frame"    xdotool mousemove $(ui_logged_at "Drawn joint Joint1 frame b")
+ui_expect_new "Joint view hover: Joint1" "the view's pointer is on the drawn joint"
+ui_expect_new "Browser row pointed from the view: Root/Joints/Joint1" "its Browser row is marked"
+ui_mark
+ui_step "point at nothing"                 xdotool mousemove $(ui_view_at 3 50)
+ui_expect_new "Browser row pointed from the view: none" "the row's mark goes with the pointer"
+# Back on the frame, then a click there. (The selection's highlight takes
+# the view's hover away at once, the pointer still on the frame, so the
+# row's mark is not checked after the click: the row is selected then.)
+ui_mark
+ui_step "point at the frame again"         xdotool mousemove $(ui_logged_at "Drawn joint Joint1 frame b")
+ui_expect_new "Browser row pointed from the view: Root/Joints/Joint1" "its row is marked again"
+ui_mark
+ui_step "click the drawn frame"            xdotool click 1
+ui_expect_new "Selected: 1 feature [feature F6]" "a click on the drawn joint selects it"
+ui_expect_new "Joint highlight frame a at 20.0,20.0,10.0 [Joint1]" "and highlights it"
+ui_expect_new "Browser selected: Root/Joints/Joint1" "its row is selected"
+ui_step "point at nothing"                 xdotool mousemove $(ui_view_at 3 50)
+ui_step "click on nothing in the view"     ui_view_click 3 50
+ui_mark
+ui_step "turn the Joints folder's eye on"  ui_click_logged "Browser eye Root/Joints"
+ui_expect_new "Joints drawn: $J1; Joint2 frame a at 5.0,5.0,10.0" "the folder's eye draws Joint2 too"
+ui_mark
+ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
+expect_drawn "$J1" "undo takes the folder's eye back in one step"
+ui_mark
+ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
+expect_drawn "none" "and then Joint1's eye"
+ui_mark
+ui_step "point at Joint1's row"            xdotool mousemove $(ui_logged_at "Browser Root/Joints/Joint1")
+ui_expect_new "Joint hover preview: Joint1" "the row under the pointer still previews the joint"
 ui_stop_app
 
 echo "--- A BUILD joint: a member on a post's side"

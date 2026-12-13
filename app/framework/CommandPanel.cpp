@@ -1629,7 +1629,10 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
     // Shift + click on OK starts the next one (CommandDef::okAgain,
     // mitcad#2670): a new feature's only.
     const bool okAgain = def.okAgain && !editing;
-    m_ok->setToolTip(def.apply               ? tr("%1 (Enter)").arg(def.okLabel.isEmpty() ? tr("OK") : def.okLabel)
+    m_ok->setToolTip(def.apply && okAgain && def.okAgainKeepsPanel
+                         ? tr("%1 (Enter; Shift-click: %1 and keep the panel for the next one)")
+                               .arg(def.okLabel.isEmpty() ? tr("OK") : def.okLabel)
+                     : def.apply             ? tr("%1 (Enter)").arg(def.okLabel.isEmpty() ? tr("OK") : def.okLabel)
                      : def.inspect           ? tr("Close (Enter)")
                      // (QObject's: the AppKit form says the same, mitcad#2670.)
                      : okAgain ? QObject::tr("Create the feature (Enter; Shift-click: create it and start another)")
@@ -2081,6 +2084,23 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       row.edit->setMaximumWidth(row.edit->fontMetrics().horizontalAdvance(QStringLiteral("00.000")) + 24 + steps);
       line->addWidget(row.edit);
       field = both;
+    }
+    if (input.type == InputDef::Type::Text && (input.onButton || input.onButtonEdit)) {
+      // A button beside a text field, as beside a drop-down (mitcad#4503:
+      // the custom thread's Designation and its Suggest).
+      auto* line = new QWidget;
+      auto* box = new QHBoxLayout(line);
+      box->setContentsMargins(0, 0, 0, 0);
+      box->setSpacing(4);
+      row.button = new QToolButton;
+      row.button->setText(input.buttonText);
+      row.button->setToolTip(input.buttonTooltip);
+      row.button->setFocusPolicy(Qt::NoFocus);
+      row.button->setObjectName(QStringLiteral("button_") + key);
+      connect(row.button, &QToolButton::clicked, this, [this, key] { emit buttonClicked(key); });
+      box->addWidget(field, 1);
+      box->addWidget(row.button);
+      field = line;
     }
     break;
   }

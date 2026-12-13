@@ -241,6 +241,13 @@ pub struct HistoryReport {
     pub matched: usize,
     /// The replay followed the history to its last state.
     pub reached_end: bool,
+    /// The flat patterns the file keeps in assets of their own (mitcad#4318):
+    /// the developed blanks of its sheet-metal components, which are no
+    /// bodies of the design. Their bodies are kept out of the states and
+    /// of the bodies the replay is compared with; MitCad's Flat Pattern of
+    /// a sheet-metal body is derived from the body when it is asked for.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub flat_patterns: usize,
 }
 
 /// One body stored in the file against the replay.

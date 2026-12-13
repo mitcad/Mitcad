@@ -1,0 +1,119 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset faces extended to a removed face (BRepOffset_Tool::ExtentFace), arc
+joins outside: the whole mirrored design of MitCad Cloud report #1496
+(mitcad#4384, follow-up of mitcad#4316). The rounded thick solid outside,
+the bottom removed, came out invalid (BRepCheck_InvalidRange).
+
+Outside, the offset of each slanted side meets the offset of the sweep's
+tight end along an edge of both offsets. It ends where the side's offset
+ends, 4 sin 15 = 1.035 above the bottom. ExtentFace extends each face next
+to the removed face down to it, and the edges along the way with it: an
+edge next to the one rebuilt on the removed face, not yet built, is
+extended by ExtentEdge along its pcurve. Which face comes first is only
+the order of the faces. On one side the side's offset (a plane) came
+first: the edge's pcurve there, a B-spline, was extended and the edge
+became that pcurve alone. On the mirrored side the tight end's offset (a
+B-spline surface) came first. There the edge's pcurve is a whole line (an
+iso), which ExtentEdge leaves as it is (it extends bounded curves only),
+so the edge kept its 3D curve, on 0..1, ending with the face. Its vertex
+on the removed face, found on the enlarged face, lies on the line at
+-0.063, and the edge got the range -0.063..1, past its 3D curve.
+
+Now, where a kept edge's new vertices lie past its 3D curve (not a
+periodic one, not a seam) and its pcurve on the enlarged face is a line,
+the edge is that line alone on the enlarged face over the new range, with
+the vertices' parameters on it, as an edge ExtentEdge extends is its
+pcurve alone. Its 3D curve is then made from it (GeomLib::BuildCurve3d:
+the iso of the enlarged surface, exactly). An edge whose range stays on
+its curve is left as it was: extending every such line (a first try)
+changed other walls, e.g. the shared lab case 2418-pipe-shell.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4384.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index 7c0c13b3..b00c222e 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -4516,6 +4516,62 @@ static void ExtentEdge(const TopoDS_Face& F,
+   NE.Orientation(E.Orientation());
+ }
+ 
++//=======================================================================
++// function : LineEdgePastItsCurve
++// purpose  : (mitcad#4384) An edge next to one extended to a cap, whose
++//            pcurve on the enlarged face <theEF> is a whole line (an iso
++//            of a B-spline surface), is not extended by ExtentEdge: the
++//            line is its own extension, and the edge is kept with its 3D
++//            curve. That curve ends where the face did. When the vertex
++//            found on the enlarged face (on the cap's section) lies past
++//            that end, the range <theU1>..<theU2> would run past the 3D
++//            curve. Then <theLineEdge> is the line alone on the enlarged
++//            face over that range, with the vertices' parameters on it, as
++//            an edge ExtentEdge extends is its pcurve alone; its 3D curve
++//            is made from it later (the iso of the enlarged surface,
++//            GeomLib::BuildCurve3d). Not where the range stays on the
++//            curve: such an edge is left as it was.
++//=======================================================================
++static bool LineEdgePastItsCurve(const TopoDS_Face&   theEF,
++                                 const TopoDS_Edge&   theNE,
++                                 const TopoDS_Vertex& theV1,
++                                 const double         theU1,
++                                 const TopoDS_Vertex& theV2,
++                                 const double         theU2,
++                                 TopoDS_Edge&         theLineEdge)
++{
++  const TopoDS_Edge             aNE = TopoDS::Edge(theNE.Oriented(TopAbs_FORWARD));
++  double                        aF3 = 0., aL3 = 0.;
++  const occ::handle<Geom_Curve> aC3 = BRep_Tool::Curve(aNE, aF3, aL3);
++  if (aC3.IsNull() || aC3->IsPeriodic() || BRep_Tool::IsClosed(aNE, theEF))
++  {
++    return false;
++  }
++  const double aLo = std::min(theU1, theU2);
++  const double aHi = std::max(theU1, theU2);
++  if (aLo >= aC3->FirstParameter() - Precision::PConfusion()
++      && aHi <= aC3->LastParameter() + Precision::PConfusion())
++  {
++    return false;
++  }
++  double                         aF2 = 0., aL2 = 0.;
++  const occ::handle<Geom2d_Line> aLin =
++    occ::down_cast<Geom2d_Line>(BRep_Tool::CurveOnSurface(aNE, theEF, aF2, aL2));
++  if (aLin.IsNull())
++  {
++    return false;
++  }
++  const double aTol = BRep_Tool::Tolerance(aNE);
++  BRep_Builder aB;
++  aB.MakeEdge(theLineEdge);
++  aB.UpdateEdge(theLineEdge, aLin, theEF, aTol);
++  aB.Range(theLineEdge, std::min(aLo, aF3), std::max(aHi, aL3));
++  aB.UpdateVertex(TopoDS::Vertex(theV1.Oriented(TopAbs_INTERNAL)), theU1, theLineEdge, theEF, aTol);
++  aB.UpdateVertex(TopoDS::Vertex(theV2.Oriented(TopAbs_INTERNAL)), theU2, theLineEdge, theEF, aTol);
++  theLineEdge.Orientation(theNE.Orientation());
++  return true;
++}
++
+ //=================================================================================================
+ 
+ static bool ProjectVertexOnEdge(TopoDS_Vertex& V, const TopoDS_Edge& E, double TolConf)
+@@ -7137,6 +7193,14 @@ void BRepOffset_Tool::ExtentFace(
+         //	U2 = BRep_Tool::Parameter
+         //	  (TopoDS::Vertex(NV2.Oriented(TopAbs_INTERNAL)),
+         //	   TopoDS::Edge  (NE.Oriented(TopAbs_FORWARD)));
++        // (mitcad#4384) a kept edge whose vertices lie past its 3D curve:
++        // the line it has on the enlarged face, over its new range
++        TopoDS_Edge aLineE;
++        if (!NV1.IsSame(NV2) && LineEdgePastItsCurve(EF, NE, NV1, U1, NV2, U2, aLineE))
++        {
++          NE = aLineE;
++          BRep_Tool::Range(NE, f, l);
++        }
+         aLocalEdge = NE.EmptyCopied();
+         NE         = TopoDS::Edge(aLocalEdge);
+         NE.Orientation(TopAbs_FORWARD);

@@ -625,6 +625,15 @@ pub struct MockKernel {
     /// ends open), and every other box as a solid box, as `box_faces`
     /// does: a segment across a tube enters and leaves each wall it meets.
     pub square_tube_walls: Cell<Option<f64>>,
+    /// With `square_tube_walls`: the tube's inner faces oriented into its
+    /// material, as in a solid whose inner loop was not turned (mitcad#4533):
+    /// crossing them reads as entering into the cavity and leaving out of it.
+    pub square_tube_inner_reversed: Cell<bool>,
+    /// Faces an extrusion names otherwise (mitcad#4547: a sketch change
+    /// that leaves a side face as pieces its old name is equally like): by
+    /// a face's name, the names `extrude` gives in its place, each meeting
+    /// every face the old one met.
+    pub renamed_faces: RefCell<BTreeMap<String, Vec<String>>>,
 }
 
 /// A definition of a tree `write_step_tree` wrote ([`MockKernel::step_trees`],
@@ -1392,6 +1401,37 @@ impl MockKernel {
         found
     }
 
+    /// Gives the faces of `shape` that [`MockKernel::renamed_faces`] lists
+    /// their names in place (mitcad#4547): each new name meets every face
+    /// the old one met.
+    fn rename_faces(&self, shape: &mut MockShape) {
+        let renamed = self.renamed_faces.borrow();
+        if renamed.is_empty() {
+            return;
+        }
+        let names_of = |face: &FaceName| -> Vec<FaceName> {
+            match renamed.get(&face.to_string()) {
+                Some(names) => names
+                    .iter()
+                    .map(|n| n.parse().expect("a face name"))
+                    .collect(),
+                None => vec![face.clone()],
+            }
+        };
+        shape.faces = shape.faces.iter().flat_map(names_of).collect();
+        shape.edges = shape
+            .edges
+            .iter()
+            .flat_map(|(a, b)| {
+                let others = names_of(b);
+                names_of(a)
+                    .into_iter()
+                    .flat_map(move |a| others.clone().into_iter().map(move |b| (a.clone(), b)))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+    }
+
     fn dress(
         &self,
         op: &'static str,
@@ -1793,6 +1833,10 @@ impl Kernel for MockKernel {
             });
         }
         self.extrusion_ends(feature);
+        // Faces named otherwise (mitcad#4547).
+        for part in &mut parts {
+            self.rename_faces(part);
+        }
         if parts.len() == 1 {
             return Ok(parts.remove(0));
         }
@@ -2146,6 +2190,25 @@ impl Kernel for MockKernel {
         let chain = if tangent_chain { ",tangent_chain" } else { "" };
         Ok(MockShape {
             history: format!("offset({},{}{chain})", body.history, number(distance)),
+            ..body.clone()
+        })
+    }
+
+    // Offset face carrying its tangent chain (mitcad#4531): marked as such.
+    fn offset_faces_carrying_tangent(
+        &self,
+        _feature: FeatureUid,
+        body: &MockShape,
+        _faces: &[FaceName],
+        distance: f64,
+    ) -> Result<MockShape, KernelError> {
+        self.call("offset_faces_carrying_tangent")?;
+        Ok(MockShape {
+            history: format!(
+                "offset({},{},carry_tangent)",
+                body.history,
+                number(distance)
+            ),
             ..body.clone()
         })
     }
@@ -3624,7 +3687,9 @@ impl Kernel for MockKernel {
         if let Some(wall) = self.square_tube_walls.get() {
             return Ok(shape
                 .bounds
-                .map(|b| square_tube_crossings(&b, wall, from, to))
+                .map(|b| {
+                    square_tube_crossings(&b, wall, from, to, self.square_tube_inner_reversed.get())
+                })
                 .unwrap_or_default());
         }
         if !self.box_faces.get() {
@@ -4806,6 +4871,8 @@ impl Kernel for MockKernel {
             tangent_edge_chains: self.tangent_edge_chains.clone(),
             sheets_hold_no_solids: self.sheets_hold_no_solids.clone(),
             square_tube_walls: self.square_tube_walls.clone(),
+            square_tube_inner_reversed: self.square_tube_inner_reversed.clone(),
+            renamed_faces: self.renamed_faces.clone(),
             ..MockKernel::default()
         })
     }
@@ -10980,6 +11047,7 @@ fn square_tube_crossings(
     wall: f64,
     from: [f64; 3],
     to: [f64; 3],
+    inner_reversed: bool,
 ) -> Vec<(f64, bool)> {
     let mut events = Vec::new();
     let Some((t0, t1)) = box_span(b, from, to) else {
@@ -10998,8 +11066,8 @@ fn square_tube_crossings(
         if let Some((s0, s1)) = box_span(&cavity, from, to) {
             // Into the cavity the segment leaves the material, out of it it
             // enters again.
-            events.push((s0, false));
-            events.push((s1, true));
+            events.push((s0, inner_reversed));
+            events.push((s1, !inner_reversed));
         }
     }
     events.retain(|(t, _)| *t > 0.0 && *t < 1.0);

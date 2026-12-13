@@ -12,7 +12,8 @@
 // line they mark at two zooms (mitcad#1618); hidden-edge dashes painted
 // where the paper has them at every zoom, the one-pixel minimum too
 // (mitcad#2477); shaded faces painted in their colours by their gradients,
-// without seams between them (mitcad#2660).
+// without seams between them (mitcad#2660); shaded views kept as layers
+// painted on workers and reused by their keys (mitcad#4558).
 #include "UnitTests.hpp"
 #include "drawings/DrawingSheetView.hpp"
 
@@ -277,6 +278,123 @@ void shadeTests() {
     CHECK(std::abs(seam.red() - inside.red()) <= 8 && std::abs(seam.green() - inside.green()) <= 8 &&
           std::abs(seam.blue() - inside.blue()) <= 8);
   }
+}
+
+// A shaded view's group as the `drawing` query gives it to an asker that
+// holds shaded views (mitcad#4558): its four areas (a red face, a blue one
+// and a green square of two triangles, as shadeTests has them, or all in
+// `paint`) keyed `key`, then a line; with `kept`, the areas left out.
+QJsonObject keyedShadeGroup(const QString& key, bool kept, const QJsonArray& paint = {}) {
+  const auto colour = [&paint](const QJsonArray& own) { return paint.isEmpty() ? own : paint; };
+  QJsonArray items;
+  if (!kept) {
+    items.append(shadeItem(QJsonArray{xy(40.0, 30.0), xy(80.0, 30.0), xy(80.0, 60.0), xy(40.0, 60.0)}, xy(40.0, 0.0),
+                           xy(80.0, 0.0), colour(QJsonArray{0.3, 0.02, 0.02}), colour(QJsonArray{0.95, 0.1, 0.1})));
+    items.append(shadeItem(QJsonArray{xy(100.0, 30.0), xy(140.0, 30.0), xy(140.0, 60.0), xy(100.0, 60.0)},
+                           xy(0.0, 0.0), xy(0.0, 0.0), colour(QJsonArray{0.1, 0.2, 0.9}),
+                           colour(QJsonArray{0.1, 0.2, 0.9})));
+    const QJsonArray green = colour(QJsonArray{0.2, 0.7, 0.2});
+    items.append(shadeItem(QJsonArray{xy(160.0, 30.0), xy(200.0, 30.0), xy(200.0, 70.0)}, xy(0.0, 0.0),
+                           xy(0.0, 0.0), green, green));
+    items.append(shadeItem(QJsonArray{xy(160.0, 30.0), xy(200.0, 70.0), xy(160.0, 70.0)}, xy(0.0, 0.0),
+                           xy(0.0, 0.0), green, green));
+  }
+  items.append(QJsonObject{{QStringLiteral("line"), QJsonArray{xy(40.0, 80.0), xy(200.0, 80.0)}},
+                           {QStringLiteral("pen"), QStringLiteral("thick")}});
+  QJsonObject group{{QStringLiteral("id"), QStringLiteral("view-iso")},
+                    {QStringLiteral("class"), QStringLiteral("view")},
+                    {QStringLiteral("items"), items},
+                    {QStringLiteral("shade_key"), key},
+                    {QStringLiteral("shade_count"), 4}};
+  if (kept) {
+    group.insert(QStringLiteral("shades_kept"), true);
+  }
+  return group;
+}
+
+QJsonObject keyedShadeSheet(const QJsonObject& group) {
+  QJsonArray box;
+  box.append(xy(40.0, 30.0));
+  box.append(xy(200.0, 80.0));
+  QJsonArray views;
+  views.append(QJsonObject{{QStringLiteral("id"), 1}, {QStringLiteral("type"), QStringLiteral("base")},
+                           {QStringLiteral("box"), box}});
+  return {{QStringLiteral("width"), 297.0},
+          {QStringLiteral("height"), 210.0},
+          {QStringLiteral("views"), views},
+          {QStringLiteral("annotations"), QJsonArray()},
+          {QStringLiteral("groups"), QJsonArray{group}}};
+}
+
+// Shaded views kept as layers (mitcad#4558): the areas of a group with
+// enough of them read and painted on a worker, shown as painting them with
+// the lines shows them; an answer that leaves them out (an annotation's
+// edit) reuses the layer without painting an area; another key paints
+// anew; areas left out that are not held ask for the sheet again.
+void shadeLayerTests() {
+  using mitcad::drawings::DrawingSheetView;
+  // Painted with the lines, as before: what the layers must show.
+  DrawingSheetView::setLayeredShades(1000000);
+  QImage direct;
+  {
+    DrawingSheetView plain;
+    plain.resize(800, 600);
+    plain.show();
+    plain.setSheet(keyedShadeSheet(keyedShadeGroup(QStringLiteral("k1"), false)));
+    direct = plain.grab().toImage();
+    CHECK(plain.shadeLayerPaints() == 0);
+    CHECK(plain.knownShading().isEmpty());
+  }
+  DrawingSheetView::setLayeredShades(2);
+  DrawingSheetView sheet;
+  sheet.resize(800, 600);
+  sheet.show();
+  int missing = 0;
+  QObject::connect(&sheet, &DrawingSheetView::shadingMissing, &sheet, [&missing] { ++missing; });
+  sheet.setShadeScope(QStringLiteral("D1/0"));
+  sheet.setSheet(keyedShadeSheet(keyedShadeGroup(QStringLiteral("k1"), false)));
+  CHECK(sheet.knownShading() == QJsonObject({{QStringLiteral("view-iso"), QStringLiteral("k1")}}));
+  // Painted on a worker, then the sheet's picture again with it.
+  const auto layered = [&sheet] {
+    const QPixmap shown = sheet.grab();
+    return !shown.isNull() && sheet.shadeLayersPending() == 0;
+  };
+  CHECK(waitUntil(layered));
+  const int layerPaints = sheet.shadeLayerPaints();
+  CHECK(layerPaints >= 1);
+  const QImage first = sheet.grab().toImage();
+  CHECK(differentPixels(first, direct, 8) < first.width() * first.height() / 2000);
+  const auto at = [&sheet](const QImage& image, double x, double y) {
+    return QColor(image.pixel(sheet.toWidget(QPointF(x, y)).toPoint()));
+  };
+  const QColor red = at(first, 77.0, 45.0);
+  CHECK(red.red() > red.green() + 100 && red.red() > red.blue() + 100);
+  const QColor blue = at(first, 120.0, 45.0);
+  CHECK(blue.blue() > blue.red() + 100);
+
+  // An annotation's edit: the areas left out, the layer reused as it is.
+  const int paints = sheet.sheetPaints();
+  sheet.setSheet(keyedShadeSheet(keyedShadeGroup(QStringLiteral("k1"), true)));
+  CHECK(sheet.shadeLayersPending() == 0);
+  const QImage kept = sheet.grab().toImage();
+  CHECK(sheet.sheetPaints() == paints + 1);
+  CHECK(sheet.shadeLayerPaints() == layerPaints);
+  CHECK(differentPixels(kept, first, 8) == 0);
+  CHECK(missing == 0);
+
+  // Another key (a new appearance): painted anew, in its own paint.
+  sheet.setSheet(keyedShadeSheet(keyedShadeGroup(QStringLiteral("k2"), false, QJsonArray{0.1, 0.8, 0.1})));
+  CHECK(sheet.knownShading() == QJsonObject({{QStringLiteral("view-iso"), QStringLiteral("k2")}}));
+  CHECK(waitUntil(layered));
+  CHECK(sheet.shadeLayerPaints() > layerPaints);
+  const QColor green = at(sheet.grab().toImage(), 77.0, 45.0);
+  CHECK(green.green() > green.red() + 100);
+
+  // Left out but not held (another key): asked again.
+  sheet.setSheet(keyedShadeSheet(keyedShadeGroup(QStringLiteral("k9"), true)));
+  CHECK(waitUntil([&missing] { return missing == 1; }));
+  CHECK(sheet.knownShading().isEmpty());
+  DrawingSheetView::setLayeredShades(0);
 }
 
 // Hidden-edge dashes on the screen (mitcad#2477, GitHub #695): the pen
@@ -675,6 +793,7 @@ int drawingSheetViewTests() {
 
   sheetPenTests();
   shadeTests();
+  shadeLayerTests();
   return failures;
 }
 MITCAD_UNIT_TEST(drawingSheetViewTests);

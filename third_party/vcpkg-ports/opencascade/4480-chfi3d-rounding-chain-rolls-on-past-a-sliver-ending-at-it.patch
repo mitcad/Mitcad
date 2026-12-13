@@ -1,0 +1,691 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: two collinear convex edges along one plane whose other faces
+change at their common vertex, where a sliver of a third face ends in a
+point, are one contour; the wider corner's rounding rolls on past the
+vertex over the narrower edge, one cylinder, cut by the narrower edge's
+other face along a sharp line (mitcad#4480).
+
+A plate 6 high and a box-shaped boss on it whose side x = 0 is flush
+with the plate's side there, one plane A from z 0 to 11. At the boss's
+corner the plate's side Fo makes 104.8 degrees with A, the boss's side Fi
+90; the corner line is two collinear edges, Eo (z 0 to 6, A and Fo) and Ei
+(z 6 to 11, A and Fi), and at their vertex V the plate's top T ends in a
+point between Fo and Fi (V's other edges are Fo's and Fi's with T). The
+contour stopped at V (FaceTangency: those edges are sharp), so each edge
+was a stripe of its own: Eo's rounding alone ended at V with T's outline
+crossing itself (BRepCheck_SelfIntersectingWire), both edges met at V
+with sections that do not meet. The bodies stored in the .f3d files
+round such a line as one cylinder of the given radius, Eo's rounding
+continued over Ei on Fo's plane prolonged, which meets Fi along a sharp
+line (1.27 from the line's foot along Fi for a radius of 2).
+
+- PerformElement, SliverChain: the contour runs on from E into N at V
+  where both are convex lines along one plane A, their other faces planes
+  Fe and Fn that do not meet there, V has exactly two more edges, one of
+  Fe and one of Fn, both edges of one plane T square to the lines, the
+  corners' angles differ, the edge of the narrower corner (the inner one)
+  is the contour's end (no edge goes on from it at its other vertex), and
+  with StopChainsAtTurns N is given. Only for fillets.
+- ChFi3d_Builder::RollOnPastSliversInto (and BRepFilletAPI_MakeFillet's):
+  SliverChain only where both edges are of the given edges, the ones
+  selected themselves; an edge a tangent chain followed past the
+  selection added stops the contour at V as before, where other sharp
+  edges meet (MitCad's fillet remarks that chain's end instead).
+- PerformSetOfKPart, ChFi3d_KPartRollOnPastSliver: for such a vertex
+  between the spine's edges Eo (wider) and Ei (narrower, the spine's end
+  edge), each one analytic piece, where the circle of Eo's cylinder
+  crosses Fi's plane between its contacts: Ei's piece takes Eo's surface,
+  its contact on A goes on along Eo's, its other side is the cylinder's
+  cut by Fi's plane (a line), its points at V and at the far end move
+  along their edges; Eo's point at V and the cut's are set on T's edges
+  (Fo's and Fi's), so that FilDS makes the two pieces one face (one
+  surface) whose section at V is shared in part (PartSection): the rest,
+  from the cut's point to Eo's contact, is the edge with T, whose tip
+  goes. Constant radius only; anything not found leaves the pieces as
+  before.
+
+Edges whose faces go on tangentially, concave edges, other surfaces and
+vertices of other edges are as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4480.
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx
+index 304d97e..e74b5f4 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeFillet.hxx
+@@ -110,6 +110,17 @@ public:
+     myBuilder.StopChainsAtVanishingEnds(theVertices);
+   }
+ 
++  //! The contours added afterwards run on past a sliver that ends in a
++  //! point at the vertex between two collinear edges (mitcad#4480) only
++  //! where both edges are of theEdges (by default wherever the next edge is
++  //! one given to StopChainsAtTurns): the edges selected themselves, not
++  //! those a tangent chain followed added, whose rounding stops at such a
++  //! vertex, where other sharp edges meet.
++  void RollOnPastSliversInto(const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges)
++  {
++    myBuilder.RollOnPastSliversInto(theEdges);
++  }
++
+   //! The vertices where StopChainsAtTurns stopped a contour. In the result
+   //! such a vertex can stay between two pieces of the edge of the face
+   //! beyond the crease, which grew up to where it cuts the fillet.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index e23425b..5cac0fa 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -118,6 +118,18 @@ public:
+   Standard_EXPORT void StopChainsAtVanishingEnds(
+     const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theVertices);
+ 
++  //! The contours added afterwards run on past a sliver that ends in a
++  //! point at the vertex between two collinear edges (mitcad#4480) only
++  //! where both edges are of theEdges (by default wherever the next edge is
++  //! one given to StopChainsAtTurns): the edges selected themselves, not
++  //! those a tangent chain followed added, whose rounding stops at such a
++  //! vertex, where other sharp edges meet.
++  void RollOnPastSliversInto(const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theEdges)
++  {
++    myRollOnLimited = true;
++    myRollOnInto    = theEdges;
++  }
++
+   //! The parameters SetParams set (mitcad#1204).
+   void Params(double& theTang,
+               double& theTesp,
+@@ -1775,6 +1787,10 @@ private:
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myTangentStops;
+   //! StopChainsAtVanishingEnds: its vertices (mitcad#3798).
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myVanishingEnds;
++  //! RollOnPastSliversInto: whether it was called, and its edges
++  //! (mitcad#4480).
++  bool                                                   myRollOnLimited = false;
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myRollOnInto;
+   //! Lens pairs (DeferLensRoundings): the concave stripes, the convex ones
+   //! and the lenses in parallel lists; the stripes in their order before;
+   //! whether FinishLensRoundings joined them.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index 22bf89d..6388cfa 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -1239,6 +1239,175 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+     }
+     return false;
+   };
++  // Whether the contour of a rounding runs on from E into N across V where
++  // their faces change without meeting tangentially (mitcad#4480): E and N
++  // collinear convex lines, both along one plane A, their other faces Fe and
++  // Fn planes that do not meet at V; V's other two edges, one of Fe and one
++  // of Fn, bound one plane T square to the lines, a sliver that ends in a
++  // point at V (a step's top between a plate's side and a boss's flush
++  // side). The edge of the wider corner (its faces' normals the nearer) is
++  // the outer one, whose rounding rolls on past V over the other (the
++  // inner) along A and its other face's plane prolonged, cut by the inner
++  // edge's other face (ChFi3d_KPartRollOnPastSliver); so the inner edge
++  // ends the contour: nothing goes on from it at its other vertex.
++  // (With StopChainsAtTurns only into an edge given: the faces do not go on
++  // tangentially, so a contour given without N does not take it; with
++  // RollOnPastSliversInto only from and into its edges: a chain followed
++  // past the edges selected stops at V, where other sharp edges meet.)
++  const auto SliverChain = [&](const TopoDS_Edge& E, const TopoDS_Edge& N, const TopoDS_Vertex& V) {
++    if (occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull() || V.IsNull() || !myVEMap.Contains(V)
++        || !myEFMap.Contains(E) || !myEFMap.Contains(N) || (myStopAtTurns && !myTurnThrough.Contains(N))
++        || (myRollOnLimited && (!myRollOnInto.Contains(E) || !myRollOnInto.Contains(N))))
++    {
++      return false;
++    }
++    // The two faces of an edge.
++    const auto facesOf = [&](const TopoDS_Edge& X, TopoDS_Face& F1, TopoDS_Face& F2) {
++      F1.Nullify();
++      F2.Nullify();
++      if (!myEFMap.Contains(X))
++      {
++        return false;
++      }
++      for (const TopoDS_Shape& F : myEFMap.FindFromKey(X))
++      {
++        if (F1.IsNull())
++        {
++          F1 = TopoDS::Face(F);
++        }
++        else if (!F.IsSame(F1))
++        {
++          if (!F2.IsNull() && !F.IsSame(F2))
++          {
++            return false;
++          }
++          F2 = TopoDS::Face(F);
++        }
++      }
++      return !F2.IsNull();
++    };
++    // The normal of a plane face out of the material.
++    const auto outward = [](const TopoDS_Face& F, gp_Dir& D) {
++      BRepAdaptor_Surface aS(F, false);
++      if (aS.GetType() != GeomAbs_Plane)
++      {
++        return false;
++      }
++      const gp_Ax3 aPos = aS.Plane().Position();
++      D                 = aPos.XDirection().Crossed(aPos.YDirection());
++      if (F.Orientation() == TopAbs_REVERSED)
++      {
++        D.Reverse();
++      }
++      return true;
++    };
++    TopoDS_Face aE1, aE2, aN1, aN2, A, Fe, Fn;
++    if (!facesOf(E, aE1, aE2) || !facesOf(N, aN1, aN2))
++    {
++      return false;
++    }
++    for (const TopoDS_Face& Fa : {aE1, aE2})
++    {
++      for (const TopoDS_Face& Fb : {aN1, aN2})
++      {
++        if (A.IsNull() && Fa.IsSame(Fb))
++        {
++          A  = Fa;
++          Fe = Fa.IsSame(aE1) ? aE2 : aE1;
++          Fn = Fb.IsSame(aN1) ? aN2 : aN1;
++        }
++      }
++    }
++    if (A.IsNull() || Fe.IsSame(Fn) || Fe.IsSame(A) || Fn.IsSame(A))
++    {
++      return false;
++    }
++    BRepAdaptor_Curve aCE(E), aCN(N);
++    gp_Dir            dA, dE, dN, dT;
++    if (aCE.GetType() != GeomAbs_Line || aCN.GetType() != GeomAbs_Line
++        || !aCE.Line().Direction().IsParallel(aCN.Line().Direction(), angular) || !outward(A, dA)
++        || !outward(Fe, dE) || !outward(Fn, dN)
++        || ChFi3d::DefineConnectType(E, A, Fe, Precision::Angular(), false) != ChFiDS_Convex
++        || ChFi3d::DefineConnectType(N, A, Fn, Precision::Angular(), false) != ChFiDS_Convex)
++    {
++      return false;
++    }
++    // V's other edges: one of Fe and T, one of Fn and T.
++    TopoDS_Edge                    ee, en;
++    NCollection_List<TopoDS_Shape> aSeen;
++    for (const TopoDS_Shape& X : myVEMap.FindFromKey(V))
++    {
++      bool aDup = false;
++      for (const TopoDS_Shape& S : aSeen)
++      {
++        aDup = aDup || S.IsSame(X);
++      }
++      if (aDup || BRep_Tool::Degenerated(TopoDS::Edge(X)))
++      {
++        continue;
++      }
++      aSeen.Append(X);
++      if (X.IsSame(E) || X.IsSame(N))
++      {
++        continue;
++      }
++      TopoDS_Face aX1, aX2;
++      if (!facesOf(TopoDS::Edge(X), aX1, aX2))
++      {
++        return false;
++      }
++      if (ee.IsNull() && (aX1.IsSame(Fe) || aX2.IsSame(Fe)) && !aX1.IsSame(Fn) && !aX2.IsSame(Fn))
++      {
++        ee = TopoDS::Edge(X);
++      }
++      else if (en.IsNull() && (aX1.IsSame(Fn) || aX2.IsSame(Fn)) && !aX1.IsSame(Fe) && !aX2.IsSame(Fe))
++      {
++        en = TopoDS::Edge(X);
++      }
++      else
++      {
++        return false;
++      }
++    }
++    TopoDS_Face aT1, aT2, aU1, aU2;
++    if (aSeen.Extent() != 4 || ee.IsNull() || en.IsNull() || !facesOf(ee, aT1, aT2) || !facesOf(en, aU1, aU2))
++    {
++      return false;
++    }
++    const TopoDS_Face T  = aT1.IsSame(Fe) ? aT2 : aT1;
++    const TopoDS_Face Tn = aU1.IsSame(Fn) ? aU2 : aU1;
++    if (!T.IsSame(Tn) || T.IsSame(A) || !outward(T, dT) || !dT.IsParallel(aCE.Line().Direction(), angular))
++    {
++      return false;
++    }
++    // The outer edge: its faces' normals the nearer.
++    const double aAngE = dA.Angle(dE), aAngN = dA.Angle(dN);
++    if (std::abs(aAngE - aAngN) <= angular)
++    {
++      return false;
++    }
++    const TopoDS_Edge& Inner = aAngE < aAngN ? N : E;
++    if (Inner.IsSame(E) && Spine->NbEdges() != 1)
++    {
++      return false;
++    }
++    TopoDS_Vertex aV1, aV2;
++    TopExp::Vertices(Inner, aV1, aV2);
++    const TopoDS_Vertex& Far = aV1.IsSame(V) ? aV2 : aV1;
++    if (Far.IsNull() || Far.IsSame(V) || !myVEMap.Contains(Far))
++    {
++      return false;
++    }
++    for (const TopoDS_Shape& X : myVEMap.FindFromKey(Far))
++    {
++      const TopoDS_Edge& Ex = TopoDS::Edge(X);
++      if (!Ex.IsSame(Inner) && !BRep_Tool::Degenerated(Ex) && FaceTangency(Inner, Ex, Far))
++      {
++        return false;
++      }
++    }
++    return true;
++  };
+   // Whether, at vertex V where the contour of a concave rounding would stop
+   // at a turn from its edge E into the next edge N, the face beyond the
+   // crease there falls back away from the ball (mitcad#2768): a face of E,
+@@ -1544,7 +1713,7 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+           double av1v2    = V1.Angle(V2);
+           bool   rev      = (Or1 != curor);
+           bool   OnAjoute = false;
+-          if (FaceTangency(Ec, Ev, FVEv))
++          if (FaceTangency(Ec, Ev, FVEv) || SliverChain(Ec, Ev, FVEv))
+           {
+             // there is no need of tolerance
+             // to make a decision (PRO9486) the regularity is enough.
+@@ -1717,7 +1886,7 @@ bool ChFi3d_Builder::PerformElement(const occ::handle<ChFiDS_Spine>& Spine,
+             double av1v2    = V1.Angle(V2);
+             bool   rev      = (Or1 != curor);
+             bool   OnAjoute = false;
+-            if (FaceTangency(Ec, Ev, LVEv))
++            if (FaceTangency(Ec, Ev, LVEv) || SliverChain(Ec, Ev, LVEv))
+             {
+               OnAjoute = ((!rev && av1v2 < M_PI / 2) || (rev && av1v2 > M_PI / 2));
+               if (OnAjoute && (degeneOnEc || TangentOnVertex(FVEc, Ev, myEFMap, ta)) && !FacesMeetAgain(Ec, Ev, FVEc))
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 35bd682..eeeed6e 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -92,6 +92,7 @@
+ #include <BRepLib_MakeEdge.hxx>
+ #include <BRepLib_MakeWire.hxx>
+ #include <GC_MakeSegment2d.hxx>
++#include <Geom_CylindricalSurface.hxx>
+ #include <Geom_Line.hxx>
+ #include <GeomFill_ConstrainedFilling.hxx>
+ #include <IntCurveSurface_HInter.hxx>
+@@ -27082,6 +27083,359 @@ bool ChFi3d_ContactLineFolds(
+   return false;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_KPartRollOnPastSliver
++// purpose  : (mitcad#4480) A constant rounding of an open spine whose two
++//            edges Eo and Ei, convex lines, meet at a vertex V where their
++//            common face A goes on (one plane along both) and their other
++//            faces Fo and Fi, planes, do not: between Fo and Fi lies a
++//            face T, a plane square to the spine at V, that ends in a point
++//            at V (its edges eo with Fo and ei with Fi meet there, V has no
++//            other edge). Where the circle of Eo's rounding crosses Fi's
++//            plane between its contacts (Fo's corner with A wider than
++//            Fi's: Fo's plane prolonged past V lies outside the solid along
++//            Ei), the ball rolls on over A and Fo's plane past V along Ei,
++//            the end edge of the spine: Ei's piece is Eo's cylinder, its
++//            contact on A that of Eo's piece prolonged, its other side the
++//            cut of the cylinder by Fi's plane, a sharp line. Both pieces
++//            are on one surface, one face (FilDS), whose section at V is
++//            shared only in part: from the cut's point on ei to the point
++//            on eo it is the edge of the blend with T, whose tip it takes
++//            away (PartSection). PerformElement's SliverChain runs the
++//            contour on from Eo into Ei for this. Ei's piece (Si, at Ei's
++//            index of Seq) is changed in place and Eo's (So) gets its point
++//            at V on eo; false where any of it does not hold.
++//=======================================================================
++
++static bool ChFi3d_KPartRollOnPastSliver(
++  TopOpeBRepDS_DataStructure&                                              DStr,
++  const occ::handle<ChFiDS_Spine>&                                         Spine,
++  NCollection_Array1<NCollection_Sequence<occ::handle<ChFiDS_SurfData>>>& Seq,
++  const NCollection_Array1<int>&                                           State,
++  const ChFiDS_Map&                                                        EFMap,
++  const ChFiDS_Map&                                                        VEMap,
++  const double                                                             tol3d)
++{
++  const occ::handle<ChFiDS_FilSpine> fsp  = occ::down_cast<ChFiDS_FilSpine>(Spine);
++  const int                          nbed = Spine->NbEdges();
++  if (fsp.IsNull() || !fsp->IsConstant() || Spine->IsPeriodic() || nbed < 2)
++  {
++    return false;
++  }
++  const bool aTrace = std::getenv("MITCAD_TRACE_FILLET_WALK") != nullptr;
++  const auto holds  = [](const TopoDS_Shape& S, const TopoDS_Shape& Sub) {
++    for (TopExp_Explorer ex(S, Sub.ShapeType()); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(Sub))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  const auto isPlane = [](const TopoDS_Face& F, gp_Pln& P) {
++    BRepAdaptor_Surface aS(F, false);
++    if (aS.GetType() != GeomAbs_Plane)
++    {
++      return false;
++    }
++    P = aS.Plane();
++    return true;
++  };
++  // The point P on edge E, its parameter there.
++  const auto onArc = [tol3d](const TopoDS_Edge& E, const gp_Pnt& P, double& W) {
++    double                        f = 0., l = 0.;
++    const occ::handle<Geom_Curve> C = BRep_Tool::Curve(E, f, l);
++    if (C.IsNull())
++    {
++      return false;
++    }
++    GeomAPI_ProjectPointOnCurve aPr(P, C, f, l);
++    if (aPr.NbPoints() == 0 || aPr.LowerDistance() > std::max(tol3d, BRep_Tool::Tolerance(E)))
++    {
++      return false;
++    }
++    W = aPr.LowerDistanceParameter();
++    return true;
++  };
++  // The transition on edge E of face F of a piece's end crossing it inside
++  // (isFirst: the piece's first end) whose contact or cut on F has the
++  // transition Tr, as SplitKPart's hatching gives it (FillSD, CompTra).
++  const auto transitionOn = [](const TopoDS_Face&       F,
++                               const TopoDS_Edge&       E,
++                               const TopAbs_Orientation Tr,
++                               const bool               isFirst) {
++    TopAbs_Orientation O  = TopAbs_FORWARD;
++    TopoDS_Face        FF = F;
++    FF.Orientation(TopAbs_FORWARD);
++    for (TopExp_Explorer ex(FF, TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      if (ex.Current().IsSame(E))
++      {
++        O = ex.Current().Orientation();
++        break;
++      }
++    }
++    const TopAbs_Orientation C = TopAbs::Compose(Tr, O);
++    return isFirst ? TopAbs::Reverse(C) : C;
++  };
++  bool aDone = false;
++  for (int iv = 1; iv < nbed; iv++)
++  {
++    for (int k = 0; k < 2; k++)
++    {
++      const int io = k == 0 ? iv : iv + 1;
++      const int ii = k == 0 ? iv + 1 : iv;
++      if ((ii != 1 && ii != nbed) || State(io) != 2 || State(ii) != 2 || Seq(io).Length() != 1
++          || Seq(ii).Length() != 1)
++      {
++        continue;
++      }
++      // fV: whether Si's end at V is its first (So's there its last).
++      const bool                          fV = ii > io;
++      const occ::handle<ChFiDS_SurfData>& So = Seq(io).Value(1);
++      const occ::handle<ChFiDS_SurfData>& Si = Seq(ii).Value(1);
++      int                                 kA = 0;
++      for (int s = 1; s <= 2; s++)
++      {
++        if (So->Index(s) > 0 && So->Index(s) == Si->Index(s) && So->Index(3 - s) > 0 && Si->Index(3 - s) > 0
++            && So->Index(3 - s) != Si->Index(3 - s))
++        {
++          kA = s;
++        }
++      }
++      if (kA == 0)
++      {
++        continue;
++      }
++      const int          kB = 3 - kA;
++      const TopoDS_Edge& Eo = Spine->Edges(io);
++      const TopoDS_Edge& Ei = Spine->Edges(ii);
++      TopoDS_Vertex      V;
++      if (!TopExp::CommonVertex(Eo, Ei, V) || !VEMap.Contains(V))
++      {
++        continue;
++      }
++      const TopoDS_Face FA = TopoDS::Face(DStr.Shape(So->Index(kA)));
++      const TopoDS_Face Fo = TopoDS::Face(DStr.Shape(So->Index(kB)));
++      const TopoDS_Face Fi = TopoDS::Face(DStr.Shape(Si->Index(kB)));
++      gp_Pln            aPlA, aPlo, aPli, aPlT;
++      if (!isPlane(FA, aPlA) || !isPlane(Fo, aPlo) || !isPlane(Fi, aPli)
++          || BRepAdaptor_Curve(Eo).GetType() != GeomAbs_Line || BRepAdaptor_Curve(Ei).GetType() != GeomAbs_Line
++          || ChFi3d::DefineConnectType(Eo, FA, Fo, Precision::Angular(), false) != ChFiDS_Convex
++          || ChFi3d::DefineConnectType(Ei, FA, Fi, Precision::Angular(), false) != ChFiDS_Convex)
++      {
++        continue;
++      }
++      // V's edges: Eo, Ei, eo of Fo and ei of Fi, the two edges of T there.
++      TopoDS_Edge                    eo, ei;
++      NCollection_List<TopoDS_Shape> aSeen;
++      bool                           anOther = false;
++      for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(V)); it.More(); it.Next())
++      {
++        const TopoDS_Edge& E = TopoDS::Edge(it.Value());
++        bool               aDup = false;
++        for (NCollection_List<TopoDS_Shape>::Iterator itS(aSeen); itS.More() && !aDup; itS.Next())
++        {
++          aDup = itS.Value().IsSame(E);
++        }
++        if (aDup || BRep_Tool::Degenerated(E))
++        {
++          continue;
++        }
++        aSeen.Append(E);
++        if (E.IsSame(Eo) || E.IsSame(Ei))
++        {
++          continue;
++        }
++        if (eo.IsNull() && holds(Fo, E) && !holds(Fi, E))
++        {
++          eo = E;
++        }
++        else if (ei.IsNull() && holds(Fi, E) && !holds(Fo, E))
++        {
++          ei = E;
++        }
++        else
++        {
++          anOther = true;
++        }
++      }
++      if (anOther || eo.IsNull() || ei.IsNull() || aSeen.Extent() != 4)
++      {
++        continue;
++      }
++      const TopoDS_Face T = otherFace(EFMap, eo, Fo);
++      if (T.IsNull() || T.IsSame(FA) || T.IsSame(Fi) || !holds(T, ei) || !isPlane(T, aPlT))
++      {
++        continue;
++      }
++      // The pieces' ends at V (SplitKPart ends them there by the edges'
++      // parameters, on no arc): on A the same point, on the other side
++      // So's on eo, Si's on ei.
++      const ChFiDS_CommonPoint& CoA = So->Vertex(!fV, kA);
++      const ChFiDS_CommonPoint& CoB = So->Vertex(!fV, kB);
++      const ChFiDS_CommonPoint& CiA = Si->Vertex(fV, kA);
++      const ChFiDS_CommonPoint& CiB = Si->Vertex(fV, kB);
++      if ((CoB.IsOnArc() && !CoB.Arc().IsSame(eo)) || CoB.IsVertex() || (CiB.IsOnArc() && !CiB.Arc().IsSame(ei))
++          || CiB.IsVertex()
++          || std::abs((fV ? So->LastSpineParam() : So->FirstSpineParam())
++                      - (fV ? Si->FirstSpineParam() : Si->LastSpineParam()))
++               > Precision::PConfusion())
++      {
++        continue;
++      }
++      // So's cylinder; T square to its axis.
++      const occ::handle<Geom_CylindricalSurface> aCyl =
++        occ::down_cast<Geom_CylindricalSurface>(DStr.Surface(So->Surf()).Surface());
++      const ChFiDS_FaceInterference& FoA = So->Interference(kA);
++      const ChFiDS_FaceInterference& FoB = So->Interference(kB);
++      if (aCyl.IsNull() || FoA.PCurveOnSurf().IsNull() || FoB.PCurveOnSurf().IsNull())
++      {
++        continue;
++      }
++      const gp_Cylinder aC = aCyl->Cylinder();
++      const gp_Dir      Z  = aC.Axis().Direction();
++      const gp_Pnt      O  = aC.Location();
++      const double      R  = aC.Radius();
++      if (aPlT.Axis().Direction().IsParallel(Z, Precision::Angular()) == false
++          || std::abs(aPli.Axis().Direction().Dot(Z)) > Precision::Angular())
++      {
++        continue;
++      }
++      const double uA = FoA.PCurveOnSurf()->Value(FoA.FirstParameter()).X();
++      const double uB = FoB.PCurveOnSurf()->Value(FoB.FirstParameter()).X();
++      const double lo = std::min(uA, uB), hi = std::max(uA, uB);
++      // uQ: where the circle crosses Fi's plane between the contacts,
++      // a cos u + b sin u + c = 0.
++      const gp_Dir  n = aPli.Axis().Direction();
++      const double  a = R * n.Dot(aC.XAxis().Direction());
++      const double  b = R * n.Dot(aC.YAxis().Direction());
++      const double  c = gp_Vec(n).Dot(gp_Vec(aPli.Location(), O));
++      const double  h = std::sqrt(a * a + b * b);
++      if (h <= Precision::Confusion() || std::abs(c) >= h || hi - lo >= M_PI)
++      {
++        continue;
++      }
++      const double phi = std::atan2(b, a), dlt = std::acos(-c / h);
++      const double eps = Precision::PConfusion() + tol3d / R;
++      int          aNbQ = 0;
++      double       uQ   = 0.;
++      for (const double u : {phi + dlt, phi - dlt})
++      {
++        const double w = ElCLib::InPeriod(u, lo, lo + 2. * M_PI);
++        if (w > lo + eps && w < hi - eps)
++        {
++          uQ = w;
++          aNbQ++;
++        }
++      }
++      if (aNbQ != 1)
++      {
++        if (aTrace)
++        {
++          std::fprintf(stderr, "fillet kpart: roll on past a sliver: the rounding does not cross the face beyond\n");
++        }
++        continue;
++      }
++      // v at Si's ends, each the same on both sides.
++      const auto vOf = [&](const gp_Pnt& P) { return gp_Vec(O, P).Dot(gp_Vec(Z)); };
++      const double vV   = vOf(CoA.Point());
++      const double vFar = vOf(Si->Vertex(!fV, kA).Point());
++      if (std::abs(vOf(Si->Vertex(!fV, kB).Point()) - vFar) > tol3d || std::abs(vOf(CiA.Point()) - vV) > tol3d
++          || std::abs(vOf(CiB.Point()) - vV) > tol3d || std::abs(vOf(CoB.Point()) - vV) > tol3d)
++      {
++        continue;
++      }
++      // The new common points: at V on A So's, on ei the cut's, and So's on
++      // eo (the section there is shared in part: FilDS's PartSection wants
++      // both on their arcs); at the far end both moved along their arcs
++      // (where on one).
++      ChFiDS_CommonPoint       aV[2], aFar[2], aO; // [0] on A, [1] on the other side
++      const TopAbs_Orientation TrB = Si->Interference(kB).Transition();
++      aV[0]                        = CoA;
++      aV[1]                        = CiB;
++      aO                           = CoB;
++      aFar[0]                      = Si->Vertex(!fV, kA);
++      aFar[1]                      = Si->Vertex(!fV, kB);
++      bool aFits                   = true;
++      {
++        const gp_Pnt Q = aCyl->Value(uQ, vV);
++        double       W = 0., Wo = 0.;
++        aFits          = onArc(ei, Q, W) && onArc(eo, CoB.Point(), Wo);
++        if (aFits)
++        {
++          aV[1].SetPoint(Q);
++          aV[1].SetArc(std::max(tol3d, CiB.Tolerance()), ei, W, transitionOn(Fi, ei, TrB, fV));
++          aO.SetArc(std::max(tol3d, CoB.Tolerance()), eo, Wo, transitionOn(Fo, eo, FoB.Transition(), !fV));
++        }
++      }
++      for (int s = 0; s < 2 && aFits; s++)
++      {
++        const gp_Pnt P = aCyl->Value(s == 0 ? uA : uQ, vFar);
++        if (aFar[s].IsOnArc())
++        {
++          double W = 0.;
++          aFits    = !aFar[s].IsVertex() && onArc(aFar[s].Arc(), P, W);
++          if (aFits)
++          {
++            aFar[s].SetArc(aFar[s].Tolerance(), aFar[s].Arc(), W, aFar[s].TransitionOnArc());
++          }
++        }
++        aFar[s].SetPoint(P);
++      }
++      if (!aFits)
++      {
++        if (aTrace)
++        {
++          std::fprintf(stderr, "fillet kpart: roll on past a sliver: the cut leaves its face\n");
++        }
++        continue;
++      }
++      // The lines on So's cylinder at u (iso-lines, parameter v), on A and Fi.
++      const auto lineAt = [&](ChFiDS_FaceInterference& FI,
++                              const double             u,
++                              const gp_Pln&            Pl,
++                              const TopAbs_Orientation Tr) {
++        const gp_Pnt                   P0 = aCyl->Value(u, 0.);
++        const occ::handle<Geom_Line>   L  = new Geom_Line(P0, Z);
++        double                         pu = 0., pv = 0.;
++        ElSLib::Parameters(Pl, P0, pu, pv);
++        const occ::handle<Geom2d_Line> onFace =
++          new Geom2d_Line(gp_Pnt2d(pu, pv), gp_Dir2d(Z.Dot(Pl.XAxis().Direction()), Z.Dot(Pl.YAxis().Direction())));
++        const occ::handle<Geom2d_Line> onSurf = new Geom2d_Line(gp_Pnt2d(u, 0.), gp::DY2d());
++        FI.SetInterference(DStr.AddCurve(TopOpeBRepDS_Curve(L, 0.)), Tr, onFace, onSurf);
++        FI.SetFirstParameter(fV ? vV : vFar);
++        FI.SetLastParameter(fV ? vFar : vV);
++      };
++      const TopAbs_Orientation TrA = FoA.Transition();
++      So->ChangeVertex(!fV, kB)    = aO;
++      Si->ChangeSurf(So->Surf());
++      Si->ChangeOrientation() = So->Orientation();
++      lineAt(Si->ChangeInterference(kA), uA, aPlA, TrA);
++      lineAt(Si->ChangeInterference(kB), uQ, aPli, TrB);
++      Si->ChangeVertex(fV, kA)  = aV[0];
++      Si->ChangeVertex(fV, kB)  = aV[1];
++      Si->ChangeVertex(!fV, kA) = aFar[0];
++      Si->ChangeVertex(!fV, kB) = aFar[1];
++      aDone                     = true;
++      if (aTrace)
++      {
++        const gp_Pnt Q = aCyl->Value(uQ, vV);
++        std::fprintf(stderr,
++                     "fillet kpart: roll on past a sliver: edge %d rolls on over edge %d, cut from (%.6f %.6f %.6f)\n",
++                     io,
++                     ii,
++                     Q.X(),
++                     Q.Y(),
++                     Q.Z());
++      }
++      break;
++    }
++  }
++  return aDone;
++}
++
+ //=======================================================================
+ // function : ChFi3d_SplitGuidesAtFolds
+ // purpose  : The guides of Spine split at Cuts (ChFi3d_FoldCuts,
+@@ -27525,6 +27879,9 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+   }
+   if (!Simul)
+   {
++    // An end edge's piece where the rounding before it rolls on past a
++    // sliver that ends at their vertex (mitcad#4480).
++    ChFi3d_KPartRollOnPastSliver(DStr, Spine, aLSD, aState, myEFMap, myVEMap, tolapp3d);
+     // Gaps over holes from one edge to another.
+     ChFi3d_FillKPartGapsAcrossEdges(DStr, Spine, aLSD, aFull, aState, myEFMap, tolapp3d);
+     ChFi3d_FillKPartRoundGapsAcrossEdges(DStr, Spine, aLSD, aFull, aState, myEFMap, tolapp3d);

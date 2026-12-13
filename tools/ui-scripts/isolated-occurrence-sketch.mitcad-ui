@@ -12,7 +12,20 @@
 #      again.
 #   4. Extrude: the circle's area clicked at O2, where the view draws it,
 #      5 mm, OK.
-# Run by tools/ui-isolated-occurrence-sketch-test.sh.
+# mitcad#4478, a sketch on an origin plane and the design opened again:
+#   5. Create Sketch with Bolt:2 isolated: Bolt's origin is drawn at O2
+#      (before, at Bolt:1, which Isolate hides); its XZ plane clicked
+#      there, a circle drawn, Finish Sketch: kept at O2 with the design
+#      ("Sketch Sketch2 kept at O2") and drawn there.
+#   6. Unisolate: the sketches stay at O2.
+#   7. Saved, closed and opened again: Bolt:3 isolated draws them at O3,
+#      Unisolate at O2 again, where they were made (without the saved
+#      place, at Bolt:1).
+#   8. Edit Sketch from the timeline, nothing isolated: Sketch2 is edited
+#      at O2; finished unchanged, nothing new is kept.
+# Run by tools/ui-isolated-occurrence-sketch-test.sh (Linux),
+# tools/ui-windows-isolated-occurrence-sketch-test.ps1 and
+# tools/ui-macos-isolated-occurrence-sketch-test.sh.
 wait-idle 30
 command view.iso
 wait-idle
@@ -80,4 +93,75 @@ mark
 button '^OK$'
 wait-log '^Added extrude [(](New Body|Join)[)], distance 5' 30
 wait-idle
+
+# 5. Bolt:2 still isolated: Bolt's origin at O2, a sketch on its XZ plane.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+sleep 500
+expect-ever '^Origin drawn: Bolt.s at O2, the root.s pale; .*xz origin [(]40[.]000000, 0[.]000000, 0[.]000000[)]'
+expect-ever '^Datum xz in O2 at '
+expect-no-log '^Datum xz in O1 at '
+mark
+click-logged '^Datum xz in O2 at '
+wait-log '^Sketch started on xz in O2, origin ' 20
+wait-log '^Sketch Sketch2 is in Bolt$'
+expect-ever '^Sketch frame in the design [(]at O2[)]: origin [(]40[.]0+, 0[.]0+, 0[.]0+[)]'
+wait-idle
+command sketch.circle
+sketch-click 0 5
+sketch-click 0 2
+wait-log '^Added circle, diameter 6 mm'
+key Escape
+mark
+command sketch.finish
+wait-log '^Sketch Sketch2 kept at O2$' 20
+wait-log '^Sketch finished'
+wait-log '^Sketches placed: (F[0-9]+ at O2, )*F[0-9]+ at O2$' 20
+wait-idle
+expect-no-log '^Sketches placed: .* at O[13]'
+
+# 6. Unisolate: both stay at O2.
+mark
+command view.unisolate
+wait-log '^Unisolated'
+wait-idle
+sleep 300
+expect-no-log '^Sketches placed: '
+
+# 7. Saved, closed, opened again: the place came with the design.
+mark
+command file.save
+wait-log '^Saved .*bolts[.]mitcad$' 30
+wait-idle
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 30
+open-file '${MITCAD_TEST_WORK}/bolts.mitcad'
+wait-idle 30
+expect-ever '^Browser Root/Bolt:3 at ' 30
+mark
+context-menu-logged '^Browser Root/Bolt:3 at ' 'Isolate'
+wait-log '^Isolated '
+wait-log '^Sketches placed: (F[0-9]+ at O3, )*F[0-9]+ at O3$' 20
+wait-idle
+mark
+command view.unisolate
+wait-log '^Unisolated'
+wait-log '^Sketches placed: (F[0-9]+ at O2, )*F[0-9]+ at O2$' 20
+wait-idle
+expect-no-log '^Sketches placed: .* at O1'
+
+# 8. Edit Sketch, nothing isolated: edited where it is drawn.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Sketch frame in the design [(]at O2[)]: origin [(]40[.]0+, 0[.]0+, 0[.]0+[)]' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-no-log '^Sketch Sketch2 kept at '
+expect-no-log '^Sketches placed: .* at O1'
 expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

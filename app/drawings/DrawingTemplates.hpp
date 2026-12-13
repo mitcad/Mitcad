@@ -14,6 +14,7 @@
 #include <QJsonValue>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 class QSettings;
 
@@ -40,6 +41,10 @@ struct TemplateChoice {
   // `show_title_block` false do not; the Sheet dialog then hides the
   // block's fields).
   bool titleBlock = true;
+  // Its own properties (mitcad#4505): the names Sheet… lists to fill in
+  // per sheet, and each one's default (empty for none).
+  QStringList properties;
+  QStringList propertyDefaults;
 };
 
 // A sheet size as the dialogs keep it (mitcad#1625): a named size as the

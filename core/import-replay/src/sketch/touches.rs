@@ -19,7 +19,10 @@
 //! again with the touches it lost held: a tangency for a circle or an arc
 //! that touches a line or another circle or arc where both are (their ends
 //! included), a coincidence for a curve's end on another curve between its
-//! ends.
+//! ends. The smooth joins among them (a line or arc running on into an arc
+//! or circle at its end) are held from the first solve on: a solve meets them
+//! only as double roots and moves the rest of the sketch on the way
+//! (mitcad#4391).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -172,6 +175,65 @@ pub(crate) fn lost(
     touches
         .iter()
         .filter(|t| gap(t, curves, points).is_none_or(|g| g > TOUCH))
+        .cloned()
+        .collect()
+}
+
+/// The tangent touches of `touches` whose two curves share an end point
+/// in `entities`, or where an end of one is held on the other by a
+/// coincidence of `constraints`: a line or arc ending where it runs on
+/// smoothly into an arc or circle, which the file's numbers hold and no
+/// constraint does (mitcad#4391).
+/// A solve keeps such a join only as a double root (the line's distance
+/// from the arc's centre at a minimum where it meets the arc): nearly
+/// singular there, it moved the sketch's other points by up to 4e-4 mm
+/// while it put the join's point on the touch, and a cut whose tool lies on
+/// a face of the sketch's extrusion in the file left slivers of it. Held as
+/// a tangency at the shared point, the join is a plain root. Curves that
+/// `derived` (the sketch's offsets and patterns) name are left out: they
+/// are computed from other curves, and a tangency to an offset of a spline
+/// is none the solver holds. A projection of a model edge (a fixed
+/// reference curve) is no such curve: a join to it is held like any other.
+pub(crate) fn joins(
+    touches: &[Value],
+    entities: &[Value],
+    constraints: &[Value],
+    derived: &[Value],
+) -> Vec<Value> {
+    let mut computed = Vec::new();
+    for d in derived {
+        names_in(d, &mut computed);
+    }
+    let own = |id: &Value| {
+        id.as_str()
+            .is_some_and(|id| !computed.iter().any(|c| c == id))
+    };
+    let held_on = |p: &str, curve: &Value| {
+        constraints
+            .iter()
+            .any(|c| c["type"] == "coincident" && c["point"] == p && c["entity"] == *curve)
+    };
+    let ends = |id: &Value| -> Vec<&str> {
+        entities
+            .iter()
+            .find(|e| e["id"] == *id)
+            .map(|e| {
+                ["start", "end"]
+                    .iter()
+                    .filter_map(|k| e[*k].as_str())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    touches
+        .iter()
+        .filter(|t| t["type"] == "tangent" && own(&t["a"]) && own(&t["b"]))
+        .filter(|t| {
+            let (a, b) = (ends(&t["a"]), ends(&t["b"]));
+            a.iter().any(|p| b.contains(p))
+                || a.iter().any(|p| held_on(p, &t["b"]))
+                || b.iter().any(|p| held_on(p, &t["a"]))
+        })
         .cloned()
         .collect()
 }
@@ -429,5 +491,57 @@ mod tests {
             json!({"id": "c6", "type": "line", "start": "p4", "end": "p7"}),
         ];
         assert!(implied(&past, &[], 4).is_empty());
+    }
+
+    /// mitcad#4391: of the touches, the smooth joins (the two curves share
+    /// an end point, or a coincidence holds an end of one on the other)
+    /// are the double roots held from the first solve on; a circle
+    /// touching a line between its ends is not one.
+    #[test]
+    fn the_smooth_joins_are_the_tangent_touches_at_a_shared_end() {
+        let entities = vec![
+            point("p1", [0.0, 0.0]),
+            point("p2", [8.0, 0.0]),
+            point("p3", [0.0, 8.0]),
+            point("p4", [-10.0, 8.0 + 2e-7]),
+            json!({"id": "c5", "type": "arc", "center": "p1", "start": "p2", "end": "p3"}),
+            json!({"id": "c6", "type": "line", "start": "p4", "end": "p3"}),
+            point("p7", [30.0, 0.0]),
+            point("p8", [30.0, 10.0]),
+            point("p9", [28.0, 5.0]),
+            json!({"id": "c10", "type": "line", "start": "p7", "end": "p8"}),
+            json!({"id": "c11", "type": "circle", "center": "p9", "radius": 2.0}),
+        ];
+        let touches = implied(&entities, &[], 12);
+        assert_eq!(touches.len(), 2, "{touches:?}");
+        assert_eq!(
+            joins(&touches, &entities, &[], &[]),
+            vec![json!({"type": "tangent", "a": "c5", "b": "c6", "id": "k12"})]
+        );
+        // A line tangent to a circle of 5 at its top, its start held on the
+        // circle 2.9e-5 mm before the touch.
+        let held = vec![
+            point("p1", [0.0, 0.0]),
+            point("p2", [-2.9e-5, 5.0 - 8.41e-11]),
+            point("p3", [1.0, 5.0]),
+            json!({"id": "c4", "type": "circle", "center": "p1", "radius": 5.0}),
+            json!({"id": "c5", "type": "line", "start": "p2", "end": "p3"}),
+        ];
+        let on = [json!({"id": "k6", "type": "coincident", "point": "p2", "entity": "c4"})];
+        let touches = implied(&held, &on, 7);
+        assert_eq!(
+            touches,
+            vec![json!({"type": "tangent", "a": "c4", "b": "c5", "id": "k7"})]
+        );
+        assert_eq!(joins(&touches, &held, &on, &[]), touches);
+        assert!(joins(&touches, &held, &[], &[]).is_empty());
+        // The line computed by an offset of the sketch: not held.
+        let offset = [json!({"id": "k8", "type": "offset", "source": ["c9"], "entities": ["c5"]})];
+        assert!(joins(&touches, &held, &on, &offset).is_empty());
+        // The circle a projection of a model edge (fixed, reference): held.
+        let mut projected = held.clone();
+        projected[3]["reference"] = json!(true);
+        projected[3]["fixed"] = json!(true);
+        assert_eq!(joins(&touches, &projected, &on, &[]), touches);
     }
 }

@@ -18,9 +18,11 @@ namespace mitcad {
 // and the layer it draws them in. Each cap face gets its own spacing:
 // about eight lines across a small face, but never closer than 40 lines
 // across all the caps (a large face does not turn into a solid colour)
-// nor wider than a 400th of them. A face without a triangulation is meshed
-// at a thousandth of the caps' size. A null shape when no line crosses a
-// cap.
+// nor wider than a 400th of them. Caps without any triangulation are meshed
+// at a thousandth of their size; among caps with triangulations (a
+// meshed clip's faces, mitcad#4530) a face without one is one the view's
+// mesher failed on or gave up on: it gets no lines and is not meshed. A
+// null shape when no line crosses a cap.
 TopoDS_Shape sectionHatch(const TopoDS_Shape& caps, const gp_Ax3& plane, bool mirrored);
 
 // The largest distance (mm) of a vertex of `hatch` from `plane`, 0 for a

@@ -1,0 +1,872 @@
+// SPDX-License-Identifier: MIT
+//! The edges a fillet or chamfer rounds or bevels, proven from its history
+//! step (mitcad#4375; the rules as the cadmpeg format description gives
+//! them, CC BY 4.0, attributed to the cadmpeg project).
+//!
+//! The history holds the state before the item and the item's own state;
+//! an entity keeps its number from one state to the next. A face of the
+//! item's state is a **treatment face** when its surface is none of the
+//! surfaces of the faces before: the rounding a fillet made, the bevel a
+//! chamfer made. A face of the item's state **maps** to the face before it
+//! that is the same entity on the same surface, else to the one face before
+//! it on its surface. The **supports** of a treatment face are the faces
+//! beside it (across its edges) that map to a face before it; every edge
+//! before the item that two supports of one treatment face share and that
+//! the item's state no longer has is an edge the treatment replaced, unless
+//! its two faces still meet in a new edge of the item's state (an edge the
+//! treatment only made shorter is a new entity: it was trimmed, not
+//! replaced), and when its geometry fits the treatment:
+//!
+//! - a cylinder (a constant-radius rounding of a straight edge): the edge
+//!   runs along the cylinder's axis;
+//! - a torus (the rounding of a circular edge): the edge runs round the
+//!   torus' axis (its tangent is perpendicular to the axis);
+//! - a plane, for a chamfer only, between two planar supports: the edge
+//!   lies in a direction of the bevel plane. Its setbacks are the
+//!   distances from the replaced edge to the bevel's edges on the two
+//!   supports;
+//! - a cone, for a chamfer only (the bevel of a circular edge, such as the
+//!   rounded corner of a chamfer's tangent chain): the edge runs round the
+//!   cone's axis;
+//! - another surface (a variable or chord-length rounding, a curvature
+//!   continuous one), for a fillet only: the one such edge its supports
+//!   share.
+//!
+//! Directions agree within [`ANGLE`] (the description asks for `1e-9`; the
+//! stored directions are unit vectors of the file's floating-point
+//! geometry, and `1e-6` is a tenth of a micrometre across 100 mm). The
+//! proof works on [`Topology`] and [`StepGeometry`], so that it is
+//! tested on small made-up states; [`NamedStep`] gives them for two named
+//! states of a blob.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use mitcad_asm::brep::{self, P3, Surface, Transform};
+use mitcad_asm::convert::{self, Options};
+
+use super::{NamedState, Walker};
+
+/// How far two unit directions may be off parallel (the norm of their
+/// cross product) or off perpendicular (their dot product).
+pub const ANGLE: f64 = 1e-6;
+
+/// A face's surface as far as the proof reads it (mm, in its component's
+/// coordinates; unit directions).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Carrier {
+    Cylinder {
+        origin: P3,
+        axis: P3,
+        radius: f64,
+    },
+    Torus {
+        center: P3,
+        axis: P3,
+        minor: f64,
+    },
+    Plane {
+        point: P3,
+        normal: P3,
+    },
+    /// A cone that is not a cylinder (a bevel of a circular edge).
+    Cone {
+        origin: P3,
+        axis: P3,
+    },
+    /// Another surface, or one that does not read.
+    Other,
+}
+
+impl Carrier {
+    /// The radius of a rounding on this surface (a cylinder's, a torus'
+    /// minor one).
+    pub fn blend_radius(&self) -> Option<f64> {
+        match self {
+            Carrier::Cylinder { radius, .. } => Some(*radius),
+            Carrier::Torus { minor, .. } => Some(*minor),
+            _ => None,
+        }
+    }
+}
+
+/// The topology of one state: each face's entity and surface entity, each
+/// edge's entity and faces (indices into `faces`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Topology {
+    pub faces: Vec<(usize, Option<usize>)>,
+    pub edges: Vec<(usize, Vec<usize>)>,
+}
+
+/// The geometry the proof asks for, read only for the faces and edges it
+/// needs.
+pub trait StepGeometry {
+    /// A face's surface in the item's state.
+    fn after_carrier(&self, face: usize) -> Carrier;
+    /// A face's surface in the state before the item.
+    fn before_carrier(&self, face: usize) -> Carrier;
+    /// An edge before the item: its middle point and unit direction there.
+    fn before_edge(&self, edge: usize) -> Option<(P3, P3)>;
+    /// An edge of the item's state: its middle point and unit direction.
+    fn after_edge(&self, edge: usize) -> Option<(P3, P3)>;
+}
+
+/// One treatment face and the edges before the item it replaced.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Treatment {
+    /// The face in the item's state.
+    pub face: usize,
+    pub carrier: Carrier,
+    /// The replaced edges (indices into the state before), increasing.
+    pub edges: Vec<usize>,
+    /// A bevel's two setbacks (mm), where it replaced one edge.
+    pub setbacks: Option<[f64; 2]>,
+}
+
+/// The faces of each edge's faces lists, by face: the edges of each face.
+fn face_edges(t: &Topology) -> Vec<Vec<usize>> {
+    let mut out = vec![Vec::new(); t.faces.len()];
+    for (e, (_, faces)) in t.edges.iter().enumerate() {
+        for &f in faces {
+            if let Some(list) = out.get_mut(f) {
+                list.push(e);
+            }
+        }
+    }
+    out
+}
+
+fn parallel(a: P3, b: P3) -> bool {
+    brep::norm(brep::cross(a, b)) <= ANGLE
+}
+
+fn perpendicular(a: P3, b: P3) -> bool {
+    brep::dot(a, b).abs() <= ANGLE
+}
+
+/// The distance of `p` from the line through `o` along the unit `d`.
+fn off_line(p: P3, o: P3, d: P3) -> f64 {
+    brep::norm(brep::cross(brep::sub(p, o), d))
+}
+
+/// The item's state against the state before it ([`treatments`]).
+struct Step<'t> {
+    before: &'t Topology,
+    after: &'t Topology,
+    /// Before: faces by entity, faces by surface, edges by face.
+    face_of_entity: HashMap<usize, usize>,
+    owners: HashMap<usize, Vec<usize>>,
+    before_edges: Vec<Vec<usize>>,
+    /// After: the edge entities, edges by face.
+    after_edge_entities: HashSet<usize>,
+    after_edges: Vec<Vec<usize>>,
+    /// [`Step::faces_met_again`], once per step.
+    met_again: HashSet<(usize, usize)>,
+}
+
+impl<'t> Step<'t> {
+    fn new(before: &'t Topology, after: &'t Topology) -> Self {
+        let mut owners: HashMap<usize, Vec<usize>> = HashMap::new();
+        let mut face_of_entity = HashMap::new();
+        for (i, (entity, surface)) in before.faces.iter().enumerate() {
+            face_of_entity.insert(*entity, i);
+            if let Some(s) = surface {
+                owners.entry(*s).or_default().push(i);
+            }
+        }
+        let mut step = Step {
+            before,
+            after,
+            face_of_entity,
+            owners,
+            before_edges: face_edges(before),
+            after_edge_entities: after.edges.iter().map(|(e, _)| *e).collect(),
+            after_edges: face_edges(after),
+            met_again: HashSet::new(),
+        };
+        step.met_again = step.faces_met_again();
+        step
+    }
+
+    /// A face of the item's state on a surface no face before it has.
+    fn is_treatment(&self, face: usize) -> bool {
+        self.after.faces[face]
+            .1
+            .is_some_and(|s| !self.owners.contains_key(&s))
+    }
+
+    /// The face before the item that a face of its state maps to.
+    fn maps_to(&self, face: usize) -> Option<usize> {
+        let (entity, surface) = self.after.faces[face];
+        let surface = surface?;
+        if let Some(&b) = self.face_of_entity.get(&entity)
+            && self.before.faces[b].1 == Some(surface)
+        {
+            return Some(b);
+        }
+        match self.owners.get(&surface).map(Vec::as_slice) {
+            Some([b]) => Some(*b),
+            _ => None,
+        }
+    }
+
+    /// The supports of a treatment face: (the face before, the face of the
+    /// item's state beside the treatment, the edges between the two).
+    fn supports(&self, face: usize) -> Vec<(usize, usize, Vec<usize>)> {
+        let mut out: Vec<(usize, usize, Vec<usize>)> = Vec::new();
+        for &e in &self.after_edges[face] {
+            for &n in &self.after.edges[e].1 {
+                if n == face || self.is_treatment(n) {
+                    continue;
+                }
+                let Some(b) = self.maps_to(n) else { continue };
+                match out.iter_mut().find(|(x, y, _)| *x == b && *y == n) {
+                    Some(s) => s.2.push(e),
+                    None => out.push((b, n, vec![e])),
+                }
+            }
+        }
+        out
+    }
+
+    /// The pairs of faces before the item (smaller first) that a new edge
+    /// of its state lies between: an edge before between them that the
+    /// state no longer has was trimmed (made again shorter, as a new
+    /// entity), not replaced.
+    fn faces_met_again(&self) -> HashSet<(usize, usize)> {
+        let before: HashSet<usize> = self.before.edges.iter().map(|(e, _)| *e).collect();
+        let mut out = HashSet::new();
+        for (entity, faces) in &self.after.edges {
+            if before.contains(entity) {
+                continue;
+            }
+            let mapped: Vec<usize> = faces.iter().filter_map(|&f| self.maps_to(f)).collect();
+            if let [a, b] = mapped.as_slice()
+                && a != b
+            {
+                out.insert((*a.min(b), *a.max(b)));
+            }
+        }
+        out
+    }
+
+    /// The edges before the item that two of `supports` share, that its
+    /// state no longer has and whose faces it does not meet again in a new
+    /// edge ([`Step::faces_met_again`]).
+    fn shared_deleted(&self, supports: &[usize]) -> BTreeSet<usize> {
+        let met_again = &self.met_again;
+        let mut out = BTreeSet::new();
+        for (k, &a) in supports.iter().enumerate() {
+            for &e in &self.before_edges[a] {
+                let (entity, faces) = &self.before.edges[e];
+                if self.after_edge_entities.contains(entity) {
+                    continue;
+                }
+                if let [f, g] = faces.as_slice()
+                    && met_again.contains(&(*f.min(g), *f.max(g)))
+                {
+                    continue;
+                }
+                if faces
+                    .iter()
+                    .any(|f| *f != a && supports[k + 1..].contains(f))
+                {
+                    out.insert(e);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// The treatment faces of a fillet's (`bevel` false) or chamfer's (`bevel`
+/// true) history step and the edges each replaced ([`Treatment`]); faces
+/// that replaced none are left out.
+pub fn treatments(
+    before: &Topology,
+    after: &Topology,
+    geometry: &dyn StepGeometry,
+    bevel: bool,
+) -> Vec<Treatment> {
+    let step = Step::new(before, after);
+    let mut out = Vec::new();
+    for face in 0..after.faces.len() {
+        if !step.is_treatment(face) {
+            continue;
+        }
+        let supports = step.supports(face);
+        let mut faces: Vec<usize> = supports.iter().map(|s| s.0).collect();
+        faces.sort_unstable();
+        faces.dedup();
+        if faces.len() < 2 {
+            continue;
+        }
+        let shared = step.shared_deleted(&faces);
+        if shared.is_empty() {
+            continue;
+        }
+        let carrier = geometry.after_carrier(face);
+        let fits = |e: usize| -> bool {
+            let Some((_, d)) = geometry.before_edge(e) else {
+                return false;
+            };
+            match carrier {
+                Carrier::Cylinder { axis, .. } if !bevel => parallel(d, axis),
+                Carrier::Torus { axis, .. } if !bevel => perpendicular(d, axis),
+                Carrier::Plane { normal, .. } if bevel => {
+                    perpendicular(d, normal)
+                        && before.edges[e].1.iter().all(|&f| {
+                            !faces.contains(&f)
+                                || matches!(geometry.before_carrier(f), Carrier::Plane { .. })
+                        })
+                }
+                Carrier::Cone { axis, .. } if bevel => perpendicular(d, axis),
+                _ => false,
+            }
+        };
+        let edges: Vec<usize> = match carrier {
+            Carrier::Other if !bevel => {
+                if shared.len() == 1 {
+                    shared.into_iter().collect()
+                } else {
+                    Vec::new()
+                }
+            }
+            _ => shared.into_iter().filter(|&e| fits(e)).collect(),
+        };
+        if edges.is_empty() {
+            continue;
+        }
+        let setbacks = match (bevel, edges.as_slice()) {
+            (true, [e]) => setbacks(&step, geometry, *e, &supports),
+            _ => None,
+        };
+        out.push(Treatment {
+            face,
+            carrier,
+            edges,
+            setbacks,
+        });
+    }
+    out
+}
+
+/// A bevel's setbacks on the two faces of its replaced edge `e`: the
+/// distance from the edge to the bevel's edge on each.
+fn setbacks(
+    step: &Step,
+    geometry: &dyn StepGeometry,
+    e: usize,
+    supports: &[(usize, usize, Vec<usize>)],
+) -> Option<[f64; 2]> {
+    let (mid, dir) = geometry.before_edge(e)?;
+    let faces = &step.before.edges[e].1;
+    let [a, b] = faces.as_slice() else {
+        return None;
+    };
+    let on = |f: usize| -> Option<f64> {
+        let (_, _, edges) = supports.iter().find(|s| s.0 == f)?;
+        let (p, _) = geometry.after_edge(*edges.first()?)?;
+        Some(off_line(p, mid, dir))
+    };
+    Some([on(*a)?, on(*b)?])
+}
+
+/// The two side edges of a full round (mitcad#2279) that took away `center`
+/// (a face before the item): the edges of the face its state no longer has
+/// between it and a support of a rounding, along the rounding (a
+/// cylinder's axis, round a torus' axis). `None` unless there are at least
+/// two.
+pub fn full_round_edges(
+    before: &Topology,
+    after: &Topology,
+    geometry: &dyn StepGeometry,
+    center: usize,
+) -> Option<Vec<usize>> {
+    let step = Step::new(before, after);
+    let mut out = BTreeSet::new();
+    for face in 0..after.faces.len() {
+        if !step.is_treatment(face) {
+            continue;
+        }
+        let carrier = geometry.after_carrier(face);
+        let supports: Vec<usize> = step.supports(face).iter().map(|s| s.0).collect();
+        for &e in &step.before_edges[center] {
+            let (entity, faces) = &before.edges[e];
+            if step.after_edge_entities.contains(entity)
+                || !faces.iter().any(|f| *f != center && supports.contains(f))
+            {
+                continue;
+            }
+            let Some((_, d)) = geometry.before_edge(e) else {
+                continue;
+            };
+            let along = match carrier {
+                Carrier::Cylinder { axis, .. } => parallel(d, axis),
+                Carrier::Torus { axis, .. } => perpendicular(d, axis),
+                _ => false,
+            };
+            if along {
+                out.insert(e);
+            }
+        }
+    }
+    (out.len() >= 2).then(|| out.into_iter().collect())
+}
+
+/// For each face of the item's state, the face before the item it maps
+/// to: the same entity on the same surface, else the one face before it on
+/// its surface (mitcad#4386, the prefix references of an edge recipe that
+/// name a face the item made again).
+pub fn mapped_faces(before: &Topology, after: &Topology) -> Vec<Option<usize>> {
+    let step = Step::new(before, after);
+    (0..after.faces.len()).map(|f| step.maps_to(f)).collect()
+}
+
+/// A blob's state's topology for the proof ([`Topology`]).
+pub fn topology(state: &NamedState) -> Topology {
+    let w = Walker {
+        file: state.file,
+        view: state.view.as_ref(),
+    };
+    // face: next, loop, shell, subshell, surface.
+    let surface = |face: usize| -> Option<usize> {
+        let mut c = w.cursor(face)?;
+        for _ in 0..4 {
+            w.ptr(&mut c)?;
+        }
+        w.ptr(&mut c)?
+    };
+    Topology {
+        faces: state
+            .faces
+            .iter()
+            .map(|f| (f.entity, surface(f.entity)))
+            .collect(),
+        edges: state
+            .edges
+            .iter()
+            .map(|e| (e.entity, e.faces.clone()))
+            .collect(),
+    }
+}
+
+/// A point and a direction moved by a body's transform.
+fn moved(tr: &Option<Transform>, p: P3, d: P3) -> (P3, P3, f64) {
+    match tr {
+        Some(tr) => {
+            let rotate = |v: P3| {
+                [
+                    brep::dot(tr.m[0], v),
+                    brep::dot(tr.m[1], v),
+                    brep::dot(tr.m[2], v),
+                ]
+            };
+            (
+                brep::add(rotate(p), tr.t),
+                brep::normalize(rotate(d)),
+                brep::norm(tr.m[0]),
+            )
+        }
+        None => (p, d, 1.0),
+    }
+}
+
+/// A face's surface in a named state ([`Carrier`]).
+pub fn carrier(state: &NamedState, face: usize) -> Carrier {
+    let Some(f) = state.faces.get(face) else {
+        return Carrier::Other;
+    };
+    let body = state.bodies[f.body].record;
+    let Ok(s) = convert::face_surface(
+        state.file,
+        body,
+        f.entity,
+        &Options::default(),
+        state.view.as_ref(),
+        2,
+    ) else {
+        return Carrier::Other;
+    };
+    match s.surface {
+        Surface::Cone {
+            origin,
+            axis,
+            radius,
+            half_angle: 0.0,
+            ..
+        } => {
+            let (origin, axis, k) = moved(&s.transform, origin, axis);
+            Carrier::Cylinder {
+                origin,
+                axis,
+                radius: radius * k,
+            }
+        }
+        Surface::Torus {
+            center,
+            axis,
+            minor,
+            ..
+        } => {
+            let (center, axis, k) = moved(&s.transform, center, axis);
+            Carrier::Torus {
+                center,
+                axis,
+                minor: minor * k,
+            }
+        }
+        Surface::Plane { origin, normal, .. } => {
+            let (point, normal, _) = moved(&s.transform, origin, normal);
+            Carrier::Plane { point, normal }
+        }
+        Surface::Cone { origin, axis, .. } => {
+            let (origin, axis, _) = moved(&s.transform, origin, axis);
+            Carrier::Cone { origin, axis }
+        }
+        _ => Carrier::Other,
+    }
+}
+
+/// [`StepGeometry`] of two named states of one blob: the state before the
+/// item and the item's own.
+pub struct NamedStep<'s, 'a> {
+    pub before: &'s NamedState<'a>,
+    pub after: &'s NamedState<'a>,
+}
+
+impl StepGeometry for NamedStep<'_, '_> {
+    fn after_carrier(&self, face: usize) -> Carrier {
+        carrier(self.after, face)
+    }
+
+    fn before_carrier(&self, face: usize) -> Carrier {
+        carrier(self.before, face)
+    }
+
+    fn before_edge(&self, edge: usize) -> Option<(P3, P3)> {
+        let g = self.before.edge(edge).ok()?;
+        Some((g.mid, g.direction))
+    }
+
+    fn after_edge(&self, edge: usize) -> Option<(P3, P3)> {
+        let g = self.after.edge(edge).ok()?;
+        Some((g.mid, g.direction))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Made-up geometry: carriers by face, edges by index.
+    #[derive(Default)]
+    struct Made {
+        after: HashMap<usize, Carrier>,
+        before: HashMap<usize, Carrier>,
+        before_edges: HashMap<usize, (P3, P3)>,
+        after_edges: HashMap<usize, (P3, P3)>,
+    }
+
+    impl StepGeometry for Made {
+        fn after_carrier(&self, face: usize) -> Carrier {
+            self.after.get(&face).copied().unwrap_or(Carrier::Other)
+        }
+        fn before_carrier(&self, face: usize) -> Carrier {
+            self.before.get(&face).copied().unwrap_or(Carrier::Other)
+        }
+        fn before_edge(&self, edge: usize) -> Option<(P3, P3)> {
+            self.before_edges.get(&edge).copied()
+        }
+        fn after_edge(&self, edge: usize) -> Option<(P3, P3)> {
+            self.after_edges.get(&edge).copied()
+        }
+    }
+
+    const PLANE: Carrier = Carrier::Plane {
+        point: [0.0; 3],
+        normal: [0.0, 0.0, 1.0],
+    };
+
+    /// A block's edge along x between its top (face entity 10, surface
+    /// 110) and its front (11, 111), with its two ends (12, 112 and 13,
+    /// 113): the edge (entity 20) before, and after it the treatment face
+    /// (entity 14 on the new surface 114) between top and front. The top
+    /// and the front keep their entities; their edges to the treatment
+    /// are new (21, 22); the ends' edges to the top and front persist (23
+    /// to 26) and the ends get new edges to the treatment (27, 28).
+    fn block_edge() -> (Topology, Topology) {
+        let before = Topology {
+            faces: vec![
+                (10, Some(110)),
+                (11, Some(111)),
+                (12, Some(112)),
+                (13, Some(113)),
+            ],
+            edges: vec![
+                (20, vec![0, 1]),
+                (23, vec![0, 2]),
+                (24, vec![0, 3]),
+                (25, vec![1, 2]),
+                (26, vec![1, 3]),
+            ],
+        };
+        let after = Topology {
+            faces: vec![
+                (10, Some(110)),
+                (11, Some(111)),
+                (12, Some(112)),
+                (13, Some(113)),
+                (14, Some(114)),
+            ],
+            edges: vec![
+                (21, vec![0, 4]),
+                (22, vec![1, 4]),
+                (23, vec![0, 2]),
+                (24, vec![0, 3]),
+                (25, vec![1, 2]),
+                (26, vec![1, 3]),
+                (27, vec![2, 4]),
+                (28, vec![3, 4]),
+            ],
+        };
+        (before, after)
+    }
+
+    #[test]
+    fn a_rounding_replaces_the_edge_its_supports_shared() {
+        let (before, after) = block_edge();
+        let mut g = Made::default();
+        g.after.insert(
+            4,
+            Carrier::Cylinder {
+                origin: [0.0, 2.0, -2.0],
+                axis: [1.0, 0.0, 0.0],
+                radius: 2.0,
+            },
+        );
+        g.before_edges.insert(0, ([5.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
+        let t = treatments(&before, &after, &g, false);
+        assert_eq!(t.len(), 1, "{t:?}");
+        assert_eq!(t[0].face, 4);
+        assert_eq!(t[0].edges, [0]);
+        assert_eq!(t[0].carrier.blend_radius(), Some(2.0));
+        // The end faces share no deleted edge with the top or the front.
+        // A rounding whose axis runs across the edge replaced none of it.
+        g.after.insert(
+            4,
+            Carrier::Cylinder {
+                origin: [0.0; 3],
+                axis: [0.0, 1.0, 0.0],
+                radius: 2.0,
+            },
+        );
+        assert!(treatments(&before, &after, &g, false).is_empty());
+        // Nor does a chamfer make a cylinder.
+        g.after.insert(
+            4,
+            Carrier::Cylinder {
+                origin: [0.0; 3],
+                axis: [1.0, 0.0, 0.0],
+                radius: 2.0,
+            },
+        );
+        assert!(treatments(&before, &after, &g, true).is_empty());
+    }
+
+    #[test]
+    fn a_bevel_gives_its_setbacks() {
+        let (before, after) = block_edge();
+        let mut g = Made::default();
+        // The top is z = 0 (y ≥ 0), the front y = 0 (z ≤ 0); the bevel cuts
+        // 1 mm into the top and 3 mm down the front.
+        g.after.insert(
+            4,
+            Carrier::Plane {
+                point: [0.0, 1.0, 0.0],
+                normal: [0.0, 3.0 / 10f64.sqrt(), 1.0 / 10f64.sqrt()],
+            },
+        );
+        g.before.insert(0, PLANE);
+        g.before.insert(1, PLANE);
+        g.before_edges.insert(0, ([5.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
+        g.after_edges.insert(0, ([5.0, 1.0, 0.0], [1.0, 0.0, 0.0]));
+        g.after_edges.insert(1, ([5.0, 0.0, -3.0], [1.0, 0.0, 0.0]));
+        let t = treatments(&before, &after, &g, true);
+        assert_eq!(t.len(), 1, "{t:?}");
+        assert_eq!(t[0].edges, [0]);
+        let [a, b] = t[0].setbacks.unwrap();
+        assert!(
+            (a - 1.0).abs() < 1e-12 && (b - 3.0).abs() < 1e-12,
+            "{a} {b}"
+        );
+        // A fillet makes no plane.
+        assert!(treatments(&before, &after, &g, false).is_empty());
+        // A support that is not a plane: no bevel.
+        g.before.insert(1, Carrier::Other);
+        assert!(treatments(&before, &after, &g, true).is_empty());
+    }
+
+    #[test]
+    fn a_bevel_cone_replaces_the_circular_edge_round_its_axis() {
+        // Read as a rounded corner: the top (z = 0) and a cylinder round
+        // the z axis (radius 5) shared the circular edge, here at its point
+        // on x; the chamfer's cone cuts 1 mm into the top and 2 mm down the
+        // cylinder.
+        let (before, after) = block_edge();
+        let mut g = Made::default();
+        g.after.insert(
+            4,
+            Carrier::Cone {
+                origin: [0.0, 0.0, -2.0],
+                axis: [0.0, 0.0, 1.0],
+            },
+        );
+        g.before.insert(0, PLANE);
+        g.before.insert(
+            1,
+            Carrier::Cylinder {
+                origin: [0.0; 3],
+                axis: [0.0, 0.0, 1.0],
+                radius: 5.0,
+            },
+        );
+        g.before_edges.insert(0, ([5.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
+        g.after_edges.insert(0, ([4.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
+        g.after_edges.insert(1, ([5.0, 0.0, -2.0], [0.0, 1.0, 0.0]));
+        let t = treatments(&before, &after, &g, true);
+        assert_eq!(t.len(), 1, "{t:?}");
+        assert_eq!(t[0].edges, [0]);
+        let [a, b] = t[0].setbacks.unwrap();
+        assert!(
+            (a - 1.0).abs() < 1e-12 && (b - 2.0).abs() < 1e-12,
+            "{a} {b}"
+        );
+        // A fillet makes no cone.
+        assert!(treatments(&before, &after, &g, false).is_empty());
+        // An edge along the cone's axis is not one it bevels.
+        g.before_edges.insert(0, ([5.0, 0.0, 0.0], [0.0, 0.0, 1.0]));
+        assert!(treatments(&before, &after, &g, true).is_empty());
+    }
+
+    #[test]
+    fn an_edge_its_faces_meet_again_in_a_new_edge_was_trimmed() {
+        // A rounding of another surface between top and front that runs
+        // into the end (face 2): the end's edges to the top and the front
+        // are made again shorter, as new entities (33, 35), so they look
+        // deleted; they were trimmed, and the rounding's one replaced edge
+        // is the top's and the front's (0).
+        let (before, mut after) = block_edge();
+        after.edges[2] = (33, vec![0, 2]);
+        after.edges[4] = (35, vec![1, 2]);
+        let mut g = Made::default();
+        g.after.insert(4, Carrier::Other);
+        let t = treatments(&before, &after, &g, false);
+        assert_eq!(t.len(), 1, "{t:?}");
+        assert_eq!(t[0].edges, [0]);
+        // Without the new edges the end's edges are taken away with the
+        // top's: three candidates, none proven.
+        after.edges.remove(4);
+        after.edges.remove(2);
+        assert!(treatments(&before, &after, &g, false).is_empty());
+    }
+
+    #[test]
+    fn an_edge_the_state_keeps_was_not_replaced() {
+        let (before, mut after) = block_edge();
+        // The edge between top and front is still there (another item's
+        // new face beside them changed nothing of it).
+        after.edges.push((20, vec![0, 1]));
+        let mut g = Made::default();
+        g.after.insert(
+            4,
+            Carrier::Cylinder {
+                origin: [0.0; 3],
+                axis: [1.0, 0.0, 0.0],
+                radius: 2.0,
+            },
+        );
+        g.before_edges.insert(0, ([5.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
+        assert!(treatments(&before, &after, &g, false).is_empty());
+    }
+
+    #[test]
+    fn a_new_face_on_a_surface_of_one_face_before_maps_to_it() {
+        // The top is made again as a new entity (15) on its surface: it
+        // maps to the top before, and is a support all the same.
+        let (before, mut after) = block_edge();
+        after.faces[0] = (15, Some(110));
+        let mut g = Made::default();
+        g.after.insert(
+            4,
+            Carrier::Torus {
+                center: [0.0; 3],
+                axis: [0.0, 0.0, 1.0],
+                minor: 1.5,
+            },
+        );
+        // A circular edge round the z axis, here at its point on x.
+        g.before_edges.insert(0, ([5.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
+        let t = treatments(&before, &after, &g, false);
+        assert_eq!(t.len(), 1, "{t:?}");
+        assert_eq!(t[0].carrier.blend_radius(), Some(1.5));
+    }
+
+    #[test]
+    fn a_full_round_takes_the_side_edges_along_its_axis() {
+        // A rib's top (face 0) between its two sides (1, 2) and its ends
+        // (3, 4): edges 0 and 1 to the sides run along x, 2 and 3 to the
+        // ends across it. After: the top is gone, one cylinder (face entity
+        // 15 on surface 115) between the sides and the ends.
+        let before = Topology {
+            faces: vec![
+                (10, Some(110)),
+                (11, Some(111)),
+                (12, Some(112)),
+                (13, Some(113)),
+                (14, Some(114)),
+            ],
+            edges: vec![
+                (20, vec![0, 1]),
+                (21, vec![0, 2]),
+                (22, vec![0, 3]),
+                (23, vec![0, 4]),
+            ],
+        };
+        let after = Topology {
+            faces: vec![
+                (11, Some(111)),
+                (12, Some(112)),
+                (13, Some(113)),
+                (14, Some(114)),
+                (15, Some(115)),
+            ],
+            edges: vec![
+                (30, vec![0, 4]),
+                (31, vec![1, 4]),
+                (32, vec![2, 4]),
+                (33, vec![3, 4]),
+            ],
+        };
+        let mut g = Made::default();
+        g.after.insert(
+            4,
+            Carrier::Cylinder {
+                origin: [0.0; 3],
+                axis: [1.0, 0.0, 0.0],
+                radius: 2.0,
+            },
+        );
+        g.before_edges
+            .insert(0, ([0.0, -2.0, 0.0], [1.0, 0.0, 0.0]));
+        g.before_edges
+            .insert(1, ([0.0, 2.0, 0.0], [-1.0, 0.0, 0.0]));
+        g.before_edges
+            .insert(2, ([-5.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
+        g.before_edges
+            .insert(3, ([5.0, 0.0, 0.0], [0.0, -1.0, 0.0]));
+        assert_eq!(full_round_edges(&before, &after, &g, 0), Some(vec![0, 1]));
+        // A rounding whose surface does not read tells no side.
+        g.after.insert(4, Carrier::Other);
+        assert_eq!(full_round_edges(&before, &after, &g, 0), None);
+    }
+}

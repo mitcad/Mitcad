@@ -1979,16 +1979,20 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Profiilin läpi</translation>
     </message>
     <message>
-        <source>Socket head ISO 4762</source>
-        <translation>Sylinterikanta ISO 4762</translation>
+        <source>Auto: from the hole</source>
+        <translation>Auto: reiän mukaan</translation>
     </message>
     <message>
-        <source>Hexagon head ISO 4017</source>
-        <translation>Kuusiokanta ISO 4017</translation>
+        <source>Socket head ISO 4762 / DIN 912</source>
+        <translation>Kuusiokolo ISO 4762 / DIN 912</translation>
     </message>
     <message>
-        <source>Countersunk ISO 10642</source>
-        <translation>Uppokanta ISO 10642</translation>
+        <source>Hexagon head ISO 4017 / DIN 933</source>
+        <translation>Kuusiokanta ISO 4017 / DIN 933</translation>
+    </message>
+    <message>
+        <source>Countersunk ISO 10642 / DIN 7991</source>
+        <translation>Uppokanta ISO 10642 / DIN 7991</translation>
     </message>
     <message>
         <source>Rivet nut</source>
@@ -4081,6 +4085,50 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>By Plane</source>
         <translation>Tasolla</translation>
+    </message>
+    <message>
+        <source>M3</source>
+        <translation>M3</translation>
+    </message>
+    <message>
+        <source>M4</source>
+        <translation>M4</translation>
+    </message>
+    <message>
+        <source>M5</source>
+        <translation>M5</translation>
+    </message>
+    <message>
+        <source>M6</source>
+        <translation>M6</translation>
+    </message>
+    <message>
+        <source>M8</source>
+        <translation>M8</translation>
+    </message>
+    <message>
+        <source>M10</source>
+        <translation>M10</translation>
+    </message>
+    <message>
+        <source>M12</source>
+        <translation>M12</translation>
+    </message>
+    <message>
+        <source>M14</source>
+        <translation>M14</translation>
+    </message>
+    <message>
+        <source>M16</source>
+        <translation>M16</translation>
+    </message>
+    <message>
+        <source>M20</source>
+        <translation>M20</translation>
+    </message>
+    <message>
+        <source>M24</source>
+        <translation>M24</translation>
     </message>
 </context>
 <context>
@@ -14670,16 +14718,44 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Toleranssiluokka: 6g ulkokierre, 6H sisäkierre</translation>
     </message>
     <message>
+        <source>Based On</source>
+        <translation>Pohjana</translation>
+    </message>
+    <message>
+        <source>The standard whose profile, flank angle and classes the custom thread takes</source>
+        <translation>Standardi, jonka profiilin, kylkikulman ja luokat mukautettu kierre ottaa</translation>
+    </message>
+    <message>
         <source>Major Diameter</source>
         <translation>Ulkohalkaisija</translation>
     </message>
     <message>
-        <source>The custom thread&apos;s major diameter, on the 60-degree profile</source>
-        <translation>Mukautetun kierteen ulkohalkaisija 60 asteen profiilissa</translation>
-    </message>
-    <message>
         <source>The distance from one tooth to the next along the axis</source>
         <translation>Etäisyys hampaasta seuraavaan akselin suunnassa</translation>
+    </message>
+    <message>
+        <source>Diameter x pitch</source>
+        <translation>Halkaisija x nousu</translation>
+    </message>
+    <message>
+        <source>A name for the size, such as M10x0.5, without class, hand or starts</source>
+        <translation>Koon nimi, kuten M10x0.5, ilman luokkaa, kätisyyttä tai alkujen määrää</translation>
+    </message>
+    <message>
+        <source>Suggest</source>
+        <translation>Ehdota</translation>
+    </message>
+    <message>
+        <source>Use Suggested Designation: a name from the basis, the major diameter and the pitch</source>
+        <translation>Käytä ehdotettua merkintää: pohjan, ulkohalkaisijan ja nousun mukainen nimi</translation>
+    </message>
+    <message>
+        <source>The tolerance class of the tapped hole, a label only</source>
+        <translation>Kierretyn reiän toleranssiluokka, vain nimiö</translation>
+    </message>
+    <message>
+        <source>The tolerance class, a label only: 6g outside, 6H inside</source>
+        <translation>Toleranssiluokka, vain nimiö: 6g ulkokierteessä, 6H sisäkierteessä</translation>
     </message>
     <message>
         <source>Extra clearance</source>
@@ -15050,8 +15126,28 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Profiilin sivu</translation>
     </message>
     <message>
+        <source>Click the flat face of the component that lies on the profile</source>
+        <translation>Napsauta komponentin tasaista tahkoa, joka on profiilia vasten</translation>
+    </message>
+    <message>
+        <source>Click its mount holes</source>
+        <translation>Napsauta sen kiinnitysreikiä</translation>
+    </message>
+    <message>
+        <source>Its holes on that face: a rim, a hole&apos;s wall or a slot&apos;s edge; same-size holes are marked</source>
+        <translation>Sen reiät tuolla tahkolla: reuna tai reiän seinämä, ura mistä tahansa särmästään; saman kokoiset reiät merkitään</translation>
+    </message>
+    <message>
+        <source>Click a side of the profile, not its end.</source>
+        <translation>Napsauta profiilin sivua, ei sen päätä.</translation>
+    </message>
+    <message>
         <source>Click a side of a profile; Shift+click mounts at once</source>
         <translation>Napsauta profiilin sivua; Shift+napsautus kiinnittää heti</translation>
+    </message>
+    <message>
+        <source>The end the Offset is measured from; a click on the side takes the nearest</source>
+        <translation>Pää, josta Siirtymä mitataan; napsautus sivulle valitsee lähimmän</translation>
     </message>
     <message>
         <source>Along the profile, to the component&apos;s near side from End A or End B</source>
@@ -15082,12 +15178,36 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Niittimutterin pää: tasainen kaulus tai ohut pienennetty kaulus</translation>
     </message>
     <message>
+        <source>How deep the profile&apos;s holes go: through its first wall, through the whole profile, or the Distance</source>
+        <translation>Kuinka syvälle profiilin reiät menevät: ensimmäisen seinämän läpi, koko profiilin läpi tai Etäisyyden verran</translation>
+    </message>
+    <message>
         <source>Screws</source>
         <translation>Ruuvit</translation>
     </message>
     <message>
         <source>Library screws in the holes, their length chosen for the component and hole</source>
         <translation>Kirjastoruuvit rei&apos;issä, pituus valitaan komponentin ja reiän mukaan</translation>
+    </message>
+    <message>
+        <source>ISO screw</source>
+        <translation>ISO-ruuvi</translation>
+    </message>
+    <message>
+        <source>Sized to the holes; its length worked out</source>
+        <translation>Mitoitettu reikien mukaan; pituus laskettu</translation>
+    </message>
+    <message>
+        <source>Opens the component picker: the library screws as pictures</source>
+        <translation>Avaa komponenttivalitsimen: kirjaston ruuvit kuvina</translation>
+    </message>
+    <message>
+        <source>An ISO screw, or a screw from your component libraries</source>
+        <translation>ISO-ruuvi tai ruuvi komponenttikirjastoistasi</translation>
+    </message>
+    <message>
+        <source>Auto: the size the component&apos;s holes clear; or a size for the profile&apos;s holes and screws</source>
+        <translation>Auto: koko, jonka välysreikä komponentin reikä on; tai koko profiilin rei&apos;ille ja ruuveille</translation>
     </message>
     <message>
         <source>Washer</source>
@@ -15112,6 +15232,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Mount</source>
         <translation>Kiinnitä</translation>
+    </message>
+    <message>
+        <source>Pick the component&apos;s mount face.</source>
+        <translation>Poimi komponentin kiinnitystahko.</translation>
+    </message>
+    <message>
+        <source>The component is mounted; its screws were left out: %1</source>
+        <translation>Komponentti on kiinnitetty; sen ruuvit jätettiin pois: %1</translation>
     </message>
     <message>
         <source>Click one of its holes on that face: all holes of its size are marked</source>
@@ -15312,8 +15440,48 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Tulostusmuoto</translation>
     </message>
     <message>
+        <source>%1 in</source>
+        <translation>%1 in</translation>
+    </message>
+    <message>
+        <source>From the thread library of %1, version %2.</source>
+        <translation>Kohteen %1 kierrekirjastosta, versio %2.</translation>
+    </message>
+    <message>
+        <source>These values detach the thread from the library size; Undo takes it back.</source>
+        <translation>Nämä arvot irrottavat kierteen kirjastokoosta; Kumoa palauttaa sen.</translation>
+    </message>
+    <message>
+        <source>Save as Size…</source>
+        <translation>Tallenna kooksi…</translation>
+    </message>
+    <message>
+        <source>Save as Size</source>
+        <translation>Tallenna kooksi</translation>
+    </message>
+    <message>
+        <source>A library size needs a designation</source>
+        <translation>Kirjastokoko tarvitsee merkinnän</translation>
+    </message>
+    <message>
+        <source>Save into</source>
+        <translation>Tallenna kohteeseen</translation>
+    </message>
+    <message>
+        <source>Into the list</source>
+        <translation>Luetteloon</translation>
+    </message>
+    <message>
+        <source>My Threads</source>
+        <translation>Omat kierteet</translation>
+    </message>
+    <message>
         <source>The size and pitch, such as M10x1.5; for a pitch not listed, set Thread Type to Custom</source>
         <translation>Koko ja nousu, esimerkiksi M10x1.5; jos nousua ei ole luettelossa, aseta Kierteen tyypiksi Mukautettu</translation>
+    </message>
+    <message>
+        <source>The custom thread&apos;s major diameter, on the profile it is based on</source>
+        <translation>Mukautetun kierteen ulkohalkaisija sen pohjana olevalla profiililla</translation>
     </message>
     <message>
         <source>Roof Sag</source>
@@ -16383,6 +16551,18 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>The boundaries of all the face&apos;s holes added together</source>
         <translation>Kaikkien tahkon reikien reunat yhteenlaskettuina</translation>
+    </message>
+    <message>
+        <source>, modeled</source>
+        <translation>, mallinnettu</translation>
+    </message>
+    <message>
+        <source>, cosmetic</source>
+        <translation>, kosmeettinen</translation>
+    </message>
+    <message>
+        <source>The thread on this face: its size and pitch, drawn as rings (cosmetic) or modeled</source>
+        <translation>Tämän tahkon kierre: sen koko ja nousu, piirrettynä renkaina (kosmeettinen) tai mallinnettuna</translation>
     </message>
     <message>
         <source>sketch elliptical arc</source>
@@ -19255,6 +19435,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Repeat Mounted Component</source>
         <translation>Toista kiinnitetty komponentti</translation>
+    </message>
+    <message>
+        <source>Pattern Mounted Component</source>
+        <translation>Kuvioi kiinnitetty komponentti</translation>
     </message>
     <message>
         <source>Rectangular Pattern</source>
@@ -22400,12 +22584,24 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>5 % osien pituuksien mediaanista</translation>
     </message>
     <message>
+        <source>The start of the path in the first picked piece&apos;s direction. Tangent keeps the direction there</source>
+        <translation>Radan alku ensimmäiseksi valitun osan suunnassa. Tangentti säilyttää suunnan tässä päässä</translation>
+    </message>
+    <message>
+        <source>The end of the path in the first picked piece&apos;s direction. Tangent keeps the direction there</source>
+        <translation>Radan loppu ensimmäiseksi valitun osan suunnassa. Tangentti säilyttää suunnan tässä päässä</translation>
+    </message>
+    <message>
         <source>Pick the joined pieces of one path, two or more.</source>
         <translation>Poimi yhden polun toisiinsa liittyvät osat, kaksi tai useampia.</translation>
     </message>
     <message>
         <source>The tolerance must be greater than 0.</source>
         <translation>Toleranssin on oltava suurempi kuin 0.</translation>
+    </message>
+    <message>
+        <source>Start and End apply to an open path whose pieces share their end points.</source>
+        <translation>Alku ja Loppu koskevat avointa rataa, jonka osat liittyvät toisiinsa päätepisteistään.</translation>
     </message>
     <message>
         <source>Convert to Curve in %1</source>
@@ -22600,10 +22796,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Tätä enemmän kääntyvä liitos jää nurkaksi</translation>
     </message>
     <message>
-        <source>Tangent keeps the direction of the end pieces; Auto where a piece is tangent to other geometry</source>
-        <translation>Tangentti säilyttää päätykappaleiden suunnan; Auto, kun kappale on tangentti muuhun geometriaan</translation>
-    </message>
-    <message>
         <source>Show Curvature</source>
         <translation>Näytä kaarevuus</translation>
     </message>
@@ -22618,10 +22810,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>The corner angle must be from 0 to 180 degrees.</source>
         <translation>Nurkan kulman on oltava 0–180 astetta.</translation>
-    </message>
-    <message>
-        <source>Ends applies to an open path whose pieces share their end points.</source>
-        <translation>Päät koskee avointa reittiä, jonka kappaleet jakavat päätepisteensä.</translation>
     </message>
     <message>
         <source>Extend to Meet</source>
@@ -28304,6 +28492,18 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Päivittää olemassa olevan kohteen sen arvoilla</translation>
     </message>
     <message>
+        <source>Update print settings only</source>
+        <translation>Päivitä vain tulostusasetukset</translation>
+    </message>
+    <message>
+        <source>Preserves the material and its appearances</source>
+        <translation>Säilyttää materiaalin ja sen ulkoasut</translation>
+    </message>
+    <message>
+        <source>Not set</source>
+        <translation>Ei asetettu</translation>
+    </message>
+    <message>
         <source>%1: %2, its base color is shown</source>
         <translation>%1: %2, sen perusväri näytetään</translation>
     </message>
@@ -28810,6 +29010,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>a spline is perpendicular only to a line: pick a line</source>
         <translation>splini on kohtisuora vain viivaan nähden: poimi viiva</translation>
+    </message>
+    <message>
+        <source>%1 added.</source>
+        <translation>%1 lisätty.</translation>
     </message>
     <message>
         <source>two lines, two circles or arcs, or two spline handles</source>
@@ -30839,6 +31043,98 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Suodata nimen mukaan</translation>
     </message>
     <message>
+        <source>The sheet&apos;s title, else the property Title, else the design&apos;s name</source>
+        <translation>Arkin otsikko, muuten ominaisuus Otsikko, muuten mallin nimi</translation>
+    </message>
+    <message>
+        <source>The design&apos;s or the component&apos;s name</source>
+        <translation>Mallin tai komponentin nimi</translation>
+    </message>
+    <message>
+        <source>The drawing&apos;s name</source>
+        <translation>Piirustuksen nimi</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s drawing number, else the part number</source>
+        <translation>Arkin piirustusnumero, muuten osanumero</translation>
+    </message>
+    <message>
+        <source>The property Part number</source>
+        <translation>Ominaisuus Osanumero</translation>
+    </message>
+    <message>
+        <source>The property Description, else the design&apos;s comments</source>
+        <translation>Ominaisuus Kuvaus, muuten mallin kommentit</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s Drawn By, else the property Author</source>
+        <translation>Arkin Piirtäjä, muuten ominaisuus Tekijä</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s date, else today&apos;s</source>
+        <translation>Arkin päivämäärä, muuten tämä päivä</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s scale</source>
+        <translation>Arkin mittakaava</translation>
+    </message>
+    <message>
+        <source>The sheet and the number of sheets, such as 1/2</source>
+        <translation>Arkki ja arkkien lukumäärä, esimerkiksi 1/2</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s number</source>
+        <translation>Arkin numero</translation>
+    </message>
+    <message>
+        <source>The number of sheets</source>
+        <translation>Arkkien lukumäärä</translation>
+    </message>
+    <message>
+        <source>The sheet&apos;s size</source>
+        <translation>Arkin koko</translation>
+    </message>
+    <message>
+        <source>The unit of the sheet&apos;s dimensions</source>
+        <translation>Arkin mittojen yksikkö</translation>
+    </message>
+    <message>
+        <source>The projection method</source>
+        <translation>Projektiomenetelmä</translation>
+    </message>
+    <message>
+        <source>The latest revision&apos;s letter</source>
+        <translation>Viimeisimmän revision kirjain</translation>
+    </message>
+    <message>
+        <source>The release of the version history the design is</source>
+        <translation>Versiohistorian julkaisu, jota malli vastaa</translation>
+    </message>
+    <message>
+        <source>The property Material, else the bodies&apos; materials</source>
+        <translation>Ominaisuus Materiaali, muuten kappaleiden materiaalit</translation>
+    </message>
+    <message>
+        <source>The property Mass, else the bodies&apos; mass</source>
+        <translation>Ominaisuus Massa, muuten kappaleiden massa</translation>
+    </message>
+    <message>
+        <source>The template&apos;s own property, filled in per sheet</source>
+        <translation>Pohjan oma ominaisuus, täytetään arkeittain</translation>
+    </message>
+    <message>
+        <source>Insert Property</source>
+        <translation>Lisää ominaisuus</translation>
+    </message>
+    <message>
+        <source>Shows</source>
+        <translation>Näyttää</translation>
+    </message>
+    <message>
+        <source>Any other name in braces shows the component&apos;s property of that name.</source>
+        <translation>Mikä tahansa muu nimi aaltosulkeissa näyttää komponentin saman nimisen ominaisuuden.</translation>
+    </message>
+    <message>
         <source>User parameter</source>
         <translation>Käyttäjäparametri</translation>
     </message>
@@ -30853,6 +31149,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Insert</source>
         <translation>Lisää</translation>
+    </message>
+    <message>
+        <source>Insert Pr&amp;operty…</source>
+        <translation>Lisää &amp;ominaisuus…</translation>
     </message>
     <message>
         <source>This design has no parameter %1: the sheet shows its reference as written.</source>
@@ -33411,6 +33711,38 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <source>Drag: the %1 follows in steps of the grid (Shift or Alt: freely).</source>
         <translation>Veto: %1 seuraa ruudukon askelin (Shift tai Alt: vapaasti).</translation>
     </message>
+    <message>
+        <source>Unified</source>
+        <translation>Unified</translation>
+    </message>
+    <message>
+        <source>Whitworth</source>
+        <translation>Whitworth</translation>
+    </message>
+    <message>
+        <source>Trapezoidal</source>
+        <translation>Trapetsi</translation>
+    </message>
+    <message>
+        <source>ISO Metric</source>
+        <translation>ISO-metrinen</translation>
+    </message>
+    <message>
+        <source>%1 TPI</source>
+        <translation>%1 TPI</translation>
+    </message>
+    <message>
+        <source>The standard whose profile and classes the size takes</source>
+        <translation>Standardi, jonka profiilin ja luokat koko ottaa</translation>
+    </message>
+    <message>
+        <source>The size&apos;s name, unique within its list, such as RMS 0.8 in - 36</source>
+        <translation>Koon nimi, yksilöllinen luettelossaan, esimerkiksi RMS 0.8 in - 36</translation>
+    </message>
+    <message>
+        <source>threads per inch</source>
+        <translation>kierrettä tuumalla</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -33954,12 +34286,12 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Lopeta luonnos</translation>
     </message>
     <message>
-        <source>Profile</source>
-        <translation>Profiili</translation>
-    </message>
-    <message>
         <source>Timber</source>
         <translation>Puurakenteet</translation>
+    </message>
+    <message>
+        <source>Place</source>
+        <translation>Sijoita</translation>
     </message>
     <message>
         <source>Connect</source>
@@ -39794,6 +40126,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Liitä %1 kappaletta</translation>
     </message>
     <message>
+        <source>Show Warning History</source>
+        <translation>Näytä varoitushistoria</translation>
+    </message>
+    <message>
         <source>Save as Holder…</source>
         <translation>Tallenna pitimenä…</translation>
     </message>
@@ -40087,6 +40423,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Valitse</translation>
     </message>
     <message>
+        <source>The set has no bodies or components</source>
+        <translation>Joukossa ei ole kappaleita eikä komponentteja</translation>
+    </message>
+    <message>
         <source>Add Selection</source>
         <translation>Lisää valinta</translation>
     </message>
@@ -40215,6 +40555,62 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>The results have no bodies to give an appearance.</source>
         <translation>Tuloksissa ei ole kappaleita, joille antaa ulkoasu.</translation>
+    </message>
+    <message>
+        <source>Point: %1</source>
+        <translation>Piste: %1</translation>
+    </message>
+    <message>
+        <source>Hole: %1</source>
+        <translation>Reikä: %1</translation>
+    </message>
+    <message>
+        <source>Joint: %1</source>
+        <translation>Liitos: %1</translation>
+    </message>
+    <message>
+        <source>Component: %1</source>
+        <translation>Komponentti: %1</translation>
+    </message>
+    <message>
+        <source>Mount setup: %1</source>
+        <translation>Kiinnityksen määritys: %1</translation>
+    </message>
+    <message>
+        <source>Copied feature: %1</source>
+        <translation>Kopioitu piirre: %1</translation>
+    </message>
+    <message>
+        <source>Fastener: %1</source>
+        <translation>Kiinnike: %1</translation>
+    </message>
+    <message>
+        <source>Mount %1</source>
+        <translation>Kiinnitys %1</translation>
+    </message>
+    <message>
+        <source>Edit on Its Own</source>
+        <translation>Muokkaa erikseen</translation>
+    </message>
+    <message>
+        <source>Edit %1 on its own?</source>
+        <translation>Muokataanko kohdetta %1 erikseen?</translation>
+    </message>
+    <message>
+        <source>%1 is part of the mount of %2. Editing it on its own turns the mount into separate features: the joint, the points, the holes and the fasteners stay as they are, but Mount Component no longer edits them, and a change to the mount is then made to each of them on its own.
+
+Undo takes back the edit and the separation together.</source>
+        <translation>%1 kuuluu kohteen %2 kiinnitykseen. Sen muokkaaminen erikseen muuttaa kiinnityksen erillisiksi piirteiksi: liitos, pisteet, reiät ja kiinnikkeet pysyvät ennallaan, mutta Kiinnitä komponentti ei enää muokkaa niitä, ja kiinnityksen muutos tehdään sen jälkeen kuhunkin niistä erikseen.
+
+Kumoa peruu muokkauksen ja erottamisen yhdessä.</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Jatka</translation>
+    </message>
+    <message>
+        <source>The mount of %1 is now separate features: Undo takes that back as a step of its own.</source>
+        <translation>Kohteen %1 kiinnitys on nyt erillisiä piirteitä: Kumoa peruu sen omana vaiheenaan.</translation>
     </message>
     <message>
         <source>Select the component to replace, in the Browser or the view.</source>
@@ -40794,6 +41190,22 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Eristetty kappale</translation>
     </message>
     <message>
+        <source>%1, a mesh body, made by %2</source>
+        <translation>%1, verkkokappale, tekijänä %2</translation>
+    </message>
+    <message>
+        <source>%1, a mesh body</source>
+        <translation>%1, verkkokappale</translation>
+    </message>
+    <message>
+        <source>%1, a surface body, made by %2</source>
+        <translation>%1, pintakappale, tekijänä %2</translation>
+    </message>
+    <message>
+        <source>%1, a surface body</source>
+        <translation>%1, pintakappale</translation>
+    </message>
+    <message>
         <source>Grain along a chosen direction</source>
         <translation>Syysuunta valittua suuntaa pitkin</translation>
     </message>
@@ -40804,6 +41216,26 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>%1 of %2&apos;s origin</source>
         <translation>%1, komponentin %2 origo</translation>
+    </message>
+    <message>
+        <source>Hide the joints in the view</source>
+        <translation>Piilota liitokset näkymästä</translation>
+    </message>
+    <message>
+        <source>Show every joint in the view</source>
+        <translation>Näytä kaikki liitokset näkymässä</translation>
+    </message>
+    <message>
+        <source>Shown with the Joints folder: click to hide this joint only</source>
+        <translation>Näkyy Liitokset-kansion mukana: napsauta piilottaaksesi vain tämän liitoksen</translation>
+    </message>
+    <message>
+        <source>Hide the joint in the view</source>
+        <translation>Piilota liitos näkymästä</translation>
+    </message>
+    <message>
+        <source>Show the joint in the view</source>
+        <translation>Näytä liitos näkymässä</translation>
     </message>
     <message>
         <source>Root of the design (%1); click the icon to change the preset</source>
@@ -45129,6 +45561,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Peruuta</translation>
     </message>
     <message>
+        <source>%1 (Enter; Shift-click: %1 and keep the panel for the next one)</source>
+        <translation>%1 (Enter; Shift+napsautus: %1 ja pidä paneeli auki seuraavaa varten)</translation>
+    </message>
+    <message>
         <source>%1 (Enter)</source>
         <translation>%1 (Enter)</translation>
     </message>
@@ -47002,6 +47438,14 @@ Napsautus: %2</translation>
         <translation>Sulje välilehti</translation>
     </message>
     <message>
+        <source>Open designs: every open design in a list, with a search</source>
+        <translation>Avoimet mallit: kaikki avoimet mallit luettelona ja hakuna</translation>
+    </message>
+    <message>
+        <source>Open Designs</source>
+        <translation>Avoimet mallit</translation>
+    </message>
+    <message>
         <source>Close Others</source>
         <translation>Sulje muut</translation>
     </message>
@@ -48856,6 +49300,30 @@ Napsautus: %2</translation>
         <translation>kirjaston</translation>
     </message>
     <message>
+        <source>%1: %2</source>
+        <translation>%1: %2</translation>
+    </message>
+    <message>
+        <source>Newer versions in the Community library:
+%1
+
+Choose one in Version; Insert gets it. Components already in a design keep their versions.</source>
+        <translation>Uudemmat versiot Yhteisökirjastossa:
+%1
+
+Valitse yksi kohdassa Versio; Lisää hakee sen. Suunnitelmassa jo olevat komponentit säilyttävät versionsa.</translation>
+    </message>
+    <message>
+        <source>The Community libraries on this computer have no newer versions.</source>
+        <translation>Tämän tietokoneen Yhteisökirjastoissa ei ole uudempia versioita.</translation>
+    </message>
+    <message>
+        <source>Could not check:
+%1</source>
+        <translation>Tarkistus ei onnistunut:
+%1</translation>
+    </message>
+    <message>
         <source>none</source>
         <translation>ei mitään</translation>
     </message>
@@ -49353,6 +49821,10 @@ Valitse sitten komponentin koko ja vaihtoehdot; Lisää sijoittaa sen.</translat
         <translation>päivitettävissä</translation>
     </message>
     <message>
+        <source>a newer version in the Community library: %1 (not downloaded)</source>
+        <translation>uudempi versio Yhteisökirjastossa: %1 (ei ladattu)</translation>
+    </message>
+    <message>
         <source>newest version</source>
         <translation>uusin versio</translation>
     </message>
@@ -49379,6 +49851,50 @@ Valitse sitten komponentin koko ja vaihtoehdot; Lisää sijoittaa sen.</translat
     <message>
         <source>No changes chosen.</source>
         <translation>Muutoksia ei valittu.</translation>
+    </message>
+    <message>
+        <source>Check for Newer Versions</source>
+        <translation>Tarkista uudemmat versiot</translation>
+    </message>
+    <message>
+        <source>Could not read the newer versions of a Community library in MitCad Cloud: %1</source>
+        <translation>Yhteisökirjaston uudempien versioiden lukeminen MitCad Cloudista ei onnistunut: %1</translation>
+    </message>
+    <message>
+        <source>Get Library</source>
+        <translation>Hae kirjasto</translation>
+    </message>
+    <message>
+        <source>Getting a library of the Community library needs a MitCad Cloud account.
+
+Sign in now?</source>
+        <translation>Kirjaston hakeminen yhteisökirjastosta vaatii MitCad Cloud -tilin.
+
+Kirjaudutaanko nyt?</translation>
+    </message>
+    <message>
+        <source>%1 %2 (%3)</source>
+        <translation>%1 %2 (%3)</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Get the library %1 from the MitCad Cloud Community library?
+
+The component changes to it only with Update.</source>
+        <translation>Haetaanko kirjasto %1 MitCad Cloudin Yhteisökirjastosta?
+
+Komponentti vaihtuu siihen vain Päivitä-toiminnolla.</translation>
+    </message>
+    <message>
+        <source>Getting %1 from MitCad Cloud…</source>
+        <translation>Haetaan kohdetta %1 MitCad Cloudista…</translation>
+    </message>
+    <message>
+        <source>Could not get %1: %2</source>
+        <translation>Kohdetta %1 ei voitu hakea: %2</translation>
     </message>
     <message>
         <source>Get Missing Libraries</source>
@@ -51226,6 +51742,14 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Etsii ja lisää MitCad Cloudin yhteisökirjaston komponentteja</translation>
     </message>
     <message>
+        <source>Thread Library…</source>
+        <translation>Kierrekirjasto…</translation>
+    </message>
+    <message>
+        <source>Your own thread sizes: create, edit, import, export and update them</source>
+        <translation>Omat kierrekoot: luo, muokkaa, tuo, vie ja päivitä ne</translation>
+    </message>
+    <message>
         <source>&amp;Insert from Library…</source>
         <translation>L&amp;isää kirjastosta…</translation>
     </message>
@@ -51248,6 +51772,10 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>&amp;Material Library…</source>
         <translation>&amp;Materiaalikirjasto…</translation>
+    </message>
+    <message>
+        <source>Thr&amp;ead Library…</source>
+        <translation>Kierre&amp;kirjasto…</translation>
     </message>
     <message>
         <source>P&amp;rinter Library…</source>
@@ -60093,6 +60621,50 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <source>Whether the view picks the selected components; off, it passes them by</source>
         <translation>Valitseeko näkymä valitut komponentit; pois päältä se ohittaa ne</translation>
     </message>
+    <message>
+        <source>Show Warning History</source>
+        <translation>Näytä varoitushistoria</translation>
+    </message>
+    <message>
+        <source>Open Designs…</source>
+        <translation>Avoimet mallit…</translation>
+    </message>
+    <message>
+        <source>Lists every open design, with a search, and shows the one chosen</source>
+        <translation>Luettelee kaikki avoimet mallit hakukentän kanssa ja näyttää valitun</translation>
+    </message>
+    <message>
+        <source>Next Design</source>
+        <translation>Seuraava malli</translation>
+    </message>
+    <message>
+        <source>Shows the design shown before this one, or the next tab in tab order</source>
+        <translation>Näyttää tätä edellä näytetyn mallin tai välilehtijärjestyksessä seuraavan välilehden</translation>
+    </message>
+    <message>
+        <source>Previous Design</source>
+        <translation>Edellinen malli</translation>
+    </message>
+    <message>
+        <source>Shows the design shown least recently, or the previous tab in tab order</source>
+        <translation>Näyttää kauimmin sitten näytetyn mallin tai välilehtijärjestyksessä edellisen välilehden</translation>
+    </message>
+    <message>
+        <source>Next Tab</source>
+        <translation>Seuraava välilehti</translation>
+    </message>
+    <message>
+        <source>Shows the design of the tab on the right</source>
+        <translation>Näyttää oikealla olevan välilehden mallin</translation>
+    </message>
+    <message>
+        <source>Previous Tab</source>
+        <translation>Edellinen välilehti</translation>
+    </message>
+    <message>
+        <source>Shows the design of the tab on the left</source>
+        <translation>Näyttää vasemmalla olevan välilehden mallin</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -60940,6 +61512,18 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>Messages</source>
         <translation>Viestit</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Varoitukset</translation>
+    </message>
+    <message>
+        <source>Drag to move the list</source>
+        <translation>Vedä siirtääksesi luetteloa</translation>
+    </message>
+    <message>
+        <source>No warnings yet in this session.</source>
+        <translation>Tässä istunnossa ei ole vielä varoituksia.</translation>
     </message>
     <message>
         <source>No messages yet in this session.</source>
@@ -61838,6 +62422,21 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::OpenDesignsPopup</name>
+    <message>
+        <source>Open designs</source>
+        <translation>Avoimet mallit</translation>
+    </message>
+    <message>
+        <source>Switch designs</source>
+        <translation>Vaihda mallia</translation>
+    </message>
+    <message>
+        <source>Search open designs</source>
+        <translation>Hae avoimista malleista</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::OpeningsWindow</name>
     <message>
         <source>Openings</source>
@@ -62460,12 +63059,32 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Vie parametrit CSV-tiedostoon</translation>
     </message>
     <message>
-        <source>Search parameters</source>
-        <translation>Hae parametreja</translation>
-    </message>
-    <message>
         <source>Search</source>
         <translation>Haku</translation>
+    </message>
+    <message>
+        <source>Find text on every tab: the tabs with a match are marked</source>
+        <translation>Etsi tekstiä kaikilta välilehdiltä: osumia sisältävät välilehdet merkitään</translation>
+    </message>
+    <message>
+        <source>Standard view</source>
+        <translation>Vakionäkymä</translation>
+    </message>
+    <message>
+        <source>Saved groups on User Parameters, each owner&apos;s parameters on Model Parameters</source>
+        <translation>Tallennetut ryhmät Käyttäjäparametrit-välilehdellä, kunkin omistajan parametrit Malliparametrit-välilehdellä</translation>
+    </message>
+    <message>
+        <source>Each place in the model with the parameters it uses</source>
+        <translation>Jokainen mallin kohta ja sen käyttämät parametrit</translation>
+    </message>
+    <message>
+        <source>Each parameter with the places that use it</source>
+        <translation>Jokainen parametri ja kohdat, jotka sitä käyttävät</translation>
+    </message>
+    <message>
+        <source>Standard view shows saved groups and owners; the other two show where parameters are used</source>
+        <translation>Vakionäkymä näyttää tallennetut ryhmät ja omistajat; kaksi muuta näyttävät, missä parametreja käytetään</translation>
     </message>
     <message>
         <source>Only limited</source>
@@ -62548,16 +63167,8 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Minimin ja maksimin väliltä</translation>
     </message>
     <message>
-        <source>Edit &amp;Formula…</source>
-        <translation>Muokkaa &amp;kaavaa…</translation>
-    </message>
-    <message>
         <source>Edit the selected parameter&apos;s formula and limits</source>
         <translation>Muokkaa valitun parametrin kaavaa ja rajoja</translation>
-    </message>
-    <message>
-        <source>&amp;Parameters</source>
-        <translation>&amp;Parametrit</translation>
     </message>
     <message>
         <source>Published: on the design&apos;s form and listed first</source>
@@ -62568,20 +63179,16 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Julkaistu</translation>
     </message>
     <message>
-        <source>No published parameters yet. Click a parameter&apos;s ★ in the Parameters tab to put it on the form.</source>
-        <translation>Ei vielä julkaistuja parametreja. Lisää parametri lomakkeelle napsauttamalla sen ★-merkkiä Parametrit-välilehdellä.</translation>
-    </message>
-    <message>
-        <source>For&amp;m</source>
-        <translation>Lo&amp;make</translation>
-    </message>
-    <message>
         <source>&amp;Tables</source>
         <translation>&amp;Taulukot</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>OK</translation>
+    </message>
+    <message>
+        <source>Search the parameters, the form and the tables</source>
+        <translation>Hae parametreista, lomakkeesta ja taulukoista</translation>
     </message>
     <message>
         <source>Published: on the design&apos;s form</source>
@@ -62643,20 +63250,12 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Ryhmittely</translation>
     </message>
     <message>
-        <source>No grouping</source>
-        <translation>Ei ryhmittelyä</translation>
-    </message>
-    <message>
         <source>Group by model location</source>
         <translation>Ryhmittele sijainnin mukaan mallissa</translation>
     </message>
     <message>
         <source>Group by parameter name</source>
         <translation>Ryhmittele parametrin nimen mukaan</translation>
-    </message>
-    <message>
-        <source>Group the parameters by the places that use them, or list each one&apos;s uses</source>
-        <translation>Ryhmittele parametrit niitä käyttävien paikkojen mukaan tai luettele kunkin käyttökohteet</translation>
     </message>
     <message>
         <source>Parameters grouped</source>
@@ -62673,6 +63272,14 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>Delete a user parameter (when nothing uses it)</source>
         <translation>Poista käyttäjäparametri (kun mikään ei käytä sitä)</translation>
+    </message>
+    <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters or Model Parameters tab to put it on the form.</source>
+        <translation>Ei vielä julkaistuja parametreja. Napsauta parametrin ★-merkkiä Käyttäjäparametrit- tai Malliparametrit-välilehdellä, niin se tulee lomakkeelle.</translation>
+    </message>
+    <message>
+        <source>&amp;Edit Formula…</source>
+        <translation>&amp;Muokkaa kaavaa…</translation>
     </message>
     <message>
         <source>Uses %1</source>
@@ -62741,6 +63348,10 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>A new user parameter: its name, Tab, its expression, Enter</source>
         <translation>Uusi käyttäjäparametri: sen nimi, Tab, sen lauseke, Enter</translation>
+    </message>
+    <message>
+        <source>A new user parameter in %1: its name, Tab, its expression, Enter</source>
+        <translation>Uusi käyttäjäparametri ryhmässä %1: sen nimi, Tab, sen lauseke, Enter</translation>
     </message>
     <message>
         <source>Give the new parameter a name.</source>
@@ -62838,16 +63449,28 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>%1: hylätään: %2</translation>
     </message>
     <message>
-        <source>Group the user parameters alone, or all parameters</source>
-        <translation>Ryhmittele vain käyttäjäparametrit tai kaikki parametrit</translation>
+        <source>User parameters groups User Parameters alone; All parameters groups both tabs</source>
+        <translation>Käyttäjäparametrit ryhmittelee vain Käyttäjäparametrit-välilehden; Kaikki parametrit ryhmittelee molemmat välilehdet</translation>
+    </message>
+    <message>
+        <source>Choose Standard view to make and see groups of user parameters</source>
+        <translation>Valitse Vakionäkymä, niin voit luoda ja nähdä käyttäjäparametrien ryhmiä</translation>
+    </message>
+    <message>
+        <source>&amp;User Parameters</source>
+        <translation>&amp;Käyttäjäparametrit</translation>
+    </message>
+    <message>
+        <source>&amp;Model Parameters</source>
+        <translation>&amp;Malliparametrit</translation>
+    </message>
+    <message>
+        <source>&amp;Form</source>
+        <translation>&amp;Lomake</translation>
     </message>
     <message>
         <source>Choose a grouping to group the user parameters or all parameters</source>
         <translation>Valitse ryhmittely, niin voit ryhmitellä käyttäjäparametrit tai kaikki parametrit</translation>
-    </message>
-    <message>
-        <source>Choose No grouping to make and see groups of user parameters</source>
-        <translation>Valitse Ei ryhmittelyä, niin voit tehdä ja nähdä käyttäjäparametrien ryhmiä</translation>
     </message>
     <message>
         <source>Nothing in the design uses %1</source>
@@ -63049,6 +63672,13 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>Component Picker - %1</source>
         <translation>Komponenttivalitsin - %1</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PointerNotice</name>
+    <message>
+        <source>Message</source>
+        <translation>Viesti</translation>
     </message>
 </context>
 <context>
@@ -64163,8 +64793,8 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Lasketut arvot</translation>
     </message>
     <message>
-        <source>Also the values worked out from the design: volume, area, mass, a member&apos;s length</source>
-        <translation>Myös mallista lasketut arvot: tilavuus, pinta-ala, massa, rakenneosan pituus</translation>
+        <source>Also the values worked out from the design: volume, area, mass, length, thickness</source>
+        <translation>Myös mallista lasketut arvot: tilavuus, pinta-ala, massa, pituus, paksuus</translation>
     </message>
     <message>
         <source>Property</source>
@@ -64233,6 +64863,10 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>%1 gave %2</source>
         <translation>%1 antoi %2</translation>
+    </message>
+    <message>
+        <source>Written as %1</source>
+        <translation>Kirjoitettu muodossa %1</translation>
     </message>
     <message>
         <source>Own type, based on %1</source>
@@ -67739,6 +68373,10 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Näyttää esiasetukset, joiden nimessä on teksti</translation>
     </message>
     <message>
+        <source>Select Changed Presets</source>
+        <translation>Valitse muuttuneet esiasetukset</translation>
+    </message>
+    <message>
         <source>Presets</source>
         <translation>Esiasetukset</translation>
     </message>
@@ -67843,6 +68481,58 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>One material, a variant per printer and nozzle</source>
         <translation>Yksi materiaali, muunnelma kullekin tulostimelle ja suuttimelle</translation>
+    </message>
+    <message>
+        <source>Material defaults</source>
+        <translation>Materiaalin oletusasetukset</translation>
+    </message>
+    <message>
+        <source>%1 — %2 — %3</source>
+        <translation>%1 — %2 — %3</translation>
+    </message>
+    <message>
+        <source>This design: %1</source>
+        <translation>Tämä malli: %1</translation>
+    </message>
+    <message>
+        <source>%1: %2 → %3</source>
+        <translation>%1: %2 → %3</translation>
+    </message>
+    <message>
+        <source>Kept to preserve the other variants</source>
+        <translation>Säilytetään, jotta muut variantit eivät muutu</translation>
+    </message>
+    <message>
+        <source>Review Print Settings</source>
+        <translation>Tarkista tulostusasetukset</translation>
+    </message>
+    <message>
+        <source>Current → incoming values. A difference may be a local edit or a slicer change. There is no previous import snapshot to tell them apart.</source>
+        <translation>Nykyiset → tuotavat arvot. Ero voi johtua paikallisesta muokkauksesta tai viipaloijassa tehdystä muutoksesta. Edellisen tuonnin arvoja ei ole tallennettu eron syyn selvittämiseksi.</translation>
+    </message>
+    <message>
+        <source>Print settings differences</source>
+        <translation>Tulostusasetusten erot</translation>
+    </message>
+    <message>
+        <source>The selected print settings already match.</source>
+        <translation>Valitut tulostusasetukset ovat jo samat.</translation>
+    </message>
+    <message>
+        <source>&amp;Update Print Settings</source>
+        <translation>&amp;Päivitä tulostusasetukset</translation>
+    </message>
+    <message>
+        <source>&amp;Back</source>
+        <translation>&amp;Takaisin</translation>
+    </message>
+    <message>
+        <source>Different print settings</source>
+        <translation>Erilaiset tulostusasetukset</translation>
+    </message>
+    <message>
+        <source>Same print settings</source>
+        <translation>Samat tulostusasetukset</translation>
     </message>
     <message>
         <source>&amp;Merge</source>
@@ -69527,8 +70217,8 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Uusi sarake nykyisen jälkeen</translation>
     </message>
     <message>
-        <source>Re&amp;move Column</source>
-        <translation>Poist&amp;a sarake</translation>
+        <source>Remove &amp;Column</source>
+        <translation>Poista &amp;sarake</translation>
     </message>
     <message>
         <source>Remove the current column (when no parameter uses it)</source>
@@ -69774,6 +70464,249 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     </message>
 </context>
 <context>
+    <name>mitcad::ThreadLibraryDialog</name>
+    <message>
+        <source>Thread Library</source>
+        <translation>Kierrekirjasto</translation>
+    </message>
+    <message>
+        <source>Designation</source>
+        <translation>Merkintä</translation>
+    </message>
+    <message>
+        <source>Based On</source>
+        <translation>Pohjana</translation>
+    </message>
+    <message>
+        <source>Major Diameter</source>
+        <translation>Ulkohalkaisija</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <translation>Nousu</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Versio</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Tila</translation>
+    </message>
+    <message>
+        <source>Thread</source>
+        <translation>Kierre</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Koko</translation>
+    </message>
+    <message>
+        <source>New List</source>
+        <translation>Uusi luettelo</translation>
+    </message>
+    <message>
+        <source>An empty list of thread sizes in the selected place</source>
+        <translation>Tyhjä kierrekokojen luettelo valittuun paikkaan</translation>
+    </message>
+    <message>
+        <source>New Size</source>
+        <translation>Uusi koko</translation>
+    </message>
+    <message>
+        <source>A thread size of your own in the selected list</source>
+        <translation>Oma kierrekoko valitussa luettelossa</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Monista</translation>
+    </message>
+    <message>
+        <source>A copy of the selected size, or of a built-in size, under a new id</source>
+        <translation>Kopio valitusta koosta tai sisäänrakennetusta koosta uudella tunnuksella</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Muokkaa</translation>
+    </message>
+    <message>
+        <source>Change the selected size; a change of its values raises its version</source>
+        <translation>Muuta valittua kokoa; arvojen muutos nostaa sen versiota</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Poista</translation>
+    </message>
+    <message>
+        <source>Delete the selected size or list; designs keep their copies</source>
+        <translation>Poista valittu koko tai luettelo; mallit säilyttävät kopionsa</translation>
+    </message>
+    <message>
+        <source>Copy to Other Place</source>
+        <translation>Kopioi toiseen paikkaan</translation>
+    </message>
+    <message>
+        <source>Copy the selected size with its id and version to the other place</source>
+        <translation>Kopioi valittu koko tunnuksineen ja versioineen toiseen paikkaan</translation>
+    </message>
+    <message>
+        <source>Export List…</source>
+        <translation>Vie luettelo…</translation>
+    </message>
+    <message>
+        <source>Write the selected list as stored to a file of your choice</source>
+        <translation>Kirjoita valittu luettelo sellaisenaan valitsemaasi tiedostoon</translation>
+    </message>
+    <message>
+        <source>Import List…</source>
+        <translation>Tuo luettelo…</translation>
+    </message>
+    <message>
+        <source>Read a list file into My library or This project</source>
+        <translation>Lue luettelotiedosto paikkaan Oma kirjasto tai Tämä projekti</translation>
+    </message>
+    <message>
+        <source>Show Folder</source>
+        <translation>Näytä kansio</translation>
+    </message>
+    <message>
+        <source>Open the folder of the selected place&apos;s thread lists</source>
+        <translation>Avaa valitun paikan kierreluetteloiden kansio</translation>
+    </message>
+    <message>
+        <source>Refresh</source>
+        <translation>Lataa uudelleen</translation>
+    </message>
+    <message>
+        <source>Read the thread lists again, also those put in the folder by hand</source>
+        <translation>Lue kierreluettelot uudelleen, myös käsin kansioon lisätyt</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Päivitä</translation>
+    </message>
+    <message>
+        <source>Take the newer library size for the selected threads</source>
+        <translation>Ota valituille kierteille uudempi kirjastokoko</translation>
+    </message>
+    <message>
+        <source>Update All</source>
+        <translation>Päivitä kaikki</translation>
+    </message>
+    <message>
+        <source>Take the newer library sizes for every listed thread</source>
+        <translation>Ota uudemmat kirjastokoot kaikille luetelluille kierteille</translation>
+    </message>
+    <message>
+        <source>Keep These</source>
+        <translation>Säilytä nämä</translation>
+    </message>
+    <message>
+        <source>Keep the selected threads&apos; own values; this version is not offered again</source>
+        <translation>Säilytä valittujen kierteiden omat arvot; tätä versiota ei tarjota uudelleen</translation>
+    </message>
+    <message>
+        <source>Newer library sizes for threads of this design</source>
+        <translation>Uudempia kirjastokokoja tämän mallin kierteille</translation>
+    </message>
+    <message>
+        <source>The design is in no project</source>
+        <translation>Malli ei ole missään projektissa</translation>
+    </message>
+    <message>
+        <source>No folder</source>
+        <translation>Ei kansiota</translation>
+    </message>
+    <message>
+        <source>Conflicting: correct its id or version</source>
+        <translation>Ristiriita: korjaa sen tunnus tai versio</translation>
+    </message>
+    <message>
+        <source>Shadowed by This project&apos;s size of the same id</source>
+        <translation>Peitetty: Tämä projekti sisältää koon samalla tunnuksella</translation>
+    </message>
+    <message>
+        <source>%1: not loaded: %2</source>
+        <translation>%1: ei ladattu: %2</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 → %2</translation>
+    </message>
+    <message>
+        <source>Name of the list</source>
+        <translation>Luettelon nimi</translation>
+    </message>
+    <message>
+        <source>Built-in size</source>
+        <translation>Sisäänrakennettu koko</translation>
+    </message>
+    <message>
+        <source>Into the list</source>
+        <translation>Luetteloon</translation>
+    </message>
+    <message>
+        <source>My Threads</source>
+        <translation>Omat kierteet</translation>
+    </message>
+    <message>
+        <source>Edit Size</source>
+        <translation>Muokkaa kokoa</translation>
+    </message>
+    <message>
+        <source>Delete the thread size %1? Designs that use it keep their copies.</source>
+        <translation>Poistetaanko kierrekoko %1? Sitä käyttävät mallit säilyttävät kopionsa.</translation>
+    </message>
+    <message>
+        <source>Delete the thread list %1 and its sizes? Designs that use them keep their copies.</source>
+        <translation>Poistetaanko kierreluettelo %1 ja sen koot? Niitä käyttävät mallit säilyttävät kopionsa.</translation>
+    </message>
+    <message>
+        <source>Export List</source>
+        <translation>Vie luettelo</translation>
+    </message>
+    <message>
+        <source>Thread lists (*.json)</source>
+        <translation>Kierreluettelot (*.json)</translation>
+    </message>
+    <message>
+        <source>Import List</source>
+        <translation>Tuo luettelo</translation>
+    </message>
+    <message>
+        <source>Nothing was imported: %1</source>
+        <translation>Mitään ei tuotu: %1</translation>
+    </message>
+    <message>
+        <source>Sizes of the file have the id of a size of %1 with other values (%2 in all). Keep the existing sizes, replace them with the file&apos;s, or keep both?</source>
+        <translation>Tiedoston koilla on sama tunnus kuin kohteen %1 koolla mutta eri arvot (yhteensä %2). Säilytetäänkö nykyiset koot, korvataanko ne tiedoston koilla vai säilytetäänkö molemmat?</translation>
+    </message>
+    <message>
+        <source>Keep Existing</source>
+        <translation>Säilytä nykyiset</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Korvaa</translation>
+    </message>
+    <message>
+        <source>Keep Both</source>
+        <translation>Säilytä molemmat</translation>
+    </message>
+    <message>
+        <source>The design is in no project.</source>
+        <translation>Malli ei ole missään projektissa.</translation>
+    </message>
+    <message>
+        <source>There is no folder for My library.</source>
+        <translation>Kohteelle Oma kirjasto ei ole kansiota.</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::TimelineHistoryList</name>
     <message>
         <source>History list</source>
@@ -69814,6 +70747,10 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
 </context>
 <context>
     <name>mitcad::TimelineStrip</name>
+    <message>
+        <source>Mount %1</source>
+        <translation>Kiinnitys %1</translation>
+    </message>
     <message numerus="yes">
         <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;%n feature(s); double-click to open</source>
         <translation>
@@ -69844,6 +70781,21 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>&lt;br&gt;Project Again (right-click) projects them again, keeping their constraints and dimensions</source>
         <translation>&lt;br&gt;Projisoi uudelleen (hiiren oikea painike) projisoi ne uudelleen säilyttäen niiden rajoitteet ja mitat</translation>
+    </message>
+    <message>
+        <source>Right-click it and choose Bring the Holes Along.</source>
+        <translation>Napsauta sitä hiiren kakkospainikkeella ja valitse Ota reiät mukaan.</translation>
+    </message>
+    <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to edit the mount</source>
+        <translation>
+            <numerusform>&lt;br&gt;%n piirre; muokkaa kiinnitystä napsauttamalla</numerusform>
+            <numerusform>&lt;br&gt;%n piirrettä; muokkaa kiinnitystä napsauttamalla</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>A mount&apos;s cell does not move: Mount Component keeps its features where they are.</source>
+        <translation>Kiinnityksen solu ei siirry: Kiinnitä komponentti pitää sen piirteet paikallaan.</translation>
     </message>
     <message>
         <source>It cannot go there.</source>
@@ -71742,6 +72694,30 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Luonnoksen &amp;pituuksien oletusdesimaalit:</translation>
     </message>
     <message>
+        <source>In recently used order</source>
+        <translation>Viimeksi käytetyn mukaan</translation>
+    </message>
+    <message>
+        <source>In tab order</source>
+        <translation>Välilehtijärjestyksessä</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab shows the design shown before; held, it lists the designs in the order they were shown</source>
+        <translation>Ctrl+Tab näyttää aiemmin näytetyn mallin; pidettynä se luettelee mallit näyttöjärjestyksessä</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab shows the next tab to the right, the last one the first</source>
+        <translation>Ctrl+Tab näyttää seuraavan välilehden oikealla, viimeisestä ensimmäiseen</translation>
+    </message>
+    <message>
+        <source>The order Next Design and Previous Design go through the window&apos;s designs</source>
+        <translation>Järjestys, jossa Seuraava malli ja Edellinen malli käyvät läpi ikkunan mallit</translation>
+    </message>
+    <message>
+        <source>Ctrl+Tab switches:</source>
+        <translation>Ctrl+Tab vaihtaa:</translation>
+    </message>
+    <message>
         <source>What MitCad does when it starts without a file; the Start page when that fails</source>
         <translation>Mitä MitCad tekee käynnistyessään ilman tiedostoa; aloitussivu, jos se ei onnistu</translation>
     </message>
@@ -71758,6 +72734,34 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Komennossa pelkkä Ctrl painettuna piilottaa esikatselun, kunnes Ctrl vapautetaan</translation>
     </message>
     <message>
+        <source>Keep the selection after a constraint</source>
+        <translation>Säilytä valinta rajoitteen jälkeen</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
+        <translation>Pitää valitun geometrian valittuna rajoitteen jälkeen seuraavaa rajoitetta tai Apugeometria (X) -toimintoa varten</translation>
+    </message>
+    <message>
+        <source>The color every sketch&apos;s closed regions are filled with in the view</source>
+        <translation>Väri, jolla jokaisen luonnoksen suljetut alueet täytetään näkymässä</translation>
+    </message>
+    <message>
+        <source>How strongly the regions are filled; at 0 % only their outlines show</source>
+        <translation>Kuinka voimakkaasti alueet täytetään; 0 %:lla vain niiden ääriviivat näkyvät</translation>
+    </message>
+    <message>
+        <source>Profile fill:</source>
+        <translation>Profiilin täyttö:</translation>
+    </message>
+    <message>
+        <source>Opacit&amp;y:</source>
+        <translation>Peittävyy&amp;s:</translation>
+    </message>
+    <message>
+        <source>Profile Fill Color</source>
+        <translation>Profiilin täytön väri</translation>
+    </message>
+    <message>
         <source>All features</source>
         <translation>Kaikki piirteet</translation>
     </message>
@@ -71772,6 +72776,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>&amp;Hide a sketch when a feature uses it:</source>
         <translation>&amp;Piilota luonnos, kun piirre käyttää sitä:</translation>
+    </message>
+    <message>
+        <source>How wide projected curves are drawn; Thin is as wide as other curves</source>
+        <translation>Kuinka leveinä projisoidut käyrät piirretään; Ohut on yhtä leveä kuin muut käyrät</translation>
+    </message>
+    <message>
+        <source>Projected line width:</source>
+        <translation>Projisoitujen viivojen leveys:</translation>
     </message>
     <message>
         <source>&amp;Trim trailing zeros from sketch lengths</source>
@@ -72060,6 +73072,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>History list row spacing:</source>
         <translation>Historialistan rivien väli:</translation>
+    </message>
+    <message>
+        <source>Show hints in the message band</source>
+        <translation>Näytä vihjeet viestikaistalla</translation>
+    </message>
+    <message>
+        <source>Off: the Floating layout&apos;s band leaves hints out; View › Message History lists them</source>
+        <translation>Pois: Kelluva-asettelun kaista jättää vihjeet pois; Näytä › Viestihistoria luettelee ne</translation>
     </message>
     <message>
         <source>Restore Default Layout</source>
@@ -72492,6 +73512,50 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Pic&amp;k the active component first</source>
         <translation>&amp;Poimi ensin aktiivinen komponentti</translation>
+    </message>
+    <message>
+        <source>Warnings at cursor</source>
+        <translation>Varoitukset osoittimen luona</translation>
+    </message>
+    <message>
+        <source>Shows warnings and refused actions beside the pointer for a moment</source>
+        <translation>Näyttää varoitukset ja hylätyt toiminnot hetken osoittimen vieressä</translation>
+    </message>
+    <message>
+        <source> ms</source>
+        <translation> ms</translation>
+    </message>
+    <message>
+        <source>How long a warning shows beside the pointer</source>
+        <translation>Kuinka kauan varoitus näkyy osoittimen vieressä</translation>
+    </message>
+    <message>
+        <source>Show for:</source>
+        <translation>Näytä:</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Lähellä</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Automaattinen</translation>
+    </message>
+    <message>
+        <source>As close to the pointer as it fits</source>
+        <translation>Mahdollisimman lähellä osoitinta</translation>
+    </message>
+    <message>
+        <source>Close to the pointer, clear of the row or item the action was for</source>
+        <translation>Lähellä osoitinta, pois rivin tai kohteen päältä, jota toiminto koski</translation>
+    </message>
+    <message>
+        <source>Where a warning shows beside the pointer</source>
+        <translation>Missä varoitus näkyy osoittimen vieressä</translation>
+    </message>
+    <message>
+        <source>Position of warning:</source>
+        <translation>Varoituksen paikka:</translation>
     </message>
     <message>
         <source>Origin &amp;planes:</source>
@@ -75265,6 +76329,10 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <source>Sent %1 %2 to MitCad Cloud.</source>
         <translation>%1 %2 lähetetty MitCad Cloudiin.</translation>
     </message>
+    <message>
+        <source>%1 (not downloaded)</source>
+        <translation>%1 (ei ladattu)</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::community</name>
@@ -76200,8 +77268,20 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Keskiömerkin pää</translation>
     </message>
     <message>
+        <source>Line of Edge Extension</source>
+        <translation>Särmän jatkeen viiva</translation>
+    </message>
+    <message>
+        <source>Line in View</source>
+        <translation>Viiva näkymässä</translation>
+    </message>
+    <message>
         <source>End of Centerline</source>
         <translation>Keskiviivan pää</translation>
+    </message>
+    <message>
+        <source>Thread %1 of %2</source>
+        <translation>Kierre %1 kohteessa %2</translation>
     </message>
     <message>
         <source>Detail boundary point of %1</source>
@@ -76744,6 +77824,10 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Kierrä 90° oikealle</translation>
     </message>
     <message>
+        <source>Flip to Supplementary Angle</source>
+        <translation>Käännä vieruskulmaksi</translation>
+    </message>
+    <message>
         <source>Add Missing Balloons</source>
         <translation>Lisää puuttuvat osanumerot</translation>
     </message>
@@ -77222,6 +78306,14 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Tuo</translation>
     </message>
     <message>
+        <source>Off</source>
+        <translation>Pois</translation>
+    </message>
+    <message>
+        <source>The step that clicks and moves snap to; near a line&apos;s end or a cell&apos;s edge they snap to it</source>
+        <translation>Askel, johon napsautukset ja siirrot tarttuvat; viivan pään tai solun reunan lähellä ne tarttuvat siihen</translation>
+    </message>
+    <message>
         <source>Frame</source>
         <translation>Kehys</translation>
     </message>
@@ -77236,6 +78328,142 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>Draws the title block, its fields and the revision table</source>
         <translation>Piirtää nimiön, sen kentät ja revisiotaulukon</translation>
+    </message>
+    <message>
+        <source>From the block&apos;s lower left corner</source>
+        <translation>Nimiön vasemmasta alakulmasta</translation>
+    </message>
+    <message>
+        <source>Start X</source>
+        <translation>Alku X</translation>
+    </message>
+    <message>
+        <source>Start Y</source>
+        <translation>Alku Y</translation>
+    </message>
+    <message>
+        <source>End X</source>
+        <translation>Loppu X</translation>
+    </message>
+    <message>
+        <source>End Y</source>
+        <translation>Loppu Y</translation>
+    </message>
+    <message>
+        <source>Its width</source>
+        <translation>Sen leveys</translation>
+    </message>
+    <message>
+        <source>Its height</source>
+        <translation>Sen korkeus</translation>
+    </message>
+    <message>
+        <source>Cell X</source>
+        <translation>Solun X</translation>
+    </message>
+    <message>
+        <source>Cell Y</source>
+        <translation>Solun Y</translation>
+    </message>
+    <message>
+        <source>Cell Width</source>
+        <translation>Solun leveys</translation>
+    </message>
+    <message>
+        <source>Cell Height</source>
+        <translation>Solun korkeus</translation>
+    </message>
+    <message>
+        <source>Image X</source>
+        <translation>Kuvan X</translation>
+    </message>
+    <message>
+        <source>Image Y</source>
+        <translation>Kuvan Y</translation>
+    </message>
+    <message>
+        <source>Image Width</source>
+        <translation>Kuvan leveys</translation>
+    </message>
+    <message>
+        <source>Image Height</source>
+        <translation>Kuvan korkeus</translation>
+    </message>
+    <message>
+        <source>The height of the label&apos;s capitals, mm</source>
+        <translation>Otsikkotekstin isojen kirjainten korkeus, mm</translation>
+    </message>
+    <message>
+        <source>A label height is a size in millimeters, not %1.</source>
+        <translation>Otsikkotekstin korkeus on koko millimetreinä, ei %1.</translation>
+    </message>
+    <message>
+        <source>Label Height (mm)</source>
+        <translation>Otsikkotekstin korkeus (mm)</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Vasen</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Oikea</translation>
+    </message>
+    <message>
+        <source>Where the label and the text sit across the cell</source>
+        <translation>Mihin kohtaan solua otsikkoteksti ja teksti sijoittuvat</translation>
+    </message>
+    <message>
+        <source>Align</source>
+        <translation>Kohdista</translation>
+    </message>
+    <message>
+        <source>Its name; a field shows it written in braces, such as {Checked By}</source>
+        <translation>Sen nimi; kenttä näyttää sen aaltosulkeissa, esimerkiksi {Checked By}</translation>
+    </message>
+    <message>
+        <source>No default</source>
+        <translation>Ei oletusta</translation>
+    </message>
+    <message>
+        <source>What it shows until a sheet&apos;s Sheet… gives it a value</source>
+        <translation>Mitä se näyttää, kunnes arkin Arkki… antaa sille arvon</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Poista</translation>
+    </message>
+    <message>
+        <source>Removes this property from the template</source>
+        <translation>Poistaa tämän ominaisuuden pohjasta</translation>
+    </message>
+    <message>
+        <source>A property needs a name.</source>
+        <translation>Ominaisuus tarvitsee nimen.</translation>
+    </message>
+    <message>
+        <source>A property&apos;s name cannot hold a brace.</source>
+        <translation>Ominaisuuden nimessä ei voi olla aaltosulkua.</translation>
+    </message>
+    <message>
+        <source>%1 is filled in by itself; give the property another name.</source>
+        <translation>%1 täytetään automaattisesti; anna ominaisuudelle toinen nimi.</translation>
+    </message>
+    <message>
+        <source>The template has a property of that name already.</source>
+        <translation>Pohjassa on jo tämän niminen ominaisuus.</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>Ominaisuudet</translation>
+    </message>
+    <message>
+        <source>Add Property</source>
+        <translation>Lisää ominaisuus</translation>
+    </message>
+    <message>
+        <source>Adds a property of the template&apos;s own, filled in per sheet in Sheet…</source>
+        <translation>Lisää pohjan oman ominaisuuden, joka täytetään arkeittain kohdassa Arkki…</translation>
     </message>
     <message>
         <source>Add Revision</source>
@@ -77460,10 +78688,6 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>%1 mm</source>
         <translation>%1 mm</translation>
-    </message>
-    <message>
-        <source>The step that clicks and moves snap to</source>
-        <translation>Väli, johon napsautukset ja siirrot tarttuvat</translation>
     </message>
     <message>
         <source>Grid</source>
@@ -78676,6 +79900,14 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>%1 does not match this MitCad (its protocol version is %2, MitCad&apos;s is %3); install them together</source>
         <translation>%1 ei vastaa tätä MitCadia (sen protokollaversio on %2, MitCadin %3); asenna ne yhdessä</translation>
+    </message>
+    <message>
+        <source>the render process crashed after writing the image</source>
+        <translation>renderöintiprosessi kaatui kuvan kirjoittamisen jälkeen</translation>
+    </message>
+    <message>
+        <source>the render process ended with exit code %1 after writing the image</source>
+        <translation>renderöintiprosessi päättyi kuvan kirjoittamisen jälkeen (paluukoodi %1)</translation>
     </message>
     <message>
         <source>the render process crashed</source>
@@ -81372,6 +82604,14 @@ Hyväksy säilyttää kohteen %1 ilman niitä; Peruuta kumoaa sen.</translation>
     <message>
         <source>Curvature Comb</source>
         <translation>Kaarevuuskampa</translation>
+    </message>
+    <message>
+        <source>Keep selection</source>
+        <translation>Säilytä valinta</translation>
+    </message>
+    <message>
+        <source>Keep the selected geometry selected after a constraint, for the next constraint or Construction (X)</source>
+        <translation>Pitää valitun geometrian valittuna rajoitteen jälkeen seuraavaa rajoitetta tai Apugeometria (X) -toimintoa varten</translation>
     </message>
     <message>
         <source>Point alignment</source>

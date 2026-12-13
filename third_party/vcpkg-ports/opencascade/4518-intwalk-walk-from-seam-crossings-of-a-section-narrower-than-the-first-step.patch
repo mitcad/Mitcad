@@ -1,0 +1,214 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Intersections: the walk of a quadric's section with a parametric surface
+from the points where the section crosses the surface's seam: a line
+dropped because its first step went past the whole section across the
+seam's parameter is walked again with the step halved, and a crossing
+point that is the end of a line walked on the other side of the seam
+starts its own line (mitcad#4518, follow-up of mitcad#4487).
+
+The case: half a torus (centre circle 1000 across, tube 1, the part above
+z = 0, the torus's seam meridian on the +x axis) with a hole 0.12 across,
+0.25 deep, cut into its flat face at x = 500.4, on the seam meridian. The
+hole's side meets the torus along two closed curves that cross the seam
+twice each, within 1.2e-4 rad of it in u. IntPatch_ImpPrmIntersection
+found the eight crossing points on the seam's two sides (u = 0 and
+u = 2 pi), found no interior point (every one lay within the resolution
+of the seam), and IntWalk_IWalking::ComputeOpenLine walked no line from
+the crossing points: the first step, pas * (UM - Um) = 0.00628 in u, is
+3.1 mm on a ring of radius 500, the root nearest the step's point was the
+start point itself, and the line was dropped as lost ("the main uv is
+probably lost"). The section was empty, the cut left the torus face whole
+and the hole's floor partly outside it (an edge of three faces), and every
+shell of the body failed. With the ring 5 across the same first step is
+0.03 mm and the section was found through interior points; with the torus
+turned so that its seam misses the hole, always.
+
+- IntWalk_IWalking::ComputeOpenLine walks the start points in two passes.
+  The first walks as before and notes each start whose line was dropped
+  because its first step's point fell back onto it (within the surface's
+  resolution of the 3D confusion). The second walks those of them that no
+  line has reached by then, halving the first step while its point falls
+  back onto the start, up to MaxDivision times and while the step stays
+  above the tolerance; then as before. A line the first pass finds from
+  another start is walked as it was (the lab's case 3157, a hole along a
+  cylinder's seam under its rounding, whose section half from the
+  rounding's seam point was dropped and then walked from the top: walked
+  from the seam point instead, the same curve changed the cut's volume).
+- In the second pass, a start point that IsPointOnLine finds on a line
+  already walked only as the twin of that line's end across the seam (the
+  same point, a whole period apart in a parameter, and no line ending
+  there on its own side) is not marked as processed: it starts the line on
+  the other side of the seam (the section's two halves across the seam are
+  two lines).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4518.
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+index d4784e70..2c249bb9 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+@@ -1547,8 +1547,105 @@ void IntWalk_IWalking::ComputeOpenLine(const NCollection_Sequence<double>& Umult
+ 
+   TheIWFunction aFuncForDuplicate = Func;
+ 
++  // (mitcad#4518) Whether the root theUV is the previous point, within the
++  // surface's resolution of the 3D confusion in each parameter.
++  const auto IsBackOnStart = [this](const math_Vector& theUV) {
++    double aU0 = 0.0, aV0 = 0.0;
++    if (!reversed)
++    {
++      previousPoint.ParametersOnS2(aU0, aV0);
++    }
++    else
++    {
++      previousPoint.ParametersOnS1(aU0, aV0);
++    }
++    return std::abs(theUV(1) - aU0) <= tolerance(1) && std::abs(theUV(2) - aV0) <= tolerance(2);
++  };
++  // (mitcad#4518) Whether thePnt is an end of a line already walked seen
++  // only from the other side of the surface's seam: the same point in
++  // space, a whole period apart in a parameter, and no line ending there on
++  // its own side. The walk from it goes into the other side of the seam,
++  // along another line.
++  const auto IsTwinOfALineEnd = [this](const IntSurf_PntOn2S& thePnt) {
++    double aU = 0.0, aV = 0.0;
++    thePnt.ParametersOnSurface(reversed, aU, aV);
++    bool isTwin = false;
++    for (int aLIdx = 1; aLIdx <= lines.Length(); ++aLIdx)
++    {
++      const occ::handle<IntSurf_LineOn2S>& aL = lines(aLIdx)->Line();
++      if (aL->NbPoints() < 2)
++      {
++        continue;
++      }
++      for (int anEnd : {1, aL->NbPoints()})
++      {
++        const IntSurf_PntOn2S& aP = aL->Value(anEnd);
++        if (aP.Value().SquareDistance(thePnt.Value()) > 4.0 * Precision::SquareConfusion())
++        {
++          continue;
++        }
++        double aU1 = 0.0, aV1 = 0.0;
++        aP.ParametersOnSurface(reversed, aU1, aV1);
++        if (std::abs(aU1 - aU) > 0.5 * (UM - Um) || std::abs(aV1 - aV) > 0.5 * (VM - Vm))
++        {
++          isTwin = true;
++        }
++        else if (std::abs(aU1 - aU) <= tolerance(1) && std::abs(aV1 - aV) <= tolerance(2))
++        {
++          return false;
++        }
++      }
++    }
++    return isTwin;
++  };
++
++  // (mitcad#4518) The start points whose line was dropped because its first
++  // step's point fell back onto the start, with their states before: walked
++  // again in a second pass, if no line has reached them by then, with the
++  // first step halved until it holds. The first pass walks as before, so
++  // that a line found from another start is walked as it was.
++  NCollection_LocalArray<int> aFellBackArr(nbPath + 1);
++  int*                        aFellBack = aFellBackArr;
++  for (I = 0; I <= nbPath; I++)
++  {
++    aFellBack[I] = 0;
++  }
++  NCollection_LocalArray<int> aStateBeforeArr(nbPath + 1);
++  int*                        aStateBefore = aStateBeforeArr;
+   for (I = 1; I <= nbPath; I++)
+   {
++    aStateBefore[I] = wd1[I].etat;
++  }
++
++  for (int aPass = 0; aPass < 2; ++aPass)
++  {
++  if (aPass == 1)
++  {
++    bool isAny = false;
++    for (I = 1; I <= nbPath; I++)
++    {
++      if (aFellBack[I] != 0 && wd1[I].etat < 0 && aStateBefore[I] > 11)
++      {
++        wd1[I].etat              = aStateBefore[I];
++        movementdirectioninfo[I] = 0;
++        isAny                    = true;
++      }
++      else
++      {
++        aFellBack[I] = 0;
++      }
++    }
++    if (!isAny)
++    {
++      break;
++    }
++  }
++  for (I = 1; I <= nbPath; I++)
++  {
++    if (aPass == 1 && aFellBack[I] == 0)
++    {
++      continue;
++    }
+     // start point of the progression
+     //      if (wd1[I].etat > 11) {
+     //  modified by NIZHNY-MKK  Fri Oct 27 12:33:37 2000.BEGIN
+@@ -1560,7 +1657,10 @@ void IntWalk_IWalking::ComputeOpenLine(const NCollection_Sequence<double>& Umult
+       UVap(2) = wd1[I].vstart;
+       MakeWalkingPoint(11, UVap(1), UVap(2), Func, previousPoint);
+ 
+-      if (IsPointOnLine(previousPoint, BornInf, BornSup, Rsnld, aFuncForDuplicate))
++      // (mitcad#4518) in the second pass, not the end of a line walked on
++      // the other side of the seam: the start of another line there
++      if (IsPointOnLine(previousPoint, BornInf, BornSup, Rsnld, aFuncForDuplicate)
++          && (aPass == 0 || !IsTwinOfALineEnd(previousPoint)))
+       {
+         wd1[I].etat = -std::abs(wd1[I].etat); // mark point as processed
+         continue;
+@@ -1631,6 +1731,7 @@ void IntWalk_IWalking::ComputeOpenLine(const NCollection_Sequence<double>& Umult
+       int IndexOfPathPointDoNotCheck = 0;
+       int aNbIter                    = 10;
+       int aNbBadRootIter             = 0; // consecutive iterations where Root > Tolerance
++      int aNbBackToStart             = 0; // first steps halved after falling back (mitcad#4518)
+       while (!Arrive)
+       {
+         Cadre = Cadrage(BornInf, BornSup, UVap, PasC, StepSign);
+@@ -1679,6 +1780,28 @@ void IntWalk_IWalking::ComputeOpenLine(const NCollection_Sequence<double>& Umult
+           { // test stop
+             aNbBadRootIter = 0;
+             Rsnld.Root(UVap);
++            if (CurrentLine->NbPoints() == 1 && aNbBackToStart < MaxDivision
++                && IsBackOnStart(UVap))
++            {
++              // Mitcad (mitcad#4518): the first step's point fell back onto
++              // the line's start: the step, a share of the parameter range,
++              // may have gone past the whole line across the parameter it
++              // starts along, the root nearest the step's point being the
++              // start itself. The first pass drops the line as before and
++              // notes the start; the second walks it with half the step
++              // from its start again, while the step stays above the
++              // tolerance, instead of dropping it as lost.
++              aFellBack[I] = 1;
++              const double aHalf = PasC / 2.0;
++              if (aPass == 1
++                  && (std::abs(aHalf * previousd2d.X()) > tolerance(1)
++                      || std::abs(aHalf * previousd2d.Y()) > tolerance(2)))
++              {
++                PasC = aHalf;
++                ++aNbBackToStart;
++                continue;
++              }
++            }
+             Arrive = TestArretPassage(Umult, Vmult, Func, UVap, N);
+             if (Arrive)
+             {
+@@ -1989,6 +2112,7 @@ void IntWalk_IWalking::ComputeOpenLine(const NCollection_Sequence<double>& Umult
+       }
+     } // end of point processing
+   } // end of all points
++  } // end of the passes (mitcad#4518)
+ }
+ 
+ // modified by NIZHNY-MKK  Thu Nov  2 15:07:53 2000.BEGIN

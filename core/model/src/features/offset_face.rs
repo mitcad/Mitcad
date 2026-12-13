@@ -5,7 +5,11 @@
 //! faces keep their names. With `tangent_chain` (mitcad#2438) the faces
 //! joined to a listed one through smooth edges move with it, as a replace
 //! face's do; a definition without it (every one before) moves the listed
-//! faces alone.
+//! faces alone. With `carry_tangent` (mitcad#4531, which the `.f3d` import
+//! sets) the faces joined smoothly to the listed ones that run along the
+//! same direction move with them (a pocket's walls round its corners), and
+//! the roundings across that direction beside them (along the pocket's rim
+//! and at its foot) are made again at their own radius.
 
 use serde::{Deserialize, Serialize};
 
@@ -13,6 +17,7 @@ use super::face_refs::{add_faces, check_faces, kernel_error, require_faces};
 use super::mapping::map_params;
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
+    is_false,
 };
 use crate::ids::BodyUid;
 use crate::kernel::Kernel;
@@ -30,6 +35,13 @@ pub struct OffsetFaceDef<P = ParamId> {
     /// Press Pull panels write it on.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tangent_chain: bool,
+    /// The faces joined smoothly to the listed ones that run along the
+    /// same direction move with them, the roundings across that direction
+    /// beside them made again at their radius (mitcad#4531). Off when left
+    /// out; it goes before `tangent_chain` where both are on. The `.f3d`
+    /// import writes it on.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub carry_tangent: bool,
 }
 
 impl<P> OffsetFaceDef<P> {
@@ -42,6 +54,7 @@ impl<P> OffsetFaceDef<P> {
             faces: clone,
             distance: param,
             tangent_chain: copy,
+            carry_tangent: copy,
         }
     }
 }
@@ -79,10 +92,14 @@ impl<K: Kernel> Evaluate<K> for OffsetFaceDef {
         }
         let shape = ctx.surface_body(self.body)?;
         let faces = require_faces(ctx, self.body, &shape, &self.faces)?;
-        let moved = ctx
-            .kernel
-            .offset_faces(ctx.uid, &shape, &faces, distance, self.tangent_chain)
-            .map_err(kernel_error)?;
+        let moved = if self.carry_tangent {
+            ctx.kernel
+                .offset_faces_carrying_tangent(ctx.uid, &shape, &faces, distance)
+        } else {
+            ctx.kernel
+                .offset_faces(ctx.uid, &shape, &faces, distance, self.tangent_chain)
+        }
+        .map_err(kernel_error)?;
         Ok(FeatureOutput {
             changes: vec![BodyChange::Set(self.body, moved)],
             ..FeatureOutput::default()

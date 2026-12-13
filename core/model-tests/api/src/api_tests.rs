@@ -247,7 +247,7 @@ fn commands_build_a_part_and_queries_describe_it() {
     );
     assert_eq!(
         query(&doc, json!({"query": "bodies"})),
-        json!([{"uid": "F2.b0", "name": "Body1"}])
+        json!([{"uid": "F2.b0", "name": "Body1", "kind": "solid"}])
     );
     assert_eq!(
         query(&doc, json!({"query": "profiles"})),

@@ -145,7 +145,16 @@ void MainWindow::registerTimelinePanelCommands() {
                     QStringLiteral("space"),    QStringLiteral("strip"),   QStringLiteral("features")};
   // The AppKit frontend shows its own history.
   panel.enabled = [this] { return !m_nativeUi; };
-  panel.run = [this] { setTimelineHiddenEverywhere(!m_timelineHidden); };
+  panel.run = [this] {
+    // Docked, its window minimized by the system (mitcad#4555): its entry
+    // off, the window back on the screen, the setting unchanged.
+    if (!m_timelineHidden && m_floating == nullptr &&
+        FloatingPanelWindow::showAgain(findChild<QDockWidget*>(kDockName, Qt::FindDirectChildrenOnly))) {
+      applyTimelineHidden();
+      return;
+    }
+    setTimelineHiddenEverywhere(!m_timelineHidden);
+  };
   m_registry->add(panel);
 
   CommandDef window;
@@ -258,6 +267,10 @@ void MainWindow::setUpTimelinePanel() {
         setTimelineHiddenEverywhere(!on);
       }
     });
+    // Its window minimized and restored by the system (mitcad#4555): View ›
+    // Panels › Timeline off and on with it, as the Browser's and Command's
+    // entries go, the setting unchanged.
+    connect(dock->toggleViewAction(), &QAction::toggled, this, [this] { updateTimelineEntry(); });
     // Floated or docked by its Float button, a drag of its title strip or a
     // restored arrangement: Timeline in Separate Window's check mark.
     connect(dock, &QDockWidget::topLevelChanged, this, [this] {
@@ -379,14 +392,23 @@ bool MainWindow::timelineRevealable() const {
 
 bool MainWindow::timelineRevealed() const { return m_timelineReveal != nullptr && m_timelineReveal->revealed(); }
 
+void MainWindow::updateTimelineEntry() {
+  QAction* action = m_registry != nullptr ? m_registry->action(kCommandId) : nullptr;
+  if (action == nullptr) {
+    return;
+  }
+  // Docked and floated: the window the system minimized is not in sight,
+  // and the entry says so (as the Browser's and Command's do).
+  const auto* dock = m_floating == nullptr ? findChild<QDockWidget*>(kDockName, Qt::FindDirectChildrenOnly) : nullptr;
+  action->setChecked(!m_timelineHidden && !FloatingPanelWindow::hiddenBySystem(dock));
+}
+
 void MainWindow::applyTimelineHidden() {
   if (!m_timelinePanelReady) {
     return;
   }
   m_timelineHidden = hiddenSetting();
-  if (QAction* action = m_registry->action(kCommandId)) {
-    action->setChecked(!m_timelineHidden);
-  }
+  updateTimelineEntry();
   if (QAction* action = m_registry->action(kWindowCommandId)) {
     action->setChecked(timelineDetached());
   }
@@ -413,10 +435,9 @@ void MainWindow::applyTimelineHidden() {
   } else if (auto* dock = findChild<QDockWidget*>(kDockName, Qt::FindDirectChildrenOnly); dock != nullptr &&
                                                                                            !stillRevealed) {
     if (m_timelineHidden) {
-      // Hidden for good: a page that hid it does not show it again.
-      m_startHiddenDocks.removeAll(kDockName);
-      m_renderHiddenDocks.removeAll(kDockName);
-      m_drawingHiddenDocks.removeAll(kDockName);
+      // Hidden for good: a page that hid it, its design's tab or the active
+      // design's floating panels do not show it again (mitcad#4494).
+      keepDockHidden(kDockName);
       if (!dock->isHidden()) {
         if (!dock->isFloating()) {
           m_timelineDockHeight = dock->height();

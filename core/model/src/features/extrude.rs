@@ -775,8 +775,20 @@ pub(crate) fn found_regions<'a>(
             }
         }
     }
-    // A face's piece of an area that another reference finds whole now
-    // (the face changed, mitcad#4410) is in that area: the area alone.
+    without_pieces_within(sketch, &mut regions);
+    Ok((regions, warnings))
+}
+
+/// Leaves out of `regions` (the regions a feature's references found in
+/// `sketch`, each once) every stored piece of a face sketch's area that lies
+/// inside another of them ([`SketchOutput::piece_within`], mitcad#4410):
+/// a face's piece of an area that another reference finds whole now (the
+/// face changed) is in that area, and the feature takes the area alone.
+/// The one rule of every consumer that takes several references of one
+/// sketch together: Extrude and the profile features of [`found_regions`],
+/// the sheet's Face and Flange, and the folded sheet's cuts and perforation
+/// (mitcad#4490).
+pub(crate) fn without_pieces_within(sketch: &SketchOutput, regions: &mut Vec<ProfileRegion>) {
     let covered: Vec<bool> = regions
         .iter()
         .enumerate()
@@ -789,7 +801,6 @@ pub(crate) fn found_regions<'a>(
         .collect();
     let mut covered = covered.into_iter();
     regions.retain(|_| !covered.next().unwrap_or(false));
-    Ok((regions, warnings))
 }
 
 /// The error of a profile reference that finds no region in the sketch

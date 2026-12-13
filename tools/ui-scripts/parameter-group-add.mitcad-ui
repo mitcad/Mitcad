@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: MIT
+# A group's Add User Parameter in Edit Parameters (mitcad#4495, GitHub
+# mitcad/Mitcad#1575) on parameter-group-add.json: bolt and plate in the
+# group Bracket, rib in Frame/Bracket (another group named Bracket), the
+# empty group Empty and width in no group, sorted by Name.
+#   1. Bracket closed by hand; its context menu's Add User Parameter opens
+#      it and edits the Name of an empty row at the top of the group:
+#      name, Tab, value, Enter make the parameter in Bracket, where the
+#      sort puts it, selected.
+#   2. Frame/Bracket's Add User Parameter: the row in that group, not in
+#      the other Bracket; leaving the row for another one makes it there.
+#   3. The empty group Empty: Edit Formula… makes the parameter in it.
+#   4. A name typed in Bracket's row, then the button's Add User Parameter:
+#      Bracket's row keeps the name, the button's row at the end of User
+#      Parameters makes its parameter there.
+#   5. A saved parameter moved by Move to Group.
+#   6. Bracket's Add User Parameter again: the kept name, finished there.
+#   7. One undo step each; Undo takes the last one and its group back,
+#      Redo brings both again.
+# Run by tools/ui-parameter-group-add-test.sh (Linux),
+# tools/ui-windows-parameter-group-add-test.ps1 (Windows) and
+# tools/ui-macos-parameter-group-add-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort 'name ascending'
+capture-undo-depth initial
+
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Bracket[]] bolt, plate [[]Empty[]] [[]Frame[]] [[]Frame/Bracket[]] rib [[]User Parameters[]] width [[]Model Parameters[]]'
+wait-log '^Parameters group Bracket at '
+wait-idle
+
+# 1. Bracket closed, then its Add User Parameter.
+mark
+dialog-click-logged '^Parameters group Bracket at '
+focus-widget parametersTable
+key left
+wait-log '^Parameters group Bracket collapsed$'
+wait-idle
+mark
+key shift+F10
+popup 'Add User Parameter'
+wait-log '^Context menu: Add User Parameter, New Group…, Rename, Delete, Form Properties…$'
+wait-log '^Parameters new row from User Parameters to group Bracket$'
+wait-log '^Parameters group Bracket expanded$'
+wait-log '^Editing new parameter name$'
+wait-log '^Parameters add user parameter in group Bracket: group Bracket opened; the new row in view, typed  = $'
+type angle
+key Tab
+wait-log '^Editing new parameter expression$'
+type 30
+key Return
+wait-log '^Created user parameter angle = 30 mm [(]mm[)] in the new row of group Bracket$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Bracket[]] angle, bolt, plate [[]Empty[]] [[]Frame[]] [[]Frame/Bracket[]] rib [[]User Parameters[]] width [[]Model Parameters[]]; selected angle$'
+wait-log '^Editing new parameter name$'
+wait-idle
+
+# 2. The other Bracket, by its full path; the row left for another one.
+mark
+key Escape
+focus-dialog '^Parameters$'
+dialog-click-logged '^Parameters group Frame/Bracket at '
+focus-widget parametersTable
+key shift+F10
+popup 'Add User Parameter'
+wait-log '^Parameters new row from group Bracket to group Frame/Bracket$'
+wait-log '^Parameters add user parameter in group Frame/Bracket: nothing to clear; the new row in view, typed  = $'
+type zeta
+key Tab
+wait-log '^Editing new parameter expression$'
+type 5
+click-parameter width 0
+wait-log '^Created user parameter zeta = 5 mm [(]mm[)] in the new row of group Frame/Bracket$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Bracket[]] angle, bolt, plate [[]Empty[]] [[]Frame[]] [[]Frame/Bracket[]] rib, zeta [[]User Parameters[]] width [[]Model Parameters[]]; selected zeta$'
+expect-no-log '^Created user parameter zeta = 5 mm [(]mm[)] in the new row of group Bracket$'
+wait-idle
+
+# 3. The empty group, by Edit Formula….
+mark
+key Escape
+focus-dialog '^Parameters$'
+dialog-click-logged '^Parameters group Empty at '
+focus-widget parametersTable
+key shift+F10
+popup 'Add User Parameter'
+wait-log '^Parameters add user parameter in group Empty: nothing to clear; the new row in view, typed  = $'
+type depth
+key Tab
+wait-log '^Editing new parameter expression$'
+mark
+button '^Edit Formula'
+wait-log '^Formula editor opened for new parameter depth with:'
+focus-dialog '^Formula Editor$'
+focus-widget formulaText
+key ctrl+a
+type '2 * width'
+button '^OK$'
+focus-dialog '^Parameters$'
+wait-log '^Created user parameter depth = .* in the new row of group Empty$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Bracket[]] angle, bolt, plate [[]Empty[]] depth [[]Frame[]] [[]Frame/Bracket[]] rib, zeta [[]User Parameters[]] width [[]Model Parameters[]]; selected depth$'
+wait-idle
+expect-model-parameter depth 200
+
+# 4. A name typed in Bracket's row is kept while the button's row makes a
+# parameter at the end of User Parameters.
+mark
+key Escape
+focus-dialog '^Parameters$'
+dialog-click-logged '^Parameters group Bracket at '
+focus-widget parametersTable
+key shift+F10
+popup 'Add User Parameter'
+wait-log '^Parameters add user parameter in group Bracket: nothing to clear; the new row in view, typed  = $'
+type half
+wait-idle
+mark
+dialog-click-logged '^Parameters add parameter at '
+wait-log '^New parameter name: half$'
+wait-log '^Parameters new row from group Bracket to User Parameters$'
+wait-log '^Parameters new row in group Bracket: unit mm, at the top, typed half = $'
+wait-log '^Parameters add user parameter: nothing to clear; the new row in view, typed  = $'
+type tail
+key Tab
+wait-log '^Editing new parameter expression$'
+type 3
+key Return
+wait-log '^Created user parameter tail = 3 mm [(]mm[)] in the new row$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Bracket[]] angle, bolt, plate [[]Empty[]] depth [[]Frame[]] [[]Frame/Bracket[]] rib, zeta [[]User Parameters[]] tail, width [[]Model Parameters[]]; selected tail$'
+expect-no-log '^Created user parameter half'
+wait-idle
+
+# 5. A saved parameter moved into Bracket by Move to Group.
+mark
+key Escape
+focus-dialog '^Parameters$'
+click-parameter tail 0
+focus-widget parametersTable
+key shift+F10
+popup 'Move to Group/Bracket'
+wait-log '^Parameters moved to group Bracket: tail$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Bracket[]] angle, bolt, plate, tail [[]Empty[]] depth [[]Frame[]] [[]Frame/Bracket[]] rib, zeta [[]User Parameters[]] width [[]Model Parameters[]]; selected tail$'
+wait-idle
+
+# 6. Bracket's row again, with the name kept: finished in Bracket.
+mark
+dialog-click-logged '^Parameters group Bracket at '
+focus-widget parametersTable
+key shift+F10
+popup 'Add User Parameter'
+wait-log '^Parameters new row from User Parameters to group Bracket$'
+wait-log '^Parameters add user parameter in group Bracket: nothing to clear; the new row in view, typed half = $'
+key Tab
+wait-log '^Editing new parameter expression$'
+type 50
+key Return
+wait-log '^Created user parameter half = 50 mm [(]mm[)] in the new row of group Bracket$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Bracket[]] angle, bolt, half, plate, tail [[]Empty[]] depth [[]Frame[]] [[]Frame/Bracket[]] rib, zeta [[]User Parameters[]] width [[]Model Parameters[]]; selected half$'
+wait-idle
+
+# 7. One undo step each: angle, zeta, depth, tail, the move, half.
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-model-parameter angle 30
+expect-model-parameter zeta 5
+expect-model-parameter tail 3
+expect-model-parameter half 50
+expect-model-text '{"query":"parameters"}' '8.name' '^half$'
+expect-model-text '{"query":"parameters"}' '8.group' '^Bracket$'
+expect-model-text '{"query":"parameters"}' '5.group' '^Frame/Bracket$'
+expect-model-text '{"query":"parameters"}' '6.group' '^Empty$'
+expect-undo-depth ${initial} 6
+command edit.undo
+expect-model-parameter half absent
+expect-model-parameter tail 3
+expect-undo-depth ${initial} 5
+command edit.redo
+expect-model-parameter half 50
+expect-model-text '{"query":"parameters"}' '8.group' '^Bracket$'
+expect-undo-depth ${initial} 6
+expect-never 'TestDriver: FAIL'

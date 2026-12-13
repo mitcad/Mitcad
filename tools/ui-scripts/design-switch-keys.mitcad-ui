@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# The designs of tools/ui-design-switch-keys-test.sh (mitcad#4515): the
+# wrapper opens "Switch test A", this opens B and C in tabs of the same
+# window (C shown, then B, then A in the recently used order) and stays, so
+# that the wrapper's real keys (xdotool) switch between them.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Switch test B.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Switch test C.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+expect-document-frame-tabs 3
+expect-document-frame-list-button shown
+stay

@@ -1,0 +1,308 @@
+# SPDX-License-Identifier: MIT
+# Every open design within reach (mitcad#4515, GitHub mitcad/Mitcad#1557)
+# through the real UI, in the Floating layout, in a 1280 x 800 window, the
+# reporter's case: 20 saved designs "Overflow test design D01" … "D20"
+# opened in that order (the wrapper opens D01 and sets Ctrl+Tab's order to
+# recently used), whose tabs do not all fit in the top bar.
+#   1. The first tabs are out of the row's bar; the ˅ after the tabs is in
+#      the row, also at the narrowest window.
+#   2. The ˅'s list: D01 … D20 in tab order, D20 marked; Esc closes it
+#      without a change; an unsaved change to D03 gives it its •; a click on
+#      D01 shows D01 with its whole tab in sight.
+#   3. Its search: "d17" leaves only D17 and Enter shows it; no match and
+#      Enter change nothing; Esc with search text changes nothing.
+#   4. Recently used: D05, D17, D09 shown; Ctrl+Tab at once shows D17, again
+#      D09; Ctrl held: the list in that order, Tab, Tab on D05, Ctrl let go
+#      shows D05.
+#   5. Cancel: Ctrl held, Tab three times, Esc, Ctrl let go: nothing
+#      changes. Wrap: Shift+Tab right after Ctrl+Tab on the current design,
+#      again on the least recent one. Ctrl+Shift+Tab at once shows the
+#      least recent one.
+#   6. Quick release with the list held back: Ctrl down, Ctrl+Tab, Ctrl up
+#      give one switch to the previous design and no list.
+#   7. Next Tab and Previous Tab step in tab order, wrapping.
+#   8. Other windows: D05 moved to a window of its own is listed under that
+#      window's name after a separator; choosing it brings that window
+#      forward with D05.
+# Run by tools/ui-open-designs-list-test.sh.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+capture-document-window d01
+
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D02.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d02
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D03.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d03
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D04.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D05.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d05
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D06.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D07.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D08.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D09.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d09
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D10.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D11.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D12.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D13.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D14.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D15.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D16.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D17.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d17
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D18.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D19.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D20.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d20
+expect-document-frame-tabs 20
+
+# 1. Not every tab fits: the first ones are out of the bar, the shown one
+# (D20) and the ˅ in the row.
+wait-log '^Document tabs in sight: ([2-9]|1[0-9])-20 of 20$' 30
+expect-document-frame-tab-whole 19
+expect-document-frame-list-button shown
+screenshot '${MITCAD_TEST_WORK}/open-designs-overflow.png'
+
+# 2. The list: D01 … D20 in tab order, D20 marked and selected; Esc
+# closes it and changes nothing.
+mark
+button '.*' documentTabsList
+wait-log "^Open designs list: 'Overflow test design D01' 'Overflow test design D02' 'Overflow test design D03' .*'Overflow test design D19' 'Overflow test design D20' \(shown\)$" 10
+expect-log "^Open designs list selected: 'Overflow test design D20'$"
+expect-no-log "^Open designs list: .*\|"
+screenshot-popup '${MITCAD_TEST_WORK}/open-designs-list.png'
+key Escape
+wait-log '^Open designs list closed without a choice$' 10
+expect-no-qt-popup
+expect-document-tab-selected d20
+
+# An unsaved change to D03: its line has its •.
+mark
+command window.open_designs
+wait-log '^Open designs list shown$' 10
+type d03
+wait-log "^Open designs list: 'Overflow test design D03'$" 10
+key Return
+wait-log "^Open designs list chose 'Overflow test design D03'$" 10
+expect-document-tab-selected d03
+focus-document-window d03
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[-10,-10],"length":5,"width":5,"height":5,"operation":"new_body"}}'
+expect-document-modified yes
+wait-idle
+mark
+button '.*' documentTabsList
+wait-log "^Open designs list: .*'Overflow test design D03 •' \(shown\) .*'Overflow test design D20'$" 10
+# A click on D01: shown, its whole tab in sight.
+document-tab-list-click '^Overflow test design D01$'
+wait-log "^Open designs list chose 'Overflow test design D01'$" 10
+expect-document-tab-selected d01
+expect-document-frame-tab-whole 0
+wait-log '^Document tabs in sight: 1-[0-9]+ of 20$' 10
+
+# 3. The search: "d17" and Enter; no match and Enter; Esc with text.
+mark
+button '.*' documentTabsList
+wait-log '^Open designs list shown$' 10
+type d17
+wait-log "^Open designs list: 'Overflow test design D17'$" 10
+key Return
+wait-log "^Open designs list chose 'Overflow test design D17'$" 10
+expect-document-tab-selected d17
+expect-document-frame-tab-whole 16
+mark
+button '.*' documentTabsList
+type no such design
+wait-log '^Open designs list: no design$' 10
+expect-log '^Open designs list selected: none$'
+key Return
+expect-no-log '^Open designs list chose '
+key Escape
+wait-log '^Open designs list closed without a choice$' 10
+expect-document-tab-selected d17
+mark
+button '.*' documentTabsList
+type d0
+wait-log "^Open designs list: 'Overflow test design D01' .*'Overflow test design D09'$" 10
+key Escape
+wait-log '^Open designs list closed without a choice$' 10
+expect-no-log '^Open designs list chose '
+expect-document-tab-selected d17
+
+# 4. Recently used: D05, D17, D09 shown, through the list.
+mark
+command window.open_designs
+type d05
+key Return
+wait-log "^Open designs list chose 'Overflow test design D05'$" 10
+expect-document-tab-selected d05
+command window.open_designs
+type d17
+key Return
+wait-log "^Open designs list chose 'Overflow test design D17'$" 10
+command window.open_designs
+type d09
+key Return
+wait-log "^Open designs list chose 'Overflow test design D09'$" 10
+expect-document-tab-selected d09
+wait-log "^Recently shown designs: 'Overflow test design D09' 'Overflow test design D17' 'Overflow test design D05' 'Overflow test design D01' 'Overflow test design D03' 'Overflow test design D20' 'Overflow test design D19' " 10
+# Ctrl+Tab pressed and let go: D17, again D09.
+mark
+key ctrl+Tab
+wait-log "^Design switch at once: 'Overflow test design D17'$" 10
+expect-document-tab-selected d17
+key ctrl+Tab
+wait-log "^Design switch at once: 'Overflow test design D09'$" 10
+expect-document-tab-selected d09
+# Ctrl held: the list in the order shown, Tab, Tab on D05; Ctrl let go.
+mark
+key-down ctrl
+key ctrl+Tab
+wait-log "^Design switch started: 'Overflow test design D09' 'Overflow test design D17' 'Overflow test design D05' 'Overflow test design D01' 'Overflow test design D03' 'Overflow test design D20' .*; selected 'Overflow test design D17'$" 10
+key ctrl+Tab
+wait-log "^Design switch selected: 'Overflow test design D05'$" 10
+wait-log '^Design switch list shown$' 10
+screenshot-popup '${MITCAD_TEST_WORK}/design-switch-list.png'
+key-up ctrl
+wait-log "^Design switch committed: 'Overflow test design D05'$" 10
+expect-no-qt-popup
+expect-document-tab-selected d05
+
+# 5. Cancel: Ctrl held, Tab three times, Esc, Ctrl let go.
+mark
+key-down ctrl
+key ctrl+Tab
+key ctrl+Tab
+key ctrl+Tab
+key Escape
+wait-log '^Design switch canceled$' 10
+key-up ctrl
+expect-no-log '^Design switch committed: '
+expect-document-tab-selected d05
+# Wrap: Shift+Tab right after Ctrl+Tab selects the current design, then
+# the least recent one; Esc.
+mark
+key-down ctrl
+key ctrl+Tab
+key ctrl+shift+Tab
+wait-log "^Design switch selected: 'Overflow test design D05'$" 10
+key ctrl+shift+Tab
+wait-log "^Design switch selected: 'Overflow test design D02'$" 10
+key Escape
+key-up ctrl
+expect-document-tab-selected d05
+# Ctrl+Shift+Tab pressed and let go: the least recent design.
+mark
+key ctrl+shift+Tab
+wait-log "^Design switch at once: 'Overflow test design D02'$" 10
+expect-document-tab-selected d02
+key ctrl+Tab
+wait-log "^Design switch at once: 'Overflow test design D05'$" 10
+expect-document-tab-selected d05
+
+# 6. Quick release, the list held back by the wrapper
+# (MITCAD_TEST_DESIGN_SWITCH_LIST_MS): one switch, no list.
+mark
+key-down ctrl
+key ctrl+Tab
+key-up ctrl
+wait-log "^Design switch committed: 'Overflow test design D02'$" 10
+expect-document-tab-selected d02
+wait-idle
+expect-no-log '^Design switch list shown$'
+expect-no-log "^Design switch committed: 'Overflow test design D05'$"
+
+# 7. Next Tab and Previous Tab, in tab order: D02 to D03 and back; D20 to
+# D01 and back.
+mark
+key ctrl+pagedown
+wait-log "^Document tab stepped to 'Overflow test design D03'$" 10
+expect-document-tab-selected d03
+key ctrl+pageup
+expect-document-tab-selected d02
+mark
+command window.open_designs
+type d20
+key Return
+expect-document-tab-selected d20
+key ctrl+pagedown
+expect-document-tab-selected d01
+key ctrl+pageup
+expect-document-tab-selected d20
+
+# 8. Other windows: D05 in a window of its own.
+mark
+command window.open_designs
+type d05
+key Return
+expect-document-tab-selected d05
+document-tab-context 4
+popup 'Move to New Window'
+expect-document-windows 20
+focus-document-window d20
+wait-idle
+mark
+button '.*' documentTabsList
+wait-log "^Open designs list: 'Overflow test design D01' .*'Overflow test design D20' \(shown\) \| window '[^']*': 'Overflow test design D05' \(shown\)$" 10
+document-tab-list-click '^Overflow test design D05$'
+wait-log "^Open designs list chose 'Overflow test design D05'$" 10
+expect-document-window-active d05
+expect-never 'TestDriver: FAIL'

@@ -70,8 +70,11 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
+#include <vector>
 
+#include <QColor>
 #include <QElapsedTimer>
 #include <QFont>
 #include <QHash>
@@ -84,6 +87,7 @@
 #include <QPen>
 #include <QPixmap>
 #include <QPoint>
+#include <QPointer>
 #include <QPointF>
 #include <QPolygonF>
 #include <QRect>
@@ -121,6 +125,43 @@ struct SheetTextFace {
   double advance = 0.0; // how wide it is painted, px
 };
 SheetTextFace sheetTextFace(const QString& text, double pixels, double width, const QPaintDevice* device = nullptr);
+
+// A shaded view's areas read for painting (mitcad#4558): each area's
+// corners (sheet mm, `points` up to its `ends` entry) and its gradient,
+// `first` at `from` and `second` at `to`, as the `drawing` query's `shade`
+// items give them.
+struct ShadeAreas {
+  std::vector<QPointF> points;
+  std::vector<int> ends;
+  std::vector<QPointF> from;
+  std::vector<QPointF> to;
+  std::vector<QColor> first;
+  std::vector<QColor> second;
+  int size() const { return static_cast<int>(ends.size()); }
+};
+
+// Where a shaded view's layer is painted (mitcad#4558): the sheet's zoom and
+// origin, the sheet picture's top left corner in the widget (pixels), its
+// size in device pixels and its device pixel ratio.
+struct ShadeFrame {
+  double zoom = 0.0;
+  QPointF origin;
+  QPointF at;
+  QSize pixels;
+  qreal ratio = 1.0;
+  bool operator==(const ShadeFrame& other) const {
+    return zoom == other.zoom && origin == other.origin && at == other.at && pixels == other.pixels &&
+           ratio == other.ratio;
+  }
+  bool operator!=(const ShadeFrame& other) const { return !(*this == other); }
+};
+
+// The first `count` items of a group's `items` read as shaded areas; items
+// that are not `shade` items are passed over. Plain data: runs on a worker.
+ShadeAreas readShadeAreas(const QJsonArray& items, int count);
+// The areas painted into a transparent picture of `frame` (its size and
+// ratio), as the sheet picture paints them there. Runs on a worker.
+QImage paintShadeLayer(const ShadeAreas& areas, const ShadeFrame& frame);
 
 // A view of the sheet, as the query gives it.
 struct SheetView {
@@ -218,6 +259,11 @@ public:
   const SheetView* view(int id) const;
   // The view under a sheet point, the smallest first; 0 for none.
   int viewAt(const QPointF& sheet) const;
+  // The view an annotation tool's click or hover there asks about: the
+  // one under it, else, beside every view, the view of an Edge Extension's
+  // line or a Line drawn in a view under it (mitcad#4500: they run past
+  // their view's box, and an angle may pick them); 0 for none.
+  int pickViewAt(const QPointF& sheet) const;
   // A view's out-of-date marker (mitcad#3649), none when it has none.
   QToolButton* staleMarker(int id) const;
 
@@ -301,6 +347,9 @@ public:
   // whichever its points lie further apart along. "ordinate" (mitcad#3566):
   // an ordinate's origin and point, `direction` the axis it measures along;
   // its line from the point across that axis to the pointer's level.
+  // "angle a-" (mitcad#4500): an angle's corner and a unit step from it
+  // along each ray of the sector the click would measure (the model's,
+  // its reversed rays named "a" and "b"); its arc through the pointer.
   void setPlacingPreview(const QString& kind, const QVector<QPointF>& points,
                          const QPointF& direction = QPointF());
   // What the placed annotation writes, as the model's `drawing_snap` says
@@ -442,11 +491,42 @@ public:
   // and a third of its size more on each side (kPictureMargin). Logged
   // "Drawing sheet painted (<why>): <n> shaded areas, <m> pan or zoom
   // steps since its last paint", <why> one of changed, another size, zoom
-  // resolution, more in sight, motion ended. For tests.
+  // resolution, more in sight, motion ended, shading ready (mitcad#4558).
+  // For tests.
   int sheetPaints() const { return m_sheetPaints; }
   // The pan and zoom steps (a move of the middle button's drag, a wheel
   // event, a 3D mouse's frame) since the sheet was last painted.
   int motionSteps() const { return m_motionSteps; }
+  // Shaded views reused (mitcad#4558): a group that starts with at least
+  // layeredShades() shaded areas (the `drawing` query's `shade_key` and
+  // `shade_count`) has them read and painted into a layer of its own on a
+  // worker thread, which the sheet picture paints under the group's lines;
+  // the layer is kept by its key, so that an answer that leaves its areas
+  // out (`shades_kept`) reuses it: an annotation's edit paints no area
+  // again. A layer painted at another zoom or origin shows scaled while it
+  // is painted again on a worker; one not painted yet shows nothing. Logs
+  // "Drawing shaded view <group>: <n> areas, read in <ms> ms, painted in
+  // <ms> ms" for each layer painted (read only the first time) and
+  // "Drawing shaded layers: <n> reused, <m> painting" when the sheet
+  // picture with layers is painted ("Drawing sheet painted (shading
+  // ready)" when a layer came).
+  // `scope` names what the layers are of (the drawing and its sheet); the
+  // layers of others are kept for a while, without their pictures.
+  void setShadeScope(const QString& scope);
+  // The scope's layers as the `drawing` query's `known_shading`: each
+  // group's id with its `shade_key`.
+  QJsonObject knownShading() const;
+  // The layers painted so far, and the scope's layers not painted for the
+  // sheet picture as it is now (both for tests).
+  int shadeLayerPaints() const { return m_shadeLayerPaints; }
+  int shadeLayersPending() const;
+  // How many areas make a group's shading a layer of its own;
+  // kLayeredShades unless set (tests) or MITCAD_SHADE_LAYER_AREAS says.
+  static int layeredShades();
+  static void setLayeredShades(int areas);
+  static constexpr int kLayeredShades = 20000;
+  // How many areas of layers of other scopes are kept.
+  static constexpr int kKeptShadeAreas = 3000000;
   static constexpr double kPictureRescale = 2.0;
   static constexpr double kPictureMargin = 1.0 / 3.0;
   static constexpr int kPictureSettleMs = 250;
@@ -473,6 +553,9 @@ signals:
   void viewSelected(int id);
   // A view's out-of-date marker clicked (mitcad#3649).
   void staleMarkerClicked(int id);
+  // The model left out shaded areas whose layer is not held (mitcad#4558):
+  // the sheet is to be asked again, the areas with it.
+  void shadingMissing();
   // A view dragged with the selection, by this on the sheet.
   void viewMoved(int id, QPointF delta);
   // What a tool waits for came: the view it is on (0: none) and the
@@ -620,8 +703,41 @@ private:
   // preview): every move paints again then, else only a change of what is
   // under the pointer does.
   bool followsPointer() const;
-  // Paints the groups' items with the sheet's transform.
-  void paintItems(QPainter& painter, const QJsonArray& groups, const QString& hiddenGroup = {}) const;
+  // Paints the groups' items with the sheet's transform; with `frame` (the
+  // sheet picture's, mitcad#4558) a group's shaded layer under its items.
+  void paintItems(QPainter& painter, const QJsonArray& groups, const QString& hiddenGroup = {},
+                  const ShadeFrame* frame = nullptr) const;
+  // A shaded view's layer (mitcad#4558, setShadeScope): its key and how many
+  // areas, the areas once read (until then the group's items they are read
+  // from), its picture with the frame it was painted at, whether a worker
+  // paints it and the frame wanted next, and when it was last used.
+  struct ShadeLayer {
+    QString key;
+    int count = 0;
+    std::shared_ptr<const ShadeAreas> areas;
+    QJsonArray items;
+    QImage image;
+    ShadeFrame frame;
+    bool busy = false;
+    std::optional<ShadeFrame> wanted;
+    quint64 used = 0;
+  };
+  // Takes a sheet's groups with their shaded layers out (setSheet): the
+  // groups without the areas of their layers; how many areas are layered.
+  QJsonArray takeShadeLayers(const QJsonArray& groups, int* layeredAreas);
+  // Asks the layers of the sheet for `frame`, those not painted for it on
+  // workers; logs what it reuses.
+  void prepareShadeLayers(const ShadeFrame& frame);
+  // Starts a worker for a layer's wanted frame.
+  void startShadeLayer(const QString& slot);
+  // A worker's layer: kept when it is still the layer's.
+  void shadeLayerDone(const QString& slot, const QString& key, const std::shared_ptr<const ShadeAreas>& areas,
+                      const QImage& image, const ShadeFrame& frame, qint64 readMs, qint64 paintMs);
+  // A layer's picture under its group, mapped from the frame it was
+  // painted at to the sheet's place now; scaled about `place` (sheet mm)
+  // by `factor` and lighter for a view whose scale is worked out.
+  void paintShadeLayerOf(QPainter& painter, const ShadeLayer& layer, bool dim, const QPointF& place,
+                         double factor) const;
   // Paints a title block's image over a box (sheet mm), its proportions
   // kept; false when its file could not be read.
   bool paintImage(QPainter& painter, const QString& base64, const QString& format, const QRectF& box) const;
@@ -720,6 +836,16 @@ private:
   QTimer* m_settleTimer = nullptr;
   int m_shadedAreas = 0;
   QRectF m_contentBox;
+  // The shaded views' layers (mitcad#4558) by their slots (`<scope>|<group
+  // id>`), the sheet's groups that have one (their slots by group id), the
+  // scope, the use counter, the layers painted, and this view as the
+  // workers find it when they are done.
+  QHash<QString, ShadeLayer> m_shadeLayers;
+  QHash<QString, QString> m_layeredGroups;
+  QString m_shadeScope;
+  quint64 m_shadeUse = 0;
+  int m_shadeLayerPaints = 0;
+  std::shared_ptr<QPointer<DrawingSheetView>> m_self;
 
   SheetPick m_pick = SheetPick::None;
   bool m_place = false;   // a placing click after the line or circle

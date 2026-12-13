@@ -67,6 +67,13 @@ QJsonObject componentsCommand(const QString& service, const QString& q, const QS
   return command;
 }
 
+QJsonObject libraryComponentsCommand(const QString& service, const QString& library) {
+  QJsonObject command = withService("library_components", service);
+  command.insert(QStringLiteral("library"), library);
+  command.insert(QStringLiteral("limit"), 48);
+  return command;
+}
+
 QJsonObject infoCommand(const QString& service, const QString& library) {
   QJsonObject command = withService("library_info", service);
   command.insert(QStringLiteral("library"), library);
@@ -497,6 +504,126 @@ QString sentText(const QString& libraryName, const Review& review) {
         .arg(libraryName, review.version);
   }
   return tr("Sent %1 %2 to MitCad Cloud.").arg(libraryName, review.version);
+}
+
+// --- A Community library on this computer (mitcad#4192)
+
+namespace {
+
+// An address as compared: no scheme, lower case, '/' between folders, no
+// trailing '/' or ".git".
+QString addressKey(const QString& url) {
+  QString text = url.trimmed().toLower();
+  text.replace(QLatin1Char('\\'), QLatin1Char('/'));
+  for (const QLatin1String scheme : {QLatin1String("https://"), QLatin1String("http://")}) {
+    if (text.startsWith(scheme)) {
+      text = text.mid(scheme.size());
+      break;
+    }
+  }
+  while (text.endsWith(QLatin1Char('/'))) {
+    text.chop(1);
+  }
+  if (text.endsWith(QLatin1String(".git"))) {
+    text.chop(4);
+  }
+  return text;
+}
+
+// A kept version's tag as its version: "v0.1.0" -> "0.1.0"; "" without one.
+QString versionOfLabel(const QString& label) {
+  const QString text = label.trimmed();
+  if (text.size() > 1 && (text.at(0) == QLatin1Char('v') || text.at(0) == QLatin1Char('V')) && text.at(1).isDigit()) {
+    return text.mid(1);
+  }
+  return text;
+}
+
+} // namespace
+
+QString libraryOfAddress(const QString& service, const QString& url) {
+  const QString base = addressKey(service);
+  const QString key = addressKey(url);
+  const QString prefix = base + QStringLiteral("/libraries/");
+  if (base.isEmpty() || !key.startsWith(prefix)) {
+    return {};
+  }
+  const QString id = key.mid(prefix.size());
+  if (id.isEmpty() || id.contains(QLatin1Char('/'))) {
+    return {};
+  }
+  // The id as the address writes it.
+  QString written = url.trimmed();
+  written.replace(QLatin1Char('\\'), QLatin1Char('/'));
+  while (written.endsWith(QLatin1Char('/'))) {
+    written.chop(1);
+  }
+  if (written.endsWith(QLatin1String(".git"), Qt::CaseInsensitive)) {
+    written.chop(4);
+  }
+  return written.section(QLatin1Char('/'), -1);
+}
+
+QList<OfferedVersion> offeredVersions(const QJsonArray& kept, const QList<LibraryVersion>& cloud) {
+  QList<OfferedVersion> out;
+  for (const QJsonValue& value : kept) {
+    const QJsonObject item = value.toObject();
+    OfferedVersion version;
+    version.rev = str(item, "rev");
+    if (version.rev.isEmpty()) {
+      continue;
+    }
+    version.version = versionOfLabel(str(item, "label"));
+    version.text = str(item, "text").isEmpty() ? version.rev.left(7) : str(item, "text");
+    out << version;
+  }
+  for (const LibraryVersion& known : cloud) {
+    if (known.version.isEmpty()) {
+      continue;
+    }
+    bool have = false;
+    for (OfferedVersion& version : out) {
+      // The cache tags a version as MitCad Cloud names it (v<version>).
+      if (version.version == known.version) {
+        version.sizeBytes = known.sizeBytes;
+        have = true;
+      }
+    }
+    if (!have) {
+      OfferedVersion version;
+      version.version = known.version;
+      version.text = tr("%1 (not downloaded)").arg(known.version);
+      version.sizeBytes = known.sizeBytes;
+      out << version;
+    }
+  }
+  std::stable_sort(out.begin(), out.end(), [](const OfferedVersion& a, const OfferedVersion& b) {
+    if (a.version.isEmpty() || b.version.isEmpty()) {
+      return !a.version.isEmpty() && b.version.isEmpty();
+    }
+    return compareVersions(a.version, b.version) > 0;
+  });
+  return out;
+}
+
+QString newerVersion(const QJsonArray& kept, const QList<LibraryVersion>& cloud) {
+  QString newestKept;
+  for (const QJsonValue& value : kept) {
+    const QString version = versionOfLabel(str(value.toObject(), "label"));
+    if (!version.isEmpty() && (newestKept.isEmpty() || compareVersions(version, newestKept) > 0)) {
+      newestKept = version;
+    }
+  }
+  QString newer;
+  for (const LibraryVersion& known : cloud) {
+    if (known.version.isEmpty() || (!newestKept.isEmpty() && compareVersions(known.version, newestKept) <= 0)) {
+      continue;
+    }
+    if (newer.isEmpty() || compareVersions(known.version, newer) > 0) {
+      newer = known.version;
+    }
+  }
+  return newer;
 }
 
 } // namespace mitcad::cloudlibrary

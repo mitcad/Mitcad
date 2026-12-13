@@ -425,6 +425,10 @@ pub struct Output<S> {
     pub found_edges: Vec<crate::topo::EdgeName>,
     /// Edges whose earlier observation explains why this evaluation failed.
     pub(crate) gone_edges: Vec<crate::topo::EdgeName>,
+    /// The middles of the edges the evaluation found by their names, each
+    /// as the definition names it (mitcad#4547): the cache keeps them per
+    /// feature ([`Cache::edge_places`]).
+    pub(crate) edge_places: Vec<(crate::topo::EdgeName, [f64; 3])>,
     /// Where Plane Along Path's path begins and ends (mitcad#3529). Not
     /// kept in the result store (construction features are not storable).
     pub path_limits: Option<crate::features::construction::PathLimits>,
@@ -437,6 +441,12 @@ pub struct Output<S> {
 /// The edges each feature has found by their names ([`Cache::found_edges`],
 /// mitcad#3673), in deterministic order for design files.
 pub(crate) type FoundEdges = BTreeMap<FeatureUid, BTreeSet<crate::topo::EdgeName>>;
+
+/// Where each feature's edges were when their names last found them, by
+/// the names as the definitions hold them: each edge's middle
+/// ([`Cache::edge_places`], mitcad#4547), in deterministic order for
+/// design files.
+pub(crate) type EdgePlaces = BTreeMap<FeatureUid, BTreeMap<crate::topo::EdgeName, [f64; 3]>>;
 
 pub struct FeatureResult<S> {
     pub uid: FeatureUid,
@@ -999,6 +1009,14 @@ pub struct Cache<S> {
     /// gone. Suppressing a feature or passing it with the marker is not an
     /// observation; its next evaluation may find the edge again.
     pub(crate) gone_edges: Arc<FoundEdges>,
+    /// Where each feature's edges were when their names last found them
+    /// (mitcad#4547), read from the design and gathered from the
+    /// evaluations' [`Output::edge_places`]: a name a sketch change left
+    /// tied between edges takes the one nearest to its place
+    /// (`renamed::find_edge_near`). Kept as the found edges are: no budget
+    /// drops them, forks and Recompute All keep them, and a recompute reads
+    /// them as they were when it began.
+    pub(crate) edge_places: Arc<EdgePlaces>,
 }
 
 /// Results kept per feature: enough for a few undo steps and value changes.
@@ -1023,6 +1041,7 @@ impl<S> Default for Cache<S> {
             final_bodies: None,
             found_edges: Arc::default(),
             gone_edges: Arc::default(),
+            edge_places: Arc::default(),
         }
     }
 }
@@ -1097,6 +1116,7 @@ impl<S> Cache<S> {
             final_bodies: None,
             found_edges: Arc::clone(&self.found_edges),
             gone_edges: Arc::clone(&self.gone_edges),
+            edge_places: Arc::clone(&self.edge_places),
         }
     }
 
@@ -1162,6 +1182,28 @@ impl<S> Cache<S> {
             .entry(uid)
             .or_default()
             .extend(edges.iter().cloned());
+    }
+
+    /// Keeps where the edges a result of feature `uid` found by their
+    /// names were (mitcad#4547, [`Cache::edge_places`]), in place of the
+    /// places it kept for them before: the map is copied only when a place
+    /// is new or moved.
+    pub(crate) fn note_edge_places(
+        &mut self,
+        uid: FeatureUid,
+        places: &[(crate::topo::EdgeName, [f64; 3])],
+    ) {
+        let known = self.edge_places.get(&uid);
+        if places
+            .iter()
+            .all(|(edge, at)| known.and_then(|k| k.get(edge)) == Some(at))
+        {
+            return;
+        }
+        Arc::make_mut(&mut self.edge_places)
+            .entry(uid)
+            .or_default()
+            .extend(places.iter().cloned());
     }
 
     fn note_gone_edges(
@@ -1473,6 +1515,7 @@ impl<S> Cache<S> {
             workers: self.workers,
             found_edges: Arc::clone(&self.found_edges),
             gone_edges: Arc::clone(&self.gone_edges),
+            edge_places: Arc::clone(&self.edge_places),
             ..Self::default()
         }
     }
@@ -1800,6 +1843,7 @@ pub(crate) fn recompute_after<K: Kernel>(
                 pending: BTreeMap::new(),
                 planner: None,
                 found_edges: Arc::clone(&cache.found_edges),
+                edge_places: Arc::clone(&cache.edge_places),
                 positions: Arc::clone(&positions),
             }
         }
@@ -1843,6 +1887,7 @@ pub(crate) fn recompute_after<K: Kernel>(
                 pending: BTreeMap::new(),
                 planner: None,
                 found_edges: Arc::clone(&cache.found_edges),
+                edge_places: Arc::clone(&cache.edge_places),
                 positions: Arc::clone(&positions),
             }
         }
@@ -1918,6 +1963,7 @@ pub(crate) fn recompute_after<K: Kernel>(
         pending: _,
         planner: _,
         found_edges: _,
+        edge_places: _,
         positions: _,
     } = walk;
     let all = match resumed {
@@ -2093,6 +2139,10 @@ struct Walk<'s, S> {
     /// cache held them when this one began (mitcad#3673): what the
     /// features read ([`Env::found_edges`]).
     found_edges: Arc<FoundEdges>,
+    /// Where each feature's edges were when their names last found them, as
+    /// the cache held them when this one began (mitcad#4547): what the
+    /// features read ([`Env::edge_places`]).
+    edge_places: Arc<EdgePlaces>,
     /// The saved Positions the features see geometry in (mitcad#3395),
     /// evaluated before the walk ([`Env::positions`]).
     positions: Arc<PositionStates<S>>,
@@ -2271,6 +2321,10 @@ fn step<K: Kernel>(
         cache.note_found_edges(entry.uid, &output.found_edges);
     }
     cache.note_gone_edges(entry.uid, &output.found_edges, &output.gone_edges);
+    // Where they were, for a later evaluation whose name ties (mitcad#4547).
+    if !output.edge_places.is_empty() {
+        cache.note_edge_places(entry.uid, &output.edge_places);
+    }
     // The bodies whose shapes the evaluation unpacked hold them from here
     // on (mitcad#886); the others stay packed.
     if matches!(came, Came::Evaluated(_)) && !walk.pending.is_empty() {
@@ -2348,6 +2402,7 @@ impl<'s, S> Walk<'s, S> {
             tables: &state.tables,
             conditions: &state.bindings.suppressed_when,
             found_edges: &self.found_edges,
+            edge_places: &self.edge_places,
             positions: &self.positions,
             body_names: &state.body_names,
         }
@@ -2369,6 +2424,7 @@ impl<'s, S: Clone + Send + Sync> Walk<'s, S> {
             pending: BTreeMap::new(),
             planner: None,
             found_edges: Arc::clone(&self.found_edges),
+            edge_places: Arc::clone(&self.edge_places),
             positions: Arc::clone(&self.positions),
         }
     }
@@ -2971,6 +3027,8 @@ fn evaluate<K: Kernel>(
     // The edges it found by their names, also of one that failed later
     // (mitcad#3673).
     let found_edges = std::mem::take(&mut ctx.found_edges);
+    // Where they were (mitcad#4547).
+    let edge_places = std::mem::take(&mut ctx.edge_places);
     let version = output_version(entry.uid, def_fp, &reads, params);
     let output = match result {
         Ok(produced) => Output {
@@ -3050,6 +3108,7 @@ fn evaluate<K: Kernel>(
             router: produced.router.map(Arc::new),
             found_edges,
             gone_edges: Vec::new(),
+            edge_places,
             path_limits: produced.path_limits,
             curve_equations: produced.curve_equations,
         },
@@ -3114,6 +3173,7 @@ fn evaluate<K: Kernel>(
             // Those before the edge or the step that failed (mitcad#3673).
             found_edges,
             gone_edges: ctx.gone_edges,
+            edge_places,
             path_limits: None,
             curve_equations: None,
         },

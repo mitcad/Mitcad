@@ -2420,18 +2420,27 @@ ui_admits() {
 ui_run_line() {
   printf 'ui-%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "${UI_BESIDE[$1]:-0}" >> "$LOGS/ui-runs.tsv"
 }
-# reap_ui: waits for a UI test to end and records it; a pass in a run that
-# built is kept for the test's fingerprint. A failure among the others
-# that is not a crash is not recorded yet: the test runs again after them
-# with fewer beside it (UI_AGAIN), and its second result counts,
-# "ok-again" for a pass.
+# reap_ui: waits for a background job to end, then records every UI test
+# that has ended (ui_ended), not only the job the wait returned
+# (mitcad#4569): `wait -n` collects one job a pass, and when that is the
+# queue round's one-second sleep or another job of this script, the UI tests
+# that had ended stayed counted as running and held the nodes' room.
 reap_ui() {
-  local pid="" name status seconds result=ok crashed=0
+  local pid=""
   wait -n -p pid
-  [ -n "$pid" ] || return
-  # Another background job of this script (not a UI test) may end first.
+  [ -z "$pid" ] || ui_ended "$pid"
+  step_order_reap_ended ui_ended "${!UI_PIDS[@]}"
+}
+# ui_ended pid: records the UI test of the background job that has ended and
+# been waited for (nothing for a job that is not a UI test, such as the
+# queue round's sleep); a pass in a run that built is kept for the test's
+# fingerprint. A failure among the others that is not a crash is not
+# recorded yet: the test runs again after them with fewer beside it
+# (UI_AGAIN), and its second result counts, "ok-again" for a pass.
+ui_ended() {
+  local pid=$1 name status seconds result=ok crashed=0
   name=${UI_PIDS[$pid]:-}
-  [ -n "$name" ] || return
+  [ -n "$name" ] || return 0
   unset "UI_PIDS[$pid]"
   UI_RUNNING=$((UI_RUNNING - 1))
   UI_ON[${UI_HOST[$name]:-local}]=$((${UI_ON[${UI_HOST[$name]:-local}]:-1} - 1))
@@ -2452,7 +2461,7 @@ reap_ui() {
     tail -n 40 "$LOGS/ui-$name.log"
     UI_AGAIN+=("$name")
     UI_FIRST_BESIDE[$name]=${UI_BESIDE[$name]:-0}
-    return
+    return 0
   fi
   [ "$result" = ok ] && [ "$UI_RETRYING" = 1 ] && result=ok-again
   echo "   $result ui-$name ($seconds s)"
@@ -2569,7 +2578,7 @@ ui_queue_state() {
 # tests too. When it stops answering, the rest go on by ui_round. Returns
 # when all have ended.
 ui_round_queue() {
-  local pending=("$@") grants name host i hosts beside
+  local pending=("$@") grants name host i hosts beside tick=""
   while [ ${#pending[@]} -gt 0 ] || [ "$UI_RUNNING" -gt 0 ]; do
     hosts=()
     for host in "${UI_HOSTS[@]:1}"; do
@@ -2600,8 +2609,12 @@ ui_round_queue() {
     done <<< "$grants"
     pending=(${pending[@]+"${pending[@]}"})
     [ ${#pending[@]} -gt 0 ] || [ "$UI_RUNNING" -gt 0 ] || break
-    # A test ends, or a second passes (the queue may have room then).
-    sleep 1 9>&- &
+    # A test ends, or a second passes (the queue may have room then): one
+    # sleep at a time, a new one once the last has ended.
+    if [ -z "$tick" ] || ! kill -0 "$tick" 2> /dev/null; then
+      sleep 1 9>&- &
+      tick=$!
+    fi
     reap_ui
   done
   "$TESTRUN_BIN" --queue-done --queue-pid $$ > /dev/null 2>> "$LOGS/ui-queue.log"

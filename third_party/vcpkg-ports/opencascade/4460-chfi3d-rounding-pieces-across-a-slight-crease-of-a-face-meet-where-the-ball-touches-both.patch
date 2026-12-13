@@ -1,0 +1,895 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the analytic roundings of consecutive edges whose contacts cross
+a slight crease of their faces meet on the ellipse where their cylinders
+cross (mitcad#4460).
+
+The case: a wall's edge with a bottom, a tangent chain on past a short
+edge with a face that meets the bottom at a crease of 2.2 degrees running
+back from the chain's turn at 18 degrees to it, all planes, rounded with
+4. Each edge's blend is a cylinder (the analytic case), cut to the domain
+of its faces: the one along the bottom runs on until its contact on the
+bottom reaches the crease, the one along the creased face back until its
+contact on that face does, 0.5 mm before. The two overlapped there, their
+sections joined by tolerances of up to 0.53 mm, the result dipping 2.7
+micrometres below the bottom and 6 mm2 larger in area. The bodies stored
+in the .f3d files end both on the ellipse where the cylinders cross, in
+the plane through the point where their axes cross (the ball touching the
+wall, the bottom and the creased face) that halves the angle between
+them, from the wall down to the bottom's contact; the creased face's
+cylinder is cut by the bottom from there back to where its own contact
+reaches the crease.
+
+- ChFi3d_KPartJointAcrossCrease (PerformSetOfKPart, after the analytic
+  pieces are cut to their faces' domains): for the last piece of an edge
+  and the first of the next one, cylinders of one radius on the same face
+  on one side and on two planes on the other, which meet at an edge where
+  both pieces' contacts end, overlapping along the spine, their axes
+  crossing: the joint plane and ellipse are worked out. The piece whose
+  contact on its own face the ellipse reaches first from the common face
+  (A) ends there, at both sides; the other one (D) starts there on the
+  common face and keeps its contact's end on the crease. The ellipse is
+  the last section of the piece before the joint (ChFiDS_SurfData's new
+  LastSection).
+- ChFi3d_FilDS: the section at a piece's end with a last section is that
+  curve, its p-curves on both pieces their projections in their periods
+  (ChFi3d_JointCurveRange, ChFi3d_JointPCurve; before, a straight line in
+  the surface's parameters). PartSection takes the joint as a section
+  shared in part: up to A's point on its face; from there to D's point on
+  the crease the edge where A's face cuts D's cylinder, the exact ellipse
+  (ChFi3d_CutOfSurfaceByFace). D's point there is put on the crease only
+  where it is on it.
+- PerformSetOfSurf: the points of two pieces at such a joint are not made
+  one (the point on an edge copied over the inner one).
+
+On the design's body before the item (the stored state, its four chain
+edges rounded with mitcadblend 4): valid, 78 faces and 194 edges as the
+stored state after it, its volume within 2e-13 and its area within 2e-11
+of it, the joints' corners at the stored vertices, no edge looser than the
+body's own (before: 192 edges, the joints' edges 0.53 mm loose, the area
+6 mm2 larger). Its test and the before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4460.
+
+Upstream: new.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 672e38d8..97589617 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -4670,6 +4670,34 @@ static bool PartSection(const TopOpeBRepDS_DataStructure&
+   }
+   const ChFiDS_CommonPoint& CPl = Fd->Vertex(false, side);
+   const ChFiDS_CommonPoint& CPn = Fn->Vertex(true, side);
++  // (Two analytic blends meeting on the curve where their surfaces cross,
++  // across a slight crease of their faces, mitcad#4460: the joint runs to
++  // the point of one of them inside its face; from there to the other
++  // one's on the crease, its section is the edge where that face cuts it.)
++  if (!Fd->LastSection().IsNull())
++  {
++    const bool                aNextShort = !CPn.IsOnArc();
++    const ChFiDS_CommonPoint& aFar       = aNextShort ? CPl : CPn;
++    const int                 aIn        = aNextShort ? Fn->Index(side) : Fd->Index(side);
++    if ((aNextShort ? CPl : CPn).IsVertex() || !aFar.IsOnArc() || (aNextShort ? CPn : CPl).IsOnArc() || aIn <= 0)
++    {
++      return false;
++    }
++    const TopoDS_Face aBf = TopoDS::Face(DStr.Shape(aIn));
++    bool              aHasArc = false;
++    for (TopExp_Explorer exE(aBf, TopAbs_EDGE); exE.More() && !aHasArc; exE.Next())
++    {
++      aHasArc = exE.Current().IsSame(aFar.Arc());
++    }
++    if (!aHasArc)
++    {
++      return false;
++    }
++    PS.Side      = side;
++    PS.NextShort = aNextShort;
++    PS.Bf        = aBf;
++    return true;
++  }
+   if (!CPl.IsOnArc() || !CPn.IsOnArc() || CPl.IsVertex() || CPn.IsVertex() || Fd->Index(side) <= 0
+       || Fn->Index(side) <= 0)
+   {
+@@ -4917,6 +4945,169 @@ static void ChFi3d_SplitContactAtSeam(TopOpeBRepDS_DataStructure&         DStr,
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_JointCurveRange
++// purpose  : The range of curve C from point P1 to point P2, both on it
++//            (mitcad#4460): C turned round where it runs from P2 to P1,
++//            on a periodic curve the shorter way.
++//=======================================================================
++
++static bool ChFi3d_JointCurveRange(occ::handle<Geom_Curve>& C,
++                                   const gp_Pnt&            P1,
++                                   const gp_Pnt&            P2,
++                                   const double             tol3d,
++                                   double&                  U1,
++                                   double&                  U2)
++{
++  const auto paramOf = [&](const gp_Pnt& P, double& U) {
++    GeomAPI_ProjectPointOnCurve aProj(P, C);
++    if (aProj.NbPoints() == 0 || aProj.LowerDistance() > 100. * tol3d)
++    {
++      return false;
++    }
++    U = aProj.LowerDistanceParameter();
++    return true;
++  };
++  if (C.IsNull() || !paramOf(P1, U1) || !paramOf(P2, U2))
++  {
++    return false;
++  }
++  if (C->IsPeriodic())
++  {
++    const double T = C->Period();
++    double       d = std::fmod(U2 - U1, T);
++    if (d > 0.5 * T)
++    {
++      d -= T;
++    }
++    else if (d < -0.5 * T)
++    {
++      d += T;
++    }
++    if (d < 0.)
++    {
++      C->Reverse();
++      if (!paramOf(P1, U1))
++      {
++        return false;
++      }
++      d = -d;
++    }
++    U2 = U1 + d;
++    ElCLib::AdjustPeriodic(C->FirstParameter(), C->LastParameter(), Precision::PConfusion(), U1, U2);
++  }
++  else if (U2 < U1)
++  {
++    C->Reverse();
++    if (!paramOf(P1, U1) || !paramOf(P2, U2))
++    {
++      return false;
++    }
++  }
++  return U2 - U1 > Precision::PConfusion();
++}
++
++//=======================================================================
++// function : ChFi3d_CutOfSurfaceByFace
++// purpose  : The curve where planar face F cuts cylinder S through points
++//            P1 and P2 (mitcad#4460); null where it is no such ellipse.
++//=======================================================================
++
++static occ::handle<Geom_Curve> ChFi3d_CutOfSurfaceByFace(const occ::handle<Geom_Surface>& S,
++                                                         const TopoDS_Face&               F,
++                                                         const gp_Pnt&                    P1,
++                                                         const gp_Pnt&                    P2,
++                                                         const double                     tol3d)
++{
++  if (S.IsNull() || F.IsNull())
++  {
++    return occ::handle<Geom_Curve>();
++  }
++  const GeomAdaptor_Surface aS(S);
++  const BRepAdaptor_Surface aF(F, false);
++  if (aS.GetType() != GeomAbs_Cylinder || aF.GetType() != GeomAbs_Plane)
++  {
++    return occ::handle<Geom_Curve>();
++  }
++  IntAna_QuadQuadGeo anInt(aF.Plane(), aS.Cylinder(), Precision::Angular(), tol3d);
++  if (!anInt.IsDone() || anInt.TypeInter() != IntAna_Ellipse || anInt.NbSolutions() < 1)
++  {
++    return occ::handle<Geom_Curve>();
++  }
++  const gp_Elips E = anInt.Ellipse(1);
++  for (const gp_Pnt& P : {P1, P2})
++  {
++    if (ElCLib::Value(ElCLib::Parameter(E, P), E).Distance(P) > 100. * tol3d)
++    {
++      return occ::handle<Geom_Curve>();
++    }
++  }
++  return new Geom_Ellipse(E);
++}
++
++//=======================================================================
++// function : ChFi3d_JointPCurve
++// purpose  : The p-curve on surface S of curve C, from U1 to U2, lying on
++//            it (mitcad#4460): its projection, moved into the period
++//            where it starts at UV1 and ends at UV2.
++//=======================================================================
++
++static bool ChFi3d_JointPCurve(const occ::handle<Geom_Curve>&   C,
++                               const double                     U1,
++                               const double                     U2,
++                               const occ::handle<Geom_Surface>& S,
++                               const gp_Pnt2d&                  UV1,
++                               const gp_Pnt2d&                  UV2,
++                               const double                     tol3d,
++                               occ::handle<Geom2d_Curve>&       PC,
++                               double&                          tolreached)
++{
++  if (C.IsNull() || S.IsNull())
++  {
++    return false;
++  }
++  double                    aTol = tol3d;
++  occ::handle<Geom2d_Curve> aPC;
++  try
++  {
++    OCC_CATCH_SIGNALS
++    aPC = GeomProjLib::Curve2d(C, U1, U2, S, aTol);
++  }
++  catch (Standard_Failure const&)
++  {
++    aPC.Nullify();
++  }
++  if (aPC.IsNull())
++  {
++    return false;
++  }
++  gp_Vec2d       aShift(0., 0.);
++  const gp_Pnt2d aStart = aPC->Value(U1);
++  if (S->IsUPeriodic())
++  {
++    const double T = S->UPeriod();
++    aShift.SetX(T * std::round((UV1.X() - aStart.X()) / T));
++  }
++  if (S->IsVPeriodic())
++  {
++    const double T = S->VPeriod();
++    aShift.SetY(T * std::round((UV1.Y() - aStart.Y()) / T));
++  }
++  if (aShift.SquareMagnitude() > 0.)
++  {
++    aPC->Translate(aShift);
++  }
++  // (Its ends where the pieces' contacts end, in their periods.)
++  const double aTol2d = 1.e-5;
++  if (aPC->Value(U1).Distance(UV1) > aTol2d || aPC->Value(U2).Distance(UV2) > aTol2d)
++  {
++    return false;
++  }
++  PC         = aPC;
++  tolreached = std::max(tol3d, aTol);
++  return true;
++}
++
+ void ChFi3d_FilDS(const int                         SolidIndex,
+                   const occ::handle<ChFiDS_Stripe>& CorDat,
+                   TopOpeBRepDS_DataStructure&       DStr,
+@@ -5578,16 +5769,30 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+         {
+           regfilfil.SetS2(Isurf, false);
+           reglist.Append(regfilfil);
+-          double tolreached;
+-          ChFi3d_ComputePCurv(TCurv.ChangeCurve(),
+-                              UV1,
+-                              UV2,
+-                              PCurv,
+-                              DStr.Surface(Fd->Surf()).Surface(),
+-                              Pardeb,
+-                              Parfin,
+-                              tol3d,
+-                              tolreached);
++          double tolreached = tol3d;
++          // (Where the piece before ends on the curve where it meets this
++          // one's surface, mitcad#4460: that curve's own p-curve on it.)
++          if (SeqFil(j - 1)->LastSection().IsNull()
++              || !ChFi3d_JointPCurve(TCurv.ChangeCurve(),
++                                     Pardeb,
++                                     Parfin,
++                                     DStr.Surface(Fd->Surf()).Surface(),
++                                     UV1,
++                                     UV2,
++                                     tol3d,
++                                     PCurv,
++                                     tolreached))
++          {
++            ChFi3d_ComputePCurv(TCurv.ChangeCurve(),
++                                UV1,
++                                UV2,
++                                PCurv,
++                                DStr.Surface(Fd->Surf()).Surface(),
++                                Pardeb,
++                                Parfin,
++                                tol3d,
++                                tolreached);
++          }
+           TCurv.Tolerance(std::max(TCurv.Tolerance(), tolreached));
+           Interfc1 = ChFi3d_FilCurveInDS(Icurv, Isurf, PCurv, ET1);
+           DStr.ChangeSurfaceInterferences(Isurf).Append(Interfc1);
+@@ -5893,20 +6098,47 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+         if (!aMergedWithNext)
+         {
+           occ::handle<Geom_Curve> C3d;
+-          double                  tolreached;
+-          ChFi3d_ComputeArete(s == 1 ? (aPart.NextShort ? CPn : CPl) : Fd->VertexLastOnS1(),
+-                              s == 1 ? uvShort : uvO,
+-                              s == 2 ? (aPart.NextShort ? CPn : CPl) : Fd->VertexLastOnS2(),
+-                              s == 2 ? uvShort : uvO,
+-                              Sd,
+-                              C3d,
+-                              PCurv,
+-                              Pardeb,
+-                              Parfin,
+-                              tol3d,
+-                              tol2d,
+-                              tolreached,
+-                              0);
++          double                  tolreached = tol3d;
++          // (Up to the nearer point along the curve where the two meet,
++          // mitcad#4460.)
++          if (!Fd->LastSection().IsNull())
++          {
++            C3d = occ::down_cast<Geom_Curve>(Fd->LastSection()->Copy());
++            if (!ChFi3d_JointCurveRange(C3d,
++                                        (s == 1 ? (aPart.NextShort ? CPn : CPl) : Fd->VertexLastOnS1()).Point(),
++                                        (s == 2 ? (aPart.NextShort ? CPn : CPl) : Fd->VertexLastOnS2()).Point(),
++                                        tol3d,
++                                        Pardeb,
++                                        Parfin)
++                || !ChFi3d_JointPCurve(C3d,
++                                       Pardeb,
++                                       Parfin,
++                                       Sd,
++                                       s == 1 ? uvShort : uvO,
++                                       s == 2 ? uvShort : uvO,
++                                       tol3d,
++                                       PCurv,
++                                       tolreached))
++            {
++              C3d.Nullify();
++            }
++          }
++          if (C3d.IsNull())
++          {
++            ChFi3d_ComputeArete(s == 1 ? (aPart.NextShort ? CPn : CPl) : Fd->VertexLastOnS1(),
++                                s == 1 ? uvShort : uvO,
++                                s == 2 ? (aPart.NextShort ? CPn : CPl) : Fd->VertexLastOnS2(),
++                                s == 2 ? uvShort : uvO,
++                                Sd,
++                                C3d,
++                                PCurv,
++                                Pardeb,
++                                Parfin,
++                                tol3d,
++                                tol2d,
++                                tolreached,
++                                0);
++          }
+           Crv   = TopOpeBRepDS_Curve(C3d, tolreached);
+           Icurv = DStr.AddCurve(Crv);
+           regfilfil.SetCurve(Icurv);
+@@ -5931,20 +6163,49 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+           occ::handle<Geom_Curve>   C3d;
+           occ::handle<Geom2d_Curve> PCo;
+           double                    p1 = 0., p2 = 0., tolreached = tol3d;
+-          ChFi3d_ComputeArete(s == 1 ? CPlong : CPshort,
+-                              s == 1 ? uvLong : uvShortO,
+-                              s == 1 ? CPshort : CPlong,
+-                              s == 1 ? uvShortO : uvLong,
+-                              So,
+-                              C3d,
+-                              PCo,
+-                              p1,
+-                              p2,
+-                              tol3d,
+-                              tol2d,
+-                              tolreached,
+-                              0);
+           const occ::handle<Geom_Surface> Sb = BRep_Tool::Surface(aPart.Bf);
++          // (Where the two meet on the curve where their surfaces cross,
++          // mitcad#4460: the rest is where Bf cuts the longer one's surface.)
++          if (!Fd->LastSection().IsNull())
++          {
++            C3d = ChFi3d_CutOfSurfaceByFace(So, aPart.Bf, CPlong.Point(), CPshort.Point(), tol3d);
++            if (C3d.IsNull()
++                || !ChFi3d_JointCurveRange(C3d,
++                                           (s == 1 ? CPlong : CPshort).Point(),
++                                           (s == 1 ? CPshort : CPlong).Point(),
++                                           tol3d,
++                                           p1,
++                                           p2)
++                || !ChFi3d_JointPCurve(C3d,
++                                       p1,
++                                       p2,
++                                       So,
++                                       s == 1 ? uvLong : uvShortO,
++                                       s == 1 ? uvShortO : uvLong,
++                                       tol3d,
++                                       PCo,
++                                       tolreached))
++            {
++              C3d.Nullify();
++              PCo.Nullify();
++            }
++          }
++          if (C3d.IsNull())
++          {
++            ChFi3d_ComputeArete(s == 1 ? CPlong : CPshort,
++                                s == 1 ? uvLong : uvShortO,
++                                s == 1 ? CPshort : CPlong,
++                                s == 1 ? uvShortO : uvLong,
++                                So,
++                                C3d,
++                                PCo,
++                                p1,
++                                p2,
++                                tol3d,
++                                tol2d,
++                                tolreached,
++                                0);
++          }
+           occ::handle<Geom2d_Curve>       PCb;
+           if (!C3d.IsNull() && !Sb.IsNull())
+           {
+@@ -5968,12 +6229,17 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+             DStr.ChangeShapeInterferences(Ib).Append(ChFi3d_FilCurveInDS(Iextra, Ib, PCb, ETb));
+           }
+         }
+-        // The next SurfData's point on its arc, and its start there.
+-        const int Iarc = DStr.AddShape(CPn.Arc());
+-        if (!ChFi3d_Contains(DStr.ShapeInterferences(Iarc), Iarc, In))
++        // The next SurfData's point on its arc, and its start there (an
++        // inner point of its face where two blends meet on the curve where
++        // they cross, mitcad#4460).
++        if (CPn.IsOnArc())
+         {
+-          DStr.ChangeShapeInterferences(CPn.Arc())
+-            .Append(ChFi3d_FilPointInDS(CPn.TransitionOnArc(), Iarc, In, CPn.ParameterOnArc(), false));
++          const int Iarc = DStr.AddShape(CPn.Arc());
++          if (!ChFi3d_Contains(DStr.ShapeInterferences(Iarc), Iarc, In))
++          {
++            DStr.ChangeShapeInterferences(CPn.Arc())
++              .Append(ChFi3d_FilPointInDS(CPn.TransitionOnArc(), Iarc, In, CPn.ParameterOnArc(), false));
++          }
+         }
+         aPartSide   = s;
+         aPartPoint  = In;
+@@ -5989,21 +6255,45 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+       {
+ 
+         occ::handle<Geom_Curve> C3d;
+-        double                  tolreached;
+-        ChFi3d_ComputeArete(
+-          Fd->VertexLastOnS1(),
+-          Fd->InterferenceOnS1().PCurveOnSurf()->Value(Fd->InterferenceOnS1().LastParameter()),
+-          Fd->VertexLastOnS2(),
+-          Fd->InterferenceOnS2().PCurveOnSurf()->Value(Fd->InterferenceOnS2().LastParameter()),
+-          DStr.Surface(Fd->Surf()).Surface(),
+-          C3d,
+-          PCurv,
+-          Pardeb,
+-          Parfin,
+-          tol3d,
+-          tol2d,
+-          tolreached,
+-          0);
++        double                  tolreached = tol3d;
++        // (A piece that ends on the curve where it meets the next one's
++        // surface, mitcad#4460: that curve, from the point on side 1 to the
++        // one on side 2, its own p-curve on this piece.)
++        if (!Fd->LastSection().IsNull())
++        {
++          C3d = occ::down_cast<Geom_Curve>(Fd->LastSection()->Copy());
++          if (!ChFi3d_JointCurveRange(C3d, Fd->VertexLastOnS1().Point(), Fd->VertexLastOnS2().Point(), tol3d, Pardeb, Parfin)
++              || !ChFi3d_JointPCurve(
++                C3d,
++                Pardeb,
++                Parfin,
++                DStr.Surface(Fd->Surf()).Surface(),
++                Fd->InterferenceOnS1().PCurveOnSurf()->Value(Fd->InterferenceOnS1().LastParameter()),
++                Fd->InterferenceOnS2().PCurveOnSurf()->Value(Fd->InterferenceOnS2().LastParameter()),
++                tol3d,
++                PCurv,
++                tolreached))
++          {
++            C3d.Nullify();
++          }
++        }
++        if (C3d.IsNull())
++        {
++          ChFi3d_ComputeArete(
++            Fd->VertexLastOnS1(),
++            Fd->InterferenceOnS1().PCurveOnSurf()->Value(Fd->InterferenceOnS1().LastParameter()),
++            Fd->VertexLastOnS2(),
++            Fd->InterferenceOnS2().PCurveOnSurf()->Value(Fd->InterferenceOnS2().LastParameter()),
++            DStr.Surface(Fd->Surf()).Surface(),
++            C3d,
++            PCurv,
++            Pardeb,
++            Parfin,
++            tol3d,
++            tol2d,
++            tolreached,
++            0);
++        }
+         Crv   = TopOpeBRepDS_Curve(C3d, tolreached);
+         Icurv = DStr.AddCurve(Crv);
+         regfilfil.SetCurve(Icurv);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 62800a80..35bd682a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -150,6 +150,8 @@
+ #include <Geom2d_OffsetCurve.hxx>
+ #include <NCollection_HArray1.hxx>
+ #include <gp_Cylinder.hxx>
++#include <Geom_Ellipse.hxx>
++#include <IntAna_QuadQuadGeo.hxx>
+ #include <gp_Lin.hxx>
+ 
+ static bool ChFi3d_ConcaveCreaseBeyond(const TopoDS_Edge& E,
+@@ -27140,6 +27142,270 @@ static void ChFi3d_SplitGuidesAtFolds(const occ::handle<ChFiDS_Spine>& Spine,
+   aGuides = aSplit;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_KPartJointAcrossCrease
++// purpose  : The analytic blends (cylinders of one radius) of consecutive
++//            edges E1 and E2 of the spine, between faces W and B along E1
++//            and W and C along E2, where B and C (planes) meet at a slight
++//            crease X running back from the vertex between the edges
++//            (mitcad#4460): the blend along E1 runs until its contact on
++//            B reaches X, the one along E2 back until its contact on C
++//            reaches X, and the two overlap there. They meet on the
++//            ellipse where the cylinders cross, in the plane through the
++//            point where their axes cross that halves the angle between
++//            them: from their common contact on W to the point Q where it
++//            first reaches the contact of one of them, A, on its own face
++//            (B or C). A ends there. The other one, D, starts there on W;
++//            its contact on its own face keeps its end K on X, before the
++//            ellipse, and from Q to K its section is the ellipse where A's
++//            face cuts it (ChFi3d_FilDS, PartSection). The ellipse is the
++//            last section of the piece before the joint. Returns true when
++//            the blends were changed. L1 and L2 are the pieces of E1 and
++//            E2, in order along the spine.
++//=======================================================================
++
++static bool ChFi3d_KPartJointAcrossCrease(TopOpeBRepDS_DataStructure&                         DStr,
++                                          const occ::handle<ChFiDS_Spine>&                    Spine,
++                                          NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& L1,
++                                          NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& L2,
++                                          const ChFiDS_Map&                                   EFMap,
++                                          const double                                        tol3d)
++{
++  if (L1.IsEmpty() || L2.IsEmpty() || Spine->IsPeriodic() || occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull())
++  {
++    return false;
++  }
++  // P: the piece of E1 that ends last; N: the one of E2 that starts first.
++  int iP = 1, iN = 1;
++  for (int k = 2; k <= L1.Length(); k++)
++  {
++    if (L1.Value(k)->LastSpineParam() > L1.Value(iP)->LastSpineParam())
++    {
++      iP = k;
++    }
++  }
++  for (int k = 2; k <= L2.Length(); k++)
++  {
++    if (L2.Value(k)->FirstSpineParam() < L2.Value(iN)->FirstSpineParam())
++    {
++      iN = k;
++    }
++  }
++  const occ::handle<ChFiDS_SurfData> P = L1.Value(iP);
++  const occ::handle<ChFiDS_SurfData> N = L2.Value(iN);
++  if (P->LastSpineParam() <= N->FirstSpineParam() + tol3d)
++  {
++    return false;
++  }
++  // The side on the same face W (s), the other on B and C (o).
++  int s = 0;
++  for (int k = 1; k <= 2 && s == 0; k++)
++  {
++    if (!P->IsOnCurve(k) && !N->IsOnCurve(k) && !P->IsOnCurve(3 - k) && !N->IsOnCurve(3 - k) && P->Index(k) > 0
++        && P->Index(k) == N->Index(k) && P->Index(3 - k) > 0 && N->Index(3 - k) > 0
++        && P->Index(3 - k) != N->Index(3 - k))
++    {
++      s = k;
++    }
++  }
++  if (s == 0)
++  {
++    return false;
++  }
++  const int         o = 3 - s;
++  const TopoDS_Face W = TopoDS::Face(DStr.Shape(P->Index(s)));
++  const TopoDS_Face B = TopoDS::Face(DStr.Shape(P->Index(o)));
++  const TopoDS_Face C = TopoDS::Face(DStr.Shape(N->Index(o)));
++  // (P's contact on B and N's on C end on one edge X between them.)
++  const ChFiDS_CommonPoint& cpP = P->Vertex(false, o);
++  const ChFiDS_CommonPoint& cpN = N->Vertex(true, o);
++  if (!cpP.IsOnArc() || !cpN.IsOnArc() || !cpP.Arc().IsSame(cpN.Arc())
++      || !otherFace(EFMap, cpP.Arc(), B).IsSame(C))
++  {
++    return false;
++  }
++  const BRepAdaptor_Surface aW(W, false), aB(B, false), aC(C, false);
++  const GeomAdaptor_Surface aSP(DStr.Surface(P->Surf()).Surface()), aSN(DStr.Surface(N->Surf()).Surface());
++  if (aW.GetType() != GeomAbs_Plane || aB.GetType() != GeomAbs_Plane || aC.GetType() != GeomAbs_Plane
++      || aSP.GetType() != GeomAbs_Cylinder || aSN.GetType() != GeomAbs_Cylinder
++      || std::abs(aSP.Cylinder().Radius() - aSN.Cylinder().Radius()) > tol3d)
++  {
++    return false;
++  }
++  // (A slight crease: the planes' normals less than a tenth of a radian
++  // apart, which the blends take for tangent.)
++  const double aCrease = aB.Plane().Axis().Direction().Angle(aC.Plane().Axis().Direction());
++  if (std::min(aCrease, M_PI - aCrease) > 0.1)
++  {
++    return false;
++  }
++  // The contacts: lines.
++  const auto lineOf = [&](const occ::handle<ChFiDS_SurfData>& SD, const int k, gp_Lin& L) {
++    const int i = SD->Interference(k).LineIndex();
++    if (i <= 0 || DStr.Curve(i).Curve().IsNull())
++    {
++      return false;
++    }
++    const GeomAdaptor_Curve aGC(DStr.Curve(i).Curve());
++    if (aGC.GetType() != GeomAbs_Line)
++    {
++      return false;
++    }
++    L = aGC.Line();
++    return true;
++  };
++  gp_Lin aPs, aPo, aNs, aNo;
++  if (!lineOf(P, s, aPs) || !lineOf(P, o, aPo) || !lineOf(N, s, aNs) || !lineOf(N, o, aNo))
++  {
++    return false;
++  }
++  // The axes, along the spine, and where they cross.
++  gp_Pnt aSp;
++  gp_Vec aTs;
++  Spine->D1(0.5 * (N->FirstSpineParam() + P->LastSpineParam()), aSp, aTs);
++  gp_Dir a1 = aSP.Cylinder().Axis().Direction(), a2 = aSN.Cylinder().Axis().Direction();
++  if (gp_Vec(a1).Dot(aTs) < 0.)
++  {
++    a1.Reverse();
++  }
++  if (gp_Vec(a2).Dot(aTs) < 0.)
++  {
++    a2.Reverse();
++  }
++  const double b = a1.Dot(a2);
++  if (1. - b * b < 1.e-12)
++  {
++    return false;
++  }
++  const gp_Pnt p1 = aSP.Cylinder().Location(), p2 = aSN.Cylinder().Location();
++  const gp_Vec w0(p1, p2);
++  const double d1 = gp_Vec(a1).Dot(w0), d2 = gp_Vec(a2).Dot(w0);
++  const double t1 = (d1 - b * d2) / (1. - b * b), t2 = (b * d1 - d2) / (1. - b * b);
++  const gp_Pnt X1 = p1.Translated(t1 * gp_Vec(a1)), X2 = p2.Translated(t2 * gp_Vec(a2));
++  if (X1.Distance(X2) > tol3d)
++  {
++    return false;
++  }
++  const gp_Pnt X0((X1.XYZ() + X2.XYZ()) * 0.5);
++  const gp_Pln aPi(X0, gp_Dir(a1.XYZ() + a2.XYZ()));
++  // Where the plane crosses the contacts.
++  const auto across = [&](const gp_Lin& L, double& t) {
++    const double dn = L.Direction().Dot(aPi.Axis().Direction());
++    if (std::abs(dn) < 1.e-9)
++    {
++      return false;
++    }
++    t = gp_Vec(L.Location(), aPi.Location()).Dot(aPi.Axis().Direction()) / dn;
++    return true;
++  };
++  double tPs = 0., tPo = 0., tNs = 0., tNo = 0.;
++  if (!across(aPs, tPs) || !across(aPo, tPo) || !across(aNs, tNs) || !across(aNo, tNo))
++  {
++    return false;
++  }
++  const gp_Pnt Pw  = ElCLib::Value(tPs, aPs);
++  const gp_Pnt PwN = ElCLib::Value(tNs, aNs);
++  if (Pw.Distance(PwN) > tol3d)
++  {
++    return false;
++  }
++  // A: the blend whose contact on its own face the joint reaches first from
++  // W (it is cut there); D the other one, whose contact on its face runs on
++  // past the joint up to the crease, its side there cut by A's face.
++  const gp_Pnt QP = ElCLib::Value(tPo, aPo), QN = ElCLib::Value(tNo, aNo);
++  const gp_Vec aToW(X0, Pw);
++  if (aToW.Magnitude() < tol3d)
++  {
++    return false;
++  }
++  const double aAngP = aToW.Angle(gp_Vec(X0, QP)), aAngN = aToW.Angle(gp_Vec(X0, QN));
++  const bool   aAfter = aAngP < aAngN; // (D after A along the spine)
++  const occ::handle<ChFiDS_SurfData>& A   = aAfter ? P : N;
++  const occ::handle<ChFiDS_SurfData>& D   = aAfter ? N : P;
++  const double                        tAs = aAfter ? tPs : tNs, tAo = aAfter ? tPo : tNo;
++  const double                        tDs = aAfter ? tNs : tPs, tDo = aAfter ? tNo : tPo;
++  const gp_Pnt                        Q   = aAfter ? QP : QN;
++  const bool                          isFirstA = !aAfter; // (A's end at the joint)
++  const bool                          isFirstD = aAfter;  // (D's end at the joint)
++  // (A's contact reaches the joint inside its range; D's own end on the
++  // crease lies before the joint, on A's side of it.)
++  const auto within = [](const ChFiDS_FaceInterference& Fi, const double t) {
++    const double f = Fi.Parameter(true), l = Fi.Parameter(false);
++    return t > std::min(f, l) + Precision::PConfusion() && t < std::max(f, l) - Precision::PConfusion();
++  };
++  const ChFiDS_FaceInterference& FDo = D->Interference(o);
++  const double                   tK  = FDo.Parameter(isFirstD);
++  const double aDir = FDo.Parameter(!isFirstD) - FDo.Parameter(isFirstD); // (away from A)
++  if (!within(A->Interference(o), tAo) || (tDo - tK) * aDir <= Precision::PConfusion()
++      || !within(D->Interference(s), tDs))
++  {
++    return false;
++  }
++  // The spine's parameter there.
++  double w = 0.5 * (N->FirstSpineParam() + P->LastSpineParam());
++  for (int it = 0; it < 30; it++)
++  {
++    gp_Pnt aP;
++    gp_Vec aT;
++    Spine->D1(w, aP, aT);
++    const double dw = gp_Vec(aP, X0).Dot(aT) / std::max(aT.SquareMagnitude(), 1.e-18);
++    w += dw;
++    if (std::abs(dw) < 1.e-12)
++    {
++      break;
++    }
++  }
++  if (w <= N->FirstSpineParam() + tol3d || w >= P->LastSpineParam() - tol3d)
++  {
++    return false;
++  }
++  // The joint.
++  IntAna_QuadQuadGeo aJoint(aPi, aSP.Cylinder(), Precision::Angular(), tol3d);
++  if (!aJoint.IsDone() || aJoint.TypeInter() != IntAna_Ellipse || aJoint.NbSolutions() < 1)
++  {
++    return false;
++  }
++  const double aTolPt = std::max(tol3d, Pw.Distance(PwN));
++  const auto   moveTo = [&](ChFiDS_CommonPoint& c, const gp_Pnt& p, const double t) {
++    c.Reset();
++    c.SetPoint(p);
++    c.SetParameter(t);
++    c.SetTolerance(aTolPt);
++  };
++  // A ends on the joint, at W and at Q.
++  A->ChangeInterference(s).SetParameter(tAs, isFirstA);
++  A->ChangeInterference(o).SetParameter(tAo, isFirstA);
++  moveTo(A->ChangeVertex(isFirstA, s), Pw, tAs);
++  moveTo(A->ChangeVertex(isFirstA, o), Q, tAo);
++  // D starts there at W; its contact on its own face keeps its end on the
++  // crease, and its section from Q to there is the edge where A's face cuts
++  // it (ChFi3d_FilDS, PartSection).
++  D->ChangeInterference(s).SetParameter(tDs, isFirstD);
++  moveTo(D->ChangeVertex(isFirstD, s), Pw, tDs);
++  if (aAfter)
++  {
++    A->LastSpineParam(w);
++    D->FirstSpineParam(w);
++  }
++  else
++  {
++    D->LastSpineParam(w);
++    A->FirstSpineParam(w);
++  }
++  // The joint, on the piece before it.
++  (aAfter ? A : D)->SetLastSection(new Geom_Ellipse(aJoint.Ellipse(1)));
++  if (ChFi3d_TracingWalkOnSpine())
++  {
++    const gp_Pnt K = D->Vertex(isFirstD, o).Point();
++    std::fprintf(stderr,
++                 "fillet walk: analytic blends joined across a slight crease at w %.9g (%s cut first), the joint "
++                 "from (%.6f %.6f %.6f) to (%.6f %.6f %.6f), the cut on to (%.6f %.6f %.6f)\n",
++                 w, aAfter ? "the one before" : "the one after", Pw.X(), Pw.Y(), Pw.Z(), Q.X(), Q.Y(), Q.Z(), K.X(),
++                 K.Y(), K.Z());
++  }
++  return true;
++}
++
+ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const bool Simul)
+ {
+   TopOpeBRepDS_DataStructure&      DStr  = myDS->ChangeDS();
+@@ -27297,6 +27563,16 @@ void ChFi3d_Builder::PerformSetOfKPart(occ::handle<ChFiDS_Stripe>& Stripe, const
+         }
+       }
+     }
++    // The analytic blends of consecutive edges whose contacts on one side
++    // cross a slight crease of their faces there: meeting where they cross
++    // each other (mitcad#4460).
++    for (int iedge = 1; iedge < nbed; iedge++)
++    {
++      if (aState(iedge) == 2 && aState(iedge + 1) == 2)
++      {
++        ChFi3d_KPartJointAcrossCrease(DStr, Spine, aLSD(iedge), aLSD(iedge + 1), myEFMap, tolapp3d);
++      }
++    }
+   }
+ 
+   NCollection_Sequence<int> anEdgeOf; // (each piece's edge, as SeqSurf holds them)
+@@ -28348,6 +28624,13 @@ void ChFi3d_Builder::PerformSetOfKGen(occ::handle<ChFiDS_Stripe>& Stripe, const
+       int                           nexts1, nexts2;
+       occ::handle<ChFiDS_SurfData>& cursd  = SeqSurf.ChangeValue(i);
+       occ::handle<ChFiDS_SurfData>& nextsd = SeqSurf.ChangeValue(j);
++      // (Two analytic blends that meet on the curve where they cross, one
++      // ending inside its face where the other one's contact runs on to an
++      // edge, mitcad#4460: their points there stay apart.)
++      if (!cursd->LastSection().IsNull())
++      {
++        continue;
++      }
+       ChFiDS_CommonPoint&           curp1  = cursd->ChangeVertexLastOnS1();
+       ChFiDS_CommonPoint&           nextp1 = nextsd->ChangeVertexFirstOnS1();
+       if (cursd->IsOnCurve1())
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.cxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.cxx
+index f20033bc..fe2267dd 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.cxx
+@@ -76,6 +76,7 @@ void ChFiDS_SurfData::Copy(const occ::handle<ChFiDS_SurfData>& Other)
+   seamCrossAfter  = Other->seamCrossAfter;
+   seamCrossShiftBefore = Other->seamCrossShiftBefore;
+   seamCrossShiftAfter  = Other->seamCrossShiftAfter;
++  myLastSection        = Other->myLastSection;
+ }
+ 
+ //=================================================================================================
+@@ -125,6 +126,20 @@ const gp_Vec2d& ChFiDS_SurfData::SeamCrossingShift(const bool Before) const
+ 
+ //=================================================================================================
+ 
++void ChFiDS_SurfData::SetLastSection(const occ::handle<Geom_Curve>& C)
++{
++  myLastSection = C;
++}
++
++//=================================================================================================
++
++const occ::handle<Geom_Curve>& ChFiDS_SurfData::LastSection() const
++{
++  return myLastSection;
++}
++
++//=================================================================================================
++
+ int ChFiDS_SurfData::Index(const int OfS) const
+ {
+   if (OfS == 1)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.hxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.hxx
+index 65f69c2b..aa989700 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.hxx
+@@ -23,6 +23,7 @@
+ #include <ChFiDS_FaceInterference.hxx>
+ #include <gp_Pnt2d.hxx>
+ #include <gp_Vec2d.hxx>
++#include <Geom_Curve.hxx>
+ #include <Standard_Real.hxx>
+ #include <Standard_Integer.hxx>
+ #include <TopAbs_Orientation.hxx>
+@@ -177,6 +178,13 @@ public:
+   //! face's period.
+   Standard_EXPORT const gp_Vec2d& SeamCrossingShift(const bool Before) const;
+ 
++  //! The curve this piece ends on, where it is no section of its surface
++  //! between its last points but the curve where it meets the next piece's
++  //! surface (mitcad#4460); null for a plain section.
++  Standard_EXPORT void SetLastSection(const occ::handle<Geom_Curve>& C);
++
++  Standard_EXPORT const occ::handle<Geom_Curve>& LastSection() const;
++
+   DEFINE_STANDARD_RTTIEXT(ChFiDS_SurfData, Standard_Transient)
+ 
+ private:
+@@ -211,6 +219,7 @@ private:
+   ChFiDS_CommonPoint              seamCrossAfter;
+   gp_Vec2d                        seamCrossShiftBefore;
+   gp_Vec2d                        seamCrossShiftAfter;
++  occ::handle<Geom_Curve>         myLastSection;
+ };
+ 
+ #include <ChFiDS_SurfData.lxx>

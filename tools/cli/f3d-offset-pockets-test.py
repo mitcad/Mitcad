@@ -17,11 +17,11 @@ The design is imported with its JSON report and the import's trace
 
 - the offset's definition is one offset of the eight faces on one body
   (the trace's "OffsetFaces1: evaluating" line);
-- the offset is parametric, verified and read, or it falls back with the
-  kernel's offset of those faces failing: the kernel's offset of the eight
-  pockets still fails ("the neighbouring faces cannot follow the moved
-  faces", a follow-up of mitcad#4443); once it works, the item must come in
-  verified with its inputs read;
+- the offset is parametric, verified and read: the kernel's offset of the
+  eight pockets failed ("the neighbouring faces cannot follow the moved
+  faces") until port patch 4470 (mitcad#4470: each pocket pierces the
+  retainer's bore, and the bore's edges to the pockets and the rim's edges
+  on circles of the axis got images the offset could not close loops of);
 - no other item falls back to the file's bodies than base features (bodies
   without history, which come in as the file's by design).
 
@@ -126,15 +126,16 @@ def main():
         print(f"note {ITEM}: {offset.get('outcome')}: {offset.get('note')}")
         if offset.get("type") != "OffsetFacesFeature":
             failures.append(f"{ITEM} is a {offset.get('type')}, not an offset of faces")
-        if offset.get("outcome") == "parametric":
+        if offset.get("outcome") != "parametric":
+            failures.append(f"{ITEM} is {offset.get('outcome')}, not parametric: {offset.get('note')}"
+                            + (" (the kernel's offset of the pockets)" if KERNEL in (offset.get("note") or "")
+                               else ""))
+        else:
             if offset.get("verified") is not True:
                 failures.append(f"{ITEM}'s bodies are not checked equal to the file's own state "
                                 f"after it (verified: {offset.get('verified')})")
             if offset.get("input_provenance") != "read":
                 failures.append(f"{ITEM}'s inputs are {offset.get('input_provenance')}, not read")
-        elif offset.get("outcome") != "fallback" or KERNEL not in (offset.get("note") or ""):
-            failures.append(f"{ITEM} is {offset.get('outcome')} for another reason than the "
-                            f"kernel's offset of the pockets: {offset.get('note')}")
     fallen = [f"{i.get('name')} ({i.get('type')}): {i.get('note')}" for i in items
               if i.get("outcome") == "fallback" and i.get("type") != "BaseFeature"
               and i.get("name") != ITEM]
@@ -145,8 +146,8 @@ def main():
         for failure in failures:
             print(f"FAIL {failure}")
         return 1
-    print(f"ok   {ITEM} offsets the {POCKETS} pockets on one body; no other fallback but base "
-          f"features")
+    print(f"ok   {ITEM} offsets the {POCKETS} pockets on one body, parametric, verified and read; "
+          f"no other fallback but base features")
     return 0
 
 

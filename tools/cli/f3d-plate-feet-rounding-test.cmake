@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# A plate's underside rounded where it meets the conical feet of bosses, and
+# a bracket's side rounded where it meets a bevel (mitcad#4481): a design of
+# MITCAD_F3D_CORPUS, also in MITCAD_F3D_BACKUP as an earlier copy (never
+# committed), each found by its content id (the first 8 hex digits of its
+# SHA-256). The plate stands on four round bosses whose feet an earlier
+# chamfer made conical; Fillet3 (item 33) rounds the underside with 10 along
+# the four feet and the roundings of 3 round the plate's outline beside
+# them. The replay's cones have their seams elsewhere than the file's, which
+# splits one rounding of 3 at a seam (one face more than the file's), and at
+# OCCT's default tolerances the walk between the underside and two of the
+# cones took a step back onto itself and the contour was refused as a
+# twisted surface: the item fell back. It is now built again with the walk
+# ten times finer (kFinerWalk in geometry/src/dressup.cpp). In the hanger
+# component, Fillet1 (item 54) rounds with 3 the edge between the bracket's
+# side and its bevel of 1, which ends on the roundings of a slot's corners
+# of the plate; at the default tolerances the corners at both ends of the
+# edge found no curve of an edge on a face round them, and at OCCT's tight
+# tolerances (kTight) they build, to the file's volume.
+#
+# Imported with mitcad-cli import-f3d: Fillet3 and Fillet1 parametric and
+# verified against the file's history, without a retry on the file's state,
+# and no item falls back or comes in partly but OffsetFaces1 (item 69): the
+# file's offset moves the faces joined smoothly to the chosen ones and keeps
+# the roundings beside them at their radius; Offset Face's carry_tangent does
+# that (mitcad#4531), but the kernel's face removal refuses one rim rounding
+# beside the moved faces (mitcad#4600). Thread1 (item 37), suppressed in the file, is not asked for
+# either: its definition does not come in (mitcad#4532). Each design is
+# skipped when it is not there.
+#
+# cmake -DCLI=<mitcad-cli> -P f3d-plate-feet-rounding-test.cmake
+
+if(NOT DEFINED CLI)
+  message(FATAL_ERROR "f3d-plate-feet-rounding-test.cmake needs -DCLI=...")
+endif()
+
+set(label "f3d plate feet rounding")
+# Each design: its content id and its size in bytes.
+set(designs "98a29231:1917851" "24523ade:1907940")
+
+string(REPLACE ";" ":" folders "$ENV{MITCAD_F3D_BACKUP}:$ENV{MITCAD_F3D_CORPUS}")
+string(REPLACE ":" ";" folders "${folders}")
+set(files "")
+foreach(folder IN LISTS folders)
+  if(IS_DIRECTORY "${folder}")
+    file(GLOB_RECURSE found LIST_DIRECTORIES false "${folder}/*.f3d")
+    list(APPEND files ${found})
+  endif()
+endforeach()
+list(SORT files)
+
+set(checked 0)
+set(failed "")
+foreach(entry IN LISTS designs)
+  string(REPLACE ":" ";" entry "${entry}")
+  list(GET entry 0 design_id)
+  list(GET entry 1 bytes)
+  set(design "")
+  foreach(f IN LISTS files)
+    # (A name with a ';' is split by the list and a broken link has no
+    # file: such entries are passed over, not sized.)
+    if(NOT EXISTS "${f}" OR IS_DIRECTORY "${f}")
+      continue()
+    endif()
+    file(SIZE "${f}" size)
+    # (Only files of the design's size are hashed.)
+    if(NOT size EQUAL bytes)
+      continue()
+    endif()
+    file(SHA256 "${f}" sum)
+    string(SUBSTRING "${sum}" 0 8 id)
+    if(id STREQUAL design_id)
+      set(design "${f}")
+      break()
+    endif()
+  endforeach()
+  if(design STREQUAL "")
+    message("${label}: ${design_id} not found in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS")
+    continue()
+  endif()
+  math(EXPR checked "${checked} + 1")
+  execute_process(COMMAND "${CLI}" import-f3d "${design}"
+    RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE out)
+  if(NOT code EQUAL 0)
+    string(APPEND failed "\n  ${design_id}: mitcad-cli import-f3d exited with ${code}")
+    continue()
+  endif()
+  # A ';' in a row (a reason's text) would split it as a list below.
+  string(REPLACE ";" "," out "${out}")
+  foreach(item IN ITEMS "33:Fillet3" "54:Fillet1")
+    string(REPLACE ":" ";" item "${item}")
+    list(GET item 0 index)
+    list(GET item 1 name)
+    string(REGEX MATCH "\n +${index} [^\n]*" row "${out}")
+    string(STRIP "${row}" row)
+    if(NOT row MATCHES "${name}" OR NOT row MATCHES " parametric +-> F[0-9]+[^\n]*\\(verified\\)")
+      string(SUBSTRING "${row}" 0 400 row)
+      string(APPEND failed "\n  ${design_id} ${name}: ${row}")
+    endif()
+  endforeach()
+  # The rows that fall back or come in partly, but OffsetFaces1's.
+  string(REGEX MATCHALL "\n +[0-9]+ [^\n]*(fallback|partial) [^\n]*" odd "${out}")
+  foreach(r IN LISTS odd)
+    string(STRIP "${r}" r)
+    if(NOT r MATCHES "^69 OffsetFaces1 ")
+      string(SUBSTRING "${r}" 0 400 r)
+      string(APPEND failed "\n  ${design_id} not parametric: ${r}")
+    endif()
+  endforeach()
+  # No item retried on the file's exact state.
+  if(out MATCHES "\n +retry on state [0-9]+")
+    string(REGEX MATCHALL "\n +[0-9]+ [^\n]*\n +retry on state [^\n]*" retried "${out}")
+    string(APPEND failed "\n  ${design_id} retried:${retried}")
+  endif()
+endforeach()
+if(checked EQUAL 0)
+  message("${label}: skipped (no design in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS)")
+  return()
+endif()
+if(NOT failed STREQUAL "")
+  message(FATAL_ERROR "${label}: FAIL${failed}")
+endif()
+message("${label}: ok (${checked} designs)")

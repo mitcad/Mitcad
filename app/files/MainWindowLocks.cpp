@@ -168,6 +168,8 @@ bool MainWindow::readOnlyModelCommand(const QString& name) {
       QStringLiteral("set_folder_visible"),
       // Show Dimensions of a sketch's row (mitcad#1772): display state.
       QStringLiteral("set_sketch_dimensions_shown"),
+      // A joint's eye (mitcad#4351): display state.
+      QStringLiteral("set_joint_shown"),
       // The timeline written as a script (mitcad#2245): read only.
       QStringLiteral("export_script"),
   };

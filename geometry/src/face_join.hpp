@@ -78,7 +78,14 @@ inline constexpr double kOneSurfaceAngle = 1.0e-9;
 // every closed face cut in two first, the merge then joining the open
 // pieces into one face closed round it (mitcad#1336). `body` itself where
 // nothing changes. B-spline pieces (a thread's flanks) are
-// join_surface_pieces' and are left as they are.
+// join_surface_pieces' and are left as they are. Two pieces of a rounding
+// (each with a name `…:fillet(…)`) stay apart where, at an end of the edge
+// between them, two other faces meet that do not lie on one surface: the
+// rounding's contact passes from one face of the body onto another there,
+// where the geometry kernel and the bodies the files store start a new
+// face of the rounding (mitcad#4542). Only pieces of one rounding feature
+// (the same feature before `:fillet(` on both faces) stay apart; roundings
+// of two features that continue one another on one surface are joined.
 ShapePtr join_same_surfaces(const ShapePtr& body);
 
 // What join_same_surfaces_near found (traces and tests, mitcad#3628).

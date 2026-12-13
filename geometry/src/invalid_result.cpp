@@ -402,4 +402,14 @@ double stretched_vertex(const TopoDS_Shape& result, const std::vector<TopoDS_Sha
   return largest > limit ? largest : 0.0;
 }
 
+InvalidCause invalid_result_cause(const CheckFinding& finding) {
+  InvalidCause cause;
+  cause.words = what_is_wrong(finding);
+  const TopoDS_Shape face = finding.face();
+  if (const std::optional<gp_Pnt> at = point_of(face.IsNull() ? finding.shape : face)) {
+    cause.places.push_back(point_place(*at));
+  }
+  return cause;
+}
+
 } // namespace mitcad::geometry::detail

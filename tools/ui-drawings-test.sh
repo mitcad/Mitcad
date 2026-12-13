@@ -916,7 +916,7 @@ ui_expect_new "Suppressed Extrude2" "the hole suppressed"
 # Opened from the Build tab, the drawing closes back to it (mitcad#1008).
 ui_mark
 ui_step "the Build tab"                    ui_click_tab "BUILD"
-ui_expect_new "Ribbon BUILD/PROFILE at" "the Build tab shown"
+ui_expect_new "Ribbon BUILD/PLACE at" "the Build tab shown"
 ui_mark
 ui_step "open Drawing1 (double-click)"     ui_double_click_logged "Browser Root/Drawings/Drawing1"
 ui_expect_new "Drawing opened: D1 Drawing1, sheet 1 of 1" "the drawing opened again"

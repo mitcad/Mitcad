@@ -4,11 +4,14 @@
 // moves kept inside the block, deletes, the selected field's label, text
 // and height, and the block given back as `edit_drawing_title_block` takes
 // it; the sheet sizes' text forms of the dialogs; the frame and title
-// block options and the templates without a block (mitcad#2325).
+// block options and the templates without a block (mitcad#2325); resizes,
+// numbers, Grid Off, snapping to items, Align, Label Height and the
+// template's own properties (mitcad#4505).
 #include "UnitTests.hpp"
 #include "drawings/DrawingTemplates.hpp"
 #include "drawings/TitleBlockEditor.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <optional>
 
@@ -273,6 +276,172 @@ int titleBlockEditorTests() {
     e.moveTo(QPointF(300.0, 34.0));
     CHECK(e.release(QPointF(300.0, 34.0)).isEmpty());
     CHECK(e.lines().isEmpty() && e.selectedKind() == TitleBlockEditor::Kind::None);
+  }
+
+  // mitcad#4505 (GitHub #1540): resizes by the handles, numbers, Grid Off,
+  // snapping to an imported block's items off the grid, a field's Align
+  // and Label Height, and the template's own properties.
+  std::optional<TitleBlockEditor> sized = TitleBlockEditor::fromSheet(sheet());
+  CHECK(sized.has_value());
+  if (sized) {
+    TitleBlockEditor& e = *sized;
+    // No handles before a selection; a field's eight once selected.
+    CHECK(e.handles().isEmpty());
+    CHECK(e.press(QPointF(300.0, 40.0), 0.5) == QStringLiteral("field 1 selected"));
+    e.release(QPointF(300.0, 40.0));
+    CHECK(e.handles().size() == 8);
+    // Its top right corner (180,36) dragged to (150,30): one change, on
+    // the grid; Esc during it puts it back.
+    CHECK(e.press(QPointF(410.0, 46.0), 0.5) == QStringLiteral("field 1 handle top right"));
+    e.moveTo(QPointF(380.2, 39.8));
+    CHECK(e.resizing() && e.fields().at(0).cell == QRectF(0.0, 18.0, 150.0, 12.0));
+    CHECK(e.escape() && !e.moving() && e.fields().at(0).cell == QRectF(0.0, 18.0, 180.0, 18.0));
+    CHECK(e.release(QPointF(380.0, 40.0)).isEmpty() && !e.changed());
+    CHECK(e.press(QPointF(410.0, 46.0), 0.5) == QStringLiteral("field 1 handle top right"));
+    e.moveTo(QPointF(380.2, 39.8));
+    CHECK(e.release(QPointF(380.2, 39.8)) == QStringLiteral("field 1 resized: 0,18 150x12"));
+    CHECK(e.changed() && !e.moving());
+    // Its left edge past its right one: a grid step wide at least.
+    CHECK(e.press(QPointF(230.0, 34.0), 0.5) == QStringLiteral("field 1 handle left"));
+    e.moveTo(QPointF(400.0, 34.0));
+    CHECK(e.release(QPointF(400.0, 34.0)) == QStringLiteral("field 1 resized: 149,18 1x12"));
+    // Numbers typed: kept inside the block.
+    CHECK(e.setSelectedBox(QRectF(10.0, 20.0, 40.0, 8.0)) && e.fields().at(0).cell == QRectF(10.0, 20.0, 40.0, 8.0));
+    CHECK(!e.setSelectedBox(QRectF(10.0, 20.0, 40.0, 8.0)));
+    CHECK(e.setSelectedBox(QRectF(170.0, 30.0, 40.0, 20.0)) &&
+          e.fields().at(0).cell == QRectF(140.0, 16.0, 40.0, 20.0));
+    CHECK(e.setSelectedLine(QLineF(0.0, 0.0, 1.0, 1.0)) == false);
+    // A line's end dragged: the other end stays.
+    CHECK(e.escape() && e.selectedKind() == TitleBlockEditor::Kind::None);
+    CHECK(e.press(QPointF(300.0, 28.0), 0.5) == QStringLiteral("line 1 selected"));
+    e.release(QPointF(300.0, 28.0));
+    CHECK(e.handles().size() == 2);
+    CHECK(e.press(QPointF(410.0, 28.0), 0.5) == QStringLiteral("line 1 handle line end"));
+    e.moveTo(QPointF(330.0, 28.0));
+    CHECK(e.release(QPointF(330.0, 28.0)) == QStringLiteral("line 1 resized: 0,18 100,18"));
+    CHECK(e.setSelectedLine(QLineF(0.0, 18.0, 500.0, 18.0)) && e.lines().at(0) == QLineF(0.0, 18.0, 180.0, 18.0));
+    // Not while another tool is on.
+    e.setTool(TitleBlockEditor::Tool::Line);
+    CHECK(e.handles().isEmpty());
+    e.setTool(TitleBlockEditor::Tool::Select);
+
+    // Grid Off: points go where the pointer is.
+    e.setGrid(0.0);
+    CHECK(e.grid() == 0.0);
+    CHECK(e.snapped(QPointF(240.37, 20.61)).x() > 10.36 && e.snapped(QPointF(240.37, 20.61)).x() < 10.38);
+    CHECK(e.snapped(QPointF(100.0, 500.0)) == QPointF(0.0, 36.0));
+    e.setGrid(1.0);
+  }
+
+  // A block imported from a DWG: its lines off the grid. A new line's
+  // ends and a new field's corners snap to them within reach, per axis to
+  // an edge; a move brings an item's edge onto one.
+  QJsonObject imported = sheet();
+  {
+    QJsonObject layout = imported.value(QStringLiteral("title_block_layout")).toObject();
+    QJsonArray lines;
+    lines.append(QJsonArray{0.0, 12.37, 120.0, 12.37});
+    lines.append(QJsonArray{47.83, 0.0, 47.83, 12.37});
+    layout.insert(QStringLiteral("lines"), lines);
+    layout.insert(QStringLiteral("fields"), QJsonArray());
+    imported.insert(QStringLiteral("title_block_layout"), layout);
+  }
+  std::optional<TitleBlockEditor> dwg = TitleBlockEditor::fromSheet(imported);
+  CHECK(dwg.has_value());
+  if (dwg) {
+    TitleBlockEditor& e = *dwg;
+    // A line's end: (47.83, 12.37), not the grid's (48, 12).
+    CHECK(e.snappedNear(QPointF(230.0 + 48.0, 10.0 + 12.0), 1.0) == QPointF(47.83, 12.37));
+    // Near the level line's middle: its y, the grid's x.
+    CHECK(e.snappedNear(QPointF(230.0 + 80.2, 10.0 + 12.1), 1.0) == QPointF(80.0, 12.37));
+    // Out of reach: the grid.
+    CHECK(e.snappedNear(QPointF(230.0 + 80.2, 10.0 + 14.1), 1.0) == QPointF(80.0, 14.0));
+    // Grid Off, near nothing: as pointed.
+    e.setGrid(0.0);
+    const QPointF free = e.snappedNear(QPointF(230.0 + 80.25, 10.0 + 25.5), 1.0);
+    CHECK(std::abs(free.x() - 80.25) < 1e-9 && std::abs(free.y() - 25.5) < 1e-9);
+    e.setGrid(1.0);
+    // A field drawn on the imported lines' corner and the block's.
+    e.setTool(TitleBlockEditor::Tool::Field);
+    e.press(QPointF(230.0 + 48.0, 10.0 + 12.0), 1.0);
+    CHECK(e.press(QPointF(230.0 + 120.0, 10.0 + 0.3), 1.0) == QStringLiteral("field added: 47.83,0 72.17x12.37"));
+    // A line from the upright line to the block's right side, at its top.
+    e.setTool(TitleBlockEditor::Tool::Line);
+    e.press(QPointF(230.0 + 47.6, 10.0 + 6.2), 1.0);
+    CHECK(e.press(QPointF(230.0 + 179.6, 10.0 + 6.2), 1.0) == QStringLiteral("line added: 47.83,6 180,6"));
+    e.setTool(TitleBlockEditor::Tool::Select);
+    // The field moved up 0.4 mm and right 0.3 mm: its corners and edges
+    // stay on the imported lines (the snap within reach beats the
+    // grid's step).
+    CHECK(e.press(QPointF(230.0 + 100.0, 10.0 + 9.0), 0.5) == QStringLiteral("field 1 selected"));
+    e.moveTo(QPointF(230.0 + 100.3, 10.0 + 9.4));
+    CHECK(e.release(QPointF(230.0 + 100.3, 10.0 + 9.4)).isEmpty());
+    CHECK(e.fields().at(0).cell.topLeft() == QPointF(47.83, 0.0));
+    // A resize of its top to the line drawn at 6 mm.
+    CHECK(e.press(QPointF(230.0 + 83.915, 10.0 + 12.37), 0.5) == QStringLiteral("field 1 handle top"));
+    e.moveTo(QPointF(230.0 + 83.9, 10.0 + 6.3));
+    CHECK(e.release(QPointF(230.0 + 83.9, 10.0 + 6.3)) == QStringLiteral("field 1 resized: 47.83,0 72.17x6"));
+  }
+
+  // A field's Align and Label Height: read, set, given back (left out
+  // while they are as before).
+  QJsonObject styled = sheet();
+  {
+    QJsonObject layout = styled.value(QStringLiteral("title_block_layout")).toObject();
+    QJsonArray fields = layout.value(QStringLiteral("fields")).toArray();
+    QJsonObject first = fields.at(0).toObject();
+    first.insert(QStringLiteral("align"), QStringLiteral("right"));
+    first.insert(QStringLiteral("label_height"), 2.5);
+    fields.replace(0, first);
+    layout.insert(QStringLiteral("fields"), fields);
+    styled.insert(QStringLiteral("title_block_layout"), layout);
+    styled.insert(QStringLiteral("template"),
+                  QJsonObject{{QStringLiteral("id"), QStringLiteral("company")},
+                              {QStringLiteral("properties"),
+                               QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("Checked By")},
+                                                      {QStringLiteral("default"), QStringLiteral("QA")}}}}});
+  }
+  std::optional<TitleBlockEditor> look = TitleBlockEditor::fromSheet(styled);
+  CHECK(look.has_value());
+  if (look) {
+    TitleBlockEditor& e = *look;
+    CHECK(e.fields().at(0).align == FieldAlign::Right && e.fields().at(0).labelHeight == 2.5);
+    CHECK(!e.setFieldAlign(FieldAlign::Center)); // nothing selected
+    e.select(TitleBlockEditor::Kind::Field, 0);
+    CHECK(e.setFieldAlign(FieldAlign::Center) && !e.setFieldAlign(FieldAlign::Center));
+    CHECK(e.setFieldLabelHeight(1.8) && !e.setFieldLabelHeight(1.8));
+    QJsonObject field = e.toJson().value(QStringLiteral("fields")).toArray().at(0).toObject();
+    CHECK(field.value(QStringLiteral("align")).toString() == QStringLiteral("center"));
+    CHECK(field.value(QStringLiteral("label_height")).toDouble() == 1.8);
+    CHECK(e.setFieldAlign(FieldAlign::Left) && e.setFieldLabelHeight(0.0));
+    field = e.toJson().value(QStringLiteral("fields")).toArray().at(0).toObject();
+    CHECK(!field.contains(QStringLiteral("align")) && !field.contains(QStringLiteral("label_height")));
+    CHECK(fieldAlignOf(QStringLiteral("right")) == FieldAlign::Right && fieldAlignOf(QString()) == FieldAlign::Left);
+
+    // The template's own properties: read, added, renamed (the fields'
+    // {name}s with them), refused names, given back.
+    CHECK(e.properties().size() == 1 && e.properties().at(0).name == QStringLiteral("Checked By"));
+    CHECK(e.setFieldText(QStringLiteral("{ checked by } / {title}")));
+    const int added = e.addProperty();
+    CHECK(added == 1 && e.properties().at(1).name == QStringLiteral("Property 1"));
+    CHECK(e.propertyNameProblem(1, QStringLiteral("Title")) == PropertyNameProblem::BuiltIn);
+    CHECK(e.propertyNameProblem(1, QStringLiteral("param:Length")) == PropertyNameProblem::BuiltIn);
+    CHECK(e.propertyNameProblem(1, QStringLiteral("CHECKED BY")) == PropertyNameProblem::Taken);
+    CHECK(e.propertyNameProblem(1, QStringLiteral("a{b")) == PropertyNameProblem::Brace);
+    CHECK(e.propertyNameProblem(1, QStringLiteral("  ")) == PropertyNameProblem::Empty);
+    CHECK(!e.renameProperty(1, QStringLiteral("title")));
+    CHECK(e.renameProperty(1, QStringLiteral("Customer")) && e.setPropertyValue(1, QStringLiteral("ACME")));
+    CHECK(e.renameProperty(0, QStringLiteral("Checker")));
+    CHECK(e.fields().at(0).text == QStringLiteral("{Checker} / {title}"));
+    const QJsonArray properties = e.propertiesJson();
+    CHECK(properties.size() == 2);
+    CHECK(properties.at(0).toObject() == (QJsonObject{{QStringLiteral("name"), QStringLiteral("Checker")},
+                                                      {QStringLiteral("default"), QStringLiteral("QA")}}));
+    CHECK(properties.at(1).toObject().value(QStringLiteral("default")).toString() == QStringLiteral("ACME"));
+    CHECK(e.removeProperty(0) && e.properties().size() == 1 && !e.removeProperty(5));
+    CHECK(e.changed());
+    CHECK(titleBlockNames().size() == 19 && titleBlockNames().contains(QStringLiteral("sheet_number")));
+    CHECK(titleBlockHandleName(BlockHandle::TopRight) == QStringLiteral("top right"));
   }
   return failures;
 }

@@ -50,6 +50,11 @@ class TimelineStrip;
 // (Ctrl+F, Cmd+F on macOS), the matches outlined in the strip and listed
 // with their components over it, stepped through with Enter and the arrow
 // keys. The mouse wheel over the strip scrolls it sideways (mitcad#826).
+// A Build mount (mitcad#4578) is one cell at its joint, standing for every
+// feature the mount made (read from its record, the build_mounts query,
+// not from a group: they need not be one run), its members hidden from the
+// strip: a click edits the mount, the pointer resting on it asks for the
+// list of what it contains (mountListRequested).
 // What the actions do is the BrowserController's.
 //
 // The History list (mitcad#2427, Preferences › Display › Timeline): the
@@ -76,7 +81,21 @@ public:
   // The History list's marker is pressed and dragged (mitcad#3799).
   bool listMarkerDragging() const;
 
+  // The follow (mitcad#4538, GitHub mitcad/Mitcad#1550): a rebuild that
+  // adds a feature at the marker scrolls the strip, or the History list,
+  // so that the marker and the feature before it are in view (a folded
+  // group's cell or row, or the mark or row of the filter's run, standing
+  // for it); so do the playback buttons and a drag of the marker when they
+  // end, and a rebuild that moves the marker while Undo or Redo names
+  // itself (setMarkerMoveCause). Nothing else scrolls: an older feature
+  // edited (its command's temporary roll back and forward included),
+  // renamed, suppressed or recolored, a feature deleted elsewhere, a
+  // design opened. Logged "Timeline follow (<cause>): marker after <name>,
+  // scrolled to <value> of <maximum>" ("History follow …" in the list).
   void rebuild(const DocumentSnapshot& snapshot);
+  // Undo and Redo name themselves ("undo", "redo") around their refresh,
+  // and an empty cause after it (mitcad#4538).
+  void setMarkerMoveCause(const QString& cause) { m_markerMoveCause = cause; }
   // The components' bands, the History list's bars and the search results'
   // swatches taken again from the component palette in effect (mitcad#3134:
   // Preferences › Display › Component colors changed), on the snapshot
@@ -145,6 +164,13 @@ public:
     bool collapsed = false;
   };
   QVector<ShownGroup> shownGroups() const;
+  // Whether a feature is a Build mount's cell (mitcad#4578): the mount's
+  // joint, which the strip shows for the whole mount.
+  bool isMountCell(const QString& uid) const;
+  // Previews features as the cells' own hover does (mitcad#4578: a row of
+  // a mount's list); the built ones before the marker are told
+  // (featuresHovered). An empty list ends the preview.
+  void previewFeatures(const QStringList& uids);
   // Another presentation's pointer over a cell (mitcad#1076): the
   // feature's uid, or a folded group's first feature for the group; empty
   // when it left. Previews as the strip's own hover does (featuresHovered).
@@ -214,6 +240,14 @@ signals:
   // A group was folded or opened (setGroupCollapsed), after the strip shows
   // it so (mitcad#1077).
   void groupCollapsedChanged(const QString& name, bool collapsed);
+  // The pointer rests on a Build mount's cell (mitcad#4578), the strip's or
+  // the History list's row: `joint` the mount's joint (its cell's
+  // feature), `anchor` the cell in global coordinates. The window shows the
+  // list of what the mount contains above it.
+  void mountListRequested(const QString& joint, const QRect& anchor);
+  // The pointer left a mount's cell: its list closes unless the pointer
+  // goes on into it.
+  void mountHoverLeft();
   // The fx badge of a feature suppressed by a condition (mitcad#862): the
   // pointer rests on it (`pinned` false) or it was clicked; `anchor` is
   // the badge in global coordinates.
@@ -266,6 +300,13 @@ private:
   bool itemFiltered(int i) const;
   int itemColour(int i) const;
   QVector<GroupRange> groupRanges() const;
+  // A Build mount's cell (mitcad#4578): the item that is one (its joint's),
+  // an item it stands for (hidden), the cell's text ("Mount Bracket") and
+  // the items it stands for (a folded group's run, else the item itself).
+  bool itemIsMountHead(int i) const;
+  bool itemIsMountMember(int i) const;
+  QString itemMountLabel(int i) const;
+  QVector<int> itemCellMembers(int i) const;
   int markerPosition() const;
   bool boundaryAllowed(int g) const;
   bool itemFound(const QString& uid) const;
@@ -280,6 +321,10 @@ private:
   QColor listMarkerHandleColor() const;
   // The History list follows the strip's selection, marks and matches.
   void followList();
+  // The follow (mitcad#4538): asked for with its cause (logged), done once
+  // the layout is (showMarker), and not while the marker is dragged.
+  void followMarker(const QString& cause);
+  void showMarker();
 
   // The playback buttons' icons and the marker in the colours of the
   // palette, light or dark (mitcad#14); logs them when they change.
@@ -346,6 +391,12 @@ private:
   // feature colors: Extrude1 root, Extrude2 #e0892a", each feature by the
   // component it makes, else its own.
   QString m_loggedFeatureColors;
+  // The mounts shown as one cell each as last logged (mitcad#4578):
+  // "Timeline mounts: Bracket (11 features)", "Timeline mounts: none".
+  QString m_loggedMounts;
+  // The features of mounts out of date as last logged (mitcad#4374);
+  // nothing is logged while there are none.
+  QString m_loggedStaleMounts = QStringLiteral("Timeline holes out of date: none");
   TimelineStrip* m_strip = nullptr;
   QScrollArea* m_scroll = nullptr;
   QLineEdit* m_editor = nullptr;
@@ -387,6 +438,10 @@ private:
   QVBoxLayout* m_outer = nullptr;   // the bar's row, the search's row (List), the list
   QHBoxLayout* m_barRow = nullptr;  // the buttons, the search (Strip) and the strip
   TimelineHistoryList* m_list = nullptr;
+  // The follow (mitcad#4538): the cause of the one asked for and not done
+  // yet (empty: none), and Undo's or Redo's while it refreshes.
+  QString m_followCause;
+  QString m_markerMoveCause;
 };
 
 } // namespace mitcad

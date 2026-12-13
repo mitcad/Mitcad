@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 62];
+    fn command_families() -> [CommandFamily<K>; 64];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 62] {
+    fn command_families() -> [CommandFamily<K>; 64] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -648,6 +648,24 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                 prefix: None,
                 run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
                     super::body_paste::run(doc, parse(value, "command")?)
+                },
+            },
+            // Thread libraries of one's own (mitcad#4520,
+            // `thread_library.rs`): a namespace of their own.
+            CommandFamily {
+                names: super::thread_library::ThreadLibraryCommand::NAMES,
+                prefix: Some("thread_library."),
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::thread_library::run(doc, parse(value, "thread library command")?)
+                },
+            },
+            // Where a sketch of a component placed several times was made
+            // (mitcad#4478, `sketch_places.rs`).
+            CommandFamily {
+                names: super::sketch_places::SketchPlaceCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::sketch_places::run(doc, parse(value, "command")?)
                 },
             },
         ]

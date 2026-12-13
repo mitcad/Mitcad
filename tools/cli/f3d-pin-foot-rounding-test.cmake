@@ -13,16 +13,22 @@
 # the edges, 24 faces more (port patch 4173 keeps one blend face and splits
 # the top at the touching points).
 #
-# Imported with mitcad-cli import-f3d: the summary as it is (109 items
-# parametric, 6 skipped), Fillet10 verified against the file's history, and
-# the base with the file's 441060.15 mm3 and 422 faces, Fillet10's 8 on the
-# replay's 414 before it. The file has 418 there and 426 at the end: the
-# raised square's four corner bands of radius 10 (0.1 high) are split in two
-# in the file where a slot's end of radius 1.5 touches each of them, and
-# come in whole. That and the suppressed Fillet11 (item 104), which finds no
-# edge between the faces it names, are the same without the patch (438
-# faces at the end then, the 414 and Fillet10's 24; mitcad#4363).
-# Skipped when the design is not there.
+# Imported with mitcad-cli import-f3d: 110 items parametric, 5 skipped,
+# Fillet10 verified against the file's history, and the base with the
+# file's 441060.15 mm3 and 426 faces, Fillet10's 8 on the file's 418 before
+# it. The raised square's four corner bands of radius 10 (0.1 high) are
+# split in two where a slot's end of radius 1.5 touches each of them from
+# inside (Extrude11, item 88); Fillet6 (item 93), a rounding far from them,
+# joined each band's two pieces into one face (418 faces before Fillet10
+# were 414) while it worked on the body with the touching line left out of
+# the slot's end face (mitcad#4363: only a dressup that reaches the line
+# does so now). The suppressed Fillet11 (item 104) rounds the edges between
+# the floor of the suppressed Extrude16 (item 103), whose name is the face
+# the cut is sunk into, and the slots' sides: they meet only once the cut
+# is made, so its edges are looked for on the replay (mitcad#4363) and it
+# comes in suppressed with its definition. Without the patch the base ends
+# with 442 faces (418 and Fillet10's 24). Skipped when the design is not
+# there.
 #
 # cmake -DCLI=<mitcad-cli> -P f3d-pin-foot-rounding-test.cmake
 
@@ -70,15 +76,12 @@ if(NOT code EQUAL 0)
   message(FATAL_ERROR "${label}: mitcad-cli import-f3d exited with ${code}\n${out}")
 endif()
 set(failed "")
-# Fillet11 (item 104) is not asked to be parametric: its edges' names find no
-# edge on dev with or without port patch 4173, a decoder gap and no rounding
-# of this patch's (its follow-up of mitcad#4173; mitcad#4363).
-if(NOT out MATCHES "115 timeline items: 109 parametric, 0 partial, 0 fallback, 6 skipped")
+if(NOT out MATCHES "115 timeline items: 110 parametric, 0 partial, 0 fallback, 5 skipped")
   string(REGEX MATCH "[^\n]*timeline items[^\n]*" summary "${out}")
   string(APPEND failed "\n  the summary: ${summary}")
 endif()
-# The base: Fillet10's 8 faces on the replay's 414 (see above).
-if(NOT out MATCHES "\\(F[0-9]+\\.b0\\): volume 44106(0\\.[12])[0-9]* mm3, area [0-9.]+ mm2, 422 faces")
+# The base: Fillet10's 8 faces on the file's 418 (see above).
+if(NOT out MATCHES "\\(F[0-9]+\\.b0\\): volume 44106(0\\.[12])[0-9]* mm3, area [0-9.]+ mm2, 426 faces")
   string(REGEX MATCH "[^\n]*\\(F[0-9]+\\.b0\\): volume 4410[^\n]*" body "${out}")
   string(APPEND failed "\n  the base: ${body}")
 endif()
@@ -96,6 +99,15 @@ string(REGEX MATCH "\n +102 [^\n]*" row "${out}")
 string(STRIP "${row}" row)
 if(NOT row MATCHES "Fillet10" OR NOT row MATCHES " parametric +-> F[0-9]+ in [^\n]*\\(verified\\)")
   string(APPEND failed "\n  Fillet10: ${row}")
+endif()
+# Fillet11 (item 104), suppressed in the file, with its definition: its
+# edges found by their names on the replay of the suppressed cut before it
+# (mitcad#4363).
+string(REGEX MATCH "\n +104 [^\n]*" suppressed "${out}")
+string(STRIP "${suppressed}" suppressed)
+if(NOT suppressed MATCHES "Fillet11" OR NOT suppressed MATCHES " parametric +-> F[0-9]+ in base: suppressed in the file")
+  string(SUBSTRING "${suppressed}" 0 400 suppressed)
+  string(APPEND failed "\n  Fillet11: ${suppressed}")
 endif()
 if(NOT failed STREQUAL "")
   # What explains it: the items that are not parametric (the occurrences

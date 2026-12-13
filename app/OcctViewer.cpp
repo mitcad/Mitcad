@@ -100,6 +100,7 @@
 #include <QElapsedTimer>
 #include <QPointer>
 #include <QPointingDevice>
+#include <QScopeGuard>
 #include <QScopedValueRollback>
 #include <QScreen>
 #include <QSet>
@@ -140,9 +141,13 @@
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepTools.hxx>
+#include <BRepTools_WireExplorer.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <Bnd_Box.hxx>
+#include <Graphic3d_ArrayOfPoints.hxx>
+#include <Graphic3d_ArrayOfSegments.hxx>
 #include <Graphic3d_ArrayOfTriangles.hxx>
+#include <Graphic3d_AspectLine3d.hxx>
 #include <Graphic3d_AspectMarker3d.hxx>
 #include <Graphic3d_AspectFillArea3d.hxx>
 #include <Graphic3d_Group.hxx>
@@ -297,7 +302,6 @@ constexpr double kInputLineWidth = 3.5;
 constexpr double kInputLineHiddenWidth = 2.0;
 const Quantity_Color kReferenceColor = viewRole(ColorRole::SketchProjected);
 const Quantity_Color kConstructionColor = viewRole(ColorRole::SketchConstruction);
-const Quantity_Color kProfileFill = viewRole(ColorRole::ProfileFill);
 const Quantity_Color kPreviewColor = viewRole(ColorRole::PreviewAdd);
 const Quantity_Color kCutPreviewColor = viewRole(ColorRole::PreviewRemove);
 const Quantity_Color kPreviewPieceColor = viewRole(ColorRole::PreviewPiece);
@@ -1553,15 +1557,12 @@ bool hasAnyTriangulation(const TopoDS_Shape& shape) {
 // from detached copies of the edges, cut finely (fineShape, FineEdges,
 // view/ViewEdges.hpp, mitcad#1633): never from the faces' meshes, whose
 // deviation grows with the body's size, and never by meshing an edge of
-// the model's.
-void drawWithoutMeshing(const occ::handle<AIS_Shape>& object) {
-  const TopoDS_Shape& shape = object->Shape();
-  if (shape.IsNull()) {
-    return;
-  }
-  if (!TopExp_Explorer(shape, TopAbs_FACE).More() || BRepTools::Triangulation(shape, Precision::Infinite(), true)) {
-    object->Attributes()->SetAutoTriangulation(false);
-  }
+// the model's. Nor is a highlight of faces a job left without a
+// triangulation when it meshed their body for display (`mayMesh` false,
+// OcctViewer::unmeshableFaces, mitcad#4562): faces OCCT's mesher fails on,
+// left unfilled as their body leaves them.
+void drawWithoutMeshing(const occ::handle<AIS_Shape>& object, bool mayMesh = true) {
+  limitPresentationMeshing(object->Shape(), object->Attributes(), mayMesh);
 }
 
 occ::handle<AIS_Shape> makeBody(const geometry::Shape& named, BodyDisplay::Style style, const QColor& color,
@@ -1929,11 +1930,13 @@ QString cubeName(V3d_TypeOfOrientation orientation) {
 // own, not shared with a model thread (mitcad#1586, see setProfiles). Its
 // outline is drawn from copies of its edges cut as the sketch's curves are
 // (mitcad#1633, view/ViewEdges.hpp), so that it lies on them: the face's
-// own mesh is cut by the profile's size.
-occ::handle<AIS_Shape> makeProfile(const TopoDS_Shape& face) {
+// own mesh is cut by the profile's size. Filled in `look`'s colour at its
+// transparency (Preferences › Sketch › Profile fill, mitcad#4496; the
+// ProfileFill role at 0.6 by default).
+occ::handle<AIS_Shape> makeProfile(const TopoDS_Shape& face, const ProfileFillLook& look) {
   occ::handle<AIS_Shape> profile = new FineEdges<AIS_Shape>(std::make_shared<const ViewEdges>(face), face);
-  profile->SetColor(kProfileFill);
-  profile->SetTransparency(0.6);
+  profile->SetColor(occtColor(look.fill()));
+  profile->SetTransparency(look.transparency());
   // In front of a body face the sketch lies on.
   profile->Attributes()->ShadingAspect()->Aspect()->SetPolygonOffsets(Aspect_POM_Fill, -1.0f,
                                                                       -2.0f);
@@ -2471,6 +2474,12 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   // The hover of a region on offer, in the regions' layer (mitcad#1222).
   m_profileHover = new Prs3d_Drawer();
   m_profileHover->SetLink(m_context->HighlightStyle(Prs3d_TypeOfHighlight_Dynamic));
+  // The hover of a region elsewhere, in the top layer as OCCT's own, its
+  // fill no more opaque than the regions' (Preferences › Sketch › Profile
+  // fill, mitcad#4496; styleProfileHovers).
+  m_profileSightHover = new Prs3d_Drawer();
+  m_profileSightHover->SetLink(m_context->HighlightStyle(Prs3d_TypeOfHighlight_Dynamic));
+  m_profileFillLook = savedProfileFillLook();
   // The hover of an origin plane drawn over the bodies, in their layer
   // (mitcad#4299).
   m_originPlaneHover = new Prs3d_Drawer();
@@ -2480,6 +2489,8 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   m_selectionLook = savedSelectionLook();
   // The fully constrained curves' style (Preferences › Sketch, mitcad#3201).
   m_constrainedLook = savedConstrainedCurveLook();
+  // The projected curves' line width (Preferences › Sketch, mitcad#4536).
+  m_projectedWidth = savedProjectedLineWidth();
   m_highlightRatio = devicePixelRatioF() > 0.0 ? devicePixelRatioF() : 1.0;
   setHoverColor(savedHoverColor()); // Preferences › Display › Hover color (mitcad#3270)
   setOwnSelectionStyle();
@@ -2728,6 +2739,18 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   setFormat(viewportSurfaceFormat());
 }
 
+namespace {
+
+void eraseBrowserDatumHover(occ::handle<Graphic3d_Structure>& structure) {
+  if (!structure.IsNull()) {
+    // Unregister the overlay from the viewer before releasing its GPU structure.
+    structure->Erase();
+    structure.Nullify();
+  }
+}
+
+} // namespace
+
 OcctViewer::~OcctViewer() {
   // ~QOpenGLWidget destroys the context after this part of the view is
   // gone: no reset handling then (mitcad#3319).
@@ -2759,6 +2782,7 @@ OcctViewer::~OcctViewer() {
       m_viewEgl->framebuffer->Release(glContextOf(m_view).get());
     }
 #endif
+    eraseBrowserDatumHover(m_browserDatumStructure);
     m_context->RemoveFilters();
     m_context->RemoveAll(false);
     m_context.Nullify();
@@ -4178,6 +4202,25 @@ const ViewEdges* OcctViewer::bodyEdges(const geometry::Shape* body) const {
   return nullptr;
 }
 
+std::size_t OcctViewer::unmeshableFaces(const TopoDS_Shape& shape, const geometry::Shape* body) const {
+  // The shown bodies (a body drawn at several places once) and the one the
+  // highlight names, which a preview may draw in its place.
+  std::vector<const geometry::Shape*> bodies;
+  bodies.reserve(m_bodies.size() + 1);
+  if (body != nullptr) {
+    bodies.push_back(body);
+  }
+  for (const auto& [key, entry] : m_bodies) {
+    (void)key;
+    if (entry.shape) {
+      bodies.push_back(entry.shape.get());
+    }
+  }
+  std::sort(bodies.begin(), bodies.end());
+  bodies.erase(std::unique(bodies.begin(), bodies.end()), bodies.end());
+  return unmeshableHighlightFaces(shape, bodies);
+}
+
 occ::handle<AIS_Shape> OcctViewer::fineShape(const TopoDS_Shape& shape, const ViewEdges* first) const {
   if (shape.IsNull() || !TopExp_Explorer(shape, TopAbs_EDGE).More()) {
     return new AIS_Shape(shape);
@@ -4343,7 +4386,7 @@ void OcctViewer::setProfiles(const std::vector<std::pair<ProfileKey, TopoDS_Shap
       continue;
     }
     ++made;
-    occ::handle<AIS_Shape> profile = makeProfile(face);
+    occ::handle<AIS_Shape> profile = makeProfile(face, m_profileFillLook);
     PickInfo info;
     info.item = {SelectKind::Profile, QString::fromStdString(key.first),
                  QString::fromStdString(key.second), QStringLiteral("plane")};
@@ -4375,6 +4418,7 @@ void OcctViewer::setProfiles(const std::vector<std::pair<ProfileKey, TopoDS_Shap
   }
   updateProfilesThrough(); // mitcad#1931
   logSketchThrough();
+  logProfileFill(); // mitcad#4496
   timing.setDetail(QStringLiteral("%1 profiles, %2 new").arg(profiles.size()).arg(made));
   sceneChanged();
 }
@@ -4713,16 +4757,21 @@ void OcctViewer::updateProfileThrough(const ProfileKey& key, const occ::handle<A
   }
   // Half the profile's own opacity (a pale one's too), as the curves'
   // copies are half of theirs, blended in place as they are; its boundary
-  // is the curves' copies.
+  // is the curves' copies. In the profile's fill (Profile fill, mitcad#4496).
   const double opacity = kSketchThroughOpacity * (1.0 - profile->Transparency());
   occ::handle<AIS_Shape> through;
   const bool made = existing == m_profileThrough.end();
   if (made) {
     through = new AIS_Shape(profile->Shape());
     through->Attributes()->SetFaceBoundaryDraw(false);
-    through->SetColor(kProfileFill);
   } else {
     through = existing->second;
+  }
+  const Quantity_Color fill = occtColor(m_profileFillLook.fill());
+  Quantity_Color drawn;
+  through->Color(drawn);
+  if (made || !through->HasColor() || !drawn.IsEqual(fill)) {
+    through->SetColor(fill);
   }
   through->SetTransparency(1.0 - opacity);
   through->Attributes()->ShadingAspect()->Aspect()->SetAlphaMode(Graphic3d_AlphaMode_MaskBlend, 0.01f);
@@ -4913,7 +4962,134 @@ bool OcctViewer::customConstrainedStroke(const SketchEntityLook& look) const {
 }
 
 double OcctViewer::sketchCurveWidth(const SketchEntityLook& look, double plain) const {
-  return (customConstrainedStroke(look) ? constrainedCurveWidth(m_constrainedLook.width) : plain) * lineRatio();
+  // A projected curve at Projected line width (mitcad#4536), its copy
+  // through the bodies too; Thin is the plain width.
+  const double logical = customConstrainedStroke(look) ? constrainedCurveWidth(m_constrainedLook.width)
+                         : projectedStroke(look)       ? projectedCurveWidth(m_projectedWidth)
+                                                       : plain;
+  return logical * lineRatio();
+}
+
+bool OcctViewer::projectedStroke(const SketchEntityLook& look) {
+  return look.reference && !look.point;
+}
+
+double OcctViewer::projectedStrokeWidth() const {
+  return projectedCurveWidth(m_projectedWidth) * lineRatio();
+}
+
+const OcctViewer::SketchEntityLook* OcctViewer::shownSketchEntityLook(const SelectionItem& item) const {
+  // The shown entity of the same sketch and id, in the item's occurrence
+  // (the key setSketchEntities shows it under), else in any.
+  const auto drawn = [this](const occ::handle<AIS_Shape>& object) -> const SketchEntityLook* {
+    const auto look = m_sketchEntityLooks.find(object.get());
+    return look == m_sketchEntityLooks.end() ? nullptr : &look->second;
+  };
+  const QString prefix = QStringLiteral("%1/%2@").arg(item.owner, item.name);
+  const auto exact = m_sketchEntityKeys.find(prefix + item.occurrence);
+  if (exact != m_sketchEntityKeys.end()) {
+    return drawn(exact->second.second);
+  }
+  for (const auto& [key, entry] : m_sketchEntityKeys) {
+    if (key.startsWith(prefix)) {
+      return drawn(entry.second);
+    }
+  }
+  return nullptr;
+}
+
+double OcctViewer::sketchCurveHighlightWidth(const SelectionItem& item) const {
+  // A projected curve wider than the selection's lines (Thick over a Thin
+  // Selected line width) gets a highlight as wide as itself, so that none
+  // of it shows beside the highlight (mitcad#4536).
+  const double edge = highlightEdgeWidth();
+  const SketchEntityLook* look = shownSketchEntityLook(item);
+  return look != nullptr && projectedStroke(*look) ? std::max(edge, projectedStrokeWidth()) : edge;
+}
+
+const occ::handle<Prs3d_Drawer>& OcctViewer::projectedHoverStyle(const QColor& color) {
+  auto style = m_projectedHovers.find(color.rgb());
+  if (style == m_projectedHovers.end()) {
+    // As the view's hover style, in its colour (or the one put in its
+    // place, readableHoverStyle), the lines as wide as the curve.
+    occ::handle<Prs3d_Drawer> look = new Prs3d_Drawer();
+    look->SetLink(m_context->HighlightStyle(Prs3d_TypeOfHighlight_Dynamic));
+    look->SetOwnLineAspects();
+    style = m_projectedHovers.emplace(color.rgb(), look).first;
+  }
+  setHighlightStyle(style->second, occtColor(color), kHoverTransparency,
+                    std::max(highlightEdgeWidth(), projectedStrokeWidth()), highlightBoundaryWidth());
+  return style->second;
+}
+
+void OcctViewer::setProjectedLineWidth(ProjectedLineWidth width) {
+  if (width == m_projectedWidth) {
+    return;
+  }
+  m_projectedWidth = width;
+  // The projected curves restyled in place (their picks, hover and
+  // selection stay), their copies through the bodies restyled.
+  bool restyled = false;
+  for (const occ::handle<AIS_Shape>& object : m_sketchEntities) {
+    const auto entity = m_sketchEntityLooks.find(object.get());
+    if (entity == m_sketchEntityLooks.end() || !projectedStroke(entity->second)) {
+      continue;
+    }
+    styleSketchEntity(object, entity->second);
+    m_context->Redisplay(object, false);
+    updateSketchThrough(object, entity->second);
+    restyled = true;
+  }
+  updateReadableHovers(); // a hover over one as wide as the curve now
+  if (restyled && !m_shownHighlights.empty()) {
+    setHighlights(m_shownHighlights); // and a highlight over one
+  }
+  logProjectedCurves();
+  if (restyled) {
+    sceneChanged();
+  }
+}
+
+void OcctViewer::logProjectedCurves() {
+  // The projected curves and their copies through the bodies; the first
+  // one's line and its copy's as OCCT draws them.
+  int curves = 0;
+  int through = 0;
+  QString line;
+  QString throughLine;
+  const auto drawnWidth = [](const occ::handle<AIS_Shape>& object) {
+    const occ::handle<Prs3d_LineAspect>& aspect = object->Attributes()->WireAspect();
+    return aspect.IsNull() ? QStringLiteral("?") : QString::number(static_cast<double>(aspect->Aspect()->Width()));
+  };
+  for (const occ::handle<AIS_Shape>& object : m_sketchEntities) {
+    const auto look = m_sketchEntityLooks.find(object.get());
+    if (look == m_sketchEntityLooks.end() || !projectedStroke(look->second)) {
+      continue;
+    }
+    if (curves++ == 0) {
+      line = QStringLiteral("%1 px (%2 x ratio %3)")
+                 .arg(drawnWidth(object))
+                 .arg(projectedCurveWidth(m_projectedWidth))
+                 .arg(lineRatio());
+    }
+    const auto copy = m_sketchEntityThrough.find(object.get());
+    if (copy != m_sketchEntityThrough.end() && through++ == 0) {
+      throughLine = drawnWidth(copy->second);
+    }
+  }
+  QString text = QStringLiteral("line width %1; ").arg(projectedLineWidthId(m_projectedWidth));
+  if (curves == 0) {
+    text += QStringLiteral("none");
+  } else {
+    text += QStringLiteral("%1 curves %2, ").arg(curves).arg(line);
+    text += through == 0 ? QStringLiteral("none through")
+                         : QStringLiteral("%1 through %2 px").arg(through).arg(throughLine);
+    text += QStringLiteral("; highlight %1 px").arg(std::max(highlightEdgeWidth(), projectedStrokeWidth()));
+  }
+  if (text != m_loggedProjectedCurves) {
+    m_loggedProjectedCurves = text;
+    qDebug().noquote() << QStringLiteral("Sketch projected curves: %1").arg(text);
+  }
 }
 
 void OcctViewer::setConstrainedCurveLook(const ConstrainedCurveLook& look) {
@@ -4941,6 +5117,84 @@ void OcctViewer::setConstrainedCurveLook(const ConstrainedCurveLook& look) {
   logSketchThrough();
   if (restyled) {
     sceneChanged();
+  }
+}
+
+void OcctViewer::setProfileFillLook(const ProfileFillLook& look) {
+  if (look == m_profileFillLook) {
+    return;
+  }
+  m_profileFillLook = look;
+  // The regions restyled in place (their picks, hover and selection stay;
+  // an unfilled one stays without fill, a pale one paler than the fill),
+  // their copies through the bodies with them.
+  for (const auto& [key, profile] : m_profiles) {
+    styleProfile(profile);
+    m_context->Redisplay(profile, false);
+    updateProfileThrough(key, profile);
+  }
+  styleProfileHovers(m_hoverColor);
+  logProfileFill();
+  sceneChanged();
+}
+
+void OcctViewer::styleProfileHovers(const QColor& color) {
+  // The region's outline in the hover's colour at the highlight's width, as
+  // any face's; its fill never more opaque than the regions' own, so that
+  // the pointer moving over faint regions does not flash (GitHub
+  // mitcad/Mitcad#1507).
+  const float transparency = m_profileFillLook.hoverTransparency(kHoverTransparency);
+  if (!m_profileHover.IsNull()) {
+    setHighlightStyle(m_profileHover, occtColor(color), transparency, highlightEdgeWidth(),
+                      highlightBoundaryWidth());
+    m_profileHover->SetZLayer(m_profileLayer);
+  }
+  if (!m_profileSightHover.IsNull()) {
+    setHighlightStyle(m_profileSightHover, occtColor(color), transparency, highlightEdgeWidth(),
+                      highlightBoundaryWidth());
+  }
+}
+
+void OcctViewer::logProfileFill() {
+  // What the regions are drawn with, read back from them: those in sight
+  // and in the active component in the look's colour and transparency.
+  const Quantity_Color fill = occtColor(m_profileFillLook.fill());
+  const double transparency = m_profileFillLook.transparency();
+  int filled = 0;
+  int drawnSo = 0;
+  int unfilled = 0;
+  for (const auto& [key, profile] : m_profiles) {
+    if (m_unfilledProfiles.count(profile.get()) != 0) {
+      ++unfilled;
+      continue;
+    }
+    if (drawnInactive(profile)) {
+      continue; // paler on purpose
+    }
+    ++filled;
+    Quantity_Color drawn;
+    profile->Color(drawn);
+    if (drawn.IsEqual(fill) && std::abs(profile->Transparency() - transparency) < 1e-6) {
+      ++drawnSo;
+    }
+  }
+  // The hover's fill and outline, read back from its style.
+  QString hover = QStringLiteral("none");
+  if (!m_profileSightHover.IsNull() && !m_profileSightHover->BasicFillAreaAspect().IsNull()) {
+    const double opacity = 1.0 - m_profileSightHover->BasicFillAreaAspect()->FrontMaterial().Transparency();
+    hover = QStringLiteral("opacity %1 %, outline %2")
+                .arg(qRound(opacity * 100.0))
+                .arg(qtColor(m_profileSightHover->FaceBoundaryAspect()->Aspect()->Color()).name());
+  }
+  const QString line = QStringLiteral("%1; drawn: %2 of %3 filled regions, %4 unfilled; hover fill %5")
+                           .arg(m_profileFillLook.describe())
+                           .arg(drawnSo)
+                           .arg(filled)
+                           .arg(unfilled)
+                           .arg(hover);
+  if (line != m_loggedProfileFill) {
+    m_loggedProfileFill = line;
+    qDebug().noquote() << QStringLiteral("View profile fill: %1").arg(line);
   }
 }
 
@@ -5020,6 +5274,7 @@ void OcctViewer::logConstrainedCurves() {
     m_loggedConstrainedCurves = text;
     qDebug().noquote() << QStringLiteral("Sketch constrained curves: %1").arg(text);
   }
+  logProjectedCurves(); // logged where these are (mitcad#4536)
 }
 
 void OcctViewer::updateSketchHalo(const occ::handle<AIS_Shape>& object, const SketchEntityLook& look) {
@@ -5307,7 +5562,11 @@ void OcctViewer::setDatums(const std::vector<DatumDisplay>& datums) {
     if (datum.axis >= 0 && datum.axis < 3) {
       // A coordinate system's triad (mitcad#1775): each axis solid in its
       // colour, as the view cube's.
-      const ColorRole role = datum.axis == 0 ? ColorRole::AxisX : datum.axis == 1 ? ColorRole::AxisY : ColorRole::AxisZ;
+      // A drawn joint's Z in its side's color (mitcad#4351).
+      const ColorRole role = datum.axisRole ? *datum.axisRole
+                             : datum.axis == 0 ? ColorRole::AxisX
+                             : datum.axis == 1 ? ColorRole::AxisY
+                                               : ColorRole::AxisZ;
       const Quantity_Color color = viewRole(role, m_backgroundDark);
       setEdgeStyle(object, drawnInactive(object) ? inactiveColor(color, m_paper) : color, 3.0, Aspect_TOL_SOLID);
       mode = AIS_WireFrame;
@@ -5317,6 +5576,9 @@ void OcctViewer::setDatums(const std::vector<DatumDisplay>& datums) {
       mode = styleDatum(object, datum.kind, datum.uid);
     }
     display(object, mode, std::move(info), !datum.dimmed);
+    if (datum.overBodies) {
+      m_context->SetZLayer(object, Graphic3d_ZLayerId_Topmost); // a drawn joint's frame (mitcad#4351)
+    }
     m_datums.push_back(object);
     // The origin's planes a click picks, over the bodies while Create
     // Sketch waits for a plane (mitcad#4299); not the root's drawn pale.
@@ -5634,7 +5896,18 @@ void OcctViewer::styleProfile(const occ::handle<AIS_Shape>& profile) const {
   // Outside its sketch's outline set (a hole's disc, mitcad#2194): its
   // outline only; the hover's and the selection's own styles still fill it.
   const bool unfilled = m_unfilledProfiles.count(profile.get()) != 0;
-  profile->SetTransparency(unfilled ? 1.0 : inactive ? kInactiveProfileTransparency : 0.6);
+  // In Profile fill's colour and opacity (mitcad#4496; the ProfileFill
+  // role at 0.6 by default), paler in proportion outside the active
+  // component.
+  const Quantity_Color fill = occtColor(m_profileFillLook.fill());
+  Quantity_Color drawn;
+  profile->Color(drawn);
+  if (!profile->HasColor() || !drawn.IsEqual(fill)) {
+    profile->SetColor(fill);
+  }
+  profile->SetTransparency(unfilled   ? 1.0
+                           : inactive ? m_profileFillLook.paleTransparency(kInactiveProfileTransparency)
+                                      : m_profileFillLook.transparency());
   profile->Attributes()->SetFaceBoundaryAspect(new Prs3d_LineAspect(
       inactive ? inactiveColor(kSketchColor, m_paper) : kSketchColor, Aspect_TOL_SOLID, 2.0));
 }
@@ -5644,9 +5917,10 @@ Graphic3d_ZLayerId OcctViewer::profileHighlightLayer() const {
 }
 
 void OcctViewer::placeProfile(const occ::handle<AIS_Shape>& profile) {
-  // Its hover in the regions' layer too, else OCCT's own (the top layer,
-  // which a body in front hides).
-  profile->SetDynamicHilightAttributes(m_profilesFirst ? m_profileHover : occ::handle<Prs3d_Drawer>());
+  // Its hover in the regions' layer too, else in the top layer as OCCT's
+  // own (which a body in front hides); either with a fill no more opaque
+  // than the regions' (mitcad#4496).
+  profile->SetDynamicHilightAttributes(m_profilesFirst ? m_profileHover : m_profileSightHover);
   const Graphic3d_ZLayerId layer = m_profilesFirst ? m_profileLayer : Graphic3d_ZLayerId_Default;
   if (profile->ZLayer() != layer) {
     m_context->SetZLayer(profile, layer);
@@ -6099,9 +6373,27 @@ void OcctViewer::refreshSelectionShadows() {
 void OcctViewer::drawHighlight(const HighlightDisplay& highlight) {
   const SelectKind kind = highlight.item.kind;
   const Quantity_Color color = occtColor(highlight.color);
+  // Faces of a body a job meshed for display that it left without a
+  // triangulation (mitcad#4562): neither the highlight nor its copies mesh
+  // them here, on the UI thread; they are left unfilled, as the body
+  // leaves them, their boundaries drawn from the fine lines. Found once,
+  // when a copy of the shape is first made (a selected body's shadows
+  // need none).
+  std::optional<bool> mayMeshFound;
+  const auto mayMesh = [this, &highlight, &mayMeshFound]() {
+    if (!mayMeshFound) {
+      const std::size_t unmeshable = unmeshableFaces(highlight.shape, highlight.body.get());
+      mayMeshFound = unmeshable == 0;
+      if (unmeshable > 0) {
+        qDebug().noquote() << QStringLiteral("View highlight faces without a mesh left unfilled: %1")
+                                  .arg(static_cast<qulonglong>(unmeshable));
+      }
+    }
+    return *mayMeshFound;
+  };
   // Through what hides it (feature inspection): see below. On the
   // polylines of `copies` (mitcad#1633).
-  const auto drawHidden = [this, &highlight, color](const ViewEdges* copies) {
+  const auto drawHidden = [this, &highlight, color, &mayMesh](const ViewEdges* copies) {
     // Topmost disables depth testing. A subdued dashed boundary locates
     // enclosed and rear faces; the normal shaded overlay is left intact.
     // A feature's input lines (mitcad#957) instead go to a layer of their
@@ -6109,7 +6401,7 @@ void OcctViewer::drawHighlight(const HighlightDisplay& highlight) {
     // drawn after it, covers its copy, so only the hidden parts show
     // dashed, over the model's own edges.
     occ::handle<AIS_Shape> hidden = fineShape(highlight.shape, copies);
-    drawWithoutMeshing(hidden);
+    drawWithoutMeshing(hidden, mayMesh());
     if (highlight.inputLines) {
       setEdgeStyle(hidden, color, kInputLineHiddenWidth * lineRatio(), Aspect_TOL_DASH);
     } else {
@@ -6165,8 +6457,9 @@ void OcctViewer::drawHighlight(const HighlightDisplay& highlight) {
     lines = fine->viewEdges().get();
   }
   // A body's faces and edges, a sketch's curves: drawn as they are, never
-  // meshed here (drawWithoutMeshing, mitcad#1553).
-  drawWithoutMeshing(object);
+  // meshed here (drawWithoutMeshing, mitcad#1553), nor faces their body's
+  // job could not mesh (mitcad#4562).
+  drawWithoutMeshing(object, mayMesh());
   int mode = AIS_WireFrame;
   // A feature's inputs where they were (mitcad#957): lines, as the
   // selected edges are drawn. A construction curve's (an Intersection or
@@ -6230,9 +6523,12 @@ void OcctViewer::drawHighlight(const HighlightDisplay& highlight) {
       // device pixel ratio (mitcad#1803). A sketch curve's in its own line
       // type (mitcad#1619): a selected construction line stays dashed, a
       // centre line dash-dot, its pieces laid on the curve as the curve's
-      // (mitcad#3076).
-      setEdgeStyle(object, color, highlightEdgeWidth());
-      setSketchDash(object, sketchDashOf(sketchLine), highlightEdgeWidth());
+      // (mitcad#3076). Over a projected curve never narrower than the
+      // curve (Projected line width, mitcad#4536).
+      const double width =
+          kind == SelectKind::SketchCurve ? sketchCurveHighlightWidth(highlight.item) : highlightEdgeWidth();
+      setEdgeStyle(object, color, width);
+      setSketchDash(object, sketchDashOf(sketchLine), width);
       noteHighlightLine(kind, object);
     }
     break;
@@ -6242,7 +6538,7 @@ void OcctViewer::drawHighlight(const HighlightDisplay& highlight) {
     // the scene's depth: the lines stand apart from the background and
     // from the amber faces of their feature.
     occ::handle<AIS_Shape> halo = fineShape(highlight.shape, lines);
-    drawWithoutMeshing(halo);
+    drawWithoutMeshing(halo, mayMesh());
     setEdgeStyle(halo, kSketchHaloDark, kInputLineHaloWidth * lineRatio());
     PickInfo haloInfo;
     haloInfo.item = highlight.item;
@@ -6256,7 +6552,7 @@ void OcctViewer::drawHighlight(const HighlightDisplay& highlight) {
     // the faces fainter in the layer without a depth test, their
     // boundaries opaque, so that a part hidden inside shows its outline.
     occ::handle<AIS_Shape> through = fineShape(highlight.shape, lines);
-    drawWithoutMeshing(through);
+    drawWithoutMeshing(through, mayMesh());
     through->SetColor(color);
     through->SetMaterial(flatMaterial(0.0f));
     through->SetTransparency(kBrowserHoverThroughTransparency);
@@ -6311,7 +6607,7 @@ bool OcctViewer::wantsSelectionThrough(const HighlightDisplay& highlight) const 
   // an item inspected through what hides it have their own look through
   // the bodies, or none on purpose.
   if (!m_selectionThroughBodies || highlight.shape.IsNull() || highlight.light || highlight.faintWhole ||
-      highlight.inputLines || highlight.hoverLook || highlight.throughSolid) {
+      highlight.noThroughCopy || highlight.inputLines || highlight.hoverLook || highlight.throughSolid) {
     return false;
   }
   switch (highlight.item.kind) {
@@ -6927,11 +7223,20 @@ void OcctViewer::updateReadableHovers() {
     for (const auto& [rgb, style] : m_readableHovers) {
       ours = ours || own == style;
     }
+    for (const auto& [rgb, style] : m_projectedHovers) {
+      ours = ours || own == style;
+    }
     if (!ours) {
       return; // a hover style of its own (a sketch point's, mitcad#897)
     }
     const QColor color = hoverColorOver(object);
-    if (color == m_hoverColor) {
+    // A projected curve wider than the hover's lines: a hover as wide as
+    // the curve (Projected line width, mitcad#4536).
+    const auto look = m_sketchEntityLooks.find(object.get());
+    if (look != m_sketchEntityLooks.end() && projectedStroke(look->second) &&
+        projectedStrokeWidth() > highlightEdgeWidth()) {
+      object->SetDynamicHilightAttributes(projectedHoverStyle(color));
+    } else if (color == m_hoverColor) {
       object->SetDynamicHilightAttributes(occ::handle<Prs3d_Drawer>());
     } else {
       object->SetDynamicHilightAttributes(readableHoverStyle(color));
@@ -7001,11 +7306,7 @@ void OcctViewer::applyHoverColor(const QColor& color) {
                       highlightBoundaryWidth());
     m_sketchPointHover->SetZLayer(m_sketchPointLayer);
   }
-  if (!m_profileHover.IsNull()) {
-    setHighlightStyle(m_profileHover, occtColor(color), kHoverTransparency, highlightEdgeWidth(),
-                      highlightBoundaryWidth());
-    m_profileHover->SetZLayer(m_profileLayer);
-  }
+  styleProfileHovers(color); // no more opaque than the regions (mitcad#4496)
   if (!m_originPlaneHover.IsNull()) {
     setHighlightStyle(m_originPlaneHover, occtColor(color), kHoverTransparency, highlightEdgeWidth(),
                       highlightBoundaryWidth());
@@ -7022,6 +7323,9 @@ void OcctViewer::applyHoverColor(const QColor& color) {
   updateReadableHovers();
   if (m_browserHover.shown) {
     drawBrowserHover(); // in the new colour (mitcad#1022)
+  }
+  if (!m_browserDatumHover.shape.IsNull()) {
+    drawBrowserDatumHover();
   }
   // "View hover color: #e040e0 (faces, edges and vertices #e040e0, sketch
   // points #e040e0)" (mitcad#3270): the colour asked for and those OCCT
@@ -7063,7 +7367,9 @@ void OcctViewer::setHoverChain(const TopoDS_Shape& shape) {
     // and edges opaque, in the top layer, which keeps the scene's depth.
     // Its lines on the bodies' own (fineShape, mitcad#1633).
     m_hoverChain = fineShape(shape);
-    drawWithoutMeshing(m_hoverChain);
+    // Faces their body's job could not mesh left unfilled, not meshed here
+    // (mitcad#4562).
+    drawWithoutMeshing(m_hoverChain, unmeshableFaces(shape) == 0);
     const Quantity_Color color = occtColor(m_hoverColor);
     bool faces = false;
     for (TopExp_Explorer it(shape, TopAbs_FACE); it.More() && !faces; it.Next()) {
@@ -7231,6 +7537,88 @@ void OcctViewer::placeOriginPlane(const occ::handle<AIS_Shape>& plane) {
   if (plane->ZLayer() != layer) {
     m_context->SetZLayer(plane, layer);
   }
+}
+
+bool OcctViewer::setBrowserDatumHover(const DatumDisplay& datum) {
+  if (datum.shape.IsNull() && m_browserDatumHover.shape.IsNull()) {
+    return false;
+  }
+  m_browserDatumHover = datum;
+  drawBrowserDatumHover();
+  requestFrame();
+  return !m_browserDatumStructure.IsNull() && m_browserDatumStructure->IsDisplayed();
+}
+
+void OcctViewer::drawBrowserDatumHover() {
+  eraseBrowserDatumHover(m_browserDatumStructure);
+  const DatumDisplay& datum = m_browserDatumHover;
+  if (datum.shape.IsNull()) {
+    return;
+  }
+
+  // Draw only the datum's own primitive geometry in the Browser's immediate
+  // hover layer. The structure has no AIS selection or model triangulation.
+  m_browserDatumStructure = new Graphic3d_Structure(m_viewer->StructureManager());
+  m_browserDatumStructure->SetInfiniteState(true);
+  m_browserDatumStructure->SetZLayer(m_browserHoverLayer);
+  if (m_originOnScreen && datum.screenAnchor) {
+    m_browserDatumStructure->SetTransformPersistence(
+        new Graphic3d_TransformPers(Graphic3d_TMF_ZoomPers, *datum.screenAnchor));
+  }
+  const Quantity_Color color = occtColor(m_hoverColor);
+  const auto addLines = [&](const occ::handle<Graphic3d_ArrayOfSegments>& lines, double width) {
+    const auto group = m_browserDatumStructure->NewGroup();
+    group->SetGroupPrimitivesAspect(new Graphic3d_AspectLine3d(color, Aspect_TOL_SOLID, width));
+    group->AddPrimitiveArray(lines);
+  };
+
+  if (datum.kind == SelectKind::Plane) {
+    // The display face is a rectangle. Read its four corners in order,
+    // including the corner-style origin and a fitted construction extent.
+    std::array<gp_Pnt, 4> corners;
+    std::size_t count = 0;
+    for (BRepTools_WireExplorer it(BRepTools::OuterWire(TopoDS::Face(datum.shape)));
+         it.More() && count < corners.size(); it.Next()) {
+      corners[count++] = BRep_Tool::Pnt(it.CurrentVertex());
+    }
+    if (count != corners.size()) {
+      return;
+    }
+    occ::handle<Graphic3d_ArrayOfTriangles> fill = new Graphic3d_ArrayOfTriangles(4, 6);
+    for (const gp_Pnt& corner : corners) {
+      fill->AddVertex(corner);
+    }
+    fill->AddEdges(1, 2, 3);
+    fill->AddEdges(1, 3, 4);
+    occ::handle<Graphic3d_AspectFillArea3d> aspect = new Graphic3d_AspectFillArea3d();
+    aspect->SetInteriorStyle(Aspect_IS_SOLID);
+    aspect->SetShadingModel(Graphic3d_TypeOfShadingModel_Unlit);
+    aspect->SetFaceCulling(Graphic3d_TypeOfBackfacingModel_DoubleSided);
+    aspect->SetInteriorColor(Quantity_ColorRGBA(color, 1.0f - kBrowserHoverThroughTransparency));
+    aspect->SetAlphaMode(Graphic3d_AlphaMode_Blend);
+    const auto group = m_browserDatumStructure->NewGroup();
+    group->SetGroupPrimitivesAspect(aspect);
+    group->AddPrimitiveArray(fill);
+    occ::handle<Graphic3d_ArrayOfSegments> outline = new Graphic3d_ArrayOfSegments(8);
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+      outline->AddVertex(corners[i]);
+      outline->AddVertex(corners[(i + 1) % corners.size()]);
+    }
+    addLines(outline, highlightBoundaryWidth());
+  } else if (datum.kind == SelectKind::Axis) {
+    const BRepAdaptor_Curve axis(TopoDS::Edge(datum.shape));
+    occ::handle<Graphic3d_ArrayOfSegments> line = new Graphic3d_ArrayOfSegments(2);
+    line->AddVertex(axis.Value(axis.FirstParameter()));
+    line->AddVertex(axis.Value(axis.LastParameter()));
+    addLines(line, highlightEdgeWidth());
+  } else {
+    occ::handle<Graphic3d_ArrayOfPoints> point = new Graphic3d_ArrayOfPoints(1);
+    point->AddVertex(BRep_Tool::Pnt(TopoDS::Vertex(datum.shape)));
+    const auto group = m_browserDatumStructure->NewGroup();
+    group->SetGroupPrimitivesAspect(new Graphic3d_AspectMarker3d(Aspect_TOM_BALL, color, 1.5));
+    group->AddPrimitiveArray(point);
+  }
+  m_browserDatumStructure->Display();
 }
 
 int OcctViewer::setBrowserHover(const QString& body, const QString& occurrence, bool shown) {
@@ -9367,6 +9755,19 @@ void OcctViewer::fitCamera(const occ::handle<Graphic3d_Camera>& fitted) const {
   // direction (mitcad#2473): a turn from a face to a corner fits the
   // perspective it ends in.
   followFaces(*fitted);
+  // OCCT's fit bounds can include the datum overlay's anchor or centre
+  // even when its structure is infinite. Hide it for this fit and restore
+  // it before the next frame, keeping the Browser hover active.
+  const auto hover = m_browserDatumStructure;
+  const bool hoverWasVisible = !hover.IsNull() && hover->IsDisplayed() && hover->IsVisible();
+  const auto restoreHover = qScopeGuard([&] {
+    if (hoverWasVisible) {
+      hover->SetVisible(true);
+    }
+  });
+  if (hoverWasVisible) {
+    hover->SetVisible(false);
+  }
   // What FitAll fits: the shown objects, without the orientation cube.
   m_viewStep = "the shown objects' box";
   const Bnd_Box box = m_view->View()->MinMaxValues();
@@ -9923,6 +10324,7 @@ void OcctViewer::restyleHighlights() {
     setHighlights(m_shownHighlights);
   }
   logSelectionLook();
+  logProjectedCurves(); // the highlight over a projected curve (mitcad#4536)
 }
 
 void OcctViewer::logSelectionLook() {
@@ -11596,6 +11998,15 @@ void OcctViewer::setSectionCaps(const std::vector<SectionCap>& caps, const gp_Ax
     // The components' caps hatch in turn at 45 and 135 degrees, as drawings do.
     const bool mirrored = i % 2 == 1;
     occ::handle<AIS_Shape> object = new AIS_Shape(caps[i].faces);
+    // The clips' faces, meshed with the clips (a section round's on its
+    // worker, Hide Above Sketch's here): drawn from those meshes, never
+    // meshed again here on the UI thread (mitcad#4530). A face left without
+    // a triangulation beside them is one the mesher failed on or gave up
+    // on, and is not drawn. Caps never meshed are meshed by their
+    // presentation, as before.
+    if (hasAnyTriangulation(caps[i].faces)) {
+      object->Attributes()->SetAutoTriangulation(false);
+    }
     object->SetColor(occtColor(color));
     // In the colour itself, as the timeline shows it: light does not darken
     // it (a cap facing away from the light would hide its hatch).

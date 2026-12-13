@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+# Turkish ribbon, command search, preferences, setup panel and model errors.
+# Layouts: Docked and Floating
+expect-ever '^Language: tr [(]--language[)]$' 30
+wait-idle
+expect-ribbon-labels Başlangıç Katı Yüzey 'Sac parçalar' Montaj Yapım '3B baskı' Lazer CNC Yönet
+
+command tools.search
+focus-widget commandSearchInput
+type fit
+expect-command-search fit view.fit
+key Escape
+focus-main
+
+command tools.preferences
+focus-dialog '^(Tercihler(…)?|Ayarlar)$'
+qt-choice preferencesLanguage 'Türkçe'
+expect-widget-property preferencesLanguage currentText 'Türkçe'
+expect-widget-whole preferencesLanguage
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Tercihler(…)?|Ayarlar)$'
+focus-main
+
+model-command-refused '{"cmd":"rename_feature","uid":"F999","name":"Renamed"}'
+expect-ever '^Message band: error bir unsur mevcut değil$' 10
+
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+expect-ever '^Ribbon tab shown: MAKE_CNC$' 10
+mark
+command make.cam_setup
+expect-ever '^Command Yeni işleme kurulumu started' 10
+key Escape
+wait-idle
+mark
+model-command-refused '{"cmd":"cam_setup_edit","setup":999,"changes":{}}'
+expect-ever '^Message band: error Böyle bir CAM kurulumu yok[.]$' 10

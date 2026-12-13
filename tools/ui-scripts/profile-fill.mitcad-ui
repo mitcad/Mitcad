@@ -1,0 +1,137 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Sketch › Profile fill (mitcad#4496, GitHub
+# mitcad/Mitcad#1507) on profile-fill.json: Sketch1 (F1), a finished sketch
+# shown in the design, a plate (one filled region) with a hole (its disc
+# unfilled). The view logs what it draws, read back from the regions' and
+# the hover style's aspects: "View profile fill: <color> [(role)], opacity
+# <n> %; drawn: <regions in that color and opacity> of <filled regions>,
+# <unfilled> unfilled; hover fill opacity <n> %, outline <hover color>".
+#   1. A fresh profile: the ProfileFill role at 40 %, as before; the hole
+#      unfilled; the hover's fill no more opaque than the regions'.
+#   2. Profile fill #202020 at 10 % (the color dialog's HTML field, Opacity
+#      stepped down): the finished sketch's plate refilled at once, the hole
+#      still unfilled, the hover's fill 10 %, its outline in Hover color.
+#   3. 0 %: the outlines only; the plate is still found under the pointer
+#      and picked.
+#   4. Sketch1 edited: 30 % reaches the edited sketch's regions at once.
+#   5. Restore Defaults on the Sketch page: the role's color at 40 % again
+#      (the next layout's run starts from it).
+# Run by tools/ui-profile-fill-test.sh in the Floating and the Docked
+# layout; MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences
+# keeping the changes (Return for OK).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The defaults, as before.
+expect-ever '^View profile fill: color #[0-9a-f]{6} \(role\), opacity 40 %; drawn: 1 of 1 filled regions, 1 unfilled; hover fill opacity 40 %, outline #[0-9a-f]{6}$' 20
+
+# 2. A dark color at 10 %.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property profileFillOpacity value 40
+focus-widget profileFillColor
+key space
+focus-dialog '^Profile Fill Color$'
+key alt+h
+type '#202020'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences profile fill color chosen: #202020$'
+focus-widget profileFillOpacity
+key Down
+key Down
+key Down
+key Down
+key Down
+key Down
+expect-widget-property profileFillOpacity value 10
+focus-widget showProfilesOnOpen
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: profile fill color #202020, opacity 10 %$'
+expect-setting sketch/profileFillColor '#202020'
+expect-setting sketch/profileFillOpacity 10
+wait-log '^View profile fill: color #202020, opacity 10 %; drawn: 1 of 1 filled regions, 1 unfilled; hover fill opacity 10 %, outline #[0-9a-f]{6}$'
+wait-idle
+
+# 3. 0 %: the outlines only; the plate still hovered and picked.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property profileFillOpacity value 10
+focus-widget profileFillOpacity
+key Down
+key Down
+expect-widget-property profileFillOpacity value 0
+focus-widget showProfilesOnOpen
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: profile fill color #202020, opacity 0 %$'
+expect-setting sketch/profileFillOpacity 0
+wait-log '^View profile fill: color #202020, opacity 0 %; drawn: 1 of 1 filled regions, 1 unfilled; hover fill opacity 0 %, outline #[0-9a-f]{6}$'
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick profile F1/r[{]c1[[]' 20
+hover-logged '^Pick profile F1/r[{]c1[[]'
+wait-log '^Idle hover: profile r[{]c1[[].* of F1' 20
+mark
+click-pick 'profile F1/r[{]c1[[].* at '
+wait-log '^Selected: 1 profile' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing'
+wait-idle
+
+# 4. In sketch mode: 30 % reaches the edited sketch's regions at once.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-idle
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+focus-widget profileFillOpacity
+key Up
+key Up
+key Up
+key Up
+key Up
+key Up
+expect-widget-property profileFillOpacity value 30
+focus-widget showProfilesOnOpen
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: profile fill color #202020, opacity 30 %$'
+wait-log '^View profile fill: color #202020, opacity 30 %; drawn: 1 of 1 filled regions, 1 unfilled; hover fill opacity 30 %, outline #[0-9a-f]{6}$'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 5. Restore Defaults on the Sketch page: the role's color at 40 %.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (Sketch)'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Sketch|all) settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: sketch$'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property profileFillOpacity value 40
+expect-setting sketch/profileFillOpacity 40
+wait-log '^View profile fill: color #[0-9a-f]{6} \(role\), opacity 40 %; drawn: 1 of 1 filled regions, 1 unfilled; hover fill opacity 40 %, outline #[0-9a-f]{6}$'
+key Escape
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

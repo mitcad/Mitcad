@@ -45,7 +45,7 @@ Command panel (start Extrude so that it has fields). Then for each panel:
 
 - [ ] It has the system's title bar (with the panel's name), the
       maximize and close buttons, no minimize button. Its own title row
-      below shows the Float button and the ×, without the name.
+      below shows the design's dot and name, the Float button and the ×.
 - [ ] Left half and right half of the second monitor (the system's
       shortcut or a drag to the edge): it fills that half.
 - [ ] A quarter (where the system offers corners: GNOME with an
@@ -128,12 +128,14 @@ with their design`, `Floating panels covered by the active design's: …`.
       Capture…. Window › New Window, File › New Design and opening a saved
       design without an arrangement of its own all put both panels on the
       second monitor at the captured places.
-- [ ] Each floating panel's system title reads `Browser — <design>` and
-      its title row shows the design's color dot beside its name; the
-      dot's color is the one on the design's tab. Two designs open as tabs
+- [ ] The floated Browser, Command panel and Timeline use the panel's
+      name as the system title. Their title rows show the design's name
+      and the same color dot as the design's tab. The Timeline's row is
+      above the content when floated and returns to a strip at the left
+      when docked. Two designs open as tabs
       have two colors; Tab Color in a tab's menu changes the dot on the
       tab and on its floating panels at once. Save As under a new name
-      renames the panels' titles at once, as the tab (mitcad#4330).
+      updates the design name in the rows at once, as on the tab (mitcad#4330).
 - [ ] With two designs as tabs, each with its floating panels on the
       second monitor: switching tabs shows the chosen design's panels at
       their places and hides the other's; the system's tiling of the
@@ -177,6 +179,22 @@ with their design`, `Floating panels covered by the active design's: …`.
       <panel>: a window of the system's own` per panel and no run of
       `Window layout:` lines with the Browser at other places in turn, and
       the desktop stays responsive.
+- [ ] A design closed and opened again (mitcad#4555, GitHub
+      mitcad/Mitcad#1587; GNOME on Wayland, MitCad on XWayland first,
+      then native Wayland and X11), with no panel layout captured and then
+      with one: the Browser, the Command panel and the Timeline floated
+      onto the second monitor. Start MitCad, open a recent design from the
+      Start page and count MitCad's entries in the task bar (one, also
+      after clicking into a panel). Close the design to the Start page and
+      open the same recent design again: every panel that was shown is
+      shown at its place, and View › Panels › Browser, Command and
+      Timeline are checked. Minimize the main window and restore it;
+      minimize a panel by the system's means if it offers one: its entry
+      goes off (`Floating panel <panel>: minimized`), and turning it on
+      shows the panel at once (`…: shown again after the system hid its
+      window`). A panel closed with its × stays closed through a close and
+      reopen, until its entry is turned on. Repeat the close and reopen a
+      few times: the entries and the windows agree each time.
 
 ## Writing the results
 

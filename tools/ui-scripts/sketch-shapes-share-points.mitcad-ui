@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: MIT
+# Shapes drawn on existing points with Add constraints while drawing off
+# (mitcad#4465; Preferences › Sketch, settings
+# sketch/addConstraintsWhileDrawing), on sketch-shapes-share-points.json
+# (Sketch1 F1: two free points that frame the fit, the fixed origin point
+# and three horizontal lines, no constraint):
+#   1. Turned off in Preferences.
+#   2. With grid snapping off, in one sketch: a 2-point rectangle whose
+#      first corner is on the end (50, -30) of the first line, an inscribed
+#      polygon whose corner is on the end (-20, -20) of the second line, a
+#      center to center slot whose first end centre is on the end (40, 20)
+#      of the third line, and a Point on the origin while the sketch's
+#      fixed origin point is there; a second Point on the origin adds
+#      nothing. Nothing is added automatically and nothing is refused.
+#   3. The sketch captured before and after for
+#      sketch-shapes-share-points-verify.py: each shape takes the line's
+#      end point as its own (no Coincident), the new point at the origin is
+#      free.
+# Preferences is a dialog on Windows and Linux (applied with OK). Return
+# (OK) is pressed in the empty search field (mitcad#2187).
+# Run by tools/ui-sketch-shapes-share-points-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+
+# 1. Off.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget addConstraintsWhileDrawing
+expect-widget-property addConstraintsWhileDrawing checked true
+key space
+expect-widget-property addConstraintsWhileDrawing checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: add constraints while drawing off$'
+expect-setting sketch/addConstraintsWhileDrawing false
+wait-idle
+
+# 2. Drawing.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+button '^Grid$' paletteGrid
+expect-widget-property paletteGrid checked false
+capture-undo-depth baseline
+capture-sketch F1 '${MITCAD_TEST_WORK}/before.json'
+
+# A rectangle from the first line's end.
+mark
+command sketch.rectangle
+wait-log '^Sketch tool '
+wait-idle
+sketch-click 50 -30
+sketch-click 65 -15
+wait-log '^Added rectangle 1[45][.0-9]* x 1[45][.0-9]* mm at \(50, -30\) '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: '
+expect-no-log '^Constraint added automatically: '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 1
+wait-idle
+
+# An inscribed polygon with a corner on the second line's end.
+mark
+command sketch.polygon_inscribed
+wait-log '^Sketch tool '
+wait-idle
+sketch-click -25 -8
+sketch-click -20 -20
+wait-log '^Added polygon \([0-9]+ sides\) at '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: '
+expect-no-log '^Constraint added automatically: '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 2
+wait-idle
+
+# A center to center slot from the third line's end, 6 mm wide.
+mark
+command sketch.slot
+wait-log '^Sketch tool '
+wait-idle
+sketch-click 40 20
+sketch-move 58 20
+type 18
+key Return
+sketch-move 50 23
+type 6
+key Return
+wait-log '^Added slot, width 6 mm \[c[0-9]+, c[0-9]+, c[0-9]+, c[0-9]+\]'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: '
+expect-no-log '^Constraint added automatically: '
+expect-no-log ' not added: '
+expect-undo-depth ${baseline} 3
+wait-idle
+
+# A Point on the origin, where the fixed origin point is: a free point.
+mark
+command sketch.point
+wait-log '^Sketch tool Point$'
+wait-idle
+sketch-click 0 0
+wait-log '^Added point p[0-9]+ at \(0, 0\)$'
+wait-idle
+expect-undo-depth ${baseline} 4
+# Again: a point is there already.
+sketch-click 0 0
+wait-idle
+expect-undo-depth ${baseline} 4
+key Escape
+key Escape
+wait-log '^Sketch tool ended: '
+expect-no-log '^Constraint added automatically: '
+expect-no-log ' not added: '
+wait-idle
+capture-sketch F1 '${MITCAD_TEST_WORK}/drawn.json'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'TestDriver: FAIL'

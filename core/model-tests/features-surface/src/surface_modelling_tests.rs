@@ -336,13 +336,21 @@ fn a_trim_previews_its_extended_tool_past_the_body() {
     b.doc.add_feature(&trim, None).unwrap();
     assert_eq!(b.doc.kernel().count("extended_tool"), made);
     b.doc.undo();
-    // Not extended, or by sketch curves: no extended tool.
+    // By sketch curves (mitcad#4509): the curves swept as the trim sweeps
+    // them, which Extend Trimming Tool lengthens where they fall short.
     let line = line(&mut b.doc, b.sketch, [-10.0, 20.0], [70.0, 20.0]);
+    let by_line = json!({"type": "trim_surface", "body": walls,
+                         "tool": {"sketch": b.sketch, "curves": [line]}, "keep": [[0, 30, 5]]});
+    b.doc.preview_add(&def(by_line.clone()), None).unwrap();
+    let tool = b.doc.preview_tool().expect("the swept curves");
+    assert_eq!(tool.history, "extended_tool(body,true)");
+    // Not extended: no extended tool.
+    let mut plain_line = by_line;
+    plain_line["extend"] = json!(false);
     for tool in [
         json!({"type": "trim_surface", "body": walls, "tool": face, "extend": false,
                "keep": [[0, 30, 5]]}),
-        json!({"type": "trim_surface", "body": walls,
-               "tool": {"sketch": b.sketch, "curves": [line]}, "keep": [[0, 30, 5]]}),
+        plain_line,
     ] {
         b.doc.preview_add(&def(tool), None).unwrap();
         assert!(b.doc.preview_tool().is_none());

@@ -195,7 +195,9 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # Sketches on general cones and cylinders (mitcad#4290).
   kernel/face_rulings.rs
   # Replace face carrying its tangent chain (mitcad#4429).
-  kernel/replace_carried.rs)
+  kernel/replace_carried.rs
+  # Offset of faces carrying its tangent chain (mitcad#4531).
+  kernel/offset_carried.rs)
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/boolean.cpp
   cpp/bridge/boolean.hpp
@@ -488,6 +490,10 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/replace_carried.cpp
   cpp/bridge/replace_carried.hpp)
+# Offset of faces carrying its tangent chain (mitcad#4531).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/offset_carried.cpp
+  cpp/bridge/offset_carried.hpp)
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.

@@ -12,9 +12,11 @@ publish.workspace = true
 serde_json.workspace = true
 toml_edit = { version = "0.25.15", default-features = false, features = ["parse", "display"] }
 mitcad-zip = { path = "../zip" }
-
-# The names MCP permits, which the guides may use (mitcad#1508): the
-# application gives the same lists to model_reference (core/ffi/src/mcp.rs).
-[dev-dependencies]
+# The print imports' sources read from the server's folders before the
+# import (`print_import`, mitcad#4404), here where their tests run
+# (mitcad#4488): the model's preset resolver and the import's reader
+# trait. The tests also use them for the names MCP permits, which the
+# guides may use (mitcad#1508): the application gives the same lists to
+# model_reference (core/ffi/src/mcp.rs).
 mitcad-model.workspace = true
 mitcad-model-api = { path = "../model-api" }

@@ -597,6 +597,16 @@ bool leaderType(const QString& type) {
          type == QStringLiteral("edge_break");
 }
 
+// The annotations whose drag shows them where they go, with their number
+// and their leader from their anchor, by the model's preview (mitcad#4558):
+// a balloon.
+bool previewedType(const QString& type) { return type == QStringLiteral("balloon"); }
+
+// How many shaded areas the sheet's quick answer from the cache may bring
+// (mitcad#4558, the `drawing` query's `shade_limit`); more are read in a
+// job, off the window's thread.
+constexpr int kSyncShadedAreas = 50000;
+
 // A tool whose clicks snap to a view's points (mitcad#1272): a line or an
 // arc drawn outside the model (mitcad#729), a section's line or a break's
 // sides (mitcad#1362).
@@ -649,6 +659,15 @@ QString pickWords(const QString& seen, const QJsonObject& answer, const QString&
   if (answer.value(QStringLiteral("extension_crossing")).toBool()) {
     return DrawingWorkspace::tr("Intersection of Edge Extension");
   }
+  // An Edge Extension's line or a Line drawn in the view (mitcad#4500): an
+  // angle's line of the annotation, not of the body.
+  const QString drawnLine = answer.value(QStringLiteral("drawn_line")).toString();
+  if (drawnLine == QStringLiteral("edge_extension")) {
+    return DrawingWorkspace::tr("Line of Edge Extension");
+  }
+  if (drawnLine == QStringLiteral("line")) {
+    return DrawingWorkspace::tr("Line in View");
+  }
   // The outer end of a Center Mark's line or an end of a Centerline
   // (mitcad#4289): a point of the annotation, not of the body.
   const QString centerEnd = answer.value(QStringLiteral("center_end")).toString();
@@ -657,6 +676,12 @@ QString pickWords(const QString& seen, const QJsonObject& answer, const QString&
   }
   if (centerEnd == QStringLiteral("centerline")) {
     return DrawingWorkspace::tr("End of Centerline");
+  }
+  // A thread's lines the view draws (mitcad#4573): the thread, by its
+  // designation, "Thread M40x3 of Shaft".
+  const QString thread = answer.value(QStringLiteral("thread")).toString();
+  if (!thread.isEmpty()) {
+    return DrawingWorkspace::tr("Thread %1 of %2").arg(thread, of);
   }
   // A seam, which the view never draws, and a circle's rim point
   // (mitcad#3175): only a held press's list offers them.
@@ -1236,6 +1261,9 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
   column->addLayout(body, 1);
 
   connect(m_sheetView, &DrawingSheetView::viewSelected, this, [this] { selectionFollowed(); });
+  // Shaded areas left out that the sheet does not hold (mitcad#4558): asked
+  // again, with them.
+  connect(m_sheetView, &DrawingSheetView::shadingMissing, this, [this] { refresh(); });
   // A view's out-of-date marker (mitcad#3649): the view selected, its panel
   // scrolled to Update from Model, which takes the keys.
   connect(m_sheetView, &DrawingSheetView::staleMarkerClicked, this, [this](int id) {
@@ -1502,10 +1530,18 @@ void DrawingWorkspace::refresh() {
   if (m_cuttingPaths) {
     query.insert(QStringLiteral("cutting_paths"), true);
   }
+  // The shaded views the sheet holds (mitcad#4558): their areas are not
+  // sent again while they are unchanged, so that an annotation's edit on a
+  // shaded assembly sheet reads, shows and paints its lines only.
+  m_sheetView->setShadeScope(sheetKey());
+  query.insert(QStringLiteral("known_shading"), m_sheetView->knownShading());
   // From the projection cache when it holds every view (mitcad#1997): a
-  // sheet whose views the kernel has to project is drawn in a job.
+  // sheet whose views the kernel has to project is drawn in a job, as is
+  // one with more new shaded areas than kSyncShadedAreas (mitcad#4558: read
+  // off the window's thread).
   QJsonObject cached = query;
   cached.insert(QStringLiteral("cached"), true);
+  cached.insert(QStringLiteral("shade_limit"), kSyncShadedAreas);
   QJsonObject answer;
   try {
     answer = m_host.model().queryObject(cached);
@@ -1516,6 +1552,10 @@ void DrawingWorkspace::refresh() {
   // A sheet drawn in a job for an earlier refresh is not wanted now.
   ++m_drawGeneration;
   if (answer.value(QStringLiteral("uncached")).toBool()) {
+    if (answer.contains(QStringLiteral("shaded_areas"))) {
+      qDebug().noquote() << QStringLiteral("Drawing sheet's shading read in a job: %1 shaded areas")
+                                .arg(answer.value(QStringLiteral("shaded_areas")).toInteger());
+    }
     // Another sheet than the one drawn: its paper and title meanwhile.
     if (m_drawnSheet != QStringLiteral("%1/%2").arg(m_drawing).arg(m_sheet)) {
       showSheet(answer);
@@ -4124,7 +4164,27 @@ void DrawingWorkspace::previewMade(const QJsonObject& answer) {
         {at(ends.at(0)), at(ends.at(1))}, at(direction));
     return;
   }
-  // A radius, a diameter, an angle: on a leader from the last pick.
+  // An angle (mitcad#4500): its arc about the corner through the pointer,
+  // between the rays of the sector the pointer is in, as the click there
+  // measures it; it switches to the supplement as the pointer crosses a
+  // line. The points: the corner and a unit step along each ray.
+  const QJsonArray corner = answer.value(QStringLiteral("corner")).toArray();
+  const QJsonArray rays = answer.value(QStringLiteral("rays")).toArray();
+  if (type == QStringLiteral("angle") && corner.size() == 2 && rays.size() == 2) {
+    const QPointF c(corner.at(0).toDouble(), corner.at(1).toDouble());
+    QVector<QPointF> points{c};
+    for (const QJsonValue& ray : rays) {
+      const QJsonArray r = ray.toArray();
+      points.append(c + QPointF(r.at(0).toDouble(), r.at(1).toDouble()));
+    }
+    m_sheetView->setPlacingPreview(
+        QStringLiteral("angle %1%2")
+            .arg(answer.value(QStringLiteral("reverse_a")).toBool() ? QStringLiteral("a") : QStringLiteral("-"),
+                 answer.value(QStringLiteral("reverse_b")).toBool() ? QStringLiteral("b") : QStringLiteral("-")),
+        points);
+    return;
+  }
+  // A radius, a diameter: on a leader from the last pick.
   m_sheetView->setPlacingPreview(QStringLiteral("leader %1").arg(type), m_pickPoints);
 }
 
@@ -4269,7 +4329,9 @@ void DrawingWorkspace::snapNow() {
   } else if (m_snapAnnotation != 0) {
     const SheetAnnotation* dragged = m_sheetView->annotation(m_snapAnnotation);
     // Every annotation and text while Snap to Grid is on (mitcad#4137).
-    if (dragged != nullptr && (spacedType(dragged->type) || leaderType(dragged->type) || m_snapGrid) &&
+    // A balloon for its preview (mitcad#4558).
+    if (dragged != nullptr &&
+        (spacedType(dragged->type) || leaderType(dragged->type) || previewedType(dragged->type) || m_snapGrid) &&
         askSnap({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
                  {QStringLiteral("drawing"), m_drawing},
                  {QStringLiteral("annotation"), m_snapAnnotation},
@@ -6155,6 +6217,17 @@ void DrawingWorkspace::contextMenu(QPointF at, const QPoint& global) {
             }
           }));
     }
+    // An angle measures the corner beside it, 180° less (mitcad#4500): one
+    // ray reversed, the one whose sector lies nearer its value; one undo
+    // step, again to flip back.
+    if (type == QStringLiteral("angle")) {
+      add(tr("Flip to Supplementary Angle"), later([this, note] {
+            run({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
+                 {QStringLiteral("drawing"), m_drawing},
+                 {QStringLiteral("annotation"), note},
+                 {QStringLiteral("supplementary"), true}});
+          }));
+    }
     // A Bill of Materials' rows without a balloon on its view get one
     // (mitcad#3646): on request only, never when the design changes.
     if (type == QStringLiteral("parts_list")) {
@@ -6737,26 +6810,84 @@ void DrawingWorkspace::editSheet() {
   number->setObjectName(QStringLiteral("drawingSheetNumber"));
   author->setObjectName(QStringLiteral("drawingSheetAuthor"));
   date->setObjectName(QStringLiteral("drawingSheetDate"));
-  const QList<QLineEdit*> blockFields{title, number, author, date};
+  // The template's own properties (mitcad#4505), each a field of its own
+  // with the template's default as its placeholder; another template
+  // chosen lists its own, what was typed kept by name.
+  auto* propertyRows = new QWidget;
+  propertyRows->setObjectName(QStringLiteral("drawingSheetProperties"));
+  auto* propertyForm = new QFormLayout(propertyRows);
+  propertyForm->setContentsMargins(0, 0, 0, 0);
+  QHash<QString, QString> propertyValues;
+  const QJsonObject sheetValues = block.value(QStringLiteral("properties")).toObject();
+  for (auto it = sheetValues.constBegin(); it != sheetValues.constEnd(); ++it) {
+    propertyValues.insert(it.key().trimmed().toLower(), it.value().toString());
+  }
+  QList<QPair<QString, QLineEdit*>> propertyEdits;
+  const auto showProperties = [propertyForm, &propertyValues, &propertyEdits](const QStringList& names,
+                                                                              const QStringList& defaults) {
+    for (const auto& [name, edit] : propertyEdits) {
+      propertyValues.insert(name.trimmed().toLower(), edit->text());
+    }
+    propertyEdits.clear();
+    while (propertyForm->rowCount() > 0) {
+      propertyForm->removeRow(0);
+    }
+    for (int i = 0; i < static_cast<int>(names.size()); ++i) {
+      auto* edit = new QLineEdit(propertyValues.value(names.at(i).trimmed().toLower()));
+      edit->setObjectName(QStringLiteral("drawingSheetProperty%1").arg(i + 1));
+      edit->setPlaceholderText(defaults.value(i));
+      propertyForm->addRow(names.at(i), edit);
+      propertyEdits.append({names.at(i), edit});
+    }
+    qDebug().noquote() << QStringLiteral("Drawing sheet dialog properties: %1")
+                              .arg(names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", ")));
+  };
+  {
+    QStringList names;
+    QStringList defaults;
+    for (const QJsonValue& value : ownTemplate.value(QStringLiteral("properties")).toArray()) {
+      names.append(value.toObject().value(QStringLiteral("name")).toString());
+      defaults.append(value.toObject().value(QStringLiteral("default")).toString());
+    }
+    showProperties(names, defaults);
+  }
+  form->addRow(propertyRows);
+  const QList<QWidget*> blockFields{title, number, author, date, propertyRows};
   bool blockShown = ownTemplate.value(QStringLiteral("show_title_block")).toBool(true);
   const auto showBlockFields = [form, blockFields, &blockShown](bool shown, bool initial) {
     if (!initial && shown == blockShown) {
       return;
     }
     blockShown = shown;
-    for (QLineEdit* edit : blockFields) {
+    for (QWidget* edit : blockFields) {
       form->setRowVisible(edit, shown);
     }
     qDebug().noquote() << QStringLiteral("Drawing sheet dialog title block fields: %1")
                               .arg(shown ? QStringLiteral("shown") : QStringLiteral("hidden"));
   };
   showBlockFields(blockShown, true);
-  connect(templateBox, &QComboBox::currentIndexChanged, &dialog, [templateBox, &choices, showBlockFields] {
-    const int at = templateIndex(choices, templateBox->currentData().toString());
-    if (at >= 0) {
-      showBlockFields(choices.at(at).titleBlock, false);
-    }
-  });
+  connect(templateBox, &QComboBox::currentIndexChanged, &dialog,
+          [templateBox, &choices, showBlockFields, showProperties, currentTemplate, ownTemplate] {
+            const QString chosen = templateBox->currentData().toString();
+            const int at = templateIndex(choices, chosen);
+            if (at >= 0) {
+              showBlockFields(choices.at(at).titleBlock, false);
+            }
+            // The sheet's own copy for its own template, else the
+            // library's.
+            QStringList names;
+            QStringList defaults;
+            if (chosen == currentTemplate) {
+              for (const QJsonValue& value : ownTemplate.value(QStringLiteral("properties")).toArray()) {
+                names.append(value.toObject().value(QStringLiteral("name")).toString());
+                defaults.append(value.toObject().value(QStringLiteral("default")).toString());
+              }
+            } else if (at >= 0) {
+              names = choices.at(at).properties;
+              defaults = choices.at(at).propertyDefaults;
+            }
+            showProperties(names, defaults);
+          });
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
   connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
   connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -6774,10 +6905,20 @@ void DrawingWorkspace::editSheet() {
                       {QStringLiteral("units"), units->currentData().toString()}};
   // The block's fields hidden: their values are left as they are.
   if (blockShown) {
-    command.insert(QStringLiteral("title_block"), QJsonObject{{QStringLiteral("title"), title->text()},
-                                                               {QStringLiteral("number"), number->text()},
-                                                               {QStringLiteral("author"), author->text()},
-                                                               {QStringLiteral("date"), date->text()}});
+    QJsonObject fields{{QStringLiteral("title"), title->text()},
+                       {QStringLiteral("number"), number->text()},
+                       {QStringLiteral("author"), author->text()},
+                       {QStringLiteral("date"), date->text()}};
+    // The template's own properties (mitcad#4505): each one listed, an
+    // empty one cleared.
+    if (!propertyEdits.isEmpty()) {
+      QJsonObject values;
+      for (const auto& [name, edit] : propertyEdits) {
+        values.insert(name.trimmed(), edit->text().trimmed());
+      }
+      fields.insert(QStringLiteral("properties"), values);
+    }
+    command.insert(QStringLiteral("title_block"), fields);
   }
   // A template another than its own: as the libraries give it now.
   const QString chosen = templateBox->currentData().toString();
@@ -7412,7 +7553,9 @@ bool DrawingWorkspace::finishTitleBlock(bool keep) {
                               {QStringLiteral("sheet"), m_blockSheet},
                               {QStringLiteral("title_block"), m_blockEditor->toJson()},
                               {QStringLiteral("show_frame"), m_blockEditor->showFrame()},
-                              {QStringLiteral("show_title_block"), m_blockEditor->showTitleBlock()}};
+                              {QStringLiteral("show_title_block"), m_blockEditor->showTitleBlock()},
+                              // The template's own properties (mitcad#4505).
+                              {QStringLiteral("properties"), m_blockEditor->propertiesJson()}};
     // Refused (a block too large for the frame, …): the editor stays on,
     // the reason in the status bar.
     if (!run(command)) {
@@ -7503,18 +7646,21 @@ void DrawingWorkspace::fillTitleBlockPanel() {
                                        tr("Adds a field whose cell two clicks give")));
   m_form->addRow(QString(), toolButton(TitleBlockEditor::Tool::Image, tr("Image…"),
                                        tr("Places a PNG, JPEG or SVG image, such as a logo, in a box two clicks give")));
-  // The grid the clicks snap to.
-  QList<QPair<QString, QString>> steps;
+  // The grid the clicks snap to, or Off (mitcad#4505); with either, a
+  // click near an item's end, corner or edge snaps to it.
+  QList<QPair<QString, QString>> steps{{QStringLiteral("0"), tr("Off")}};
   for (const double step : {0.5, 1.0, 2.0, 2.5, 5.0, 10.0}) {
     steps.append({QString::number(step), tr("%1 mm").arg(QString::number(step))});
   }
   QComboBox* grid = comboOf(steps, QString::number(editor.grid()));
   grid->setObjectName(QStringLiteral("titleBlockGrid"));
-  grid->setToolTip(tr("The step that clicks and moves snap to"));
+  grid->setToolTip(tr("The step that clicks and moves snap to; near a line's end or a cell's edge they snap to it"));
   connect(grid, &QComboBox::currentIndexChanged, this, [this, grid] {
     if (m_blockEditor) {
-      m_blockEditor->setGrid(grid->currentData().toString().toDouble());
-      qDebug().noquote() << QStringLiteral("Title block grid: %1 mm").arg(grid->currentData().toString());
+      const QString step = grid->currentData().toString();
+      m_blockEditor->setGrid(step.toDouble());
+      qDebug().noquote() << (step == QStringLiteral("0") ? QStringLiteral("Title block grid: off")
+                                                          : QStringLiteral("Title block grid: %1 mm").arg(step));
       m_sheetView->titleBlockChanged();
     }
   });
@@ -7569,6 +7715,85 @@ void DrawingWorkspace::fillTitleBlockPanel() {
                                       tr("Draws the title block, its fields and the revision table"),
                                       editor.showTitleBlock(), &TitleBlockEditor::setShowTitleBlock,
                                       QStringLiteral("title block")));
+  // The selected item's place and size, mm from the block's lower left
+  // corner (mitcad#4505): a cell's or an image's corner and size, a
+  // line's ends; a value typed moves or resizes it inside the block.
+  if (editor.selectedKind() != TitleBlockEditor::Kind::None) {
+    const TitleBlockEditor::Kind kind = editor.selectedKind();
+    const int index = editor.selectedIndex();
+    const auto coordinate = [](const QString& name, double value, double top, const QString& tip) {
+      auto* box = new QDoubleSpinBox;
+      box->setObjectName(name);
+      box->setRange(0.0, top);
+      box->setDecimals(2);
+      box->setSingleStep(0.5);
+      box->setSuffix(QStringLiteral(" mm"));
+      box->setValue(value);
+      box->setKeyboardTracking(false);
+      box->setToolTip(tip);
+      return box;
+    };
+    const QString fromCorner = tr("From the block's lower left corner");
+    QList<QDoubleSpinBox*> boxes;
+    QStringList labels;
+    if (kind == TitleBlockEditor::Kind::Line) {
+      const QLineF line = editor.lines().at(index);
+      boxes = {coordinate(QStringLiteral("titleBlockLineX1"), line.x1(), editor.width(), fromCorner),
+               coordinate(QStringLiteral("titleBlockLineY1"), line.y1(), editor.height(), fromCorner),
+               coordinate(QStringLiteral("titleBlockLineX2"), line.x2(), editor.width(), fromCorner),
+               coordinate(QStringLiteral("titleBlockLineY2"), line.y2(), editor.height(), fromCorner)};
+      labels = {tr("Start X"), tr("Start Y"), tr("End X"), tr("End Y")};
+    } else {
+      const bool field = kind == TitleBlockEditor::Kind::Field;
+      const QRectF box = field ? editor.fields().at(index).cell : editor.images().at(index).box;
+      boxes = {coordinate(QStringLiteral("titleBlockItemX"), box.left(), editor.width(), fromCorner),
+               coordinate(QStringLiteral("titleBlockItemY"), box.top(), editor.height(), fromCorner),
+               coordinate(QStringLiteral("titleBlockItemWidth"), box.width(), editor.width(), tr("Its width")),
+               coordinate(QStringLiteral("titleBlockItemHeight"), box.height(), editor.height(), tr("Its height"))};
+      labels = field ? QStringList{tr("Cell X"), tr("Cell Y"), tr("Cell Width"), tr("Cell Height")}
+                     : QStringList{tr("Image X"), tr("Image Y"), tr("Image Width"), tr("Image Height")};
+    }
+    const auto typed = [this, kind, index, boxes] {
+      if (!m_blockEditor || m_blockEditor->selectedKind() != kind || m_blockEditor->selectedIndex() != index) {
+        return;
+      }
+      const double a = boxes.at(0)->value();
+      const double b = boxes.at(1)->value();
+      const double c = boxes.at(2)->value();
+      const double d = boxes.at(3)->value();
+      const auto text = [](double v) { return QString::number(v, 'g', 6); };
+      if (kind == TitleBlockEditor::Kind::Line) {
+        if (!m_blockEditor->setSelectedLine(QLineF(a, b, c, d))) {
+          return;
+        }
+        const QLineF l = m_blockEditor->lines().at(index);
+        qDebug().noquote() << QStringLiteral("Title block line %1 typed: %2,%3 %4,%5")
+                                  .arg(index + 1)
+                                  .arg(text(l.x1()), text(l.y1()), text(l.x2()), text(l.y2()));
+      } else {
+        if (!m_blockEditor->setSelectedBox(QRectF(a, b, c, d))) {
+          return;
+        }
+        const bool field = kind == TitleBlockEditor::Kind::Field;
+        const QRectF r = field ? m_blockEditor->fields().at(index).cell : m_blockEditor->images().at(index).box;
+        qDebug().noquote() << QStringLiteral("Title block %1 %2 typed: %3,%4 %5x%6")
+                                  .arg(field ? QStringLiteral("field") : QStringLiteral("image"))
+                                  .arg(index + 1)
+                                  .arg(text(r.left()), text(r.top()), text(r.width()), text(r.height()));
+      }
+      m_sheetView->titleBlockChanged();
+      // The values as kept (inside the block) shown again.
+      QTimer::singleShot(0, this, [this] {
+        if (m_blockEditor) {
+          fillPanel();
+        }
+      });
+    };
+    for (int i = 0; i < 4; ++i) {
+      connect(boxes.at(i), &QDoubleSpinBox::valueChanged, this, typed);
+      m_form->addRow(labels.at(i), boxes.at(i));
+    }
+  }
   // The selected field's label, text and text height.
   if (editor.selectedKind() == TitleBlockEditor::Kind::Field) {
     const int index = editor.selectedIndex();
@@ -7579,10 +7804,13 @@ void DrawingWorkspace::fillTitleBlockPanel() {
         return;
       }
       const BlockField& f = m_blockEditor->fields().at(index);
-      qDebug().noquote() << QStringLiteral("Title block field %1: label %2, text %3, height %4")
+      qDebug().noquote() << QStringLiteral("Title block field %1: label %2, text %3, height %4, label height %5, "
+                                           "align %6")
                                 .arg(index + 1)
                                 .arg(f.label, f.text,
-                                     f.height > 0.0 ? QString::number(f.height, 'g', 6) : QStringLiteral("3.5"));
+                                     f.height > 0.0 ? QString::number(f.height, 'g', 6) : QStringLiteral("3.5"),
+                                     f.labelHeight > 0.0 ? QString::number(f.labelHeight, 'g', 6) : QStringLiteral("2"),
+                                     fieldAlignName(f.align));
     };
     auto* label = new QLineEdit(field.label);
     label->setObjectName(QStringLiteral("titleBlockFieldLabel"));
@@ -7615,12 +7843,25 @@ void DrawingWorkspace::fillTitleBlockPanel() {
     };
     connect(text, &QLineEdit::textEdited, this, edited);
     connect(text, &QLineEdit::editingFinished, this, logField);
-    // Insert Parameter… in its menu (mitcad#2483): the reference at the
-    // cursor, the field's text then as typed.
-    addInsertParameter(text, designParameters(m_host), [text, edited, logField] {
-      edited(text->text());
-      logField();
-    });
+    // Insert Parameter… in its menu (mitcad#2483) and Insert Property…
+    // (mitcad#4505: the names a field fills in by itself and the
+    // template's own properties): the reference at the cursor, the
+    // field's text then as typed.
+    addInsertParameter(
+        text, designParameters(m_host),
+        [text, edited, logField] {
+          edited(text->text());
+          logField();
+        },
+        [this] {
+          QStringList own;
+          if (m_blockEditor) {
+            for (const BlockProperty& p : m_blockEditor->properties()) {
+              own.append(p.name.trimmed());
+            }
+          }
+          return titleBlockPropertyEntries(own);
+        });
     m_form->addRow(tr("Text"), text);
     m_form->addRow(QString(), missing);
     showMissingParameters(missing, field.text, parameters);
@@ -7641,6 +7882,39 @@ void DrawingWorkspace::fillTitleBlockPanel() {
       logField();
     });
     m_form->addRow(tr("Text Height (mm)"), letters);
+    // The label's height and where both texts sit across the cell
+    // (mitcad#4505).
+    auto* labelLetters =
+        new QLineEdit(field.labelHeight > 0.0 ? QString::number(field.labelHeight, 'g', 6) : QString());
+    labelLetters->setObjectName(QStringLiteral("titleBlockFieldLabelHeight"));
+    labelLetters->setPlaceholderText(QStringLiteral("2"));
+    labelLetters->setToolTip(tr("The height of the label's capitals, mm"));
+    connect(labelLetters, &QLineEdit::editingFinished, this, [this, labelLetters, logField] {
+      const QString typed = labelLetters->text().trimmed();
+      QString number;
+      if (!typed.isEmpty() && (!parsePlainNumber(typed, &number) || number.toDouble() <= 0.0)) {
+        setStatus(tr("A label height is a size in millimeters, not %1.").arg(typed), true);
+        return;
+      }
+      if (m_blockEditor && m_blockEditor->setFieldLabelHeight(typed.isEmpty() ? 0.0 : number.toDouble())) {
+        m_sheetView->titleBlockChanged();
+      }
+      logField();
+    });
+    m_form->addRow(tr("Label Height (mm)"), labelLetters);
+    QComboBox* align = comboOf({{QStringLiteral("left"), tr("Left")},
+                                {QStringLiteral("center"), tr("Center")},
+                                {QStringLiteral("right"), tr("Right")}},
+                               fieldAlignName(field.align));
+    align->setObjectName(QStringLiteral("titleBlockFieldAlign"));
+    align->setToolTip(tr("Where the label and the text sit across the cell"));
+    connect(align, &QComboBox::currentIndexChanged, this, [this, align, logField] {
+      if (m_blockEditor && m_blockEditor->setFieldAlign(fieldAlignOf(align->currentData().toString()))) {
+        m_sheetView->titleBlockChanged();
+      }
+      logField();
+    });
+    m_form->addRow(tr("Align"), align);
   }
   if (editor.selectedKind() != TitleBlockEditor::Kind::None) {
     auto* remove = new QPushButton(tr("Delete"));
@@ -7663,6 +7937,95 @@ void DrawingWorkspace::fillTitleBlockPanel() {
     });
     m_form->addRow(QString(), remove);
   }
+  // The template's own properties (mitcad#4505): each one's name, as a
+  // field's {name} writes it, and its default; Sheet… fills them in per
+  // sheet. A rename renames the fields' {name}s too.
+  const auto refill = [this] {
+    QTimer::singleShot(0, this, [this] {
+      if (m_blockEditor) {
+        fillPanel();
+      }
+    });
+  };
+  for (int i = 0; i < static_cast<int>(editor.properties().size()); ++i) {
+    const BlockProperty& property = editor.properties().at(i);
+    auto* row = new QWidget;
+    auto* line = new QHBoxLayout(row);
+    line->setContentsMargins(0, 0, 0, 0);
+    auto* name = new QLineEdit(property.name);
+    name->setObjectName(QStringLiteral("titleBlockPropertyName%1").arg(i + 1));
+    name->setToolTip(tr("Its name; a field shows it written in braces, such as {Checked By}"));
+    auto* value = new QLineEdit(property.value);
+    value->setObjectName(QStringLiteral("titleBlockPropertyDefault%1").arg(i + 1));
+    value->setPlaceholderText(tr("No default"));
+    value->setToolTip(tr("What it shows until a sheet's Sheet… gives it a value"));
+    auto* drop = new QPushButton(tr("Remove"));
+    drop->setObjectName(QStringLiteral("titleBlockPropertyRemove%1").arg(i + 1));
+    drop->setToolTip(tr("Removes this property from the template"));
+    line->addWidget(name, 2);
+    line->addWidget(value, 2);
+    line->addWidget(drop);
+    connect(name, &QLineEdit::editingFinished, this, [this, name, i, refill] {
+      if (!m_blockEditor || i >= static_cast<int>(m_blockEditor->properties().size())) {
+        return;
+      }
+      const QString old = m_blockEditor->properties().at(i).name;
+      if (name->text().trimmed() == old.trimmed()) {
+        return;
+      }
+      switch (m_blockEditor->propertyNameProblem(i, name->text())) {
+      case PropertyNameProblem::Empty:
+        setStatus(tr("A property needs a name."), true);
+        return;
+      case PropertyNameProblem::Brace:
+        setStatus(tr("A property's name cannot hold a brace."), true);
+        return;
+      case PropertyNameProblem::BuiltIn:
+        setStatus(tr("%1 is filled in by itself; give the property another name.").arg(name->text().trimmed()), true);
+        return;
+      case PropertyNameProblem::Taken:
+        setStatus(tr("The template has a property of that name already."), true);
+        return;
+      case PropertyNameProblem::None:
+        break;
+      }
+      if (m_blockEditor->renameProperty(i, name->text())) {
+        qDebug().noquote() << QStringLiteral("Title block property %1 renamed: %2 to %3")
+                                  .arg(i + 1)
+                                  .arg(old, m_blockEditor->properties().at(i).name);
+        m_sheetView->titleBlockChanged();
+        refill();
+      }
+    });
+    connect(value, &QLineEdit::editingFinished, this, [this, value, i] {
+      if (m_blockEditor && m_blockEditor->setPropertyValue(i, value->text())) {
+        qDebug().noquote() << QStringLiteral("Title block property %1 default: %2")
+                                  .arg(i + 1)
+                                  .arg(m_blockEditor->properties().at(i).value);
+      }
+    });
+    connect(drop, &QPushButton::clicked, this, [this, i, refill] {
+      if (m_blockEditor && i < static_cast<int>(m_blockEditor->properties().size())) {
+        const QString gone = m_blockEditor->properties().at(i).name;
+        if (m_blockEditor->removeProperty(i)) {
+          qDebug().noquote() << QStringLiteral("Title block property removed: %1").arg(gone);
+          refill();
+        }
+      }
+    });
+    m_form->addRow(i == 0 ? tr("Properties") : QString(), row);
+  }
+  auto* addProperty = new QPushButton(tr("Add Property"));
+  addProperty->setObjectName(QStringLiteral("titleBlockPropertyAdd"));
+  addProperty->setToolTip(tr("Adds a property of the template's own, filled in per sheet in Sheet…"));
+  connect(addProperty, &QPushButton::clicked, this, [this, refill] {
+    if (m_blockEditor) {
+      const int at = m_blockEditor->addProperty();
+      qDebug().noquote() << QStringLiteral("Title block property added: %1").arg(m_blockEditor->properties().at(at).name);
+      refill();
+    }
+  });
+  m_form->addRow(editor.properties().isEmpty() ? tr("Properties") : QString(), addProperty);
   auto* done = new QPushButton(tr("Done"));
   done->setObjectName(QStringLiteral("titleBlockDone"));
   done->setToolTip(tr("Stores the title block in the sheet; Save as Template… then keeps it in a library"));

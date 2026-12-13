@@ -84,6 +84,11 @@ pub(super) struct TitleFields {
     author: Option<String>,
     #[serde(default)]
     date: Option<String>,
+    /// The sheet's values of named properties (mitcad#4505: a template's
+    /// own, Sheet…): each one given set, an empty one cleared; the others
+    /// kept.
+    #[serde(default)]
+    properties: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// `add_drawing`: a drawing in a component's Drawings folder (the root's
@@ -762,6 +767,19 @@ pub(super) struct DrawingQuery {
     /// A cut sheet's cutting paths drawn over its parts (mitcad#2553).
     #[serde(default)]
     cutting_paths: bool,
+    /// The shaded views the asker holds (mitcad#4558): each group's id
+    /// with the `shade_key` of the shaded areas it keeps of it. Given (an
+    /// empty object too), each group that starts with shaded areas says
+    /// their `shade_key` and `shade_count`, and a group whose areas have
+    /// the key held comes without them (`shades_kept`).
+    #[serde(default)]
+    known_shading: Option<BTreeMap<String, String>>,
+    /// With `cached` (mitcad#4558): a sheet that would send more shaded
+    /// areas than this (those not held, `known_shading`) is not drawn
+    /// (`uncached`, with their number in `shaded_areas`), so that the
+    /// application draws it in a job of its own.
+    #[serde(default)]
+    shade_limit: Option<usize>,
 }
 
 fn yes() -> bool {
@@ -1768,6 +1786,23 @@ fn set_fields(
         set(&mut sheet.title_block.number, &t.number);
         set(&mut sheet.title_block.author, &t.author);
         set(&mut sheet.title_block.date, &t.date);
+        // A template's own properties (mitcad#4505), by their names as
+        // trimmed; another spelling of a name kept replaces it.
+        for (name, value) in t.properties.iter().flatten() {
+            mitcad_model_drawing::template::property_name_problem(name).map_err(ApiError)?;
+            let name = name.trim();
+            sheet
+                .title_block
+                .properties
+                .retain(|k, _| !k.trim().eq_ignore_ascii_case(name));
+            let value = value.trim();
+            if !value.is_empty() {
+                sheet
+                    .title_block
+                    .properties
+                    .insert(name.to_owned(), value.to_owned());
+            }
+        }
     }
     if let Some(units) = units {
         let units = units.trim();
@@ -2983,10 +3018,14 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         ),
                     );
                 }
-                let shading_shown = shading
-                    .as_ref()
-                    .map(|s| clip::polygons_without_bands(s, &map.breaks))
-                    .unwrap_or_default();
+                // The cache's own where nothing is broken out (mitcad#4558:
+                // hundreds of thousands of areas not copied for each sheet
+                // drawn or each drag's snap).
+                let shading_shown: Arc<Shading> = match &shading {
+                    Some(s) if map.breaks.is_empty() => Arc::clone(s),
+                    Some(s) => Arc::new(clip::polygons_without_bands(s, &map.breaks)),
+                    None => Arc::default(),
+                };
                 let bounds = view_bounds(&shown_projection);
                 // A view that shows nothing gets no annotations.
                 let role = match &view.kind {
@@ -3524,6 +3563,19 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             (draw(), false)
         };
         let drawn = if missed { None } else { Some(drawn?) };
+        // The shaded areas each view group starts with (mitcad#4558): by
+        // their key, those the asker holds are not sent again; a cached
+        // drawing that would send more than its limit goes to a job.
+        let runs = match (&drawn, &query.known_shading) {
+            (Some(d), Some(_)) if query.geometry => shade_runs(&d.composed.sheet),
+            _ => Vec::new(),
+        };
+        let unsent = match (&drawn, &query.known_shading) {
+            (Some(d), Some(known)) => unsent_shading(&d.composed.sheet, &runs, known),
+            _ => 0,
+        };
+        let heavy = query.cached && query.shade_limit.is_some_and(|limit| unsent > limit);
+        let (drawn, missed) = if heavy { (None, true) } else { (drawn, missed) };
         // Its views out of date with what they stand for (mitcad#3649), on
         // every sheet: worked out from the definitions and the design's
         // placements, nothing projected.
@@ -3553,6 +3605,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         // What it draws (mitcad#2325).
                         "show_frame": t.show_frame,
                         "show_title_block": t.show_title_block,
+                        // Its own properties (mitcad#4505): Sheet… and
+                        // the title block editor list them.
+                        "properties": t.properties,
                     })),
                     "units": sheet.units,
                     "annotations": sheet.annotations,
@@ -3703,7 +3758,10 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     value["title_box"] = json!([box_min, box_max]);
                     value["title_block_layout"] = json!(editable.title_block);
                     if query.geometry {
-                        value["groups"] = groups_json(&drawn.composed.sheet);
+                        value["groups"] = match &query.known_shading {
+                            Some(known) => groups_json_known(&drawn.composed.sheet, &runs, known),
+                            None => groups_json(&drawn.composed.sheet),
+                        };
                         value["pens"] = pens_json();
                         value["annotation_colors"] = annotation_colors_json();
                     }
@@ -3750,6 +3808,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
         if missed {
             let mut answer = answer;
             answer["uncached"] = json!(true);
+            // Drawn from the cache but too much shading to send now
+            // (mitcad#4558): how many shaded areas, for the log.
+            if heavy {
+                answer["shaded_areas"] = json!(unsent);
+            }
             return Ok(answer);
         }
         // The drawn sheet's views' projections, for the log (mitcad#1033).
@@ -5708,11 +5771,123 @@ pub(super) fn groups_json(sheet: &Sheet) -> Value {
     Value::Array(sheet.groups.iter().map(group_json).collect())
 }
 
+/// A sheet's groups as [`groups_json`] gives them, for an asker that holds
+/// shaded views (mitcad#4558, the `drawing` query's `known_shading`): each
+/// group that starts with shaded areas with their `shade_key` and
+/// `shade_count`; one whose key the asker holds without those areas
+/// (`shades_kept`), its other items as they are. `runs`: [`shade_runs`].
+pub(super) fn groups_json_known(
+    sheet: &Sheet,
+    runs: &[Option<(String, usize)>],
+    known: &BTreeMap<String, String>,
+) -> Value {
+    Value::Array(
+        sheet
+            .groups
+            .iter()
+            .enumerate()
+            .map(|(i, group)| {
+                let Some((key, count)) = runs.get(i).and_then(Option::as_ref) else {
+                    return group_json(group);
+                };
+                let kept = group.id.as_ref().and_then(|id| known.get(id)) == Some(key);
+                let mut out = group_json_from(group, if kept { *count } else { 0 });
+                out["shade_key"] = json!(key);
+                out["shade_count"] = json!(count);
+                if kept {
+                    out["shades_kept"] = json!(true);
+                }
+                out
+            })
+            .collect(),
+    )
+}
+
+/// Each group of a sheet (by its index) that has an id and starts with
+/// shaded areas (mitcad#4558: a shaded view's, under its lines): the key of
+/// those areas, which any change of their points or paints changes, and
+/// how many there are; None for the other groups.
+pub(super) fn shade_runs(sheet: &Sheet) -> Vec<Option<(String, usize)>> {
+    sheet
+        .groups
+        .iter()
+        .map(|group| {
+            group.id.as_ref()?;
+            let count = group
+                .items
+                .iter()
+                .take_while(|item| matches!(item, Item::Shade { .. }))
+                .count();
+            (count > 0).then(|| (shade_key(&group.items[..count]), count))
+        })
+        .collect()
+}
+
+/// How many shaded areas of a sheet's groups ([`shade_runs`]) the asker
+/// does not hold (`known`: the `drawing` query's `known_shading`).
+pub(super) fn unsent_shading(
+    sheet: &Sheet,
+    runs: &[Option<(String, usize)>],
+    known: &BTreeMap<String, String>,
+) -> usize {
+    sheet
+        .groups
+        .iter()
+        .zip(runs)
+        .filter_map(|(group, run)| {
+            let (key, count) = run.as_ref()?;
+            let held = group.id.as_ref().and_then(|id| known.get(id)) == Some(key);
+            (!held).then_some(*count)
+        })
+        .sum()
+}
+
+/// The key of a run of shaded areas (mitcad#4558): 128 bits of their
+/// points and paints, in hex. Two lanes of a multiply and rotate hash over
+/// the numbers' bits: quick over hundreds of thousands of areas, and not a
+/// cryptographic hash (it tells apart the shadings a document draws).
+pub(super) fn shade_key(items: &[Item]) -> String {
+    const SEEDS: [u64; 2] = [0x243f_6a88_85a3_08d3, 0x1319_8a2e_0370_7344];
+    const PRIMES: [u64; 2] = [0x517c_c1b7_2722_0a95, 0x9e37_79b9_7f4a_7c15];
+    let mut lanes = SEEDS;
+    let mut word = |w: u64| {
+        for (lane, prime) in lanes.iter_mut().zip(PRIMES) {
+            *lane = (lane.rotate_left(5) ^ w).wrapping_mul(prime);
+        }
+    };
+    word(items.len() as u64);
+    for item in items {
+        if let Item::Shade { points, paint } = item {
+            word(points.len() as u64);
+            for p in points {
+                word(p[0].to_bits());
+                word(p[1].to_bits());
+            }
+            for v in paint.from.iter().chain(&paint.to) {
+                word(v.to_bits());
+            }
+            for color in &paint.colors {
+                for v in color {
+                    word(v.to_bits());
+                }
+            }
+        }
+    }
+    format!("{:016x}{:016x}", lanes[0], lanes[1])
+}
+
 /// One such group, also sent on its own as an annotation's drag preview.
 pub(super) fn group_json(group: &Group) -> Value {
+    group_json_from(group, 0)
+}
+
+/// A group as [`group_json`] gives it, its first `skip` items left out
+/// (mitcad#4558: the shaded areas the asker holds).
+fn group_json_from(group: &Group, skip: usize) -> Value {
     let items: Vec<Value> = group
         .items
         .iter()
+        .skip(skip)
         .map(|item| match item {
             Item::Line { pen, a, b } => json!({"line": [a, b], "pen": pen_name(*pen)}),
             Item::Arc {

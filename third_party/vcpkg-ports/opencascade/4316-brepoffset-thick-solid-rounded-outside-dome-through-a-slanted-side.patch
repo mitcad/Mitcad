@@ -1,0 +1,65 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset loops (BRepAlgo_Loop::CutEdge), arc joins outside: a concave edge
+reaching the removed face (mitcad#4316, follow-up of mitcad#4311, MitCad
+Cloud report #1496: a dome standing on the removed face and poking out
+through a slanted side; the same on an L block with its bottom removed).
+The rounded thick solid outside was not done at any thickness.
+
+Outside, the offsets of two faces meeting along a concave edge cross each
+other, and their section ends on the removed face (the cap) where the
+cap's sections with the two offsets cross. Those sections run past that
+point (to the vertex each face's moved edge gives, BRepOffset_Tool::
+ExtentFace), so Inter2d cuts the point into them twice: on the cap, and on
+the offset face. Each cut keeps its own side of the point (the start of a
+piece, FORWARD, on one face; the end of one, REVERSED, on the other).
+FuseVertices makes them one vertex. CutEdge sorts the cuts by their
+parameter and keeps the order they came in where it is the same; with the
+start first, it made a piece of no length of the two, and the edge's whole
+kept piece was lost (an L block's cap section, the dome's foot). The
+offset faces then got no loop and the thick solid was not done.
+
+Now, at one vertex with the same parameter, the end of a piece is sorted
+before the start of one: the piece before the vertex ends there and the
+next starts there, and the loops drop the one left hanging (its far end is
+the moved edge's vertex, on nothing else). Only at a vertex inside the
+edge: a closed edge's own vertex is both its ends (UpdateClosedEdge), and
+reordering there turned a top offset's no-shape beside a seam (the OCCT
+lab's case 3442, a hole 1e-5 from the seam) into a solid of two faces.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4316.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
+index 0219d0e3..66128952 100644
+--- a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
++++ b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
+@@ -113,7 +113,24 @@ static void Bubble(const TopoDS_Edge& E, NCollection_Sequence<TopoDS_Shape>& Seq
+ 
+       U1 = BRep_Tool::Parameter(V1, E);
+       U2 = BRep_Tool::Parameter(V2, E);
+-      if (U2 < U1)
++      // (mitcad#4316) One vertex inside the edge both as the start of a
++      // piece (FORWARD) and as the end of one (REVERSED): two faces cut the
++      // edge there, each keeping its own side (a section of a face's offset
++      // with a removed face, crossed by the section of two offsets meeting
++      // along a concave edge). The end comes first: the piece before the
++      // vertex ends there and the next starts there, and the loops drop
++      // the one left hanging. Start before end made a piece of no length
++      // and lost both, the whole edge. (Not at the edge's own vertices: a
++      // closed edge's vertex is both ends, UpdateClosedEdge's.)
++      bool isEndFirst = false;
++      if (U2 == U1 && V1.IsSame(V2) && Seq.Value(i).Orientation() == TopAbs_FORWARD
++          && Seq.Value(i + 1).Orientation() == TopAbs_REVERSED)
++      {
++        TopoDS_Vertex aVF, aVL;
++        TopExp::Vertices(E, aVF, aVL);
++        isEndFirst = !V1.IsSame(aVF) && !V1.IsSame(aVL);
++      }
++      if (U2 < U1 || isEndFirst)
+       {
+         Seq.Exchange(i, i + 1);
+         Invert = true;

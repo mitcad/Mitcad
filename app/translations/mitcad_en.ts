@@ -2319,6 +2319,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         </translation>
     </message>
     <message numerus="yes">
+        <source>&lt;br&gt;%n feature(s); click to edit the mount</source>
+        <translation>
+            <numerusform>&lt;br&gt;%n feature; click to edit the mount</numerusform>
+            <numerusform>&lt;br&gt;%n features; click to edit the mount</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>Timeline marker: %n feature(s) of components not shown are rolled back</source>
         <translation>
             <numerusform>Timeline marker: %n feature of components not shown is rolled back</numerusform>

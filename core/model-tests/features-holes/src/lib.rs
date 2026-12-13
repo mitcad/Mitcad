@@ -41,3 +41,8 @@ mod optics_fine_thread_tests;
 mod large_fine_thread_tests;
 // Blind rivet nut holes and the grip of a tube's wall (mitcad#4346).
 mod rivet_nut_hole_tests;
+// A custom thread's basis, designation and class (mitcad#4503).
+mod custom_thread_basis_tests;
+// Thread libraries of one's own in My library and This project
+// (mitcad#4520).
+mod thread_library_tests;

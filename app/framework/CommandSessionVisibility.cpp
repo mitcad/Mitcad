@@ -14,6 +14,7 @@
 // with them, in their order.
 #include "CommandSession.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include <QHash>
@@ -373,6 +374,14 @@ bool CommandSession::onShownBody(const SelectionItem& item) const {
   default:
     return true;
   }
+}
+
+bool CommandSession::inPreviewHide(const SelectionItem& item) const {
+  const auto under = [&item](const QString& hidden) {
+    return item.occurrence == hidden || item.occurrence.startsWith(hidden + QLatin1Char('/'));
+  };
+  return std::any_of(m_previewHides.cbegin(), m_previewHides.cend(), under) ||
+         std::any_of(m_previewUnhighlighted.cbegin(), m_previewUnhighlighted.cend(), under);
 }
 
 // A feature that changes the bodies it picks, on another component's body

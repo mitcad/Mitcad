@@ -134,7 +134,9 @@ component and the answer in the activity, sent again and approved with a
 renamed group, the placement offered back, the next version's changes,
 and the version fetched as the commit a design pins); the stand-in's
 scenario `libraries` and its controls `/fake/library-review` and
-`/fake/libraries`. The client follows the library endpoints of the
+`/fake/libraries`; the scenario `library-versions` (mitcad#4192) has the
+library approved at two versions, for a newer version of a library got
+once. The client follows the library endpoints of the
 service's mitcad-cloud#89 (the review states, `/community-groups`,
 `/libraries/{ref}/placement`), which `api/openapi.yaml` gets when it is
 next updated from the service.

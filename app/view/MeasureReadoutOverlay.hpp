@@ -88,6 +88,9 @@ private:
     QRectF box;
     QPointF anchor;
     bool stacked = false; // each value under its name (a narrow view)
+    double tagWidth = 0.0; // the tags' column
+    double line = 0.0;     // a row's height
+    AlignedBlock block;    // its values on one decimal axis (mitcad#4540)
     std::vector<LaidRow> rows;
   };
   struct LaidLine {

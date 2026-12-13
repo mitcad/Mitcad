@@ -2700,11 +2700,17 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 if by_body.is_empty() {
                     return Err("its faces were not decoded".to_owned());
                 }
+                // The file's offset of faces carries the faces joined
+                // smoothly to them that run along them (a pocket's walls
+                // round its corners) and keeps the roundings across them
+                // (along the pocket's rim and at its foot) at their radius,
+                // with no flag for it in the file (mitcad#4531).
                 let defs = by_body
                     .into_iter()
                     .map(|(b, faces)| {
                         json!({"type": "offset_face", "body": b.to_string(),
-                                             "faces": faces, "distance": distance})
+                               "faces": faces, "distance": distance,
+                               "carry_tangent": true})
                     })
                     .collect();
                 // Every face the file names and the distance are decoded

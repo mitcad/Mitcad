@@ -10,12 +10,12 @@
 #      control points; Keep Originals previews again with its readout.
 #   2. Show Curvature combs the previewed spline; turned off, the comb goes.
 #   3. Cancel leaves the sketch and the undo history as they were.
-#   4. Again with Keep Originals and OK: one spline, A, the arc and C kept
-#      as construction geometry, one undo step; Undo and Redo.
+#   4. Start Tangent and End Position (mitcad#4301) with Keep Originals:
+#      one spline tangent to A at p3; A, the arc and C kept as construction
+#      geometry, one undo step; Undo and Redo.
 # The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
 # activation. ASCII only: "..." of a command's name is matched by ".?".
-# Run by tools/ui-sketch-convert-curve-options-test.sh (Linux, in the
-# Floating and the Docked layout).
+# Run on Linux, Windows and macOS, in the Floating and Docked layouts.
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'
@@ -64,7 +64,7 @@ expect-undo-depth ${before} 0
 expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c8.type' '^arc$'
 expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c7.construction' '^null$'
 
-# 4. Keep Originals and OK, then Undo and Redo.
+# 4. Different end conditions and Keep Originals, then Undo and Redo.
 mark
 sketch-dblclick 20 0
 wait-log '^Double-click on c7: chain '
@@ -79,15 +79,34 @@ mark
 invoke-widget input_keep_originals click
 wait-log '^Preview Convert to Curve.?: ok'
 wait-idle
+expect-choice-text start_condition '^Auto$'
+expect-choice-text end_condition '^Auto$'
+mark
+qt-choice input_start_condition Tangent
+wait-log '^Preview Convert to Curve.?: ok'
+expect-choice-text end_condition '^Auto$'
+wait-idle
+mark
+qt-choice input_end_condition Position
+wait-log '^Preview Convert to Curve.?: ok'
+expect-choice-text start_condition '^Tangent$'
+expect-choice-text end_condition '^Position$'
+wait-idle
 key Return
-wait-log '^Convert to curve of (c[0-9]+, ){2}c[0-9]+, tolerance auto, keeping the originals$'
+wait-log '^Convert to curve of (c[0-9]+, ){2}c[0-9]+, tolerance auto, keeping the originals, start tangent, end position$'
 wait-log '^Added Convert to Curve'
 wait-idle
 expect-undo-depth ${before} 1
 expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c7.construction' '^true$'
 expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c8.construction' '^true$'
 expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=c10.construction' '^true$'
-expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.type=spline.control' '^\["p(3|6)",.*,"p(6|3)"\]$'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.type=spline.control' '^\["p3",.*,"p6"\]$'
+# The fitted spline's first control span follows the horizontal start piece.
+capture-model-text firstHandle '{"query":"sketch","uid":"F1"}' 'entities.type=spline.control.1'
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.10.id' '^${firstHandle}$'
+capture-model-number startY '{"query":"sketch","uid":"F1"}' 'entities.2.at.1'
+capture-model-number handleY '{"query":"sketch","uid":"F1"}' 'entities.10.at.1'
+expect-near ${handleY} ${startY} 0 0.000001
 mark
 command edit.undo
 wait-log '^Undo: Convert to Curve in Sketch1$' 30

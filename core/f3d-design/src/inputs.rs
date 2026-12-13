@@ -17,17 +17,24 @@
 //! fillet's or chamfer's face selections become the edges of the faces
 //! (mitcad#96). `_f3d.found` says where the entity was found or why not.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use mitcad_asm::asm::AsmFile;
 use mitcad_asm::asm::history::History;
 use mitcad_f3d_file::container::F3dFile;
-use mitcad_f3d_names::{BODY_NOT_IN_STATE as NOT_IN_STATE, EdgeGeometry, NamedState};
+use mitcad_f3d_names::{
+    BODY_NOT_IN_STATE as NOT_IN_STATE, EdgeGeometry, NamedState, recipe_program, recipe_proofs,
+    transition,
+};
 
 use serde_json::{Map, Value};
 
-use super::ir::{Detail, Dump, EntityName, Fingerprint, Geometry, Mat4, Reference, TimelineItem};
+use super::build::{PARKED_MEMBERS, is_undecoded};
+use super::ir::{
+    Detail, Dump, EdgeSet, EntityName, Fingerprint, FingerprintF3d, Geometry, Mat4, Reference,
+    TimelineItem,
+};
 
 /// A history blob of the document.
 struct Blob {
@@ -233,6 +240,10 @@ struct Point {
     result: Option<i64>,
     /// The component that owns it (`_f3d.component`).
     owner: Option<u64>,
+    /// It is suppressed in the file and may change bodies (not a sketch or
+    /// construction geometry): the states after it lack what it would make
+    /// ([`Timeline::suppressed_since_state`], mitcad#4363).
+    suppressed: bool,
 }
 
 /// The timeline's items as [`Point`]s, in order, and the history blobs'
@@ -240,10 +251,19 @@ struct Point {
 struct Timeline {
     points: Vec<Point>,
     links: std::sync::OnceLock<Vec<Option<u64>>>,
+    /// The fillets and chamfers (positions) whose members carry each
+    /// lineage key (mitcad#4386, [`lineage_blob`]).
+    lineage: HashMap<Vec<String>, Vec<usize>>,
 }
 
 impl Timeline {
     fn new(items: &[TimelineItem]) -> Self {
+        let mut lineage: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
+        for (position, item) in items.iter().enumerate() {
+            for key in item.detail.as_ref().map(member_keys).unwrap_or_default() {
+                lineage.entry(key).or_default().push(position);
+            }
+        }
         let points = items
             .iter()
             .map(|item| {
@@ -254,12 +274,17 @@ impl Timeline {
                         .filter(|&r| r > 0)
                         .map(i64::from),
                     owner: f.and_then(|f| f.component),
+                    suppressed: item.file_state() == super::decode::ItemState::Suppressed
+                        && !item
+                            .object_type()
+                            .is_some_and(|t| t == "Sketch" || t.starts_with("Construction")),
                 }
             })
             .collect();
         Timeline {
             points,
             links: std::sync::OnceLock::new(),
+            lineage,
         }
     }
 
@@ -308,6 +333,31 @@ impl Timeline {
                 })
                 .collect()
         })
+    }
+
+    /// Whether an item of the component of the item at `position`, after
+    /// the last of the component's items with a state of its own and
+    /// before it, is suppressed in the file and may change bodies
+    /// (mitcad#4363): the state the item's inputs are looked for in then
+    /// lacks what those items would make (a suppressed fillet of the edges
+    /// between a suppressed cut's floor and the faces of an earlier cut).
+    fn suppressed_since_state(&self, position: usize) -> bool {
+        let Some(owner) = self.points.get(position).and_then(|p| p.owner) else {
+            return false;
+        };
+        for p in self.points[..position]
+            .iter()
+            .rev()
+            .filter(|p| p.owner == Some(owner))
+        {
+            if p.suppressed {
+                return true;
+            }
+            if p.result.is_some() {
+                return false;
+            }
+        }
+        false
     }
 
     /// The state of blob `b` at the item at `position` of the timeline:
@@ -424,14 +474,29 @@ pub const NO_STATE_UNMADE_FACE: &str = "suppressed in the file: a face of the ed
 /// faces no state of the file holds (mitcad#4177). The import then looks
 /// for the edge on its replay, by the curve the input stores and by its
 /// names, where those items are built.
-fn unmade_face(found: Option<String>, suppressed: bool) -> Option<String> {
+///
+/// Where an item of its component suppressed before it may change bodies
+/// (`after_suppressed`, [`Timeline::suppressed_since_state`]), an edge
+/// both faces of which are in the state but meet in no edge there is noted
+/// so too (mitcad#4363): a face of it as its names give it is the one that
+/// item makes (a suppressed fillet of the edges between a suppressed cut's
+/// floor, named after the face it was sunk into, and an earlier cut's
+/// sides, which meet only once the cut is made).
+fn unmade_face(found: Option<String>, suppressed: bool, after_suppressed: bool) -> Option<String> {
     match found {
         Some(f) if suppressed && f == mitcad_f3d_names::EDGE_FACE_NOT_IN_STATE => {
+            Some(NO_STATE_UNMADE_FACE.to_owned())
+        }
+        Some(f) if suppressed && after_suppressed && f.starts_with(NO_EDGE_BETWEEN) => {
             Some(NO_STATE_UNMADE_FACE.to_owned())
         }
         found => found,
     }
 }
+
+/// How the names of an edge input whose two faces are in the state but meet
+/// in no edge there fail (`mitcad_f3d_names`).
+const NO_EDGE_BETWEEN: &str = "no edge between the faces named";
 
 /// Whether an input's `_f3d.found` says that no state of the file's
 /// history was there to look for it in ([`no_start`]): the input was never
@@ -553,6 +618,9 @@ fn named_entities(detail: &mut Detail) -> Vec<&mut Fingerprint> {
     };
     refs.into_iter()
         .filter_map(|r| match r {
+            // (A member whose recipe does not decode has no names to find
+            // it by: mitcad#4386.)
+            Reference::Edge(_) if is_undecoded(r) => None,
             Reference::Edge(fp) if fp.mid_point.is_none() && fp.f3d.is_some() => Some(&mut **fp),
             Reference::Face(fp) if faces && fp.point_on_face.is_none() && fp.f3d.is_some() => {
                 Some(&mut **fp)
@@ -1208,9 +1276,13 @@ fn expand_faces(
     };
     let Some(sets) = sets else { return };
     let is_face = |r: &Reference| matches!(r, Reference::Face(fp) if fp.f3d.is_some());
-    // (set, position) of each face selection.
+    // (set, position) of each face selection. (A full round's face is the
+    // face it takes away, not its edges: [`full_round_sides`].)
     let mut left: Vec<(usize, usize)> = Vec::new();
     for (k, s) in sets.iter().enumerate() {
+        if s.edge_set_type.as_deref() == Some(FULL_ROUND) {
+            continue;
+        }
         for (j, r) in s.edges.iter().flatten().enumerate() {
             if is_face(r) {
                 left.push((k, j));
@@ -1322,6 +1394,716 @@ fn expand_faces(
             }
         }
         s.edges = Some(edges);
+    }
+}
+
+// Edges proven by the history step (mitcad#4375).
+
+/// A full round fillet set's type ([`full_round_sides`]).
+pub const FULL_ROUND: &str = "FullRoundFilletEdgeSet";
+
+/// How an edge the history step proves starts its `_f3d.found`
+/// ([`prove_dressup_edges`]).
+pub const PROVEN_BY_STEP: &str = "proven by the item's history step";
+
+/// Whether an input's `_f3d.found` says the history step proved it
+/// ([`PROVEN_BY_STEP`]): an input the file states, as one found by its
+/// names is.
+pub fn proven_by_step(found: &str) -> bool {
+    found.starts_with(PROVEN_BY_STEP)
+}
+
+/// How far a rounding's radius or a bevel's setback may be off a set's
+/// size (mm) to be that set's.
+const SIZE_TOLERANCE: f64 = 1e-6;
+
+/// How far an edge found by its names may be off an edge the step proves
+/// (mm: its middle and length) to be that edge.
+const SAME_EDGE: f64 = 1e-3;
+
+/// A set's sizes (mm) its treatments are matched with: a constant
+/// radius, an equal distance twice, two distances. None for other sizes.
+fn set_sizes(s: &EdgeSet, bevel: bool) -> Option<Vec<f64>> {
+    let mm = |r: &Option<Reference>| {
+        r.as_ref()
+            .and_then(Reference::parameter)
+            .and_then(|p| p.value)
+            .map(|v| v * 10.0)
+    };
+    if bevel {
+        if let (Some(a), Some(b)) = (mm(&s.distance_one), mm(&s.distance_two)) {
+            return Some(vec![a, b]);
+        }
+        if s.angle.is_some() {
+            return None;
+        }
+        return mm(&s.distance).map(|d| vec![d, d]);
+    }
+    match s.edge_set_type.as_deref() {
+        None | Some("ConstantRadiusFilletEdgeSet") => mm(&s.radius).map(|r| vec![r]),
+        _ => None,
+    }
+}
+
+/// Whether a treatment is of a set of these sizes ([`set_sizes`]).
+fn treatment_fits(t: &transition::Treatment, sizes: &[f64]) -> bool {
+    let near = |a: f64, b: f64| (a - b).abs() <= SIZE_TOLERANCE;
+    match (sizes, t.carrier.blend_radius(), t.setbacks) {
+        ([r], Some(radius), _) => near(*r, radius),
+        ([a, b], _, Some([x, y])) => (near(*a, x) && near(*b, y)) || (near(*a, y) && near(*b, x)),
+        _ => false,
+    }
+}
+
+/// An edge input that the names found (it has its geometry).
+fn is_found(r: &Reference) -> bool {
+    matches!(r, Reference::Edge(fp) if fp.mid_point.is_some())
+}
+
+/// A fillet's or chamfer's sets with an input not found (or none) take
+/// the edges the item's history step proves (mitcad#4375,
+/// [`transition::treatments`]): the treatment faces of the step, their
+/// supports and the edges before the item that two supports shared and the
+/// step deleted. A set of one fillet or chamfer takes them all; with
+/// several, each treatment goes to the one set of its size (a rounding's
+/// radius, a bevel's setbacks). Every edge a set's names found must be
+/// one of its proven edges, else no set takes any (the names and the step
+/// disagree). The proven edges replace the set's inputs, in the order of
+/// their entities, each an edge fingerprint whose `_f3d.found` starts with
+/// [`PROVEN_BY_STEP`]; a set without one keeps its inputs, and the import
+/// still guesses its edges (inferred). Not for an item suppressed in the
+/// file, which has no step.
+fn prove_dressup_edges(
+    at: &At,
+    blobs: &[Blob],
+    result: Option<i32>,
+    detail: &mut Detail,
+    out: &mut Resolved,
+) {
+    let bevel = matches!(detail, Detail::Chamfer(_));
+    // The history its members' lineage key binds (mitcad#4386).
+    let bound = lineage_binding(at, blobs, result, detail);
+    let sets = match detail {
+        Detail::Fillet(f) => f.edge_sets.as_mut(),
+        Detail::Chamfer(c) => c.edge_sets.as_mut(),
+        _ => None,
+    };
+    let Some(sets) = sets else { return };
+    let open: Vec<bool> = sets
+        .iter()
+        .map(|s| {
+            s.edge_set_type.as_deref() != Some(FULL_ROUND)
+                && s.edges
+                    .as_ref()
+                    .is_none_or(|e| e.is_empty() || !e.iter().all(is_found))
+        })
+        .collect();
+    if !open.contains(&true) {
+        return;
+    }
+    let label = start_label(at, result);
+    let Some((b, before, proven)) = step_sets(at, blobs, result, &sets[..], bevel, bound) else {
+        return;
+    };
+    // The edges the names found agree with the step.
+    let geometry_of: Vec<Vec<EdgeGeometry>> = proven
+        .iter()
+        .map(|p| p.iter().filter_map(|&e| before.edge(e).ok()).collect())
+        .collect();
+    let agrees = sets.iter().zip(&geometry_of).all(|(s, stepped)| {
+        s.edges.iter().flatten().all(|r| match r {
+            Reference::Edge(fp) if fp.mid_point.is_some() => {
+                fingerprint_edge(fp).is_some_and(|g| {
+                    stepped.iter().any(|p| {
+                        brep_distance(p.mid, g.mid) <= SAME_EDGE
+                            && (p.length - g.length).abs() <= SAME_EDGE
+                    })
+                })
+            }
+            _ => true,
+        })
+    });
+    if !agrees {
+        if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+            eprintln!(
+                "inputs: item {}: the edges its names found are not those its history step proves",
+                at.position
+            );
+        }
+        return;
+    }
+    let text = format!("{PROVEN_BY_STEP}: {} before {label}", blobs[b].entry);
+    for ((s, open), edges) in sets.iter_mut().zip(&open).zip(&proven) {
+        if !*open || edges.is_empty() {
+            continue;
+        }
+        // The set's first input gives what the decoder knows of the body
+        // (its producer) and the document.
+        let template = s.edges.iter().flatten().find_map(|r| match r {
+            Reference::Edge(fp) | Reference::Face(fp) => fp.f3d.clone(),
+            _ => None,
+        });
+        let list: Option<Vec<Reference>> = edges
+            .iter()
+            .map(|&e| {
+                let g = before.edge(e).ok()?;
+                Some(proven_edge(template.clone(), &text, &g))
+            })
+            .collect();
+        let Some(list) = list else { continue };
+        out.found += list.len();
+        s.edges = Some(list);
+    }
+}
+
+/// An edge the history step proves, as an edge input ([`PROVEN_BY_STEP`]):
+/// its geometry, and from `template` (an input of its set) what the decoder
+/// knows of its body and document.
+fn proven_edge(template: Option<FingerprintF3d>, found: &str, g: &EdgeGeometry) -> Reference {
+    let base = template.unwrap_or_default();
+    let mut fp = Fingerprint {
+        object_type: Some("BRepEdge".to_owned()),
+        f3d: Some(FingerprintF3d {
+            object_id: base.object_id,
+            recipe: Some("edge".to_owned()),
+            producer: base.producer,
+            body_index: base.body_index,
+            document: base.document,
+            context: base.context,
+            found: Some(found.to_owned()),
+            ..FingerprintF3d::default()
+        }),
+        ..Fingerprint::default()
+    };
+    edge_geometry(&mut fp, g);
+    Reference::Edge(Box::new(fp))
+}
+
+/// The edges the item's history step proves for each of its sets
+/// ([`prove_dressup_edges`], without the names' agreement): the blob, the
+/// state before the item and per set its proven edges (indices into that
+/// state's edges), in the order of their entities. `None` when no step of
+/// the item's blobs shows a treatment, or one fits no set or several.
+fn step_sets<'a>(
+    at: &At<'a>,
+    blobs: &[Blob],
+    result: Option<i32>,
+    sets: &[EdgeSet],
+    bevel: bool,
+    bound: Option<usize>,
+) -> Option<(usize, Arc<NamedState<'a>>, Vec<Vec<usize>>)> {
+    for (b, k) in starts(at, blobs, result) {
+        // (Only the history a lineage key binds, where one does: mitcad#4386.)
+        if k == 0 || bound.is_some_and(|x| x != b) {
+            continue;
+        }
+        let before = at.states.get(b, k);
+        let after = at.states.get(b, k - 1);
+        let geometry = transition::NamedStep {
+            before: &before,
+            after: &after,
+        };
+        let treatments = transition::treatments(
+            &transition::topology(&before),
+            &transition::topology(&after),
+            &geometry,
+            bevel,
+        );
+        if treatments.is_empty() {
+            continue;
+        }
+        let mut proven: Vec<Vec<usize>> = vec![Vec::new(); sets.len()];
+        if sets.len() == 1 {
+            proven[0] = treatments.iter().flat_map(|t| t.edges.clone()).collect();
+        } else {
+            let sizes: Vec<Option<Vec<f64>>> = sets.iter().map(|s| set_sizes(s, bevel)).collect();
+            // Treatments of no set's size: a corner's face, whose edges a
+            // set's own treatments must have.
+            let mut sizeless = Vec::new();
+            for t in &treatments {
+                let mut of = sizes
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, s)| s.as_deref().is_some_and(|s| treatment_fits(t, s)));
+                match (of.next(), of.next()) {
+                    (Some((i, _)), None) => proven[i].extend(t.edges.iter().copied()),
+                    (None, _) => sizeless.push(t),
+                    // A treatment of several sets: no set binds.
+                    _ => return None,
+                }
+            }
+            if !sizeless
+                .iter()
+                .all(|t| t.edges.iter().all(|e| proven.iter().any(|p| p.contains(e))))
+            {
+                return None;
+            }
+            // No edge is two sets'.
+            for (i, p) in proven.iter().enumerate() {
+                if p.iter()
+                    .any(|e| proven[i + 1..].iter().any(|q| q.contains(e)))
+                {
+                    return None;
+                }
+            }
+        }
+        for p in &mut proven {
+            p.sort_by_key(|&e| before.edges[e].entity);
+            p.dedup();
+        }
+        return Some((b, before, proven));
+    }
+    None
+}
+
+/// The edges the history step proves for each fillet's and chamfer's sets
+/// ([`step_sets`], mitcad#4375), whatever their names find, for tests on
+/// designs with their reference dumps: per item (its position on the
+/// timeline) the middle points (cm) of each set's proven edges. Items
+/// suppressed in the file and those no step proves are left out.
+pub fn step_proofs(dump: &Dump, doc: &F3dFile) -> Vec<(usize, Vec<Vec<[f64; 3]>>)> {
+    let Some(items) = dump.timeline.as_ref().and_then(|t| t.items.as_ref()) else {
+        return Vec::new();
+    };
+    let blobs = Blobs::default();
+    let states = States::new(&blobs, doc);
+    let timeline = Timeline::new(items);
+    let mut out = Vec::new();
+    for (position, item) in items.iter().enumerate() {
+        let (sets, bevel) = match item.detail.as_ref() {
+            Some(Detail::Fillet(f)) => (f.edge_sets.as_deref(), false),
+            Some(Detail::Chamfer(c)) => (c.edge_sets.as_deref(), true),
+            _ => continue,
+        };
+        let Some(sets) = sets.filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let at = At {
+            blobs: &blobs,
+            states: &states,
+            doc,
+            timeline: &timeline,
+            position,
+            suppressed: no_result_state(item),
+        };
+        if at.suppressed {
+            continue;
+        }
+        let result = result_of(item, &at);
+        let Some((_, before, proven)) = step_sets(&at, blobs.get(doc), result, sets, bevel, None)
+        else {
+            continue;
+        };
+        let mids = proven
+            .iter()
+            .map(|p| {
+                p.iter()
+                    .filter_map(|&e| before.edge(e).ok())
+                    .map(|g| g.mid.map(|x| x / 10.0))
+                    .collect()
+            })
+            .collect();
+        out.push((position, mids));
+    }
+    out
+}
+
+/// The distance of two points.
+fn brep_distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+/// A full round set's face (the face it takes away, [`FULL_ROUND`]) as the
+/// two side edges the history step rounded ([`transition::full_round_edges`]):
+/// the face is found by its names in the state before the item, and its
+/// edges the step deleted between it and a rounding's supports, along the
+/// rounding, are the set's edges, each noted [`PROVEN_BY_STEP`]. Not found,
+/// the face stays with why.
+fn full_round_sides(
+    at: &At,
+    blobs: &[Blob],
+    result: Option<i32>,
+    detail: &mut Detail,
+    out: &mut Resolved,
+) {
+    let Detail::Fillet(f) = detail else { return };
+    let Some(sets) = f.edge_sets.as_mut() else {
+        return;
+    };
+    let label = start_label(at, result);
+    for s in sets
+        .iter_mut()
+        .filter(|s| s.edge_set_type.as_deref() == Some(FULL_ROUND))
+    {
+        let face = match s.edges.as_deref() {
+            Some([Reference::Face(fp)]) => (**fp).clone(),
+            _ => continue,
+        };
+        let entities = face
+            .f3d
+            .as_ref()
+            .and_then(|f| f.entities.clone())
+            .unwrap_or_default();
+        let mut why = if at.suppressed {
+            NO_STATE_SUPPRESSED.to_owned()
+        } else {
+            no_start(at, result)
+        };
+        let mut hit = None;
+        if !at.suppressed {
+            for (b, k) in starts(at, blobs, result) {
+                if k == 0 {
+                    continue;
+                }
+                let before = at.states.get(b, k);
+                let center = match before.find_face(&entities) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        why = e;
+                        continue;
+                    }
+                };
+                let after = at.states.get(b, k - 1);
+                let geometry = transition::NamedStep {
+                    before: &before,
+                    after: &after,
+                };
+                let Some(edges) = transition::full_round_edges(
+                    &transition::topology(&before),
+                    &transition::topology(&after),
+                    &geometry,
+                    center,
+                ) else {
+                    why = "the item's history step rounds no two edges of the face".to_owned();
+                    continue;
+                };
+                let text = format!("{PROVEN_BY_STEP}: {} before {label}", blobs[b].entry);
+                let list: Result<Vec<Reference>, String> = edges
+                    .iter()
+                    .map(|&e| Ok(proven_edge(face.f3d.clone(), &text, &before.edge(e)?)))
+                    .collect();
+                match list {
+                    Ok(list) => {
+                        hit = Some(list);
+                        break;
+                    }
+                    Err(e) => why = e,
+                }
+            }
+        }
+        match hit {
+            Some(list) => {
+                out.found += list.len();
+                s.edges = Some(list);
+            }
+            None => {
+                out.not_found += 1;
+                if let Some(Reference::Face(fp)) = s.edges.as_mut().and_then(|e| e.first_mut())
+                    && let Some(f) = fp.f3d.as_mut()
+                {
+                    f.found = Some(why);
+                }
+            }
+        }
+    }
+}
+
+// The fallback proofs of edge recipes and the lineage-key binding
+// (mitcad#4386).
+
+/// A fillet's or chamfer's sets.
+fn dressup_sets(detail: &mut Detail) -> Option<&mut Vec<EdgeSet>> {
+    match detail {
+        Detail::Fillet(f) => f.edge_sets.as_mut(),
+        Detail::Chamfer(c) => c.edge_sets.as_mut(),
+        _ => None,
+    }
+}
+
+/// A set's members: its edges, or those the decoder put aside
+/// ([`crate::build`]'s `park_undecoded`).
+fn set_members(s: &EdgeSet) -> Vec<Reference> {
+    match (&s.edges, s.other.get(PARKED_MEMBERS)) {
+        (Some(e), _) => e.clone(),
+        (None, Some(v)) => serde_json::from_value(v.clone()).unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+/// The lineage keys of a fillet's or chamfer's members (`_f3d.lineage`).
+fn member_keys(detail: &Detail) -> BTreeSet<Vec<String>> {
+    let sets = match detail {
+        Detail::Fillet(f) => f.edge_sets.as_deref(),
+        Detail::Chamfer(c) => c.edge_sets.as_deref(),
+        _ => None,
+    };
+    sets.into_iter()
+        .flatten()
+        .flat_map(set_members)
+        .filter_map(|r| match r {
+            Reference::Edge(fp) | Reference::Face(fp) => fp.f3d.and_then(|f| f.lineage),
+            _ => None,
+        })
+        .filter(|k| k.len() == 2)
+        .collect()
+}
+
+/// The members a set put aside (one does not decode) back as its edges
+/// ([`PARKED_MEMBERS`]): the inputs' pass proves the undecoded ones or
+/// takes the set's edges away again ([`drop_undecoded`]).
+fn unpark_members(detail: &mut Detail) {
+    for s in dressup_sets(detail).into_iter().flatten() {
+        if let Some(v) = s.other.remove(PARKED_MEMBERS)
+            && s.edges.is_none()
+            && let Ok(members) = serde_json::from_value::<Vec<Reference>>(v)
+        {
+            s.edges = Some(members);
+        }
+    }
+}
+
+/// A set with a member that does not decode and that nothing proved has no
+/// edges, as before (mitcad#4386): the import guesses them.
+fn drop_undecoded(detail: &mut Detail) {
+    for s in dressup_sets(detail).into_iter().flatten() {
+        if s.edges.iter().flatten().any(is_undecoded) {
+            s.edges = None;
+        }
+    }
+}
+
+/// The history a fillet's or chamfer's lineage key binds (mitcad#4386, the
+/// rule as the cadmpeg format description gives it, CC BY 4.0, attributed
+/// to the cadmpeg project): where several blobs hold the item's state (its
+/// candidates), each other fillet or chamfer whose members carry the same
+/// key (asset and context GUID) and whose state one blob alone holds
+/// contributes that blob when it is a candidate; every contribution must
+/// name the same blob, and at least one must. One candidate binds itself.
+/// `None`: the members carry no key or several, or the key binds none.
+fn lineage_binding(at: &At, blobs: &[Blob], result: Option<i32>, detail: &Detail) -> Option<usize> {
+    let keys = member_keys(detail);
+    let [key] = keys.iter().collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    let candidates: BTreeSet<usize> = starts(at, blobs, result)
+        .into_iter()
+        .map(|(b, _)| b)
+        .collect();
+    if candidates.len() == 1 {
+        return candidates.first().copied();
+    }
+    lineage_blob(at, blobs, key, &candidates)
+}
+
+/// [`lineage_binding`]'s contributions of the other items with `key`.
+fn lineage_blob(
+    at: &At,
+    blobs: &[Blob],
+    key: &[String],
+    candidates: &BTreeSet<usize>,
+) -> Option<usize> {
+    let mut bound = None;
+    for &q in at.timeline.lineage.get(key).into_iter().flatten() {
+        if q == at.position {
+            continue;
+        }
+        let Some(r) = at.timeline.points.get(q).and_then(|p| p.result) else {
+            continue;
+        };
+        let holding: Vec<usize> = (0..blobs.len())
+            .filter(|&b| blobs[b].history.states.iter().any(|s| s.id == r))
+            .collect();
+        let [b] = holding[..] else { continue };
+        if !candidates.contains(&b) {
+            continue;
+        }
+        match bound {
+            None => bound = Some(b),
+            Some(x) if x == b => {}
+            Some(_) => return None,
+        }
+    }
+    bound
+}
+
+/// One step of an item (the state before it and its own) as the fallback
+/// proofs read it, worked out once for all its inputs.
+struct ProofStep<'a> {
+    blob: usize,
+    before: Arc<NamedState<'a>>,
+    after: Arc<NamedState<'a>>,
+    topology: OnceLock<(recipe_proofs::StepTopology, Vec<Option<usize>>)>,
+}
+
+impl ProofStep<'_> {
+    /// The step's topology and its faces' mapping.
+    fn topology(&self) -> &(recipe_proofs::StepTopology, Vec<Option<usize>>) {
+        self.topology.get_or_init(|| {
+            let mapped = transition::mapped_faces(
+                &transition::topology(&self.before),
+                &transition::topology(&self.after),
+            );
+            (
+                recipe_proofs::step_topology(&self.before, &self.after),
+                mapped,
+            )
+        })
+    }
+}
+
+/// A fillet's or chamfer's edge inputs that neither their names nor the
+/// history step's set proof found ([`prove_dressup_edges`]) take the edge
+/// the fallback proofs of their recipe program prove (mitcad#4386,
+/// [`recipe_proofs::prove`]): an input whose program is not the standard
+/// structured tail (`_f3d.program`), found by no name, in the item's step
+/// of the history its lineage key binds ([`lineage_binding`]), else of the
+/// one history among those that hold its state where the proofs name one
+/// edge. A member that does not decode at all, the only member of the
+/// item's only set, takes the one edge its bound step treats (a rounding
+/// or a bevel replaced), the full deleted set not. Each proven input is
+/// an edge input whose `_f3d.found` starts with [`PROVEN_BY_STEP`] and
+/// names the proofs; the others keep what they had (the import guesses
+/// their edges, inferred).
+fn prove_recipe_edges(
+    at: &At,
+    blobs: &[Blob],
+    result: Option<i32>,
+    detail: &mut Detail,
+    out: &mut Resolved,
+) {
+    let bevel = matches!(detail, Detail::Chamfer(_));
+    // Only where an input not found has a program or does not decode.
+    let wanted = |r: &Reference| match r {
+        Reference::Edge(fp) if fp.mid_point.is_none() => fp
+            .f3d
+            .as_ref()
+            .is_some_and(|f| f.program.is_some() || f.undecoded == Some(true)),
+        _ => false,
+    };
+    if !dressup_sets(detail).is_some_and(|sets| {
+        sets.iter()
+            .filter(|s| s.edge_set_type.as_deref() != Some(FULL_ROUND))
+            .any(|s| s.edges.iter().flatten().any(wanted))
+    }) {
+        return;
+    }
+    let bound = lineage_binding(at, blobs, result, detail);
+    let label = start_label(at, result);
+    let Some(sets) = dressup_sets(detail) else {
+        return;
+    };
+    let only_member = sets.len() == 1 && sets[0].edges.as_ref().is_some_and(|e| e.len() == 1);
+    let steps: Vec<ProofStep> = starts(at, blobs, result)
+        .into_iter()
+        .filter(|&(b, k)| k > 0 && bound.is_none_or(|x| x == b))
+        .map(|(b, k)| ProofStep {
+            blob: b,
+            before: at.states.get(b, k),
+            after: at.states.get(b, k - 1),
+            topology: OnceLock::new(),
+        })
+        .collect();
+    if steps.is_empty() {
+        return;
+    }
+    let trace = std::env::var_os("MITCAD_IMPORT_TRACE").is_some();
+    for s in sets
+        .iter_mut()
+        .filter(|s| s.edge_set_type.as_deref() != Some(FULL_ROUND))
+    {
+        for r in s.edges.iter_mut().flatten() {
+            let Reference::Edge(fp) = r else { continue };
+            let Some(f) = fp.f3d.as_ref().filter(|_| fp.mid_point.is_none()) else {
+                continue;
+            };
+            let undecoded = f.undecoded == Some(true);
+            let program: Option<Vec<i32>> = f
+                .program
+                .as_ref()
+                .map(|w| w.iter().filter_map(|&x| i32::try_from(x).ok()).collect());
+            // (Edge, step, how) of every step that proves it.
+            let mut hits: Vec<(usize, &ProofStep, String)> = Vec::new();
+            let mut why = None;
+            if let Some(words) = &program {
+                let decoded = recipe_program::decode(words);
+                let entities = f.entities.clone().unwrap_or_default();
+                for step in &steps {
+                    let (topology, mapped) = step.topology();
+                    let references = recipe_proofs::reference_faces(
+                        &step.before,
+                        &step.after,
+                        mapped,
+                        &entities,
+                    );
+                    match recipe_proofs::prove(topology, &references, decoded.as_ref()) {
+                        Ok(p) => {
+                            let names: Vec<&str> = p.proofs.iter().map(|p| p.name()).collect();
+                            let how =
+                                format!("the topology of its edge recipe ({})", names.join(", "));
+                            hits.push((p.edge, step, how));
+                        }
+                        Err(e) => why = Some(e),
+                    }
+                }
+            } else if undecoded && only_member && bound.is_some() {
+                // The lineage-bound single member: the one edge treated.
+                let step = &steps[0];
+                let geometry = transition::NamedStep {
+                    before: &step.before,
+                    after: &step.after,
+                };
+                let treatments = transition::treatments(
+                    &transition::topology(&step.before),
+                    &transition::topology(&step.after),
+                    &geometry,
+                    bevel,
+                );
+                let chain: BTreeSet<usize> = treatments
+                    .iter()
+                    .flat_map(|t| t.edges.iter().copied())
+                    .collect();
+                match chain.first() {
+                    Some(&e) if chain.len() == 1 => {
+                        hits.push((e, step, "the lineage key of its reference".to_owned()));
+                    }
+                    _ => {
+                        why = Some(
+                            "the bound history step does not treat exactly one edge".to_owned(),
+                        );
+                    }
+                }
+            } else {
+                continue;
+            }
+            let proven = match hits.as_slice() {
+                [(e, step, how)] => step.before.edge(*e).map(|g| (g, step.blob, how.clone())),
+                [] => Err(why.unwrap_or_else(|| recipe_proofs::NO_PROOF.to_owned())),
+                _ => Err("the proofs name an edge in several histories".to_owned()),
+            };
+            match proven {
+                Ok((g, b, how)) => {
+                    let text = format!(
+                        "{PROVEN_BY_STEP} and {how}: {} before {label}",
+                        blobs[b].entry
+                    );
+                    let template = fp.f3d.clone();
+                    *r = proven_edge(template, &text, &g);
+                    out.found += 1;
+                    if !undecoded {
+                        // (Its names were counted not found.)
+                        out.not_found = out.not_found.saturating_sub(1);
+                    }
+                }
+                Err(e) => {
+                    if trace {
+                        eprintln!(
+                            "inputs: item {}: an edge recipe's fallback proofs: {e}",
+                            at.position
+                        );
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1450,6 +2232,9 @@ fn resolve_item(item: &mut TimelineItem, at: &At, out: &mut Resolved) {
     }
     if matches!(detail, Detail::Fillet(_) | Detail::Chamfer(_)) {
         let blobs = blobs.get(doc);
+        // (Sets with a member that does not decode, mitcad#4386.)
+        unpark_members(detail);
+        full_round_sides(at, blobs, result, detail, out);
         expand_faces(at, blobs, result, detail, out);
     }
     // Faces of other components only where an item may take them (an
@@ -1457,17 +2242,28 @@ fn resolve_item(item: &mut TimelineItem, at: &At, out: &mut Resolved) {
     // shell's inputs are on the bodies it changes.
     let others = matches!(detail, Detail::Extrude(_));
     let sets = named_edge_sets(detail);
+    let dressup = matches!(detail, Detail::Fillet(_) | Detail::Chamfer(_));
     let edges = named_entities(detail);
-    if edges.is_empty() {
-        return;
+    if !edges.is_empty() {
+        find_named(at, result, edges, Some(&sets), others, false, out);
+        split_pieces(detail, out);
+        // (An item suppressed in the file is looked for in the state after
+        // the item before it, which the file never had: there pieces of one
+        // edge its inputs saw can be one edge, and each input takes it.)
+        if dressup && !at.suppressed {
+            drop_conflicting(detail, out);
+        }
     }
-    find_named(at, result, edges, Some(&sets), others, false, out);
-    split_pieces(detail, out);
-    // (An item suppressed in the file is looked for in the state after the
-    // item before it, which the file never had: there pieces of one edge
-    // its inputs saw can be one edge, and each input takes it.)
-    if matches!(detail, Detail::Fillet(_) | Detail::Chamfer(_)) && !at.suppressed {
-        drop_conflicting(detail, out);
+    // The edges its history step proves (mitcad#4375), also for sets whose
+    // inputs did not decode.
+    if dressup && !at.suppressed {
+        prove_dressup_edges(at, blobs.get(doc), result, detail, out);
+        // Then each input by its recipe's topology or its lineage key
+        // (mitcad#4386), before the import's guess.
+        prove_recipe_edges(at, blobs.get(doc), result, detail, out);
+    }
+    if dressup {
+        drop_undecoded(detail);
     }
 }
 
@@ -1636,7 +2432,10 @@ fn named_edge_sets(detail: &Detail) -> Vec<usize> {
             edges
                 .iter()
                 .flatten()
-                .filter(|r| matches!(r, Reference::Edge(fp) if fp.mid_point.is_none() && fp.f3d.is_some()))
+                .filter(|r| {
+                    !is_undecoded(r)
+                        && matches!(r, Reference::Edge(fp) if fp.mid_point.is_none() && fp.f3d.is_some())
+                })
                 .map(move |_| i)
         })
         .collect()
@@ -1920,10 +2719,13 @@ fn find_named(
         }
         // (mitcad#4177) An edge of a face an item suppressed before it
         // would make.
+        // (mitcad#4363) Or an edge such an item would make between faces
+        // that are there.
         let suppressed = at.suppressed && result.filter(|&r| r > 0).is_none();
+        let after_suppressed = suppressed && at.timeline.suppressed_since_state(at.position);
         for (fp, _, _) in left.iter_mut() {
             if let Some(f) = fp.f3d.as_mut() {
-                f.found = unmade_face(f.found.take(), suppressed);
+                f.found = unmade_face(f.found.take(), suppressed, after_suppressed);
             }
         }
     }
@@ -3436,7 +4238,11 @@ mod tests {
         let ids: Vec<i64> = blobs[0].history.states.iter().map(|s| s.id).collect();
         assert_eq!(ids, [3, 2, 1]);
         let (parent, component) = (Some(3), Some(7));
-        let point = |owner: Option<u64>, result: Option<i64>| Point { result, owner };
+        let point = |owner: Option<u64>, result: Option<i64>| Point {
+            result,
+            owner,
+            suppressed: false,
+        };
         let timeline = Timeline {
             points: vec![
                 // The parent's move of bodies into the component: no
@@ -3449,6 +4255,7 @@ mod tests {
                 point(component, Some(3)),
             ],
             links: OnceLock::new(),
+            lineage: HashMap::new(),
         };
         assert_eq!(timeline.links(&blobs), [Some(7)]);
         // At the move and at the plane: the state before operation 2 (the
@@ -3464,6 +4271,7 @@ mod tests {
         let unowned = Timeline {
             points: vec![point(parent, None), point(component, Some(9))],
             links: OnceLock::new(),
+            lineage: HashMap::new(),
         };
         assert_eq!(unowned.state_at(&blobs, 0, 0), None);
     }
@@ -4336,13 +5144,126 @@ mod tests {
     #[test]
     fn an_edge_of_a_face_a_suppressed_item_would_make_is_in_no_state() {
         let face = mitcad_f3d_names::EDGE_FACE_NOT_IN_STATE.to_owned();
-        let noted = unmade_face(Some(face.clone()), true);
+        let noted = unmade_face(Some(face.clone()), true, false);
         assert_eq!(noted.as_deref(), Some(NO_STATE_UNMADE_FACE));
         assert!(found_in_no_state(NO_STATE_UNMADE_FACE));
-        assert_eq!(unmade_face(Some(face.clone()), false), Some(face.clone()));
+        assert_eq!(
+            unmade_face(Some(face.clone()), false, false),
+            Some(face.clone())
+        );
         assert!(!found_in_no_state(&face));
         let between = "no edge between the faces named".to_owned();
-        assert_eq!(unmade_face(Some(between.clone()), true), Some(between));
-        assert_eq!(unmade_face(None, true), None);
+        assert_eq!(
+            unmade_face(Some(between.clone()), true, false),
+            Some(between.clone())
+        );
+        assert_eq!(unmade_face(None, true, false), None);
+        // (mitcad#4363) After an item suppressed before it, an edge between
+        // faces that are there but do not meet is one that item would make;
+        // not for an item the file keeps a result for.
+        let noted = unmade_face(Some(between.clone()), true, true);
+        assert_eq!(noted.as_deref(), Some(NO_STATE_UNMADE_FACE));
+        assert_eq!(
+            unmade_face(Some(between.clone()), false, true),
+            Some(between)
+        );
+        assert_eq!(
+            unmade_face(Some(face.clone()), true, true).as_deref(),
+            Some(NO_STATE_UNMADE_FACE)
+        );
+    }
+
+    /// mitcad#4363: a suppressed fillet after a suppressed cut, the last
+    /// item of its component with a state before both. Items of other
+    /// components, sketches and construction geometry between them do not
+    /// count; an item with a state of its own after the suppressed one
+    /// does.
+    #[test]
+    fn an_item_after_a_suppressed_one_since_its_components_last_state() {
+        let (base, other) = (Some(1), Some(2));
+        let point = |owner: Option<u64>, result: Option<i64>, suppressed: bool| Point {
+            result,
+            owner,
+            suppressed,
+        };
+        let timeline = |points: Vec<Point>| Timeline {
+            points,
+            links: std::sync::OnceLock::new(),
+            lineage: HashMap::new(),
+        };
+        // A fillet with a state, a suppressed cut, another component's
+        // item, the suppressed fillet.
+        let t = timeline(vec![
+            point(base, Some(7), false),
+            point(base, None, true),
+            point(other, Some(3), false),
+            point(base, None, true),
+        ]);
+        assert!(t.suppressed_since_state(3));
+        // The cut itself: nothing suppressed before it since the state.
+        assert!(!t.suppressed_since_state(1));
+        // An item with a state between them.
+        let t = timeline(vec![
+            point(base, None, true),
+            point(base, Some(8), false),
+            point(base, None, true),
+        ]);
+        assert!(!t.suppressed_since_state(2));
+        // Another component's suppressed item.
+        let t = timeline(vec![
+            point(base, Some(7), false),
+            point(other, None, true),
+            point(base, None, true),
+        ]);
+        assert!(!t.suppressed_since_state(2));
+        // No owner known.
+        let t = timeline(vec![point(None, None, true), point(None, None, true)]);
+        assert!(!t.suppressed_since_state(1));
+    }
+
+    #[test]
+    fn a_set_with_a_member_that_does_not_decode_is_taken_back_then_left_without_edges() {
+        // mitcad#4386: the decoder parks a set whose member does not decode;
+        // the inputs' pass takes its members back, and with the member not
+        // proven the set has no edges, as before.
+        use super::super::ir::{EdgeSet, FilletDetail, FingerprintF3d};
+        let edge = |id: u64, undecoded: bool| {
+            Reference::Edge(Box::new(Fingerprint {
+                f3d: Some(FingerprintF3d {
+                    object_id: Some(id),
+                    undecoded: undecoded.then_some(true),
+                    lineage: Some(vec!["a".to_owned(), "b".to_owned()]),
+                    ..FingerprintF3d::default()
+                }),
+                ..Fingerprint::default()
+            }))
+        };
+        let mut set = EdgeSet::default();
+        set.other.insert(
+            PARKED_MEMBERS.to_owned(),
+            serde_json::to_value(vec![edge(712, false), edge(711, true)]).unwrap(),
+        );
+        let mut detail = Detail::Fillet(Box::new(FilletDetail {
+            edge_sets: Some(vec![set]),
+            ..FilletDetail::default()
+        }));
+        // Its members' lineage key, parked or not.
+        assert_eq!(
+            member_keys(&detail),
+            BTreeSet::from([vec!["a".to_owned(), "b".to_owned()]])
+        );
+        unpark_members(&mut detail);
+        let first = |d: &Detail| match d {
+            Detail::Fillet(f) => f.edge_sets.as_ref().unwrap()[0].clone(),
+            _ => unreachable!(),
+        };
+        let s = first(&detail);
+        assert_eq!(s.edges.as_ref().map(Vec::len), Some(2));
+        assert!(is_undecoded(&s.edges.as_ref().unwrap()[1]));
+        assert!(!s.other.contains_key(PARKED_MEMBERS));
+        // Not found by names: the decoded one is looked for, the other not.
+        assert_eq!(named_edge_sets(&detail), [0]);
+        drop_undecoded(&mut detail);
+        assert!(first(&detail).edges.is_none());
     }
 }

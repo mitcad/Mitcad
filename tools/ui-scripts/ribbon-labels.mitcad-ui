@@ -65,13 +65,15 @@ wait-log '^Ribbon collapsed SOLID: (none|(?!CREATE, (?!MODIFY)).*)$'
 capture-toolbar-height labelsHeight
 expect-less ${iconsHeight} ${labelsHeight}
 
-# 3. Narrow: at least Insert, the first group from the right whose name is
-# narrower than its buttons, has collapsed. No mark: where the window was
+# 3. Narrow: at least Inspect or Insert, the first groups from the right
+# whose names can be narrower than their buttons, has collapsed (Insert
+# has one button since mitcad#4193 and may be no wider than its name,
+# then it stays whole and Inspect goes). No mark: where the window was
 # already as narrow as it gets, the state logged after the change counts.
 window-resize 820 700
 wait-idle
 sleep 300
-wait-log '^Ribbon collapsed SOLID: (?!CREATE, (?!MODIFY)).*INSERT'
+wait-log '^Ribbon collapsed SOLID: (?!CREATE, (?!MODIFY)).*(INSPECT|INSERT)'
 
 # 4. Icons only again.
 window-resize 1500 900

@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <utility>
 
 #include <BRepBndLib.hxx>
@@ -31,8 +32,11 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPoint>
+#include <QPointF>
 #include <QtLogging>
 
+#include "browser/BrowserController.hpp"
 #include "commands/CommandSupport.hpp"
 #include "framework/JointHighlight.hpp"
 #include "framework/Theme.hpp"
@@ -75,6 +79,28 @@ TopoDS_Shape axisShape(const gp_Pnt& origin, const gp_Vec& direction, double len
 
 QString pointText(const gp_Pnt& p) {
   return QStringLiteral("%1,%2,%3").arg(p.X(), 0, 'f', 1).arg(p.Y(), 0, 'f', 1).arg(p.Z(), 0, 'f', 1);
+}
+
+// The side's color as a role of the view, for a drawn joint's Z.
+ColorRole sideRole(const JointSide& side) {
+  if (side.key.startsWith(QLatin1Char('a'))) {
+    return ColorRole::JointA;
+  }
+  if (side.key.startsWith(QLatin1Char('b'))) {
+    return ColorRole::JointB;
+  }
+  return ColorRole::JointOrigin;
+}
+
+// The paths of the occurrences that place `component`, at every level.
+void collectPlacings(const QVector<DocumentSnapshot::Occurrence>& level, const QString& component,
+                     QStringList& paths) {
+  for (const DocumentSnapshot::Occurrence& occurrence : level) {
+    if (occurrence.component == component) {
+      paths << occurrence.path;
+    }
+    collectPlacings(occurrence.children, component, paths);
+  }
 }
 
 } // namespace
@@ -251,6 +277,154 @@ void MainWindow::previewJoint(const QString& uid, const QString& occurrence) {
   if (m_mode == Mode::Idle) {
     updateIdleView();
   }
+}
+
+double MainWindow::jointTriadSize(const JointHighlight& joint) const {
+  // As the highlight's: a tenth of the joined occurrences' size, within
+  // reason.
+  Bnd_Box box;
+  for (const QString& path : joint.occurrences) {
+    const TopoDS_Shape shape =
+        itemShape(SelectionItem{SelectKind::Component, m_snapshot.occurrenceComponent(path), QString(), QString(), path});
+    if (!shape.IsNull()) {
+      BRepBndLib::Add(shape, box);
+    }
+  }
+  return box.IsVoid() ? 10.0 : std::clamp(0.12 * std::sqrt(box.SquareExtent()), 2.0, 250.0);
+}
+
+void MainWindow::appendDrawnJoints(std::vector<DatumDisplay>& datums) {
+  QStringList lines;
+  m_drawnJointFrames.clear();
+  // Not while an input takes no construction geometry (mitcad#394): the
+  // triads take clicks as the datums do.
+  const auto shownPath = [this](const QString& path) {
+    return path.isEmpty() ||
+           (m_snapshot.isOccurrenceShown(path) && DocumentSnapshot::isolationReaches(m_snapshot.isolation, path));
+  };
+  for (const DocumentSnapshot::Feature& feature : m_snapshot.features) {
+    if (m_constructionHidden || !feature.isActive() || !m_snapshot.jointDrawn(feature)) {
+      continue;
+    }
+    const QJsonObject entry = jointEntry(feature.uid);
+    if (entry.isEmpty()) {
+      continue;
+    }
+    // In every occurrence that places its component, as its Joints rows
+    // are listed; the root's joints once.
+    QStringList placings;
+    if (feature.component == QLatin1String("C0")) {
+      placings << QString();
+    } else {
+      collectPlacings(m_snapshot.occurrences, feature.component, placings);
+    }
+    for (const QString& placing : std::as_const(placings)) {
+      if (!shownPath(placing)) {
+        continue; // hidden with its occurrence, or left out by Isolate
+      }
+      const JointHighlight joint = jointHighlightOf(entry, placing);
+      const double size = jointTriadSize(joint);
+      const gp_Trsf placement = placementOf(joint.placing).Transformation();
+      for (const JointSide& side : joint.sides) {
+        // A side's frame where the model resolved it, hidden with the
+        // occurrence it is on.
+        if (!side.frame || !shownPath(side.path)) {
+          continue;
+        }
+        const gp_Pnt origin = framePoint(side.frame->origin).Transformed(placement);
+        // x red, y green, z in the side's color and longer, as the
+        // highlight's triad.
+        const std::array<std::array<double, 3>, 3> directions{side.frame->x, side.frame->y, side.frame->z};
+        int axis = 0;
+        for (const std::array<double, 3>& direction : directions) {
+          DatumDisplay line{feature.uid, SelectKind::Feature,
+                            axisShape(origin, frameVector(direction).Transformed(placement),
+                                      axis == 2 ? size : size * 0.6)};
+          line.occurrence = placing;
+          line.geometry = drawnJointGeometry();
+          line.axis = axis;
+          line.overBodies = true; // where the parts meet, seen through them
+          if (axis == 2) {
+            line.axisRole = sideRole(side);
+          }
+          datums.push_back(line);
+          ++axis;
+        }
+        const gp_Vec z = frameVector(side.frame->z).Transformed(placement);
+        m_drawnJointFrames.push_back(
+            {feature.uid, joint.name, side.key, placing, origin,
+             z.Magnitude() < 1e-9 ? origin : origin.Translated(z.Normalized() * size)});
+        lines << QStringLiteral("%1 frame %2 at %3%4")
+                     .arg(joint.name, side.key, pointText(origin),
+                          placing.isEmpty() ? QString() : QStringLiteral(" in %1").arg(placing));
+      }
+    }
+  }
+  const QString logged = lines.isEmpty() ? QStringLiteral("none") : lines.join(QStringLiteral("; "));
+  if (logged != m_loggedDrawnJoints) {
+    m_loggedDrawnJoints = logged;
+    qDebug().noquote() << QStringLiteral("Joints drawn: %1").arg(logged);
+  }
+}
+
+void MainWindow::viewHoveredJoint(const SelectionItem& item) {
+  // A drawn joint under the pointer outside commands (mitcad#4351): its
+  // Browser row marked as the row under the pointer; anything else takes
+  // the mark away.
+  SelectionItem joint;
+  if (m_mode == Mode::Idle && item.kind == SelectKind::Feature && item.geometry == drawnJointGeometry() &&
+      !jointEntry(item.owner).isEmpty()) {
+    joint = SelectionItem{SelectKind::Feature, item.owner, QString(), QString(), item.occurrence};
+  }
+  if (joint == m_viewJointHover) {
+    return;
+  }
+  m_viewJointHover = joint;
+  const DocumentSnapshot::Feature* feature = joint.isValid() ? m_snapshot.feature(joint.owner) : nullptr;
+  qDebug().noquote() << QStringLiteral("Joint view hover: %1")
+                            .arg(feature != nullptr ? feature->name : QStringLiteral("none"));
+  if (m_controller) {
+    m_controller->browser()->pointFromView(joint.owner, joint.occurrence);
+  }
+}
+
+QStringList MainWindow::drawnJointPlaces() const {
+  QStringList lines;
+  for (const DrawnJointFrame& frame : m_drawnJointFrames) {
+    // Along its Z line from the far end in: the first place the joint's
+    // frame is picked alone, else the first it is picked at, else the
+    // line's middle.
+    std::optional<QPoint> at;
+    std::optional<QPoint> alone;
+    for (const double fraction : {0.85, 0.7, 0.55, 0.4}) {
+      const gp_Pnt candidate(frame.origin.XYZ() + (frame.zEnd.XYZ() - frame.origin.XYZ()) * fraction);
+      const QPoint widget = m_viewer->toWidget(candidate);
+      if (m_viewer->overlayCubeArea().contains(widget) || m_viewer->isCovered(QPointF(widget))) {
+        continue;
+      }
+      const std::vector<SelectionItem> items = m_viewer->itemsAt(QPointF(widget));
+      if (items.empty() || items.front().owner != frame.uid || items.front().occurrence != frame.occurrence) {
+        continue;
+      }
+      if (!at) {
+        at = widget;
+      }
+      if (items.size() == 1) {
+        alone = widget;
+        break;
+      }
+    }
+    const QPoint widget = alone   ? *alone
+                          : at    ? *at
+                                  : m_viewer->toWidget(gp_Pnt((frame.origin.XYZ() + frame.zEnd.XYZ()) / 2.0));
+    const QPoint point = m_viewer->mapTo(window(), widget);
+    lines << QStringLiteral("Drawn joint %1 frame %2%3 at %4,%5")
+                 .arg(frame.name, frame.key,
+                      frame.occurrence.isEmpty() ? QString() : QStringLiteral(" in ") + frame.occurrence)
+                 .arg(point.x())
+                 .arg(point.y());
+  }
+  return lines;
 }
 
 } // namespace mitcad

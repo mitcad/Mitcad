@@ -75,6 +75,12 @@ public:
   void scrollToFeature(const QString& uid);
   // The last marked row in sight when none is.
   void showMarked();
+  // The follow (mitcad#4538, TimelineWidget::rebuild): the row after the
+  // marker and the row of the feature before it (or the folded group's or
+  // the filter's run's row standing for it) in sight, the latter first;
+  // logs "History follow (<cause>): marker after <after>, scrolled to
+  // <value> of <maximum>".
+  void showMarker(const QString& cause, const QString& after);
   // Renames a feature in its row; false when no editor is open to cancel.
   void startRename(const QString& uid);
   bool cancelRename();

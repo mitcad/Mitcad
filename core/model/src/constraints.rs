@@ -832,21 +832,29 @@ pub(crate) fn rigid_constraint(
     }
 }
 
-/// Whether a constraint holds between frames, and its value there.
-pub(crate) fn check(
+/// Whether a constraint holds between frames, and its value there: within
+/// [`LINEAR`] times the frames' scale, or times `agreed` where that is
+/// more (0: none): the size of the solve that placed
+/// them, whose rows hold as well as they agree (mitcad#3988: the solver
+/// takes redundant rows that agree within its conflict tolerance, 1e-6 of
+/// its size, as holding), so that a row such a solve left holds after it
+/// as the solve has it (mitcad#4511).
+pub(crate) fn check_within(
     frame_a: &Transform,
     frame_b: &Transform,
     parts: &[ConstraintPart],
     value: Option<&MotionSpec>,
+    agreed: f64,
 ) -> (bool, Option<f64>) {
     let c = rigid_constraint(frame_a, frame_b, parts, value);
     let (d, angle) = c.error();
-    let scale = 1.0
+    let scale = (1.0
         + frame_a
             .translation
             .iter()
             .chain(&frame_b.translation)
-            .fold(0.0_f64, |m, v| m.max(v.abs()));
+            .fold(0.0_f64, |m, v| m.max(v.abs())))
+    .max(agreed);
     (d <= LINEAR * scale && angle <= ANGULAR, c.measured())
 }
 
@@ -890,4 +898,25 @@ pub struct RowCheck {
     /// With a type to check: whether the references fit it, else why not
     /// ([`constraint_fits`]).
     pub fits: Option<Result<(), RowMisfit>>,
+}
+
+#[cfg(test)]
+mod agreed_tests {
+    use super::*;
+
+    /// mitcad#4511: a row 5e-4 mm off, 100 mm from the origin, does not
+    /// hold on its own frames' scale (1e-6 of 101 mm), but holds where a
+    /// solve 1300 mm across placed it (the solver takes rows that agree
+    /// within 1e-6 of its size as holding).
+    #[test]
+    fn a_row_holds_as_well_as_the_solve_that_placed_it() {
+        let a = Transform::translation([100.0, 0.0, 5e-4]);
+        let b = Transform::translation([100.0, 0.0, 0.0]);
+        let parts = [ConstraintPart::OriginZ(Amount::Fixed(0.0))];
+        assert!(!check_within(&a, &b, &parts, None, 0.0).0);
+        assert!(check_within(&a, &b, &parts, None, 1300.0).0);
+        // Farther off than that solve's tolerance, it does not.
+        let c = Transform::translation([100.0, 0.0, 2e-3]);
+        assert!(!check_within(&c, &b, &parts, None, 1300.0).0);
+    }
 }

@@ -83,30 +83,58 @@ vertex under the blend.
   beyond its vertex (along the seam's line or the face's isoline) is taken
   on the seam's two sides as a crossing on the seam itself was; its pieces
   are cut with GivenOnLines. Elsewhere the chain is as before (a missing
-  neighbour piece fails it).
+  neighbour piece fails it), but for that crossing in a chain from a face
+  round to itself across its seam (two pieces on the one face, mitcad#4436):
+  a wall's foot rounded with 2 over a hole of radius 2.1 in the floor whose
+  rim reaches 0.1 under the rounding, the hole's seam running up from the
+  rim there; the cut crosses the seam's prolongation 0.0025 above the
+  floor, and taken as one edge of the face that prolongation bounded only
+  one of its sides and left the hole's wall open (a reported design's
+  replay then rounded the foot another way, 50 % off the stored volume).
+  A rounding's chain only: a chamfer's keeps the one-sided prolongation.
+  With it, a pocket's floor rim chamfered 2.55 where a bore of radius 26
+  leaves the floor 0.6 wide, the bore's seam running down from the floor
+  under the chamfer (dressup_consumes_face's ring floor), came out one
+  valid solid, but with a piece of the floor of 0.0024 mm² at each sharp
+  corner, where the bevels' contact lines cross 0.03 outside the bore,
+  which the defeaturing refuses to remove ("Unable to remove the
+  feature"): MitCad's chamfer kept the eight pieces with its warning,
+  where the invalid shape without the change sends it past the narrow
+  face; and with the corners rounded 1 its chamfer left faces without
+  names (geometry.dressup_consumes_face.ring,
+  cli.chamfer_remnants_reported).
+- ChFi3d_RemoveEarlierProlongation (new), before such a prolongation is
+  put on its face: a curve on that face with the same ends and middle, put
+  there by an earlier computation of the same stripe whose pieces were
+  thrown away (a chamfer over a narrow face computed again,
+  ChamferOverNarrowFace and the stripes computed again after a refusal),
+  is taken off the face and no longer kept. Left there, each side of the
+  seam had it twice and the face was split into a band between them (found
+  on the ring floor above while the chain's change applied to chamfers
+  too: 32 faces and 2760 mm³ less without the removal).
 - ChFi3d_KPartCutToEnd: the pieces of an edge put in order along the spine
   (two where the seam splits the cut), and both merged onto the
   neighbouring blend's surface at the end where the one piece was.
 - ChFi3d_ProlongEdgeAlongIso, ChFi3d_ProlongEdgeBeyondVertex: with AsSeam
-  (ChFi3d_KPartChainPieces's OwnSeam), an edge that is a seam of its one
+  (ChFi3d_KPartChainPieces's OwnSeam, or a rounding's chain from a face
+  round to itself, mitcad#4436), an edge that is a seam of its one
   face is prolonged as a seam, on both its sides, each in its orientation
   with that side's p-curve. The other callers (the gaps between analytic
-  pieces, ChFi3d_FillKPartGaps and the round gaps across edges) keep the
-  prolongation as before: applied there too, a chamfer of a pocket's floor
-  rim cut by a bore whose seam runs down from the floor (the floor a ring
-  0.6 wide, dressup_consumes_face's ring floor) came out with 32 faces
-  and 2760 mm³ less in DRAW where every chain without the patch gives 31,
-  and MitCad's chamfer left 8 slivers of the floor (0.0024 mm² each).
+  pieces, ChFi3d_FillKPartGaps's chains between different faces and the
+  round gaps across edges) keep the prolongation as before. (A first
+  version applied it to every chain without taking out an earlier pass's
+  prolongation: the ring floor above came out with 32 faces and 2760 mm³
+  less, and MitCad's chamfer left 8 slivers of the floor, 0.0024 mm² each.)
 
 Before, the end was walked there: in the test's deeper body 17.80 mm³
 added with 14 faces where 19.90 is added with the seam away from the cut;
 in the design of the report the replay's body (whose hole's wall has such
 a seam edge) failed the same way where the stored one did not.
 diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
-index 69c438af..aa9e2593 100644
+index 8bb6c821..01f6f01c 100644
 --- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
 +++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
-@@ -9574,7 +9574,9 @@ static occ::handle<Geom2d_Curve> ChFi3d_PCurveByPoints(const occ::handle<Geom_Cu
+@@ -9702,7 +9702,9 @@ static occ::handle<Geom2d_Curve> ChFi3d_PCurveByPoints(const occ::handle<Geom_Cu
  //            across the blend, between its contacts (its parameter Coord'
  //            across the spine within [BandLo, BandHi]); the other runs on
  //            the blend's surface beyond its contacts. The curve runs from
@@ -117,7 +145,7 @@ index 69c438af..aa9e2593 100644
  //=======================================================================
  
  static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
-@@ -9591,7 +9593,9 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+@@ -9719,7 +9721,9 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
                                   occ::handle<Geom2d_Curve>&       Ps,
                                   occ::handle<Geom2d_Curve>&       Pc,
                                   double&                          tolreached,
@@ -128,7 +156,7 @@ index 69c438af..aa9e2593 100644
  {
    const occ::handle<Geom_Surface> SB = BRep_Tool::Surface(B);
    if (S.IsNull() || SB.IsNull())
-@@ -9798,18 +9802,32 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+@@ -9926,18 +9930,32 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
      // rounding of the face beyond is tangent to the surface the blend's
      // contact runs along): the arc from P1 along its line to the end they
      // share, on to P2.
@@ -166,7 +194,7 @@ index 69c438af..aa9e2593 100644
      };
      // (The end of line C at P, if any: its parameter there.)
      const auto endAt = [&](const occ::handle<Geom_Curve>& C, const gp_Pnt& P, double& t) {
-@@ -9832,12 +9850,22 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+@@ -9960,12 +9978,22 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
        }
        return occ::handle<Geom_Curve>(GeomConvert::CurveToBSplineCurve(aT));
      };
@@ -190,7 +218,7 @@ index 69c438af..aa9e2593 100644
        {
          continue;
        }
-@@ -9845,7 +9873,7 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+@@ -9973,7 +10001,7 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
        {
          double t2 = 0.;
          const occ::handle<Geom_Curve>& Lb = aLines.Value(ib);
@@ -199,7 +227,7 @@ index 69c438af..aa9e2593 100644
          {
            continue;
          }
-@@ -9869,8 +9897,11 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+@@ -9997,8 +10025,11 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
                  continue;
                }
                aParts.Clear();
@@ -213,7 +241,7 @@ index 69c438af..aa9e2593 100644
                break;
              }
              const occ::handle<Geom_Curve>& Lc = aLines.Value(ic);
-@@ -9885,9 +9916,12 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
+@@ -10013,9 +10044,12 @@ static bool ChFi3d_KPartCutCurve(const occ::handle<Geom_Surface>& S,
                continue;
              }
              aParts.Clear();
@@ -229,7 +257,7 @@ index 69c438af..aa9e2593 100644
              break;
            }
            if (aParts.IsEmpty())
-@@ -10798,7 +10832,8 @@ static occ::handle<ChFiDS_SurfData> ChFi3d_KPartCutPiece(TopOpeBRepDS_DataStruct
+@@ -10926,7 +10960,8 @@ static occ::handle<ChFiDS_SurfData> ChFi3d_KPartCutPiece(TopOpeBRepDS_DataStruct
                                                           const NCollection_List<TopoDS_Shape>* CutEdges = nullptr,
                                                           const bool AtFullEnds = false,
                                                           const bool Clamped    = false,
@@ -239,7 +267,7 @@ index 69c438af..aa9e2593 100644
  {
    const int opp = 3 - ons;
    // (A walked Full's sections are not those through the spine's points: an
-@@ -10980,7 +11015,15 @@ static occ::handle<ChFiDS_SurfData> ChFi3d_KPartCutPiece(TopOpeBRepDS_DataStruct
+@@ -11108,7 +11143,15 @@ static occ::handle<ChFiDS_SurfData> ChFi3d_KPartCutPiece(TopOpeBRepDS_DataStruct
                                          Ps,
                                          Pc,
                                          tolreached,
@@ -256,7 +284,70 @@ index 69c438af..aa9e2593 100644
        }
      }
      catch (Standard_Failure const& anException)
-@@ -11606,7 +11649,8 @@ static bool ChFi3d_ProlongEdgeAlongIso(TopOpeBRepDS_DataStructure& DStr,
+@@ -11726,6 +11769,62 @@ static bool ChFi3d_KPartCrossingOnFace(const ChFi3d_KPartCrossing& X, const Topo
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_RemoveEarlierProlongation
++// purpose  : Before the prolongation C (from P1 to P2) of a seam is put on
++//            its face IF on both the seam's sides: a curve on IF with the
++//            same ends and middle, put there by an earlier computation of
++//            the same stripe whose pieces were thrown away (a chamfer over
++//            a narrow face computed again, ChamferOverNarrowFace and the
++//            stripes computed again after a refusal), is taken off IF and
++//            no longer kept. Left there, each side of the seam had it twice
++//            and the face was split into a band between them (a ring
++//            floor's chamfer cut by a bore whose seam runs down from the
++//            floor, mitcad#4436).
++//=======================================================================
++
++static void ChFi3d_RemoveEarlierProlongation(TopOpeBRepDS_DataStructure&    DStr,
++                                             const int                      IF,
++                                             const occ::handle<Geom_Curve>& C,
++                                             const double                   Tol)
++{
++  const double f = C->FirstParameter(), l = C->LastParameter();
++  const gp_Pnt P1 = C->Value(f), P2 = C->Value(l), PM = C->Value(0.5 * (f + l));
++  const double aTol = std::max(Tol, Precision::Confusion());
++  NCollection_List<occ::handle<TopOpeBRepDS_Interference>>& aList = DStr.ChangeShapeInterferences(IF);
++  NCollection_List<int>                                      aRemoved;
++  for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator it(aList); it.More();)
++  {
++    const occ::handle<TopOpeBRepDS_Interference>& I = it.Value();
++    bool                                          aSame = false;
++    if (I->GeometryType() == TopOpeBRepDS_CURVE && I->Geometry() >= 1 && I->Geometry() <= DStr.NbCurves())
++    {
++      const occ::handle<Geom_Curve>& D = DStr.Curve(I->Geometry()).Curve();
++      if (!D.IsNull() && !Precision::IsInfinite(D->FirstParameter()) && !Precision::IsInfinite(D->LastParameter()))
++      {
++        const double df = D->FirstParameter(), dl = D->LastParameter();
++        const gp_Pnt D1 = D->Value(df), D2 = D->Value(dl), DM = D->Value(0.5 * (df + dl));
++        aSame = DM.Distance(PM) <= aTol
++                && ((D1.Distance(P1) <= aTol && D2.Distance(P2) <= aTol)
++                    || (D1.Distance(P2) <= aTol && D2.Distance(P1) <= aTol));
++      }
++    }
++    if (aSame)
++    {
++      aRemoved.Append(I->Geometry());
++      aList.Remove(it);
++    }
++    else
++    {
++      it.Next();
++    }
++  }
++  for (NCollection_List<int>::Iterator it(aRemoved); it.More(); it.Next())
++  {
++    DStr.ChangeKeepCurve(it.Value(), false);
++  }
++}
++
+ // The prolongation of X's edge beyond its vertex X.Vn along the isoline
+ // X.Along up to the vertex Vx: a curve bounding E's faces F1 and F2, in
+ // E's orientation in each (as ChFi3d_ProlongEdgeBeyondVertex).
+@@ -11734,7 +11833,8 @@ static bool ChFi3d_ProlongEdgeAlongIso(TopOpeBRepDS_DataStructure& DStr,
                                         const TopoDS_Vertex&        Vx,
                                         const TopoDS_Face&          F1,
                                         const TopoDS_Face&          F2,
@@ -266,7 +357,7 @@ index 69c438af..aa9e2593 100644
  {
    const double p1 = std::min(X.aV, X.aP), p2 = std::max(X.aV, X.aP);
    const bool   vnLow = X.aV < X.aP;
-@@ -11620,6 +11664,50 @@ static bool ChFi3d_ProlongEdgeAlongIso(TopOpeBRepDS_DataStructure& DStr,
+@@ -11748,6 +11848,51 @@ static bool ChFi3d_ProlongEdgeAlongIso(TopOpeBRepDS_DataStructure& DStr,
    const int                     ic  = DStr.AddCurve(TopOpeBRepDS_Curve(C, Tol));
    DStr.ChangeCurveInterferences(ic).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, ic, vnLow ? IVn : IVx, p1, true));
    DStr.ChangeCurveInterferences(ic).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, ic, vnLow ? IVx : IVn, p2, true));
@@ -287,6 +378,7 @@ index 69c438af..aa9e2593 100644
 +      return false;
 +    }
 +    const int IF = DStr.AddShape(F1);
++    ChFi3d_RemoveEarlierProlongation(DStr, IF, C, Tol);
 +    for (const TopAbs_Orientation o : {TopAbs_FORWARD, TopAbs_REVERSED})
 +    {
 +      double                          f = 0., l = 0.;
@@ -317,7 +409,7 @@ index 69c438af..aa9e2593 100644
    for (const TopoDS_Face& F : {F1, F2})
    {
      TopAbs_Orientation anOri = TopAbs_FORWARD;
-@@ -11912,7 +12000,8 @@ static void ChFi3d_ProlongEdgeBeyondVertex(TopOpeBRepDS_DataStructure& DStr,
+@@ -12040,7 +12185,8 @@ static void ChFi3d_ProlongEdgeBeyondVertex(TopOpeBRepDS_DataStructure& DStr,
                                             const double                Wx,
                                             const TopoDS_Face&          F1,
                                             const TopoDS_Face&          F2,
@@ -327,7 +419,7 @@ index 69c438af..aa9e2593 100644
  {
    double                  f = 0., l = 0.;
    occ::handle<Geom_Curve> aBasis = BRep_Tool::Curve(E, f, l);
-@@ -11933,6 +12022,21 @@ static void ChFi3d_ProlongEdgeBeyondVertex(TopOpeBRepDS_DataStructure& DStr,
+@@ -12061,6 +12207,22 @@ static void ChFi3d_ProlongEdgeBeyondVertex(TopOpeBRepDS_DataStructure& DStr,
    const int    ic    = DStr.AddCurve(TopOpeBRepDS_Curve(new Geom_TrimmedCurve(aBasis, p1, p2), Tol));
    DStr.ChangeCurveInterferences(ic).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, ic, vnLow ? IVn : IVx, p1, true));
    DStr.ChangeCurveInterferences(ic).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, ic, vnLow ? IVx : IVn, p2, true));
@@ -338,6 +430,7 @@ index 69c438af..aa9e2593 100644
 +  {
 +    const TopoDS_Face F1F = TopoDS::Face(F1.Oriented(TopAbs_FORWARD));
 +    const int         IF  = DStr.AddShape(F1);
++    ChFi3d_RemoveEarlierProlongation(DStr, IF, DStr.Curve(ic).Curve(), Tol);
 +    for (const TopAbs_Orientation o : {TopAbs_FORWARD, TopAbs_REVERSED})
 +    {
 +      double                          u1 = 0., u2 = 0.;
@@ -349,7 +442,7 @@ index 69c438af..aa9e2593 100644
    for (const TopoDS_Face& F : {F1, F2})
    {
      TopAbs_Orientation anOri = TopAbs_FORWARD;
-@@ -11980,7 +12084,8 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
+@@ -12108,7 +12270,8 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
                                      const double                                        tol3d,
                                      NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& Pieces,
                                      const ChFi3d_KPartCutEnd*                           GivenStart = nullptr,
@@ -359,7 +452,32 @@ index 69c438af..aa9e2593 100644
  {
    if ((Prev.IsNull() && GivenStart == nullptr) || (Next.IsNull() && GivenEnd == nullptr))
    {
-@@ -12016,7 +12121,18 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
+@@ -12125,6 +12288,24 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
+   {
+     return false;
+   }
++  // (A crossing on the prolongation of a seam beyond its vertex on N is taken
++  // as a seam's (seamSide, the prolongation on both the seam's sides) in the
++  // cut across B's own seam (OwnSeam) and in a chain from a face round to
++  // itself across its seam: a wall's foot rounded over a hole in the floor,
++  // the hole's rim under the rounding, its seam running up from the rim
++  // there, the cut crossing the seam's prolongation above the floor. Taken
++  // as one edge of the face, the prolongation bounded only one of its sides
++  // and the hole's wall was left open, mitcad#4436. A rounding's chain only:
++  // a chamfer's keeps the one-sided prolongation. A pocket's floor rim
++  // chamfered 2.55 where a bore leaves the floor 0.6 wide, the bore's seam
++  // under the chamfer, came out valid with it but with a piece of the floor
++  // of 0.0024 mm2 at each sharp corner, where the bevels' contact lines
++  // cross 0.03 outside the bore, that the defeaturing cannot remove; and,
++  // with the corners rounded 1, its faces changed so that MitCad's chamfer left
++  // faces without names.)
++  const bool aSeamBeyond =
++    OwnSeam
++    || (n == 2 && Faces.First().IsSame(Faces.Last()) && occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull());
+   NCollection_List<TopoDS_Shape> aCutEdges;
+   // A crossing beyond its edge's end gets a vertex of its own: the end of
+   // the edge's prolongation, shared by the pieces on either side.
+@@ -12144,7 +12325,18 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
      const occ::handle<ChFiDS_SurfData>& aSD = isPrev ? Prev : Next;
      if (aSD.IsNull())
      {
@@ -379,23 +497,24 @@ index 69c438af..aa9e2593 100644
      }
      const ChFiDS_CommonPoint& CP = aSD->Vertex(!isPrev, ons);
      if (!CP.IsOnArc())
-@@ -12037,9 +12153,14 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
+@@ -12165,9 +12357,15 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
    // On a seam of the face beyond (a chain from that face round to it across
    // its seam): the seam's side nearest Ref, the point on that side's p-curve
    // and the seam's orientation in the face there; false off a seam.
 +  // (Also, in the cut across B's own seam (OwnSeam,
-+  // ChFi3d_KPartCutAcrossOwnSeam), on the seam's prolongation beyond its
++  // ChFi3d_KPartCutAcrossOwnSeam) and in a chain from B round to itself
++  // (aSeamBeyond, mitcad#4436), on the seam's prolongation beyond its
 +  // vertex on N, along its line or B's isoline: the sides' p-curves taken
 +  // on past the seam's end, which lines are, mitcad#3996. Elsewhere such a
 +  // prolongation is taken as before, as one edge of the face.)
    const auto seamSide = [&](const ChFi3d_KPartCrossing& X, const TopoDS_Face& BF, const gp_Pnt2d& Ref, gp_Pnt2d& uv,
                              TopAbs_Orientation& anOri) {
 -    if (!X.Along.IsNull() || X.Beyond || !BRep_Tool::IsClosed(X.E, BF))
-+    if ((!OwnSeam && (!X.Along.IsNull() || X.Beyond)) || !BRep_Tool::IsClosed(X.E, BF))
++    if ((!aSeamBeyond && (!X.Along.IsNull() || X.Beyond)) || !BRep_Tool::IsClosed(X.E, BF))
      {
        return false;
      }
-@@ -12251,7 +12372,9 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
+@@ -12379,7 +12577,9 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
                                                                     nullptr,
                                                                     &aCutEdges,
                                                                     false,
@@ -406,7 +525,7 @@ index 69c438af..aa9e2593 100644
        const occ::handle<ChFiDS_SurfData> G2 =
          G1.IsNull() ? G1
                      : ChFi3d_KPartCutPiece(DStr,
-@@ -12269,7 +12392,9 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
+@@ -12397,7 +12597,9 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
                                             aGivenEnd,
                                             &aCutEdges,
                                             false,
@@ -417,7 +536,7 @@ index 69c438af..aa9e2593 100644
        if (G2.IsNull())
        {
          return false;
-@@ -12293,7 +12418,9 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
+@@ -12421,7 +12623,9 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
                                                                  aGivenEnd,
                                                                  &aCutEdges,
                                                                  false,
@@ -428,12 +547,12 @@ index 69c438af..aa9e2593 100644
      if (G.IsNull())
      {
        return false;
-@@ -12313,11 +12440,19 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
+@@ -12441,11 +12645,19 @@ static bool ChFi3d_KPartChainPieces(TopOpeBRepDS_DataStructure&
      {
        if (!X.Along.IsNull())
        {
 -        ChFi3d_ProlongEdgeAlongIso(DStr, X, aBeyond(i), Faces.Value(i), Faces.Value(i + 1), tol3d);
-+        ChFi3d_ProlongEdgeAlongIso(DStr, X, aBeyond(i), Faces.Value(i), Faces.Value(i + 1), tol3d, OwnSeam);
++        ChFi3d_ProlongEdgeAlongIso(DStr, X, aBeyond(i), Faces.Value(i), Faces.Value(i + 1), tol3d, aSeamBeyond);
        }
        else
        {
@@ -446,11 +565,11 @@ index 69c438af..aa9e2593 100644
 +                                       Faces.Value(i),
 +                                       Faces.Value(i + 1),
 +                                       tol3d,
-+                                       OwnSeam);
++                                       aSeamBeyond);
        }
      }
    }
-@@ -13579,6 +13714,164 @@ static void ChFi3d_FillKPartRoundGapsAcrossEdges(
+@@ -13707,6 +13919,164 @@ static void ChFi3d_FillKPartRoundGapsAcrossEdges(
    }
  }
  
@@ -615,7 +734,7 @@ index 69c438af..aa9e2593 100644
  //=======================================================================
  // function : ChFi3d_KPartCutToEnd
  // purpose  : Pieces of an analytic blend split by the domains of its faces,
-@@ -14567,6 +14860,9 @@ static bool ChFi3d_KPartCutToEnd(
+@@ -14695,6 +15065,9 @@ static bool ChFi3d_KPartCutToEnd(
      aJunction.CPO = P->Vertex(isFirst, opp);
    }
    NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aPieces;
@@ -625,7 +744,7 @@ index 69c438af..aa9e2593 100644
    for (int e = eEnd;; e += step)
    {
      double W1 = Spine->FirstParameter(e), W2 = Spine->LastParameter(e);
-@@ -14584,25 +14880,70 @@ static bool ChFi3d_KPartCutToEnd(
+@@ -14712,25 +15085,70 @@ static bool ChFi3d_KPartCutToEnd(
        isFirst ? (e == eEnd ? &anEnd : nullptr) : (atJunction ? &aJunction : nullptr);
      const ChFi3d_KPartCutEnd* anEndGiven =
        isFirst ? (atJunction ? &aJunction : nullptr) : (e == eEnd ? &anEnd : nullptr);
@@ -712,7 +831,7 @@ index 69c438af..aa9e2593 100644
      if (e == kLast)
      {
        break;
-@@ -14611,10 +14952,15 @@ static bool ChFi3d_KPartCutToEnd(
+@@ -14739,10 +15157,15 @@ static bool ChFi3d_KPartCutToEnd(
    // (Past the end, the piece added runs on P's surface: one face with P,
    // where P lies on the end edge's blend as it is. So does the one piece
    // cut on the end edge itself, P its rest on that edge: the end edge's
@@ -731,7 +850,7 @@ index 69c438af..aa9e2593 100644
      const occ::handle<Geom_Surface>&    SP = DStr.Surface(P->Surf()).Surface();
      const occ::handle<Geom_Surface>&    SG = DStr.Surface(G->Surf()).Surface();
      const ChFiDS_FaceInterference&      GO = G->Interference(opp);
-@@ -14634,16 +14980,24 @@ static bool ChFi3d_KPartCutToEnd(
+@@ -14762,16 +15185,24 @@ static bool ChFi3d_KPartCutToEnd(
    {
      aLSD(k).Remove(isFirst ? 1 : aLSD(k).Length());
    }

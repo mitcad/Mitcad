@@ -46,6 +46,10 @@ and [docs/development.md](docs/development.md) before larger changes.
   release build (`check-all.sh --full`, the Windows build with the full
   `ctest`, and on macOS `tools/release-check-macos.sh`: build, no AppKit,
   the full `ctest`, the package).
+- Do not `cd` into subdirectories; use absolute paths and `git -C`.
+- Light checks before handing work in: `cargo fmt` and
+  `cargo clippy -p <crate> --tests` for each changed crate.
+- Delete nothing with `rm -rf` on variables; use literal paths.
 
 ## Key design constraints
 

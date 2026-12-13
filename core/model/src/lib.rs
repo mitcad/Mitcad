@@ -645,6 +645,14 @@ pub use document::{
     MOUNT_FACE, MOUNT_HOLE, MOUNT_TOLERANCE, MountFace, MountHole, MountSetupDone, MountSetupInput,
     NEEDS_SOLID, same_hole_diameter,
 };
+// A slot's centre among a body's edges (mitcad#4533).
+pub use document::slot_centre;
 // A mount frame at the marker below a component, as `frames_under` lists
 // them (Build's Mount Component reads them, mitcad#4345).
 pub use document::FrameAt;
+// Thread libraries of one's own in My library and This project
+// (mitcad#4520).
+pub mod thread_library;
+pub use document::{
+    DuplicateSource, SizeFields, ThreadCopy, ThreadLibraryWrite, ThreadUpdate, export_thread_list,
+};

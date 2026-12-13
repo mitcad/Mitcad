@@ -34,6 +34,7 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 Ui-ExpectLog 'Curve on Face: point 2 inserted at ' "a click on the curve on the other component's face inserted a point between two"
 Ui-ExpectLog 'Added curve on face through 3 points, start tangent' "the curve was added with its start held at the other component's curve"
 Ui-ExpectLog 'Curve on Face: loaded 3 points, start tangent, end free' 'the edit reopened with them'
+Ui-ExpectLog 'Edited F4' "a point dragged in the reopened edit on the other component's face was kept (mitcad#4559)"
 Ui-ExpectLog 'TestDriver: done' 'Curve on Face across components (mitcad#4183): every step of the script'
 Ui-StopApp
 Write-Host 'PASS: Curve on Face across components (mitcad#4183)'

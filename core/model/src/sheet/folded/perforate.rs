@@ -12,7 +12,7 @@
 //! every bend's strip. The kept circles are cut as a developed cut with all
 //! bends open (`g<k>` the k-th hole), and the input configuration restored.
 
-use super::cut::{developed_cut, found_profiles, sheet_region, sketch_surface_map};
+use super::cut::{developed_cut, found_profiles_of, sheet_region, sketch_surface_map};
 use super::develop::{bend_record, planar_map, reconfigure};
 use super::*;
 use crate::features::sheet_perforate::{
@@ -202,15 +202,15 @@ fn outline_in_development<K: Kernel>(
     // Another component's sketch through its link (mitcad#3553).
     let link = crate::features::extrude::sketch_link(&outline.profiles, sketch_uid);
     let sketch = ctx.linked_sketch(sketch_uid, link)?;
+    // Each region once, a stored piece inside an area found whole left out
+    // (mitcad#4410, mitcad#4490).
+    let found = found_profiles_of(ctx, &sketch, sketch_uid, &outline.profiles)
+        .map_err(|_| "the perforation outline needs closed sketch profiles")?;
     let mut regions = Vec::new();
-    for profile in &outline.profiles {
-        let found = found_profiles(ctx, &sketch, sketch_uid, &profile.region)
-            .map_err(|_| "the perforation outline needs closed sketch profiles")?;
-        for region in found {
-            regions.push(MaterialRegion::from_legacy(&sheet_region(
-                sketch_uid, &region,
-            ))?);
-        }
+    for region in found {
+        regions.push(MaterialRegion::from_legacy(&sheet_region(
+            sketch_uid, &region,
+        ))?);
     }
     let mut areas = Vec::new();
     for patch in &state.charts {

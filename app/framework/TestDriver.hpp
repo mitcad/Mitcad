@@ -521,6 +521,10 @@
 //                           focused dialog from the logged place moved by
 //                           dx1, dy1 to it moved by dx2, dy2 (Capture and
 //                           Annotate's picture, mitcad#2011)
+//   dialog-drag-between <from regex> <to regex> [dy]   left drag in the
+//                           focused dialog from one logged place to
+//                           another, dy pixels below it (the Parameters
+//                           table's rows dragged onto rows, mitcad#4501)
 //   sketch-click <x> <y> [button] [mods]   a sketch point in mm, from the
 //                           logged "Sketch view" (the origin, (100, 0) and
 //                           (0, 100) in window coordinates)
@@ -694,6 +698,14 @@
 //   expect-dock-area <dock> left|right|top|bottom|floating  wait until the
 //                           dock is there; logs "TestDriver: dock <dock>
 //                           at <area>"
+//   expect-floating-docks <dock> <count>  wait until <count> floated docks
+//                           of that name are in sight, of every design
+//                           window and tab (mitcad#4494), or the windows
+//                           of a panel of that name (the Floating
+//                           layout's Timeline window, timelineWindow,
+//                           mitcad#4544); logs
+//                           "TestDriver: floating <dock> <n> in sight:
+//                           '<title>', ..."
 // The interface walked (mitcad#1473, TestDriverWalk.cpp; the command walk,
 // tools/ui-command-walk-test.sh, which records every translation lookup in
 // English, mitcad#2755, and the menus of a language's start test,

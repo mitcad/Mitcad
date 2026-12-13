@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+# A sheet of shaded assembly views kept responsive (mitcad#4558, cloud
+# report 1786): on the reported design's drawing D4 (named Assembly by
+# drawing-shaded-assembly-reported.json; one sheet with two shaded views,
+# about 670 000 shaded areas), run by
+# tools/ui-drawing-shaded-assembly-reported-test.sh.
+#   1. Opened: each view's areas read and painted into its layer on a
+#      worker, the sheet painted with both.
+#   2. Balloon 4 moved as reported: the sheet's lines only; no area read
+#      or painted again, both layers reused, the window responsive.
+#   3. Shaded off on view 1: view 2's layer reused. On again: view 1's
+#      areas painted from what the sheet holds, not sent or read again.
+wait-idle
+mark
+# The design's only drawing (a component's, under its own node in the
+# browser): opened by the DRAWING workspace.
+workspace DRAWING
+wait-log '^Workspace DRAWING: opened D4$'
+wait-log '^Drawing opened: D4 .*Assembly, sheet 1 of '
+wait-log '^Drawing shaded layers: 2 reused, 0 painting$' 540
+wait-idle
+sleep 400
+
+# 2. Balloon 4 moved as the report moved it.
+mark
+model-command '{"cmd":"edit_drawing_annotation","drawing":"D4","annotation":4,"move":[0,13.402952029520293]}'
+wait-log '^Drawing sheet drawn: 2 views, '
+wait-log '^Drawing shaded layers: 2 reused, 0 painting$'
+wait-idle
+sleep 400
+expect-no-log '^Drawing shaded view '
+expect-no-log '^Drawing sheet.s shading read in a job'
+expect-no-log '^UI not responding'
+
+# 3. Shaded off on view 1, then on again.
+mark
+model-command '{"cmd":"edit_drawing_view","drawing":"D4","view":1,"style":{"shaded":false}}'
+wait-log '^Drawing shaded layers: 1 reused, 0 painting$'
+wait-idle
+sleep 400
+expect-no-log '^Drawing shaded view '
+mark
+model-command '{"cmd":"edit_drawing_view","drawing":"D4","view":1,"style":{"shaded":true}}'
+wait-log '^Drawing shaded view [^:]+: [0-9]+ areas, painted in [0-9]+ ms$' 120
+wait-log '^Drawing shaded layers: 2 reused, 0 painting$'
+wait-idle
+sleep 400
+expect-no-log '^Drawing shaded view [^:]+: [0-9]+ areas, read in '
+expect-no-log '^UI not responding'
+expect-never 'TestDriver: FAIL'

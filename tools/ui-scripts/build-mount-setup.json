@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Mount Component setup UI test (mitcad#4533; tools/ui-windows-build-mount-setup-test.ps1): Upright (C1, Upright:1 O1, its derived part F1, its body F1.b0), the side-middle test library's 20x40 profile (LIBRARY_URL, replaced by the test) placed by BUILD standing at the origin, 500 long: its x+ side at x = 10 from y = -20 to 20. Plate (C2, Plate:1 O2): a plate 40 x 40 x 4 (F2.b0) with four 5.5 mm holes through it (F3) 12 from its middle each way and no mount setup; placed beside the upright, turned so that its top faces +X (its plate from x = 0 to 4, y = 60 to 100, z = 230 to 270). All geometry is synthetic."},
+  {"cmd": "build_place", "part": {"library": "test-profiles", "url": "LIBRARY_URL", "rev": "HEAD", "component": "p-two-slot-test"},
+   "at": {"point": [0, 0, 0]}, "length": 500, "name": "Upright"},
+  {"cmd": "create_component", "name": "Plate", "transform": [[0, 0, 1, 0], [0, 1, 0, 80], [-1, 0, 0, 250]]},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-20, -20], "length": 40, "width": 40, "height": 4, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "hole", "diameter": 5.5,
+    "placement": {"type": "face", "body": "F2.b0", "face": "F2:top",
+                  "points": [[-12, -12, 4], [12, -12, 4], [12, 12, 4], [-12, 12, 4]]},
+    "extent": {"type": "through_all"}}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 2}}
+]

@@ -19,6 +19,7 @@ use serde_json::{Map, Value};
 use super::geom_ref::{GeomRef, Want};
 use super::path::SketchCurves;
 use super::{CheckContext, EvalContext, References};
+use crate::analysis::Selection;
 use crate::datum::Vec3;
 use crate::ids::{BodyUid, EntityUid};
 use crate::kernel::{
@@ -93,6 +94,12 @@ pub(crate) enum Resolved<S> {
         curves: Vec<EntityUid>,
         direction: [f64; 3],
     },
+    /// Open sketch curves swept into a surface body (lengthened first by
+    /// Extend Splitting Tool, mitcad#4509): the kernel cuts with it as
+    /// with a body.
+    Sheet {
+        shape: S,
+    },
 }
 
 impl<S> Resolved<S> {
@@ -103,7 +110,7 @@ impl<S> Resolved<S> {
                 normal: *normal,
             },
             Self::Face { shape, face } => ToolInput::Face { shape, face },
-            Self::Body { shape } => ToolInput::Body { shape },
+            Self::Body { shape } | Self::Sheet { shape } => ToolInput::Body { shape },
             Self::Curves {
                 frame,
                 regions,
@@ -124,13 +131,16 @@ impl<S> Resolved<S> {
 /// Sketch curves that bound regions stay curves; when some of them bound
 /// none (open curves), all of them are swept along `direction` into a
 /// surface body far enough both ways to pass through the shapes `around`
-/// (the bodies the feature works on).
+/// (the bodies the feature works on); with `extend` (Extend Splitting
+/// Tool), open chains that do not reach across those shapes are lengthened
+/// first ([`extended_open_chains`], mitcad#4509).
 pub(crate) fn resolve_tool<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     tool: &GeomRef,
     offset: Option<ParamId>,
     direction: Option<Vec3>,
     around: &[&K::Shape],
+    extend: bool,
 ) -> Result<Resolved<K::Shape>, String> {
     Ok(match tool {
         // A mesh body's face has no surface to cut along (mitcad#399).
@@ -172,8 +182,9 @@ pub(crate) fn resolve_tool<K: Kernel>(
             // Curves that bound no region (an open line or chain, GitHub
             // mitcad/Mitcad#1450): the curves themselves swept both ways.
             if let Some(open) = open_curves(ctx, *sketch, &output, curves) {
-                let shape = curves_sheet(ctx, *sketch, &output.frame, open, direction, around)?;
-                return Ok(Resolved::Body { shape });
+                let shape =
+                    curves_sheet(ctx, *sketch, &output.frame, open, direction, around, extend)?;
+                return Ok(Resolved::Sheet { shape });
             }
             let regions: Vec<ProfileRegion> = output
                 .regions
@@ -263,7 +274,8 @@ fn open_curves<K: Kernel>(
 /// `<feature>:side(<curve>)`), far enough to pass through `around`. Each
 /// chain is a part of its own (a shell or a face), which the kernel's split
 /// takes as a tool of its own: chains that cross each cut (GitHub
-/// mitcad/Mitcad#1554, mitcad#4456).
+/// mitcad/Mitcad#1554, mitcad#4456). With `extend`, open chains that do not
+/// reach across the shapes are lengthened first (mitcad#4509).
 fn curves_sheet<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     sketch: crate::ids::FeatureUid,
@@ -271,6 +283,7 @@ fn curves_sheet<K: Kernel>(
     curves: Vec<EntityUid>,
     direction: [f64; 3],
     around: &[&K::Shape],
+    extend: bool,
 ) -> Result<K::Shape, String> {
     let pieces = SketchCurves {
         sketch,
@@ -279,26 +292,140 @@ fn curves_sheet<K: Kernel>(
         reversed: false,
     }
     .curves_on(ctx, frame)?;
+    let mut chains = super::path::wall_chains(pieces, frame)?;
+    if extend {
+        chains = extended_open_chains(ctx, frame, chains, direction, around);
+    }
+    chains_sheet(ctx, frame, &chains, direction, around)
+}
+
+/// The chains swept along `direction` both ways far enough to pass through
+/// the shapes `around`, into one surface body (faces
+/// `<feature>:side(<curve>)`, a part for each chain).
+pub(crate) fn chains_sheet<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    frame: &SketchFrame,
+    chains: &[Vec<PathCurve>],
+    direction: [f64; 3],
+    around: &[&K::Shape],
+) -> Result<K::Shape, String> {
+    let pieces: Vec<PathCurve> = chains.iter().flatten().cloned().collect();
     let length = sweep_length(ctx.kernel, around, &pieces, direction);
-    let chains = super::path::wall_chains(pieces, frame)?;
+    ctx.kernel
+        .extrude_sheet(&sheet_spec(ctx.uid, frame, direction, length), chains)
+        .map_err(kernel_error)
+}
+
+/// Curves swept `length` both ways along `direction` into a surface body.
+fn sheet_spec<S>(
+    feature: crate::ids::FeatureUid,
+    frame: &SketchFrame,
+    direction: [f64; 3],
+    length: f64,
+) -> ExtrudeFeatureSpec<'static, S> {
     let side = |distance: f64| ExtrudeSide {
         end: SideEnd::Distance(distance),
         taper: 0.0,
         thin: None,
         walls: None,
     };
-    let spec = ExtrudeFeatureSpec {
-        feature: ctx.uid,
+    ExtrudeFeatureSpec {
+        feature,
         frame: *frame,
         regions: &[],
         direction,
         start: ExtrudeStart::Offset(0.0),
         side1: side(length),
         side2: Some(side(length)),
+    }
+}
+
+/// The chains of a split's or a trim's open sketch curves as Extend
+/// Splitting Tool (Extend Trimming Tool) lengthens them against the bodies
+/// `around` ([`super::tool_curves`], GitHub mitcad/Mitcad#1558,
+/// mitcad#4509), `direction` the unit sweep direction. The kernel tells
+/// whether the line through a free end along the direction, or a chain's
+/// sweep, meets the bodies (their distance, [`Kernel::measure_between`]);
+/// a chain it cannot tell for, and all chains when the bodies have no box,
+/// stay as drawn.
+pub(crate) fn extended_open_chains<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    frame: &SketchFrame,
+    chains: Vec<Vec<PathCurve>>,
+    direction: [f64; 3],
+    around: &[&K::Shape],
+) -> Vec<Vec<PathCurve>> {
+    let mut bounds: Option<BoundingBox> = None;
+    for shape in around {
+        if let Some(b) = ctx.kernel.bounding_box(shape).ok().flatten() {
+            bounds = Some(bounds.map_or(b, |a| a.union(&b)));
+        }
+    }
+    let Some(bounds) = bounds else {
+        return chains;
     };
-    ctx.kernel
-        .extrude_sheet(&spec, &chains)
-        .map_err(kernel_error)
+    let pieces: Vec<PathCurve> = chains.iter().flatten().cloned().collect();
+    let mut reach = KernelReach {
+        kernel: ctx.kernel,
+        feature: ctx.uid,
+        frame,
+        targets: around,
+        direction,
+        length: sweep_length(ctx.kernel, around, &pieces, direction),
+    };
+    super::tool_curves::extended_chains(chains, direction, &bounds, &mut reach)
+}
+
+/// Closer than this (mm), a line or a sweep meets a body.
+const MEETS: f64 = 1e-6;
+
+/// [`super::tool_curves::Reach`] measured by the kernel: lines and sweeps
+/// `length` both ways along `direction`, against the `targets`.
+struct KernelReach<'a, K: Kernel> {
+    kernel: &'a K,
+    feature: crate::ids::FeatureUid,
+    frame: &'a SketchFrame,
+    targets: &'a [&'a K::Shape],
+    direction: [f64; 3],
+    length: f64,
+}
+
+impl<K: Kernel> KernelReach<'_, K> {
+    fn meets(&self, shape: &K::Shape) -> Option<bool> {
+        for target in self.targets {
+            let between = self
+                .kernel
+                .measure_between(
+                    &Selection { shape, name: None },
+                    &Selection {
+                        shape: *target,
+                        name: None,
+                    },
+                )
+                .ok()?;
+            if between.distance <= MEETS || between.inside {
+                return Some(true);
+            }
+        }
+        Some(false)
+    }
+}
+
+impl<K: Kernel> super::tool_curves::Reach for KernelReach<'_, K> {
+    fn line_meets(&mut self, point: [f64; 3]) -> Option<bool> {
+        let line = Curve3::Line {
+            start: add(point, scale(self.direction, -self.length)),
+            end: add(point, scale(self.direction, self.length)),
+        };
+        let shape = self.kernel.free_curves(&[line]).ok()?;
+        self.meets(&shape)
+    }
+
+    fn sweep_meets(&mut self, chain: &[PathCurve]) -> Option<bool> {
+        let spec = sheet_spec(self.feature, self.frame, self.direction, self.length);
+        let sheet = self.kernel.extrude_sheet(&spec, &[chain.to_vec()]).ok()?;
+        self.meets(&sheet)
+    }
 }
 
 /// How far curves are swept each way along `direction` to pass through
@@ -541,10 +668,12 @@ pub(crate) const EXTENDED_TOOL_MIN_MARGIN: f64 = 1.0;
 /// The tools a split or trim cuts with as it extends them, for its preview
 /// (mitcad#712, `Evaluate::preview_tool`): with `extend`, each plane or face
 /// tool grown along its surface as the operation grows it
-/// ([`Kernel::extended_tool`]), clipped to the targets' box a little
-/// enlarged, all in one shape. None without `extend`, without a plane or
-/// face tool, or where the kernel cannot make it: the preview then shows
-/// the tool only as it is picked, and the feature itself is not affected.
+/// ([`Kernel::extended_tool`]), and sketch curves swept through the
+/// targets (open ones as Extend lengthened them, mitcad#4509), clipped to
+/// the targets' box a little enlarged, all in one shape. None without
+/// `extend`, with only body tools, or where the kernel cannot make it: the
+/// preview then shows the tool only as it is picked, and the feature
+/// itself is not affected.
 pub(crate) fn extended_tools<K: Kernel>(
     kernel: &K,
     targets: &[&K::Shape],
@@ -557,7 +686,7 @@ pub(crate) fn extended_tools<K: Kernel>(
     let tools: Vec<&Resolved<K::Shape>> = tools
         .iter()
         .copied()
-        .filter(|t| matches!(t, Resolved::Plane { .. } | Resolved::Face { .. }))
+        .filter(|t| !matches!(t, Resolved::Body { .. }))
         .collect();
     if tools.is_empty() {
         return None;

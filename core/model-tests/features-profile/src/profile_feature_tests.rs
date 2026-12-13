@@ -610,8 +610,8 @@ fn new_component_operations_make_components() {
     let bodies = query(&b.doc, json!({"query": "bodies"}));
     assert_eq!(
         bodies,
-        json!([{"uid": "F2.b0", "name": "Body1"},
-               {"uid": "F3.b0", "name": "Body2", "component": "C1"}])
+        json!([{"uid": "F2.b0", "name": "Body1", "kind": "solid"},
+               {"uid": "F3.b0", "name": "Body2", "component": "C1", "kind": "solid"}])
     );
     let components = query(&b.doc, json!({"query": "components"}));
     assert_eq!(components["components"][1]["name"], "Component1");
@@ -1299,10 +1299,12 @@ fn custom_threads_take_their_own_diameter_and_pitch() {
     // What a custom thread must and must not have.
     for (extra, wanted) in [
         (json!({"thread": custom}), "needs its size"),
+        // A class only from the basis's own (mitcad#4503): 2A is not an
+        // ISO metric class.
         (
-            json!({"thread": {"standard": "custom", "class": "6g"},
+            json!({"thread": {"standard": "custom", "class": "2A"},
                    "custom": {"major": 10, "pitch": 2.5}}),
-            "no tolerance class",
+            "unknown ISO metric thread class 2A",
         ),
         (
             json!({"custom": {"major": 10, "pitch": 2.5}}),

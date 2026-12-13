@@ -23,14 +23,14 @@ use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::{EdgeName, FaceName, RegionKey, TopoName};
 use mitcad_model_api::DocumentApi;
 
-fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
+pub(crate) fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     let result = doc
         .command(&command.to_string())
         .unwrap_or_else(|e| panic!("{command}: {e}"));
     serde_json::from_str(&result).unwrap()
 }
 
-fn query(doc: &Document<MockKernel>, value: Value) -> Value {
+pub(crate) fn query(doc: &Document<MockKernel>, value: Value) -> Value {
     serde_json::from_str(&doc.query(&value.to_string()).unwrap()).unwrap()
 }
 
@@ -162,12 +162,12 @@ fn names_ring(key: &RegionKey, outer: &str, inner: &str) -> bool {
     names(outer) && names(inner)
 }
 
-fn names_face_edge(key: &RegionKey) -> bool {
+pub(crate) fn names_face_edge(key: &RegionKey) -> bool {
     key.segments().any(|s| s.curves().any(|c| c.is_face_edge()))
 }
 
 /// Extrude F4 of the regions `keys` of Sketch F3, ok.
-fn extrude(doc: &mut Document<MockKernel>, keys: &[RegionKey]) {
+pub(crate) fn extrude(doc: &mut Document<MockKernel>, keys: &[RegionKey]) {
     let profiles: Vec<Value> = keys
         .iter()
         .map(|k| json!({"sketch": "F3", "region": k.to_string()}))
@@ -180,7 +180,7 @@ fn extrude(doc: &mut Document<MockKernel>, keys: &[RegionKey]) {
     extrude_ok(doc);
 }
 
-fn extrude_ok(doc: &Document<MockKernel>) {
+pub(crate) fn extrude_ok(doc: &Document<MockKernel>) {
     assert!(
         matches!(
             doc.status(FeatureUid(4)),
@@ -193,7 +193,7 @@ fn extrude_ok(doc: &Document<MockKernel>) {
 
 /// The face gets shorter (as the block's length dimension changes) and
 /// the kernel's face edges with it.
-fn shorten(doc: &mut Document<MockKernel>) {
+pub(crate) fn shorten(doc: &mut Document<MockKernel>) {
     let parameters = query(doc, json!({"query": "parameters"}));
     let length = parameters
         .as_array()
@@ -414,15 +414,17 @@ fn a_ring_piece_of_a_shortened_face_finds_the_ring_alone() {
 /// The roll of the reported design's second sketch: a circle around the
 /// whole face and a smaller one across the face's far end and long edges,
 /// its centre 23 below the long face's end and 13 above the short one's.
-const ROLL_CENTER: [f64; 2] = [20.0, 77.0];
-const ROLL: f64 = 50.0;
-const WRAP: f64 = 300.0;
+pub(crate) const ROLL_CENTER: [f64; 2] = [20.0, 77.0];
+pub(crate) const ROLL: f64 = 50.0;
+pub(crate) const WRAP: f64 = 300.0;
 /// The long face's middle, the big circle's centre.
-const CENTER_OF_FACE: [f64; 2] = [20.0, 50.0];
+pub(crate) const CENTER_OF_FACE: [f64; 2] = [20.0, 50.0];
 
 /// The block and Sketch F3 on its top face (as [`ring_on_the_face`],
 /// without a projection) with the `circles` (centre, diameter); their ids.
-fn circles_on_the_face(circles: &[([f64; 2], f64)]) -> (Document<MockKernel>, Vec<String>) {
+pub(crate) fn circles_on_the_face(
+    circles: &[([f64; 2], f64)],
+) -> (Document<MockKernel>, Vec<String>) {
     let mut doc = Document::new(MockKernel::default());
     command(&mut doc, json!({"cmd": "sketch.create"}));
     command(

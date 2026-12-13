@@ -313,6 +313,59 @@ void sourceTests() {
   CHECK(log.entries().at(1).text == empty);
 }
 
+// The warning history (mitcad#4510, Show Warning History): the warnings and
+// the actions refused, newest first by time, each once; a refused action is
+// an error that keeps the band's rules for errors; the history lists all.
+void warningHistoryTests() {
+  MessageLog log;
+  const QString blocked = QStringLiteral("Finish the command or the sketch first.");
+  log.add(QStringLiteral("Fillet2: too large"), NoticeLevel::Error, QStringLiteral("F5"), at(0));
+  log.add(QStringLiteral("Shell1: a face was left out"), NoticeLevel::Warning, QStringLiteral("F6"), at(1));
+  log.add(QStringLiteral("Saved."), NoticeLevel::Information, QString(), at(2));
+  CHECK(log.add(blocked, NoticeLevel::Error, QString(), at(3), QString(), QString(), QString(), QJsonArray(),
+                MessageDetails(), false, true));
+  // A refusal is an error in the band: shown in full until it is closed or
+  // the next command starts.
+  CHECK(log.full() != nullptr && log.full()->level == NoticeLevel::Error && log.full()->refusal);
+  CHECK(log.expire() == false);
+  // Refused again: one entry, counted, at its latest time.
+  log.add(blocked, NoticeLevel::Error, QString(), at(5), QString(), QString(), QString(), QJsonArray(),
+          MessageDetails(), false, true);
+  CHECK(log.size() == 4);
+  CHECK(log.latest()->count == 2 && log.latest()->time == at(5) && log.latest()->refusal);
+  // The same text again without the mark stays one listed entry.
+  log.add(blocked, NoticeLevel::Error, QString(), at(6));
+  CHECK(log.size() == 4 && log.latest()->count == 3 && log.latest()->refusal);
+  CHECK(MessageLog::inWarningHistory(*log.latest()));
+  // Listed: the refusal and the warning, newest first; not the failed
+  // feature's error nor the information.
+  const std::vector<const MessageEntry*> listed = log.warningHistory();
+  CHECK(listed.size() == 2);
+  if (listed.size() == 2) {
+    CHECK(listed[0]->text == blocked);
+    CHECK(listed[1]->level == NoticeLevel::Warning);
+    CHECK(listed[1]->feature == QStringLiteral("F6"));
+  }
+  // The history keeps every level.
+  CHECK(log.entries().size() == 4);
+  // A warning that comes again later, after other messages, is a new entry
+  // and comes first.
+  log.add(QStringLiteral("Shell1: a face was left out"), NoticeLevel::Warning, QStringLiteral("F6"), at(7));
+  const std::vector<const MessageEntry*> again = log.warningHistory();
+  CHECK(again.size() == 3);
+  if (again.size() == 3) {
+    CHECK(again[0]->level == NoticeLevel::Warning && again[0]->time == at(7));
+    CHECK(again[1]->text == blocked);
+    CHECK(again[2]->time == at(1));
+  }
+  // Not a refusal: an ordinary error.
+  MessageEntry error;
+  error.level = NoticeLevel::Error;
+  CHECK(!MessageLog::inWarningHistory(error));
+  error.refusal = true;
+  CHECK(MessageLog::inWarningHistory(error));
+}
+
 void historyTests() {
   MessageLog log;
   log.add(QStringLiteral("Fillet2: too large"), NoticeLevel::Error, QStringLiteral("F5"), at(0));
@@ -603,6 +656,7 @@ int messageLogTests() {
   withdrawTests();
   sourceTests();
   historyTests();
+  warningHistoryTests();
   actionTests();
   recomputeSummaryTests();
   return failures;

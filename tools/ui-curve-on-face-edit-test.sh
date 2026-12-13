@@ -9,7 +9,7 @@
 # (tools/ui-scripts/curve-on-face-edit.json). Two points clicked, a third
 # inserted by a click on the curve between them, dragged along the top, the
 # start held Tangent to the other curve; OK adds it, the edit reopens with
-# them.
+# them; a point dragged in the reopened edit is kept (mitcad#4559).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-curve-on-face-edit-test.sh
@@ -37,5 +37,6 @@ ui_expect_log 'Curve on Face: point 2 inserted at ' 'a click on the curve insert
 ui_expect_log 'Curve on Face: point 2 dragged to ' 'a point was dragged along the face'
 ui_expect_log 'Added curve on face through 3 points, start tangent' 'the curve was added with its held start'
 ui_expect_log 'Curve on Face: loaded 3 points, start tangent, end free' 'the edit reopened with them'
+ui_expect_log 'Edited F4' 'a point dragged in the reopened edit was kept (mitcad#4559)'
 ui_expect_log 'TestDriver: done' 'Curve on Face edited like a spline (mitcad#4145): every step of the script'
 ui_finish 'UI curve-on-face-edit'

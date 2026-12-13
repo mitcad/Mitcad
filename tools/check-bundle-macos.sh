@@ -243,6 +243,9 @@ fi
 if [ ! -s "$contents/Resources/translations/qtbase_et.qm" ]; then
   fail "$contents/Resources/translations/qtbase_et.qm" "The Estonian Qt dialog catalogue is missing"
 fi
+if [ ! -s "$contents/Resources/translations/qtbase_tr.qm" ]; then
+  fail "$contents/Resources/translations/qtbase_tr.qm" "Qt's Turkish catalogue is missing"
+fi
 if [ -e "$contents/Resources/translations/mitcad_xx.qm" ]; then
   fail "$contents/Resources/translations/mitcad_xx.qm" "the tests' pseudo-language is in the bundle"
 fi

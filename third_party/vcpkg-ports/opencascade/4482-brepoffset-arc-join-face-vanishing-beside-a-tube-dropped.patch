@@ -1,0 +1,647 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset with the arc join (BRepOffset_MakeOffset): a face whose offset
+vanishes beside a tube is dropped, and the tubes along its edges are cut by
+the offsets of the faces across it, instead of the offset failing
+(mitcad#4482, follow-up of mitcad#4473 and of patch 4483).
+
+A notch 4.8 wide across the rounded top edge of a cylinder (radius 20,
+rounded 4), reaching only 1.5 or 2.4 mm into its side: inside by 2 the
+offsets of the notch's sides (and at its shallowest its bottom's) lie
+between the tube along their edge to the back wall and the cylinder's
+offset, outside by 2 its bottom's and sides' between the back wall's offset
+and the tubes along their edges to the cylinder's side. Patch 4473 failed
+such an offset with BRepOffset_VanishingBesideTube.
+
+New: FindVanishingFaces takes such a face as vanishing (not a removed face,
+nor across an edge of one or between a seam and itself), judging it, where
+the stations along its edges do not all vanish, a second time where the
+opposite edge ends first (the side's edge on the cylinder ends where the
+rounding starts, its edge to the back wall runs on up the rounding: the
+stations past that end are not counted); across a pair edge along which the
+arc join puts a tube, the tube (its key, the edge) is the face across.
+Such a face is dropped only where each of its pairs has one edge to a tube
+and one where the offsets meet, and the face across the tube is kept; any
+other face vanishing beside a tube, and a face whose offset vanishes at
+some stations and turns inside out at others (not beside a cap patch 4483
+crosses), still fails with BRepOffset_VanishingBesideTube, and so does an
+offset where, with faces dropped, a kept face got no offset (the walls
+collapse: a boss thinner than twice the offset).
+BuildOffsetByArc leaves out the tube's edge on the vanished face's offset,
+does not store a tube between two vanished faces, and keeps a kept face's
+edge to a tube beside a vanished face, as ToContext does on a face
+extended to a removed face. ConnexIntByArcAcrossVanished
+intersects such a tube, and the spheres at its ends, with the offset of the
+face across; ConnexIntByArc skips faces whose offset vanished at a vertex
+of no sphere. With patch 4483's crossed cap, CutPointsRoundTangentCaps
+holds a vertex inside an edge the cap shares with its strip both ways: where
+only tubes cross the strip (the sides' offsets vanished), the 2D
+intersections put it there one way only and the piece of the cap's edge
+between the tubes was lost. Tests:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4482.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index fb88a212..d43a1a98 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -1068,7 +1068,8 @@ void BRepOffset_Inter3d::ConnexIntByArc(const NCollection_List<TopoDS_Shape>& /*
+               {
+                 TopoDS_Face InitF2 = TopoDS::Face(AncE2.First());
+                 TangentFaces       = (InitF2.IsSame(AncE1.First()) || InitF2.IsSame(AncE1.Last()));
+-                if (!TangentFaces)
++                // (a face whose offset vanishes has none, mitcad#4482)
++                if (!TangentFaces && InitOffsetFace.HasImage(InitF2))
+                 {
+                   F2 = TopoDS::Face(InitOffsetFace.Image(InitF2).First());
+                   if (!IsDone(F1, F2))
+@@ -1086,7 +1087,7 @@ void BRepOffset_Inter3d::ConnexIntByArc(const NCollection_List<TopoDS_Shape>& /*
+                 }
+                 InitF2       = TopoDS::Face(AncE2.Last());
+                 TangentFaces = (InitF2.IsSame(AncE1.First()) || InitF2.IsSame(AncE1.Last()));
+-                if (!TangentFaces)
++                if (!TangentFaces && InitOffsetFace.HasImage(InitF2))
+                 {
+                   F2 = TopoDS::Face(InitOffsetFace.Image(InitF2).First());
+                   if (!IsDone(F1, F2))
+@@ -3004,11 +3005,11 @@ void BRepOffset_Inter3d::ConnexIntByArcAcrossVanished(const NCollection_List<Top
+   NCollection_List<TopoDS_Shape>::Iterator it(theAcross);
+   for (; it.More(); it.Next())
+   {
+-    const TopoDS_Face& InitF1 = TopoDS::Face(it.Value());
++    const TopoDS_Shape& InitF1 = it.Value();
+     it.Next();
+     const TopoDS_Edge& E1 = TopoDS::Edge(it.Value());
+     it.Next();
+-    const TopoDS_Face& InitF2 = TopoDS::Face(it.Value());
++    const TopoDS_Shape& InitF2 = it.Value();
+     it.Next();
+     if (!InitOffsetFace.HasImage(InitF1) || !InitOffsetFace.HasImage(InitF2))
+     {
+@@ -3016,12 +3017,52 @@ void BRepOffset_Inter3d::ConnexIntByArcAcrossVanished(const NCollection_List<Top
+     }
+     const TopoDS_Face F1 = TopoDS::Face(InitOffsetFace.Image(InitF1).First());
+     const TopoDS_Face F2 = TopoDS::Face(InitOffsetFace.Image(InitF2).First());
++    const bool        isTube1 = InitF1.ShapeType() == TopAbs_EDGE;
++    const bool        isTube2 = InitF2.ShapeType() == TopAbs_EDGE;
+     if (!IsDone(F1, F2))
+     {
+       NCollection_List<TopoDS_Shape> LInt1, LInt2;
+-      BRepOffset_Tool::Inter3D(F1, F2, LInt1, LInt2, mySide, E1, InitF1, InitF2);
++      if (isTube1 || isTube2)
++      {
++        // (mitcad#4482) the tube along an edge of the vanished face, cut by
++        // the offset of the face across it, as a tube is at a vertex of no
++        // sphere (ConnexIntByArc)
++        BRepOffset_Tool::Inter3D(F1, F2, LInt1, LInt2, mySide, TopoDS_Edge(), TopoDS_Face(), TopoDS_Face());
++      }
++      else
++      {
++        BRepOffset_Tool::Inter3D(F1, F2, LInt1, LInt2, mySide, E1, TopoDS::Face(InitF1), TopoDS::Face(InitF2));
++      }
+       Store(F1, F2, LInt1, LInt2);
+     }
++    // (mitcad#4482) and the spheres at the tube's ends, which the vanished
++    // face's offset no longer bounds, by the same face
++    for (int k = 0; k < 2; ++k)
++    {
++      const TopoDS_Shape& aTube = k == 0 ? InitF1 : InitF2;
++      const TopoDS_Shape& aFace = k == 0 ? InitF2 : InitF1;
++      if (aTube.ShapeType() != TopAbs_EDGE || aFace.ShapeType() != TopAbs_FACE)
++      {
++        continue;
++      }
++      const TopoDS_Face FA = TopoDS::Face(InitOffsetFace.Image(aFace).First());
++      TopoDS_Vertex     aV[2];
++      TopExp::Vertices(TopoDS::Edge(aTube), aV[0], aV[1]);
++      for (int i = 0; i < 2; ++i)
++      {
++        if (aV[i].IsNull() || !InitOffsetFace.HasImage(aV[i]))
++        {
++          continue;
++        }
++        const TopoDS_Face FS = TopoDS::Face(InitOffsetFace.Image(aV[i]).First());
++        if (!IsDone(FS, FA))
++        {
++          NCollection_List<TopoDS_Shape> LInt1, LInt2;
++          BRepOffset_Tool::Inter3D(FS, FA, LInt1, LInt2, mySide, TopoDS_Edge(), TopoDS_Face(), TopoDS_Face());
++          Store(FS, FA, LInt1, LInt2);
++        }
++      }
++    }
+   }
+ }
+ 
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index de9cf30b..ee71a140 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -338,7 +338,20 @@ static void FindVanishingFaces(
+   const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theCapOfEdge,
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                   theVanished,
+   NCollection_List<TopoDS_Shape>&                                           theAcross,
+-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theBesideTube = nullptr);
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theBesideTube = nullptr,
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theDropped    = nullptr);
++
++//! Whether the arc join puts a tube along the edge (mitcad#4482): an edge
++//! between two faces, concave for an inward offset, convex for an outward one.
++static bool IsTubeEdge(const BRepOffset_Analyse& theAnalyse, const TopoDS_Shape& theE, const double theOffset)
++{
++  if (!theAnalyse.HasAncestor(theE) || theAnalyse.Ancestors(theE).Extent() != 2)
++  {
++    return false;
++  }
++  const NCollection_List<BRepOffset_Interval>& aLI = theAnalyse.Type(TopoDS::Edge(theE));
++  return !aLI.IsEmpty() && aLI.First().Type() == (theOffset < 0. ? ChFiDS_Concave : ChFiDS_Convex);
++}
+ 
+ //! Whether the edge bounds a face whose offset vanishes.
+ static bool IsEdgeToVanished(const BRepOffset_Analyse&                                     theAnalyse,
+@@ -900,6 +913,28 @@ static void CutPointsRoundTangentCaps(const NCollection_List<TopoDS_Shape>&
+     aFaces.Add(aItC.Value());
+   }
+   const int aNbCaps = aFaces.Extent();
++  // (mitcad#4482) The edges a cap shares with its strip (its tangent edges):
++  // their pieces serve both faces, so a vertex inside one, where a section
++  // crossing the cap or the strip ends, is held both ways. The 2D
++  // intersections of the two faces mostly put it there once each way; where
++  // only tubes cross the strip (the notch's sides, whose offsets vanish,
++  // cross it no more) they put it one way only, and the piece of the edge
++  // between the tubes was lost.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aCapStripEdges;
++  {
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aSeenOnce;
++    for (int i = 1; i <= aNbCaps; ++i)
++    {
++      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOfFace;
++      for (TopExp_Explorer aExpE(aFaces(i), TopAbs_EDGE); aExpE.More(); aExpE.Next())
++      {
++        if (aOfFace.Add(aExpE.Current()) && !aSeenOnce.Add(aExpE.Current()))
++        {
++          aCapStripEdges.Add(aExpE.Current());
++        }
++      }
++    }
++  }
+   for (int i = 1; i <= aNbCaps; ++i)
+   {
+     if (!theAsDes->HasDescendant(aFaces(i)))
+@@ -1108,6 +1143,11 @@ static void CutPointsRoundTangentCaps(const NCollection_List<TopoDS_Shape>&
+           // offset being inward)
+           aWanted = aToStripEnd == 2 ? 1 : 2;
+         }
++        else if (aCapStripEdges.Contains(aS))
++        {
++          // (an edge the cap shares with its strip, mitcad#4482: both ways)
++          aWanted = 3;
++        }
+         else if (!theCrossing.Contains(aS) && aOri(i) != 3)
+         {
+           // (inside other edges a vertex held one way drops the piece on
+@@ -3039,17 +3079,21 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aMFVanished;
+   NCollection_List<TopoDS_Shape>                         aLAcross;
+   //--------------------------------------------------------------------
+-  // (mitcad#4473) The arc join: a face with a tube along an edge whose
+-  // offset vanishes all the same (a notch's side or bottom narrower than
+-  // the wall, between the tube along its edge to the notch's back wall and
+-  // the offset of the face across it: the tube's edge on its offset lies
+-  // past its section with that face's offset) is never dropped, nor are
+-  // the tubes along its edges met by the offsets beyond it: the offset
+-  // comes out invalid, or valid without the notch at all. Such an offset
+-  // fails, named. Not with the complete intersection, which intersects
++  // (mitcad#4473, mitcad#4482) The arc join: a face with a tube along an
++  // edge whose offset vanishes all the same (a notch's side or bottom
++  // narrower than the wall, between the tube along its edge to the notch's
++  // back wall and the offset of the face across it: the tube's edge on its
++  // offset lies past its section with that face's offset) is dropped; the
++  // tubes along its edges, and the spheres at its corners, are cut by the
++  // offsets of the faces across it (BuildOffsetByArc, Intersection3D),
++  // where each of its pairs is a tube's edge and an edge where the offsets
++  // meet, the tube's other face kept. Where not, such an offset fails, named
++  // (mitcad#4473). Not with the complete intersection, which intersects
+   // every offset with every other (OCCT's offset/shape_type_a/A2).
+   //--------------------------------------------------------------------
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aMFBesideTube;
++  // (mitcad#4482) the faces beside a tube dropped, and the removed faces
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aMFDroppedBesideTube, aMFRemoved;
+   if (!myThickening && !(myInter && myIsPlanar && myJoin == GeomAbs_Intersection)
+       && (std::abs(myOffset) > Precision::Confusion() || !myFaceOffset.IsEmpty()))
+   {
+@@ -3071,14 +3115,17 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+                        aCapOfEdge,
+                        aMFVanished,
+                        aLAcross,
+-                       myJoin == GeomAbs_Arc && !myInter ? &aMFBesideTube : nullptr);
++                       myJoin == GeomAbs_Arc && !myInter ? &aMFBesideTube : nullptr,
++                       &aMFDroppedBesideTube);
+     // (the removed faces get no offset)
+     for (int i = 1; i <= myFaces.Extent(); ++i)
+     {
+       aMFBesideTube.Remove(myFaces(i));
++      aMFRemoved.Add(myFaces(i));
+     }
+     if (!aMFBesideTube.IsEmpty())
+     {
++      // (faces beside a tube whose offset vanishes that cannot be dropped)
+       myError = BRepOffset_VanishingBesideTube;
+       return;
+     }
+@@ -3304,6 +3351,26 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+   {
+     return;
+   }
++  if (!aMFDroppedBesideTube.IsEmpty())
++  {
++    //------------------------------------------------------------------
++    // (mitcad#4482) Faces beside a tube are dropped where the faces round
++    // them keep their offsets. Where another face's offset turned over or
++    // degenerated (a boss thinner than twice the wall, its side's offset a
++    // cylinder of negative radius) the feature collapses as a whole, which
++    // dropping those faces does not build: the offset fails, named, as
++    // before (mitcad#4473).
++    //------------------------------------------------------------------
++    for (TopExp_Explorer aExpF(myFaceComp, TopAbs_FACE); aExpF.More(); aExpF.Next())
++    {
++      const TopoDS_Shape& aF = aExpF.Current();
++      if (!aMFVanished.Contains(aF) && !aMFRemoved.Contains(aF) && !myInitOffsetFace.HasImage(aF))
++      {
++        myError = BRepOffset_VanishingBesideTube;
++        return;
++      }
++    }
++  }
+   //-----------------
+   // Auto unwinding.
+   //-----------------
+@@ -4413,6 +4480,14 @@ static gp_Vec AcrossEdge(const TopoDS_Edge& theE, const double theT, const gp_Ve
+ //! theStrict: the images coincide within 1e-7 as whole vectors, as before
+ //! mitcad#3527; else within the tolerance of CollapseTolerance and across
+ //! the edge (AcrossEdge).
++//! theSkipPastEnds (mitcad#4482): where the face does not vanish at every
++//! station, it vanishes too where it does at every station whose nearest
++//! point of theEB lies inside it, at least three: the others lie past an end
++//! of theEB, where the face's opposite side is another edge (a notch's side
++//! whose edge to the back wall runs on up a rounding, while its edge on the
++//! cylinder ends where the rounding starts). thePartlyInsideOut, if given,
++//! is set where the face does not vanish so but turns inside out apart at
++//! some stations.
+ static int VanishesBetween(
+   const TopoDS_Face&                                                                   theF,
+   const TopoDS_Edge&                                                                   theEA,
+@@ -4424,7 +4499,9 @@ static int VanishesBetween(
+   const double                                                              theOffset,
+   const VanishingPairs*                                                     theVanishing   = nullptr,
+   int*                                                                      theNbInsideOut = nullptr,
+-  const bool                                                                theStrict      = false)
++  const bool                                                                theStrict      = false,
++  const bool                                                                theSkipPastEnds = false,
++  bool*                                                                     thePartlyInsideOut = nullptr)
+ {
+   double                         aFA, aLA, aFB, aLB;
+   const occ::handle<Geom_Curve>& aCA = BRep_Tool::Curve(theEA, aFA, aLA);
+@@ -4436,6 +4513,8 @@ static int VanishesBetween(
+   const double aDF = std::abs(FaceOffsetValue(theF, theFaceOffset, theOffset));
+   const int    aNbStations = 5;
+   int          aNbVanished = 0, aNbKept = 0, aNbInsideOut = 0;
++  // (the stations whose nearest point of theEB lies inside it, mitcad#4482)
++  int aNbVanishedInside = 0, aNbKeptInside = 0;
+   for (int i = 0; i < aNbStations; ++i)
+   {
+     const double aTA = aFA + (aLA - aFA) * (i + 0.5) / aNbStations;
+@@ -4457,16 +4536,19 @@ static int VanishesBetween(
+     // The nearest point of theEB (inside it or at an end)
+     double                      aTB   = aFB;
+     double                      aDist = aPA.Distance(aCB->Value(aFB));
++    bool                        bAtEnd = true;
+     GeomAPI_ProjectPointOnCurve aProj(aPA, aCB, aFB, aLB);
+     if (aProj.NbPoints() > 0 && aProj.LowerDistance() < aDist)
+     {
+-      aTB   = aProj.LowerDistanceParameter();
+-      aDist = aProj.LowerDistance();
++      aTB    = aProj.LowerDistanceParameter();
++      aDist  = aProj.LowerDistance();
++      bAtEnd = false;
+     }
+     if (aPA.Distance(aCB->Value(aLB)) < aDist)
+     {
+-      aTB   = aLB;
+-      aDist = aPA.Distance(aCB->Value(aLB));
++      aTB    = aLB;
++      aDist  = aPA.Distance(aCB->Value(aLB));
++      bAtEnd = true;
+     }
+     // Too wide a face to vanish at this offset
+     if (aDist > 10. * aDF)
+@@ -4498,13 +4580,24 @@ static int VanishesBetween(
+       {
+         ++aNbInsideOut;
+       }
++      if (!bAtEnd)
++      {
++        ++aNbVanishedInside;
++      }
+     }
+     else
+     {
+       ++aNbKept;
++      if (!bAtEnd)
++      {
++        ++aNbKeptInside;
++      }
+     }
+   }
+-  if (aNbVanished == aNbStations)
++  // Every station, or with theSkipPastEnds those whose nearest point lies
++  // inside theEB (at least three of them)
++  if (aNbVanished == aNbStations
++      || (theSkipPastEnds && aNbKeptInside == 0 && aNbVanishedInside >= 3))
+   {
+     if (theNbInsideOut)
+     {
+@@ -4512,6 +4605,11 @@ static int VanishesBetween(
+     }
+     return 1;
+   }
++  if (thePartlyInsideOut && aNbKept > 0 && aNbInsideOut > 0)
++  {
++    // (mitcad#4482) inside out apart at some stations, kept at others
++    *thePartlyInsideOut = true;
++  }
+   return aNbKept == aNbStations ? 0 : -1;
+ }
+ 
+@@ -4813,7 +4911,8 @@ static void FindVanishingFaces(
+   const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theCapOfEdge,
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                   theVanished,
+   NCollection_List<TopoDS_Shape>&                                           theAcross,
+-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theBesideTube)
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theBesideTube,
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theDropped)
+ {
+   // Face -> the pairs of its opposite edges across which it vanishes
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+@@ -4826,6 +4925,38 @@ static void FindVanishingFaces(
+   // tolerance, or apart only along the edge, count as one point: a rounding
+   // offset by its own radius, approximated or on a twisted side.
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aCollapsing;
++  // (mitcad#4482) The faces sharing an edge with a removed face: a face
++  // beside one of them may turn inside out in parts next to it, where the
++  // removed face, kept as the wall's end, cuts its offset (patch 4483).
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aBesideCaps;
++  for (NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aItC(theCapOfEdge);
++       aItC.More();
++       aItC.Next())
++  {
++    if (!theAnalyse.HasAncestor(aItC.Key()))
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator aItA(theAnalyse.Ancestors(aItC.Key())); aItA.More(); aItA.Next())
++    {
++      if (!aItA.Value().IsSame(aItC.Value()))
++      {
++        aBesideCaps.Add(aItA.Value());
++      }
++    }
++  }
++  // Whether a face shares an edge with one of those faces.
++  const auto aNextToBesideCap = [&](const TopoDS_Face& theF) {
++    for (TopExp_Explorer aExpE(theF, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++    {
++      const TopoDS_Face aG = OtherFace(theAnalyse, TopoDS::Edge(aExpE.Current()), theF);
++      if (!aG.IsNull() && aBesideCaps.Contains(aG))
++      {
++        return true;
++      }
++    }
++    return false;
++  };
+   const auto aJudgeWith = [&](const TopoDS_Face&   aF,
+                               const VanishingPairs* theVanishing,
+                               NCollection_List<TopoDS_Shape>& aPairs,
+@@ -4875,7 +5006,8 @@ static void FindVanishingFaces(
+     {
+       return;
+     }
+-    bool bTube = false;
++    bool bTube   = false;
++    bool bPartly = false; // (inside out between two edges only in parts)
+     if (theJoin == GeomAbs_Arc)
+     {
+       // a face with a tube along an edge stays (the tube would lose a side)
+@@ -4928,7 +5060,9 @@ static void FindVanishingFaces(
+                                        theOffset,
+                                        theVanishing,
+                                        theNbInsideOut,
+-                                       bStrict);
++                                       bStrict,
++                                       bTube, // (mitcad#4482)
++                                       bTube && theBesideTube != nullptr ? &bPartly : nullptr);
+       if (aRes == 1)
+       {
+         aPairs.Append(aEA);
+@@ -4937,12 +5071,21 @@ static void FindVanishingFaces(
+     }
+     if (bTube)
+     {
+-      // (mitcad#4473) a face beside a tube whose offset vanishes between two
+-      // edges of kept faces: the arc join cannot drop it. Not across an edge
+-      // of a removed face (the face is extended to that face, which gets no
++      // (mitcad#4473, mitcad#4482) a face beside a tube whose offset
++      // vanishes between two edges of kept faces vanishes: the tubes along
++      // its edges are cut by the offsets of the faces across it instead
++      // (theAcross takes the tube for a tube's edge). Not across an edge of
++      // a removed face (the face is extended to that face, which gets no
+       // offset to vanish against), nor between a seam and itself (a closed
+-      // face's sides in several edges, VanishesBetweenSides).
+-      for (NCollection_List<TopoDS_Shape>::Iterator aItP(aPairs); aItP.More(); aItP.Next())
++      // face's sides in several edges, VanishesBetweenSides), nor a removed
++      // face itself: those pairs are not taken, as before.
++      bool bCap = false;
++      for (int i = 1; i <= aLE.Length() && !bCap; ++i)
++      {
++        bCap = theCapOfEdge.IsBound(aLE(i)) && theCapOfEdge(aLE(i)).IsSame(aF);
++      }
++      NCollection_List<TopoDS_Shape> aKept;
++      for (NCollection_List<TopoDS_Shape>::Iterator aItP(aPairs); aItP.More() && !bCap; aItP.Next())
+       {
+         const TopoDS_Shape& aEA = aItP.Value();
+         aItP.Next();
+@@ -4950,11 +5093,19 @@ static void FindVanishingFaces(
+         if (!theCapOfEdge.IsBound(aEA) && !theCapOfEdge.IsBound(aEB) && !aEA.IsSame(aEB)
+             && !BRep_Tool::IsClosed(TopoDS::Edge(aEA), aF) && !BRep_Tool::IsClosed(TopoDS::Edge(aEB), aF))
+         {
+-          theBesideTube->Add(aF);
+-          break;
++          aKept.Append(aEA);
++          aKept.Append(aEB);
+         }
+       }
+-      aPairs.Clear();
++      aPairs = aKept;
++      if (!aPairs.IsEmpty() || (bPartly && !bCap && !aBesideCaps.Contains(aF) && !aNextToBesideCap(aF)))
++      {
++        // (a face inside out only in parts, a strip of the wall's offset
++        // turned over at its ends only, comes with no pairs: it is not
++        // dropped and fails the offset, named; not beside a removed face's
++        // neighbour, where the removed face cuts its offset)
++        theBesideTube->Add(aF);
++      }
+     }
+   };
+   // The face judged with the bar of 1e-7 on the whole of the images, as
+@@ -5061,6 +5212,65 @@ static void FindVanishingFaces(
+     }
+   }
+   //
++  // (mitcad#4482) A face beside a tube is dropped where each of its pairs is
++  // a tube's edge and an edge where the offsets meet by intersection, the
++  // tube's other face kept: the tube is cut by the offset of the face across
++  // the other edge. Those leave theBesideTube; the others (a face vanishing
++  // between edges of neither kind or both, as a thin neck's sides in a ring;
++  // or beside a tube whose other face vanishes too, as two slivers meeting
++  // at a corner) are not dropped and stay in it: the offset fails, named.
++  if (theBesideTube)
++  {
++    const ChFiDS_TypeOfConcavity aMeet = theOffset < 0. ? ChFiDS_Convex : ChFiDS_Concave;
++    NCollection_List<TopoDS_Shape> aBuilt;
++    for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aItB(*theBesideTube); aItB.More();
++         aItB.Next())
++    {
++      const TopoDS_Face&                    aF     = TopoDS::Face(aItB.Value());
++      const NCollection_List<TopoDS_Shape>* pPairs = aDMFPairs.Seek(aF);
++      if (pPairs == nullptr)
++      {
++        continue;
++      }
++      bool bOk = true;
++      for (NCollection_List<TopoDS_Shape>::Iterator aItP(*pPairs); aItP.More() && bOk; aItP.Next())
++      {
++        const TopoDS_Edge aEA = TopoDS::Edge(aItP.Value());
++        aItP.Next();
++        const TopoDS_Edge aEB    = TopoDS::Edge(aItP.Value());
++        const bool        bTubeA = IsTubeEdge(theAnalyse, aEA, theOffset);
++        const bool        bTubeB = IsTubeEdge(theAnalyse, aEB, theOffset);
++        if (bTubeA == bTubeB)
++        {
++          bOk = false;
++          break;
++        }
++        const TopoDS_Edge&                           aET = bTubeA ? aEA : aEB;
++        const TopoDS_Edge&                           aEM = bTubeA ? aEB : aEA;
++        const NCollection_List<BRepOffset_Interval>& aLI = theAnalyse.Type(aEM);
++        const TopoDS_Face                            aG  = OtherFace(theAnalyse, aET, aF);
++        bOk = !aLI.IsEmpty() && aLI.First().Type() == aMeet && !aG.IsNull() && !aDMFPairs.Contains(aG);
++      }
++      if (bOk)
++      {
++        aBuilt.Append(aF);
++      }
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator aItB(aBuilt); aItB.More(); aItB.Next())
++    {
++      theBesideTube->Remove(aItB.Value());
++      if (theDropped)
++      {
++        theDropped->Add(aItB.Value());
++      }
++    }
++    for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aItB(*theBesideTube); aItB.More();
++         aItB.Next())
++    {
++      aDMFPairs.RemoveKey(aItB.Value());
++    }
++  }
++  //
+   // (mitcad#3527) A collapsing face stays only where the faces beyond its
+   // other edges (the ends of the strip, the edges of no pair) vanish too: a
+   // rounding collapses as a whole at a wall of its radius. Where a piece of
+@@ -5191,12 +5401,19 @@ static void FindVanishingFaces(
+       aE[0] = TopoDS::Edge(aItP.Value());
+       aItP.Next();
+       aE[1] = TopoDS::Edge(aItP.Value());
+-      TopoDS_Face aG[2];
++      TopoDS_Shape aG[2];
+       for (int k = 0; k < 2; ++k)
+       {
+         TopoDS_Shape aCur = aF;
+         for (int aGuard = 0; aGuard < 100; ++aGuard)
+         {
++          if (theJoin == GeomAbs_Arc && IsTubeEdge(theAnalyse, aE[k], theOffset))
++          {
++            // (mitcad#4482) the tube along the edge is across: its key is
++            // the edge
++            aG[k] = aE[k];
++            break;
++          }
+           aG[k] = OtherFace(theAnalyse, aE[k], aCur);
+           if (aG[k].IsNull() && theCapOfEdge.IsBound(aE[k]))
+           {
+@@ -6424,6 +6641,27 @@ void BRepOffset_MakeOffset::BuildOffsetByArc(
+       // nor are the faces whose offset vanishes
+       continue;
+     }
++    // (mitcad#4482) The tube along an edge of a face whose offset vanishes:
++    // its edge on that offset is not taken (the offsets of the faces across
++    // the vanished face cut it, Intersection3D), and a tube between two
++    // such faces lies past them: it is not stored.
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aTubeEdgesOnVanished;
++    if (theVanished && SI.ShapeType() == TopAbs_EDGE && myAnalyse.HasAncestor(SI))
++    {
++      int aNbVanished = 0;
++      for (NCollection_List<TopoDS_Shape>::Iterator itA(myAnalyse.Ancestors(SI)); itA.More(); itA.Next())
++      {
++        if (theVanished->Contains(itA.Value()) && MapSF.IsBound(itA.Value()))
++        {
++          ++aNbVanished;
++          aTubeEdgesOnVanished.Add(MapSF(itA.Value()).Generated(SI));
++        }
++      }
++      if (aNbVanished > 1)
++      {
++        continue;
++      }
++    }
+ 
+     const TopoDS_Face& OF = It.Value().Face();
+     myInitOffsetFace.Bind(SI, OF);
+@@ -6441,7 +6679,11 @@ void BRepOffset_MakeOffset::BuildOffsetByArc(
+         //--------------------------------------------------------------------
+         const TopoDS_Edge&                           E = TopoDS::Edge(Exp.Current());
+         const NCollection_List<BRepOffset_Interval>& L = myAnalyse.Type(E);
+-        if (!L.IsEmpty() && L.First().Type() != RT && !IsEdgeToVanished(myAnalyse, E, theVanished))
++        // (mitcad#4482) an edge to a tube stays where the face across the
++        // tube vanishes: the tube is kept
++        if (!L.IsEmpty() && L.First().Type() != RT
++            && (!IsEdgeToVanished(myAnalyse, E, theVanished)
++                || (L.First().Type() == OT && MapSF.IsBound(E))))
+         {
+           TopAbs_Orientation OO          = E.Orientation();
+           TopoDS_Shape       aLocalShape = It.Value().Generated(E);
+@@ -6455,6 +6697,10 @@ void BRepOffset_MakeOffset::BuildOffsetByArc(
+     {
+       for (Exp.Init(OF.Oriented(TopAbs_FORWARD), TopAbs_EDGE); Exp.More(); Exp.Next())
+       {
++        if (aTubeEdgesOnVanished.Contains(Exp.Current()))
++        {
++          continue;
++        }
+         myAsDes->Add(OF, Exp.Current());
+       }
+     }
+@@ -6720,7 +6966,12 @@ void BRepOffset_MakeOffset::ToContext(
+           pSec->Append(NF);
+           continue;
+         }
+-        if (!L.IsEmpty() && L.First().Type() != RT && !IsEdgeToVanished(myAnalyse, E, theVanished))
++        // (mitcad#4482) an edge to a tube stays where the face across the
++        // tube vanishes: the tube is kept
++        if (!L.IsEmpty() && L.First().Type() != RT
++            && (!IsEdgeToVanished(myAnalyse, E, theVanished)
++                || (L.First().Type() != ChFiDS_Tangential && myAnalyse.HasAncestor(E)
++                    && (MapSF.IsBound(E) || myInitOffsetFace.HasImage(E)))))
+         {
+           if (Created.IsBound(OE))
+           {

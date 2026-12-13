@@ -174,6 +174,16 @@ are read.
   foot 10 mm from a spine of a ball's tube, so a blend's contact lines
   on a side face kept their charts' chords, which crossed the face's
   other edges by 17 µm, and healing cut the face in five).
+  Three parts of many blends took 14 minutes to read (mitcad#4516), nearly
+  all of it in the exact intersections' surface evaluations: each B-spline
+  evaluation allocated its de Boor triangles (now on the stack, its knot
+  span found by bisection, the same values to the last bit), each
+  evaluation looked its surface's fields up by name (now read once per
+  node), and a cliff-edge blend's edge was refined and continued again for
+  each of the blend's faces and each blend it supports (an intersection's
+  refined points and continuations are now kept per curve node, the
+  blend's edge per blend; a span's ends take the feet found for the chart's
+  points instead of searching them again).
   SP-curves (curves in a surface's parameters, on the fins of
   tolerant edges) exactly as a B-spline on a plane, else through points
   of the surface along them, an interval halved while its middle lies

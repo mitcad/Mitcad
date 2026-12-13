@@ -211,6 +211,36 @@ void test_error_text() {
   CHECK(!d::check_finding(body).has_value());
 }
 
+// (mitcad#4417) An operation with no operands to look at (a fillet whose
+// result the checker rejects) says what is wrong from the finding alone:
+// "fillet produced an invalid shape: the outline of a face of the result
+// does not close up", the checker's names in the detail only, the face
+// painted; a finding the words have nothing for leaves the generic message.
+void test_fillet_result_words() {
+  const TopoDS_Shape body = cylinder();
+  const d::CheckFinding finding = open_outline(side_face(body));
+  const d::InvalidCause cause = d::invalid_result_cause(finding);
+  CHECK(cause.words == "the outline of a face of the result does not close up");
+  CHECK(cause.places.size() == 1);
+  const std::string text = d::invalid_error("fillet", finding, [](const d::CheckFinding& found) {
+    return d::invalid_result_cause(found);
+  });
+  const std::string message = text.substr(0, text.find('\n'));
+  CHECK(message == "fillet produced an invalid shape: the outline of a face of the result does not close up");
+  CHECK(!has(message, "BRepCheck"));
+  CHECK(has(text, "BRepCheck_UnorientableShape; its wire: BRepCheck_NotClosed"));
+  CHECK(has(text, "\"kind\":\"point\""));
+  d::CheckFinding other;
+  other.shape = side_face(body);
+  other.status = BRepCheck_InvalidPolygonOnTriangulation;
+  other.kind = "edge";
+  other.text = " (edge: BRepCheck_InvalidPolygonOnTriangulation)";
+  const std::string plain = d::invalid_error("fillet", other, [](const d::CheckFinding& found) {
+    return d::invalid_result_cause(found);
+  });
+  CHECK(plain.substr(0, plain.find('\n')) == "fillet produced an invalid shape");
+}
+
 // A finding the checker keeps only in the context of the shape holding the
 // faulty one (OCCT's check prints it as one shape "on" another): a box's
 // shell with one face turned the wrong way, in its solid.
@@ -518,6 +548,7 @@ MITCAD_BUNDLED_TEST(invalid_boolean_words) {
   test::guarded("test_tool_along_the_seam", test_tool_along_the_seam);
   test::guarded("test_hole_along_the_seam_under_a_rounding", test_hole_along_the_seam_under_a_rounding);
   test::guarded("test_notch_past_the_closing_point", test_notch_past_the_closing_point);
+  test::guarded("test_fillet_result_words", test_fillet_result_words);
   if (test::failures == 0) {
     std::puts("test_invalid_boolean_words: all checks passed");
   }

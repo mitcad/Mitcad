@@ -1755,13 +1755,19 @@ fn add_constraint_edit(
         edit.add_constraint_if_safe(constraint)?;
         return Ok(());
     }
-    let before = edit.solved().ok().map(|s| s.status);
+    let solved_before = edit.solved().ok();
     // Two curve ends made coincident become one point (mitcad#260).
     let merge = edit.coincident_merge(&constraint);
     let id = edit.add_constraint(constraint);
     // A curve of a kind it does not take is refused in words before the
     // solve (mitcad#2114).
     edit.def.check_new_constraint(id)?;
+    // A point put on a circle, an arc or an ellipse goes to the place on it
+    // nearest where it stood, the curve held still (mitcad#4497).
+    if let Some(solved) = &solved_before {
+        edit.place_on_round(id, solved);
+    }
+    let before = solved_before.map(|s| s.status);
     if let Some((keep, drop)) = merge {
         edit.merge_coincident(id, keep, drop)?;
         *joined = Some(json!({

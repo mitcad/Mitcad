@@ -13,9 +13,11 @@
 // edges cut used to be found in the face's leftover too, and Extrude1 made
 // a flat bar 195 mm wide beside the tube. Here:
 //   - the design as saved (195 mm): Extrude1's body is the tube alone, the
-//     ring's area times 1450 mm, Extrude2 computes, and no feature fails
-//     but Joint4, which may tell that its edge on Extrude1's end is
-//     ambiguous between two arcs of the tube's outer circle;
+//     ring's area times 1450 mm, Extrude2 computes, and no feature fails:
+//     Joint4, whose edge on Extrude1's end the names leave between two
+//     arcs of the tube's outer circle, takes that circle (mitcad#4490)
+//     without a warning (mitcad#4547): both arcs give it the circle it
+//     meant, so there is nothing to tell and nothing for Auto Fix to do;
 //   - the profile 250 mm long again: the same tube, Extrude1 without a
 //     warning;
 //   - 195 mm again: as saved.
@@ -49,6 +51,7 @@ void check(bool condition, const char* expression, int line) {
 
 const char* const kExtrude1 = "F28";
 const char* const kExtrude2 = "F30";
+const char* const kJoint4 = "F32";
 const char* const kLength = "d5";
 
 // The ring of Sketch1: outer diameter 2.5 in, inner 57.5 mm; Extrude1 takes
@@ -128,14 +131,15 @@ void tube_alone(const mitcad::Document& document, const char* state) {
     const std::string profiles(document.query(R"({"query": "profiles", "sketch": "F29"})"));
     std::printf("%s: Sketch2's profiles %s\n", state, profiles.substr(0, 6000).c_str());
   }
-  // No other feature fails, but Joint4 may tell that its edge is
-  // ambiguous. Its edge is the outer arc of a ring piece beyond a long edge
-  // of the face (named after Extrude1's end face and the circle's segment
-  // between two crossings with that edge). With the face shorter, the
-  // circle meets the end's projection instead, and Extrude1's end has two
-  // arcs of that circle; the names cannot tell which one held the old arc
-  // (mitcad#1612: the person picks it again). Before mitcad#4410 the edge
-  // was found on the flat bar's end instead.
+  // No feature fails, Joint4 neither (mitcad#4490). Its edge is the outer
+  // arc of a ring piece beyond a long edge of the face (named after
+  // Extrude1's end face and the circle's segment between two crossings with
+  // that edge). With the face shorter, the circle meets the end's
+  // projection instead, and Extrude1's end has two arcs of that circle,
+  // which the names cannot tell apart; both are arcs of one circle, and a
+  // joint reads only a circular edge's centre and axis, so the joint takes
+  // the circle, without a question. Before mitcad#4410 the edge was found
+  // on the flat bar's end instead.
   int failing = 0;
   for (const char* uid : {"F12", "F13", "F18", "F23", "F25", "F26", "F27", "F28", "F29", "F30", "F31",
                           "F32", "F33", "F34", "F37", "F38", "F39", "F40"}) {
@@ -144,29 +148,38 @@ void tube_alone(const mitcad::Document& document, const char* state) {
       continue;
     }
     ++failing;
-    const bool joint4_ambiguous = std::string(uid) == "F32" &&
-                                  contains(entry, " is ambiguous after a sketch change") &&
-                                  contains(entry, "F28:side(c10[c1,c1]#0)") &&
-                                  contains(entry, "F28:side(c10[c1,c1]#1)");
-    CHECK(joint4_ambiguous);
-    if (!joint4_ambiguous) {
-      std::printf("%s: %s %s\n", state, uid, entry.substr(0, 3000).c_str());
-    }
+    std::printf("%s: %s %s\n", state, uid, entry.substr(0, 3000).c_str());
   }
+  CHECK(failing == 0);
+  const std::string joint4 = timeline_entry(document, kJoint4);
+  CHECK(!joint4.empty());
+  CHECK(!contains(joint4, "ambiguous"));
   const std::string timeline(document.query(R"({"query": "timeline"})"));
   std::size_t errors = 0;
   for (std::size_t at = timeline.find(R"("status":"error")"); at != std::string::npos;
        at = timeline.find(R"("status":"error")", at + 1)) {
     ++errors;
   }
-  // Every failing feature is among those listed above.
-  CHECK(errors == static_cast<std::size_t>(failing));
+  CHECK(errors == 0);
+}
+
+// Joint4 at the shorter length: it computes on an arc of the circle the end
+// cuts now, without a warning (mitcad#4547): the arcs its name ties are
+// arcs of the one circle it meant, which is all a joint origin reads.
+void joint4_on_the_circle(const mitcad::Document& document, const char* state) {
+  const std::string joint4 = timeline_entry(document, kJoint4);
+  std::printf("%s: Joint4 %s\n", state, joint4.substr(0, 1500).c_str());
+  CHECK(!contains(joint4, R"("status":"error")"));
+  CHECK(!contains(joint4, " found again "));
+  CHECK(!contains(joint4, " found as "));
+  CHECK(contains(joint4, R"("status":"ok")"));
 }
 
 void shorten(const fs::path& design) {
   rust::Box<mitcad::Document> document = mitcad::load_document(read_text(design));
   document->command(R"({"cmd": "recompute"})");
   tube_alone(*document, "195 mm as saved");
+  joint4_on_the_circle(*document, "195 mm as saved");
 
   set_length(*document, 250.0);
   tube_alone(*document, "250 mm");
@@ -174,6 +187,7 @@ void shorten(const fs::path& design) {
 
   set_length(*document, 195.0);
   tube_alone(*document, "195 mm again");
+  joint4_on_the_circle(*document, "195 mm again");
 }
 
 } // namespace

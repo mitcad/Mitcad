@@ -94,9 +94,7 @@ wait-log '^Timeline in its own window: '
 expect-setting view/timelineHidden false
 wait-idle
 sleep 300
-# Floating: the TimelineWindow, "Timeline"; Docked: the floated dock, whose
-# title also names its design ("Timeline — Untitled", mitcad#3634).
-focus-dialog '^Timeline( — .+)?$'
+focus-dialog '^Timeline$'
 mark
 key alt+shift+t
 wait-log '^Timeline hidden \(Alt\+Shift\+T\)$'

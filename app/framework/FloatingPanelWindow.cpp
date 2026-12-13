@@ -12,6 +12,7 @@
 #include <QTimer>
 #include <QWidget>
 #include <QWindow>
+#include <QWindowStateChangeEvent>
 #include <QtLogging>
 
 #include <utility>
@@ -157,6 +158,15 @@ FloatingPanelWindow::FloatingPanelWindow(QDockWidget* dock) : QObject(dock), m_d
   dock->installEventFilter(this);
   connect(dock, &QDockWidget::topLevelChanged, this, [this] { schedule(); });
   connect(dock, &QDockWidget::featuresChanged, this, [this] { schedule(); });
+  // View › Panels and the window's menu of its panels (the dock's own
+  // action): Qt shows a hidden dock when its entry is turned on, not one
+  // whose window the system minimized, though Qt turned the entry off for
+  // that one too (mitcad#4555). Run after Qt's own handler.
+  connect(dock->toggleViewAction(), &QAction::triggered, this, [this](bool on) {
+    if (on) {
+      showAgain(m_dock);
+    }
+  });
   if (dock->isFloating()) {
     schedule();
   }
@@ -234,6 +244,28 @@ bool FloatingPanelWindow::isOwnedByMainWindow(const QDockWidget* dock) {
          dock->windowHandle()->transientParent() == owner->windowHandle();
 }
 
+bool FloatingPanelWindow::hiddenBySystem(const QDockWidget* dock) {
+  return dock != nullptr && dock->isFloating() && !dock->isHidden() && dock->isMinimized();
+}
+
+bool FloatingPanelWindow::showAgain(QDockWidget* dock) {
+  if (!hiddenBySystem(dock)) {
+    return false;
+  }
+  // No longer minimized: on X11 a map request, which the window manager
+  // takes as the window wanted on the screen again. Qt then sends the
+  // dock's Show, which turns its entry on.
+  dock->setWindowState(dock->windowState() & ~Qt::WindowMinimized);
+  if (!dock->isVisible()) {
+    dock->show();
+  }
+  dock->raise();
+  dock->activateWindow();
+  qInfo().noquote() << QStringLiteral("Floating panel %1: shown again after the system hid its window")
+                           .arg(dock->objectName());
+  return true;
+}
+
 bool FloatingPanelWindow::eventFilter(QObject* watched, QEvent* event) {
   if (m_waitedOwner != nullptr && watched == m_waitedOwner.data() && watched != m_dock) {
     // The main window has its native window now: the panel can be owned.
@@ -249,9 +281,20 @@ bool FloatingPanelWindow::eventFilter(QObject* watched, QEvent* event) {
     case QEvent::Show:
       // Sent before the window is shown on the screen: owned before the
       // system sees it (Windows takes the owner, Wayland the parent and X11
-      // the task bar's state when the window is shown).
+      // the task bar's state when the window is shown). A spontaneous Show
+      // is the system's showing a window it had minimized: mapped already.
       if (isSystemWindow(m_dock)) {
-        own(true);
+        own(!event->spontaneous());
+      }
+      // Shown by MitCad (the Start page left, its design's tab chosen, View
+      // › Panels) after the system had minimized its window: on the screen,
+      // not mapped minimized again, which only its entry turned off told
+      // (mitcad#4555). After own: the task bar's state is the window's
+      // before the system sees it again.
+      if (!event->spontaneous() && m_dock->isWindow() && m_dock->isMinimized()) {
+        m_dock->setWindowState(m_dock->windowState() & ~Qt::WindowMinimized);
+        qInfo().noquote() << QStringLiteral("Floating panel %1: shown again, no longer minimized")
+                                 .arg(m_dock->objectName());
       }
       // Floated with its Float button, by the window's menu or a restored
       // arrangement, or dropped after a drag out of its dock (Qt shows it
@@ -263,6 +306,17 @@ bool FloatingPanelWindow::eventFilter(QObject* watched, QEvent* event) {
         lendShortcuts();
       }
       break;
+    case QEvent::WindowStateChange: {
+      // The system's minimizing and restoring of the panel's window
+      // (mitcad#4555): its View › Panels entry goes off and on with it.
+      const bool was = static_cast<const QWindowStateChangeEvent*>(event)->oldState().testFlag(Qt::WindowMinimized);
+      if (m_dock->isWindow() && was != m_dock->isMinimized()) {
+        qInfo().noquote() << QStringLiteral("Floating panel %1: %2")
+                                 .arg(m_dock->objectName(), m_dock->isMinimized() ? QStringLiteral("minimized")
+                                                                                  : QStringLiteral("no longer minimized"));
+      }
+      break;
+    }
     default:
       break;
     }

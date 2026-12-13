@@ -25,6 +25,7 @@
 #include "../commands/EditOptionsCommand.hpp"
 #include "../commands/MountCommands.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "ThreadLibraryDialog.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/ModelMessages.hpp"
@@ -142,6 +143,26 @@ void MainWindow::registerLibraryCommands() {
   // The Library Manager and Submit to Community Library (mitcad#2776,
   // files/MainWindowLibraryManager.cpp).
   registerLibraryManagerCommands();
+  // Thread Library… (mitcad#4520): thread sizes of one's own in My library
+  // and This project, one window, raised again when it is open.
+  CommandDef threads = def("tools.thread_library", tr("Thread Library…"), "thread",
+                           tr("Your own thread sizes: create, edit, import, export and update them"), [this] {
+                             auto* open = findChild<ThreadLibraryDialog*>(QStringLiteral("threadLibrary"));
+                             if (open == nullptr) {
+                               open = new ThreadLibraryDialog(
+                                   *this, [this](const QJsonObject& request) { return queryOrError(request); }, this);
+                               open->setAttribute(Qt::WA_DeleteOnClose);
+                             } else {
+                               open->refresh();
+                             }
+                             open->show();
+                             open->raise();
+                             open->activateWindow();
+                           });
+  threads.keywords = {QStringLiteral("thread"), QStringLiteral("threads"), QStringLiteral("thread size"),
+                      QStringLiteral("my library"), QStringLiteral("library")};
+  threads.enabled = [this] { return m_controller != nullptr; };
+  m_registry->add(threads);
 }
 
 void MainWindow::updateLibrariesAtStart() {
@@ -172,6 +193,7 @@ void MainWindow::prepareLibraryMenuActions() {
       {"tools.library_manager", tr("Library Ma&nager…")},
       {"tools.submit_community_library", tr("Submit to &Community Library…")},
       {"tools.material_library", tr("&Material Library…")},
+      {"tools.thread_library", tr("Thr&ead Library…")},
       {"tools.printer_library", tr("P&rinter Library…")},
       {"tools.process_library", tr("Pr&ocess Library…")},
       // The CNC machines and their tools (mitcad#2839).
@@ -340,6 +362,9 @@ void MainWindow::showLibraryParts() {
   const QJsonArray list =
       queryObject({{QStringLiteral("query"), QStringLiteral("parts_list")}}).value(QStringLiteral("rows")).toArray();
   LibraryPartsDialog dialog(parts, list, this);
+  // Check for Newer Versions asks MitCad Cloud for the Community
+  // libraries' versions while it is on (mitcad#4192).
+  dialog.setCommunity(m_cloud != nullptr && m_cloud->enabled() ? m_cloud->community() : nullptr);
   prepareModal(&dialog);
   if (execDialog(&dialog) != QDialog::Accepted || !canChangeModel()) {
     return;

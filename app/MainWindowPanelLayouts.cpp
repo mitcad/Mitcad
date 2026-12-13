@@ -23,14 +23,15 @@
 #include "framework/ChromeStyle.hpp"
 #include "framework/DesignTags.hpp"
 #include "framework/DockState.hpp"
+#include "framework/FloatingPanelWindow.hpp"
 #include "framework/PanelLayouts.hpp"
 #include "framework/SettingsTransfer.hpp"
 
 namespace mitcad {
 namespace {
 
-// The separator between a floating panel's own name and its design's in
-// its title bar: "Browser — Bracket".
+// The separator between a frameless floating panel's own name and its
+// design's in its title row: "Projects — Bracket".
 const QString& titleSeparator() {
   static const QString separator = QStringLiteral(" — ");
   return separator;
@@ -186,7 +187,9 @@ void MainWindow::updateDesignCue() {
         plain = current;
       }
       dock->setProperty("mitcadPanelTitle", plain);
-      const QString wanted = dock->isFloating() && !name.isEmpty() ? plain + titleSeparator() + name : plain;
+      // Framed panels show the design cue separately inside the window.
+      const bool combinedTitle = dock->isFloating() && !FloatingPanelWindow::installedOn(dock) && !name.isEmpty();
+      const QString wanted = combinedTitle ? plain + titleSeparator() + name : plain;
       dock->setProperty("mitcadPanelCueTitle", wanted);
       if (current != wanted) {
         dock->setWindowTitle(wanted);
@@ -383,6 +386,10 @@ void MainWindow::coverFloatingPanels(const QList<QRect>& frames) {
       newly << name;
     }
   }
+  // One hidden for good while covered (keepDockHidden) keeps its frame in
+  // m_coveredFrames until this design is the active one again: shown again
+  // before that, it stays covered and the next call here weighs its place
+  // (showDocksAgain, mitcad#4494).
   m_coveredDocks = covered;
   if (!newly.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Floating panels covered by the active design's: %1 (%2)")

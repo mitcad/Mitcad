@@ -819,6 +819,45 @@ the panel's loop), `spatial_loop_plane_4223_tests`
 `cli.f3d_straight_run_chamfer`, and `f3d.corpus_designs` for the
 reported design once it comes in fully parametric.
 
+## Tangency ends, angular sectors and fixed points the file stores (mitcad#4377)
+
+Three facts of a sketch decide which solution the solver takes, and the
+import read or guessed them only in part:
+
+- **Tangency ends.** A tangent or smooth relation of the tangency class
+  (`24DB790E`) stores three bytes before its sketch reference: for its
+  two curves in their stored order, the end each touches at (1 its stored
+  start, 0 its end) and whether their directions agree there. The decoder
+  gives them as the constraint's `_f3d.tangency`; the replay makes the
+  point where both named ends are (one point, or two within the
+  import's 0.01 mm) the `tangent`'s or `smooth`'s `at` (commands.md,
+  mitcad#783), so that where the curves meet at more than one point the
+  tangent holds at the file's. Named ends that are apart, a whole circle
+  and a tangency of the shared class (no bytes) keep the relation as
+  before. The side the tangent keeps follows the sketch's geometry when
+  it is added, which is the file's, so the direction byte is kept in
+  `_f3d` only.
+- **Angular sectors.** An angular dimension stores its measurement after
+  its operands: the angle, a quadrant, two points of each line and a
+  point of its arc (`_f3d.angular`, `mitcad_dump::AngularMeasurement`;
+  read only when the angle is what the quadrant says of the points, to
+  1e-6 rad). The replay takes the angle's side from it
+  (`stored_angle_side`): the quadrant reverses neither ray, the first, both
+  or the second, and of that side and the opposite one (the same angle)
+  the one the stored arc point is in. The text position decides only
+  for a file without the measurement (mitcad#296).
+- **Fixed points.** A sketch point with flag lane 3 set and lanes 4 and 5
+  clear (class version 11) is a point the user fixed, besides the
+  sketch's origin (lanes 3 and 5, mitcad#641): `isFixed`, a fixed point of
+  the sketch (`point_is_fixed`).
+
+Tests: `sketch::relations_tests` (`mitcad-f3d-decode`: the lanes of the
+reference model `con_fix`'s fixed points, the bytes of `con_smooth`'s
+smooth relation, the measurement of `dim_angular`, and the forms not
+read) and `sketch::stored_relations_tests` (`mitcad-import-replay`: the
+tangent's `at` at the named ends, none for ends apart or without the
+bytes; the stored sector against the text's guess; a fixed point).
+
 ## Faces lying on each other, facing opposite ways (mitcad#4383)
 
 A face input of the file is found among the replay's faces through its
@@ -832,3 +871,65 @@ removed the split face of a split's corner piece had been given the other,
 larger piece.
 
 Tests: `split_face_side_4383_tests` (`mitcad-import`).
+
+## The stored tangency, angular and fixed-point facts measured on the corpus (mitcad#4546)
+
+mitcad#4377's three sketch facts were measured with the import lab: the
+38 files of the sketch-dims fallback class (the coverage run of
+8.12.2026) imported in full, and the 1069 files of that coverage run
+(the corpus, its inserted documents and the 509 reference models)
+decoded with the replay cut short after a second (`--time-limit 1
+--no-references`), which is enough for the decoder's lanes and the
+sketches it reached:
+
+- **The class.** The item each file failed on first in the 8.12 run (a
+  sketch, a construction plane or an assembly relation) comes in
+  parametric in 37 of the 38 files; the one left is a construction plane
+  held fixed (`a fixed plane`), which none of the three facts touch. Of
+  those first items only two sketches hold one of the facts (the smooth
+  relation of `con_smooth` and an angle of quadrant 1); both come in
+  parametric and the features on them verify. What the files still lack
+  belongs to other classes: a joint that moves an inserted component by
+  1.7 mm, fillets and a revolve that fall back, and final bodies that
+  differ from the file's (for example a face the file keeps as one plane
+  that the replay keeps as two, within micrometres).
+- **Angular sectors.** 264 stored measurements in 108 files: quadrant 0
+  111, 1 50, 2 52, 3 51. 254 lie in the sector of their own arc point,
+  which the decoder does not use to read the quadrant, so the reading of
+  quadrant 1 as "the first ray reversed" and 3 as "the second" stands on
+  48 and 51 samples (and a design whose quadrant-1 sketch the next
+  feature verifies on). The others: one standard screw's 11.7° angle
+  (quadrant 0, its arc drawn in sector 1, in 7 copies of the screw), two
+  41° angles of one design (quadrant 1, arcs in sectors 0 and 2) and a
+  180° angle (its arc point on the lines). Each of those designs comes in
+  with the file's solids, so the quadrant decides (the stored angle is the
+  one the quadrant's rays make, which the decoder checks) and the arc
+  point only picks between a side and the one opposite it.
+- **Tangency bytes.** Five files store them: `con_smooth`, a gear in three
+  versions (two relations each, `1 0 1`, held at the named ends) and a
+  hanger (`0 0 0`, the named ends apart, so the tangent holds where the
+  curves touch, as before; its sketch is parametric and its extrusion
+  verifies). Every other tangency is of the shared relation class. No
+  sketch needs the direction byte; it stays in `_f3d`.
+- **Fixed points.** No point sets lane 1 or 2 together with lane 3, and
+  lane 2 is never set; lane 1 is set on 1608 points without lane 3, which
+  the rule leaves free. Lane 3 alone (a point the user fixed) is only on
+  the two fixed points of `con_fix`. Lanes 3 and 4 together (1314 points,
+  139 of them with lane 0 too) are taken as free; no stored data of the
+  corpus says whether they are fixed (the design dumps beside the corpus
+  hold no `isFixed`); in the class's files they are in one inserted
+  document, whose sketches come in parametric and whose first difference
+  from the file is a face split, not a sketch that moved. The decoder's
+  rule is unchanged.
+
+The import's trace (`MITCAD_IMPORT_TRACE`) prints what this was measured
+from: `f3d: sketch object …: point … lanes […]` for each sketch point with
+lane 3 set and lane 5 clear, or with lane 1 or 2 set (and whether the
+decoder takes it as fixed), `import:   fixed point …` for each point the
+replay fixes off the sketch's origin, `import:   tangency …: bytes […]`
+for each relation with tangency bytes and the `at` it gave, and
+`import:   angle …: stored quadrant … (arc in sector …)` with the sector
+the stored arc point lies in (`stored_arc_sector`).
+
+Tests: `a_stored_arc_point_names_its_sector`
+(`sketch::stored_relations_tests`, `mitcad-import-replay`).

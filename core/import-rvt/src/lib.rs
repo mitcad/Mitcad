@@ -59,6 +59,7 @@ pub mod links;
 pub use outcome::Outcome;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::json;
@@ -242,9 +243,56 @@ pub struct Report {
     pub openings_cut: usize,
     pub openings_missing: BTreeMap<String, usize>,
     pub openings_missing_lines: Vec<String>,
+    /// Where the import's time went (mitcad#4561): seconds per step, summed
+    /// over the elements as the import ran (see [`TIME_STEPS`]).
+    pub times: BTreeMap<String, f64>,
     /// A line for every element imported.
     pub elements: Vec<ElementLine>,
 }
+
+/// The steps of [`Report::times`] (mitcad#4561), each the seconds spent in
+/// it, in the order the import goes through them:
+/// - `read`, `reference`, `linked_models`: the project's file read, the IFC
+///   reference imported and measured, the linked models read (by the
+///   caller that does them, `mitcad-ffi`);
+/// - `levels_and_grids`: the levels' components, planes and grids;
+/// - `plans`: the elements' plans made from their parameters;
+/// - `kept_geometry`: the geometry the file keeps of each element meshed,
+///   to check its features against;
+/// - `prepared_items`: the items the kernel builds beforehand (breps);
+/// - `feature_batches`: the features added and recomputed, batch by batch;
+///   of it, `feature_evaluation` is the time the recomputes spent in the
+///   features themselves (the rest is the commands' own work);
+/// - `checks`: the built bodies measured and checked;
+/// - `results`: the checked elements' cuts that remove nothing suppressed,
+///   their lines, openings and properties gathered;
+/// - `fallbacks`: the other elements' meshes and boxes;
+/// - `group_copies`: the members groups place away from their definitions;
+/// - `base_features`: the levels' base features of those bodies;
+/// - `properties`: the elements' properties added;
+/// - `links`: the linked models' elements imported (whose steps count in
+///   the steps above as well).
+///
+/// The steps leave out only small parts of the import's time (its
+/// grouping of the elements by level, its notes).
+pub const TIME_STEPS: [&str; 16] = [
+    "read",
+    "reference",
+    "linked_models",
+    "levels_and_grids",
+    "plans",
+    "kept_geometry",
+    "prepared_items",
+    "feature_batches",
+    "feature_evaluation",
+    "checks",
+    "results",
+    "fallbacks",
+    "group_copies",
+    "base_features",
+    "properties",
+    "links",
+];
 
 /// Where the placed groups place their members (mitcad#333): each placed
 /// group's (`ElementGroup`) geometry places its members' by their element
@@ -988,7 +1036,25 @@ fn feature_bodies<K: Kernel>(
     bodies
 }
 
+/// Adds a step's time to a report's [`Report::times`] (mitcad#4561).
+pub fn add_time(report: &mut Report, step: &str, time: Duration) {
+    *report.times.entry(step.to_owned()).or_default() += time.as_secs_f64();
+}
+
 impl<K: Kernel> Importer<'_, '_, K> {
+    /// Adds the time since `start` to the import's step `step`
+    /// ([`Report::times`]).
+    fn took(&mut self, step: &str, start: Instant) {
+        add_time(&mut self.report, step, start.elapsed());
+    }
+
+    /// Adds the time the last recompute spent in the features it evaluated
+    /// to `feature evaluation` ([`Report::times`]).
+    fn took_evaluation(&mut self) {
+        let evaluated: Duration = self.document.stats().times.iter().sum();
+        add_time(&mut self.report, "feature_evaluation", evaluated);
+    }
+
     /// An element's properties on its bodies (mitcad#496), added at the
     /// end of the import.
     fn element_properties(
@@ -1179,11 +1245,14 @@ impl<K: Kernel> Importer<'_, '_, K> {
         let up = shift * FOOT_MM;
         let moved =
             |(lo, hi): Bbox| -> Bbox { ([lo[0], lo[1], lo[2] + up], [hi[0], hi[1], hi[2] + up]) };
+        let meshing = Instant::now();
         let (kept, kept_box) = self.kept(model, e);
+        self.took("kept_geometry", meshing);
         let kept = kept.map(|(v, b)| (v, moved(b)));
         let kept_box = kept_box.map(moved);
+        let preparing = Instant::now();
         let kernel = self.document.kernel();
-        Pending {
+        let pending = Pending {
             e,
             kept,
             kept_box,
@@ -1208,7 +1277,9 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 .into_iter()
                 .map(|(what, t)| (what, mitcad_import_ifc::build::prepare(kernel, t)))
                 .collect(),
-        }
+        };
+        self.took("prepared_items", preparing);
+        pending
     }
 
     /// Adds the features of the pending elements (of those `only` keeps)
@@ -1347,7 +1418,12 @@ impl<K: Kernel> Importer<'_, '_, K> {
             .iter_mut()
             .map(|p| std::mem::take(&mut p.line))
             .collect();
-        let mut verdicts: Vec<Verdict> = match self.add_batch(&items, None) {
+        let adding = Instant::now();
+        let batch = self.add_batch(&items, None);
+        self.took("feature_batches", adding);
+        self.took_evaluation();
+        let checking = Instant::now();
+        let mut verdicts: Vec<Verdict> = match batch {
             Ok(built) => built
                 .into_iter()
                 .zip(items.iter())
@@ -1368,16 +1444,20 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 .collect(),
             Err(why) => items.iter().map(|_| Err(why.clone())).collect(),
         };
+        self.took("checks", checking);
         let keep: Vec<bool> = verdicts.iter().map(Result::is_ok).collect();
         if keep.iter().any(|k| !k) {
             // The batch again without the elements that failed.
+            let adding = Instant::now();
             while self.document.undo_depth() > self.depth + 1 {
                 if self.document.undo().is_none() {
                     break;
                 }
             }
             if keep.iter().any(|k| *k) {
-                match self.add_batch(&items, Some(&keep)) {
+                let batch = self.add_batch(&items, Some(&keep));
+                self.took_evaluation();
+                match batch {
                     Ok(built) => {
                         for (k, b) in built.into_iter().enumerate() {
                             if !keep[k] {
@@ -1410,7 +1490,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     }
                 }
             }
+            self.took("feature_batches", adding);
         }
+        let gathering = Instant::now();
+        let mut falling_back = Duration::ZERO;
         for (verdict, line) in verdicts.iter().zip(lines.iter_mut()) {
             if let Ok((_, _, misses, _)) = verdict {
                 for uid in misses {
@@ -1441,6 +1524,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                     self.report.elements.push(line);
                 }
                 Err(why) => {
+                    let failing = Instant::now();
                     line.notes.push(format!("not built as features: {why}"));
                     self.body_names.remove(&p.body_name);
                     self.fail(
@@ -1453,9 +1537,16 @@ impl<K: Kernel> Importer<'_, '_, K> {
                         &p.openings,
                         p.shift,
                     );
+                    falling_back += failing.elapsed();
                 }
             }
         }
+        add_time(
+            &mut self.report,
+            "results",
+            gathering.elapsed().saturating_sub(falling_back),
+        );
+        add_time(&mut self.report, "fallbacks", falling_back);
     }
 
     /// The openings of a plan without a cut tool of their own, cut by the
@@ -2170,6 +2261,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         order.retain(|l| l.is_some() || !groups[l].is_empty());
 
         // One component per level.
+        let leveling = Instant::now();
         let mut levels: Vec<LevelGroup<K::Shape>> = Vec::new();
         for level in &order {
             let (name, level_elevation) = match level.and_then(|l| model.level(l)) {
@@ -2207,6 +2299,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
         }
         self.levels_and_grids(model, parent, &levels);
         self.document.merge_undo(self.depth, &self.label);
+        self.took("levels_and_grids", leveling);
 
         let global_ids = model.global_ids();
         // For the elements' properties (mitcad#496).
@@ -2278,6 +2371,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                             .or_default() += 1;
                     }
                     if let Some(kind) = kind {
+                        let planning = Instant::now();
                         let made = plan::plan(model, e).and_then(|p| {
                             if shift == 0.0 {
                                 Ok(p)
@@ -2290,6 +2384,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                                 if link.is_none() && copy.is_none() {
                                     self.reference_cuts(&mut p, &global_ids);
                                 }
+                                self.took("plans", planning);
                                 line.notes.extend(p.notes.iter().cloned());
                                 let ready = self.prepare(
                                     model_key, model, e, kind, p, component, slot, line, shift,
@@ -2300,6 +2395,8 @@ impl<K: Kernel> Importer<'_, '_, K> {
                                 }
                             }
                             Err(why) => {
+                                self.took("plans", planning);
+                                let failing = Instant::now();
                                 line.notes.push(format!("not built as features: {why}"));
                                 let openings = expected_openings(model, e, &curtain_hosts);
                                 self.fail(
@@ -2312,6 +2409,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
                                     &openings,
                                     shift,
                                 );
+                                self.took("fallbacks", failing);
                             }
                         }
                         continue;
@@ -2322,8 +2420,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
                             "not an element of a kind built as features".to_string()
                         });
                     }
+                    let falling_back = Instant::now();
                     let structural = plan::kind_of(model, e).is_some_and(plan::structural);
                     self.fallback(model, e, structural, &mut levels[slot], &mut line, shift);
+                    self.took("fallbacks", falling_back);
                     self.report.elements.push(line);
                 }
             }
@@ -2331,6 +2431,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
 
         self.flush(model, &mut pending, &mut levels, &curtain_hosts);
 
+        let copying = Instant::now();
         // The members a placed group places away from where its definition
         // keeps them: their meshes moved there, on the group's level
         // (mitcad#333).
@@ -2431,7 +2532,10 @@ impl<K: Kernel> Importer<'_, '_, K> {
             self.report.elements.push(line);
         }
 
+        self.took("group_copies", copying);
+
         // The other elements' bodies: one base feature per level.
+        let basing = Instant::now();
         let mut inputs: Vec<BaseInput<K::Shape>> = Vec::new();
         let mut notes_of: Vec<(usize, String)> = Vec::new();
         let mut hidden_of: Vec<(usize, Vec<usize>)> = Vec::new();
@@ -2503,6 +2607,7 @@ impl<K: Kernel> Importer<'_, '_, K> {
             }
             self.document.merge_undo(self.depth, &self.label);
         }
+        self.took("base_features", basing);
         // The inserts without their openings, on their own lines
         // (mitcad#345).
         for (insert, wall, why) in std::mem::take(&mut self.missing) {
@@ -2581,6 +2686,7 @@ pub fn import_rvt<K: Kernel>(
     importer.import_model(0, file, model, ComponentUid::ROOT, None)?;
 
     // The links: each one's component, filled with its model when found.
+    let linking = Instant::now();
     let mut links: Vec<(&Link, Option<&LinkedModel>, Option<String>)> = Vec::new();
     for l in &model.building.links {
         let found = options.links.iter().find(|m| m.link.id == l.id);
@@ -2673,6 +2779,7 @@ pub fn import_rvt<K: Kernel>(
         }
         importer.report.links.push(line);
     }
+    importer.took("links", linking);
     if importer.stopped {
         let n = importer.report.memory_low;
         importer.report.warnings.push(format!(
@@ -2681,8 +2788,10 @@ pub fn import_rvt<K: Kernel>(
     }
     // The elements' properties, one step merged into the import's
     // (mitcad#496).
+    let adding = Instant::now();
     let properties = std::mem::take(&mut importer.properties);
     importer.report.properties = importer.document.import_properties(&label, properties);
+    importer.took("properties", adding);
     if !importer.notes.is_empty()
         && let Err(e) = importer.document.set_import_notes(&importer.notes)
     {
@@ -3118,6 +3227,33 @@ mod tests {
         }
         assert_eq!(line(t::WALL_A).notes, vec!["its start extends"]);
         assert_eq!(line(t::WALL_B).notes, vec!["its start stops"]);
+        // Where the time went (mitcad#4561): the steps it went through, each
+        // a step of the list, none negative; the read and the reference are
+        // the caller's.
+        for step in [
+            "levels_and_grids",
+            "plans",
+            "kept_geometry",
+            "prepared_items",
+            "feature_batches",
+            "feature_evaluation",
+            "checks",
+            "results",
+            "base_features",
+            "properties",
+            "links",
+        ] {
+            assert!(
+                report.times.contains_key(step),
+                "{step}: {:?}",
+                report.times
+            );
+        }
+        for (step, seconds) in &report.times {
+            assert!(TIME_STEPS.contains(&step.as_str()), "{step}");
+            assert!(*seconds >= 0.0, "{step}: {seconds}");
+        }
+        assert!(!report.times.contains_key("read"));
         // Wall A runs on to wall B's far face, wall B stops at A's near face.
         let bodies = document.bodies();
         let body = |name: &str| {

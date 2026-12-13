@@ -10,7 +10,10 @@
 #include <QKeySequence>
 #include <QList>
 #include <QObject>
+#include <QPoint>
 #include <QString>
+
+class QWidget;
 
 #include "../framework/Command.hpp"
 #include "../framework/GroupSeeThrough.hpp"
@@ -25,6 +28,7 @@ struct ProjectBomHost;
 } // namespace build
 
 class LibraryTextures;
+struct BrowserNode;
 
 // What the browser, the timeline and the parameters dialog (U3) ask of the
 // main window, which owns the document and the modes.
@@ -124,10 +128,26 @@ public:
   virtual void showFeatureStatus(const QString& message, NoticeLevel level, const QString& /*feature*/) {
     showStatus(message, level);
   }
+  // Whether the context menus offer Show Warning History (mitcad#4510:
+  // while Preferences › Display › Warnings at cursor is on).
+  virtual bool warningHistoryOffered() const { return false; }
+  // Opens the warning history at `global` (the right click's point), in
+  // the window of `invoker` (the Browser, the Timeline, the 3D view).
+  virtual void openWarningHistory(const QPoint& /*global*/, QWidget* /*invoker*/) {}
 
   // Edits a feature as its timeline double-click does (a sketch in sketch
   // mode, other features in their command's panel).
   virtual void editFeature(const QString& uid) = 0;
+  // As editFeature, then `finished` gets whether the panel it opened was
+  // committed (mitcad#4578: a mount dissolved before one of its features
+  // is edited on its own is taken back on Cancel), false at once when no
+  // panel opened (sketch mode, a notice, Edit Parameters offered).
+  virtual void editFeatureThen(const QString& uid, std::function<void(bool committed)> finished) {
+    editFeature(uid);
+    if (finished) {
+      finished(false);
+    }
+  }
   // Re-attach (mitcad#3643): a feature whose picks name geometry a linked
   // design no longer has (a joint's origin) takes the proposed geometry,
   // highlighted, or is edited in its panel to pick it again, its other
@@ -157,6 +177,12 @@ public:
   // Component on it instead of Move. Without the web browser component it
   // says why, as Component from Web does.
   virtual void openComponentWebForMount() {}
+  // A component brought in from the library or the web for Mount Component
+  // (mitcad#4533) stands at the view's middle, and while it has no mount
+  // setup everything else is isolated away; endMountIsolation shows the
+  // rest again once its setup picks are made, or when the panel ends
+  // (nothing when the mount isolated nothing).
+  virtual void endMountIsolation() {}
   // Whether the running command's active input takes timeline features
   // (patterns and mirrors of features): a timeline click then picks the
   // feature itself.
@@ -222,6 +248,8 @@ public:
   // path from the root, empty when the pointer left those rows. The
   // selection, visibility and camera stay as they are.
   virtual void previewBodies(const QString& /*row*/, const QString& /*body*/, const QString& /*occurrence*/) {}
+  // An invalid node clears the view's temporary datum preview.
+  virtual void previewDatum(const BrowserNode& /*node*/) {}
   // The pointer over a feature's notice (mitcad#1327): its Browser row, the
   // message band or the status line about it (`source`); the view paints
   // the places its notices name until the pointer leaves (an empty uid).

@@ -229,6 +229,8 @@ impl<K: Kernel> Document<K> {
         let mut trees = Vec::new();
         let mut rows = Vec::new();
         let mut layers_left_out = Vec::new();
+        // The properties of linked designs that changed (mitcad#4504).
+        let mut linked_properties = Vec::new();
         let mut updates = self.file_link_updates(
             base.as_deref(),
             &only,
@@ -236,6 +238,7 @@ impl<K: Kernel> Document<K> {
             &mut trees,
             &mut rows,
             &mut layers_left_out,
+            &mut linked_properties,
         )?;
         // An unchanged file read only so that its bodies record their
         // faces' names (mitcad#3643) is left to the design's next opening,
@@ -259,6 +262,13 @@ impl<K: Kernel> Document<K> {
             .chain(updates.iter().map(|u| u.0))
             .chain(trees.iter().map(|t| t.component))
             .collect();
+        // Those whose changed design gave its properties, its bodies kept
+        // (mitcad#4504).
+        for (c, _) in &linked_properties {
+            if !updated.contains(c) {
+                updated.push(*c);
+            }
+        }
         // Those that took the purchased items of their unchanged file
         // (mitcad#2950).
         for (c, _) in &rows {
@@ -311,6 +321,8 @@ impl<K: Kernel> Document<K> {
         apply_link_updates(&mut next, updates)?;
         // Those kept with their components (mitcad#2209).
         let mut more = super::link_tree::apply_tree_updates(&mut next, trees)?;
+        // Their designs' properties now (mitcad#4504).
+        next.take_linked_properties(linked_properties);
         // A file read again leaves its old source unused (mitcad#801).
         next.prune_library_sources(&before);
         // The references to the linked bodies' faces stay on their faces
@@ -359,7 +371,10 @@ impl<K: Kernel> Document<K> {
     /// components that do not keep them yet go into `rows` (mitcad#2950).
     /// A linked board taken without a copper or silkscreen layer that could
     /// not be built goes into `layers_left_out` with those layers, its
-    /// lines saying why (mitcad#3161).
+    /// lines saying why (mitcad#3161). The stored properties a changed
+    /// design gives the component linking it go into `linked`
+    /// (mitcad#4504).
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn file_link_updates(
         &self,
         base: Option<&Path>,
@@ -368,6 +383,7 @@ impl<K: Kernel> Document<K> {
         trees: &mut Vec<TreeUpdate>,
         rows: &mut Vec<StaleRows>,
         layers_left_out: &mut Vec<BoardLayersLeftOut>,
+        linked: &mut super::linked_properties::LinkedProperties,
     ) -> Result<Vec<LinkUpdate>, ModelError> {
         let links: Vec<(ComponentUid, ExternalLink)> = self
             .state
@@ -494,6 +510,21 @@ impl<K: Kernel> Document<K> {
                         .map_err(|e| invalid(e.to_string())),
                 },
             };
+            // A design that changed gives its properties again
+            // (mitcad#4504): its root's, or its one component's, as an
+            // insert takes them.
+            if !once
+                && link.board.is_none()
+                && link.parts.is_none()
+                && let Ok(design) = &source
+            {
+                let top = super::link_tree::single_component(design)
+                    .map_or(ComponentUid::ROOT, |top| top.component);
+                linked.push((
+                    component,
+                    super::linked_properties::design_properties(design, top),
+                ));
+            }
             let read = LinkRead {
                 component,
                 source,

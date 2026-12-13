@@ -3653,6 +3653,26 @@ ShapePtr exact_axial_sides(const Shape& shape, const NamedWire& loop, const Grow
   return exact;
 }
 
+// Whether a straight edge of the loop runs along the axis, off it: a side
+// the screw motion sweeps on a cylinder about the axis.
+bool has_axial_side(const NamedWire& loop, const gp_Ax1& axis) {
+  const gp_Lin line(axis);
+  for (const auto& [edge, name] : loop.edges) {
+    const BRepAdaptor_Curve curve(edge);
+    if (curve.GetType() != GeomAbs_Line) {
+      continue;
+    }
+    const gp_Pnt p0 = curve.Value(curve.FirstParameter());
+    const gp_Pnt p1 = curve.Value(curve.LastParameter());
+    const gp_Vec along(p0, p1);
+    if (along.Magnitude() > Precision::Confusion() && gp_Dir(along).IsParallel(axis.Direction(), 1.0e-9) &&
+        line.Distance(p0) > Precision::Confusion()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 } // namespace
 
 // A coil: the section lies in the plane through the axis and the start
@@ -3784,6 +3804,27 @@ ShapePtr coil(const CoilSpec& spec) {
     const gp_Dir normal = gp_Dir(gp_Vec(x).Crossed(gp_Vec(axis)));
     const gp_Pnt center = origin.Translated(gp_Vec(x) * radius);
     const NamedWire profile = section(spec.feature, "side", center, normal, x, r, corners, angle);
+    // A coil of a turn or more that neither grows nor has flat ends, whose
+    // section has a side along the axis (a square's inner and outer sides,
+    // a triangle's flat side): built as one B-rep whose faces each run all
+    // the turns (detail::screwed_brep, as the helix feature's and a
+    // thread's), such a side on its exact cylinder about the axis
+    // (mitcad#4461). The sweep made it a B-spline within 1e-6 mm of the
+    // cylinder, which a coil of a turn or more kept (exact_axial_sides takes
+    // less than a turn); a later cut's exact cylinder of the same radius
+    // and axis then stayed a face of its own beside it where the bodies
+    // stored in files have one face. The faces are split every
+    // kSpineTurns, the pieces sharing their surface (as the helix
+    // feature's): the booleans meet faces that wind less than half a turn,
+    // and the merge after them makes each face whole again.
+    if (!law && screw.growth == 0.0 && std::abs(screw.angle) >= kTwoPi - 1.0e-6 &&
+        has_axial_side(profile, gp_Ax1(origin, axis))) {
+      const ShapePtr exact =
+          detail::screwed_brep(profile, gp_Ax1(origin, axis), spec.pitch, turns, spec.clockwise,
+                               NameList{face_name(spec.feature, "start")}, NameList{face_name(spec.feature, "end")},
+                               std::nullopt, kSpineTurns);
+      return detail::finished(*exact, "the coil");
+    }
     // End turns that pass through the turn beside them (a section taller
     // along the axis than the least rise over a turn, as next to a flat
     // part) make a solid that passes through itself: it is swept in pieces

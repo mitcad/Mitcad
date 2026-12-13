@@ -12,6 +12,7 @@
 #include <QObject>
 
 #include "DrawingConstraints.hpp" // Add constraints while drawing (mitcad#4341)
+#include "KeepSelection.hpp"      // Keep the selection after a constraint (mitcad#4537)
 #include "UsedSketchHiding.hpp"
 
 namespace mitcad::sketch {
@@ -161,6 +162,10 @@ signals:
   // saveShowAutoselectAfterSketching changed it, or an import set it
   // (mitcad#3797): every window shows or hides its idle Autoselect.
   void autoselectChanged(bool on);
+  // saveKeepSelectionAfterConstraint changed it (mitcad#4537): every
+  // Sketch Palette's Keep selection and an open Settings window's box show
+  // it.
+  void keepSelectionChanged(bool on);
 };
 
 // "Hide planes while sketching" (mitcad#3315, GitHub mitcad/Mitcad#1118,
@@ -225,5 +230,11 @@ void saveLinkProjectionsByDefault(bool on);
 // start (no preference saves it).
 bool sessionShowAxes();
 void setSessionShowAxes(bool on);
+
+// "Keep the selection after a constraint" (mitcad#4537, the setting and
+// what it does in KeepSelection.hpp): saves it; a change tells every
+// Sketch Palette and Preferences (SketchPreferenceNotifier::
+// keepSelectionChanged).
+void saveKeepSelectionAfterConstraint(bool on);
 
 } // namespace mitcad::sketch

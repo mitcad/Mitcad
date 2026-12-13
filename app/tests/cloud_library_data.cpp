@@ -46,6 +46,9 @@ void commandTests() {
   CHECK(components.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_components"));
   CHECK(components.value(QStringLiteral("category")).toString() == QStringLiteral("fasteners/screws"));
   CHECK(!components.contains(QStringLiteral("q")));
+  const QJsonObject ofLibrary = cloudlibrary::libraryComponentsCommand(service, QStringLiteral("gridfinity"));
+  CHECK(ofLibrary.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_components"));
+  CHECK(ofLibrary.value(QStringLiteral("library")).toString() == QStringLiteral("gridfinity"));
   const QJsonObject submit = cloudlibrary::submitCommand(service, QStringLiteral("/lib"), QStringLiteral("/stage"),
                                                          QStringLiteral("  "));
   CHECK(submit.value(QStringLiteral("cmd")).toString() == QStringLiteral("library_submit"));
@@ -245,6 +248,79 @@ void publishTests() {
         QStringLiteral("Sent Garden Parts 0.1.1 to MitCad Cloud: in review; it is public once a curator approves it."));
 }
 
+// A Community library got once (mitcad#4192): its address in MitCad Cloud
+// names it; its Version drop-down lists the kept versions with
+// library_info's newer ones, marked not downloaded, newest first; the
+// newer version an update names.
+void installedCommunityTests() {
+  const QString service = QStringLiteral("https://cloud.example.invalid");
+  CHECK(cloudlibrary::libraryOfAddress(service, QStringLiteral("https://cloud.example.invalid/libraries/gridfinity")) ==
+        QStringLiteral("gridfinity"));
+  CHECK(cloudlibrary::libraryOfAddress(service + QLatin1Char('/'),
+                                       QStringLiteral("HTTPS://Cloud.Example.invalid/libraries/gridfinity/")) ==
+        QStringLiteral("gridfinity"));
+  CHECK(cloudlibrary::libraryOfAddress(service, QStringLiteral("https://github.com/example/gridfinity")).isEmpty());
+  CHECK(cloudlibrary::libraryOfAddress(service, QStringLiteral("https://cloud.example.invalid/libraries/")).isEmpty());
+  CHECK(cloudlibrary::libraryOfAddress(service, QStringLiteral("https://cloud.example.invalid/libraries/a/b")).isEmpty());
+  CHECK(cloudlibrary::libraryOfAddress(QString(), QStringLiteral("/libraries/gridfinity")).isEmpty());
+
+  // 0.1.0 kept; MitCad Cloud has 0.2.0 and 0.1.0 approved (0.3.0 hidden
+  // and 0.2.1 in review are left out by readVersions).
+  const QList<cloudlibrary::LibraryVersion> cloud = cloudlibrary::readVersions(json(
+      R"({"library": {"versions": [{"version": "0.3.0", "state": "approved", "hidden": true, "size_bytes": 10},
+                                   {"version": "0.2.1", "state": "in_review", "size_bytes": 10},
+                                   {"version": "0.2.0", "state": "approved", "size_bytes": 2400000},
+                                   {"version": "0.1.0", "state": "approved", "size_bytes": 830000}]}})"));
+  const QJsonArray kept =
+      json(R"json({"versions": [{"rev": "99664a1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "label": "v0.1.0",
+                             "text": "v0.1.0 (99664a1)", "head": true}]})json")
+          .value(QStringLiteral("versions"))
+          .toArray();
+  const QList<cloudlibrary::OfferedVersion> offered = cloudlibrary::offeredVersions(kept, cloud);
+  CHECK(offered.size() == 2);
+  CHECK(offered.value(0).version == QStringLiteral("0.2.0"));
+  CHECK(!offered.value(0).downloaded());
+  CHECK(offered.value(0).text == QStringLiteral("0.2.0 (not downloaded)"));
+  CHECK(offered.value(0).sizeBytes == 2400000);
+  CHECK(offered.value(1).version == QStringLiteral("0.1.0"));
+  CHECK(offered.value(1).downloaded());
+  CHECK(offered.value(1).rev == QStringLiteral("99664a1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+  CHECK(offered.value(1).text == QStringLiteral("v0.1.0 (99664a1)"));
+  CHECK(offered.value(1).sizeBytes == 830000);
+  CHECK(cloudlibrary::newerVersion(kept, cloud) == QStringLiteral("0.2.0"));
+
+  // Before library_info answers: the kept versions alone, as they were.
+  const QList<cloudlibrary::OfferedVersion> alone = cloudlibrary::offeredVersions(kept, {});
+  CHECK(alone.size() == 1);
+  CHECK(alone.value(0).downloaded());
+  CHECK(cloudlibrary::newerVersion(kept, {}).isEmpty());
+
+  // Both got: nothing to download, nothing newer; numbers compared as
+  // numbers (0.10.0 after 0.9.0), a kept commit without a tag last.
+  const QJsonArray both =
+      json(R"json({"versions": [{"rev": "bbbbbbb1", "label": "v0.2.0", "text": "v0.2.0 (bbbbbbb)"},
+                            {"rev": "aaaaaaa1", "label": "v0.1.0", "text": "v0.1.0 (aaaaaaa)"}]})json")
+          .value(QStringLiteral("versions"))
+          .toArray();
+  CHECK(cloudlibrary::offeredVersions(both, cloud).size() == 2);
+  CHECK(cloudlibrary::newerVersion(both, cloud).isEmpty());
+  QList<cloudlibrary::LibraryVersion> numbered;
+  for (const char* name : {"0.9.0", "0.10.0"}) {
+    cloudlibrary::LibraryVersion version;
+    version.version = QString::fromLatin1(name);
+    numbered << version;
+  }
+  const QJsonArray untagged = json(R"json({"versions": [{"rev": "ccccccc1", "label": "", "text": "ccccccc (latest)"}]})json")
+                                  .value(QStringLiteral("versions"))
+                                  .toArray();
+  const QList<cloudlibrary::OfferedVersion> ordered = cloudlibrary::offeredVersions(untagged, numbered);
+  CHECK(ordered.size() == 3);
+  CHECK(ordered.value(0).version == QStringLiteral("0.10.0"));
+  CHECK(ordered.value(1).version == QStringLiteral("0.9.0"));
+  CHECK(ordered.value(2).rev == QStringLiteral("ccccccc1"));
+  CHECK(cloudlibrary::newerVersion(untagged, numbered) == QStringLiteral("0.10.0"));
+}
+
 } // namespace
 
 int cloudLibraryDataTests() {
@@ -254,6 +330,7 @@ int cloudLibraryDataTests() {
   placementTests();
   errorTests();
   publishTests();
+  installedCommunityTests();
   return failures;
 }
 

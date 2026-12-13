@@ -14,7 +14,11 @@
 #      second at Bracket's (35, 20, 20)) and the held start, its curve F3
 #      linked from O1 (`datum_links`).
 #   5. CurveOnFace2 reopened from the timeline: its three points and the
-#      Tangent start loaded, the preview again; Cancel.
+#      Tangent start loaded, the preview again, point 2 marked at
+#      (135, 20, 20) in the design; the Face row clicked and point 2
+#      dragged along Bracket's top to (135, 28, 20) (mitcad#4559); OK
+#      keeps it, at Bracket's (35, 28, 20).
+#   6. Reopened again: point 2 loaded and marked at (135, 28, 20); Cancel.
 # Run by tools/ui-curve-on-face-linked-test.sh (Linux) and
 # tools/ui-windows-curve-on-face-linked-test.ps1 (Windows).
 expect-ever 'View area'
@@ -72,12 +76,39 @@ expect-near ${lastX} 50 0.5 0.5
 capture-model-number startX '{"query":"feature_curves"}' 1.points.0.0
 expect-near ${startX} 112 1e-6 1e-6
 
-# 5. Reopened with them; Cancel.
+# 5. Reopened with them; point 2 dragged in the edit (mitcad#4559), OK.
 mark
 dblclick-logged '^Timeline CurveOnFace2 at '
 wait-log '^Editing F4 with Curve on Face' 30
 wait-log '^Curve on Face: loaded 3 points, start tangent, end free$' 30
 wait-log '^Preview Curve on Face: ok' 60
+wait-log '^Pick marker Curve on Face 2 world (134[.][5-9][0-9]*|135[.][0-4][0-9]*),(19[.][5-9][0-9]*|20[.][0-4][0-9]*),[-0-9.]+ at ' 30
+wait-idle 30
+mark
+click-logged '^Panel Curve on Face input face at '
+wait-idle 30
+mark
+drag-view-points 135,20,20 135,28,20
+wait-log '^Curve on Face: point 2 dragged to (34[.][5-9][0-9]*|35([.][0-4][0-9]*)?), (27[.][5-9][0-9]*|28([.][0-4][0-9]*)?), (19[.]9[0-9]*|20([.][0-9]*)?)$' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F4$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.datum_links.F3.source' '^O1$'
+capture-model-number movedX '{"query":"feature","uid":"F4"}' def.points.1.0
+expect-near ${movedX} 35 0.5 0.5
+capture-model-number movedY '{"query":"feature","uid":"F4"}' def.points.1.1
+expect-near ${movedY} 28 0.5 0.5
+
+# 6. Reopened again: the moved point loaded and marked there; Cancel.
+mark
+dblclick-logged '^Timeline CurveOnFace2 at '
+wait-log '^Editing F4 with Curve on Face' 30
+wait-log '^Curve on Face: loaded 3 points, start tangent, end free$' 30
+wait-log '^Preview Curve on Face: ok' 60
+wait-log '^Pick marker Curve on Face 2 world (134[.][5-9][0-9]*|135[.][0-4][0-9]*),(27[.][5-9][0-9]*|28[.][0-4][0-9]*),[-0-9.]+ at ' 30
 wait-idle 30
 mark
 button '^Cancel$'

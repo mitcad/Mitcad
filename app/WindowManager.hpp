@@ -23,6 +23,12 @@ public:
   QList<MainWindow*> windows() const;
   MainWindow* activeWindow() const;
   void setActiveWindow(MainWindow* window);
+  // The active window's floating docks weighed again over the other design
+  // windows' (setActiveWindow's cover, mitcad#3634), without activating a
+  // window: a dock kept covered as its setting showed it again
+  // (MainWindow::showDocksAgain) is shown if nothing lies over its place
+  // any more (mitcad#4544).
+  void coverFloatingPanelsAgain();
   MainWindow* createWindow(bool demo = false, MainWindow* source = nullptr, bool separate = false);
   MainWindow* newWindow(MainWindow* source = nullptr);
   MainWindow* newDocument(MainWindow* source, const QString& preset);
@@ -97,6 +103,9 @@ protected:
 
 private:
   void installWindowMenu(MainWindow* window);
+  // `window`'s floating docks over the other design windows' (mitcad#3634):
+  // those under them hidden, those no longer under them shown.
+  void coverFloatingPanelsBy(MainWindow* window);
   // A new window's size and place before it shows (mitcad#1710,
   // framework/WindowPlace.hpp): the kept place for the first window, the
   // last size cascaded from a shown one for another.

@@ -8,10 +8,12 @@
 #   - File › Create Drawing with the ISO template (A3, its block 180 x 36
 #     in the frame's lower right corner, 230,10 to 410,46 on the sheet).
 #   - Edit Title Block from the sheet's context menu: the editor on, its
-#     Grid 5 mm; a line drawn (two clicks), a field added (two corners)
-#     and its Label STOCK and Text {material} typed; Image… with a PNG
-#     logo, placed by two corners; Done: edit_drawing_title_block, the
-#     title block filled in with the field.
+#     Grid 5 mm; a line drawn (two clicks), a field added (two corners,
+#     the second one snapped to the block's top edge, mitcad#4505) and its
+#     Label STOCK and Text {material} typed; Image… with a PNG logo,
+#     placed by two corners; Esc clears the selection (the selected item's
+#     rows push Done out of the panel's part in sight); Done:
+#     edit_drawing_title_block, the title block filled in with the field.
 #   - A second sheet (+), then Save as Template… from the first sheet's
 #     tab menu: the template saved to the user's library with its image.
 #   - Create Drawing again with that template: the new drawing's title
@@ -147,7 +149,10 @@ ui_step "Field"                            panel_click "Drawing panel titleBlock
 ui_expect_new "Title block tool: field" "the field tool"
 ui_step "its cell's first corner"          sheet_click 235 40
 ui_step "its cell's other corner"          sheet_click 285 45
-ui_expect_new "Title block field added: 5,30 50x5" "the field's cell"
+# The other corner, 55,35 on the grid, lies within the pick reach of the
+# block's top edge (the TITLE cell's, 36): it snaps to that edge
+# (mitcad#4505), so the new field meets the cell above it.
+ui_expect_new "Title block field added: 5,30 50x6" "the field's cell, its top on the block's edge"
 ui_expect_new "Drawing panel titleBlockFieldText at" "its text in the panel"
 ui_step "Label: STOCK"                     field_text "Drawing panel titleBlockFieldLabel" "STOCK"
 ui_step "Text: {material}"                 field_text "Drawing panel titleBlockFieldText" "{material}"
@@ -164,8 +169,15 @@ ui_step "its box's other corner"           sheet_click 405 40
 ui_expect_new "Title block image added: png 160,5 15x25" "the logo placed"
 
 echo "--- Done"
+# The selected logo's rows (Cell X, Y, Width, Height, mitcad#4505) push
+# Done below the panel's part in sight: Esc clears the selection first,
+# and the panel, laid out again, shows Done.
 ui_mark
-ui_step "Done"                             panel_click "Drawing panel titleBlockDone"
+ui_step "clear the selection (Esc)"        ui_key Escape
+ui_expect_new "Title block Esc: tool select" "the selection cleared"
+ui_expect_new "Drawing panel titleBlockDone at" "Done in sight again"
+ui_mark
+ui_step "Done"                            panel_click "Drawing panel titleBlockDone"
 ui_expect_new '"cmd":"edit_drawing_title_block"' "the block sent to the model"
 ui_expect_new "Title block editor: done (" "the editor off"
 ui_expect_new "Drawing title block (iso): " "the title block drawn again"

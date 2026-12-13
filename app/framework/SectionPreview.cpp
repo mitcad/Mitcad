@@ -17,6 +17,7 @@
 #include <GeomAbs_SurfaceType.hxx>
 #include <Geom_Surface.hxx>
 #include <IntTools_Context.hxx>
+#include <Poly_Triangulation.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
@@ -184,6 +185,25 @@ QString testClipFailure(const QString& uid, const std::shared_ptr<geometry::Shap
   const bool cut = (!source || !clipped->occt().IsSame(source->occt())) &&
                    TopExp_Explorer(clipped->occt(), TopAbs_FACE).More();
   return cut ? QStringLiteral("the clip failed for the test (MITCAD_TEST_SECTION_CLIP_FAIL)") : QString();
+}
+
+void markMeshedForView(const std::vector<std::shared_ptr<geometry::Shape>>& shapes, bool complete) {
+  // Every face with a triangulation (io::has_triangulation, without the
+  // view's mesh library here).
+  const auto everyFaceMeshed = [](const TopoDS_Shape& shape) {
+    for (TopExp_Explorer faces(shape, TopAbs_FACE); faces.More(); faces.Next()) {
+      TopLoc_Location location;
+      if (BRep_Tool::Triangulation(TopoDS::Face(faces.Current()), location).IsNull()) {
+        return false;
+      }
+    }
+    return true;
+  };
+  for (const std::shared_ptr<geometry::Shape>& shape : shapes) {
+    if (shape && (complete || everyFaceMeshed(shape->occt()))) {
+      shape->set_display_meshed();
+    }
+  }
 }
 
 void logClipAttempts(const QString& uid, const std::shared_ptr<geometry::Shape>& clipped) {

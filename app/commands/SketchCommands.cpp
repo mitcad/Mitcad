@@ -30,6 +30,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/LengthUnits.hpp"
+#include "../framework/MeasureCurves.hpp"
 #include "../sketch/FontFiles.hpp"
 #include "../sketch/ProjectionIcons.hpp"
 #include "../sketch/SketchChains.hpp"
@@ -73,7 +74,7 @@
     QT_TRANSLATE_NOOP("Choice", "Bottom"),
     // Rectangular Pattern's Distance Type (mitcad#3957).
     QT_TRANSLATE_NOOP("Choice", "Fit to Extent"),
-    // Convert to Curve's Ends (mitcad#4133; Tangent above).
+    // Convert to Curve's end conditions (mitcad#4133; Tangent above).
     QT_TRANSLATE_NOOP("Choice", "Auto"),
     QT_TRANSLATE_NOOP("Choice", "Position"),
 };
@@ -3791,34 +3792,25 @@ bool convertToleranceEmpty(const CommandState& state) {
   return convertValueEmpty(state, QStringLiteral("tolerance"));
 }
 
-// The end points of the picked pieces that only one of them uses: the
-// path's two ends when its pieces share their joints (mitcad#4133: what
-// Ends sets); none for a closed loop.
-QStringList convertFreeEnds(SketchController& c, const Selection& picked) {
-  QHash<QString, int> uses;
-  QStringList order;
+// Read the path in the first picked piece's direction, as Measure does.
+// This orders only the two UI choices. The model still gets the original
+// pick list and decides the direction of the resulting spline.
+MeasureChainOrder convertPathOrder(SketchController& c, const Selection& picked) {
+  std::vector<MeasureChainLink> links;
+  links.reserve(static_cast<std::size_t>(picked.size()));
   for (const SelectionItem& item : picked) {
     const sketch::CurveData* curve = item.owner == c.uid() ? c.model().curve(item.name) : nullptr;
     if (curve == nullptr) {
-      continue;
+      return {};
     }
-    for (const QString& point : {curve->start, curve->end}) {
-      if (point.isEmpty()) {
-        continue;
-      }
-      if (!uses.contains(point)) {
-        order << point;
-      }
-      uses[point] += 1;
-    }
+    links.push_back({item.name, curve->start, curve->end});
   }
-  QStringList ends;
-  for (const QString& point : order) {
-    if (uses.value(point) == 1) {
-      ends << point;
-    }
-  }
-  return ends;
+  return orderMeasureChain(links, picked.first().name);
+}
+
+QString convertEndCondition(const CommandState& state, const QString& input) {
+  const QString choice = state.choice(input);
+  return choice == QStringLiteral("auto") ? QString() : choice;
 }
 
 // The panel's readout of a preview's answer (mitcad#4133): the measured
@@ -3867,7 +3859,8 @@ QStringList convertMade(const QJsonObject& answer) {
 // smooth editable spline within Tolerance, its ends the path's; a closed
 // loop a closed spline. mitcad#4133: lines, arcs and splines in any mix;
 // Keep Originals, Maximum Control Points, Keep Sharp Corners with Corner
-// Angle and Ends; the readout of each preview and Show Curvature, the
+// Angle, Start and End conditions (mitcad#4301), the preview readout and
+// Show Curvature for the
 // Curvature Comb of the previewed splines. The preview is the converted
 // sketch; Cancel leaves the pieces, OK is one undo step.
 void addConvertToCurve(CommandRegistry& registry, SketchController& c) {
@@ -3917,9 +3910,12 @@ void addConvertToCurve(CommandRegistry& registry, SketchController& c) {
           .withStepMinimum(0.0)
           .withVisible([](const CommandState& s) { return s.checked(QStringLiteral("keep_corners")); })
           .withTooltip(QObject::tr("A join that turns by more than this stays a corner")),
-      choiceInput(QStringLiteral("ends"), QObject::tr("Ends"), ends, QStringLiteral("auto"))
-          .withTooltip(
-              QObject::tr("Tangent keeps the direction of the end pieces; Auto where a piece is tangent to other geometry")),
+      choiceInput(QStringLiteral("start_condition"), QObject::tr("Start"), ends, QStringLiteral("auto"))
+          .withTooltip(QObject::tr("The start of the path in the first picked piece's direction. "
+                                   "Tangent keeps the direction there")),
+      choiceInput(QStringLiteral("end_condition"), QObject::tr("End"), ends, QStringLiteral("auto"))
+          .withTooltip(QObject::tr("The end of the path in the first picked piece's direction. "
+                                   "Tangent keeps the direction there")),
       checkInput(QStringLiteral("show_curvature"), QObject::tr("Show Curvature"))
           .withTooltip(QObject::tr("Draw the Curvature Comb of the previewed curve")),
   };
@@ -3962,16 +3958,22 @@ void addConvertToCurve(CommandRegistry& registry, SketchController& c) {
       cmd.insert(QStringLiteral("keep_corners"), true);
       cmd.insert(QStringLiteral("corner_angle"), degrees);
     }
-    const QString endChoice = s.choice(QStringLiteral("ends"));
-    if (!endChoice.isEmpty() && endChoice != QStringLiteral("auto")) {
-      const QStringList freeEnds = convertFreeEnds(c, picked);
-      if (freeEnds.size() != 2) {
-        return Built::failure(QObject::tr("Ends applies to an open path whose pieces share their end points."),
-                              QStringLiteral("ends"));
+    const QString startKey = QStringLiteral("start_condition");
+    const QString endKey = QStringLiteral("end_condition");
+    const QString start = convertEndCondition(s, startKey);
+    const QString end = convertEndCondition(s, endKey);
+    if (!start.isEmpty() || !end.isEmpty()) {
+      const MeasureChainOrder path = convertPathOrder(c, picked);
+      if (!path.ordered || path.loop) {
+        return Built::failure(QObject::tr("Start and End apply to an open path whose pieces share their end points."),
+                              start.isEmpty() ? endKey : startKey);
       }
       QJsonArray conditions;
-      for (const QString& point : freeEnds) {
-        conditions.append(QJsonObject{{QStringLiteral("point"), point}, {QStringLiteral("condition"), endChoice}});
+      if (!start.isEmpty()) {
+        conditions.append(QJsonObject{{QStringLiteral("point"), path.start}, {QStringLiteral("condition"), start}});
+      }
+      if (!end.isEmpty()) {
+        conditions.append(QJsonObject{{QStringLiteral("point"), path.end}, {QStringLiteral("condition"), end}});
       }
       cmd.insert(QStringLiteral("endpoint_conditions"), conditions);
     }
@@ -4028,9 +4030,13 @@ void addConvertToCurve(CommandRegistry& registry, SketchController& c) {
     if (s.checked(QStringLiteral("keep_corners"))) {
       options += QStringLiteral(", corners over %1").arg(s.expression(QStringLiteral("corner_angle")));
     }
-    const QString endChoice = s.choice(QStringLiteral("ends"));
-    if (!endChoice.isEmpty() && endChoice != QStringLiteral("auto")) {
-      options += QStringLiteral(", ends %1").arg(endChoice);
+    const QString start = convertEndCondition(s, QStringLiteral("start_condition"));
+    const QString end = convertEndCondition(s, QStringLiteral("end_condition"));
+    if (!start.isEmpty()) {
+      options += QStringLiteral(", start %1").arg(start);
+    }
+    if (!end.isEmpty()) {
+      options += QStringLiteral(", end %1").arg(end);
     }
     return QStringLiteral("Convert to curve of %1, tolerance %2%3")
         .arg(ids.join(QStringLiteral(", ")), tolerance, options);

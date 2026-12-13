@@ -20,6 +20,7 @@
 #include "BrowserPanel.hpp"
 #include "DocumentSnapshot.hpp"
 #include "FindInDesign.hpp"
+#include "MountCard.hpp"
 #include "../print/MaterialsDialog.hpp"
 #include "../print/OwnSettingsDialog.hpp"
 #include "../print/ProfilesDialog.hpp"
@@ -334,8 +335,10 @@ public:
   // once it applied ("... (during Extrude)" in a command; "Isolate ...
   // refused" when refused, the reason said where). False when the items
   // have none. unisolate shows everything again ("Unisolated"); false when
-  // nothing is isolated. The row menu's Isolate (its row alone) and
-  // Unisolate run the same.
+  // nothing is isolated. The row menu's Isolate (the body and component
+  // rows selected with the row, or the row alone; mitcad#4572), a selection
+  // set's Isolate (its bodies and placed components) and Unisolate run the
+  // same.
   bool isolateItems(const Selection& items);
   bool unisolate();
   // Whether isolateItems has a target among the items (the view's context
@@ -640,6 +643,10 @@ private:
   // (one undo step), its summary logged and shown in the status bar.
   bool autoFixable(const QStringList& uids) const;
   void autoFix(const QStringList& uids);
+  // Bring the Holes Along (mitcad#4374): a mount's linked points and holes
+  // moved after the step that moved its component (`build_mount_refresh`);
+  // `name` is the one logged.
+  void bringHolesAlong(const QString& component, const QString& name);
   // Project Again (mitcad#1303): the sketch's linked projections that no
   // longer follow their sources made anew (one undo step), what stays on
   // the old curves shown in the status bar.
@@ -740,6 +747,11 @@ private:
   // model's set_folder_visible, display state that changes no light bulb in
   // the folder.
   static QJsonObject folderCommand(const BrowserNode& node, bool visible);
+  // The eye of a joint's row or of a Joints folder (mitcad#4351): the
+  // commands that show (`show`) or hide it, appended to `commands` to run
+  // as one undo step (JointEyes.hpp's jointEyeCommands); false for a row
+  // without that eye or when nothing changes.
+  bool jointEyeCommands(const BrowserNode& node, bool show, QJsonArray& commands) const;
   // A folder's Show All / Hide All: every light bulb in it set (the bodies
   // without a Show When condition, mitcad#863), Show All showing the folder
   // too, one undo step.
@@ -985,6 +997,19 @@ private:
   void selectBinding(const BindingEntry& entry);
   void showAllBindings();
   QPointer<BindingsCard> m_bindingsCard;
+
+  // A Build mount's timeline cell (mitcad#4578): the list of what it
+  // contains above the cell while the pointer rests on it (MountCard), its
+  // rows marking their items in the view. A click on a row edits the item:
+  // the component's row edits the mount; any other row asks first (a
+  // warning, every time), then dissolves the mount (build_mount_dissolve)
+  // and opens the item's own panel; OK merges the two into one undo step,
+  // Cancel takes the dissolve back.
+  void showMountList(const QString& joint, const QRect& anchor);
+  void mountHoverLeft();
+  void hoverMountRow(const MountCard::Row* row);
+  void editMountItem(const MountCard::Row& row);
+  QPointer<MountCard> m_mountCard;
 
   // A light bulb of the timeline's History list (mitcad#2427): a sketch's
   // or a construction feature's own (as its Browser row's), or the bodies

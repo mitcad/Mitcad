@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! MCP 2025-11-25 protocol for stdio and live GUI tools, without geometry.
 //!
-//! The backend owns documents and validates their operations and filesystem
-//! paths. This crate owns protocol envelopes, discovery and tool argument shapes.
+//! The backend owns documents and validates their operations; the rules of
+//! the folders a server reads and writes in are this crate's `workspace`
+//! (mitcad#4488). This crate owns protocol envelopes, discovery and tool argument shapes.
 //! The live profile defers tool execution to the application's document owner.
 //! Calls run synchronously; cancellation of an active kernel call is not offered.
 // The drawing commands' schemas are one `json!` each, past the macro's
@@ -78,6 +79,12 @@ pub mod model_import;
 // model_export's plan (mitcad#689, mitcad#4333): the model command a call
 // runs, the same in both servers; here, where its tests run (mitcad#4444).
 pub mod export_plan;
+
+// The folders a server reads and writes files in, and the print imports'
+// sources read from them before the import (mitcad#4404): both servers'
+// rules, here where their tests run (mitcad#4488).
+pub mod print_import;
+pub mod workspace;
 
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -1266,6 +1273,8 @@ mod api_reference_tests;
 mod guide_tests;
 #[cfg(test)]
 mod model_import_tests;
+#[cfg(test)]
+mod print_import_tests;
 #[cfg(test)]
 mod reference_tests;
 #[cfg(test)]

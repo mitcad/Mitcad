@@ -225,6 +225,12 @@ pub struct BuildRecord {
     /// repeat).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mount: Option<serde_json::Value>,
+    // A mount's timeline cell (mitcad#4578).
+    /// A mounted component the mount made: a copy it pasted as a new
+    /// component (`build_mount`'s `copy`, a repeat's or a pattern's
+    /// copies), whose own features the timeline's mount cell holds too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub copied: bool,
 }
 
 /// A panel's edge banding (mitcad#2604, step 5; `build_edit`'s

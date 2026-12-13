@@ -633,14 +633,14 @@ fn sketch_tools<K: Kernel>(
                 domain_label(fixed)
             ));
         };
-        for profile in d.profiles.iter().filter(|p| p.sketch == sketch_uid) {
-            // A changed sketch keeps resolving the region as extrusions do
-            // (all pieces of a split one, with a warning; mitcad#407), so a
-            // dimension edit that changes adjacency keeps the cut.
-            for region in found_profiles(ctx, &sketch, sketch_uid, &profile.region)? {
-                let material = MaterialRegion::from_legacy(&sheet_region(sketch_uid, &region))?;
-                tools.extend(mapped_regions(&[material], to_chart));
-            }
+        // A changed sketch keeps resolving the regions as extrusions do
+        // (all pieces of a split one, with a warning; mitcad#407; a stored
+        // piece inside an area found whole left out, mitcad#4410), so a
+        // dimension edit that changes adjacency keeps the cut.
+        let mine = d.profiles.iter().filter(|p| p.sketch == sketch_uid);
+        for region in found_profiles_of(ctx, &sketch, sketch_uid, mine)? {
+            let material = MaterialRegion::from_legacy(&sheet_region(sketch_uid, &region))?;
+            tools.extend(mapped_regions(&[material], to_chart));
         }
     }
     Ok(tools)
@@ -813,12 +813,10 @@ pub(crate) fn straight_profiles<K: Kernel>(
     let link = crate::features::extrude::sketch_link(&d.profiles, sketch_uid);
     let sketch = ctx.linked_sketch(sketch_uid, link)?;
     let frame = sketch.frame;
-    let mut profiles = Vec::new();
-    for profile in &d.profiles {
-        for region in found_profiles(ctx, &sketch, sketch_uid, &profile.region)? {
-            profiles.push((region.key.clone(), sheet_region(sketch_uid, &region)));
-        }
-    }
+    let profiles = found_profiles_of(ctx, &sketch, sketch_uid, &d.profiles)?
+        .into_iter()
+        .map(|region| (region.key.clone(), sheet_region(sketch_uid, &region)))
+        .collect();
     Ok((frame, profiles))
 }
 
@@ -838,6 +836,30 @@ pub(super) fn found_profiles<K: Kernel>(
         ctx.warn(warning);
     }
     Ok(found.profiles(key))
+}
+
+/// The regions the cut profiles `profiles` of the sketch `sketch_uid` mean
+/// together ([`found_profiles`] of each, warning as it does), each region
+/// once, as Extrude takes them (`extrude::found_regions`): a stored piece
+/// of a face sketch's area that lies in an area another profile finds
+/// whole now is left out, so that the cut takes the area alone
+/// (mitcad#4410, mitcad#4490).
+pub(super) fn found_profiles_of<'p, K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    sketch: &crate::features::SketchOutput,
+    sketch_uid: FeatureUid,
+    profiles: impl IntoIterator<Item = &'p crate::features::ProfileRef>,
+) -> Result<Vec<crate::profile::ProfileRegion>, String> {
+    let mut regions: Vec<crate::profile::ProfileRegion> = Vec::new();
+    for profile in profiles {
+        for region in found_profiles(ctx, sketch, sketch_uid, &profile.region)? {
+            if !regions.iter().any(|r| r.loops == region.loops) {
+                regions.push(region);
+            }
+        }
+    }
+    crate::features::extrude::without_pieces_within(sketch, &mut regions);
+    Ok(regions)
 }
 
 /// A sketch region as a sheet region, its segments named in the sketch.

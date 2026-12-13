@@ -38,8 +38,14 @@ mod recipe_tail;
 mod topology;
 // Points inside faces of any surface type (mitcad#161).
 pub mod surface;
+// The edges a fillet or chamfer replaced, by its history step (mitcad#4375).
+pub mod transition;
 // Sampled helices on the cubic through their samples (mitcad#161).
 mod smooth;
+// An edge recipe's program and the fallback proofs of an edge whose
+// program is not the standard structured tail (mitcad#4386).
+pub mod recipe_program;
+pub mod recipe_proofs;
 
 pub use recipe_tail::{EdgeTail, edge_tail};
 

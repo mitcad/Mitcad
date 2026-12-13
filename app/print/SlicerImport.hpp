@@ -61,7 +61,8 @@ bool runSlicerImport(PrintItemsHost& host, const QString& path, const QString& i
 // empty when there are none or the query failed. `merge` (when given)
 // gets the target's separate materials of one filament (mitcad#1054, the
 // query's `merge`).
-QJsonArray installedSlicers(PrintItemsHost& host, const QString& into, QJsonArray* merge = nullptr);
+QJsonArray installedSlicers(PrintItemsHost& host, const QString& into, QJsonArray* merge = nullptr,
+                            bool reviewUpdates = false);
 
 // The row of a print manager (Materials, Printers, Processes): the last
 // import's line, Details… beside it once an import has a report, and

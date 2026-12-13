@@ -3,16 +3,20 @@
 # check-all sources: app/files/LibraryDialogs.cpp app/files/MainWindowLibraries.cpp app/library
 # check-all sources: app/cloud/CloudLibraryData.cpp app/cloud/LibraryPreviews.cpp app/cloud/CloudCommunity.cpp
 # check-all sources: core/cloud core/vcs core/ffi/src/cloud.rs tools/cli tools/ui-scripts/community-library.mitcad-ui
-# Community Library in Insert from Library (mitcad#4070) against the
-# stand-in for the service that mitcad-cli serves (cloud test-server, its
-# libraries scenario), on Xvfb, by the steps
+# Community Library in Insert from Library (mitcad#4070, mitcad#4192)
+# against the stand-in for the service that mitcad-cli serves (cloud
+# test-server, its library-versions scenario: the library approved at
+# 1.0.0 and at the newer 1.1.0), on Xvfb, by the steps
 # tools/ui-scripts/community-library.mitcad-ui: signed in, Community Library
 # opens Insert from Library with the Source Community; the catalogue's Hex
 # bolt is listed before its library is got, with its picture and its
-# library's versions; Insert asks, gets the library and selects the Hex
-# bolt as an installed component to configure (nothing placed); opened
-# again, the library is listed as installed once and not got again. Then
-# the library cache holds the got library.
+# library's versions; 1.0.0 chosen, Insert asks, gets it and selects the
+# Hex bolt as an installed component to configure, a second Insert places
+# it; Components in This Design's Check for Newer Versions names 1.1.0,
+# getting nothing; opened again, the library is listed as installed once,
+# its Version row offers 1.1.0 as not downloaded and chooses it; Insert
+# gets it, a second Insert places it; the first part keeps 1.0.0. Then the
+# library cache holds the got library with both versions.
 #
 # git's configuration, HOME and the caches are the test's own.
 # Usage: tools/ui-community-library-test.sh
@@ -43,7 +47,7 @@ export MITCAD_COMMUNITY_LIBRARIES_DIR=$work/community-libraries
 
 echo "--- The stand-in service"
 rm -f "$work/address"
-"$CLI" cloud test-server --address-file "$work/address" --scenario libraries > "$work/server.log" 2>&1 &
+"$CLI" cloud test-server --address-file "$work/address" --scenario library-versions > "$work/server.log" 2>&1 &
 SERVER=$!
 for _ in $(seq 1 100); do
   [ -s "$work/address" ] && break
@@ -72,6 +76,11 @@ ui_expect_log 'TestDriver: done' "the steps"
 ui_expect_log 'Library preview fetched: example-bolts/hex-bolt' "the Hex bolt's picture before its library is got"
 ui_expect_log 'Library browser fetched example-bolts: selected example-bolts/hex-bolt' \
   "the Hex bolt selected as an installed component after the get"
+ui_expect_log 'Library browser selected example-bolts/hex-bolt: version 1.1.0 not downloaded' \
+  "the newer version offered for the library got once"
+ui_expect_log 'Library browser got example-bolts 1.1.0 from the Community library' "the newer version got"
+ui_expect_log 'a newer version in the Community library: 1.1.0 (not downloaded)' \
+  "Check for Newer Versions named the newer version"
 
 # The library cache holds the got library (a clone of its own).
 find "$MITCAD_LIBRARIES_DIR" -mindepth 1 -maxdepth 1 | grep -q . ||

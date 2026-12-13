@@ -12,10 +12,19 @@
 //   2.4 mm pads side by side on the top 6.8 to 9.2 from the axis along X
 //   (the second 0.00001 lower), the top moved out 1.2 mm: its edge comes in
 //   from radius 10 to 9.64, the pads' outer corner is 9.88 from the axis.
+//   The same 40 times larger, and a frustum 4 across at Z = 0 and 2 at its
+//   top (Z = 3) with two 0.24 pads (the second 0.00001 higher) moved out
+//   0.12. The geometry kernel's division of space by the top, the pads'
+//   sides and the cone continued and the new place lost the line where the
+//   pads' first side meets the new place between the pads' other sides and
+//   the cone: the columns beside it ran on past the new place, and the top
+//   was refused. They are divided again (the new place larger than the
+//   sides, a plane past it), and a column that runs on past the new place
+//   is split there.
 // - A frustum 6 across at Z = 0 and 1 across at its top (Z = 1000), a
 //   0.12 mm pad turned 45 degrees with its outer corner 0.00002 inside the
 //   top's edge, the top moved out 0.06 mm: its edge comes in 0.00015 mm.
-// The first case is still refused (see the test); the second comes out.
+// - A half ring (S2163's geometry), still refused (see the test).
 // Wanted: the top flat at its new height, the pads on it and their sides
 // running on down to the cone; the body is the frustum up to the new
 // height with the pads joined.
@@ -133,6 +142,71 @@ ShapePtr offset_or_null(const Shape& body, const std::string& face, double dista
   }
 }
 
+// A frustum `radius` across at Z = 0 and `top` at Z = `height`, two square
+// pads `size` across side by side on its top from (x0, y0) along Y (the
+// second `second` high), the top moved out `distance` (S3198's, S4666's
+// and S4883's geometry).
+struct TwoPads {
+  const char* what;
+  double radius, top, height, x0, y0, size, second, distance;
+};
+
+void check_two_pads(const TwoPads& c) {
+  const gp_Dir x(1.0, 0.0, 0.0);
+  const gp_Dir y(0.0, 1.0, 0.0);
+  const auto body_of = [&](const std::string& f, double height) {
+    const double top = c.radius - (c.radius - c.top) / c.height * height;
+    ShapePtr made = frustum(f + "1", c.radius, top, height);
+    made = joined(made, pad(f + "2", gp_Pnt(c.x0, c.y0, c.height), x, y, c.size, c.size));
+    return joined(made, pad(f + "3", gp_Pnt(c.x0, c.y0 + c.size, c.height), x, y, c.size, c.second));
+  };
+  const ShapePtr body = body_of("F", c.height);
+  CHECK(body != nullptr);
+  if (!body) {
+    return;
+  }
+  CHECK(flat_at(*body, "F1:top", c.height));
+  const ShapePtr moved = offset_or_null(*body, "F1:top", c.distance);
+  CHECK(moved != nullptr);
+  if (!moved) {
+    return;
+  }
+  const TopoDS_Shape& solid = moved->occt();
+  const double level = c.height + c.distance;
+  const double d = c.distance;
+  const double s = c.size;
+  CHECK(BRepCheck_Analyzer(solid).IsValid());
+  CHECK(solids_in(solid) == 1);
+  CHECK(flat_at(*moved, "F1:top", level));
+  CHECK(in_solid(solid, gp_Pnt(0.0, 0.0, level - 0.1 * d)));
+  CHECK(!in_solid(solid, gp_Pnt(0.0, 0.0, level + 0.1 * d)));
+  // The cone's side up to the new level.
+  const double side = c.radius - (c.radius - c.top) / c.height * (c.height + 0.5 * d);
+  CHECK(in_solid(solid, gp_Pnt(-(side - 0.01 * s), 0.0, c.height + 0.5 * d)));
+  CHECK(!in_solid(solid, gp_Pnt(-(side + 0.01 * s), 0.0, c.height + 0.5 * d)));
+  // The pads on it, their tops where they were.
+  CHECK(in_solid(solid, gp_Pnt(c.x0 + 0.5 * s, c.y0 + 0.5 * s, c.height + 0.5 * (d + s))));
+  CHECK(!in_solid(solid, gp_Pnt(c.x0 + 0.5 * s, c.y0 + 0.5 * s, c.height + s + 0.1 * d)));
+  // Past the moved top's edge: the second pad's outer corner below the new
+  // level is pad, just past it is empty.
+  CHECK(in_solid(solid, gp_Pnt(c.x0 + 0.98 * s, c.y0 + 1.98 * s, c.height + 0.9 * d)));
+  CHECK(!in_solid(solid, gp_Pnt(c.x0 + 1.02 * s, c.y0 + 2.02 * s, c.height + 0.9 * d)));
+  // The body: the frustum up to the new level with the pads joined.
+  const ShapePtr expected = body_of("E", level);
+  CHECK(expected != nullptr);
+  if (expected) {
+    const double volume = volume_of(solid);
+    std::printf("%s: %.6f mm3, expected %.6f\n", c.what, volume, volume_of(expected->occt()));
+    CHECK_NEAR_TOL(volume, volume_of(expected->occt()), 1e-7);
+  }
+}
+
+void test_two_pads_at_their_sizes() {
+  check_two_pads({"frustum with two pads", 25.0, 10.0, 50.0, 6.8, -1.2, 2.4, 2.39999, 1.2});
+  check_two_pads({"frustum with two pads, 40 times larger", 1000.0, 400.0, 2000.0, 272.0, -48.0, 96.0, 95.99999, 48.0});
+  check_two_pads({"small frustum with two pads", 2.0, 1.0, 3.0, 0.68, -0.12, 0.24, 0.24001, 0.12});
+}
+
 void test_two_pads_past_the_moved_top_of_a_frustum() {
   const gp_Dir x(1.0, 0.0, 0.0);
   const gp_Dir y(0.0, 1.0, 0.0);
@@ -144,14 +218,9 @@ void test_two_pads_past_the_moved_top_of_a_frustum() {
     return;
   }
   CHECK(flat_at(*body, "F1:top", 50.0));
-  // Still open (mitcad#4427): the region the top sweeps takes the corner
-  // the cone closes against the pads' outer sides, but two more pieces of
-  // the top find no region there, so the offset is refused in words. It
-  // must never give a wrong body: where it gives one, it is checked in
-  // full below.
   const ShapePtr moved = offset_or_null(*body, "F1:top", 1.2);
+  CHECK(moved != nullptr);
   if (!moved) {
-    std::printf("frustum with two pads: the offset is refused (still open, mitcad#4427)\n");
     return;
   }
   const TopoDS_Shape& solid = moved->occt();
@@ -230,13 +299,93 @@ void test_turned_pad_past_the_moved_top_of_a_long_frustum() {
   }
 }
 
+// The name of the body's planar face square to Z at height z.
+std::string flat_name_at(const Shape& shape, double z) {
+  for (int f = 0; f < shape.face_count(); ++f) {
+    const BRepAdaptor_Surface surface(shape.face(f));
+    if (surface.GetType() != GeomAbs_Plane || shape.face_names(f).empty()) {
+      continue;
+    }
+    const gp_Pln plane = surface.Plane();
+    if (std::abs(std::abs(plane.Axis().Direction().Z()) - 1.0) < 1e-9 && std::abs(plane.Location().Z() - z) < 1e-6) {
+      return shape.face_names(f).front();
+    }
+  }
+  return {};
+}
+
+// S2163's geometry, at its own size: a ring 3000 across its middle circle
+// with an 800 section, the half below Z = 0 cut away, a 96 pad turned 45
+// degrees hanging below the flat with its outer corner 0.00002 inside the
+// flat's outer edge (radius 1900); the flat moved out (down) 48: below its
+// equator the ring narrows that way, its outer edge at Z = -48 is 1897.11
+// from the axis. Wanted: the ring down to Z = -48 with the pad joined, the
+// pad's sides running on up to the ring past the flat's edge.
+void test_turned_pad_past_the_moved_flat_of_a_half_ring() {
+  const double c = std::sqrt(0.5);
+  const double middle = 1832.1177290060914; // the pad's middle on +X
+  const gp_Dir x(1.0, 0.0, 0.0);
+  const gp_Dir y(0.0, 1.0, 0.0);
+  const auto half_ring = [&](const std::string& feature, double level) -> ShapePtr {
+    PrimitiveSpec ring;
+    ring.feature = feature;
+    ring.kind = PrimitiveKind::Torus;
+    ring.a = 1500.0;
+    ring.b = 400.0;
+    const ShapePtr whole = primitive(ring);
+    const ShapePtr below = pad(feature + "c", gp_Pnt(-1901.0, -1901.0, -401.0), x, y, 3802.0, 401.0 + level);
+    return whole && below ? one_piece(BooleanOp::Cut, *whole, *below) : nullptr;
+  };
+  const auto hanging_pad = [&](const std::string& feature) {
+    return pad(feature, gp_Pnt(middle, -c * 96.0, -96.0), gp_Dir(c, c, 0.0), gp_Dir(-c, c, 0.0), 96.0, 96.0);
+  };
+  const ShapePtr body = joined(half_ring("F1", 0.0), hanging_pad("F3"));
+  CHECK(body != nullptr);
+  if (!body) {
+    return;
+  }
+  const std::string flat = flat_name_at(*body, 0.0);
+  CHECK(!flat.empty());
+  if (flat.empty()) {
+    return;
+  }
+  const ShapePtr moved = offset_or_null(*body, flat, 48.0);
+  if (!moved) {
+    std::printf("half ring with a turned pad: the offset is refused (still open, mitcad#4427)\n");
+    return;
+  }
+  const TopoDS_Shape& solid = moved->occt();
+  CHECK(BRepCheck_Analyzer(solid).IsValid());
+  CHECK(solids_in(solid) == 1);
+  CHECK(flat_at(*moved, flat, -48.0));
+  CHECK(in_solid(solid, gp_Pnt(1500.0, 0.0, -40.0)));
+  CHECK(!in_solid(solid, gp_Pnt(1500.0, 0.0, -50.0)));
+  // The pad under the moved flat, its end where it was.
+  CHECK(in_solid(solid, gp_Pnt(1832.1, 0.0, -90.0)));
+  CHECK(!in_solid(solid, gp_Pnt(1832.1, 0.0, -100.0)));
+  // Past the moved flat's edge: the pad's corner outside the ring is pad,
+  // beside it is empty.
+  CHECK(in_solid(solid, gp_Pnt(1899.0, 0.0, -40.0)));
+  CHECK(!in_solid(solid, gp_Pnt(1899.0, 3.0, -40.0)));
+  const ShapePtr expected = joined(half_ring("E1", -48.0), hanging_pad("E3"));
+  CHECK(expected != nullptr);
+  if (expected) {
+    const double volume = volume_of(solid);
+    std::printf("half ring with a turned pad: %.3f mm3, expected %.3f\n", volume, volume_of(expected->occt()));
+    CHECK_NEAR_TOL(volume, volume_of(expected->occt()), 1e-7);
+  }
+}
+
 } // namespace
 } // namespace test
 
 MITCAD_BUNDLED_TEST(offset_face_pad_past_narrowing_edge) {
   test::guarded("test_two_pads_past_the_moved_top_of_a_frustum", test::test_two_pads_past_the_moved_top_of_a_frustum);
+  test::guarded("test_two_pads_at_their_sizes", test::test_two_pads_at_their_sizes);
   test::guarded("test_turned_pad_past_the_moved_top_of_a_long_frustum",
                 test::test_turned_pad_past_the_moved_top_of_a_long_frustum);
+  test::guarded("test_turned_pad_past_the_moved_flat_of_a_half_ring",
+                test::test_turned_pad_past_the_moved_flat_of_a_half_ring);
   if (test::failures == 0) {
     std::puts("test_offset_face_pad_past_narrowing_edge: all checks passed");
   }

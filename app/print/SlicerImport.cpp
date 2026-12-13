@@ -81,10 +81,13 @@ bool slicersQuery(const PrintItemsHost& host, const QString& into, QJsonObject* 
 
 } // namespace
 
-QJsonArray installedSlicers(PrintItemsHost& host, const QString& into, QJsonArray* merge) {
+QJsonArray installedSlicers(PrintItemsHost& host, const QString& into, QJsonArray* merge, bool reviewUpdates) {
   QJsonObject query;
   if (!slicersQuery(host, into, &query)) {
     return {};
+  }
+  if (reviewUpdates && into == QStringLiteral("user")) {
+    query.insert(QStringLiteral("review_updates"), true);
   }
   try {
     const QJsonObject answer = host.model().queryObject(query);
@@ -262,7 +265,7 @@ void SlicerImportBar::findSlicers() {
   // opens a menu of a file or a slicer's presets. A look ahead under way
   // is older.
   ++m_finds;
-  showSlicers(installedSlicers(*m_host, into(), &m_merge));
+  showSlicers(installedSlicers(*m_host, into(), &m_merge, true));
 }
 
 void SlicerImportBar::findSlicersAhead() {

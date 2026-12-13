@@ -44,3 +44,6 @@ mod vertex_chamfer_pattern_4022_tests;
 mod setback_refusal_4000_tests;
 // A Combine Join whose union lost a body names it (mitcad#4219).
 mod combine_lost_body_4219_tests;
+// What a Combine Cut leaves of its target and tools: a cut, no material
+// removed, or refused with no body changed (mitcad#4589).
+mod combine_cut_outcomes_4589_tests;

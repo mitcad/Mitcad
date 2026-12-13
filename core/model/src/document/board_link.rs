@@ -27,7 +27,7 @@ use crate::assembly::{BoardLink, ExternalLink};
 use crate::features::{BaseDef, FeatureDef};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
-use crate::properties::{PropertyGroup, PropertyOwner, Source, same_name};
+use crate::properties::{PropertyGroup, PropertyOwner, Source};
 use crate::transform::Transform;
 
 /// Whether a path names a board file (`.kicad_pcb`).
@@ -209,39 +209,8 @@ impl DocState {
         component: ComponentUid,
         read: &[PropertyGroup],
     ) {
-        let owner = PropertyOwner::Component(component);
-        let given = |set: &str, key: &str| {
-            read.iter().any(|g| {
-                same_name(&g.name, set) && g.properties.iter().any(|p| same_name(&p.key, key))
-            })
-        };
-        let gone: Vec<(String, String)> = self
-            .properties
-            .sets(owner)
-            .iter()
-            .flat_map(|g| {
-                g.properties
-                    .iter()
-                    .filter(|p| p.source == Source::Pcb && !p.edited())
-                    .map(|p| (g.name.clone(), p.key.clone()))
-            })
-            .filter(|(set, key)| !given(set, key))
-            .collect();
-        for (set, key) in gone {
-            self.properties.remove(owner, &set, &key);
-        }
-        for group in read {
-            for property in &group.properties {
-                match self.properties.get(owner, &group.name, &property.key) {
-                    Some(old) if old.edited() => {
-                        let mut kept = old.clone();
-                        kept.imported = Some(property.value.clone());
-                        self.properties.put(owner, &group.name, kept);
-                    }
-                    _ => self.properties.put(owner, &group.name, property.clone()),
-                }
-            }
-        }
+        // As a linked design's (mitcad#4504), of source pcb.
+        self.follow_source_properties(component, read, Source::Pcb);
     }
 }
 

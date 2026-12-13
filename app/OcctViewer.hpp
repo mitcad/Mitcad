@@ -78,6 +78,8 @@
 #include "view/SelectionLook.hpp"
 #include "view/BodyEdgeLook.hpp"
 #include "view/ConstrainedCurveLook.hpp"
+#include "view/ProfileFillLook.hpp"
+#include "view/ProjectedCurveWidth.hpp"
 #include "view/SketchDashes.hpp"
 #include "view/AnchoredDashes.hpp"
 #include "view/ViewMatch.hpp"
@@ -295,6 +297,13 @@ struct DatumDisplay {
   // A coordinate system's triad (mitcad#1775): 0, 1 or 2 for the line of
   // its X, Y or Z, drawn solid in that axis's colour; -1 for any other.
   int axis = -1;
+  // A triad's line in another color than its axis's: a drawn joint's Z in
+  // its side's color (mitcad#4351); none for the axis's own.
+  std::optional<ColorRole> axisRole = std::nullopt;
+  // Drawn over the bodies, without depth, and picked before them: a drawn
+  // joint's frame (mitcad#4351), which lies where the parts meet, as the
+  // joint highlight's triads show through them.
+  bool overBodies = false;
   // The root's origin while another component is active (mitcad#3322):
   // drawn pale whatever Ghost inactive components says, and not pickable,
   // so that a click takes the active component's own origin.
@@ -322,6 +331,10 @@ struct HighlightDisplay {
   // through the bodies, so that it neither reads as an error nor lies over
   // the command's preview. The idle selection keeps the plain look.
   bool faintWhole = false;
+  // No copy through the bodies (InputDef::withoutThroughCopy, mitcad#4533:
+  // Mount Component's Profile Side, whose copy lay over the component on
+  // it): the highlight shows only where nothing is in front of it.
+  bool noThroughCopy = false;
   // Original topology for a face/edge overlay's boundary picks, including
   // while a command preview replaces the displayed body.
   std::shared_ptr<geometry::Shape> body = nullptr;
@@ -1705,6 +1718,26 @@ public:
   // "Sketch constrained curves: ..." (logConstrainedCurves) when it changed.
   void setConstrainedCurveLook(const ConstrainedCurveLook& look);
   const ConstrainedCurveLook& constrainedCurveLook() const { return m_constrainedLook; }
+  // Preferences › Sketch › Profile fill (mitcad#4496, GitHub
+  // mitcad/Mitcad#1507): every shown region, the finished sketches' and the
+  // edited sketch's, filled in its colour at its opacity (styleProfile), a
+  // region outside the active component paler in proportion, the copies
+  // through the bodies at half the region's opacity, and the hover over a
+  // region with a fill no more opaque than the regions', its outline in the
+  // hover's colour (styleProfileHovers). The regions shown are restyled at
+  // once. Logs "View profile fill: ..." (logProfileFill) when it changed.
+  void setProfileFillLook(const ProfileFillLook& look);
+  const ProfileFillLook& profileFillLook() const { return m_profileFillLook; }
+  // Preferences › Sketch › Projected line width (mitcad#4536, GitHub
+  // mitcad/Mitcad#1491): every shown projected curve, the edited sketch's
+  // and the finished sketches', 2D and 3D, drawn at its width times the
+  // device pixel ratio, its copy through the bodies too, in its colour as
+  // before; a highlight or hover over one never narrower than the curve.
+  // The curves shown are restyled at once (their picks, hover and selection
+  // stay). Logs "Sketch projected curves: ..." (logProjectedCurves) when it
+  // changed.
+  void setProjectedLineWidth(ProjectedLineWidth width);
+  ProjectedLineWidth projectedLineWidth() const { return m_projectedWidth; }
   // The highlights' line widths in device pixels: Selected line width's
   // (selectedEdgeWidth, selectedBoundaryWidth) times the ratio.
   double highlightEdgeWidth() const;
@@ -1752,6 +1785,9 @@ public:
   // next scene change. The selection, the picks and the camera stay as
   // they are. Returns how many bodies are highlighted.
   int setBrowserHover(const QString& body, const QString& occurrence, bool shown);
+  // An unpickable datum overlay, over the bodies, independent of visibility.
+  // A null shape clears it; returns true when a datum is drawn.
+  bool setBrowserDatumHover(const DatumDisplay& datum);
 
   // While a sketch tool draws, the left button is the tool's (sketch mode
   // handles it), not the view's: no picking or window selection. The
@@ -2414,6 +2450,11 @@ private:
   // that a highlight lies on the line it highlights; a shape without edges
   // as a plain AIS_Shape.
   occ::handle<AIS_Shape> fineShape(const TopoDS_Shape& shape, const ViewEdges* first = nullptr) const;
+  // How many faces of `shape` (a highlight's, the hover's chain) the view
+  // may not mesh (mitcad#4562, unmeshableHighlightFaces): faces a job left
+  // without a triangulation when it meshed their body for display, of the
+  // shown bodies and `body`.
+  std::size_t unmeshableFaces(const TopoDS_Shape& shape, const geometry::Shape* body = nullptr) const;
   // The shown body's copies for a body shape, null when none.
   const ViewEdges* bodyEdges(const geometry::Shape* body) const;
   // A body shown elsewhere (mitcad#838): its objects take the placement,
@@ -2449,6 +2490,17 @@ private:
   // gives it now; the layer of a profile's selection highlight.
   void placeProfile(const occ::handle<AIS_Shape>& profile);
   Graphic3d_ZLayerId profileHighlightLayer() const;
+  // The hover styles of the regions (m_profileHover in the regions' layer,
+  // m_profileSightHover in the top layer) in `color`, their fill no more
+  // opaque than the regions' (ProfileFillLook::hoverTransparency,
+  // mitcad#4496).
+  void styleProfileHovers(const QColor& color);
+  // Logs "View profile fill: color #202020, opacity 10 %; drawn: 1 of 1
+  // filled regions, 1 unfilled; hover fill opacity 10 %, outline #e040e0"
+  // when it changed (mitcad#4496): the regions drawn in the look's colour
+  // and transparency read back from their aspects, and the hover's fill
+  // and outline from its style.
+  void logProfileFill();
   // `owner`: the datum's uid; an origin axis takes its axis' colour in the Corner
   // style (setOriginLook, mitcad#1748).
   int styleDatum(const occ::handle<AIS_Shape>& object, SelectKind kind, const QString& owner = QString()) const;
@@ -2619,8 +2671,31 @@ private:
   // construction or projected geometry, while the style is on.
   bool customConstrainedStroke(const SketchEntityLook& look) const;
   // A sketch curve's line width in device pixels: the custom style's for
-  // those that take it, else `plain` (logical pixels), times the ratio.
+  // those that take it, Projected line width's for a projected curve
+  // (mitcad#4536), else `plain` (logical pixels), times the ratio.
   double sketchCurveWidth(const SketchEntityLook& look, double plain) const;
+  // Whether the entity takes Projected line width (setProjectedLineWidth,
+  // mitcad#4536): a projected curve, not a point.
+  static bool projectedStroke(const SketchEntityLook& look);
+  // Projected line width in device pixels (the logical width times the
+  // ratio).
+  double projectedStrokeWidth() const;
+  // The look of the shown sketch entity a selection item names (as
+  // sketchCurveLineType finds it), or none.
+  const SketchEntityLook* shownSketchEntityLook(const SelectionItem& item) const;
+  // The width of a sketch curve's selection highlight in device pixels:
+  // the Selected line width's, and never narrower than a projected curve
+  // it lies on (mitcad#4536).
+  double sketchCurveHighlightWidth(const SelectionItem& item) const;
+  // The hover style of a projected curve drawn wider than the hover's
+  // lines (mitcad#4536): as the view's hover (or a readable one's) in
+  // `color`, as wide as the curve; restyled at each call.
+  const occ::handle<Prs3d_Drawer>& projectedHoverStyle(const QColor& color);
+  // Logs "Sketch projected curves: line width thick; 3 curves 4 px (4 x
+  // ratio 1), 3 through 4 px; highlight 4 px" (the first curve's and
+  // copy's line as OCCT draws it, the width of a highlight over one) or
+  // "line width thin; none" when it changed (for UI tests, mitcad#4536).
+  void logProjectedCurves();
   // Logs "Sketch constrained curves: custom, color #209a48, line width
   // normal; 4 curves 3 px (3 x ratio 1) in #209a48, 0 outlined, 4 through
   // 3 px in #209a48" (the first curve's and copy's line as OCCT draws it)
@@ -3790,6 +3865,20 @@ private:
   // and as last logged ("Sketch constrained curves:").
   ConstrainedCurveLook m_constrainedLook;
   QString m_loggedConstrainedCurves;
+  // The projected curves' line width (Preferences › Sketch, mitcad#4536),
+  // as last logged ("Sketch projected curves:"), and the hover styles of
+  // projected curves wider than the hover's lines, by the colour's RGB
+  // value (projectedHoverStyle).
+  ProjectedLineWidth m_projectedWidth = ProjectedLineWidth::Thin;
+  QString m_loggedProjectedCurves;
+  std::map<QRgb, occ::handle<Prs3d_Drawer>> m_projectedHovers;
+  // The regions' fill (Preferences › Sketch › Profile fill, mitcad#4496)
+  // and as last logged ("View profile fill:"); the hover of a region
+  // outside setProfilesFirst, in the top layer as OCCT's own, its fill no
+  // more opaque than the regions' (styleProfileHovers).
+  ProfileFillLook m_profileFillLook;
+  QString m_loggedProfileFill;
+  occ::handle<Prs3d_Drawer> m_profileSightHover;
   qreal m_highlightRatio = 0.0;
   QString m_loggedSelectionLook;
   // The last edge or curve highlight drawn ("View highlight line:"), and as
@@ -3915,6 +4004,9 @@ private:
   std::vector<occ::handle<Graphic3d_Structure>> m_browserHoverShadows;
   std::vector<std::pair<const void*, const void*>> m_browserHoverSources;
   Graphic3d_ZLayerId m_browserHoverLayer = Graphic3d_ZLayerId_UNKNOWN;
+  DatumDisplay m_browserDatumHover;
+  occ::handle<Graphic3d_Structure> m_browserDatumStructure;
+  void drawBrowserDatumHover();
   // The presentations setBrowserHover shows now, with their sources.
   std::vector<occ::handle<Graphic3d_Structure>> browserHoverPresentations(
       std::vector<std::pair<const void*, const void*>>& sources) const;

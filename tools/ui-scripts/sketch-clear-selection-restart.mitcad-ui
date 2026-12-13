@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's Keep selection after a restart (mitcad#4537, GitHub
+# mitcad/Mitcad#1543): the first start (sketch-clear-selection.mitcad-ui)
+# left it unchecked; this start, on a new copy of
+# sketch-keep-selection.json, shows it unchecked on the palette and in
+# Preferences › Sketch, checks it again on the palette, and the
+# commenter's workflow holds: lines B (mid (-25, -15)) and C (mid
+# (-13, -15)) made equal by Shift+E stay selected, and Construction (X)
+# takes both without picking them again. It leaves the setting on.
+# Run by tools/ui-sketch-clear-selection-test.sh (Linux).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+expect-widget-property paletteKeepSelection checked false
+expect-setting sketch/keepSelectionAfterConstraint false
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property keepSelectionAfterConstraint checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-idle
+expect-no-log '^Preferences: keep the selection after a constraint '
+
+mark
+button '^Keep selection$' paletteKeepSelection
+wait-log '^Palette: Keep selection checked$'
+expect-setting sketch/keepSelectionAfterConstraint true
+
+mark
+sketch-click -25 -15
+expect-selection 1 0
+sketch-click -13 -15 ctrl
+expect-selection 2 0
+mark
+key shift+e
+wait-log '^Added constraint equal '
+wait-idle
+expect-selection 2 0
+expect-no-log 'the selection is cleared'
+mark
+key x
+wait-log '^Construction on: \["c\d+","c\d+"\]$'
+expect-selection 2 0
+expect-no-log 'the selection is cleared'
+key Escape
+expect-selection 0 0
+
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

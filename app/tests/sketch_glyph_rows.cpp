@@ -167,6 +167,58 @@ void crowdedRowsTest() {
   }
 }
 
+// A circle of `radius` about the origin as the overlay samples it.
+std::vector<QPointF> circle(double radius) {
+  std::vector<QPointF> outline;
+  constexpr int kSamples = 64;
+  for (int i = 0; i <= kSamples; ++i) {
+    const double t = 2.0 * 3.14159265358979323846 * i / kSamples;
+    outline.emplace_back(radius * std::cos(t), radius * std::sin(t));
+  }
+  return outline;
+}
+
+// mitcad#4564: a small circle's row with its outside crowded by a
+// dimension's text moved into the circle, where it lay on the centre point
+// and took the clicks and drags meant for it. With the centre among the
+// obstacles the row keeps clear of it.
+void centrePointTest() {
+  const std::vector<QPointF> small = circle(20.0);
+  const std::vector<QPointF> centre{QPointF(0.0, 0.0)};
+  // The row 14 px above the circle's top, under a text too tall to pass
+  // within the move limit.
+  const QRectF row = symbolAt(QPointF(0.0, -20.0 - kBeside));
+  const QRectF text(-60.0, -80.0, 120.0, 54.0);
+  const QPointF up(0.0, -1.0);
+  // Without the point: into the circle, over its centre (the case reported).
+  const QPointF before = glyphRowOffset(row, up, {text}, {}, {glyphCurve(small)}, small);
+  CHECK(rectDistance(row.translated(before), centre) <= kGlyphCurveClearance);
+  // With it: never within the clearance of the centre, nor over the text
+  // or the circle; moved past the text, so it gets its leader.
+  const std::vector<GlyphCurve> curves{glyphCurve(small), glyphCurve(centre)};
+  const QPointF offset = glyphRowOffset(row, up, {text}, {}, curves, small);
+  const QRectF at = row.translated(offset);
+  CHECK(rectDistance(at, centre) > kGlyphCurveClearance);
+  CHECK(rectDistance(at, small) > kGlyphCurveClearance);
+  CHECK(!at.intersects(text));
+  CHECK(std::hypot(offset.x(), offset.y()) > kGlyphMoveLimit);
+  // A larger circle has room inside clear of both: within the limit.
+  const std::vector<QPointF> large = circle(30.0);
+  const QRectF largeRow = symbolAt(QPointF(0.0, -30.0 - kBeside));
+  const QRectF largeText(-60.0, -90.0, 120.0, 54.0);
+  const QPointF inside =
+      glyphRowOffset(largeRow, up, {largeText}, {}, {glyphCurve(large), glyphCurve(centre)}, large);
+  const QRectF in = largeRow.translated(inside);
+  CHECK(std::hypot(inside.x(), inside.y()) <= kGlyphMoveLimit);
+  CHECK(rectDistance(in, centre) > kGlyphCurveClearance);
+  CHECK(rectDistance(in, large) > kGlyphCurveClearance);
+  CHECK(!in.intersects(largeText));
+  // A point's own row starts 12 px off it and stays: clear of its point.
+  const QRectF pointRow = symbolAt(QPointF(12.0, -12.0));
+  const QPointF stays = glyphRowOffset(pointRow, up, {}, {}, {glyphCurve(centre)}, centre);
+  CHECK(same(stays.x(), 0.0) && same(stays.y(), 0.0));
+}
+
 void slantedRowTest() {
   const double diagonal = std::sqrt(0.5);
   for (const QPointF& along : {QPointF(1.0, 0.0), QPointF(0.0, 1.0), QPointF(diagonal, diagonal),
@@ -187,6 +239,7 @@ int sketchGlyphRowsTests() {
   textTests();
   blockedTests();
   crowdedRowsTest();
+  centrePointTest();
   slantedRowTest();
   return failures;
 }

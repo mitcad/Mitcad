@@ -16,7 +16,7 @@ mod libraries;
 pub use activity::seeded_activity;
 pub use community::{seeded_community, seeded_links};
 pub use feedback::seeded_feedback;
-pub use libraries::seeded_libraries;
+pub use libraries::{seeded_libraries, seeded_library_versions};
 pub use spaces::{seeded_groups, seeded_groups_pro};
 
 use std::collections::{BTreeMap, BTreeSet};

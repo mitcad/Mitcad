@@ -1,0 +1,482 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The offset of a body's faces by offsets of their own, the other faces at
+zero (BRepOffset_MakeOffset, the intersection join; MitCad's Offset Face),
+on a ball retainer: a flat web 0.5 thick between a bore and a rim, eight
+spherical pockets cut through it, and the cage's tori round the same axis
+beside the web. Moving the eight pockets by 0.1 failed with
+BRepOffset_CannotExtentEdge, and so did moving any one face of the retainer
+(mitcad#4470, follow-up of mitcad#4443). Two causes, one behind the other:
+
+1. BRepOffset_Tool::Inter3D. A pocket pierces the bore: the section of the
+   bore's enlarged face (a cylinder, enlarged by a tenth of the rest of its
+   period each way) with the pocket's sphere is a whole ring round the
+   pocket, in three pieces, and the bore's edge to the pocket, the short
+   piece across the web, lies along only part of it. The pieces closed on
+   themselves: BRepOffset_Inter2d::ConnexIntByInt found no end of the image
+   to start from on the bore's offset face, closed in neither direction
+   (GetEdgesOrientedInFace, mitcad#3384), and the offset was not done. Taken
+   whole, the ring's far side is a second path between the corners of the
+   image, and where it crosses the other images of a face it puts a corner
+   of theirs past the pocket's window: the faces' offsets got no loop or the
+   wrong one. New: where the offsets of two elementary faces meet in one
+   simple ring of pieces (no periodic curve) and the edge between them is
+   open, the image is the run of pieces that come near the edge: from the
+   piece nearest to it, through common vertices, those within twice the
+   offset at the edge's middle past the nearest one; the pieces round the
+   far side are left out, so the ring is open there. Only where that leaves
+   the ring open, and only where the edge is open in the faces too: no
+   other edge of both faces at either of its ends (where the faces' common
+   edges go on round, a boss's cylinder through a curved wall, the ring is
+   the image of them all and is trimmed by their vertices as before).
+
+2. BRepOffset_Inter2d::ConnexIntByInt. The rim, the web and the cage's
+   tori revolve round one axis, and their offsets (the same surfaces, at
+   zero) meet in circles of that axis: the rim's edge to the web and its
+   edge to a torus lie on one circle, continuing each other where the web
+   ends at a pocket's window and the torus begins. The image of the edge to
+   the web is the whole circle, that of the edge to the torus an arc of it;
+   their intersection at the corner is the arc, no point, and nothing cut
+   them there: the rim's offset face (and a torus's, likewise) got no loop
+   and the body's offset kept the whole enlarged surface (a solid of 915
+   for 54.7). New: as for the images of one crease split at a vertex
+   (MeetOnOneCurve, mitcad#2542), consecutive edges that run on into each
+   other smoothly at the vertex (RunOnAtVertex), neither tangential, whose
+   images lie on one curve, one an arc of the other's, meet where the curve
+   passes the vertex; only where one image is a whole closed curve
+   (ImageIsWholeCurve, as the web's circle) and the images of the other edges at the
+   vertex pass there too (OtherImagesPassAt): not where a face that met the
+   others only at the vertex was moved away from it (the step of a hinge's
+   plate, mitcad#3880, whose corner is elsewhere: there that vertex took
+   the step's 0.225 as its tolerance).
+
+The eight pockets moved by -0.1: a valid solid of volume 33.75 (the body
+54.71, each pocket 2.62 less); one pocket 52.09, two 49.47.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index ededf301..38ab5870 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -2737,6 +2737,116 @@ static bool LeaveInOneDirection(const TopoDS_Edge&   theE1,
+   return aD[0].Angle(aD[1]) < 1.e-3;
+ }
+ 
++//=======================================================================
++// function : RunOnAtVertex
++// purpose  : Whether theE1 and theE2 continue each other smoothly at their
++//            common vertex theV: they leave it in opposite directions
++//            (within 1e-3 rad), as two pieces of one circle where the face
++//            beyond changes at theV (mitcad#4470).
++//=======================================================================
++static bool RunOnAtVertex(const TopoDS_Edge& theE1, const TopoDS_Edge& theE2, const TopoDS_Vertex& theV)
++{
++  gp_Vec aD[2];
++  for (int k = 0; k < 2; k++)
++  {
++    const TopoDS_Edge& aE = k == 0 ? theE1 : theE2;
++    if (BRep_Tool::Degenerated(aE))
++    {
++      return false;
++    }
++    TopoDS_Vertex aV1, aV2;
++    TopExp::Vertices(aE, aV1, aV2);
++    if (aV1.IsNull() || aV2.IsNull() || aV1.IsSame(aV2))
++    {
++      return false;
++    }
++    const bool bAtStart = aV1.IsSame(theV);
++    if (!bAtStart && !aV2.IsSame(theV))
++    {
++      return false;
++    }
++    const BRepAdaptor_Curve aC(aE);
++    gp_Pnt                  aP;
++    gp_Vec                  aD1;
++    aC.D1(bAtStart ? aC.FirstParameter() : aC.LastParameter(), aP, aD1);
++    if (aD1.Magnitude() < gp::Resolution())
++    {
++      return false;
++    }
++    aD[k] = bAtStart ? aD1 : aD1.Reversed();
++  }
++  return aD[0].Angle(aD[1]) > M_PI - 1.e-3;
++}
++
++//=======================================================================
++// function : ImageIsWholeCurve
++// purpose  : Whether the image theNE is a whole closed curve: its ends one
++//            vertex, or a periodic curve over its whole period (the image of
++//            a ball retainer's web on its rim, a whole circle, mitcad#4470).
++//=======================================================================
++static bool ImageIsWholeCurve(const TopoDS_Edge& theNE)
++{
++  if (BRep_Tool::Degenerated(theNE))
++  {
++    return false;
++  }
++  TopoDS_Vertex aV1, aV2;
++  TopExp::Vertices(theNE, aV1, aV2);
++  if (!aV1.IsNull() && aV1.IsSame(aV2))
++  {
++    return true;
++  }
++  double                        aF = 0., aL = 0.;
++  const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(theNE, aF, aL);
++  return !aC.IsNull() && aC->IsPeriodic() && aL - aF > aC->Period() - Precision::PConfusion();
++}
++
++//=======================================================================
++// function : OtherImagesPassAt
++// purpose  : Whether the images of the other edges at theV (but theE1 and
++//            theE2, and those with no image) all pass within theTol of the
++//            point of theNE's curve nearest to theV: the faces round theV
++//            keep their corner there (mitcad#4470), not where a face that
++//            met the others only at theV was moved away from it (the step
++//            of a hinge's plate, mitcad#3880).
++//=======================================================================
++static bool OtherImagesPassAt(
++  const TopoDS_Edge&                                                              theE1,
++  const TopoDS_Edge&                                                              theE2,
++  const TopoDS_Vertex&                                                            theV,
++  const TopoDS_Edge&                                                              theNE,
++  const double                                                                    theTol,
++  const BRepOffset_Analyse&                                                       theAnalyse,
++  const NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& theBuild)
++{
++  double                        aF = 0., aL = 0.;
++  const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(theNE, aF, aL);
++  if (aC.IsNull() || !theAnalyse.HasAncestor(theV))
++  {
++    return false;
++  }
++  GeomAPI_ProjectPointOnCurve aProj(BRep_Tool::Pnt(theV), aC, aF, aL);
++  if (aProj.NbPoints() == 0)
++  {
++    return false;
++  }
++  const TopoDS_Vertex aP = BRepLib_MakeVertex(aProj.NearestPoint());
++  for (NCollection_List<TopoDS_Shape>::Iterator it(theAnalyse.Ancestors(theV)); it.More(); it.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(it.Value());
++    if (aE.IsSame(theE1) || aE.IsSame(theE2) || BRep_Tool::Degenerated(aE) || !theBuild.IsBound(aE))
++    {
++      continue;
++    }
++    BRepExtrema_DistShapeShape aDist(aP, theBuild(aE));
++    if (!aDist.IsDone() || aDist.NbSolution() == 0 || aDist.Value() > theTol)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : CreaseRunsOn
+ // purpose  : Whether theE1 and theE2 (consecutive edges of theF at theV)
+@@ -2808,7 +2918,8 @@ static bool MeetOnOneCurve(
+   const double                       theTol,
+   BRepAlgo_Image&                    theImageVV,
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>&
+-    theDMVV)
++    theDMVV,
++  const bool theEitherWay = false)
+ {
+   if (theNE1.IsSame(theNE2) || BRep_Tool::Degenerated(theNE1) || BRep_Tool::Degenerated(theNE2))
+   {
+@@ -2823,23 +2934,32 @@ static bool MeetOnOneCurve(
+   }
+   const double aTolE = std::max(theTol, BRep_Tool::Tolerance(theNE1) + BRep_Tool::Tolerance(theNE2));
+   // On one curve: the second's points (its ends and three inside) on the
+-  // first's curve, and the other way round.
++  // first's curve, and the other way round (or, theEitherWay, one of the
++  // two: the one image an arc of the other, mitcad#4470).
+   if (aC1 != aC2)
+   {
++    int aNbOn = 0;
+     for (int k = 0; k < 2; ++k)
+     {
+       const occ::handle<Geom_Curve>& aFrom = k == 0 ? aC2 : aC1;
+       GeomAPI_ProjectPointOnCurve    aProj;
+       aProj.Init(k == 0 ? aC1 : aC2, k == 0 ? aF[0] : aF[1], k == 0 ? aL[0] : aL[1]);
+-      for (int i = 0; i <= 4; ++i)
++      bool bOn = true;
++      for (int i = 0; i <= 4 && bOn; ++i)
+       {
+         const double aT = (k == 0 ? aF[1] : aF[0]) + ((k == 0 ? aL[1] : aL[0]) - (k == 0 ? aF[1] : aF[0])) * i / 4.0;
+         aProj.Perform(aFrom->Value(aT));
+-        if (aProj.NbPoints() == 0 || aProj.LowerDistance() > aTolE)
+-        {
+-          return false;
+-        }
++        bOn = aProj.NbPoints() > 0 && aProj.LowerDistance() <= aTolE;
+       }
++      if (!bOn && !theEitherWay)
++      {
++        return false;
++      }
++      aNbOn += bOn ? 1 : 0;
++    }
++    if (aNbOn == 0)
++    {
++      return false;
+     }
+   }
+   // The point of the curve nearest to the vertex, and its parameter on each.
+@@ -2858,6 +2978,11 @@ static bool MeetOnOneCurve(
+     {
+       aP = aProj.NearestPoint();
+     }
++    else if (theEitherWay && aP.Distance(aProj.NearestPoint()) > aTolE)
++    {
++      // the arc does not reach the point of the curve nearest to theV
++      return false;
++    }
+   }
+   BRep_Builder  aB;
+   TopoDS_Vertex aNewV = BRepLib_MakeVertex(aP);
+@@ -3627,8 +3752,34 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+         }
+         // (mitcad#2542) The images of one crease split at Vref, copies on
+         // one curve: they meet where the curve passes Vref.
+-        if (aChoice == 1 && CreaseRunsOn(FI, CurE, NextE, Vref, Analyse)
+-            && MeetOnOneCurve(aE1, aE2, anOr1, anOr2, Vref, AsDes2d, Tol, theImageVV, theDMVV))
++        // (mitcad#4470) So too where CurE and NextE run on into each other
++        // at Vref, the face beyond changing there, and the image of the one
++        // is an arc of the other's (the edge of a ball retainer's rim on a
++        // circle where the flat web beside it ends at a pocket's window and
++        // the cage's torus begins: the rim, the web and the torus revolve
++        // round one axis and their offsets meet in circles of that axis, the
++        // web's image the whole circle, the torus's an arc of it). Their
++        // intersection there is no point but the arc, and nothing cut them
++        // at Vref: the rim's offset face got no loop and the body's offset
++        // kept its whole enlarged surface.
++        // Only where one image is a whole closed curve (as the web's), neither
++        // edge is tangential (MeetAlongTangentEdge) and
++        // the images of the other edges at Vref pass there too: not where a
++        // face that met the others only at Vref was moved away from it (the
++        // top of a hinge's plate, its edges to a knuckle's and a cut's
++        // cylinder of one surface on one line, the knuckle's end face moved,
++        // mitcad#3880), whose corner is elsewhere.
++        const auto aSharp = [&Analyse](const TopoDS_Edge& theE) {
++          return Analyse.HasAncestor(theE) && !Analyse.Type(theE).IsEmpty()
++                 && Analyse.Type(theE).First().Type() != ChFiDS_Tangential;
++        };
++        const bool bCrease = aChoice == 1 && CreaseRunsOn(FI, CurE, NextE, Vref, Analyse);
++        const bool bRunOn  = aChoice == 1 && !bCrease && aSharp(CurE) && aSharp(NextE)
++                            && RunOnAtVertex(CurE, NextE, Vref)
++                            && (ImageIsWholeCurve(aE1) || ImageIsWholeCurve(aE2))
++                            && OtherImagesPassAt(CurE, NextE, Vref, aE1, std::max(10. * Tol, 1.e-5), Analyse, Build);
++        if (aChoice == 1 && (bCrease || bRunOn)
++            && MeetOnOneCurve(aE1, aE2, anOr1, anOr2, Vref, AsDes2d, Tol, theImageVV, theDMVV, !bCrease))
+         {
+           bCoincide = false;
+         }
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index ecedb348..555cbf07 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -4061,6 +4061,202 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+     } // if (!aV1.IsSame(aV2))
+   } // if (L1.Extent() > 1 && (!isEl1 || !isEl2) && !theRefFace1.IsNull())
+ 
++  // (mitcad#4470) The offsets of two elementary faces may meet in a closed
++  // curve while RefEdge between them is open: the section of a bore's
++  // enlarged face with a spherical pocket that pierces it is the whole ring
++  // round the pocket, in pieces (three: split where they cross the sphere's
++  // seam plane and the bore's half-way plane), and RefEdge, the short piece
++  // across a ball retainer's thickness, lies along only part of it. The
++  // pieces then close on themselves: BRepOffset_Inter2d::ConnexIntByInt
++  // found no end of the image to start from on the bore's face, closed in
++  // neither direction, and the offset was not done (BRepOffset_
++  // CannotExtentEdge); and taken as they are, the ring's far side is a
++  // second path between the corners of the image (and, where it crosses
++  // the faces' other images, a corner of theirs past the pocket's window),
++  // and the faces' offsets got no loop or the wrong one. The image is the
++  // run of pieces that come near RefEdge: from the piece nearest to it,
++  // through common vertices, those within twice the offset at RefEdge's
++  // middle past the nearest one; the pieces beyond, round the pocket's far
++  // side, are no image of RefEdge and are left out, so the ring is open
++  // there. Only where that leaves the ring open. (Pieces of a periodic
++  // curve, a circle round a cone's foot, are trimmed over their edges
++  // later, mitcad#2050.) Only where RefEdge is open in the faces too: no
++  // other edge of both faces at either of its ends. Where the faces' common
++  // edges go on round (a boss's cylinder through a curved wall, the section
++  // split into edges), the ring is the image of them all and is trimmed by
++  // their vertices as before.
++  if (L1.Extent() > 1 && isEl1 && isEl2 && !RefEdge.IsNull() && !theRefFace1.IsNull()
++      && !theRefFace2.IsNull() && !BRep_Tool::Degenerated(RefEdge))
++  {
++    TopoDS_Vertex aRV1, aRV2;
++    TopExp::Vertices(RefEdge, aRV1, aRV2);
++    bool bRing = !aRV1.IsNull() && !aRV2.IsNull() && !aRV1.IsSame(aRV2);
++    if (bRing)
++    {
++      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aEdges1;
++      for (TopExp_Explorer aExpE(theRefFace1, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++      {
++        aEdges1.Add(aExpE.Current());
++      }
++      for (TopExp_Explorer aExpE(theRefFace2, TopAbs_EDGE); aExpE.More() && bRing; aExpE.Next())
++      {
++        const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++        if (aE.IsSame(RefEdge) || !aEdges1.Contains(aE) || BRep_Tool::Degenerated(aE))
++        {
++          continue;
++        }
++        for (TopExp_Explorer aExpV(aE, TopAbs_VERTEX); aExpV.More() && bRing; aExpV.Next())
++        {
++          bRing = !aExpV.Current().IsSame(aRV1) && !aExpV.Current().IsSame(aRV2);
++        }
++      }
++    }
++    // a simple ring: each vertex the end of two pieces, no periodic curve
++    NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> aUses;
++    for (NCollection_List<TopoDS_Shape>::Iterator itR(L1); itR.More() && bRing; itR.Next())
++    {
++      const TopoDS_Edge&            aE  = TopoDS::Edge(itR.Value());
++      double                        aCF = 0., aCL = 0.;
++      const occ::handle<Geom_Curve> aCC = BRep_Tool::Curve(aE, aCF, aCL);
++      TopoDS_Vertex                 aVF, aVL;
++      TopExp::Vertices(aE, aVF, aVL);
++      bRing = !aCC.IsNull() && !aCC->IsPeriodic() && !aVF.IsNull() && !aVL.IsNull() && !aVF.IsSame(aVL);
++      for (const TopoDS_Vertex& aV : {aVF, aVL})
++      {
++        if (aV.IsNull())
++        {
++          continue;
++        }
++        if (int* pUses = aUses.ChangeSeek(aV))
++        {
++          ++*pUses;
++        }
++        else
++        {
++          aUses.Bind(aV, 1);
++        }
++      }
++    }
++    for (NCollection_DataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher>::Iterator itU(aUses); itU.More() && bRing;
++         itU.Next())
++    {
++      bRing = itU.Value() == 2;
++    }
++    // one ring, not several: as many vertices as pieces, all connected
++    if (bRing && aUses.Extent() == L1.Extent())
++    {
++      TopoDS_Compound aPieces;
++      BRep_Builder().MakeCompound(aPieces);
++      for (NCollection_List<TopoDS_Shape>::Iterator itR(L1); itR.More(); itR.Next())
++      {
++        BRep_Builder().Add(aPieces, itR.Value());
++      }
++      NCollection_List<TopoDS_Shape> aBlocks;
++      BOPTools_AlgoTools::MakeConnexityBlocks(aPieces, TopAbs_VERTEX, TopAbs_EDGE, aBlocks);
++      bRing = aBlocks.Extent() == 1;
++    }
++    else
++    {
++      bRing = false;
++    }
++    // How far the ring lies from RefEdge's middle: the offset there.
++    double aMid = 0.;
++    if (bRing)
++    {
++      TopoDS_Compound aPieces;
++      BRep_Builder().MakeCompound(aPieces);
++      for (NCollection_List<TopoDS_Shape>::Iterator itR(L1); itR.More(); itR.Next())
++      {
++        BRep_Builder().Add(aPieces, itR.Value());
++      }
++      const BRepAdaptor_Curve    aRefC(RefEdge);
++      const TopoDS_Vertex        aRefMid = BRepLib_MakeVertex(
++        aRefC.Value(0.5 * (aRefC.FirstParameter() + aRefC.LastParameter())));
++      BRepExtrema_DistShapeShape aDistMid(aRefMid, aPieces);
++      bRing = aDistMid.IsDone() && aDistMid.NbSolution() > 0;
++      aMid  = bRing ? aDistMid.Value() : 0.;
++    }
++    if (bRing)
++    {
++      // Each piece's distance from RefEdge; the nearest piece.
++      NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher> aDistOf;
++      double       aNear = Precision::Infinite();
++      TopoDS_Shape aNearest;
++      for (NCollection_List<TopoDS_Shape>::Iterator itR(L1); itR.More() && bRing; itR.Next())
++      {
++        BRepExtrema_DistShapeShape aDist(RefEdge, itR.Value());
++        bRing = aDist.IsDone() && aDist.NbSolution() > 0;
++        if (!bRing)
++        {
++          break;
++        }
++        aDistOf.Bind(itR.Value(), aDist.Value());
++        if (aDist.Value() < aNear)
++        {
++          aNear    = aDist.Value();
++          aNearest = itR.Value();
++        }
++      }
++      // The pieces that come near RefEdge (within twice the offset at its
++      // middle past the nearest), as one run from the nearest through
++      // their common vertices.
++      const double aKeep = aNear + 2. * aMid + Precision::Confusion();
++      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aRun;
++      if (bRing && !aNearest.IsNull())
++      {
++        aRun.Add(aNearest);
++        for (bool bGrown = true; bGrown;)
++        {
++          bGrown = false;
++          for (NCollection_List<TopoDS_Shape>::Iterator itR(L1); itR.More(); itR.Next())
++          {
++            if (aRun.Contains(itR.Value()) || aDistOf(itR.Value()) > aKeep)
++            {
++              continue;
++            }
++            bool bTouches = false;
++            for (TopExp_Explorer aExpV(itR.Value(), TopAbs_VERTEX); aExpV.More() && !bTouches; aExpV.Next())
++            {
++              for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itK(aRun);
++                   itK.More() && !bTouches;
++                   itK.Next())
++              {
++                for (TopExp_Explorer aExpK(itK.Value(), TopAbs_VERTEX); aExpK.More() && !bTouches; aExpK.Next())
++                {
++                  bTouches = aExpK.Current().IsSame(aExpV.Current());
++                }
++              }
++            }
++            if (bTouches)
++            {
++              aRun.Add(itR.Value());
++              bGrown = true;
++            }
++          }
++        }
++      }
++      // Only where that leaves the ring open.
++      if (bRing && !aRun.IsEmpty() && aRun.Extent() < L1.Extent())
++      {
++        NCollection_List<TopoDS_Shape>::Iterator itl1(L1);
++        NCollection_List<TopoDS_Shape>::Iterator itl2(L2);
++        while (itl1.More())
++        {
++          if (aRun.Contains(itl1.Value()))
++          {
++            itl1.Next();
++            itl2.Next();
++          }
++          else
++          {
++            L1.Remove(itl1);
++            L2.Remove(itl2);
++          }
++        }
++      }
++    }
++  }
++
+   if (L1.Extent() > 1 && (!isEl1 || !isEl2))
+   {
+     NCollection_Sequence<TopoDS_Shape> eseq;

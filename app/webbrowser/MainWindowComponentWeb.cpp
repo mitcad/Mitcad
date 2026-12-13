@@ -12,8 +12,10 @@
 // it.
 #include "../MainWindow.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <utility>
 
@@ -37,12 +39,18 @@
 #include <QTimer>
 #include <QtLogging>
 
+#include <gp_Trsf.hxx>
+#include <gp_XYZ.hxx>
+#include <gp_Vec.hxx>
+
+#include "../browser/BrowserController.hpp"
 #include "../files/FileFormats.hpp"
 #include "../files/LibraryDialogs.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/FitToScreen.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/ModelShapes.hpp"
 #include "../framework/Theme.hpp"
 #include "../update/UpdateSettings.hpp"
 #include "BrowserComponent.hpp"
@@ -281,6 +289,22 @@ QString occurrencePath(const QJsonArray& level, const QString& uid, const QStrin
     }
   }
   return QString();
+}
+
+// The occurrence's node of the components query's tree (its `transform`
+// and `world`); empty when it is not there.
+QJsonObject occurrenceNode(const QJsonArray& level, const QString& uid) {
+  for (const QJsonValue& value : level) {
+    const QJsonObject placed = value.toObject();
+    if (placed.value(QStringLiteral("uid")).toString() == uid) {
+      return placed;
+    }
+    const QJsonObject inside = occurrenceNode(placed.value(QStringLiteral("children")).toArray(), uid);
+    if (!inside.isEmpty()) {
+      return inside;
+    }
+  }
+  return QJsonObject();
 }
 
 } // namespace
@@ -743,6 +767,10 @@ bool MainWindow::insertWebDownload(const QString& path, QString* error) {
     QJsonObject command = cmd("insert_component", {{QStringLiteral("path"), absolute},
                                                    {QStringLiteral("link"), false},
                                                    {QStringLiteral("name"), name}});
+    if (m_webMountNext) {
+      // For Mount Component (mitcad#4533): no planes and points shown.
+      command.insert(QStringLiteral("show_origins"), false);
+    }
     if (!runModelCommand(command, &made)) {
       *error = m_lastError;
       return false;
@@ -802,7 +830,11 @@ bool MainWindow::insertWebDownload(const QString& path, QString* error) {
                            .arg(file, shownName, component, occurrence)
                            .arg(bodies)
                            .arg(storedNumber.isEmpty() ? QStringLiteral("none") : storedNumber);
-  m_viewer->fitAll();
+  // For Mount Component the view stays: the component comes to its middle
+  // (arriveForMount, mitcad#4533).
+  if (!m_webMountNext) {
+    m_viewer->fitAll();
+  }
   // Placed with Move, started from the event loop (mitcad#1839): a zip's
   // Import brings in its checked files one after another (as do the files
   // that waited for a command, mitcad#2281), and Move, a command itself,
@@ -863,7 +895,11 @@ void MainWindow::startWebDownloadMove() {
     m_webMountNext = false;
     m_webMoveNote.clear();
     qInfo().noquote() << QStringLiteral("Component from Web: Mount Component on %1").arg(m_webMoveName);
+    arriveForMount(m_webMoveComponent, m_webMoveOccurrence, item.occurrence);
     startCommand(QStringLiteral("build.mount"), {item}, nullptr);
+    if (m_mode != Mode::Command) {
+      endMountIsolation();
+    }
     return;
   }
   startCommand(QStringLiteral("solid.move"), {item}, nullptr);
@@ -907,9 +943,11 @@ QString MainWindow::insertLibraryCopyForMount() {
   if (!choice.standard.isEmpty()) {
     library.insert(QStringLiteral("standard"), choice.standard);
   }
-  // A copy: its mount setup is stored in it.
+  // A copy: its mount setup is stored in it. No planes and points shown
+  // (mitcad#4533).
   QJsonObject command = cmd("insert_component", {{QStringLiteral("library"), library},
-                                                 {QStringLiteral("link"), false}});
+                                                 {QStringLiteral("link"), false},
+                                                 {QStringLiteral("show_origins"), false}});
   if (!choice.parameters.isEmpty()) {
     command.insert(QStringLiteral("parameters"), choice.parameters);
   }
@@ -924,7 +962,114 @@ QString MainWindow::insertLibraryCopyForMount() {
       made.value(QStringLiteral("occurrence")).toString());
   qInfo().noquote() << QStringLiteral("Mount Component: library part %1 inserted as %2 (%3)")
                            .arg(choice.component, made.value(QStringLiteral("component")).toString(), path);
+  if (!path.isEmpty()) {
+    arriveForMount(made.value(QStringLiteral("component")).toString(), made.value(QStringLiteral("occurrence")).toString(),
+                   path);
+  }
   return path;
+}
+
+void MainWindow::arriveForMount(const QString& component, const QString& occurrence, const QString& path) {
+  // Its placed bodies' box in the design.
+  const double inf = std::numeric_limits<double>::infinity();
+  gp_XYZ low(inf, inf, inf);
+  gp_XYZ high(-inf, -inf, -inf);
+  try {
+    const QJsonArray instances =
+        query({{QStringLiteral("query"), QStringLiteral("instances")}, {QStringLiteral("properties"), true}}).toArray();
+    for (const QJsonValue& value : instances) {
+      const QJsonObject instance = value.toObject();
+      if (!instance.value(QStringLiteral("path")).toArray().contains(QJsonValue(occurrence))) {
+        continue;
+      }
+      const QJsonObject box = instance.value(QStringLiteral("bbox")).toObject();
+      const QJsonArray min = box.value(QStringLiteral("min")).toArray();
+      const QJsonArray max = box.value(QStringLiteral("max")).toArray();
+      if (min.size() != 3 || max.size() != 3) {
+        continue;
+      }
+      for (int k = 0; k < 3; ++k) {
+        low.SetCoord(k + 1, std::min(low.Coord(k + 1), min.at(k).toDouble()));
+        high.SetCoord(k + 1, std::max(high.Coord(k + 1), max.at(k).toDouble()));
+      }
+    }
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Mount Component: the box of %1 not known: %2").arg(component, errorText(e));
+  }
+  // Its centre to the view's middle: the move given in the coordinates of
+  // the component that holds the occurrence.
+  if (low.X() <= high.X()) {
+    const gp_XYZ centre = (low + high) / 2.0;
+    const gp_Vec move(m_viewer->camera().target.XYZ() - centre);
+    const QJsonObject node = occurrenceNode(
+        queryObject({{QStringLiteral("query"), QStringLiteral("components")}}).value(QStringLiteral("occurrences")).toArray(),
+        occurrence);
+    const gp_Trsf own = trsfOf(node.value(QStringLiteral("transform")).toArray());
+    const gp_Trsf parent = trsfOf(node.value(QStringLiteral("world")).toArray()) * own.Inverted();
+    const gp_Vec local = move.Transformed(parent.Inverted());
+    // Moved, its turn kept: the whole placement as rows.
+    gp_Trsf shift;
+    shift.SetTranslation(local);
+    const gp_Trsf placed = shift * own;
+    QJsonArray rows;
+    for (int r = 1; r <= 3; ++r) {
+      rows.append(QJsonArray{placed.Value(r, 1), placed.Value(r, 2), placed.Value(r, 3), placed.Value(r, 4)});
+    }
+    const int depth = undoDepth();
+    if (move.Magnitude() > 1e-9 &&
+        runModelCommand(cmd("set_occurrence_transform",
+                            {{QStringLiteral("occurrence"), occurrence}, {QStringLiteral("transform"), rows}}))) {
+      // One undo step with its insert.
+      if (depth > 0) {
+        runModelCommand(cmd("merge_undo", {{QStringLiteral("depth"), depth - 1},
+                                           {QStringLiteral("label"),
+                                            tr("Insert %1").arg(node.value(QStringLiteral("name")).toString())}}));
+      }
+    }
+  }
+  // Isolated while it has no mount setup: its face and holes are picked
+  // with nothing in the way.
+  bool setup = false;
+  try {
+    setup = queryObject({{QStringLiteral("query"), QStringLiteral("build_mount_holes")}, {QStringLiteral("component"), component}})
+                .value(QStringLiteral("setup"))
+                .toBool();
+  } catch (const std::exception& e) {
+    qDebug().noquote() << QStringLiteral("build_mount_holes: %1").arg(errorText(e));
+  }
+  if (!setup && m_controller != nullptr) {
+    SelectionItem item;
+    item.kind = SelectKind::Component;
+    item.owner = component;
+    item.occurrence = path;
+    m_mountIsolated = m_controller->isolateItems(Selection{item});
+  }
+  qInfo().noquote() << QStringLiteral("Mount Component: %1 placed at the view's middle%2")
+                           .arg(component, m_mountIsolated ? QStringLiteral(", isolated for its mount setup") : QString());
+}
+
+void MainWindow::endMountIsolation() {
+  if (!m_mountIsolated) {
+    return;
+  }
+  m_mountIsolated = false;
+  // The panel's end (CommandDef::ended) comes while its session still
+  // holds the view, and the session refuses a visibility change once it
+  // has ended ("Unisolate refused", mitcad#4533: Cancel left the component
+  // isolated): the isolation is ended right after, outside the session.
+  if (m_mode == Mode::Command && m_session && m_session->done()) {
+    QTimer::singleShot(0, this, [this] {
+      if (m_controller != nullptr) {
+        m_controller->unisolate();
+      }
+      qInfo().noquote() << QStringLiteral("Mount Component: the isolation for the mount setup ended");
+    });
+    return;
+  }
+  if (m_controller != nullptr) {
+    m_controller->unisolate();
+  }
+  qInfo().noquote() << QStringLiteral("Mount Component: the isolation for the mount setup ended");
 }
 
 } // namespace mitcad

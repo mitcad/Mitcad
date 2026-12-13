@@ -7,9 +7,12 @@
 // texts, of the symbol rows placed before it and of every curve, its own
 // included, so that a symbol never covers a curve and takes the clicks
 // meant for it (a parallel's second symbol beside the other line of two
-// close parallel lines covered the first line's middle). In dense sketches
-// there may be no room near the anchor. The row then still clears dimension
-// texts and every earlier row.
+// close parallel lines covered the first line's middle). The points the
+// view lets the user pick are curves of a single point here (mitcad#4564: an
+// Equal symbol inside a small circle lay on its centre and took the
+// centre's clicks and drags). In dense sketches there may be no room near
+// the anchor. The row then still clears dimension texts and every earlier
+// row, and preferably the points.
 // View pixels throughout. Plain Qt Core: the app's unit tests take this
 // file alone.
 
@@ -58,10 +61,12 @@ std::optional<double> clearDistance(const QRectF& row, const QPointF& direction,
 // The offset that moves a row of symbols (`row`, its bounds) along
 // `normal` (a unit vector; up when null): none while it is clear; else to
 // the nearer side clear of `texts`, `rows` (the rows placed before it) and
-// `curves` (every curve, its own included), within kGlyphMoveLimit. When
-// neither side is, always clear of the texts and rows and preferably clear
-// of `own` (its point or curve). A move along the row can keep it close to
-// its anchor when both normal directions are crowded.
+// `curves` (every curve, its own included, and every pickable point as a
+// single-point curve), within kGlyphMoveLimit. When neither side is, always
+// clear of the texts and rows, preferably clear of the points (within a
+// move limit past the texts and rows; a row that moves farther gets its
+// leader) and then of `own` (its point or curve). A move along the row can
+// keep it close to its anchor when both normal directions are crowded.
 QPointF glyphRowOffset(const QRectF& row, const QPointF& normal, const std::vector<QRectF>& texts,
                        const std::vector<QRectF>& rows, const std::vector<GlyphCurve>& curves,
                        const std::vector<QPointF>& own);

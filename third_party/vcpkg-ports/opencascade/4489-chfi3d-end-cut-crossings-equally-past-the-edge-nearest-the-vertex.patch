@@ -1,0 +1,149 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: at a rounding's end cut by several faces, of two crossings of an
+edge's curve equally far past the edge's ends the one nearer to the
+vertex is taken, and the point of a contact running on past the vertex
+onto a periodic face's prolonged edge is taken in the face's period
+(mitcad#4489).
+
+The case: a plate with a round post under it (outer radius 2.5, its foot
+rounded with 0.1, a hole of 1.5 through post and plate), a slot 1 wide
+cut across the post up to the plate, the slot's floor edges (each wall
+with the plate, from the post's outside to the hole) rounded with 0.5,
+the slot's half width: a full round. At the post's outside each rounding
+is cut by the faces at its end, the foot rounding and then the post's
+side (PerformIntersectionAtEnd). The cut crosses from the first to the
+second on the circle between them, whose arcs lie on either side of the
+slot; the blend prolonged crosses that circle on both sides of the post,
+in the slot's mouth on this side and in the mouth on the far side, each
+crossing as far past one end of the arc as the other is past its other
+end (the post is symmetric about the slot's middle). Patch 0025 takes the
+crossing nearest to the edge's range and, of crossings as near, the one
+nearest to the vertex; the two gaps were compared exactly, so rounding
+noise chose between them, and some ends took the crossing on the far side
+of the post: the cut ran across the post, and the rounding came out up to
+0.37 mm past the post's outside (0.091 mm3 more per such end; one end of
+four on the design's stored body, two on the import's replay of it).
+
+- PerformIntersectionAtEnd: gaps that differ by no more than ten times the
+  blend's approximation tolerance (as a parameter on the edge's curve) are
+  the same, and the crossing nearer to the vertex is taken.
+
+The same ends, second fault: the rounding's contact on the plate runs on
+past the vertex (OnSame) onto the prolongation of the plate's edge with
+the foot rounding, an arc whose parameter range starts just after the
+torus's seam (-0.008 to 2.747 on one post). IntersUpdateOnSame finds the
+contact's point on the torus by intersecting it with the surface, whose
+parameters come in the base period: u 6.101 instead of -0.182. The arc's
+parameter projected from that point came a period off too, so the arc
+was prolonged to the end the long way round, and the plate's boundary
+round the post lost the arc: the shell was not closed (the rounding
+invalid, -1.27 mm3). The mirrored end, past the arc's other end (2.921),
+was right.
+
+- IntersUpdateOnSame: on a periodic face, the point found outside the
+  face's domain is taken in the period nearest to the domain
+  (ChFi3d_IntoFaceDomain).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4489.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 6ab67bf0..13e54024 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -433,6 +433,48 @@ static void ChFi3d_CapFromPoint(occ::handle<Geom_Curve>&   Cc,
+   tolreached = std::max(tolreached, d);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_IntoFaceDomain
++// purpose  : (mitcad#4489) A point on the surface <theS> of face <theF>
++//            found by an intersection with the surface, whose parameters
++//            come in the surface's base period: on a periodic surface,
++//            where it lies outside the face's domain, it is taken in the
++//            period nearest to the domain. The point of a blend's contact
++//            on the face at its end, past the end of the face's edge it
++//            prolongs, lies there just before the domain's start; found a
++//            period on, the edge's parameter projected from it came a
++//            period off too, and the edge was prolonged the long way round
++//            (a slot through a round post with a foot rounding whose arc
++//            starts at the surface's seam: the plate's boundary round the
++//            post lost the arc, the shell not closed).
++//=======================================================================
++
++static void ChFi3d_IntoFaceDomain(const Adaptor3d_Surface& theS, const TopoDS_Face& theF, gp_Pnt2d& theUV)
++{
++  if (theF.IsNull() || (!theS.IsUPeriodic() && !theS.IsVPeriodic()))
++  {
++    return;
++  }
++  double aU0 = 0., aU1 = 0., aV0 = 0., aV1 = 0.;
++  BRepTools::UVBounds(theF, aU0, aU1, aV0, aV1);
++  const auto aInto = [](const double theC, const double theMin, const double theMax, const double thePer) {
++    const auto   aOff = [&](const double aC) {
++      return aC < theMin ? theMin - aC : (aC > theMax ? aC - theMax : 0.);
++    };
++    const double aMid = 0.5 * (theMin + theMax);
++    const double aC   = ElCLib::InPeriod(theC, aMid - 0.5 * thePer, aMid + 0.5 * thePer);
++    return aOff(theC) > Precision::PConfusion() && aOff(aC) < aOff(theC) ? aC : theC;
++  };
++  if (theS.IsUPeriodic())
++  {
++    theUV.SetX(aInto(theUV.X(), aU0, aU1, theS.UPeriod()));
++  }
++  if (theS.IsVPeriodic())
++  {
++    theUV.SetY(aInto(theUV.Y(), aV0, aV1, theS.VPeriod()));
++  }
++}
++
+ //=======================================================================
+ // function : IntersUpdateOnSame
+ // purpose  : Intersect  curve <c3dFI> of ChFi-<Fop> interference with extended
+@@ -525,6 +567,7 @@ static bool IntersUpdateOnSame(occ::handle<GeomAdaptor_Surface>& HGs,
+         }
+       }
+     }
++    ChFi3d_IntoFaceDomain(*HBs, Fprol, FprolUV);
+     return true;
+   }
+   ChFiDS_FaceInterference aFI[2] = {FIop, FIop};
+@@ -552,6 +595,7 @@ static bool IntersUpdateOnSame(occ::handle<GeomAdaptor_Surface>& HGs,
+   CPop             = aCP[k];
+   FprolUV          = aUV[k];
+   c3dU             = aW[k];
++  ChFi3d_IntoFaceDomain(*HBs, Fprol, FprolUV);
+   return true;
+ }
+ 
+@@ -16921,6 +16965,17 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+           {
+             aOtherCrossing = !aTakenBefore(i);
+           }
++          // Crossings equally far past the edge's ends, within the blend's
++          // approximation, are equally near its range: the one nearer to
++          // the vertex is taken (mitcad#4489). A slot through a round post
++          // rounded to a full round, cut at its end by the post's foot
++          // rounding and side: the circle between the two, its arcs on
++          // either side of the slot, crosses the blend prolonged on both
++          // sides of the post, each crossing as far past one end of the
++          // arc as the other is past its other end. Which gap came out
++          // smaller was rounding noise, and some ends took the crossing on
++          // the post's far side: the cut ran across the post.
++          const double aGapTol = std::max(10. * tolW, Cad.Resolution(10. * tolapp3d));
+           for (int i = 1; i <= inters.NbPoints(); i++)
+           {
+             if (aOtherCrossing && aTakenBefore(i))
+@@ -16938,8 +16993,9 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+               }
+               gap = std::max(0., std::max(aFirstE2 - aW, aW - aLastE2) - tolW);
+             }
+-            dist = aReference.Distance(inters.Point(i).Pnt());
+-            if (gap < gapmin || (gap == gapmin && dist < distmin))
++            dist               = aReference.Distance(inters.Point(i).Pnt());
++            const bool sameGap = std::abs(gap - gapmin) <= aGapTol;
++            if ((!sameGap && gap < gapmin) || (sameGap && dist < distmin))
+             {
+               gapmin  = gap;
+               distmin = dist;
