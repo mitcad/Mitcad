@@ -46,6 +46,18 @@ use crate::transform::{Instance, Transform};
 
 type Steps = Vec<(Transform, Instance)>;
 
+/// A line of the trace ([`tracing`]) about the copied faces: the material
+/// the features added and removed and what each step did to the body
+/// (mitcad#4761: a pattern of a rounding whose copies were off). Its
+/// arguments are worked out only when `on`.
+macro_rules! trace {
+    ($on:expr, $ctx:expr, $($arg:tt)*) => {
+        if $on {
+            eprintln!("face-copy: pattern {} {}", $ctx.uid, format_args!($($arg)*));
+        }
+    };
+}
+
 /// Copies the faces of the features at `places` to `elements`; false
 /// (the bodies untouched) when the features are not a change of bodies
 /// this way (see the module).
@@ -140,17 +152,69 @@ pub(super) fn copy_faces<K: Kernel>(
     // material, the parts of it that stand on the body, joined to it.
     let mut reached = false;
     for (body, stepsets, found) in &changes {
+        let traced = tracing();
+        trace!(
+            traced,
+            ctx,
+            "body {body}: added {:?} mm3 (with a seam: {:?}), removed {:?} mm3, {} places x {} elements",
+            volumes(ctx, found.added.iter().map(|a| &a.solid)),
+            found
+                .added
+                .iter()
+                .map(|a| a.seam.is_some())
+                .collect::<Vec<_>>(),
+            volumes(ctx, found.removed.iter()),
+            stepsets.len(),
+            elements.len()
+        );
         let removed = copies(ctx, &found.removed, stepsets, elements)?;
+        if traced {
+            trace_copies(ctx, set.get(*body), &removed, stepsets, elements);
+        }
+        let all = removed.len();
         let removed = reaching(ctx, set, &[*body], removed);
+        trace!(
+            traced,
+            ctx,
+            "removed copies reaching the body: {} of {all}, {:?} mm3",
+            removed.len(),
+            volumes(ctx, removed.iter())
+        );
         if let Some(tool) = united(ctx, removed)? {
+            let before = traced.then(|| volumes(ctx, set.get(*body)));
             reached |= apply_tool(ctx, set, Operation::Cut, &[*body], &tool)?;
+            trace!(
+                traced,
+                ctx,
+                "cut of {:?} mm3: body {before:?} -> {:?} mm3",
+                volumes(ctx, std::iter::once(&tool)),
+                volumes(ctx, set.get(*body))
+            );
         }
         let mut stands = Vec::new();
         for added in &found.added {
-            stands.extend(placed_added(ctx, set, *body, added, stepsets, elements)?);
+            let placed = placed_added(ctx, set, *body, added, stepsets, elements)?;
+            trace!(
+                traced,
+                ctx,
+                "added {:?} mm3: {} of {} copies stand, {:?} mm3",
+                volumes(ctx, std::iter::once(&added.solid)),
+                placed.len(),
+                stepsets.len() * elements.len(),
+                volumes(ctx, placed.iter())
+            );
+            stands.extend(placed);
         }
         if let Some(tool) = united(ctx, stands)? {
+            let before = traced.then(|| volumes(ctx, set.get(*body)));
             reached |= apply_tool_strays(ctx, set, Operation::Join, &[*body], &tool, false)?;
+            trace!(
+                traced,
+                ctx,
+                "join of {:?} mm3: body {before:?} -> {:?} mm3",
+                volumes(ctx, std::iter::once(&tool)),
+                volumes(ctx, set.get(*body))
+            );
         }
     }
     if !reached {
@@ -242,6 +306,83 @@ fn placed_added<K: Kernel>(
         .into_iter()
         .flatten()
         .collect())
+}
+
+/// The trace of each copy of removed material (mitcad#4844: a pattern
+/// that removed 16.36 of the file's 46.44 mm³): where each element puts
+/// the material, and how much of each copy lies inside the body before
+/// the cut. A copy at an edge like the one the features rounded lies
+/// wholly in the body; a copy partly outside it (placed off, or at a
+/// place whose edge differs) removes only its part inside.
+fn trace_copies<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    body: Option<&K::Shape>,
+    removed: &[K::Shape],
+    stepsets: &[&Steps],
+    elements: &[Element],
+) {
+    for element in elements {
+        trace!(
+            true,
+            ctx,
+            "element {}: linear {:?}, translation {:?}",
+            element.index,
+            element.transform.linear,
+            element.transform.translation
+        );
+    }
+    let Some(body) = body else {
+        trace!(true, ctx, "the body does not exist before the cut");
+        return;
+    };
+    let inside = |shape: &K::Shape| -> f64 {
+        ctx.kernel
+            .boolean(crate::kernel::BooleanOp::Intersect, &[shape], body)
+            .map_or(f64::NAN, |out| {
+                volumes(ctx, out.pieces.iter().map(|p| &p.shape))
+                    .into_iter()
+                    .sum()
+            })
+    };
+    let per_piece = stepsets.len() * elements.len();
+    for (k, copy) in removed.iter().enumerate() {
+        let (piece, rest) = (k / per_piece.max(1), k % per_piece.max(1));
+        let (place, element) = (rest / elements.len(), rest % elements.len());
+        trace!(
+            true,
+            ctx,
+            "removed piece {piece} place {place} element {}: {:?} mm3, {:.4} mm3 of it inside the body",
+            elements[element].index,
+            volumes(ctx, std::iter::once(copy)),
+            inside(copy)
+        );
+    }
+}
+
+/// Whether the copied faces are traced: with the import's trace
+/// (`MITCAD_IMPORT_TRACE`) or the booleans' (`MITCAD_BOOLEAN_TRACE`).
+fn tracing() -> bool {
+    let on = |key: &str| std::env::var_os(key).is_some_and(|v| !v.is_empty() && v != "0");
+    on("MITCAD_IMPORT_TRACE") || on("MITCAD_BOOLEAN_TRACE")
+}
+
+/// The volumes (mm³, to 1e-4) of shapes, for the trace; NaN where one
+/// has none.
+fn volumes<'s, K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    shapes: impl IntoIterator<Item = &'s K::Shape>,
+) -> Vec<f64>
+where
+    K::Shape: 's,
+{
+    shapes
+        .into_iter()
+        .map(|shape| {
+            ctx.kernel
+                .mass_properties(shape)
+                .map_or(f64::NAN, |m| (m.volume * 1e4).round() / 1e4)
+        })
+        .collect()
 }
 
 fn instance<K: Kernel>(ctx: &EvalContext<'_, K>, element: &Element) -> Instance {

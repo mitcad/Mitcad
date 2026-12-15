@@ -1,6 +1,5 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. MitCad Cloud report #1324's design with one t's end face rounded and saved by fillet_wrapped_text_reported_1324_t1.json or _t2.json (mitcad#3680; tools/cli/fillet-wrapped-text-reported-test.cmake), opened again: every feature recomputed, one body, the new Fillet12 and the eleven saved fillets without a note."},
-  {"cmd": "recompute", "all": true},
+  {"comment": "SPDX-License-Identifier: MIT. MitCad Cloud report #1324's design with one t's end face rounded and saved by fillet_wrapped_text_reported_1324_t1.json or _t2.json (mitcad#3680; tools/cli/fillet-wrapped-text-reported-test.cmake), opened again: every feature recomputed, one body, the new Fillet12 and the eleven saved fillets without a note. The open itself evaluates every feature (run --open recomputes the loaded design, with no stored results), so the script asks for no second recompute, which doubled the run's time (mitcad#4854)."},
   {"expect": {"bodies": 1}},
   {"expect": {"feature": "Fillet12", "status": "ok"}},
   {"expect": {"feature": "Fillet1", "status": "ok"}},

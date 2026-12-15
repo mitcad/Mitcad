@@ -4,7 +4,8 @@
 //! past the outside corners at its ends, no turn of the bit), along all
 //! the edges of a face (one run all round), and along a sketch path
 //! stopped at its end (a sweep run out at the start and the bit turned at
-//! the end); the body keeps its id; the refusals. The volumes are checked
+//! the end); the body keeps its id; the refusals; a join of the cut the
+//! kernel refuses, refused in words (mitcad#4949). The volumes are checked
 //! with OCCT in `cli.router_edge` (`tools/cli/tests/router_edge.json`).
 
 use serde_json::{Value, json};
@@ -279,4 +280,43 @@ fn what_cannot_be_cut_is_refused_with_the_reason() {
     assert_eq!(bearing, "the router bit's bearing is wider than its cutter");
     let no_depth = failed(&mut doc, json!({"profile": "straight", "diameter": 10}));
     assert_eq!(no_depth, "a straight or dovetail bit needs the cut's depth");
+}
+
+#[test]
+fn a_join_of_the_cut_the_kernel_refuses_fails_in_words_and_cuts_nothing() {
+    // mitcad#4949: the runs along the four edges are joined into one tool
+    // before the cut; where the kernel refuses a join, Router Edge fails
+    // saying what it could not join, and the board stays as it was.
+    let mut doc = board();
+    let before = history(&doc, "F1.b0");
+    doc.kernel().fail.borrow_mut().insert("join");
+    let uid = add(
+        &mut doc,
+        router(json!({"edges": ["E{F1:side0|F1:top}", "E{F1:side1|F1:top}",
+                                "E{F1:side2|F1:top}", "E{F1:side3|F1:top}"],
+                      "profile": "chamfer", "diameter": 30, "bearing": 10, "depth": 4})),
+    )
+    .unwrap();
+    let message = error(&doc, uid);
+    assert!(
+        message.starts_with(
+            "the geometry kernel could not join the cut along an edge to the rest of the \
+             router bit's cut"
+        ),
+        "{message}"
+    );
+    assert_eq!(history(&doc, "F1.b0"), before);
+    // The kernel joining again: the four runs, cut.
+    doc.kernel().fail.borrow_mut().remove("join");
+    doc.edit_feature(
+        uid,
+        &def(router(
+            json!({"edges": ["E{F1:side0|F1:top}", "E{F1:side1|F1:top}",
+                             "E{F1:side2|F1:top}", "E{F1:side3|F1:top}"],
+                   "profile": "chamfer", "diameter": 30, "bearing": 10, "depth": 5}),
+        )),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    assert!(history(&doc, "F1.b0").starts_with("cut(box(F1"));
 }

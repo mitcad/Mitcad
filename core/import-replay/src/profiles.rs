@@ -151,6 +151,28 @@ pub(crate) fn gone_curves(loops: &Value) -> Option<usize> {
     Some(keys.len())
 }
 
+/// How many of the curves the decoded loops (`_f3d_profile_loops`) name
+/// the sketch no longer has (records that name no curve of the sketch), and
+/// how many curves they name in all, each curve once by its ids in the
+/// file: `(gone, all)` (mitcad#4649). None when every curve they name is in
+/// the sketch or the loops do not read.
+pub(crate) fn stale_curves(loops: &Value) -> Option<(usize, usize)> {
+    let profiles = profiles_of(loops)?;
+    let mut all = BTreeSet::new();
+    let mut gone = BTreeSet::new();
+    for r in profiles
+        .iter()
+        .flat_map(|p| p.loops.iter().chain(p.children.iter().flatten()))
+        .flat_map(|l| l.pieces.iter())
+    {
+        all.insert(r.key);
+        if r.id.is_none() {
+            gone.insert(r.key);
+        }
+    }
+    (!gone.is_empty()).then_some((gone.len(), all.len()))
+}
+
 /// A region of Mitcad's sketch as [`mapped_regions`] sees it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RegionView {
@@ -1327,6 +1349,26 @@ mod tests {
             "children": []}]);
         assert_eq!(gone_curves(&kept), None);
         assert_eq!(gone_curves(&json!([])), None);
+    }
+
+    #[test]
+    fn the_curves_a_profile_names_that_its_sketch_no_longer_has_are_counted() {
+        // mitcad#4649: each curve once by its ids in the file, gone or not,
+        // over the loops and the children's loops.
+        let gone =
+            |primary: u64| json!({"primary": primary, "secondary": 0, "piece": 1, "pieces": 1});
+        let kept = |id: &str, primary: u64| json!({"id": id, "primary": primary, "secondary": 0, "piece": 1, "pieces": 1});
+        let one = json!([{"loops": [{"outer": true, "curves": [gone(228)]}], "children": []}]);
+        assert_eq!(stale_curves(&one), Some((1, 1)));
+        let some = json!([{"loops": [{"outer": true, "curves": [
+            kept("c0", 1), gone(7), kept("c1", 2), gone(7)]}],
+            "children": [[{"outer": true, "curves": [kept("c2", 3), gone(8)]}]]}]);
+        assert_eq!(stale_curves(&some), Some((2, 5)));
+        let none = json!([{"loops": [{"outer": true, "curves": [kept("c0", 1), kept("c1", 2)]}],
+                           "children": []}]);
+        assert_eq!(stale_curves(&none), None);
+        assert_eq!(stale_curves(&json!([])), None);
+        assert_eq!(stale_curves(&json!({"loops": 1})), None);
     }
 
     #[test]

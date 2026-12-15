@@ -396,6 +396,11 @@ Ui-Step 'the face input'                    { Ui-ClickLogged 'Panel Sheet Cut in
 Ui-ExpectNew 'Pick places:' 'the face input logs where its picks are'
 Ui-Step 'pick the base'                     { Ops-Pick "^$panel\(0\)$" | Out-Null }
 Ui-ExpectNew 'Sheet Cut Face: 1 face' 'the base picked'
+# The Face takes one or two faces (mitcad#4772), so it stays open after
+# the first: the bends input is clicked.
+Ui-Mark
+Ui-Step 'the bends input'                   { Ui-ClickLogged 'Panel Sheet Cut input bends' }
+Ui-ExpectNew 'Pick places:' 'the bends input logs where its picks are'
 Ui-Step 'pick the back bend'                { Ops-Pick $bend2 | Out-Null }
 Ui-ExpectNew 'Sheet Cut Across Bends: 1 face' 'the bend picked'
 Ui-ExpectNew 'Preview Sheet Cut: ok' 'the cut previews'

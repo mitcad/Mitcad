@@ -1,0 +1,656 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: full rounds of a cross rib's arms by two chains each, parting at
+the centre (mitcad#4650, after mitcad#4548).
+
+The case: a post with four pockets cut down to a floor, leaving a cross
+rib whose arms are 5 wide, the rib's concave corners at the centre rounded
+2; the rib's wall edges along its outer surface rounded 2.5, half the
+arm's width, in four tangent chains, each from the floor up one arm's
+end, over the arm's roundings (smaller than the ball), steps and sides,
+along its top, round the centre corner's rounding (the blend a torus) and
+down the next arm. On each arm the two chains that border it meet on one
+contact line along its middle (the arm's outer faces are rounded away
+whole), and at the centre the corner tori's contacts on the top touch the
+arms' middle lines at one point each and part tangentially there, leaving
+a top face with four cusps. Each chain alone built; two chains of one arm,
+or all four, failed: the check for crossing blends threw on the top, where
+each stripe has three SurfData (arm, corner, next arm) and two stripes'
+arm pieces lie on one line, and the ways after it were not valid.
+
+- Compute, after the rides found before: for each pair of open stripes,
+  the faces where their contacts are one line: a piece of each on a face
+  that goes on past it (the top; the stripes' other SurfData there apart),
+  a strip between their edges with one SurfData of each (the arm's step,
+  sides and roundings, when the stripe walks over them), or a rim (every
+  SurfData of both on the face on the line, the arm's end face going on
+  down past the floor). Where the pair has a piece or a rim, or rides
+  already, every such face gets a ride, one rider for the pair: the one
+  riding there already, else the one riding on another stripe already, or
+  not ridden on. A stripe so rides on two stripes (one arm each side of
+  its chain) or is ridden on by two; before, a stripe that rode was not
+  looked at again, and the search for a pair ended at its first ride (the
+  end face's rim ride), leaving the arm's other faces without one.
+- ApplyRides, a piece ride (ChFi3d_PieceRides): an end of the part may be
+  the line's end on an arc of the face, as for a rim ride; the two
+  stripes' edges on the face under the two SurfData leave the face, cut at
+  their vertices (as where neither stripe keeps a side on the face,
+  mitcad#4548), while the face keeps its edges under the stripes' other
+  SurfData. Before, the top kept the strip's old outline as a face of its
+  own.
+- ApplyRides, a whole ride running against a periodic line (the contact
+  on an arm's rounding smaller than the ball is a circle): its line's ends
+  are kept once, the start at A's start (keepPartLineEnds, as for a part
+  ride); the rider's ends the other way round made the rest of the circle
+  an edge too.
+- turnRidesAgainst turns each rider's lines once: a stripe riding on two
+  stripes, or on one over several faces, was in the list once per ride
+  and its lines turned back.
+- ChFi3d_TightCornersMeeting: corners tighter than the ball
+  (PerformTightCorners) of two stripes meeting on one line, at an arm's
+  end rounded smaller than the ball where the stripes are split there:
+  each corner cut the rounding along the same section, keeping the half
+  on the other's side, and the rounding stayed as two halves of its own
+  with slivers of its neighbours. The second corner now takes the first's
+  section (the other way where it runs against it), the rounding has no
+  section left and goes with its edges, the corners' points on them are
+  mere points, and the points at the section's ends are made one once all
+  stripes are in the data structure.
+
+On the synthetic body (geometry.port.4650) each chain alone, the two
+chains of one arm and all four: valid, the material removed the sum of
+what the chains remove alone (40.9332 each). On the import's replay of
+the design's body before the rounding, each chain alone, the two chains of
+one arm and all four: valid, 84.1222 each, 168.2444 the arm, 336.4887 all
+four, in 0.1 to 0.3 s. Before, on the same chain without this patch: the
+arm's two chains not valid (96 faces, the volume wrong), all four failed;
+on the synthetic body both sets failed.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4650.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 27122f7f..90c7bb28 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -7581,13 +7581,18 @@ static bool rideRunsAgainst(const TopOpeBRepDS_DataStructure&   DStr,
+ static void turnRidesAgainst(TopOpeBRepDS_DataStructure&                         DStr,
+                              const NCollection_List<occ::handle<ChFiDS_Stripe>>& Rides)
+ {
++  // (Each stripe once: a stripe riding on two stripes, or on one over
++  // several faces, is in the list once per ride, and its lines were turned
++  // back, mitcad#4650.)
++  NCollection_List<occ::handle<ChFiDS_Stripe>> aDone;
+   for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itB(Rides); itB.More(); itB.Next())
+   {
+     const occ::handle<ChFiDS_Stripe>& B = itB.Value();
+-    if (B->SetOfSurfData().IsNull())
++    if (B->SetOfSurfData().IsNull() || aDone.Contains(B))
+     {
+       continue;
+     }
++    aDone.Append(B);
+     for (int i = 1; i <= B->SetOfSurfData()->Length(); i++)
+     {
+       const occ::handle<ChFiDS_SurfData>& SD = B->SetOfSurfData()->Value(i);
+@@ -7653,6 +7658,262 @@ static NCollection_List<occ::handle<ChFiDS_Stripe>>& ChFi3d_RimRides()
+   return theRiders;
+ }
+ 
++// The riders of rides of one SurfData on another's on a face where both
++// stripes have others apart (mitcad#4650, Compute): an end of the part may
++// be one of the line's on an arc of the face, as for a rim ride.
++static NCollection_List<occ::handle<ChFiDS_Stripe>>& ChFi3d_PieceRides()
++{
++  static thread_local NCollection_List<occ::handle<ChFiDS_Stripe>> theRiders;
++  return theRiders;
++}
++
++// Where two corners tighter than the ball (PerformTightCorners) meet on a
++// rounding K of their walls' corner: the points their sections share are
++// made one once all stripes are in the data structure, and duplicate ends of
++// the section kept once (ChFi3d_TightCornersMeeting, mitcad#4650).
++static NCollection_Sequence<gp_Pnt>& ChFi3d_CornerMeetPoints()
++{
++  static thread_local NCollection_Sequence<gp_Pnt> thePoints;
++  return thePoints;
++}
++
++static NCollection_Sequence<int>& ChFi3d_CornerMeetCurves()
++{
++  static thread_local NCollection_Sequence<int> theCurves;
++  return theCurves;
++}
++
++// The edge E cut at its vertices, so that it goes with the face it bounds
++// (as the arcs at a ride's line's ends, ApplyRides); not where something
++// cut it already.
++static void cutAtVertices(TopOpeBRepDS_DataStructure& DStr, TopoDS_Edge E)
++{
++  if (BRep_Tool::Degenerated(E))
++  {
++    return;
++  }
++  const int Ie = DStr.AddShape(E);
++  for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(DStr.ShapeInterferences(Ie));
++       itI.More();
++       itI.Next())
++  {
++    if (itI.Value()->GeometryType() == TopOpeBRepDS_VERTEX)
++    {
++      return;
++    }
++  }
++  E.Orientation(TopAbs_FORWARD);
++  for (TopExp_Explorer exv(E, TopAbs_VERTEX); exv.More(); exv.Next())
++  {
++    const TopoDS_Vertex& vv = TopoDS::Vertex(exv.Current());
++    DStr.ChangeShapeInterferences(Ie).Append(
++      ChFi3d_FilVertexInDS(TopAbs::Reverse(vv.Orientation()), Ie, DStr.AddShape(vv), BRep_Tool::Parameter(vv, E)));
++  }
++}
++
++// Corners tighter than the ball (PerformTightCorners) of two stripes whose
++// blends meet on one line (a full round of a rib whose edges' chains run
++// over a rounding of its end smaller than the ball, mitcad#4650): each corner
++// cuts the rounding K along the same section, keeping the half on the other
++// stripe's side, and K was kept as two halves of its own. K goes: the two
++// corner blends meet on the one section (the second takes the first's
++// curve), K's edges are cut at their vertices, and the corners' points on
++// them are mere points.
++static void ChFi3d_TightCornersMeeting(TopOpeBRepDS_DataStructure&                   DStr,
++                                       const NCollection_List<occ::handle<ChFiDS_Stripe>>& theStripes,
++                                       NCollection_List<ChFiDS_Regul>&               theRegul,
++                                       const double                                  Tol)
++{
++  struct CornerEnd
++  {
++    occ::handle<ChFiDS_Stripe> S;
++    bool                       First = true;
++  };
++  const auto endOf = [&theStripes](const int Ic, CornerEnd& E) {
++    for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator it(theStripes); it.More(); it.Next())
++    {
++      const occ::handle<ChFiDS_Stripe>& S = it.Value();
++      if (!S->Spine().IsNull() || S->SetOfSurfData().IsNull() || S->SetOfSurfData()->Length() != 1)
++      {
++        continue;
++      }
++      for (const bool f : {true, false})
++      {
++        if (S->Curve(f) == Ic)
++        {
++          E.S     = S;
++          E.First = f;
++          return true;
++        }
++      }
++    }
++    return false;
++  };
++  const int aNbShapes = DStr.NbShapes();
++  for (int IK = 1; IK <= aNbShapes; IK++)
++  {
++    if (DStr.Shape(IK).ShapeType() != TopAbs_FACE)
++    {
++      continue;
++    }
++    const TopoDS_Face K = TopoDS::Face(DStr.Shape(IK));
++    NCollection_Sequence<int> aCurves;
++    for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(DStr.ShapeInterferences(IK));
++         itI.More();
++         itI.Next())
++    {
++      if (itI.Value()->GeometryType() == TopOpeBRepDS_CURVE)
++      {
++        aCurves.Append(itI.Value()->Geometry());
++      }
++    }
++    if (aCurves.Length() != 2)
++    {
++      continue;
++    }
++    CornerEnd E1, E2;
++    if (!endOf(aCurves(1), E1) || !endOf(aCurves(2), E2) || E1.S == E2.S)
++    {
++      continue;
++    }
++    const occ::handle<Geom_Curve>& C1 = DStr.Curve(aCurves(1)).Curve();
++    const occ::handle<Geom_Curve>& C2 = DStr.Curve(aCurves(2)).Curve();
++    if (C1.IsNull() || C2.IsNull())
++    {
++      continue;
++    }
++    double f1 = 0., l1 = 0., f2 = 0., l2 = 0.;
++    E1.S->Parameters(E1.First, f1, l1);
++    E2.S->Parameters(E2.First, f2, l2);
++    // (The same section, run either way: the second corner then uses it
++    // the other way, as a corner's two blends share their meridian.)
++    const bool aAgainst =
++      C1->Value(f1).Distance(C2->Value(l2)) <= Tol && C1->Value(l1).Distance(C2->Value(f2)) <= Tol;
++    bool aSame = aAgainst
++                 || (C1->Value(f1).Distance(C2->Value(f2)) <= Tol && C1->Value(l1).Distance(C2->Value(l2)) <= Tol);
++    for (int i = 1; i < 4 && aSame; i++)
++    {
++      GeomAPI_ProjectPointOnCurve aProj(C1->Value(f1 + (l1 - f1) * i / 4.), C2, std::min(f2, l2), std::max(f2, l2));
++      aSame = aProj.NbPoints() > 0 && aProj.LowerDistance() <= Tol;
++    }
++    if (!aSame)
++    {
++      continue;
++    }
++    const occ::handle<ChFiDS_SurfData>& D1 = E1.S->SetOfSurfData()->First();
++    const occ::handle<ChFiDS_SurfData>& D2 = E2.S->SetOfSurfData()->First();
++    const occ::handle<Geom_Surface>&    S2 = DStr.Surface(D2->Surf()).Surface();
++    const occ::handle<Geom2d_Curve>     P2 = GeomProjLib::Curve2d(new Geom_TrimmedCurve(C1, f1, l1), f1, l1, S2);
++    if (P2.IsNull())
++    {
++      continue;
++    }
++    // K has no section left.
++    for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(DStr.ChangeShapeInterferences(IK));
++         itI.More();)
++    {
++      if (itI.Value()->GeometryType() == TopOpeBRepDS_CURVE)
++      {
++        DStr.ChangeShapeInterferences(IK).Remove(itI);
++        continue;
++      }
++      itI.Next();
++    }
++    for (NCollection_List<ChFiDS_Regul>::Iterator itR(theRegul); itR.More();)
++    {
++      if ((itR.Value().Curve() == aCurves(1) || itR.Value().Curve() == aCurves(2))
++          && ((itR.Value().IsSurface1() ? 0 : itR.Value().S1()) == IK || (itR.Value().IsSurface2() ? 0 : itR.Value().S2()) == IK))
++      {
++        theRegul.Remove(itR);
++        continue;
++      }
++      itR.Next();
++    }
++    ChFiDS_Regul aReg;
++    aReg.SetCurve(aCurves(1));
++    aReg.SetS1(D1->Surf(), false);
++    aReg.SetS2(D2->Surf(), false);
++    theRegul.Append(aReg);
++    // The second corner meets the first on its section.
++    E2.S->SetCurve(aCurves(1), E2.First);
++    E2.S->SetParameters(E2.First, f1, l1);
++    E2.S->ChangePCurve(E2.First) = P2;
++    if (aAgainst)
++    {
++      if (E2.First)
++      {
++        E2.S->FirstPCurveOrientation(TopAbs::Reverse(E2.S->FirstPCurveOrientation()));
++      }
++      else
++      {
++        E2.S->LastPCurveOrientation(TopAbs::Reverse(E2.S->LastPCurveOrientation()));
++      }
++    }
++    ChFi3d_CornerMeetPoints().Append(C1->Value(f1));
++    ChFi3d_CornerMeetPoints().Append(C1->Value(l1));
++    ChFi3d_CornerMeetCurves().Append(aCurves(1));
++    // K goes with its edges; the corners' points on them are mere points.
++    for (TopExp_Explorer ex(K, TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      cutAtVertices(DStr, TopoDS::Edge(ex.Current()));
++    }
++    for (const occ::handle<ChFiDS_SurfData>& D : {D1, D2})
++    {
++      for (const bool f : {true, false})
++      {
++        for (int k = 1; k <= 2; k++)
++        {
++          ChFiDS_CommonPoint& CP = D->ChangeVertex(f, k);
++          if (!CP.IsOnArc() || CP.IsVertex() || !isEdgeOfFace(CP.Arc(), K))
++          {
++            continue;
++          }
++          const gp_Pnt aP   = CP.Point();
++          const double aPar = CP.Parameter();
++          const double aTol = CP.Tolerance();
++          CP.Reset();
++          CP.SetPoint(aP);
++          CP.SetParameter(aPar);
++          CP.SetTolerance(aTol);
++        }
++      }
++    }
++  }
++}
++
++// The point interferences of curve Ic at one point kept once (the ends of a
++// section two corners share, ChFi3d_TightCornersMeeting, once their points
++// are one).
++static void dropDuplicatePointsOn(TopOpeBRepDS_DataStructure& DStr, const int Ic)
++{
++  NCollection_List<occ::handle<TopOpeBRepDS_Interference>>& L = DStr.ChangeCurveInterferences(Ic);
++  NCollection_Sequence<int>                                 aSeen;
++  NCollection_Sequence<int>                                 aSeenO;
++  for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator it(L); it.More();)
++  {
++    if (it.Value()->GeometryType() != TopOpeBRepDS_POINT && it.Value()->GeometryType() != TopOpeBRepDS_VERTEX)
++    {
++      it.Next();
++      continue;
++    }
++    const int  aG  = it.Value()->Geometry();
++    const int  aO  = static_cast<int>(it.Value()->Transition().Orientation(TopAbs_IN));
++    bool       aDup = false;
++    for (int i = 1; i <= aSeen.Length() && !aDup; i++)
++    {
++      aDup = aSeen(i) == aG && aSeenO(i) == aO;
++    }
++    if (aDup)
++    {
++      L.Remove(it);
++      continue;
++    }
++    aSeen.Append(aG);
++    aSeenO.Append(aO);
++    it.Next();
++  }
++}
++
+ // The lines of the data structure that a part ride's blends share, with the
+ // range of the piece of the line ridden on (from its first parameter to its
+ // last): each stripe put its own ends on them (ChFi3d_FilDS), the rider's
+@@ -8273,7 +8534,7 @@ void ChFi3d_Builder::ApplyRides()
+         {
+           if (!aSAs(ja)->IsOnCurve(aOnAs(ja))
+               && partOfContact(DStr, aSAs(ja), aOnAs(ja), SB, onB, 10. * tolapp3d, U1, U2, true,
+-                               ChFi3d_RimRides().Contains(B)))
++                               ChFi3d_RimRides().Contains(B) || ChFi3d_PieceRides().Contains(B)))
+           {
+             SA  = aSAs(ja);
+             onA = aOnAs(ja);
+@@ -8569,11 +8830,62 @@ void ChFi3d_Builder::ApplyRides()
+           }
+         }
+       }
+-      if (aPart)
++      // (And a whole ride against a periodic line: the rider's ends the
++      // other way round made the rest of the period an edge too, the
++      // contact on a rounding of a rib's end smaller than the ball, a circle,
++      // mitcad#4650.)
++      if (aPart || (against && C->IsPeriodic()))
+       {
+         ChFi3d_PartRideLines().Append(FI.LineIndex());
+         ChFi3d_PartRideRanges().Append(gp_XY(t1, t2));
+       }
++      // (A ride of one SurfData on another's where both stripes go on on F
++      // past the line, ChFi3d_PieceRides: the two stripes' edges on F under
++      // those SurfData, F's outline along the strip that goes away, leave F,
++      // cut at their vertices as the arcs at the line's ends are (as below
++      // where neither stripe keeps a side on F); F keeps its edges under the
++      // stripes' other SurfData, which still cut it, mitcad#4650.)
++      if (aPart && ChFi3d_PieceRides().Contains(B))
++      {
++        for (int s = 0; s < 2; s++)
++        {
++          const occ::handle<ChFiDS_Stripe>&   S  = s == 0 ? A : B;
++          const occ::handle<ChFiDS_SurfData>& SD = s == 0 ? SA : SB;
++          const double w1  = std::min(SD->FirstSpineParam(), SD->LastSpineParam());
++          const double w2  = std::max(SD->FirstSpineParam(), SD->LastSpineParam());
++          const double aEw = 1.e-6 * (w2 - w1) + Precision::PConfusion();
++          for (int ie = 1; ie <= S->Spine()->NbEdges(); ie++)
++          {
++            TopoDS_Edge anEdge = S->Spine()->Edges(ie);
++            if (!isEdgeOfFace(anEdge, F) || BRep_Tool::Degenerated(anEdge)
++                || S->Spine()->FirstParameter(ie) < w1 - aEw || S->Spine()->LastParameter(ie) > w2 + aEw)
++            {
++              continue;
++            }
++            const int Ie   = DStr.AddShape(anEdge);
++            bool      aCut = false;
++            for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator itI(DStr.ShapeInterferences(Ie));
++                 itI.More() && !aCut;
++                 itI.Next())
++            {
++              aCut = itI.Value()->GeometryType() == TopOpeBRepDS_VERTEX;
++            }
++            if (aCut)
++            {
++              continue;
++            }
++            anEdge.Orientation(TopAbs_FORWARD);
++            for (TopExp_Explorer exv(anEdge, TopAbs_VERTEX); exv.More(); exv.Next())
++            {
++              const TopoDS_Vertex& vv = TopoDS::Vertex(exv.Current());
++              DStr.ChangeShapeInterferences(Ie).Append(ChFi3d_FilVertexInDS(TopAbs::Reverse(vv.Orientation()),
++                                                                             Ie,
++                                                                             DStr.AddShape(vv),
++                                                                             BRep_Tool::Parameter(vv, anEdge)));
++            }
++          }
++        }
++      }
+       // (At an end inside F where a corner cut the blends by the face at the
+       // end prolonged, the edge E between F and that face is prolonged to the
+       // point by a point past E's range (PerformIntersectionAtEnd). F holds
+@@ -9255,6 +9567,9 @@ void ChFi3d_Builder::Compute()
+   ChFi3d_PartRideEndFaces().Clear();
+   ChFi3d_RideJunctions().Clear();
+   ChFi3d_RimRides().Clear();
++  ChFi3d_PieceRides().Clear();
++  ChFi3d_CornerMeetPoints().Clear();
++  ChFi3d_CornerMeetCurves().Clear();
+   ChFi3d_PartRideLines().Clear();
+   ChFi3d_PartRideRanges().Clear();
+   myStripeFailed.Clear();
+@@ -10360,6 +10675,181 @@ void ChFi3d_Builder::Compute()
+     }
+   }
+ 
++  // Two open stripes whose contacts are one line along a run of faces
++  // (mitcad#4650: the two chains along a cross rib's arm round its outer
++  // faces away whole and part at the centre, each round a corner's rounding
++  // on to the next arm): on a face that goes on past the line, a SurfData
++  // of each whose contacts are the line, the stripes' other contacts on it
++  // apart (a piece ride, ApplyRides: F keeps what lies beyond the other
++  // contacts); on a strip between their edges, one SurfData of each (a
++  // whole ride, as above); on a face where every SurfData of both lies on
++  // the line (a rim ride, rimRideOf). Where the pair has a piece or a rim,
++  // or rides already, each such face gets a ride with one rider for the
++  // pair (the search above looks at no stripe that rides, and ends a
++  // pair's search at its first ride). A stripe may so ride on two stripes,
++  // or be ridden on by two (the arms on either side of a chain).
++  if (done)
++  {
++    const double aTolPiece = 10. * tolapp3d;
++    const auto   hasRide   = [this](const occ::handle<ChFiDS_Stripe>& X,
++                                const occ::handle<ChFiDS_Stripe>& Y,
++                                const TopoDS_Shape&               aFace) {
++      NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itR(myRideStripes), itO(myRideOn);
++      NCollection_List<TopoDS_Shape>::Iterator               itRF(myRideFaces);
++      for (; itR.More(); itR.Next(), itO.Next(), itRF.Next())
++      {
++        if ((aFace.IsNull() || itRF.Value().IsSame(aFace))
++            && ((itR.Value() == X && itO.Value() == Y) || (itR.Value() == Y && itO.Value() == X)))
++        {
++          return itR.Value() == X ? 1 : 2;
++        }
++      }
++      return 0;
++    };
++    const auto isOpen = [this](const occ::handle<ChFiDS_Stripe>& S) {
++      return !S->Spine().IsNull() && !S->SetOfSurfData().IsNull() && !S->Spine()->IsClosed()
++             && !S->Spine()->IsPeriodic() && !myDroppedStripes.Contains(S);
++    };
++    for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itA(myListStripe); itA.More();
++         itA.Next())
++    {
++      const occ::handle<ChFiDS_Stripe>& A = itA.Value();
++      if (!isOpen(A))
++      {
++        continue;
++      }
++      NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itB = itA;
++      for (itB.Next(); itB.More(); itB.Next())
++      {
++        const occ::handle<ChFiDS_Stripe>& B = itB.Value();
++        if (!isOpen(B))
++        {
++          continue;
++        }
++        // The faces where the two stripes' contacts are one line: kind 1 a
++        // piece of each (F going on past it, other SurfData of the stripes
++        // on F apart), 2 a strip between the edges (one SurfData of each),
++        // 3 a rim (every SurfData of both on F on the line, F going on).
++        NCollection_Sequence<TopoDS_Shape> aFaces;
++        NCollection_Sequence<int>          aKinds;
++        bool                               aPieceOrRim = false;
++        for (int i = 1; i <= A->SetOfSurfData()->Length(); i++)
++        {
++          for (int ka = 1; ka <= 2; ka++)
++          {
++            const occ::handle<ChFiDS_SurfData>& a = A->SetOfSurfData()->Value(i);
++            if (a->Index(ka) <= 0 || a->IsOnCurve(ka))
++            {
++              continue;
++            }
++            const TopoDS_Shape& aShape = DStr.Shape(a->Index(ka));
++            bool                aSeen  = aShape.ShapeType() != TopAbs_FACE;
++            for (int j = 1; j <= aFaces.Length() && !aSeen; j++)
++            {
++              aSeen = aFaces(j).IsSame(aShape);
++            }
++            if (aSeen)
++            {
++              continue;
++            }
++            const TopoDS_Face                                  aF = TopoDS::Face(aShape);
++            NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aSAs, aSBs;
++            NCollection_Sequence<int>                          aOnAs, aOnBs;
++            const int                                          nA = surfDatasOn(DStr, A, aF, aSAs, aOnAs);
++            const int                                          nB = surfDatasOn(DStr, B, aF, aSBs, aOnBs);
++            if (nA == 0 || nB == 0)
++            {
++              continue;
++            }
++            const TopoDS_Edge EA = spineEdgeOf(A->Spine(), aF);
++            const TopoDS_Edge EB = spineEdgeOf(B->Spine(), aF);
++            if (EA.IsNull() || EB.IsNull() || EA.IsSame(EB))
++            {
++              continue;
++            }
++            int  nSame = 0;
++            bool aOnC  = false;
++            for (int ia = 1; ia <= nA; ia++)
++            {
++              aOnC = aOnC || aSAs(ia)->IsOnCurve(aOnAs(ia));
++              for (int ib = 1; ib <= nB; ib++)
++              {
++                aOnC = aOnC || aSBs(ib)->IsOnCurve(aOnBs(ib));
++                nSame += !aSAs(ia)->IsOnCurve(aOnAs(ia)) && !aSBs(ib)->IsOnCurve(aOnBs(ib))
++                             && sameContact(DStr, aSAs(ia), aOnAs(ia), aSBs(ib), aOnBs(ib), aTolPiece)
++                             && sameContact(DStr, aSBs(ib), aOnBs(ib), aSAs(ia), aOnAs(ia), aTolPiece)
++                           ? 1
++                           : 0;
++              }
++            }
++            if (nSame == 0 || aOnC)
++            {
++              continue;
++            }
++            int aKind = 0;
++            if (isStripBetween(aF, EA, EB))
++            {
++              aKind = nA == 1 && nB == 1 ? 2 : 0;
++            }
++            else if (nSame == nA && nSame == nB)
++            {
++              aKind = 3;
++            }
++            else if (std::max(nA, nB) >= 2)
++            {
++              aKind = 1;
++            }
++            if (aKind == 0)
++            {
++              continue;
++            }
++            aFaces.Append(aF);
++            aKinds.Append(aKind);
++            aPieceOrRim = aPieceOrRim || aKind != 2;
++          }
++        }
++        // (Only a pair whose roundings meet on a line along faces that go
++        // on past it: strips alone are the search's above.)
++        if (aFaces.IsEmpty() || !(aPieceOrRim || hasRide(A, B, TopoDS_Shape()) != 0))
++        {
++          continue;
++        }
++        // The rider: the one riding where the pair rides already; else the
++        // one already riding on another stripe, or not ridden on (a stripe
++        // so rides on two, one each side of its chain, or is ridden on by
++        // two).
++        const int  aWas    = hasRide(A, B, TopoDS_Shape());
++        const bool aARides = aWas != 0 ? aWas == 1
++                                       : myRideStripes.Contains(A) || (!myRideStripes.Contains(B) && myRideOn.Contains(B));
++        const occ::handle<ChFiDS_Stripe>& aRider = aARides ? A : B;
++        const occ::handle<ChFiDS_Stripe>& aOn    = aARides ? B : A;
++        if (myRideOn.Contains(aRider) || myRideStripes.Contains(aOn))
++        {
++          continue;
++        }
++        for (int j = 1; j <= aFaces.Length(); j++)
++        {
++          if (hasRide(A, B, aFaces(j)) != 0)
++          {
++            continue;
++          }
++          myRideStripes.Append(aRider);
++          myRideOn.Append(aOn);
++          myRideFaces.Append(aFaces(j));
++          myRideEdges.Append(TopoDS_Edge());
++          myRideSupports.Append(aFaces(j));
++          if (aKinds(j) == 1)
++          {
++            ChFi3d_PieceRides().Append(aRider);
++          }
++          else if (aKinds(j) == 3)
++          {
++            ChFi3d_RimRides().Append(aRider);
++          }
++        }
++      }
++    }
++  }
+   // The roundings of lenses' two edges, joined once the others are computed.
+   FinishLensRoundings(done);
+ 
+@@ -10977,6 +11467,8 @@ void ChFi3d_Builder::Compute()
+     int i1;
+     // Stripes that roll on another's contact line meet its blend there.
+     ApplyRides();
++    // Corners tighter than the ball of two stripes meeting on a rounding.
++    ChFi3d_TightCornersMeeting(DStr, myListStripe, myRegul, 10. * tolapp3d);
+     // Stripes whose contacts on a face cross each other twice (the face
+     // narrowing between their edges, part of the way): their blends are
+     // cut by each other between the crossings, where they meet.
+@@ -11230,12 +11722,22 @@ void ChFi3d_Builder::Compute()
+         joinSeamPoints(DStr, TopoDS::Face(ChFi3d_PartRideEndFaces()(ip)), aP);
+       }
+     }
++    // (Where two tight corners meet on a rounding, each made its own points
++    // at the ends of their section, ChFi3d_TightCornersMeeting.)
++    for (int ip = 1; done && ip <= ChFi3d_CornerMeetPoints().Length(); ip++)
++    {
++      mergePointsAt(DStr, ChFi3d_CornerMeetPoints()(ip), 10. * tolapp3d);
++    }
+     // (Where a whole ride's blends meet at a junction of their SurfData,
+     // each stripe made its own point, mitcad#3578.)
+     for (int ip = 1; done && ip <= ChFi3d_RideJunctions().Length(); ip++)
+     {
+       mergePointsAt(DStr, ChFi3d_RideJunctions()(ip), 10. * tolapp3d);
+     }
++    for (int ic = 1; done && ic <= ChFi3d_CornerMeetCurves().Length(); ic++)
++    {
++      dropDuplicatePointsOn(DStr, ChFi3d_CornerMeetCurves()(ic));
++    }
+     for (int il = 1; done && il <= ChFi3d_PartRideLines().Length(); il++)
+     {
+       const int Ic = ChFi3d_PartRideLines()(il);

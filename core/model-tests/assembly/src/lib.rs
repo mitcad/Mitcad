@@ -129,3 +129,20 @@ mod posed_cut_4340_tests;
 // A placement's rotation angle with its unit, and its refusals naming
 // the field (mitcad#4403).
 mod transform_input_4403_tests;
+
+// A Combine cut, a Pocket Insert and a Mirror or pattern of an owner-only
+// cut keep their results when an occurrence their explicit scope does not
+// name moves (mitcad#4766).
+mod explicit_scope_clients_4766_tests;
+
+// Occurrences placed together in one step, as one at a time would place
+// them (mitcad#4857).
+mod occurrence_moves_4857_tests;
+
+// Copies that keep sharing the components placed below them that nothing
+// makes differ (mitcad#4905).
+mod shared_copies_4905_tests;
+
+// Why a copy that shares the components below it copies one of them
+// (mitcad#4979).
+mod shared_copies_4979_tests;

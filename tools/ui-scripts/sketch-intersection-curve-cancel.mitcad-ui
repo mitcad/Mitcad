@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+# Intersection Curve from the Sketch tab with Finish Sketch cancelled
+# (mitcad#4713), on sketch-intersection-curve-cancel.json: Sketch1 (F1)
+# edited (the timeline rolled back to it), a point added, then Sketch ›
+# Create › Project / Intersect › Intersection Curve. Finishing computes the
+# features after the sketch (IntersectionCurve1 follows Sketch1), made slow
+# by the runner (MITCAD_TEST_RECOMPUTE_DELAY_MS for set_marker), and its
+# progress dialog's Cancel stops it: the sketch stays open and no panel
+# opens. Finish Sketch then finishes it.
+# Run by tools/ui-sketch-intersection-curve-test.sh.
+wait-idle 60
+window-resize 1440 1000
+wait-idle
+key F6
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)$' 60
+wait-idle 60
+mark
+command sketch.point
+wait-log '^Sketch tool Point$' 10
+wait-idle
+sketch-click 5 -5
+wait-idle
+key Escape
+wait-idle
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+wait-log '^Ribbon menu SKETCH/CREATE: ' 10
+popup 'Project / Intersect/Intersection Curve'
+wait-log '^Progress dialog shown: set_marker$' 30
+qt-cancel-progress set_marker
+wait-log '^Finish Sketch cancelled: Sketch1 stays open$' 30
+wait-idle
+expect-no-log '^Command Intersection Curve started'
+expect-no-log '^Sketch finished$'
+expect-command-enabled sketch.finish true
+screenshot '${MITCAD_TEST_WORK}/sketch-intersection-curve-cancelled.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished$' 120
+wait-idle 120
+expect-no-log '^Command Intersection Curve started'

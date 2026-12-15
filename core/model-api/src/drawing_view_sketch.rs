@@ -32,6 +32,10 @@ pub(super) fn point_words(item: &SketchItem, i: usize) -> &'static str {
         (SketchItem::Line { .. }, 0) => "first end",
         (SketchItem::Line { .. }, _) => "second end",
         (SketchItem::Arc { .. }, 0) => "center",
+        // A circle's (mitcad#4685): its start and end are one point.
+        (SketchItem::Arc { start, end, .. }, _) if end - start >= TAU - 1e-9 => {
+            "point on the circle"
+        }
         (SketchItem::Arc { .. }, 1) => "start",
         (SketchItem::Arc { .. }, _) => "end",
         _ => "point",

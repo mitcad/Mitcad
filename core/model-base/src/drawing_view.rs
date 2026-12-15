@@ -273,6 +273,52 @@ impl BoundarySide {
             }
         }
     }
+
+    /// Mirrored with its view (mitcad#4827: a Flat Pattern view seen from
+    /// the other side): its points by `mirror` (a reflection about the
+    /// origin of its coordinates, a point `p` going to `mirror · p`), an
+    /// arc's start angle where the mirror takes its start point and its
+    /// sweep the other way round, so that it still runs from its start to
+    /// its end and the sides stay joined end to end.
+    pub fn mirrored(&mut self, mirror: [[f64; 2]; 2]) {
+        let apply = |p: P2| mirrored_point(mirror, p);
+        match self {
+            Self::Line { from, to } => {
+                *from = apply(*from);
+                *to = apply(*to);
+            }
+            Self::Arc {
+                center,
+                start,
+                sweep,
+                ..
+            } => {
+                *center = apply(*center);
+                *start = mirrored_angle(mirror, *start);
+                *sweep = -*sweep;
+            }
+            Self::Bezier(p) => {
+                for q in p {
+                    *q = apply(*q);
+                }
+            }
+        }
+    }
+}
+
+/// A point mirrored by `mirror` (a reflection about the origin, mitcad#4827).
+pub fn mirrored_point(mirror: [[f64; 2]; 2], p: P2) -> P2 {
+    [
+        mirror[0][0] * p[0] + mirror[0][1] * p[1],
+        mirror[1][0] * p[0] + mirror[1][1] * p[1],
+    ]
+}
+
+/// The direction of angle `a` (radians) mirrored by `mirror`, as an angle
+/// (mitcad#4827).
+pub fn mirrored_angle(mirror: [[f64; 2]; 2], a: f64) -> f64 {
+    let d = mirrored_point(mirror, [a.cos(), a.sin()]);
+    d[1].atan2(d[0])
 }
 
 /// The points along a boundary's sides (mitcad#3589): each side's start

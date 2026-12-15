@@ -171,10 +171,38 @@ pub struct ProjectionCache {
     /// working out a linked design is slow, so a sheet drawn again, or a
     /// linked view moved, reads it only after the file changed.
     linked: Entries<LinkedDrawn>,
+    /// What a view's picks are found among (mitcad#4888: its bodies'
+    /// edges, round faces and silhouettes as it sees them), by the view's
+    /// projection, its bodies' shape versions and placements and its spec:
+    /// worked out once per view rather than on every pick of an annotation
+    /// tool's hover and click. Of the api's own type, which this crate
+    /// does not know.
+    picks: Entries<PickData>,
+    /// The hidden and tangent lines of the bodies a view shows near a pick
+    /// (mitcad#4888, `drawing_pick`'s hidden and tangent lines of
+    /// mitcad#3499), by those bodies' shape versions and placements and the
+    /// view's spec: apart from the views' projections, which they would
+    /// push out.
+    near_lines: Entries<ViewProjection>,
+    /// Why a projection failed (mitcad#4888), by the key it would have been
+    /// kept by: a projection that fails is not asked of the kernel again
+    /// until what it shows changes. A cancelled one is not kept.
+    failed: Entries<String>,
 }
 
 /// How many linked drawing views [`ProjectionCache`] keeps.
 const CACHED_LINKED: usize = 64;
+/// How many views' picks [`ProjectionCache`] keeps (mitcad#4888).
+const CACHED_PICKS: usize = 16;
+/// How many projections of bodies near a pick it keeps (mitcad#4888).
+const CACHED_NEAR_LINES: usize = 256;
+/// How many failed projections it remembers (mitcad#4888).
+const CACHED_FAILED: usize = 256;
+
+/// A view's picks as the api works them out (mitcad#4888), kept by
+/// [`ProjectionCache`] without this crate knowing their type.
+#[doc(hidden)]
+pub type PickData = dyn std::any::Any + Send + Sync;
 
 /// A linked drawing view drawn in its own design (mitcad#3661): its
 /// groups (its lines, label, dimensions and annotations) with its anchor at
@@ -196,6 +224,10 @@ pub struct LinkedDrawn {
     pub scale: f64,
     /// Its sheet's warnings about this view, as its design gives them.
     pub warnings: Vec<String>,
+    /// The model strokes its design leaves off `groups` where the view is
+    /// shaded with Edges off (mitcad#4720, [`compose::Composed::kept_strokes`]),
+    /// for the line work of the DXF and the DWG of the sheet that shows it.
+    pub kept_strokes: Vec<compose::KeptStrokes>,
 }
 
 /// What one body shows on a section, a detail or a broken view, from its
@@ -225,7 +257,7 @@ pub type Silhouettes = Vec<(
 /// A placed body's round holes.
 pub(crate) type Holes = Vec<compose::HoleInput>;
 
-fn cached<T>(entries: &Entries<T>, key: u128) -> Option<std::sync::Arc<T>> {
+fn cached<T: ?Sized>(entries: &Entries<T>, key: u128) -> Option<std::sync::Arc<T>> {
     // Least recently used first: a hit moves to the back.
     let mut entries = entries.lock().ok()?;
     let i = entries.iter().position(|(k, _)| *k == key)?;
@@ -235,7 +267,7 @@ fn cached<T>(entries: &Entries<T>, key: u128) -> Option<std::sync::Arc<T>> {
     Some(value)
 }
 
-fn keep<T>(entries: &Entries<T>, key: u128, value: std::sync::Arc<T>, limit: usize) {
+fn keep<T: ?Sized>(entries: &Entries<T>, key: u128, value: std::sync::Arc<T>, limit: usize) {
     if let Ok(mut entries) = entries.lock() {
         entries.retain(|(k, _)| *k != key);
         entries.push_back((key, value));
@@ -359,6 +391,38 @@ impl ProjectionCache {
         if let Ok(mut kept) = self.threads.lock() {
             *kept = Some((recompute, value));
         }
+    }
+
+    /// A view's picks worked out before (mitcad#4888).
+    pub fn pick_data(&self, key: u128) -> Option<std::sync::Arc<PickData>> {
+        cached(&self.picks, key)
+    }
+
+    pub fn keep_pick_data(&self, key: u128, value: std::sync::Arc<PickData>) {
+        keep(&self.picks, key, value, CACHED_PICKS);
+    }
+
+    /// How many views' picks it keeps.
+    pub fn pick_views(&self) -> usize {
+        self.picks.lock().map_or(0, |e| e.len())
+    }
+
+    /// The hidden and tangent lines of bodies near a pick (mitcad#4888).
+    pub fn near_lines(&self, key: u128) -> Option<std::sync::Arc<ViewProjection>> {
+        cached(&self.near_lines, key)
+    }
+
+    pub fn keep_near_lines(&self, key: u128, value: std::sync::Arc<ViewProjection>) {
+        keep(&self.near_lines, key, value, CACHED_NEAR_LINES);
+    }
+
+    /// Why the projection kept by `key` failed (mitcad#4888), when it did.
+    pub fn failed_projection(&self, key: u128) -> Option<String> {
+        cached(&self.failed, key).map(|why| why.as_ref().clone())
+    }
+
+    pub fn keep_failed_projection(&self, key: u128, why: String) {
+        keep(&self.failed, key, std::sync::Arc::new(why), CACHED_FAILED);
     }
 
     /// How many views' projections it keeps.

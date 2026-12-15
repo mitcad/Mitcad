@@ -6,10 +6,19 @@
 //! that everyone who opens it, and its exported drawings, read the same
 //! texts. Only the texts change: values, stored properties and every
 //! calculation stay as they are.
+//!
+//! Beside them the design's Thousands separator (mitcad#4791): property
+//! values of 1000 and more with their digits grouped by three, and
+//! [`DocState::value_text`], which writes every shown property value with
+//! its own decimals (a stored number's or quantity's), the design's
+//! decimals, a drawing's decimal separator and the grouping.
 
-use super::{Document, ModelError, invalid};
+use super::{DocState, Document, ModelError, invalid};
+use crate::drawing::DecimalSeparator;
 use crate::kernel::Kernel;
-use crate::properties::MAX_PHYSICAL_DECIMALS;
+use crate::properties::{
+    BaseType, DisplayUnit, MAX_PHYSICAL_DECIMALS, PropertyValue, format_value_fixed, shown_decimals,
+};
 
 /// Why a number of decimals cannot be the design's precision, if it
 /// cannot.
@@ -44,5 +53,88 @@ impl<K: Kernel> Document<K> {
             state.physical_decimals = decimals;
             Ok(("Physical Properties Precision".to_owned(), (), false))
         })
+    }
+
+    /// Whether property values of 1000 and more group their digits by
+    /// three (mitcad#4791).
+    pub fn thousands_separator(&self) -> bool {
+        self.state.thousands_separator
+    }
+
+    /// Turns the grouping of property values' digits on or off
+    /// (mitcad#4791): an undo step `Thousands Separator` that recomputes
+    /// nothing, none when nothing changes.
+    pub fn set_thousands_separator(&mut self, on: bool) -> Result<(), ModelError> {
+        if self.state.thousands_separator == on {
+            return Ok(());
+        }
+        self.apply_with(|state| {
+            state.thousands_separator = on;
+            Ok(("Thousands Separator".to_owned(), (), false))
+        })
+    }
+}
+
+/// How a property value's number is written where it is shown
+/// (mitcad#4791): with a drawing's decimal separator, and with its digits
+/// grouped by three when the design's Thousands separator is on. A value
+/// being edited and a CSV export take it [`ValueStyle::PLAIN`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ValueStyle {
+    pub separator: DecimalSeparator,
+    /// Grouped when the design asks for it; never when false.
+    pub grouped: bool,
+}
+
+impl ValueStyle {
+    /// As Property Sets and the bills of materials show it.
+    pub const SHOWN: Self = Self {
+        separator: DecimalSeparator::Point,
+        grouped: true,
+    };
+    /// As it is typed and exported: never grouped.
+    pub const PLAIN: Self = Self {
+        separator: DecimalSeparator::Point,
+        grouped: false,
+    };
+
+    /// As a drawing with `separator` shows it.
+    pub fn shown(separator: DecimalSeparator) -> Self {
+        Self {
+            separator,
+            grouped: true,
+        }
+    }
+}
+
+impl DocState {
+    /// A property value's text as the design shows it (mitcad#4791): its
+    /// own decimals over the design's decimals of physical quantities
+    /// ([`shown_decimals`]), a number written with `style`'s decimal
+    /// separator and its digits grouped by three when the style and the
+    /// design's Thousands separator say so; a text, a whole number and a
+    /// yes/no as [`format_value_fixed`] writes them.
+    pub(crate) fn value_text(
+        &self,
+        base: BaseType,
+        value: &PropertyValue,
+        own_decimals: Option<u8>,
+        unit: Option<DisplayUnit>,
+        label: Option<&str>,
+        style: ValueStyle,
+    ) -> String {
+        let decimals = shown_decimals(base, own_decimals, self.physical_decimals);
+        let text = format_value_fixed(base, value, unit, label, decimals);
+        match value {
+            PropertyValue::Number(_) => {
+                let text = style.separator.write(&text);
+                if style.grouped && self.thousands_separator {
+                    style.separator.group(&text)
+                } else {
+                    text
+                }
+            }
+            _ => text,
+        }
     }
 }

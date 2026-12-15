@@ -35,6 +35,15 @@ letters (the edges its plane cuts from the file's bodies after the text's
 extrusion), so the extrusion's bodies are the file's and the height change
 thickens every plate.
 
+The `info` and every `run --open` share one result store in the work
+folder (`--result-store`, mitcad#4857): each opening of the imported design
+recomputed all of it before its change, ten times over (most of the test's
+time); now the first one evaluates and stores the results, the others
+restore them, and each change evaluates only the features that read its
+parameter and those after them. Each change's notes say how many features
+were restored and evaluated and how long its step took. Results of another
+build are never restored (the store's build id).
+
 Skipped when the folder or the design is not there.
 
   python3 f3d-reported-spring-generator-test.py --cli <mitcad-cli> --work <folder>
@@ -44,6 +53,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -106,6 +116,14 @@ def run(command):
 
 def volumes(report):
     return [float(body.get("volume", 0.0)) for body in report.get("bodies", [])]
+
+
+def store_notes(label, err):
+    """The result store's line and the steps' times of a run (on standard
+    error with --json), as notes."""
+    for line in err.splitlines():
+        if line.startswith("Result store:") or line.startswith("Timing steps"):
+            print(f"note {label}: {line.strip()}")
 
 
 def main():
@@ -175,10 +193,16 @@ def main():
     if not any(OWN_LETTERS in str(item.get("note") or "") for item in items):
         failures.append(f"no sketch notes \"{OWN_LETTERS}\"")
 
-    status, out, err = run([options.cli, "info", imported, "--json"])
+    # One result store for the openings of the imported design (mitcad#4857),
+    # empty at the start: the first opening fills it.
+    store = os.path.join(work, "results")
+    shutil.rmtree(store, ignore_errors=True)
+    os.makedirs(store, exist_ok=True)
+    status, out, err = run([options.cli, "info", imported, "--json", "--result-store", store])
     if status != 0:
         print(f"FAIL info failed ({status}):\n{(out + err)[-4000:]}")
         return 1
+    store_notes("info", err)
     base = volumes(json.loads(out))
     print(f"note the design's volumes as imported: {base}")
 
@@ -188,13 +212,17 @@ def main():
         with open(script_path, "w", encoding="utf-8") as f:
             json.dump(script, f)
         status, out, err = run([options.cli, "run", script_path, "--open", imported,
-                                "--save", os.path.join(work, f"{label}.mitcad"), "--json"])
+                                "--save", os.path.join(work, f"{label}.mitcad"), "--json",
+                                "--result-store", store, "--timings"])
+        store_notes(label, err)
         with open(os.path.join(work, f"{label}.json"), "w", encoding="utf-8") as f:
             f.write(out)
         if status != 0:
             failures.append(f"{label}: run failed ({status}): {err[-2000:]}")
             continue
+        # (With --timings the document's report is under "report".)
         after = json.loads(out)
+        after = after.get("report", after)
         for feature in (after.get("timeline") or {}).get("features", []):
             if feature.get("status") != "error":
                 continue

@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Intersection Curve from the Sketch tab with Finish Sketch cancelled (mitcad#4713), tools/ui-sketch-intersection-curve-test.sh: the sketches of sketch-intersection-curve.json (Sketch1 (F1) on XZ, the half circle of radius 20; Sketch2 (F2) on XY, the line at y = 10 and the short line beyond the arc; Sketch3 (F3) on YZ, a 4 mm circle) and IntersectionCurve1 (F4) of Sketch1's arc and Sketch2's line, so that a change of Sketch1 computes the curve again when the sketch is finished."},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.arc", "sketch": "F1", "mode": "center", "center": [0, 0], "start": [20, 0], "end": [-20, 0]},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [-30, 10], "end": [30, 10]},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [25, -10], "end": [30, -10]},
+  {"cmd": "sketch.create", "plane": "yz"},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [20, 10], "diameter": 4},
+  {"cmd": "add_feature", "def": {"type": "intersection_curve",
+    "first": {"sketch": "F1", "curves": ["c1"]}, "second": {"sketch": "F2", "curves": ["c1"]}}},
+  {"expect": {"feature": "IntersectionCurve1", "status": "ok"}}
+]

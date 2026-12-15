@@ -148,7 +148,10 @@ QString axisName(int axis) { return QString(QChar(QLatin1Char("xyz"[axis]))); }
 
 // An angle dimension (mitcad#1661): measured in radians, shown in
 // degrees.
-bool isAngle(const Sketch3dItem& item) { return item.dimension && item.type == QStringLiteral("angle"); }
+// An angle, a control polygon segment's too (mitcad#4706).
+bool isAngle(const Sketch3dItem& item) {
+  return item.dimension && (item.type == QStringLiteral("angle") || item.type == QStringLiteral("segment_angle"));
+}
 
 QString degrees(double radians) { return QString::number(radians * 180.0 / 3.14159265358979323846, 'f', 2); }
 
@@ -426,10 +429,134 @@ Relation3 fixToggle(const Sketch3dModel& model, const EditSelection& selection) 
   return all ? Relation3::Unfix : Relation3::Fix;
 }
 
+namespace {
+
+// The selection's control polygon segments that the model has
+// (mitcad#4706).
+QStringList segmentsOf(const Sketch3dModel& model, const EditSelection& selection) {
+  QStringList out;
+  for (const QString& id : selection.segments) {
+    if (model.segment(id) && !out.contains(id)) {
+      out << id;
+    }
+  }
+  return out;
+}
+
+// What a segment relation refers to, the selection's other line operand
+// (mitcad#4706): the second segment, or the one curve; empty when the
+// selection is not one segment and one more (a direction: a line, or with
+// `normals` an arc's or circle's normal).
+QString segmentPartner(const QStringList& segments, const std::vector<const Sketch3dCurve*>& curves,
+                       bool normals) {
+  if (segments.size() == 2 && curves.empty()) {
+    return segments[1];
+  }
+  if (segments.size() == 1 && curves.size() == 1 &&
+      (isLine(curves.front()) || (normals && isRound(curves.front())))) {
+    return curves.front()->id;
+  }
+  return {};
+}
+
+// A relation with control polygon segments selected (mitcad#4706): the
+// axis alignments on each segment (with the selection's lines and normals
+// as before), Parallel, Perpendicular and Angle with a line, an arc's or
+// circle's normal or another segment, Equal with a line or another
+// segment.
+EditCommand segmentRelation(const Sketch3dModel& model, const QString& sketch, Relation3 relation,
+                            const EditSelection& selection, const QStringList& segments) {
+  const QStringList points = pointsOf(model, selection, false);
+  const std::vector<const Sketch3dCurve*> curves = curvesOf(model, selection);
+  switch (relation) {
+  case Relation3::AlignX:
+  case Relation3::AlignY:
+  case Relation3::AlignZ:
+  case Relation3::DesignX:
+  case Relation3::DesignY:
+  case Relation3::DesignZ: {
+    const std::optional<Xyz> direction = axisDirection(model, relation);
+    if (!direction) {
+      return refused(Text::tr("The design's axis is not known in this sketch."));
+    }
+    int axis = -1;
+    for (int k = 0; k < 3; ++k) {
+      if (std::abs(std::abs((*direction)[static_cast<std::size_t>(k)]) - 1.0) <= 1e-9) {
+        axis = k;
+      }
+    }
+    const Xyz along = axis >= 0 ? axisVector(static_cast<Axis3>(axis)) : *direction;
+    EditCommand out;
+    for (const QString& id : segments) {
+      const auto s = model.segment(id);
+      QJsonObject constraint{{QStringLiteral("type"), QString::fromLatin1(axis >= 0 ? "segment_align"
+                                                                                    : "segment_align_along")},
+                             {QStringLiteral("segment"), id}};
+      if (axis >= 0) {
+        constraint.insert(QStringLiteral("axis"), axisName(axis));
+      } else {
+        constraint.insert(QStringLiteral("direction"), xyzJson(along));
+      }
+      constraint.insert(QStringLiteral("sense"), dot(sub(s->to, s->from), along) < 0.0 ? QStringLiteral("negative")
+                                                                                     : QStringLiteral("positive"));
+      out.commands.append(constraintCommand(sketch, constraint));
+    }
+    // The lines and normals selected with them, as without segments.
+    EditSelection rest = selection;
+    rest.segments.clear();
+    if (!rest.curves.isEmpty()) {
+      const EditCommand others = relationCommand(model, sketch, relation, rest);
+      for (const QJsonValue& command : others.commands) {
+        out.commands.append(command);
+      }
+    }
+    return out;
+  }
+  case Relation3::Parallel:
+  case Relation3::Perpendicular:
+  case Relation3::Angle: {
+    const QString to = points.isEmpty() ? segmentPartner(segments, curves, true) : QString();
+    if (to.isEmpty()) {
+      return refused(Text::tr("Select a control polygon segment and a line, an arc or circle (its normal) or "
+                              "another segment."));
+    }
+    const QJsonObject related{{QStringLiteral("segment"), segments[0]}, {QStringLiteral("to"), to}};
+    if (relation == Relation3::Angle) {
+      QJsonObject dimension = related;
+      dimension.insert(QStringLiteral("type"), QStringLiteral("segment_angle"));
+      return single(dimensionOf(sketch, dimension));
+    }
+    QJsonObject constraint = related;
+    constraint.insert(QStringLiteral("type"), relation == Relation3::Parallel ? QStringLiteral("segment_parallel")
+                                                                             : QStringLiteral("segment_perpendicular"));
+    return single(constraintCommand(sketch, constraint));
+  }
+  case Relation3::Equal: {
+    const QString to = points.isEmpty() ? segmentPartner(segments, curves, false) : QString();
+    if (to.isEmpty()) {
+      return refused(Text::tr("Select a control polygon segment and a line or another segment."));
+    }
+    return single(constraintCommand(sketch, {{QStringLiteral("type"), QStringLiteral("segment_equal")},
+                                             {QStringLiteral("segment"), segments[0]},
+                                             {QStringLiteral("to"), to}}));
+  }
+  default:
+    break;
+  }
+  return refused(Text::tr("A control polygon segment takes Length, Delta X, Y and Z, Angle, Parallel, "
+                          "Perpendicular, Equal and the axis alignments."));
+}
+
+} // namespace
+
 EditCommand relationCommand(const Sketch3dModel& model, const QString& sketch, Relation3 relation,
                             const EditSelection& selection) {
   const QStringList points = pointsOf(model, selection, false);
   const std::vector<const Sketch3dCurve*> curves = curvesOf(model, selection);
+  // Control polygon segments picked (mitcad#4706).
+  if (const QStringList segments = segmentsOf(model, selection); !segments.isEmpty()) {
+    return segmentRelation(model, sketch, relation, selection, segments);
+  }
   switch (relation) {
   case Relation3::Coincident:
     if (points.size() == 2 && curves.empty()) {
@@ -740,6 +867,39 @@ EditCommand dimensionCommand(const Sketch3dModel& model, const QString& sketch, 
   const QStringList points = pointsOf(model, selection, false);
   const std::vector<const Sketch3dCurve*> curves = curvesOf(model, selection);
   const Sketch3dCurve* curve = curves.size() == 1 && points.isEmpty() ? curves.front() : nullptr;
+  // Control polygon segments picked (mitcad#4706): one alone has a length
+  // and offsets between its points; with a line, a normal or another
+  // segment an angle.
+  if (const QStringList segments = segmentsOf(model, selection); !segments.isEmpty()) {
+    const bool alone = segments.size() == 1 && curves.empty() && points.isEmpty();
+    switch (dimension) {
+    case Dimension3::Length:
+      if (!alone) {
+        return refused(Text::tr("Select one control polygon segment: its true length."));
+      }
+      return single(dimensionOf(sketch, {{QStringLiteral("type"), QStringLiteral("segment_length")},
+                                         {QStringLiteral("segment"), segments[0]}}));
+    case Dimension3::DeltaX:
+    case Dimension3::DeltaY:
+    case Dimension3::DeltaZ: {
+      if (!alone) {
+        return refused(Text::tr("Select one control polygon segment: the signed offset from its first point "
+                                "to its second."));
+      }
+      const int axis = dimension == Dimension3::DeltaX ? 0 : dimension == Dimension3::DeltaY ? 1 : 2;
+      const auto s = model.segment(segments[0]);
+      return single(dimensionOf(sketch, {{QStringLiteral("type"), QStringLiteral("offset")},
+                                         {QStringLiteral("a"), s->a},
+                                         {QStringLiteral("b"), s->b},
+                                         {QStringLiteral("axis"), axisName(axis)}}));
+    }
+    case Dimension3::Angle:
+      return relationCommand(model, sketch, Relation3::Angle, selection);
+    default:
+      return refused(Text::tr("A control polygon segment takes Length, Delta X, Y and Z, Angle, Parallel, "
+                              "Perpendicular, Equal and the axis alignments."));
+    }
+  }
   switch (dimension) {
   case Dimension3::Length:
     if (!isLine(curve)) {
@@ -821,6 +981,10 @@ EditCommand autoDimensionCommand(const Sketch3dModel& model, const QString& sket
   if (points.size() == 2 && curves.empty()) {
     return refused(Text::tr("Two points are dimensioned along an axis: use Delta X, Delta Y or Delta Z in the 3D "
                             "Sketch Palette."));
+  }
+  // A control polygon segment's length (mitcad#4706).
+  if (!selection.segments.isEmpty()) {
+    return dimensionCommand(model, sketch, Dimension3::Length, selection);
   }
   if (curves.size() == 1 && points.isEmpty()) {
     const Sketch3dCurve* curve = curves.front();
@@ -1150,10 +1314,15 @@ std::vector<DimensionLabel> dimensionLabels(const Sketch3dModel& model, const QS
     if (!measured.isDouble()) {
       continue; // not solved: the palette shows no value either
     }
-    // Where it is: the middle of its points and of its curves' middles.
+    // Where it is: the middle of its points and of its curves' middles; a
+    // control polygon segment's at the middle of the segment (mitcad#4706).
     Xyz sum{0.0, 0.0, 0.0};
     int count = 0;
-    for (const QString& entity : item.entities) {
+    if (const auto s = model.segment(item.json.value(QStringLiteral("segment")).toString())) {
+      sum = add(s->from, s->to);
+      count = 2;
+    }
+    for (const QString& entity : count > 0 ? QStringList() : item.entities) {
       if (const Sketch3dPoint* point = model.point(entity)) {
         sum = add(sum, point->at);
         ++count;

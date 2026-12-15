@@ -35,8 +35,8 @@ pub mod ffi {
         /// A face's total boundary length (mitcad#3551).
         has_boundary_length: bool,
         boundary_length: f64,
-        /// A planar face's outer boundary and its holes' boundaries apart
-        /// (mitcad#4132).
+        /// A face's outer boundary and its holes' boundaries apart
+        /// (planar mitcad#4132, curved mitcad#4688).
         has_boundary_split: bool,
         outer_boundary_length: f64,
         inner_boundary_length: f64,
@@ -216,7 +216,8 @@ pub mod ffi {
         /// The bodies `a` together against the bodies `b` together, for
         /// at most `seconds` (0: no limit), without the boolean differences
         /// when no sample lies farther than `booleans_above` (0: always
-        /// with them).
+        /// with them), with no sample points of `b`'s faces narrower than
+        /// `b_sliver_width` (0: every face's; mitcad#5063).
         fn analysis_compare_shapes(
             a: &ShapeList,
             b: &ShapeList,
@@ -224,6 +225,7 @@ pub mod ffi {
             fuzzy: f64,
             seconds: f64,
             booleans_above: f64,
+            b_sliver_width: f64,
         ) -> Result<AnalysisComparison>;
         /// Distances of points (x, y, z triples) from the shape's faces.
         fn analysis_boundary_distances(shape: &Shape, points: &[f64]) -> Result<Vec<f64>>;
@@ -250,7 +252,8 @@ pub mod ffi {
             count: usize,
         ) -> Result<Vec<AnalysisNewFace>>;
         /// The volume a change makes from the faces it changed and its
-        /// slack from their edges (mitcad#235).
+        /// slack from their edges (mitcad#235), then the largest tolerance
+        /// of an edge of the faces it added (mitcad#4837).
         fn analysis_changed_volume(before: &ShapeList, after: &ShapeList) -> Result<Vec<f64>>;
         /// A box that holds each face (x, y, z minimum, then maximum), in
         /// the shape's face order (mitcad#119).

@@ -294,6 +294,8 @@ geometry::ThreadSpec thread_spec(rust::Str feature, const ThreadInput& input) {
   }
   // Rounded crests and roots (mitcad#4160).
   spec.rounding = input.rounding;
+  // Its faces whole (mitcad#4833).
+  spec.whole_faces = input.whole_faces;
   return spec;
 }
 

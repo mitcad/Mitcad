@@ -168,6 +168,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"system-full-screen", 0, 0, TestDriver::kInputOfMain},
     // The close button of this test's Qt document window (mitcad#3341).
     {"window-close", 0, 0, TestDriver::kInputOfMain},
+    // A captured design closed as its tab's × closes it, without input to
+    // any window (mitcad#4641: closed while a design list is open).
+    {"close-document", 1, 1, TestDriver::kInputOfMain},
 };
 
 } // namespace
@@ -368,6 +371,22 @@ void TestDriver::runDocumentWindowStep(const QString& name, const QStringList& a
       QWidget* top = m_main->window();
       qDebug().noquote() << QStringLiteral("TestDriver: closing the window %1").arg(QString::fromLatin1(top->metaObject()->className()));
       top->close();
+    });
+  } else if (name == QLatin1String("close-document")) {
+    // The design closed as its tab's × or Ctrl+W closes it
+    // (WindowManager::closeDesign), but with no click or key to any window:
+    // a close that comes while a design list is open and holds the input
+    // (mitcad#4641). Queued as input, so that it also runs in a menu's loop.
+    const QPointer<MainWindow> captured = qobject_cast<MainWindow*>(m_documentWindows.value(a.at(0)).data());
+    WindowManager* manager = WindowManager::instance();
+    if (!captured || !manager || !manager->windows().contains(captured.data())) {
+      fail(line, QStringLiteral("document window '%1' is not open").arg(a.at(0))); return;
+    }
+    queue([this, captured, capture = a.at(0), line] {
+      WindowManager* closing = WindowManager::instance();
+      if (!captured || !closing) { fail(line, QStringLiteral("document window '%1' closed before its close").arg(capture)); return; }
+      qDebug().noquote() << QStringLiteral("TestDriver: closing the design %1").arg(capture);
+      closing->closeDesign(captured.data());
     });
   }
 }

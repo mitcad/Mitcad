@@ -13,7 +13,10 @@
 # then a point and a line's midpoint. The model's sketch has
 # the constraints with the midpoint ids (c3:mid, c7:mid, c12:mid) and no new
 # point; a click on the line away from its middle still picks the line, one
-# at its end the end point; Undo takes the last one back.
+# at its end the end point; Undo takes the last one back. Coincident's
+# second pick at a line's middle is its midpoint, after an end point or a
+# midpoint, and Midpoint joins two lines' or a line's and an arc's
+# midpoints (mitcad#4629, GitHub mitcad/Mitcad#1605).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-midpoint-picks-test.sh
@@ -43,5 +46,11 @@ ui_expect_log 'Coincident pick c3 refused: it is picked already' 'away from its 
 ui_expect_log 'Coincident pick p1 refused: it is picked already' 'at its end the end point is picked'
 ui_expect_log ' on c18' "Horizontal/Vertical takes a line picked at its middle as the line (mitcad#3403)"
 ui_expect_log ' on p13, c12:mid' "Horizontal/Vertical takes a line's midpoint after a point"
+ui_expect_log ' on p19, c24:mid' "Coincident takes a line's midpoint after an end point (mitcad#4629)"
+ui_expect_log ' on c27:mid, c30:mid' "Coincident joins two lines' midpoints (mitcad#4629)"
+ui_expect_log ' on p31, c3' "Coincident takes the line away from its middle after a point"
+ui_expect_log 'Dragged p26 to ' "the joined midpoints follow a drag"
+ui_expect_log ' on c34, c37' "Midpoint joins two lines' midpoints (mitcad#4629)"
+ui_expect_log ' on c40, c7' "Midpoint joins a line's and an arc's midpoints (mitcad#4629)"
 ui_expect_log 'TestDriver: done' 'the midpoint picks, the model checks and the undo ran'
 ui_finish 'UI sketch midpoint picks in the constraint tools'

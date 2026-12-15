@@ -30,7 +30,11 @@ struct Target {
   bool through = false;
   // Moves the target: a plane or a planar face along its normal, turned to
   // point along the sweep, anything else along the sweep direction. A
-  // positive offset makes the sweep longer.
+  // positive offset makes the sweep longer. An extrusion's start object
+  // (ExtrudeFeatureSpec::start) moves along the sketch normal instead, as
+  // Start: Offset moves the profile, whichever way the extrusion runs
+  // from there (Flip, or turned round toward its object): a negative
+  // offset starts it on the other side of the face (mitcad#4925).
   double offset = 0.0;
 };
 

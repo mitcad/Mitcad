@@ -97,7 +97,10 @@ std::size_t count_edges(const geometry::Shape& shape, rust::Str name) {
 }
 
 std::size_t count_faces(const geometry::Shape& shape, rust::Str name) {
-  return shape.find_faces(std::string(name)).size();
+  // The faces a reference matches, without find_faces' geometric order:
+  // that measures every face when several match, 5 s for the 8316 faces
+  // of a crossed knurl (mitcad#4861), and a count needs no order.
+  return shape.matching_faces(std::string(name)).size();
 }
 
 std::unique_ptr<ShapeList> solids(const geometry::Shape& shape) {

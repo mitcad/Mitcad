@@ -19,6 +19,14 @@
 //! which the model messages' scan (tools/translations) leaves out, so that
 //! the helper's texts for the tests' logs are no model message templates.
 
+//!
+//! A speed check of work done on the test's own thread measures that
+//! thread's processor time with [`ThreadClock`] (`test_thread_clock.rs`,
+//! mitcad#4671), so that a loaded machine's waits for a processor do not
+//! count; the wall time stays for work spread over threads.
+
+mod test_thread_clock;
 mod test_time;
 
+pub use test_thread_clock::*;
 pub use test_time::*;

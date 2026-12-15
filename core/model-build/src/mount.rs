@@ -1124,6 +1124,13 @@ fn mount_set_edit<K: Kernel>(
             })
     };
     let info = mounted(doc, component)?;
+    // A shaft in a hole is mounted once (mitcad#4605).
+    if crate::mount_shaft::is_shaft_mount(&info.record) {
+        return Err(refuse(format!(
+            "{} is mounted as a shaft into a hole: a shaft mount is not repeated",
+            info.name
+        )));
+    }
     let lead = info.record.set.unwrap_or(component);
     let lead_info = mounted(doc, lead)?;
     let members: Vec<ComponentUid> = doc
@@ -1368,6 +1375,12 @@ fn mount_pattern<K: Kernel>(
             ))
         })?;
     let name = info.name.clone();
+    // A shaft in a hole is mounted once (mitcad#4605).
+    if crate::mount_shaft::is_shaft_mount(&info.record) {
+        return Err(refuse(format!(
+            "{name} is mounted as a shaft into a hole: a shaft mount is not patterned"
+        )));
+    }
     if info.record.set.is_some() {
         return Err(refuse(format!(
             "{name} is a copy of a set of mounts: pattern the set's first mount"
@@ -1576,8 +1589,9 @@ fn mount_before_replace<K: Kernel>(
         return Ok(());
     };
     // Refused before Replace changes anything, as Replace's Build step
-    // refuses it.
-    if !set_up_later && !doc.has_mount_setup(new) {
+    // refuses it; a shaft in a hole needs no setup (mitcad#4605).
+    let shaft = crate::mount_shaft::is_shaft_mount(&record);
+    if !shaft && !set_up_later && !doc.has_mount_setup(new) {
         let name = doc.assembly().name(new);
         return Err(refuse(format!(
             "{name} has no mount setup: pick the face it lies on and its mount holes, then \
@@ -1665,6 +1679,10 @@ fn mount_again<K: Kernel>(
                 doc.assembly().name(component)
             ))
         })?;
+    // A shaft in a hole (mitcad#4605): mounted again by its own fields.
+    if crate::mount_shaft::is_shaft_mount(&info.record) {
+        return doc.build_mount_shaft_again(component, change, label);
+    }
     let mut fields = info.record.mount.clone().unwrap_or_else(|| json!({}));
     if let (Some(into), Some(over)) = (fields.as_object_mut(), change.as_object()) {
         for (key, value) in over {
@@ -1827,6 +1845,30 @@ fn follow_replace<K: Kernel>(
     {
         return Ok(Vec::new());
     }
+    // A shaft in a hole (mitcad#4605) needs no setup: its record goes to the
+    // replacement with the joint as Replace kept it, without the round face
+    // picked on the old component (the replacement's shaft frame, or a
+    // face picked in its edit, holds it from then on).
+    if crate::mount_shaft::is_shaft_mount(&record) {
+        let label = doc.undo_label().map_or_else(
+            || format!("Replace with {}", doc.assembly().name(new)),
+            str::to_owned,
+        );
+        if let Some(fields) = record.mount.as_mut().and_then(Value::as_object_mut) {
+            fields.remove("shaft");
+        }
+        record.copied = false;
+        doc.apply(|state| {
+            if record.joint.is_some_and(|j| state.position(j).is_none()) {
+                record.joint = None;
+            }
+            if let Some(c) = state.assembly.component_mut(new) {
+                c.build = Some(record);
+            }
+            Ok((label, ()))
+        })?;
+        return Ok(Vec::new());
+    }
     let mounted = record.role == BuildRole::Mounted;
     let name = doc.assembly().name(new);
     let set_up_later = mounted && later && !doc.has_mount_setup(new);
@@ -1885,7 +1927,10 @@ fn follow_replace<K: Kernel>(
 }
 
 /// The component of a mount's `component` field: a uid or a name.
-fn component_of<K: Kernel>(doc: &Document<K>, text: &str) -> Result<ComponentUid, ModelError> {
+pub(crate) fn component_of<K: Kernel>(
+    doc: &Document<K>,
+    text: &str,
+) -> Result<ComponentUid, ModelError> {
     doc.component_by_ref(text).or_else(|_| {
         doc.assembly()
             .components
@@ -2177,7 +2222,7 @@ fn plan_mount<K: Kernel>(
 }
 
 /// A length rounded to a micrometre (a click's offset).
-fn round_mm(v: f64) -> f64 {
+pub(crate) fn round_mm(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0
 }
 
@@ -2228,7 +2273,7 @@ fn component_bounds<K: Kernel>(doc: &Document<K>, component: ComponentUid) -> Op
 /// The component's occurrence in the BUILD host that no joint places yet
 /// (one inserted at the origin, Component from Web's), None for a new
 /// one; refused when every one of them is placed by Build already.
-fn free_occurrence<K: Kernel>(
+pub(crate) fn free_occurrence<K: Kernel>(
     doc: &Document<K>,
     component: ComponentUid,
     host: ComponentUid,
@@ -3242,6 +3287,40 @@ fn make_mount(
         warnings,
         copies: Vec::new(),
     })
+}
+
+/// The plans of a repeat's copies (mitcad#4606: Mount Component's preview
+/// draws each where it goes): copy k at the first's offset plus k times the
+/// distance (towards end A from end B), with the first's fields, as
+/// `build_mount`'s repeat mounts them; none without a repeat of two or
+/// more. `plan` is the first's.
+pub fn repeat_plans<K: Kernel>(
+    doc: &Document<K>,
+    input: &BuildMountInput,
+    plan: &BuildMountPlan,
+) -> Result<Vec<BuildMountPlan>, ModelError> {
+    let Some(repeat) = input.repeat.as_ref().filter(|r| r.count > 1) else {
+        return Ok(Vec::new());
+    };
+    if repeat.count > 1000 {
+        return Err(refuse("a repeat makes at most 1000 copies"));
+    }
+    let step = value_in(doc, &repeat.distance, Unit::MM)?;
+    (1..repeat.count)
+        .map(|k| {
+            let mut fields = input.clone();
+            fields.repeat = None;
+            fields.copy = false;
+            fields.at.point = None;
+            let along = match plan.from {
+                SideFrom::B => plan.offset - step * f64::from(k),
+                _ => plan.offset + step * f64::from(k),
+            };
+            fields.at.from = Some(plan.from);
+            fields.at.offset = Some(ValueInput::Number(along));
+            plan_mount(doc, &fields, plan.occurrence)
+        })
+        .collect()
 }
 
 /// Where a mount plan moves its component from where the design has it

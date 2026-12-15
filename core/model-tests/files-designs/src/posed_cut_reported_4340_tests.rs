@@ -23,8 +23,8 @@ use mitcad_model::test_support::def;
 use mitcad_model::testing::{MockKernel, remove_temp, unique_temp_dir};
 use mitcad_model::{Document, FeatureStatus, Transform};
 
-/// The data of a gzip file.
-fn gunzip(data: &[u8]) -> Vec<u8> {
+/// The data of a gzip file (also the reported archives of mitcad#4588).
+pub(crate) fn gunzip(data: &[u8]) -> Vec<u8> {
     assert!(
         data.len() > 18 && data[..3] == [0x1f, 0x8b, 8],
         "not a gzip file"
@@ -46,7 +46,7 @@ fn gunzip(data: &[u8]) -> Vec<u8> {
 }
 
 /// The first regular file of a tar archive whose name ends in `suffix`.
-fn tar_file(tar: &[u8], suffix: &str) -> Option<Vec<u8>> {
+pub(crate) fn tar_file(tar: &[u8], suffix: &str) -> Option<Vec<u8>> {
     let mut at = 0;
     while at + 512 <= tar.len() {
         let header = &tar[at..at + 512];

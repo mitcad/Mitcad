@@ -6,10 +6,13 @@
 # faces). Editing PathPattern1, the Objects list is closed at first; its
 # button opens it with the three bodies by name; the pointer over the
 # second row highlights that body only and leaving the row takes it away;
-# the second row chosen and the list's ✕ take that body out. The list is
-# open again when PathPattern1 is edited again, and opens by itself in
-# Fillet1's and RectangularPattern1's panels, with the same hover; closing
-# it takes the highlight away. All geometry is synthetic.
+# the second row chosen and the list's ✕ take that body out. Each panel
+# opens with its list closed (mitcad#4783): PathPattern1 edited again,
+# then Fillet1 and RectangularPattern1, whose ▸ opens their own list with
+# the same hover; closing it takes the highlight away. The pointer over
+# RectangularPattern1's Direction 1 field, of one pick, draws its axis in
+# the field's colour until it leaves (mitcad#4636). All geometry is
+# synthetic.
 # Run by tools/ui-input-picks-test.sh (Linux),
 # tools/ui-windows-input-picks-test.ps1 (Windows) and
 # tools/ui-macos-input-picks-test.sh (macOS).
@@ -60,22 +63,38 @@ mark
 button '^Cancel$'
 wait-idle 30
 
-# Edited again: the list is open as it was left, with the stored picks.
+# Edited again: the list closed again (mitcad#4783), not as it was left;
+# its ▸ opens it with the stored picks.
 mark
 dblclick-logged '^Timeline PathPattern1 at '
 expect-log 'Editing F5 with Pattern on Path'
+wait-log '^Panel Pattern on Path picks_bodies at ' 30
+wait-idle 30
+expect-no-log '^Panel Pattern on Path picks bodies shown'
+expect-widget-property picks_bodies text '▸'
+mark
+button '^▸$' picks_bodies
+wait-log '^Panel Pattern on Path picks bodies list opened$' 30
 wait-log '^Panel Pattern on Path picks bodies shown: 1[.] Body1; 2[.] Body2; 3[.] Body3$' 30
 wait-idle 30
 mark
 button '^Cancel$'
 wait-idle 30
 
-# Fillet1: the list open in another command's panel, its edges in words.
+# Fillet1: another command's panel opens with its list closed although
+# the previous panel's was open; its ▸ opens it, the edges in words.
 mark
 dblclick-logged '^Timeline Fillet1 at '
 expect-log 'Editing F6 with Fillet'
-wait-log '^Panel Fillet picks sets[.]0[.]edges shown: 1[.] Edge of Body1; 2[.] Edge of Body1$' 30
+wait-log '^Panel Fillet picks_sets[.]0[.]edges at ' 30
 wait-log '^Preview Fillet: ok' 30
+wait-idle 30
+expect-no-log '^Panel Fillet picks sets[.]0[.]edges shown'
+expect-widget-property picks_sets.0.edges text '▸'
+mark
+button '^▸$' picks_sets.0.edges
+wait-log '^Panel Fillet picks sets[.]0[.]edges list opened$' 30
+wait-log '^Panel Fillet picks sets[.]0[.]edges shown: 1[.] Edge of Body1; 2[.] Edge of Body1$' 30
 wait-idle 30
 mark
 hover-row order_sets.0.edges 1
@@ -96,11 +115,18 @@ mark
 button '^Cancel$'
 wait-idle 30
 
-# RectangularPattern1: the boss's faces; closing the list under the
-# pointer takes the highlight away.
+# RectangularPattern1: closed at first too; its ▸ lists the boss's faces;
+# closing the list under the pointer takes the highlight away.
 mark
 dblclick-logged '^Timeline RectangularPattern1 at '
 expect-log 'Editing F10 with Rectangular Pattern'
+wait-log '^Panel Rectangular Pattern picks_faces at ' 30
+wait-idle 30
+expect-no-log '^Panel Rectangular Pattern picks faces shown'
+expect-widget-property picks_faces text '▸'
+mark
+button '^▸$' picks_faces
+wait-log '^Panel Rectangular Pattern picks faces list opened$' 30
 wait-log '^Panel Rectangular Pattern picks faces shown: 1[.] Face of Body[0-9]+; 2[.] Face of Body[0-9]+$' 30
 wait-idle 30
 mark
@@ -114,6 +140,21 @@ wait-log '^Panel Rectangular Pattern picks faces list closed$' 30
 wait-log '^Panel Rectangular Pattern picks faces hidden$' 30
 wait-log '^Panel Rectangular Pattern pick faces left$' 30
 wait-log '^Rectangular Pattern pick highlighted: none$' 30
+wait-idle 30
+
+# Direction 1, a field of one pick, under the pointer (mitcad#4636, GitHub
+# mitcad/Mitcad#1520): its axis drawn in the field's colour until the
+# pointer leaves the field.
+mark
+hover-logged '^Panel Rectangular Pattern input direction1 at '
+wait-log '^Panel Rectangular Pattern pick direction1 hovered: field ' 30
+wait-log '^Rectangular Pattern field direction1 highlighted in #[0-9a-f]{6}: axis [^;]+$' 30
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/input-picks-field-hover.png'
+mark
+leave-widget select_direction1
+wait-log '^Panel Rectangular Pattern pick direction1 left$' 30
+wait-log '^Rectangular Pattern field highlighted: none$' 30
 wait-idle 30
 mark
 button '^Cancel$'

@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <initializer_list>
 #include <limits>
@@ -51,6 +53,7 @@
 #include <BRep_Tool.hxx>
 #include <ElCLib.hxx>
 #include <ElSLib.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_BezierCurve.hxx>
 #include <Geom2d_Curve.hxx>
@@ -91,6 +94,7 @@
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Trsf.hxx>
+#include <gp_XY.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
 #include <gp_XYZ.hxx>
@@ -2314,8 +2318,22 @@ std::optional<TaperClosure> taper_closure(const Shape& solid, const std::vector<
   const double window = std::abs(end) / kSamples;
   double first_meet = std::numeric_limits<double>::infinity();
   std::vector<std::size_t> named;
+  // Each edge's box (from its curve, not a mesh's polygon, so that it
+  // holds the whole edge): two edges whose boxes lie farther apart than
+  // twice the window's far side are farther apart themselves and cannot
+  // meet in it, so their exact distance is not worked out (mitcad#4915: a
+  // profile of some 300 segments asked it of every one of their 45000
+  // pairs, at each failure's explanation).
+  std::vector<Bnd_Box> boxes(edges.size());
+  for (std::size_t i = 0; i < edges.size(); ++i) {
+    BRepBndLib::Add(edges[i], boxes[i], false);
+  }
+  const double farthest = 2.0 * (std::abs(above) + window) + Precision::Confusion();
   for (std::size_t i = 0; i < edges.size(); ++i) {
     for (std::size_t j = i + 1; j < edges.size(); ++j) {
+      if (!boxes[i].IsVoid() && !boxes[j].IsVoid() && boxes[i].Distance(boxes[j]) > farthest) {
+        continue;
+      }
       BRepExtrema_DistShapeShape distance(edges[i], edges[j]);
       if (!distance.IsDone() || distance.NbSolution() == 0) {
         continue;
@@ -2479,9 +2497,12 @@ std::vector<ErrorPlace> taper_places(const Shape& solid, const std::vector<bool>
 // edges as places. Both messages start "the taper failed", by which the
 // .f3d import knows a kernel failure (core/import-replay kernel_failure),
 // and are listed in core/model-base (KernelError::taper_not_leaned,
-// taper_not_resolved) for the translations.
+// taper_not_resolved) for the translations. `known`: taper_closure's
+// answer for these walls when the caller has worked it out already
+// (mitcad#4915: it costs up to some 70 offsets of the profile), else null.
 std::string taper_failure(const Shape& solid, const std::vector<bool>& leaned, const gp_Pln& neutral,
-                          const gp_Dir& pull, double angle, const std::string& kernel) {
+                          const gp_Dir& pull, double angle, const std::string& kernel,
+                          const std::optional<TaperClosure>* known = nullptr) {
   double height = 0.0;
   for (TopExp_Explorer v(solid.occt(), TopAbs_VERTEX); v.More(); v.Next()) {
     const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
@@ -2489,13 +2510,17 @@ std::string taper_failure(const Shape& solid, const std::vector<bool>& leaned, c
   }
   const std::string degrees = number_text(std::abs(angle) * 180.0 / 3.14159265358979323846);
   std::optional<TaperClosure> closure;
-  try {
-    OCC_CATCH_SIGNALS
-    closure = taper_closure(solid, leaned, neutral, pull, angle);
-  } catch (const Cancelled&) {
-    throw;
-  } catch (...) {
-    closure.reset();
+  if (known != nullptr) {
+    closure = *known;
+  } else {
+    try {
+      OCC_CATCH_SIGNALS
+      closure = taper_closure(solid, leaned, neutral, pull, angle);
+    } catch (const Cancelled&) {
+      throw;
+    } catch (...) {
+      closure.reset();
+    }
   }
   if (!closure || closure->walls.empty()) {
     const std::string said = "the taper failed: the geometry kernel could not lean the profile's walls by " +
@@ -2835,6 +2860,345 @@ bool event_inside(const Shape& solid, const std::vector<bool>& leaned, const gp_
   return closure && !closure->walls.empty();
 }
 
+// A curve of the near cap moved in its plane (edge_vanishes_on_the_way): a
+// line through `point` along the unit `along`, or a circle about `centre`.
+struct MovedCurve {
+  bool line = true;
+  gp_XY point;
+  gp_XY along;
+  gp_XY centre;
+  double radius = 0.0;
+};
+
+// Where two moved curves meet: none, one point or two.
+std::vector<gp_XY> crossings_of(const MovedCurve& p, const MovedCurve& q) {
+  if (p.line && q.line) {
+    const double cross = p.along.Crossed(q.along);
+    if (std::abs(cross) < 1.0e-12) {
+      return {};
+    }
+    const double u = (q.point - p.point).Crossed(q.along) / cross;
+    return {p.point + p.along * u};
+  }
+  if (!p.line && !q.line) {
+    const gp_XY between = q.centre - p.centre;
+    const double distance = between.Modulus();
+    if (distance < 1.0e-12) {
+      return {};
+    }
+    const double a = (p.radius * p.radius - q.radius * q.radius + distance * distance) / (2.0 * distance);
+    const double h2 = p.radius * p.radius - a * a;
+    if (h2 < 0.0) {
+      return {};
+    }
+    const gp_XY axis = between / distance;
+    const gp_XY across(-axis.Y(), axis.X());
+    const gp_XY foot = p.centre + axis * a;
+    const double h = std::sqrt(h2);
+    return {foot + across * h, foot - across * h};
+  }
+  const MovedCurve& line = p.line ? p : q;
+  const MovedCurve& circle = p.line ? q : p;
+  const gp_XY relative = line.point - circle.centre;
+  const double b = line.along.Dot(relative);
+  const double c = relative.SquareModulus() - circle.radius * circle.radius;
+  const double discriminant = b * b - c;
+  if (discriminant < 0.0) {
+    return {};
+  }
+  const double root = std::sqrt(discriminant);
+  return {line.point + line.along * (-b + root), line.point + line.along * (-b - root)};
+}
+
+// Whether an edge of the near cap shrinks to nothing between its two
+// neighbours as the walls lean by `angle` up to the far end (mitcad#4778):
+// the cap's lines and circles moved out of the material by t tan(angle) at
+// height t, in the cap's plane, each corner followed (64 steps) where the
+// moved curves of its two edges meet; a line whose length or an arc whose
+// angle runs through zero vanished. Looked at without the geometry
+// kernel's offset (whose check, event_inside, runs where a draft's caps
+// changed: on every taper it once crashed a run, mitcad#1851), so that a
+// taper whose walls run past their meeting is resolved and not given to
+// the draft, which may never return there (a 5 mm tapered Cut leaning
+// 30 degrees in, of a region of a circle less two circles and a line: the
+// circle's arc between the two cut-out circles, 0.98 mm long, vanishes
+// 1.1 mm up, and the draft ran for over 40 minutes). True also where the
+// moved curves of a corner stop meeting (a notch that closes); false for a
+// cap with curves other than lines and circles, and where only walls not
+// next to each other meet: those go to the draft as before.
+bool edge_vanishes_on_the_way(const Shape& solid, int near, const gp_Pln& neutral, const gp_Dir& pull,
+                              double angle) {
+  if (near < 0 || near >= solid.face_count() || std::abs(angle) < 1.0e-12) {
+    return false;
+  }
+  try {
+    OCC_CATCH_SIGNALS
+    const TopoDS_Face cap = TopoDS::Face(solid.face(near).Oriented(TopAbs_FORWARD));
+    const BRepAdaptor_Surface plane(cap);
+    if (plane.GetType() != GeomAbs_Plane) {
+      return false;
+    }
+    const gp_Ax3 frame = plane.Plane().Position();
+    const gp_XYZ origin = frame.Location().XYZ();
+    const gp_XYZ x_axis = frame.XDirection().XYZ();
+    const gp_XYZ y_axis = frame.YDirection().XYZ();
+    const auto flat = [&](const gp_Pnt& p) {
+      const gp_XYZ v = p.XYZ() - origin;
+      return gp_XY(v.Dot(x_axis), v.Dot(y_axis));
+    };
+    double height = 0.0;
+    for (TopExp_Explorer v(solid.occt(), TopAbs_VERTEX); v.More(); v.Next()) {
+      const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+      height = std::max(height, gp_Vec(neutral.Location(), p).Dot(gp_Vec(pull)));
+    }
+    const double scale = std::max(1.0, diagonal(bounds_of(solid.occt())));
+    const double tolerance = 1.0e-9 * scale;
+    // How far the walls move out of the material at the far end (into it
+    // where negative).
+    const double far = height * std::tan(angle);
+    if (!(height > tolerance) || !(std::abs(far) > tolerance)) {
+      return false;
+    }
+    const double step = std::max(1.0e-6, 1.0e-6 * scale);
+
+    // An edge of the cap as the loop runs, the material on one side.
+    struct FlatEdge {
+      bool line = true;
+      gp_XY start;
+      gp_XY end;
+      gp_XY along;        // a line's unit direction
+      gp_XY out;          // a line's unit normal out of the material
+      gp_XY centre;       // a circle's
+      double radius = 0.0;
+      double grows = 1.0; // +1 where out of the material is away from the centre
+      double sense = 1.0; // +1 where the loop runs anticlockwise about the centre
+      double span = 0.0;  // an arc's angle
+    };
+    // The loop's direction at a point of the edge, and out of the material.
+    const auto run_at = [](const FlatEdge& edge, const gp_XY& p) {
+      if (edge.line) {
+        return edge.along;
+      }
+      gp_XY radial = p - edge.centre;
+      radial.Normalize();
+      return gp_XY(-radial.Y(), radial.X()) * edge.sense;
+    };
+    const auto out_at = [](const FlatEdge& edge, const gp_XY& p) {
+      if (edge.line) {
+        return edge.out;
+      }
+      gp_XY radial = p - edge.centre;
+      radial.Normalize();
+      return radial * edge.grows;
+    };
+
+    for (TopExp_Explorer w(cap, TopAbs_WIRE); w.More(); w.Next()) {
+      std::vector<FlatEdge> loop;
+      for (BRepTools_WireExplorer e(TopoDS::Wire(w.Current()), cap); e.More(); e.Next()) {
+        const TopoDS_Edge& edge = e.Current();
+        if (BRep_Tool::Degenerated(edge)) {
+          continue;
+        }
+        const BRepAdaptor_Curve curve(edge);
+        const GeomAbs_CurveType type = curve.GetType();
+        if (type != GeomAbs_Line && type != GeomAbs_Circle) {
+          return false;
+        }
+        const bool forward = edge.Orientation() != TopAbs_REVERSED;
+        const double first = curve.FirstParameter();
+        const double last = curve.LastParameter();
+        gp_Pnt middle;
+        gp_Vec tangent;
+        curve.D1(0.5 * (first + last), middle, tangent);
+        gp_XY run(tangent.XYZ().Dot(x_axis), tangent.XYZ().Dot(y_axis));
+        if (run.Modulus() < gp::Resolution()) {
+          return false;
+        }
+        run.Normalize();
+        if (!forward) {
+          run.Reverse();
+        }
+        // Out of the material: the run's right (the material on its
+        // left), else its left (checked with a point just across).
+        gp_XY out(run.Y(), -run.X());
+        const gp_Pnt probe = middle.Translated(gp_Vec(x_axis * out.X() + y_axis * out.Y()) * step);
+        if (BRepClass_FaceClassifier(cap, probe, Precision::Confusion()).State() == TopAbs_IN) {
+          out.Reverse();
+        }
+        FlatEdge item;
+        item.start = flat(curve.Value(forward ? first : last));
+        item.end = flat(curve.Value(forward ? last : first));
+        if (type == GeomAbs_Line) {
+          item.line = true;
+          item.along = run;
+          item.out = out;
+        } else {
+          const gp_Circ circle = curve.Circle();
+          item.line = false;
+          item.centre = flat(circle.Location());
+          item.radius = circle.Radius();
+          const gp_XY radial = flat(middle) - item.centre;
+          item.grows = out.Dot(radial) > 0.0 ? 1.0 : -1.0;
+          item.sense = radial.Crossed(run) > 0.0 ? 1.0 : -1.0;
+          item.span = std::abs(last - first);
+        }
+        loop.push_back(item);
+      }
+      const std::size_t count = loop.size();
+      if (count < 2) {
+        continue;
+      }
+      // Corner k: where edge k ends and edge k + 1 starts. A tangent
+      // corner moves along the edges' common normal.
+      std::vector<gp_XY> start_corner(count);
+      std::vector<gp_XY> corner(count);
+      std::vector<bool> tangent_corner(count);
+      std::vector<gp_XY> corner_out(count);
+      std::vector<double> sizes(count);
+      for (std::size_t k = 0; k < count; ++k) {
+        const FlatEdge& before = loop[k];
+        const FlatEdge& after = loop[(k + 1) % count];
+        const gp_XY t1 = run_at(before, before.end);
+        const gp_XY t2 = run_at(after, after.start);
+        start_corner[k] = before.end;
+        corner[k] = before.end;
+        tangent_corner[k] = std::abs(t1.Crossed(t2)) < 1.0e-6 && t1.Dot(t2) > 0.0;
+        corner_out[k] = out_at(before, before.end);
+        sizes[k] = before.line ? (before.end - before.start).Dot(before.along) : before.span;
+      }
+      constexpr int kSteps = 64;
+      std::vector<MovedCurve> moved(count);
+      for (int s = 1; s <= kSteps; ++s) {
+        const double d = far * s / kSteps;
+        for (std::size_t k = 0; k < count; ++k) {
+          const FlatEdge& edge = loop[k];
+          MovedCurve& m = moved[k];
+          m.line = edge.line;
+          if (edge.line) {
+            m.point = edge.start + edge.out * d;
+            m.along = edge.along;
+          } else {
+            m.centre = edge.centre;
+            m.radius = edge.radius + edge.grows * d;
+            if (!(m.radius > tolerance)) {
+              return true; // an arc shrinks to nothing
+            }
+          }
+        }
+        for (std::size_t k = 0; k < count; ++k) {
+          if (tangent_corner[k]) {
+            corner[k] = start_corner[k] + corner_out[k] * d;
+            continue;
+          }
+          const std::vector<gp_XY> found = crossings_of(moved[k], moved[(k + 1) % count]);
+          if (found.empty()) {
+            return true; // the corner's curves part
+          }
+          const gp_XY* nearest = &found.front();
+          for (const gp_XY& p : found) {
+            if ((p - corner[k]).SquareModulus() < (*nearest - corner[k]).SquareModulus()) {
+              nearest = &p;
+            }
+          }
+          corner[k] = *nearest;
+        }
+        for (std::size_t i = 0; i < count; ++i) {
+          const FlatEdge& edge = loop[i];
+          const gp_XY& from = corner[(i + count - 1) % count];
+          const gp_XY& to = corner[i];
+          if (edge.line) {
+            if (!((to - from).Dot(edge.along) > tolerance)) {
+              return true;
+            }
+            continue;
+          }
+          // The arc's angle, followed from the step before.
+          const gp_XY a = from - edge.centre;
+          const gp_XY b = to - edge.centre;
+          double turned = std::atan2(a.Crossed(b), a.Dot(b)) * edge.sense;
+          constexpr double kTurn = 2.0 * 3.14159265358979323846;
+          while (turned - sizes[i] > 0.5 * kTurn) {
+            turned -= kTurn;
+          }
+          while (sizes[i] - turned > 0.5 * kTurn) {
+            turned += kTurn;
+          }
+          if (!(turned * moved[i].radius > tolerance)) {
+            return true;
+          }
+          sizes[i] = turned;
+        }
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return false;
+  }
+  return false;
+}
+
+// Whether the walls of two loops of the near cap meet as a narrowing taper
+// leans them by `angle` up to the far end (mitcad#4778): each moves into
+// the material by t tan(angle) at height t, so two loops meet where the
+// offset reaches half the distance between them (the shortest segment
+// between two loops crosses no boundary, so it runs through the material).
+// The reported Cut's region was a ring 2.25 mm wide about a hole, less a
+// notch and two bites: leaning 30 degrees in, the hole's wall met the
+// notch's 0.98 mm up, and the draft of such a profile never returned.
+// False for a widening taper (its loops move apart) and for one loop.
+bool loops_meet_on_the_way(const Shape& solid, int near, const gp_Pln& neutral, const gp_Dir& pull,
+                           double angle) {
+  if (near < 0 || near >= solid.face_count() || !(angle < 0.0)) {
+    return false;
+  }
+  try {
+    OCC_CATCH_SIGNALS
+    std::vector<TopoDS_Wire> wires;
+    for (TopExp_Explorer w(solid.face(near), TopAbs_WIRE); w.More(); w.Next()) {
+      wires.push_back(TopoDS::Wire(w.Current()));
+    }
+    if (wires.size() < 2) {
+      return false;
+    }
+    double height = 0.0;
+    for (TopExp_Explorer v(solid.occt(), TopAbs_VERTEX); v.More(); v.Next()) {
+      const gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(v.Current()));
+      height = std::max(height, gp_Vec(neutral.Location(), p).Dot(gp_Vec(pull)));
+    }
+    const double reach = 2.0 * height * std::tan(-angle);
+    for (std::size_t i = 0; i < wires.size(); ++i) {
+      for (std::size_t j = i + 1; j < wires.size(); ++j) {
+        BRepExtrema_DistShapeShape distance(wires[i], wires[j]);
+        if (distance.IsDone() && distance.Value() <= reach) {
+          return true;
+        }
+      }
+    }
+  } catch (const Standard_Failure&) {
+    return false;
+  }
+  return false;
+}
+
+// With MITCAD_TAPER_TRACE set, a line on stderr as a tapered extrusion
+// enters each of its kernel steps, with the seconds since it began
+// (mitcad#4778: which step a slow taper is in).
+class TaperTrace {
+public:
+  TaperTrace() : m_on(std::getenv("MITCAD_TAPER_TRACE") != nullptr), m_start(std::chrono::steady_clock::now()) {}
+
+  void step(const char* what) const {
+    if (m_on) {
+      const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_start).count();
+      std::fprintf(stderr, "taper-trace: %.3f s: %s\n", seconds, what);
+      std::fflush(stderr);
+    }
+  }
+
+private:
+  bool m_on;
+  std::chrono::steady_clock::time_point m_start;
+};
+
 } // namespace
 
 ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, double angle,
@@ -2851,12 +3215,16 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
   // as before (tapered_draft takes them first too); so does one of lines
   // and arcs that is the common part of their lines and circles
   // (mitcad#4080).
+  const TaperTrace trace;
+  trace.step("closing cone");
   if (ShapePtr closed = closing_cone(solid, leaned, neutral, pull, angle)) {
     return closed;
   }
+  trace.step("closing taper");
   if (ShapePtr closed = closing_taper(solid, leaned, neutral, pull, angle)) {
     return closed;
   }
+  trace.step("closing round taper");
   if (ShapePtr closed = closing_round_taper(solid, leaned, neutral, pull, angle)) {
     return closed;
   }
@@ -2868,6 +3236,19 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
     for (TopExp_Explorer w(solid.face(near), TopAbs_WIRE); w.More(); w.Next()) {
       ++loops;
     }
+  }
+  if (near >= 0) {
+    // The cap's edges by curve type (0 a line, 1 a circle, as
+    // GeomAbs_CurveType) and length.
+    std::string line = "near cap, " + std::to_string(loops) + " loop(s), edges:";
+    for (TopExp_Explorer e(solid.face(near), TopAbs_EDGE); e.More(); e.Next()) {
+      const BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
+      char one[48];
+      std::snprintf(one, sizeof one, " %d/%.4f", static_cast<int>(curve.GetType()),
+                    GCPnts_AbscissaPoint::Length(curve));
+      line += one;
+    }
+    trace.step(line.c_str());
   }
   // Walls that meet or vanish within the extrusion (mitcad#1851): the
   // taper with its topology events resolved where the draft cannot build
@@ -2931,18 +3312,56 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
     }
     return counts;
   };
+  // Whether walls meet or vanish within the extrusion (event_inside) and
+  // the taper with its events resolved: each worked out once, before the
+  // draft (mitcad#4778, below) or after it (checked).
+  std::optional<bool> events_found;
+  const auto events_inside = [&]() {
+    if (!events_found) {
+      trace.step("event check");
+      events_found = event_inside(solid, leaned, neutral, pull, angle);
+      trace.step(*events_found ? "event check: walls meet or vanish within" : "event check: none");
+    }
+    return *events_found;
+  };
+  bool resolved_tried = false;
+  ShapePtr resolved_solid;
+  const auto resolved_once = [&]() -> ShapePtr {
+    if (!resolved_tried) {
+      resolved_tried = true;
+      trace.step("resolved taper");
+      resolved_solid = resolved();
+      trace.step(resolved_solid ? "resolved taper: built" : "resolved taper: none");
+    }
+    return resolved_solid;
+  };
   const auto checked = [&](const ShapePtr& drafted) -> ShapePtr {
     if (!draftable || drafted->occt().IsNull() || cap_counts(*drafted) == cap_counts(solid)) {
       return drafted;
     }
-    if (event_inside(solid, leaned, neutral, pull, angle)) {
-      if (ShapePtr events = resolved()) {
+    if (events_inside()) {
+      if (ShapePtr events = resolved_once()) {
         return events;
       }
     }
     return drafted;
   };
   if (loops < 2) {
+    // An edge that shrinks to nothing between its neighbours on the way up
+    // (and the offset check agrees): resolved before the draft, which
+    // leans the walls past their meeting and may never return there
+    // (mitcad#4778: a tapered Cut's preview ran for over 40 minutes). The
+    // draft's result in that case was resolved's already where the draft
+    // returned (checked, and its failures below); where resolved builds
+    // nothing, the draft as before.
+    trace.step(draftable ? "vanishing edge check" : "not draftable");
+    const bool vanishes = draftable && near >= 0 && edge_vanishes_on_the_way(solid, near, neutral, pull, angle);
+    trace.step(vanishes ? "an edge vanishes on the way" : "no edge vanishes on the way");
+    if (vanishes && events_inside()) {
+      if (ShapePtr events = resolved_once()) {
+        return events;
+      }
+    }
     // (A draft that fails, or whose walls cross into an invalid solid, is
     // resolved, or explained by where the taper closes the profile, when it
     // does; a draft valid or not explained so is as before. A prism of
@@ -2951,12 +3370,14 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
     // mitcad#1483.)
     ShapePtr drafted;
     try {
+      trace.step("draft");
       drafted = tapered_draft(solid, leaned, neutral, pull, angle);
+      trace.step("draft: returned");
     } catch (const Cancelled&) {
       throw;
     } catch (const std::invalid_argument&) {
       // (An arc the taper shrinks to nothing.)
-      if (ShapePtr events = resolved()) {
+      if (ShapePtr events = resolved_once()) {
         return events;
       }
       throw;
@@ -2964,21 +3385,25 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
       if (std::string(error.what()).find("out of memory") != std::string::npos) {
         throw;
       }
+      trace.step("draft failed: planar taper");
       if (ShapePtr planar = valid_planar_taper(solid, leaned, neutral, pull, angle)) {
         return planar;
       }
-      if (ShapePtr events = resolved()) {
+      if (ShapePtr events = resolved_once()) {
         return events;
       }
+      trace.step("draft failed: the failure explained");
       throw std::runtime_error(taper_failure(solid, leaned, neutral, pull, angle, error.what()));
     }
     if (!drafted->occt().IsNull() && !is_valid(drafted->occt())) {
+      trace.step("draft invalid: planar taper");
       if (ShapePtr planar = valid_planar_taper(solid, leaned, neutral, pull, angle)) {
         return planar;
       }
-      if (ShapePtr events = resolved()) {
+      if (ShapePtr events = resolved_once()) {
         return events;
       }
+      trace.step("draft invalid: where the taper closes the profile");
       std::optional<TaperClosure> closure;
       try {
         OCC_CATCH_SIGNALS
@@ -2988,28 +3413,49 @@ ShapePtr tapered(const Shape& solid, const gp_Pln& neutral, const gp_Dir& pull, 
       } catch (...) {
       }
       if (closure && !closure->walls.empty()) {
+        // (Explained by the closure just worked out, not worked out again.)
         throw std::runtime_error(
-            taper_failure(solid, leaned, neutral, pull, angle, "the taper produced an invalid shape"));
+            taper_failure(solid, leaned, neutral, pull, angle, "the taper produced an invalid shape", &closure));
       }
       return drafted;
     }
     return checked(drafted);
   }
-  try {
-    ShapePtr drafted = tapered_draft(solid, leaned, neutral, pull, angle);
-    if (!drafted->occt().IsNull() && is_valid(drafted->occt())) {
-      return checked(drafted);
-    }
-  } catch (const Cancelled&) {
-    throw;
-  } catch (const std::invalid_argument&) {
-  } catch (const std::runtime_error& error) {
-    if (std::string(error.what()).find("out of memory") != std::string::npos) {
+  // A holed profile whose loops meet on the way up, or with an edge that
+  // vanishes there (the offset check agreeing), skips the draft and goes
+  // on as where the draft fails (mitcad#4778: the reported Cut's region was
+  // a ring about a hole, whose wall met a notch's, and the draft of it never
+  // returned): the outline's taper less the holes', a ring ending in its
+  // ridge where its walls meet (mitcad#235), else resolved. The loops'
+  // meeting is exact (their distance), so it needs no offset check.
+  bool skip_draft = false;
+  if (draftable && near >= 0) {
+    trace.step("loops and vanishing edge check");
+    const bool meet = loops_meet_on_the_way(solid, near, neutral, pull, angle);
+    const bool vanishes = !meet && edge_vanishes_on_the_way(solid, near, neutral, pull, angle);
+    trace.step(meet ? "loops meet on the way" : vanishes ? "an edge vanishes on the way" : "nothing meets on the way");
+    skip_draft = meet || (vanishes && events_inside());
+  }
+  if (!skip_draft) {
+    try {
+      trace.step("draft of a holed profile");
+      ShapePtr drafted = tapered_draft(solid, leaned, neutral, pull, angle);
+      trace.step("draft of a holed profile: returned");
+      if (!drafted->occt().IsNull() && is_valid(drafted->occt())) {
+        return checked(drafted);
+      }
+    } catch (const Cancelled&) {
       throw;
+    } catch (const std::invalid_argument&) {
+    } catch (const std::runtime_error& error) {
+      if (std::string(error.what()).find("out of memory") != std::string::npos) {
+        throw;
+      }
     }
   }
   std::exception_ptr failure;
   try {
+    trace.step("outline's taper less the holes'");
     if (ShapePtr holed = holed_taper(solid, leaned, neutral, pull, angle, caps)) {
       return holed;
     }

@@ -57,6 +57,15 @@ every feature recomputing without an error but the ones named:
   centre with the base's length, its box's end with the thickness), and
   the jaw stays as wide as the base and centred on it.
 
+The `info` runs and every `run --open` share one result store in the work
+folder (`--result-store`, mitcad#4857): each opening of the imported design
+recomputed all of it before its change; now the first one evaluates and
+stores the results, the others restore them, and each change evaluates only
+the features that read its parameter and those after them. Each change's
+notes say how many features were restored and evaluated and how long its
+step took. Results of another build are never restored (the store's build
+id).
+
 Skipped when the folder or the design is not there.
 
   python3 f3d-reported-context-texts-test.py --cli <mitcad-cli> --work <folder>
@@ -66,6 +75,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -111,6 +121,14 @@ def run(command):
 def volumes(report):
     """The volumes of a document report's bodies by their names."""
     return {str(b.get("name")): float(b.get("volume", 0.0)) for b in report.get("bodies", [])}
+
+
+def store_notes(label, err):
+    """The result store's line and the steps' times of a run (on standard
+    error with --json), as notes."""
+    for line in err.splitlines():
+        if line.startswith("Result store:") or line.startswith("Timing steps"):
+            print(f"note {label}: {line.strip()}")
 
 
 def boxes(report):
@@ -194,6 +212,11 @@ def main():
             failures.append(f"a stored-body step: {warning}")
 
     shapes = {}
+    # One result store for the openings of the imported design (mitcad#4857),
+    # empty at the start: the first opening fills it.
+    store = os.path.join(work, "results")
+    shutil.rmtree(store, ignore_errors=True)
+    os.makedirs(store, exist_ok=True)
 
     def change(label, sets, expected=None):
         """The design after the parameter changes `sets`: each feature
@@ -206,13 +229,17 @@ def main():
         with open(script_path, "w", encoding="utf-8") as f:
             json.dump(script, f)
         status, out, err = run([options.cli, "run", script_path, "--open", imported,
-                                "--save", os.path.join(work, f"{label}.mitcad"), "--json"])
+                                "--save", os.path.join(work, f"{label}.mitcad"), "--json",
+                                "--result-store", store, "--timings"])
+        store_notes(label, err)
         with open(os.path.join(work, f"{label}.json"), "w", encoding="utf-8") as f:
             f.write(out)
         if status != 0:
             failures.append(f"{label}: run failed ({status}): {err[-2000:]}")
             return None
+        # (With --timings the document's report is under "report".)
         after = json.loads(out)
+        after = after.get("report", after)
         failed = {}
         for feature in (after.get("timeline") or {}).get("features", []):
             if feature.get("status") != "error":
@@ -232,7 +259,8 @@ def main():
         print(f"note {label}: {got}")
         return got
 
-    status, out, err = run([options.cli, "info", imported, "--json"])
+    status, out, err = run([options.cli, "info", imported, "--json", "--result-store", store])
+    store_notes("info", err)
     if status != 0:
         print(f"FAIL info failed ({status}):\n{(out + err)[-4000:]}")
         return 1
@@ -271,7 +299,8 @@ def main():
         # islands of its text's letters, numbers its main piece otherwise
         # when the base is wider; Chamfer1 and Fillet3 of the base find their
         # edges on the piece that meets the face they name.
-        status, out, err = run([options.cli, "info", imported, "--json"])
+        status, out, err = run([options.cli, "info", imported, "--json", "--result-store",
+                                store])
         start = boxes(json.loads(out)) if status == 0 else {}
         longer = change("base-length-144", [("base_l", "144 mm")])
         if longer is not None and "Base" in base and not longer.get("Base", 0.0) > base["Base"]:

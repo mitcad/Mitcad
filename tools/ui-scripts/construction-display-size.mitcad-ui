@@ -1,0 +1,319 @@
+# SPDX-License-Identifier: MIT
+# A construction plane's and axis's Display Size and Keep Screen Size
+# (mitcad#4634), on construction-display-size.json (a slab 10 m across;
+# Plane1 200 mm above XY, Axis1 along Z, Plane2 400 mm above XY), opened
+# from its file:
+#   1. Edit Plane1: Display Size 5000 mm, OK: drawn 5 m across, one undo
+#      step.
+#   2. Edit Plane1 again: the field shows the size; emptied, OK: drawn at
+#      the default size again, one undo step.
+#   3. Keep Screen Size on Plane1 and Axis1 in their Browser rows: drawn
+#      80 px on the screen, one undo step each; Plane2 stays in
+#      millimetres.
+#   4. Zoomed: Plane1 is picked where it is drawn, without resize handles.
+#   5. Undo takes Axis1's switch back; Keep Screen Size off on Plane1
+#      draws it in millimetres again.
+# Then (mitcad#4768), with Bracket:1 (O1), a component placed at (3000,
+# 2000, 500) and turned 30 degrees about X, its Bracket Plane (F5) and
+# Bracket Axis (F6):
+#   6. Keep Screen Size on F5 and F6 in their Browser rows: drawn 80 px on
+#      the screen, one undo step each; each is picked where its occurrence
+#      places it ("Datum F6 in O1 at"), the plane also after a zoom.
+#   7. Fit: Plane1 50 m across in millimetres widens the fit; kept at a
+#      size on the screen, the fit is again the one with Plane1 at 100 mm
+#      (only the point it is drawn about counts, not its extent).
+#   8. Saved, closed and opened again: the switches and Plane1's Display
+#      Size are back, drawn and fitted as before the save; off again,
+#      Plane1 is drawn at its saved 50 m and F5 at the default 100 mm.
+# The drawn extents are read from the model's datum query and the view's
+# log ("Datum F2 drawn 100 x 100 mm (default)", "Datum F2 drawn 80 px on
+# the screen ..."), the fitted height from "View: fitted, scale ... mm per
+# view height".
+# Run by tools/ui-construction-display-size-test.sh (Linux, Floating and
+# Docked), tools/ui-windows-construction-display-size-test.ps1 (Windows)
+# and tools/ui-macos-construction-display-size-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 1 10000000000
+command view.fit
+wait-idle
+capture-undo-depth start
+
+# 1. Display Size 5 m.
+mark
+context-menu-logged '^Browser Root/Construction/Plane1 at ' 'Edit Plane1'
+wait-log '^Editing F2 with Offset Plane' 30
+wait-idle
+expect-input-text display_size '^$'
+mark
+type-in '^Panel Offset Plane input display_size at ' '5000 mm'
+wait-log '^Preview Offset Plane: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F2$' 30
+wait-idle
+capture-model-number plane_size '{"query":"datum","uid":"F2"}' display_size
+expect-near ${plane_size} 5000 0 0.000001
+expect-model-text '{"query":"datum","uid":"F2"}' 'drawn.source' '^display_size$'
+wait-log '^Datum F2 drawn 5000 x 5000 mm \(display_size\)$' 30
+expect-undo-depth ${start} 1
+
+# 2. Loaded again, then emptied: the default size.
+mark
+context-menu-logged '^Browser Root/Construction/Plane1 at ' 'Edit Plane1'
+wait-log '^Editing F2 with Offset Plane' 30
+wait-idle
+expect-input-text display_size '^5000 mm$'
+mark
+# type-in selects the field's text and types nothing; Delete empties it.
+type-in '^Panel Offset Plane input display_size at ' ''
+key Delete
+wait-log '^Preview Offset Plane: ok' 30
+wait-idle
+expect-input-text display_size '^$'
+mark
+button '^OK$'
+wait-log '^Edited F2$' 30
+wait-idle
+expect-model-text '{"query":"datum","uid":"F2"}' 'display_size' '^null$'
+expect-model-text '{"query":"datum","uid":"F2"}' 'drawn.source' '^default$'
+wait-log '^Datum F2 drawn 100 x 100 mm \(default\)$' 30
+expect-undo-depth ${start} 2
+# The edit's hint takes a row of the window at the bottom until it fades
+# (6 s), and a Fit frames into the part of the view the cards leave free:
+# step 7's fits are compared without it (mitcad#4768).
+wait-log '^Message band freed: hint Done\. \(faded\)$' 30
+
+# 3. Keep Screen Size on Plane1 and Axis1.
+mark
+context-menu-logged '^Browser Root/Construction/Plane1 at ' 'Keep Screen Size'
+wait-log '^Context menu: .*Keep Screen Size'
+wait-log '^Keep Screen Size of Plane1: on$' 30
+wait-log '^Datum F2 drawn 80 px on the screen' 30
+wait-idle
+expect-model-text '{"query":"datum","uid":"F2"}' 'screen_size' '^true$'
+expect-undo-depth ${start} 3
+mark
+context-menu-logged '^Browser Root/Construction/Axis1 at ' 'Keep Screen Size'
+wait-log '^Keep Screen Size of Axis1: on$' 30
+wait-log '^Datum F3 drawn 80 px on the screen' 30
+wait-idle
+expect-model-text '{"query":"datum","uid":"F3"}' 'screen_size' '^true$'
+expect-model-text '{"query":"datum","uid":"F4"}' 'screen_size' '^null$'
+expect-ever '^Datum F4 drawn 100 x 100 mm \(default\)$'
+expect-undo-depth ${start} 4
+
+# 4. Zoomed in: picked where it is drawn, no resize handles.
+# The zoom is about the mouse: about the view's centre Plane1 moved off the
+# view's left edge. Not about Plane1's own place either: that lies a third
+# of its 80 px off its middle, which the zoom moves 2.25 times as far the
+# other way, off the left edge of Windows' narrower view since Bracket:1
+# widens the fit (mitcad#4768). Axis1's place lies on the Z axis about
+# 30 px above Plane1's middle: Plane1 moves down a little, in the view.
+mark
+wheel-logged '^Datum F3 at ' 15
+wait-idle
+sleep 500
+wait-log '^Datum F2 at ' 30
+mark
+click-logged '^Datum F2 at '
+wait-log '^Selected: .*\[plane F2\]' 30
+wait-idle
+expect-no-log '^Datum handle F2 corner'
+
+# 5. Undo, and off again.
+mark
+key ctrl+z
+wait-log '^Undo: Keep Screen Size Axis1$' 30
+wait-idle
+expect-model-text '{"query":"datum","uid":"F3"}' 'screen_size' '^null$'
+mark
+context-menu-logged '^Browser Root/Construction/Plane1 at ' 'Keep Screen Size'
+wait-log '^Keep Screen Size of Plane1: off$' 30
+wait-log '^Datum F2 drawn 100 x 100 mm \(default\)$' 30
+wait-idle
+expect-model-text '{"query":"datum","uid":"F2"}' 'screen_size' '^null$'
+
+# 6. The placed component's plane and axis (mitcad#4768). Nothing
+# selected and the whole design in the view (a Fit with a selection
+# frames the selection).
+expect-model-text '{"query":"feature","uid":"F5"}' 'name' '^Bracket Plane$'
+expect-model-text '{"query":"feature","uid":"F6"}' 'name' '^Bracket Axis$'
+expect-ever '^Datum F5 drawn 100 x 100 mm \(default\)$'
+mark
+key Escape
+wait-idle
+mark
+command view.fit
+wait-log '^Fit: everything shown$' 30
+wait-idle
+capture-undo-depth placed
+mark
+context-menu-logged '^Browser Root/Bracket:1/Construction/Bracket Axis at ' 'Keep Screen Size'
+wait-log '^Keep Screen Size of Bracket Axis: on$' 30
+wait-log '^Datum F6 drawn 80 px on the screen \(Keep Screen Size; 100 mm when off\)$' 30
+wait-idle
+expect-model-text '{"query":"datum","uid":"F6"}' 'screen_size' '^true$'
+expect-undo-depth ${placed} 1
+# Picked where the occurrence places them: the pick places are tried on
+# the 80 px square and line about their placed middles, so a click there
+# picks them only where and as large as they are drawn. Nothing selected
+# first, should a Browser row's right-click have selected one.
+# The axis first, while the plane is drawn at its 100 mm: in Windows'
+# narrower view the plane's 80 px square would lie over the axis.
+key Escape
+wait-idle
+sleep 500
+mark
+click-logged '^Datum F6 in O1 at '
+wait-log '^Selected: .*\[axis F6 in O1\]' 30
+wait-idle
+expect-no-log '^Datum handle F6 '
+mark
+key Escape
+wait-log '^Selected: nothing' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/Bracket:1/Construction/Bracket Plane at ' 'Keep Screen Size'
+wait-log '^Keep Screen Size of Bracket Plane: on$' 30
+wait-log '^Datum F5 drawn 80 px on the screen \(Keep Screen Size; 100 mm when off\)$' 30
+wait-idle
+expect-model-text '{"query":"datum","uid":"F5"}' 'screen_size' '^true$'
+expect-undo-depth ${placed} 2
+key Escape
+wait-idle
+sleep 500
+mark
+click-logged '^Datum F5 in O1 at '
+wait-log '^Selected: .*\[plane F5 in O1\]' 30
+wait-idle
+expect-no-log '^Datum handle F5 corner'
+mark
+key Escape
+wait-log '^Selected: nothing' 30
+wait-idle
+# Zoomed in about the plane: its pick place follows the zoom and still
+# picks it there.
+mark
+wheel-logged '^Datum F5 in O1 at ' 15
+wait-idle
+sleep 500
+wait-log '^Datum F5 in O1 at ' 30
+mark
+click-logged '^Datum F5 in O1 at '
+wait-log '^Selected: .*\[plane F5 in O1\]' 30
+wait-idle
+expect-no-log '^Datum handle F5 corner'
+
+# 7. View fitting: Plane1 at 100 mm, at 50 m in millimetres, then kept at
+# a size on the screen.
+mark
+key Escape
+wait-log '^Selected: nothing' 30
+wait-idle
+mark
+command view.fit
+wait-log '^Fit: everything shown$' 30
+wait-log '^View: fitted, scale ' 30
+wait-idle
+capture fit_default '^View: fitted, scale ([0-9.]+) mm per view height$'
+mark
+context-menu-logged '^Browser Root/Construction/Plane1 at ' 'Edit Plane1'
+wait-log '^Editing F2 with Offset Plane' 30
+wait-idle
+mark
+type-in '^Panel Offset Plane input display_size at ' '50000 mm'
+wait-log '^Preview Offset Plane: ok' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F2$' 30
+wait-log '^Datum F2 drawn 50000 x 50000 mm \(display_size\)$' 30
+# Its hint faded first, as the first edit's (step 2): the fits below are
+# made with the same free part of the view as the one above.
+wait-log '^Message band freed: hint Done\. \(faded\)$' 30
+wait-idle
+mark
+key Escape
+wait-idle
+mark
+command view.fit
+wait-log '^Fit: everything shown$' 30
+wait-log '^View: fitted, scale ' 30
+wait-idle
+capture fit_large '^View: fitted, scale ([0-9.]+) mm per view height$'
+expect-less ${fit_default} ${fit_large}
+mark
+context-menu-logged '^Browser Root/Construction/Plane1 at ' 'Keep Screen Size'
+wait-log '^Keep Screen Size of Plane1: on$' 30
+wait-log '^Datum F2 drawn 80 px on the screen \(Keep Screen Size; 50000 mm when off\)$' 30
+wait-idle
+mark
+key Escape
+wait-idle
+mark
+command view.fit
+wait-log '^Fit: everything shown$' 30
+wait-log '^View: fitted, scale ' 30
+wait-idle
+capture fit_screen '^View: fitted, scale ([0-9.]+) mm per view height$'
+# Plane1 at 100 mm reached 50 mm past the slab's corner, its anchor does
+# not: the same within 2 %, where its 50 m would be several times more.
+expect-near ${fit_screen} ${fit_default} 0.02
+
+# 8. Saved, closed and opened again.
+mark
+command file.save
+wait-log '^Saved .*construction-display-size[.]mitcad$' 30
+wait-idle
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 30
+mark
+open-file '${MITCAD_TEST_WORK}/construction-display-size.mitcad'
+wait-log '^Opened .*construction-display-size[.]mitcad$' 60
+wait-idle 30
+wait-log '^Datum F2 drawn 80 px on the screen \(Keep Screen Size; 50000 mm when off\)$' 30
+wait-log '^Datum F5 drawn 80 px on the screen \(Keep Screen Size; 100 mm when off\)$' 30
+wait-log '^Datum F6 drawn 80 px on the screen \(Keep Screen Size; 100 mm when off\)$' 30
+wait-log '^Datum F4 drawn 100 x 100 mm \(default\)$' 30
+expect-model-text '{"query":"datum","uid":"F2"}' 'screen_size' '^true$'
+capture-model-number reopened_size '{"query":"datum","uid":"F2"}' display_size
+expect-near ${reopened_size} 50000 0 0.000001
+expect-model-text '{"query":"datum","uid":"F3"}' 'screen_size' '^null$'
+expect-model-text '{"query":"datum","uid":"F4"}' 'screen_size' '^null$'
+expect-model-text '{"query":"datum","uid":"F5"}' 'screen_size' '^true$'
+expect-model-text '{"query":"datum","uid":"F6"}' 'screen_size' '^true$'
+expect-model-text '{"query":"datum","uid":"F5"}' 'display_size' '^null$'
+# Fitted and picked as before the save.
+mark
+command view.fit
+wait-log '^Fit: everything shown$' 30
+wait-log '^View: fitted, scale ' 30
+wait-idle
+capture fit_reopened '^View: fitted, scale ([0-9.]+) mm per view height$'
+expect-near ${fit_reopened} ${fit_default} 0.02
+sleep 500
+mark
+click-logged '^Datum F5 in O1 at '
+wait-log '^Selected: .*\[plane F5 in O1\]' 30
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 30
+wait-idle
+# Off again: Plane1 at its saved Display Size, F5 at the default size.
+mark
+context-menu-logged '^Browser Root/Construction/Plane1 at ' 'Keep Screen Size'
+wait-log '^Keep Screen Size of Plane1: off$' 30
+wait-log '^Datum F2 drawn 50000 x 50000 mm \(display_size\)$' 30
+wait-idle
+expect-model-text '{"query":"datum","uid":"F2"}' 'screen_size' '^null$'
+mark
+context-menu-logged '^Browser Root/Bracket:1/Construction/Bracket Plane at ' 'Keep Screen Size'
+wait-log '^Keep Screen Size of Bracket Plane: off$' 30
+wait-log '^Datum F5 drawn 100 x 100 mm \(default\)$' 30
+wait-idle
+expect-model-text '{"query":"datum","uid":"F5"}' 'screen_size' '^null$'
+expect-model-text '{"query":"datum","uid":"F6"}' 'screen_size' '^true$'

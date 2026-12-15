@@ -1134,6 +1134,14 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Atskirti dalis</translation>
     </message>
     <message>
+        <source>Fixed Plane</source>
+        <translation>Fiksuota plokštuma</translation>
+    </message>
+    <message>
+        <source>Parting Line</source>
+        <translation>Skirties linija</translation>
+    </message>
+    <message>
         <source>Edge</source>
         <translation>Briauna</translation>
     </message>
@@ -1228,6 +1236,10 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Spiral Bevel</source>
         <translation>Spiralinis kūginis krumpliaratis</translation>
+    </message>
+    <message>
+        <source>Placement Sketch</source>
+        <translation>Išdėstymo eskizas</translation>
     </message>
     <message>
         <source>From Two Edges</source>
@@ -1500,6 +1512,14 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Coordinate System to Coordinate System</source>
         <translation>Koordinačių sistema į koordinačių sistemą</translation>
+    </message>
+    <message>
+        <source>Component Origin</source>
+        <translation>Komponento pradžios taškas</translation>
+    </message>
+    <message>
+        <source>Point</source>
+        <translation>Taškas</translation>
     </message>
     <message>
         <source>Grid</source>
@@ -2020,6 +2040,30 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Length</source>
         <translation>Ilgis</translation>
+    </message>
+    <message>
+        <source>Total length</source>
+        <translation>Bendras ilgis</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Plotas</translation>
+    </message>
+    <message>
+        <source>Total area</source>
+        <translation>Bendras plotas</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Tūris</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Skersmuo</translation>
+    </message>
+    <message>
+        <source>Minimum distance</source>
+        <translation>Mažiausias atstumas</translation>
     </message>
     <message>
         <source>Center</source>
@@ -2574,6 +2618,10 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Atskiras: šis ilgis</translation>
     </message>
     <message>
+        <source>Turns freely</source>
+        <translation>Sukasi laisvai</translation>
+    </message>
+    <message>
         <source>End A</source>
         <translation>A pabaiga</translation>
     </message>
@@ -3102,6 +3150,30 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Vienodas</translation>
     </message>
     <message>
+        <source>Sketch YZ Plane</source>
+        <translation>Eskizo YZ plokštuma</translation>
+    </message>
+    <message>
+        <source>Sketch ZX Plane</source>
+        <translation>Eskizo ZX plokštuma</translation>
+    </message>
+    <message>
+        <source>Sketch XY Plane</source>
+        <translation>Eskizo XY plokštuma</translation>
+    </message>
+    <message>
+        <source>Sketch X Axis</source>
+        <translation>Eskizo X ašis</translation>
+    </message>
+    <message>
+        <source>Sketch Y Axis</source>
+        <translation>Eskizo Y ašis</translation>
+    </message>
+    <message>
+        <source>Sketch Z Axis</source>
+        <translation>Eskizo Z ašis</translation>
+    </message>
+    <message>
         <source>Extent</source>
         <translation>Apimtis</translation>
     </message>
@@ -3263,7 +3335,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Open</source>
-        <translation>Atidaryti</translation>
+        <translation>Atviras</translation>
     </message>
     <message>
         <source>Outer Length</source>
@@ -3838,6 +3910,10 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Apkarpytas</translation>
     </message>
     <message>
+        <source>As Edge Cells</source>
+        <translation>Kaip kraštų langeliai</translation>
+    </message>
+    <message>
         <source>Picked Geometry</source>
         <translation>Pasirinkta geometrija</translation>
     </message>
@@ -4067,7 +4143,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Close</source>
-        <translation>Uždaryti</translation>
+        <translation>Mažas tarpelis</translation>
     </message>
     <message>
         <source>Loose</source>
@@ -4088,6 +4164,26 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Tangent to Face</source>
         <translation>Liestinė paviršiui</translation>
+    </message>
+    <message>
+        <source>Straight (RAA)</source>
+        <translation>Tiesus (RAA)</translation>
+    </message>
+    <message>
+        <source>Diagonal Left (RBL)</source>
+        <translation>Įstrižas kairėn (RBL)</translation>
+    </message>
+    <message>
+        <source>Diagonal Right (RBR)</source>
+        <translation>Įstrižas dešinėn (RBR)</translation>
+    </message>
+    <message>
+        <source>Crossed, Raised Points (RGE)</source>
+        <translation>Kryžminis, iškilę taškai (RGE)</translation>
+    </message>
+    <message>
+        <source>Crossed, Sunken Points (RGV)</source>
+        <translation>Kryžminis, įgilinti taškai (RGV)</translation>
     </message>
     <message>
         <source>M3</source>
@@ -5067,6 +5163,13 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
 </context>
 <context>
+    <name>DrawingRibbonLabel</name>
+    <message>
+        <source>Finish</source>
+        <translation>Apdaila</translation>
+    </message>
+</context>
+<context>
     <name>DrawingStaleView</name>
     <message numerus="yes">
         <source>%n body(s) not shown</source>
@@ -5132,7 +5235,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Fillet Size</source>
-        <translation>Filė dydis</translation>
+        <translation>Kampinės siūlės dydis</translation>
     </message>
     <message>
         <source>Throat (a)</source>
@@ -5180,11 +5283,11 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Finish</source>
-        <translation>Baigti</translation>
+        <translation>Apdaila</translation>
     </message>
     <message>
         <source>Ground (G)</source>
-        <translation>Žemė (G)</translation>
+        <translation>Šlifuota (G)</translation>
     </message>
     <message>
         <source>Machined (M)</source>
@@ -5192,11 +5295,11 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Chipped (C)</source>
-        <translation>Smulkinti (C)</translation>
+        <translation>Apdorota kaltu (C)</translation>
     </message>
     <message>
         <source>Hammered (H)</source>
-        <translation>Smūgiuotas į akmenį (H)</translation>
+        <translation>Apdorota plaktuku (H)</translation>
     </message>
     <message>
         <source>Rolled (R)</source>
@@ -5268,7 +5371,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Edge</source>
-        <translation>Kraštas</translation>
+        <translation>Briauna</translation>
     </message>
     <message>
         <source>Second Size</source>
@@ -5553,6 +5656,30 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Click the arc&apos;s center, its start, then its end (counter-clockwise)</source>
         <translation>Spustelėkite lanko centrą, jo pradžią ir pabaigą (prieš laikrodžio rodyklę)</translation>
+    </message>
+    <message>
+        <source>Circle</source>
+        <translation>Apskritimas</translation>
+    </message>
+    <message>
+        <source>Draws a circle on the sheet or in a view, outside the design</source>
+        <translation>Nubrėžia apskritimą lape arba rodinyje už modelio ribų</translation>
+    </message>
+    <message>
+        <source>Click the circle&apos;s center, then a point on it</source>
+        <translation>Spustelėkite apskritimo centrą, tada jo tašką</translation>
+    </message>
+    <message>
+        <source>Rectangle</source>
+        <translation>Stačiakampis</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle on the sheet or in a view, outside the design</source>
+        <translation>Nubrėžia stačiakampį lape arba rodinyje už modelio ribų</translation>
+    </message>
+    <message>
+        <source>Click two opposite corners of the rectangle</source>
+        <translation>Spustelėkite du priešingus stačiakampio kampus</translation>
     </message>
     <message>
         <source>Hatch</source>
@@ -5847,6 +5974,10 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Bend pastabos</translation>
     </message>
     <message>
+        <source>Flip</source>
+        <translation>Apversti</translation>
+    </message>
+    <message>
         <source>Projected View</source>
         <translation>Projektuojamas vaizdas</translation>
     </message>
@@ -6020,7 +6151,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Assembly</source>
-        <translation>Surinkimas</translation>
+        <translation>Sąranka</translation>
     </message>
     <message>
         <source>%1 and %2</source>
@@ -6120,7 +6251,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Fillet</source>
-        <translation>Filė</translation>
+        <translation>Kampinė siūlė</translation>
     </message>
     <message>
         <source>Square Butt (I)</source>
@@ -6137,6 +6268,14 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Y Butt</source>
         <translation>Y užpakalis</translation>
+    </message>
+    <message>
+        <source>Bevel Butt with Broad Root Face (Left Chamfer)</source>
+        <translation>Nuožulni sandūra su plačiu šaknies paviršiumi (kairė nuožula)</translation>
+    </message>
+    <message>
+        <source>Bevel Butt with Broad Root Face (Right Chamfer)</source>
+        <translation>Nuožulni sandūra su plačiu šaknies paviršiumi (dešinė nuožula)</translation>
     </message>
     <message>
         <source>U Butt</source>
@@ -6228,6 +6367,14 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>A section view shows no hidden edges</source>
         <translation>Pjūvio rodinyje nerodomi paslėpti kraštai</translation>
+    </message>
+    <message>
+        <source>Draws the view&apos;s edges over its shaded faces</source>
+        <translation>Piešia vaizdo briaunas virš jo šešėliuotų sienų</translation>
+    </message>
+    <message>
+        <source>Only a shaded view can leave out its edges</source>
+        <translation>Tik šešėliuotas vaizdas gali praleisti savo briaunas</translation>
     </message>
 </context>
 <context>
@@ -8774,7 +8921,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Draft Analysis</source>
-        <translation>Analizės projektas</translation>
+        <translation>Ištraukimo nuolydžio analizė</translation>
     </message>
     <message>
         <source>Point Cloud Deviation</source>
@@ -8958,7 +9105,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Assembly</source>
-        <translation>Surinkimas</translation>
+        <translation>Sąranka</translation>
     </message>
     <message>
         <source>Component</source>
@@ -9014,7 +9161,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Cut List</source>
-        <translation>Iškirpti sąrašą</translation>
+        <translation>Pjovimo sąrašas</translation>
     </message>
     <message>
         <source>Quantity</source>
@@ -9142,11 +9289,11 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Gear Drive</source>
-        <translation>Pavarų dėžė</translation>
+        <translation>Krumpliaratinė pavara</translation>
     </message>
     <message>
         <source>End Cap Plates</source>
-        <translation>Galinės dangtelio plokštės</translation>
+        <translation>Galinių dangtelių plokštės</translation>
     </message>
     <message>
         <source>Plate</source>
@@ -9258,7 +9405,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Design</source>
-        <translation>Dizainas</translation>
+        <translation>Modelis</translation>
     </message>
     <message>
         <source>Ref</source>
@@ -9370,7 +9517,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Flat Pattern</source>
-        <translation>Plokščias raštas</translation>
+        <translation>Išklotinė</translation>
     </message>
     <message>
         <source>Welds</source>
@@ -9394,7 +9541,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Bead</source>
-        <translation>Karoliukai</translation>
+        <translation>Standumo įspaudas</translation>
     </message>
     <message>
         <source>Size (mm)</source>
@@ -9422,7 +9569,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Fillet</source>
-        <translation>Filė</translation>
+        <translation>Užapvalinimas</translation>
     </message>
     <message>
         <source>Groove</source>
@@ -9843,7 +9990,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Bearing</source>
-        <translation>Guoliai</translation>
+        <translation>Guolis</translation>
     </message>
     <message>
         <source>A ball bearing printed in one piece, or one for bought airsoft balls</source>
@@ -9867,7 +10014,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Bore</source>
-        <translation>Boras</translation>
+        <translation>Kiaurymė</translation>
     </message>
     <message>
         <source>Outside Diameter</source>
@@ -9915,7 +10062,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Chamfer</source>
-        <translation>Nuožulni</translation>
+        <translation>Nusklembti</translation>
     </message>
     <message>
         <source>Smallest Wall</source>
@@ -10183,11 +10330,11 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>in line</source>
-        <translation>in line</translation>
+        <translation>vienoje tiesėje</translation>
     </message>
     <message>
         <source>flush</source>
-        <translation>flush</translation>
+        <translation>vienoje plokštumoje</translation>
     </message>
     <message>
         <source>centered on the side</source>
@@ -10199,11 +10346,11 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>in line with %1</source>
-        <translation>pagal %1</translation>
+        <translation>vienoje tiesėje su %1</translation>
     </message>
     <message>
         <source>flush with %1</source>
-        <translation>lygus su %1</translation>
+        <translation>vienoje plokštumoje su %1</translation>
     </message>
     <message>
         <source>%1 of %2</source>
@@ -11233,7 +11380,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Edge</source>
-        <translation>Kraštas</translation>
+        <translation>Briauna</translation>
     </message>
     <message>
         <source>The straight edge the member runs along; a clicked face offers its nearest edge</source>
@@ -11241,7 +11388,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Face</source>
-        <translation>Veidas</translation>
+        <translation>Siena</translation>
     </message>
     <message>
         <source>The face the member lies on, beside the edge: it decides which side of the edge the member is on</source>
@@ -11785,7 +11932,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Joint</source>
-        <translation>Sąnarys</translation>
+        <translation>Jungtis</translation>
     </message>
     <message>
         <source>The condition kept with the joint; the ends follow when the lines move</source>
@@ -11837,7 +11984,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Thread</source>
-        <translation>Siūlai</translation>
+        <translation>Sriegis</translation>
     </message>
     <message>
         <source>Empty: a plain bore</source>
@@ -12017,7 +12164,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>End Cap</source>
-        <translation>Galinė dangtelio dalis</translation>
+        <translation>Galinis dangtelis</translation>
     </message>
     <message>
         <source>Closes the open ends of profiles and tubes with plates of their sections</source>
@@ -12421,7 +12568,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Casework</source>
-        <translation>Atvejo tyrimas</translation>
+        <translation>Korpusiniai baldai</translation>
     </message>
     <message>
         <source>A cabinet, a box or a drawer of wooden panels joined by wood joints</source>
@@ -12588,6 +12735,14 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Laukas: vieno eskizo profiliai; viename iš jų yra aiški kilpa</translation>
     </message>
     <message>
+        <source>Keep-Out Profiles</source>
+        <translation>Draudžiamųjų zonų profiliai</translation>
+    </message>
+    <message>
+        <source>Profiles in the field&apos;s plane kept clear as drawn</source>
+        <translation>Lauko plokštumos profiliai, paliekami laisvi tokie, kaip nubraižyti</translation>
+    </message>
+    <message>
         <source>Shape</source>
         <translation>Forma</translation>
     </message>
@@ -12614,7 +12769,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Web</source>
         <comment>Cell Grid: the wall between neighboring cells</comment>
-        <translation>Žiniatinklis</translation>
+        <translation>Sienelė</translation>
     </message>
     <message>
         <source>The wall between neighboring cells</source>
@@ -12647,6 +12802,14 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Cells an edge crosses: left out, cut along their own lines, or trimmed</source>
         <translation>Langeliai, kuriuos kerta kraštas: praleisti, supjaustyti pagal savo linijas arba apkarpyti</translation>
+    </message>
+    <message>
+        <source>Keep-Out Edge Cells</source>
+        <translation>Draudžiamųjų zonų kraštų langeliai</translation>
+    </message>
+    <message>
+        <source>Cells the edges of keep-outs and of loops in the field cross</source>
+        <translation>Langeliai, kuriuos kerta draudžiamųjų zonų ir lauko kilpų kraštai</translation>
     </message>
     <message>
         <source>Margin</source>
@@ -12889,12 +13052,12 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Pažymėkite vieno kūno briaunas ir paviršius.</translation>
     </message>
     <message>
-        <source>Select one intersection curve or helix curve.</source>
-        <translation>Pažymėkite vieną sankirtos kreivę arba spiralės kreivę.</translation>
-    </message>
-    <message>
         <source>Select edges of one body.</source>
         <translation>Pažymėkite vieno kūno kraštus.</translation>
+    </message>
+    <message>
+        <source>Curves of different sketches, bodies or curve features are not one path: join them with Composite Curve (the Solid tab&apos;s Create › Curves), then pick that one curve here.</source>
+        <translation>Skirtingų eskizų, kūnų ar kreivių elementų kreivės nėra vienas kelias: sujunkite jas Sudėtine kreive (skirtuko Kietas komandos Sukurti › Kreivės), tada čia pasirinkite tą vieną kreivę.</translation>
     </message>
     <message>
         <source>Select curves of one sketch.</source>
@@ -13037,6 +13200,14 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Pasirinkite abi dalis komponento viduje, kuriame yra jungtis.</translation>
     </message>
     <message>
+        <source>A pick lies outside the component that keeps the parameter. Pick only what that component holds, or activate a component that holds every pick.</source>
+        <translation>Vienas pasirinkimas yra už komponento, kuriame saugomas parametras, ribų. Pasirinkite tik tai, ką tas komponentas turi, arba aktyvinkite komponentą, kuriame yra visi pasirinkimai.</translation>
+    </message>
+    <message>
+        <source>The two picks lie in different placements of the component that keeps the parameter. Pick both in one placement.</source>
+        <translation>Abu pasirinkimai yra skirtingose komponento, kuriame saugomas parametras, vietose. Pasirinkite abu toje pačioje vietoje.</translation>
+    </message>
+    <message>
         <source>Automatic</source>
         <translation>Automatinis</translation>
     </message>
@@ -13054,7 +13225,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Plane</source>
-        <translation>Lėktuvas</translation>
+        <translation>Plokštuma</translation>
     </message>
     <message>
         <source>Plane at Angle</source>
@@ -13369,6 +13540,22 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Kietasis kūnas, šio ar kito komponento</translation>
     </message>
     <message>
+        <source>Display Size</source>
+        <translation>Rodymo dydis</translation>
+    </message>
+    <message>
+        <source>How large the plane is drawn, its square&apos;s side. Empty: fitted to what it is made from.</source>
+        <translation>Kokio dydžio nubrėžiama plokštuma, jos kvadrato kraštinė. Tuščia: pritaikoma pagal tai, iš ko ji sudaryta.</translation>
+    </message>
+    <message>
+        <source>How long the axis is drawn. Empty: fitted to what it is made from.</source>
+        <translation>Kokio ilgio nubrėžiama ašis. Tuščia: pritaikoma pagal tai, iš ko ji sudaryta.</translation>
+    </message>
+    <message>
+        <source>%1 × %2</source>
+        <translation>%1 × %2</translation>
+    </message>
+    <message>
         <source>Physical Distance</source>
         <translation>Fizinis atstumas</translation>
     </message>
@@ -13399,6 +13586,10 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
             <numerusform>Paspaudus „Gerai“ per kiekvieną sieną bus pridėta ašis (ašių skaičius: %n).</numerusform>
             <numerusform>Paspaudus „Gerai“ per kiekvieną sieną bus pridėta ašis (ašių skaičius: %n).</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Enter a display size greater than zero and no larger than one kilometer.</source>
+        <translation>Įveskite rodymo dydį, didesnį už nulį ir ne didesnį kaip vienas kilometras.</translation>
     </message>
     <message>
         <source>Select geometry of %1 itself.</source>
@@ -13966,7 +14157,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Gear Pair</source>
-        <translation>Pavarų pora</translation>
+        <translation>Krumpliaračių pora</translation>
     </message>
     <message>
         <source>Two gears that mesh between two axes at a ratio</source>
@@ -14042,7 +14233,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Belt Drive</source>
-        <translation>Diržo pavara</translation>
+        <translation>Diržinė pavara</translation>
     </message>
     <message>
         <source>Two timing belt pulleys between two axes at a ratio, with the belts that fit</source>
@@ -14121,10 +14312,6 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Reljefas pakelia sritis, kurios buvo uždarytos kreivėmis: spustelėkite vienoje iš jų. Sienai palei kreivę naudokite Thin Extrude arba Web.</translation>
     </message>
     <message>
-        <source>The face to emboss: planar, wrapped (cylinder, cone) or projected; none: sketch plane</source>
-        <translation>Įspaudžiamas paviršius: plokščias, apvyniotas (cilindras, kūgis) arba projektuojamas; jokio: eskizo plokštuma</translation>
-    </message>
-    <message>
         <source>Wrap keeps the profiles&apos; lengths around the face; Projection projects them onto it</source>
         <translation>Wrap išlaiko profilių ilgį aplink veidą; Projection projektuoja juos ant jo</translation>
     </message>
@@ -14143,10 +14330,6 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Raise or Sink</source>
         <translation>Pakelkite arba nuleiskite</translation>
-    </message>
-    <message>
-        <source>Out of the material (joined) or into it (cut)</source>
-        <translation>Iš medžiagos (sujungti) arba į ją (išpjauti)</translation>
     </message>
     <message>
         <source>Along Axis</source>
@@ -14173,12 +14356,24 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Vieno eskizo profiliai; spustelėkite teksto kontūrą, kad pažymėtumėte visą tekstą</translation>
     </message>
     <message>
+        <source>The face to emboss, or faces of one body to project onto; none: sketch plane</source>
+        <translation>Siena, kurioje išspausti reljefą, arba vieno kūno sienos, ant kurių projektuoti; nieko: eskizo plokštuma</translation>
+    </message>
+    <message>
+        <source>Raised and joined, sunk and cut, or raised as a new body or component</source>
+        <translation>Iškeltas ir sujungtas, įspaustas ir išpjautas arba iškeltas kaip naujas kūnas ar komponentas</translation>
+    </message>
+    <message>
         <source>Rotation</source>
         <translation>Sukimasis</translation>
     </message>
     <message>
         <source>The bodies it joins or cuts; none: the face&apos;s body, or all</source>
         <translation>Kūnai, kuriuos jis jungia ar supjausto; nė vienas: veido kūnas arba visi</translation>
+    </message>
+    <message>
+        <source>Select faces of one body.</source>
+        <translation>Pasirinkite vieno kūno sienas.</translation>
     </message>
     <message>
         <source>Envelope</source>
@@ -14398,7 +14593,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Extrude</source>
-        <translation>Ekstruzija</translation>
+        <translation>Išstumti</translation>
     </message>
     <message>
         <source>Select the object the extent ends at.</source>
@@ -14482,7 +14677,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Sketch</source>
-        <translation>Sketch</translation>
+        <translation>Eskizas</translation>
     </message>
     <message>
         <source>The sketch whose areas Profiles take</source>
@@ -14658,7 +14853,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Revolve</source>
-        <translation>Apsukti</translation>
+        <translation>Sukti apie ašį</translation>
     </message>
     <message>
         <source>Turns sketch profiles about an axis into a solid</source>
@@ -14714,7 +14909,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Shell</source>
-        <translation>Shell</translation>
+        <translation>Apvalkalas</translation>
     </message>
     <message>
         <source>Hollows a body: the faces picked are removed, the rest become walls</source>
@@ -14774,15 +14969,39 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Draft</source>
-        <translation>Projektas</translation>
+        <translation>Ištraukimo nuolydis</translation>
     </message>
     <message>
-        <source>Tilts faces about where they meet a fixed plane</source>
-        <translation>Pakreipia veidus apie tai, kur jie susitinka su fiksuota plokštuma</translation>
+        <source>Tilts faces about a fixed plane or drafts them from a parting line</source>
+        <translation>Palenkia sienas apie fiksuotą plokštumą arba suteikia joms nuolydį nuo skirties linijos</translation>
     </message>
     <message>
-        <source>The fixed plane: its normal is the pull direction</source>
-        <translation>Fiksuota plokštuma: jos normalus yra traukos kryptis</translation>
+        <source>The plane the faces turn about; its normal is the pull direction unless one is given</source>
+        <translation>Plokštuma, apie kurią sukasi sienos; jos normalė yra traukimo kryptis, jei nenurodyta kita</translation>
+    </message>
+    <message>
+        <source>The direction to draft along: a plane&apos;s normal, an edge&apos;s direction or a round face&apos;s axis</source>
+        <translation>Kryptis, kuria daromas nuolydis: plokštumos normalė, briaunos kryptis arba apvalios sienos ašis</translation>
+    </message>
+    <message>
+        <source>A plane&apos;s normal, an edge&apos;s direction or a round face&apos;s axis; none: the plane&apos;s normal</source>
+        <translation>Plokštumos normalė, briaunos kryptis arba apvalios sienos ašis; nieko: plokštumos normalė</translation>
+    </message>
+    <message>
+        <source>Fixed Edges</source>
+        <translation>Fiksuotos briaunos</translation>
+    </message>
+    <message>
+        <source>A straight edge on each face that the face turns about instead of the plane</source>
+        <translation>Tiesi briauna kiekvienoje sienoje, apie kurią siena sukasi vietoj plokštumos</translation>
+    </message>
+    <message>
+        <source>Parting Line</source>
+        <translation>Skirties linija</translation>
+    </message>
+    <message>
+        <source>The edges the faces beside them are drafted from, curved ones too</source>
+        <translation>Briaunos, nuo kurių gretimoms sienoms suteikiamas nuolydis, taip pat lenktos</translation>
     </message>
     <message>
         <source>Draft Sides</source>
@@ -14791,6 +15010,34 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Flip Pull Direction</source>
         <translation>Flip Pull kryptis</translation>
+    </message>
+    <message>
+        <source>Other Side</source>
+        <translation>Kita pusė</translation>
+    </message>
+    <message>
+        <source>Draft the faces on the other side of the parting line</source>
+        <translation>Suteikti nuolydį sienoms kitoje skirties linijos pusėje</translation>
+    </message>
+    <message>
+        <source>Select the pull direction.</source>
+        <translation>Pasirinkite traukimo kryptį.</translation>
+    </message>
+    <message>
+        <source>Fixed Edges: pick one straight edge on each face.</source>
+        <translation>Fiksuotos briaunos: pasirinkite po vieną tiesią briauną kiekvienoje sienoje.</translation>
+    </message>
+    <message>
+        <source>Draft Sides: a draft about fixed edges drafts one side.</source>
+        <translation>Nuolydžio pusės: nuolydis apie fiksuotas briaunas nuožulnina vieną pusę.</translation>
+    </message>
+    <message>
+        <source>Select the plane.</source>
+        <translation>Pasirinkite plokštumą.</translation>
+    </message>
+    <message>
+        <source>Select the plane or a pull direction.</source>
+        <translation>Pasirinkite plokštumą arba traukimo kryptį.</translation>
     </message>
     <message>
         <source>Offset Face</source>
@@ -15169,8 +15416,8 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Tangencija Svoris</translation>
     </message>
     <message>
-        <source>0.1 to 2: how far the curvature continuous rounding keeps to the faces before it turns</source>
-        <translation>Nuo 0,1 iki 2: kiek toli kreivumo tęstinumo užapvalinimas seka sienas prieš pasukdamas</translation>
+        <source>0.1 to 2: how far the rounding keeps to the faces before it turns; tangent at 1: circular</source>
+        <translation>nuo 0,1 iki 2: kaip ilgai suapvalinimas laikosi paviršių, prieš pasisukdamas; liestinė ties 1: apvalus</translation>
     </message>
     <message>
         <source>Mid Radii</source>
@@ -15382,7 +15629,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Press Pull</source>
-        <translation>Paspauskite traukti</translation>
+        <translation>Stumti / traukti</translation>
     </message>
     <message>
         <source>Offsets faces, rounds edges or extrudes profiles</source>
@@ -15918,7 +16165,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Gear</source>
-        <translation>Pavara</translation>
+        <translation>Krumpliaratis</translation>
     </message>
     <message>
         <source>Spur, helical, ring, rack, bevel, crown, cycloidal, lantern gears and worms</source>
@@ -16197,6 +16444,10 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Slopinimą turi būti nuo 0 iki 1.</translation>
     </message>
     <message>
+        <source>Not here: further holes go on the same face</source>
+        <translation>Čia ne: kitos skylės daromos toje pačioje sienoje</translation>
+    </message>
+    <message>
         <source>The object is in %1: a hole ends at a plane, face, body, point or line of its own component.</source>
         <translation>Objektas yra %1: skylė baigiasi plokštumoje, paviršiuje, kūne, taške ar savo komponento linijoje.</translation>
     </message>
@@ -16250,7 +16501,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Nut Clearance</source>
-        <translation>Veržlės klirensas</translation>
+        <translation>Tarpas veržlei</translation>
     </message>
     <message>
         <source>Width Across Flats</source>
@@ -16458,7 +16709,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Thread fade</source>
-        <translation>Siūlų išblukimas</translation>
+        <translation>Sriegio išbėga</translation>
     </message>
     <message>
         <source>Let the grooves taper out to the face past an end of the thread</source>
@@ -16498,7 +16749,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Thread undercut</source>
-        <translation>Sriegio nukirpimas</translation>
+        <translation>Sriegio griovelis</translation>
     </message>
     <message>
         <source>A recess past the thread&apos;s depth, from the standard tables</source>
@@ -16716,6 +16967,38 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <source>The hole&apos;s distance from the plane it is measured from, along the shaft</source>
         <translation>Skylės atstumas nuo plokštumos, iš kurios jis matuojamas, palei veleną</translation>
     </message>
+    <message numerus="yes">
+        <source>%n holes; %1 + click on the face adds one or takes one out</source>
+        <translation>
+            <numerusform>%n skylė; %1 + spustelėjimas ant sienos prideda vieną arba pašalina vieną</numerusform>
+            <numerusform>%n skylės; %1 + spustelėjimas ant sienos prideda vieną arba pašalina vieną</numerusform>
+            <numerusform>%n skylių; %1 + spustelėjimas ant sienos prideda vieną arba pašalina vieną</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 + click on the face adds another hole</source>
+        <translation>%1 + spustelėjimas ant sienos prideda dar vieną skylę</translation>
+    </message>
+    <message>
+        <source>Holes</source>
+        <translation>Skylės</translation>
+    </message>
+    <message>
+        <source>Hole %1</source>
+        <translation>Skylė %1</translation>
+    </message>
+    <message>
+        <source>Add Hole</source>
+        <translation>Pridėti skylę</translation>
+    </message>
+    <message>
+        <source>Take out</source>
+        <translation>Pašalinti</translation>
+    </message>
+    <message>
+        <source>Next hole</source>
+        <translation>Kita skylė</translation>
+    </message>
     <message>
         <source>Sketch Points</source>
         <translation>Sketch taškai</translation>
@@ -16793,10 +17076,6 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Montuoti komponentą</translation>
     </message>
     <message>
-        <source>Puts any component on a profile and cuts its holes into the profile</source>
-        <translation>Pritvirtina bet kurį komponentą prie profilio ir išpjauna jo skyles profilyje</translation>
-    </message>
-    <message>
         <source>In the design: click it; From Library… and From Web… bring one in first</source>
         <translation>Projekte: spustelėkite jį; Iš bibliotekos… ir Iš interneto… pirmiausia atsineša vieną</translation>
     </message>
@@ -16807,10 +17086,6 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Mount Face</source>
         <translation>Montavimo siena</translation>
-    </message>
-    <message>
-        <source>Its flat face that lies on the profile; only when it has no mount setup yet</source>
-        <translation>Jo plokščia siena, besiremianti į profilį; tik kai jis dar neturi montavimo paruošimo</translation>
     </message>
     <message>
         <source>Mount Holes</source>
@@ -16833,8 +17108,84 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Spustelėkite jo montavimo skyles</translation>
     </message>
     <message>
+        <source>A shaft of Ø%1 mm into a hole of Ø%2 mm</source>
+        <translation>Ø%1 mm velenas Ø%2 mm skylėje</translation>
+    </message>
+    <message>
+        <source>Into a hole of Ø%1 mm</source>
+        <translation>Į Ø%1 mm skylę</translation>
+    </message>
+    <message>
+        <source>Its end flush with the hole&apos;s mouth</source>
+        <translation>Jo galas lygiai su skylės anga</translation>
+    </message>
+    <message>
+        <source>Its end %1 mm into the hole</source>
+        <translation>Jo galas %1 mm skylėje</translation>
+    </message>
+    <message>
+        <source>Its end %1 mm out of the hole</source>
+        <translation>Jo galas %1 mm už skylės ribų</translation>
+    </message>
+    <message>
+        <source>Rigid in the hole</source>
+        <translation>Standžiai skylėje</translation>
+    </message>
+    <message>
+        <source>Turns freely about its axis</source>
+        <translation>Laisvai sukasi apie savo ašį</translation>
+    </message>
+    <message>
+        <source>Click a hole to put the shaft in: its round face or its rim</source>
+        <translation>Spustelėkite skylę, į kurią įdėti veleną: jos apvaliąją sieną arba apvadą</translation>
+    </message>
+    <message>
+        <source>Click the hole the shaft goes into.</source>
+        <translation>Spustelėkite skylę, į kurią eina velenas.</translation>
+    </message>
+    <message>
+        <source>Puts a component on a profile, cutting its holes, or a shaft into a hole</source>
+        <translation>Uždeda komponentą ant profilio išpjaudamas jo skyles arba veleną į skylę</translation>
+    </message>
+    <message>
+        <source>Click the flat face that lies on the profile, or a round face for a shaft</source>
+        <translation>Spustelėkite plokščiąją sieną, gulinčią ant profilio, arba apvaliąją sieną velenui</translation>
+    </message>
+    <message>
+        <source>Its flat face that lies on the profile, or a round face: a shaft into a hole</source>
+        <translation>Jo plokščioji siena, gulinti ant profilio, arba apvalioji siena: velenas į skylę</translation>
+    </message>
+    <message>
         <source>Its holes on that face: a rim, a hole&apos;s wall or a slot&apos;s edge; same-size holes are marked</source>
         <translation>Jo skylės toje sienoje: kraštinė arba skylės sienelė, pailga skylė – bet kuri jos briauna; to paties dydžio skylės pažymimos</translation>
+    </message>
+    <message>
+        <source>Click a hole: its round face or its rim.</source>
+        <translation>Spustelėkite skylę: jos apvaliąją sieną arba apvadą.</translation>
+    </message>
+    <message>
+        <source>The hole the shaft goes into: its round face or its rim</source>
+        <translation>Skylė, į kurią eina velenas: jos apvalioji siena arba apvadas</translation>
+    </message>
+    <message>
+        <source>How far its end goes into the hole past the mouth; 0: flush</source>
+        <translation>Kiek jo galas įeina į skylę už angos; 0: lygiai</translation>
+    </message>
+    <message>
+        <source>Turns freely about its axis, or Rigid at the Angle</source>
+        <translation>Laisvai sukasi apie savo ašį arba Standus pagal Kampą</translation>
+    </message>
+    <message>
+        <source>Its turn about its axis</source>
+        <translation>Jo posūkis apie savo ašį</translation>
+    </message>
+    <message>
+        <source>The round face&apos;s other end into the hole</source>
+        <translation>Kitas apvaliosios sienos galas skylėje</translation>
+    </message>
+    <message>
+        <source>How much smaller than the hole the shaft may be without a warning</source>
+        <translation>Kiek mažesnis už skylę gali būti velenas be įspėjimo</translation>
     </message>
     <message>
         <source>Click a side of the profile, not its end.</source>
@@ -16859,6 +17210,14 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>End for end along the profile</source>
         <translation>Apsukta galais išilgai profilio</translation>
+    </message>
+    <message>
+        <source>How many to mount along the side, this one first; each copy has its own holes</source>
+        <translation>Kiek montuoti išilgai kraštinės, šį pirmąjį; kiekviena kopija turi savo skyles</translation>
+    </message>
+    <message>
+        <source>From one to the next along the profile, away from the end From names</source>
+        <translation>Nuo vienos iki kitos išilgai profilio, tolyn nuo galo, kurį nurodo Nuo</translation>
     </message>
     <message>
         <source>Profile Hole</source>
@@ -16914,7 +17273,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Nut</source>
-        <translation>Riešutai</translation>
+        <translation>Veržlė</translation>
     </message>
     <message>
         <source>A nut behind a drilled hole</source>
@@ -16936,9 +17295,21 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <source>Pick the component&apos;s mount face.</source>
         <translation>Pasirinkite komponento montavimo sieną.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n copy(ies) after it along the side, %1 apart, each with its own holes.</source>
+        <translation>
+            <numerusform>%n kopija po jos išilgai kraštinės, %1 atstumu, su savo skylėmis.</numerusform>
+            <numerusform>%n kopijos po jos išilgai kraštinės, %1 atstumu, kiekviena su savo skylėmis.</numerusform>
+            <numerusform>%n kopijų po jos išilgai kraštinės, %1 atstumu, kiekviena su savo skylėmis.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>The component is mounted; its screws were left out: %1</source>
         <translation>Komponentas sumontuotas; jo varžtai praleisti: %1</translation>
+    </message>
+    <message>
+        <source>The component is mounted; its copies were not made: %1</source>
+        <translation>Komponentas sumontuotas; jo kopijos nebuvo sukurtos: %1</translation>
     </message>
     <message>
         <source>Click one of its holes on that face: all holes of its size are marked</source>
@@ -17089,6 +17460,10 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Pasirinkite aktyvaus komponento veleną arba skylę</translation>
     </message>
     <message>
+        <source>The last hole is not on its face; click the face again</source>
+        <translation>Paskutinė skylė nėra ant savo sienos; dar kartą spustelėkite sieną</translation>
+    </message>
+    <message>
         <source>Enter a clearance of zero or more</source>
         <translation>Enter nulio ar daugiau klirensas</translation>
     </message>
@@ -17130,7 +17505,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Thread Location</source>
-        <translation>Temos vieta</translation>
+        <translation>Sriegio vieta</translation>
     </message>
     <message>
         <source>The end the thread is measured from; a tapered thread starts at a free end, else at this one</source>
@@ -18203,6 +18578,14 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
         <translation>Dešimtainiai masės, tūrio ir ploto skaičiai, išsaugoti kartu su dizainu ir jo pavadinimo blokams</translation>
+    </message>
+    <message>
+        <source>Thousands separator</source>
+        <translation>Tūkstančių skyriklis</translation>
+    </message>
+    <message>
+        <source>Group the digits of property values from 1000 up in title blocks and bills of materials</source>
+        <translation>Grupuoti ypatybių verčių skaitmenis nuo 1000 antraščių blokuose ir medžiagų sąrašuose</translation>
     </message>
     <message>
         <source>Decimals</source>
@@ -20509,6 +20892,10 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Pasirinkite tikslinį rėmelį: koordinačių sistemą arba tašką.</translation>
     </message>
     <message>
+        <source>Select the pivot point: a vertex, a point or a circle&apos;s center.</source>
+        <translation>Pasirinkite pivot tašką: viršūnę, tašką arba apskritimo centrą.</translation>
+    </message>
+    <message>
         <source>Select what moves.</source>
         <translation>Pasirinkite, kas juda.</translation>
     </message>
@@ -20645,6 +21032,14 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Perkelti objektą</translation>
     </message>
     <message>
+        <source>What the angles turn about and the distances move from</source>
+        <translation>Aplink ką sukama pagal kampus ir nuo ko skaičiuojami atstumai</translation>
+    </message>
+    <message>
+        <source>A vertex, a point or a circle&apos;s center</source>
+        <translation>Viršūnė, taškas arba apskritimo centras</translation>
+    </message>
+    <message>
         <source>Create Copy</source>
         <translation>Sukurti kopiją</translation>
     </message>
@@ -20662,7 +21057,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Grounded: it stays grounded at the new place.</source>
-        <translation>Įžemintas: jis lieka įžemintas naujoje vietoje.</translation>
+        <translation>Užfiksuotas komponentas liks užfiksuotas naujoje vietoje.</translation>
     </message>
     <message>
         <source>The component it is placed in is used more than once: it moves in every place that component is used.</source>
@@ -20915,18 +21310,6 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Copies left out, by number (2, 5): click the dots in the view</source>
         <translation>Kopijos, paliktos pagal skaičių (2, 5): spustelėkite taškus rodinyje</translation>
-    </message>
-    <message>
-        <source>A mounted component repeats along its profile only: leave Direction 2 empty.</source>
-        <translation>Sumontuotas komponentas kartojamas tik išilgai savo profilio: palikite 2 kryptį tuščią.</translation>
-    </message>
-    <message>
-        <source>A mounted component repeats by the distance from one to the next: choose Spacing.</source>
-        <translation>Sumontuotas komponentas kartojamas pagal atstumą nuo vieno iki kito: pasirinkite Tarpai.</translation>
-    </message>
-    <message>
-        <source>Repeat Mounted Component</source>
-        <translation>Kartoti sumontuotą komponentą</translation>
     </message>
     <message>
         <source>Pattern Mounted Component</source>
@@ -21258,7 +21641,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Rib Draft Angle</source>
-        <translation>Rib brėžinio kampas</translation>
+        <translation>Briaunos nuolydžio kampas</translation>
     </message>
     <message>
         <source>0: the plastic rule&apos;s draft</source>
@@ -21302,7 +21685,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Hole Draft Angle</source>
-        <translation>Skylės brėžinio kampas</translation>
+        <translation>Skylės nuolydžio kampas</translation>
     </message>
     <message>
         <source>A round rest&apos;s diameter</source>
@@ -21334,7 +21717,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Side Draft Angle</source>
-        <translation>Šoninis traukos kampas</translation>
+        <translation>Šono nuolydžio kampas</translation>
     </message>
     <message>
         <source>0: a solid rest</source>
@@ -21354,7 +21737,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Draft Angle</source>
-        <translation>Projekto kampas</translation>
+        <translation>Ištraukimo nuolydžio kampas</translation>
     </message>
     <message>
         <source>Plastic Rule</source>
@@ -22502,7 +22885,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Quirk</source>
-        <translation>QuirkName</translation>
+        <translation>Pakopos gylis</translation>
     </message>
     <message>
         <source>The step into both faces beside the bead</source>
@@ -22550,7 +22933,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Shaft Spline</source>
-        <translation>Veleno spline</translation>
+        <translation>Veleno šlicai</translation>
     </message>
     <message>
         <source>Involute or straight-sided spline teeth on a shaft or in a bore</source>
@@ -23469,8 +23852,8 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Profiliai: kvadratas prie medžiagos; Tiesus: palei eskizo normalą; Į plokštumą: apkarpo plokščius paviršius</translation>
     </message>
     <message>
-        <source>The flat face the sketch lies on</source>
-        <translation>Plokščias paviršius, ant kurio guli eskizas</translation>
+        <source>The flat face the sketch lies on or is parallel to; a second face is cut too</source>
+        <translation>Plokščia siena, ant kurios eskizas guli arba kuriai jis lygiagretus; antroji siena taip pat išpjaunama</translation>
     </message>
     <message>
         <source>Across Bends</source>
@@ -23485,8 +23868,8 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Lakštinio metalo korpusas, kuris turi būti supjaustytas, arba vienas iš jo veidų</translation>
     </message>
     <message>
-        <source>How far the cut reaches along the sketch&apos;s normal: All, or a Distance</source>
-        <translation>Kiek toli pjūvis pasiekia išilgai eskizo normalaus: Viskas, arba Atstumas</translation>
+        <source>How far the cut reaches along the sketch&apos;s normal; Symmetric: through all on both sides</source>
+        <translation>Kiek toli pjūvis siekia eskizo normale; Simetriškai: per viską į abi puses</translation>
     </message>
     <message>
         <source>On: cuts against the sketch&apos;s normal</source>
@@ -23511,6 +23894,10 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Off: removes what lies past the plane, where its normal or a face&apos;s outside points; on: keeps it</source>
         <translation>Išjungta: pašalina tai, kas yra už plokštumos ribų, kur yra normalūs arba veido išoriniai taškai; įjungta: išlaiko</translation>
+    </message>
+    <message>
+        <source>Select two faces of one sheet.</source>
+        <translation>Pasirinkite dvi vieno lakšto sienas.</translation>
     </message>
     <message>
         <source>Perforate</source>
@@ -23778,7 +24165,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>From the face to the bead&apos;s crown</source>
-        <translation>Nuo veido iki karoliukų karūnos</translation>
+        <translation>Nuo sienos iki standumo briaunos viršaus</translation>
     </message>
     <message>
         <source>The angle of the trapezoid&apos;s flanks to the face</source>
@@ -24314,7 +24701,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Across the nut&apos;s flats</source>
-        <translation>Per riešutų butai</translation>
+        <translation>Atstumas tarp priešingų veržlės plokštumų</translation>
     </message>
     <message>
         <source>Nut Thickness</source>
@@ -24557,8 +24944,116 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Veidrodžio linija negali atspindėti savęs.</translation>
     </message>
     <message>
+        <source>only while a 3D sketch is edited</source>
+        <translation>tik redaguojant 3D eskizą</translation>
+    </message>
+    <message>
+        <source>Points and curves of the 3D sketch; a curve&apos;s points go with it</source>
+        <translation>3D eskizo taškai ir kreivės; kreivės taškai eina kartu su ja</translation>
+    </message>
+    <message>
+        <source>No 3D sketch is being edited.</source>
+        <translation>Neredaguojamas joks 3D eskizas.</translation>
+    </message>
+    <message>
+        <source>Mirrored copies of 3D sketch geometry across a plane, kept symmetric</source>
+        <translation>Veidrodinės 3D eskizo geometrijos kopijos plokštumos atžvilgiu, išlaikant simetriją</translation>
+    </message>
+    <message>
+        <source>A plane or a planar face; none: the sketch plane chosen below</source>
+        <translation>Plokštuma arba plokščia siena; nėra: toliau pasirinkta eskizo plokštuma</translation>
+    </message>
+    <message>
+        <source>Sketch Plane</source>
+        <translation>Eskizo plokštuma</translation>
+    </message>
+    <message>
+        <source>The plane of the sketch&apos;s own frame the copies are mirrored across</source>
+        <translation>Paties eskizo koordinačių sistemos plokštuma, per kurią kopijos atspindimos veidrodiškai</translation>
+    </message>
+    <message>
+        <source>Copies of 3D sketch geometry along up to three directions</source>
+        <translation>3D eskizo geometrijos kopijos išilgai iki trijų krypčių</translation>
+    </message>
+    <message>
+        <source>Direction %1</source>
+        <translation>Kryptis %1</translation>
+    </message>
+    <message>
+        <source>An axis, a straight edge or another sketch&apos;s line; none: the sketch axis chosen below</source>
+        <translation>Ašis, tiesi briauna arba kito eskizo linija; nėra: toliau pasirinkta eskizo ašis</translation>
+    </message>
+    <message>
+        <source>Sketch Axis %1</source>
+        <translation>Eskizo ašis %1</translation>
+    </message>
+    <message>
+        <source>Quantity %1</source>
+        <translation>Kiekis %1</translation>
+    </message>
+    <message>
+        <source>The instances along the direction, the original included</source>
+        <translation>Egzemplioriai išilgai krypties, įskaitant originalą</translation>
+    </message>
+    <message>
+        <source>Distance Type %1</source>
+        <translation>Atstumo tipas %1</translation>
+    </message>
+    <message>
+        <source>Spacing: copy to copy; Extent: first copy to last</source>
+        <translation>Tarpai: nuo kopijos iki kopijos; Apimtis: nuo pirmos kopijos iki paskutinės</translation>
+    </message>
+    <message>
+        <source>Spacing %1</source>
+        <translation>Tarpai %1</translation>
+    </message>
+    <message>
+        <source>Symmetric %1</source>
+        <translation>Simetriškas %1</translation>
+    </message>
+    <message>
+        <source>Copies on both sides of the original (an odd quantity)</source>
+        <translation>Kopijos abiejose originalo pusėse (nelyginis kiekis)</translation>
+    </message>
+    <message>
+        <source>Copies the other way along the direction</source>
+        <translation>Kopijos priešinga kryptimi išilgai krypties</translation>
+    </message>
+    <message>
+        <source>The quantity must be at least 1.</source>
+        <translation>Kiekis turi būti ne mažesnis nei 1.</translation>
+    </message>
+    <message>
+        <source>Copies of 3D sketch geometry around an axis, and again around a second one</source>
+        <translation>3D eskizo geometrijos kopijos aplink ašį ir dar kartą aplink antrąją</translation>
+    </message>
+    <message>
+        <source>An axis, an edge, another sketch&apos;s line or a cylinder; none: the sketch axis below</source>
+        <translation>Ašis, briauna, kito eskizo linija arba cilindras; nėra: toliau pasirinkta eskizo ašis</translation>
+    </message>
+    <message>
+        <source>Sketch Axis</source>
+        <translation>Eskizo ašis</translation>
+    </message>
+    <message>
         <source>Copies turned the other way round</source>
         <translation>Kopijos pasuko atgal</translation>
+    </message>
+    <message>
+        <source>A second axis the copies turn about again; none: the sketch axis chosen below</source>
+        <translation>Antroji ašis, aplink kurią kopijos sukamos dar kartą; nėra: toliau pasirinkta eskizo ašis</translation>
+    </message>
+    <message>
+        <source>Sketch Axis 2</source>
+        <translation>Eskizo ašis 2</translation>
+    </message>
+    <message>
+        <source>The instances about the second axis, the first ones included; 1: none</source>
+        <translation>Egzemplioriai aplink antrąją ašį, įskaitant pirmuosius; 1: nėra</translation>
+    </message>
+    <message>
+        <source>Copies on both sides about the second axis, the angle centered</source>
+        <translation>Kopijos abiejose pusėse aplink antrąją ašį, kampas centruotas</translation>
     </message>
     <message>
         <source>Radial Quantity</source>
@@ -24702,15 +25197,35 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Project</source>
-        <translation>Projektas</translation>
+        <translation>Projektuoti</translation>
     </message>
     <message>
         <source>Each picked edge, face, vertex, curve, axis or point is projected at once</source>
         <translation>Kiekvienas pasirinktas kraštas, paviršius, viršūnė, kreivė, ašis ar taškas yra projektuojamas vienu metu</translation>
     </message>
     <message>
+        <source>Project the Face&apos;s Edges into a Sketch on a Face</source>
+        <translation>Projektuoti sienos briaunas į eskizą ant sienos</translation>
+    </message>
+    <message>
+        <source>The next sketch on a planar face starts with the face&apos;s outline; also in Preferences</source>
+        <translation>Kitas eskizas ant plokščios sienos prasideda sienos kontūru; taip pat Nuostatose</translation>
+    </message>
+    <message>
+        <source>The type of the next picks and of a new face sketch&apos;s outline; Construction bounds no profile</source>
+        <translation>Kitų pasirinkimų ir naujo sienos eskizo kontūro tipas; Pagalbinė geometrija neriboja jokio profilio</translation>
+    </message>
+    <message>
+        <source>Project: the next picks are construction geometry (X).</source>
+        <translation>Projektuoti: kiti pasirinkimai yra pagalbinė geometrija (X).</translation>
+    </message>
+    <message>
+        <source>Project: the next picks are normal geometry (X).</source>
+        <translation>Projektuoti: kiti pasirinkimai yra įprasta geometrija (X).</translation>
+    </message>
+    <message>
         <source>Project with Options…</source>
-        <translation>Projektas su parinktimis…</translation>
+        <translation>Projektuoti su parinktimis…</translation>
     </message>
     <message>
         <source>Projects the picks together, previewed, with Projection Link and other options</source>
@@ -24786,7 +25301,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Project Again</source>
-        <translation>Projektas vėl</translation>
+        <translation>Projektuoti iš naujo</translation>
     </message>
     <message>
         <source>Projects again what no longer follows, keeping its constraints</source>
@@ -24799,6 +25314,38 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>The edge on the curve that takes the place of the gone source; the pointer over a row shows it</source>
         <translation>Kreivės kraštas, kuris užima dingusio šaltinio vietą; žymiklis virš eilutės rodo jį</translation>
+    </message>
+    <message>
+        <source>Project Sketch Again</source>
+        <translation>Projektuoti eskizą iš naujo</translation>
+    </message>
+    <message>
+        <source>Brings a projected earlier sketch up to date, or follows another in its place</source>
+        <translation>Atnaujina suprojektuotą ankstesnį eskizą arba vietoj jo seka kitą</translation>
+    </message>
+    <message>
+        <source>Projected Sketch</source>
+        <translation>Suprojektuotas eskizas</translation>
+    </message>
+    <message>
+        <source>The earlier sketch projected whole into this one</source>
+        <translation>Ankstesnis eskizas, visas suprojektuotas į šį</translation>
+    </message>
+    <message>
+        <source>Replacement</source>
+        <translation>Pakaitalas</translation>
+    </message>
+    <message>
+        <source>An earlier sketch to follow instead; empty: the projected sketch as it is now</source>
+        <translation>Ankstesnis eskizas, kurį reikia sekti vietoj to; tuščia: suprojektuotas eskizas tokį, koks jis dabar</translation>
+    </message>
+    <message>
+        <source>%1 (%2 of %3)</source>
+        <translation>%1 (%2 iš %3)</translation>
+    </message>
+    <message>
+        <source>This sketch projects no earlier sketch as a whole</source>
+        <translation>Šis eskizas neprojektuoja jokio ankstesnio eskizo kaip visumos</translation>
     </message>
     <message>
         <source>Convert to Unlinked Sketch Geometry</source>
@@ -25706,7 +26253,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Sketch Dimension</source>
-        <translation>Sketch dimensija</translation>
+        <translation>Eskizo matmuo</translation>
     </message>
     <message>
         <source>Dimensions what is picked: a length, distance, angle, radius or diameter</source>
@@ -26397,6 +26944,14 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Sujungti: sekcijos sklandžiai sujungtos kreivės sudaro vieną veidą; Išlaikyti: viena veido kreivė</translation>
     </message>
     <message>
+        <source>A loft has a centerline or rails, not both: remove the rails or clear the centerline.</source>
+        <translation>Profilių sujungimas turi centrinę liniją arba bėgius, bet ne abu: pašalinkite bėgius arba išvalykite centrinę liniją.</translation>
+    </message>
+    <message>
+        <source>A loft of sketch curves or edges has no centerline: clear the centerline, or select profiles and faces.</source>
+        <translation>Eskizo kreivių ar briaunų profilių sujungimas neturi centrinės linijos: išvalykite centrinę liniją arba pasirinkite profilius ir sienas.</translation>
+    </message>
+    <message>
         <source>Whole Opening</source>
         <translation>Visas atidarymas</translation>
     </message>
@@ -26773,10 +27328,6 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Ribos kreivės</translation>
     </message>
     <message>
-        <source>Sketch curves round the loop, of one sketch or several, 3D sketches too</source>
-        <translation>Sketch kreivės aplink kilpą, vieno eskizo ar kelių, 3D eskizų taip pat</translation>
-    </message>
-    <message>
         <source>Tangent to Sketch Plane</source>
         <translation>Tangentas į eskizo plokštumą</translation>
     </message>
@@ -26787,10 +27338,6 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Guide Curves</source>
         <translation>Kreivės vadovas</translation>
-    </message>
-    <message>
-        <source>Sketch curves inside the loop that the surface runs through, without bounding or splitting it</source>
-        <translation>Sketch kreivės viduje kilpos, kurią paviršius eina per, be ribų ar padalinti jį</translation>
     </message>
     <message>
         <source>Portions to Keep</source>
@@ -26829,6 +27376,30 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Pasirinkite eskizo kreives ir briaunas kaip skerspjūvius arba profilius ir sienas; ne abiejų rūšių kartu. Taškas gali būti pirmas arba paskutinis su bet kuriais.</translation>
     </message>
     <message>
+        <source>Pick a curve of Curves One Way or Crossing Curves in each Own Continuity row.</source>
+        <translation>Kiekvienoje eilutėje Savas tęstinumas pasirinkite kreivę iš Kreivės viena kryptimi arba Kreivių kirtimas.</translation>
+    </message>
+    <message>
+        <source>Give each curve its own continuity in one row only.</source>
+        <translation>Kiekvienai kreivei savą tęstinumą nurodykite tik vienoje eilutėje.</translation>
+    </message>
+    <message>
+        <source>Pick a face beside the edge, of the edge&apos;s body.</source>
+        <translation>Pasirinkite sieną greta briaunos, priklausančią tos briaunos kūnui.</translation>
+    </message>
+    <message>
+        <source>Pick the face that the curve meets.</source>
+        <translation>Pasirinkite sieną, su kuria kreivė susitinka.</translation>
+    </message>
+    <message>
+        <source>Sketch curves round the loop, 3D sketches too, or whole curve features such as blend curves</source>
+        <translation>Eskizo kreivės aplink kilpą, taip pat 3D eskizai, arba ištisos kreivės operacijos, pavyzdžiui, maišymo kreivės</translation>
+    </message>
+    <message>
+        <source>Sketch curves or curve features inside the loop that the surface runs through, not bounding it</source>
+        <translation>Eskizo kreivės arba kreivės operacijos kilpos viduje, per kurias eina paviršius ir kurios jo neriboja</translation>
+    </message>
+    <message>
         <source>Edges round the loop, of one body or several, open edges of surface bodies too</source>
         <translation>Kilpos kraštai iš vieno ar kelių kūnų, taip pat atviri paviršinių kūnų kraštai</translation>
     </message>
@@ -26863,6 +27434,34 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Chains of edges that meet the surface otherwise than Edge Continuity says</source>
         <translation>Kraštų grandinės, kurios su paviršiumi jungiasi kitaip, nei nurodo Kraštų tęstinumas</translation>
+    </message>
+    <message>
+        <source>Curve</source>
+        <translation>Kreivė</translation>
+    </message>
+    <message>
+        <source>The first or the last of Curves One Way or of Crossing Curves</source>
+        <translation>Pirmoji arba paskutinė iš Kreivės viena kryptimi arba iš Kreivių kirtimas</translation>
+    </message>
+    <message>
+        <source>The face the curve meets: beside an edge, or along a sketch curve or curve feature</source>
+        <translation>Siena, su kuria kreivė susitinka: greta briaunos arba išilgai eskizo kreivės ar kreivės elemento</translation>
+    </message>
+    <message>
+        <source>How the surface meets the face along this curve</source>
+        <translation>Kaip paviršius susitinka su siena išilgai šios kreivės</translation>
+    </message>
+    <message>
+        <source>Add Curve</source>
+        <translation>Pridėti kreivę</translation>
+    </message>
+    <message>
+        <source>Curve %1</source>
+        <translation>Kreivė %1</translation>
+    </message>
+    <message>
+        <source>Outer curves that meet a face tangent or with curvature</source>
+        <translation>Išorinės kreivės, susitinkančios su siena liestine arba su kreivumu</translation>
     </message>
     <message>
         <source>Select two curves or more one way.</source>
@@ -26982,7 +27581,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Sweep</source>
-        <translation>Šlavimas</translation>
+        <translation>Ištempti išilgai trajektorijos</translation>
     </message>
     <message>
         <source>Sweeps profiles along a path, optionally guided by a rail or a surface</source>
@@ -27081,8 +27680,16 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Kiek toli kyla: 1 išskrenda maždaug tokiu tempu, kokiu sekcijos yra atskirtos (nuo 0 iki 10)</translation>
     </message>
     <message>
+        <source>A closed loft takes no start or end condition: choose Free, or clear Closed.</source>
+        <translation>Uždaram profilių sujungimui pradžios ar pabaigos sąlyga netaikoma: pasirinkite Laisvas arba išvalykite Uždaryta.</translation>
+    </message>
+    <message>
+        <source>A ruled loft takes no start or end condition: choose Free, or clear Ruled.</source>
+        <translation>Profilių sujungimui su Reguliarus pradžios ar pabaigos sąlyga netaikoma: pasirinkite Laisvas arba išvalykite Reguliarus.</translation>
+    </message>
+    <message>
         <source>Loft</source>
-        <translation>Oras</translation>
+        <translation>Sujungti profilius</translation>
     </message>
     <message>
         <source>A solid through sections in order: profiles, faces, and points at the ends</source>
@@ -27106,11 +27713,11 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Web</source>
-        <translation>Žiniatinklis</translation>
+        <translation>Sienelė</translation>
     </message>
     <message>
         <source>Rib</source>
-        <translation>Šonkauliai</translation>
+        <translation>Standumo briauna</translation>
     </message>
     <message>
         <source>Thin walls along sketch curves, grown along the sketch normal</source>
@@ -27501,20 +28108,12 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>Kreivė ant veido</translation>
     </message>
     <message>
-        <source>A free curve through points picked on a face, lying on the face</source>
-        <translation>Laisva kreivė per taškus, pasirinktus ant veido, gulinčio ant veido</translation>
+        <source>A free curve on one face or several that meet, through points picked on them</source>
+        <translation>Laisva kreivė vienoje arba keliose besijungiančiose sienose per ant jų pasirinktus taškus</translation>
     </message>
     <message>
-        <source>The face the curve lies on, and the points it runs through, clicked on it</source>
-        <translation>Kreivės paviršius ir taškai, per kuriuos ji eina, paspaudus ant jo</translation>
-    </message>
-    <message numerus="yes">
-        <source>1 face, %n point(s)</source>
-        <translation>
-            <numerusform>1 siena, %n taškas</numerusform>
-            <numerusform>1 siena, %n taškai</numerusform>
-            <numerusform>1 siena, %n taškų</numerusform>
-        </translation>
+        <source>One face, or several of one body meeting at edges, the curve lies on; click its points on them</source>
+        <translation>Viena siena arba kelios vieno kūno sienos, besijungiančios briaunomis, ant kurių yra kreivė; spustelėkite jos taškus ant jų</translation>
     </message>
     <message>
         <source>How the start meets another curve: at its end, along it, or with its curvature too</source>
@@ -27559,6 +28158,10 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>Click the face at two points or more where the curve runs.</source>
         <translation>Spustelėkite paviršių dviejuose ar daugiau taškų, kur eina kreivė.</translation>
+    </message>
+    <message>
+        <source>Pick faces of one body: the curve lies on faces that meet at edges.</source>
+        <translation>Pasirinkite vieno kūno sienas: kreivė yra ant sienų, besijungiančių briaunomis.</translation>
     </message>
     <message>
         <source>Offset Curve</source>
@@ -29522,6 +30125,34 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>tinkami: %1, netinkami: %2, nesukurti: %3</translation>
     </message>
     <message>
+        <source>The bodies only: the part&apos;s feature history was not read.</source>
+        <translation>Tik kūnai: dalies modeliavimo operacijų istorija nebuvo nuskaityta.</translation>
+    </message>
+    <message>
+        <source>The bodies only: the part&apos;s feature history was not read: %1.</source>
+        <translation>Tik kūnai: dalies modeliavimo operacijų istorija nebuvo nuskaityta: %1.</translation>
+    </message>
+    <message>
+        <source>%1 %2 of %3</source>
+        <translation>%1 %2 iš %3</translation>
+    </message>
+    <message>
+        <source>The part&apos;s feature history came in, its replay giving the stored bodies.&lt;br&gt;Features read (translated of read): %1.</source>
+        <translation>Dalies modeliavimo operacijų istorija įkelta, ją atkūrus gauti išsaugoti kūnai.&lt;br&gt;Nuskaitytos operacijos (konvertuota iš nuskaitytų): %1.</translation>
+    </message>
+    <message>
+        <source>The bodies only: the part&apos;s feature history is not used: %1.&lt;br&gt;Features read (translated of read): %2.</source>
+        <translation>Tik kūnai: dalies modeliavimo operacijų istorija nenaudojama: %1.&lt;br&gt;Nuskaitytos operacijos (konvertuota iš nuskaitytų): %2.</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;Not translated:</source>
+        <translation>&lt;br&gt;Nekonvertuota:</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;&amp;nbsp;&amp;nbsp;and %1 more not translated</source>
+        <translation>&lt;br&gt;&amp;nbsp;&amp;nbsp;ir dar nekonvertuota: %1</translation>
+    </message>
+    <message>
         <source>%1 bodies, the shapes FreeCAD stored (the history was not imported).</source>
         <translation>%1 kūnai, formos FreeCAD saugomi (istorija nebuvo importuojama).</translation>
     </message>
@@ -29578,6 +30209,14 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
         <translation>%1 (ne MitCad bibliotekoje: kūnai išlaiko numatytąjį)</translation>
     </message>
     <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file: %5.&lt;br&gt;%6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (dalis, %2, konfigūracija %3)&lt;br&gt;Faile išsaugoti kūnai (%4): %5.&lt;br&gt;%6</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file, one base feature: %5.&lt;br&gt;%6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (dalis, %2, konfigūracija %3)&lt;br&gt;Faile išsaugoti kūnai (%4), viena bazinė operacija: %5.&lt;br&gt;%6</translation>
+    </message>
+    <message>
         <source>none</source>
         <translation>neturi</translation>
     </message>
@@ -29596,10 +30235,6 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (assembly, %2)&lt;br&gt;%3; %4 sub-assemblies, %5 occurrences placed.&lt;br&gt;Checked against the file: %6 of %7 parts&apos; bodies lie within the boxes it stores for them.&lt;br&gt;The parts&apos; bodies only: their feature history is not imported.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (sąranka, %2)&lt;br&gt;%3; posąrankų: %4, padėta egzempliorių: %5.&lt;br&gt;Patikrinta pagal failą: %6 iš %7 detalių kūnai yra dėžėse, kurias failas jiems saugo.&lt;br&gt;Tik detalių kūnai: jų modeliavimo operacijų istorija neimportuojama.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file, one base feature: %5.&lt;br&gt;The bodies only: the part&apos;s feature history is not imported.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt; (detalė, %2, konfigūracija %3)&lt;br&gt;Faile saugomų kūnų: %4, viena bazinė modeliavimo operacija: %5.&lt;br&gt;Tik kūnai: detalės modeliavimo operacijų istorija neimportuojama.</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2, view %3, from %4)&lt;br&gt;%5 products: %6.&lt;br&gt;%7 bodies, %8 features, %9 type shapes as components; %10 storey planes, %11 grid axes.&lt;br&gt;Checked against the file: %12 of %13 element volumes agree with its quantities.</source>
@@ -30311,7 +30946,7 @@ Patikrinkite interneto ryšį ir vėl atidarykite mokymo priemonę.</translation
     </message>
     <message>
         <source>Slicer Program</source>
-        <translation>Slicer programaName</translation>
+        <translation>Sluoksniavimo programa</translation>
     </message>
     <message>
         <source>Unknown design</source>
@@ -31747,7 +32382,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Perpendicular</source>
-        <translation>Stačiakampis</translation>
+        <translation>Statmenai</translation>
     </message>
     <message>
         <source>%1 not added: %2</source>
@@ -32118,16 +32753,20 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
         <translation>Tangentinis atstumas</translation>
     </message>
     <message>
+        <source>Arc Length</source>
+        <translation>Lanko ilgis</translation>
+    </message>
+    <message>
+        <source>Arc Angle</source>
+        <translation>Lanko kampas</translation>
+    </message>
+    <message>
         <source>Driven</source>
         <translation>Važiuoja</translation>
     </message>
     <message>
         <source>Driving</source>
         <translation>Vairavimas</translation>
-    </message>
-    <message>
-        <source>Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or vertex (projected onto the sketch plane), a sketch axis or the origin, or a Fit Point Spline&apos;s handle, then right-click for Driven.</source>
-        <translation>Sketch Dimension: pasirinkite liniją, apskritimą, lanką ar tašką, eskizą arba kūno kraštą ar viršūnę (projektuojamą ant eskizo plokštumos), eskizo ašį ar kilmę, arba Fit Point Spline rankeną, tada dešiniuoju pelės mygtuku spustelėkite Driven.</translation>
     </message>
     <message>
         <source>Sketch Dimension: pick another point or curve. Right-click: Driven.</source>
@@ -32254,12 +32893,24 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
         <translation>pasirinkti liniją arba lanką</translation>
     </message>
     <message>
-        <source>pick a point</source>
-        <translation>pasirinkti tašką</translation>
+        <source>a point and a line or arc, or two lines or arcs</source>
+        <translation>taškas ir linija ar lankas arba dvi linijos ar lankai</translation>
     </message>
     <message>
         <source>pick a line to mirror about or a point as the center</source>
         <translation>pasirinkti liniją, kurią norite atspindėti, arba tašką kaip centrą</translation>
+    </message>
+    <message>
+        <source>Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or vertex (projected onto the sketch plane), a sketch axis or the origin, a Fit Point Spline&apos;s handle or a control polygon segment, then right-click for Driven.</source>
+        <translation>Eskizo matmuo: pasirinkite liniją, apskritimą, lanką arba tašką – eskizo arba kūno briauną ar viršūnę (projektuojamą į eskizo plokštumą), eskizo ašį ar koordinačių pradžią, splaino per taškus rankenėlę arba valdymo daugiakampio segmentą, tada spustelėkite dešiniuoju pelės klavišu, kad gautumėte varomąjį matmenį.</translation>
+    </message>
+    <message>
+        <source>it does not take a control polygon segment</source>
+        <translation>jis nepriima valdymo daugiakampio segmento</translation>
+    </message>
+    <message>
+        <source>pick a line or a control polygon segment</source>
+        <translation>pasirinkite liniją arba valdymo daugiakampio segmentą</translation>
     </message>
     <message>
         <source>pick a curve of the first one&apos;s kind</source>
@@ -32284,6 +32935,10 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     <message>
         <source>%1 does not take that: %2</source>
         <translation>%1 nepriima, kad: %2</translation>
+    </message>
+    <message>
+        <source>%1 added: the midpoints of the two curves coincide.</source>
+        <translation>Pridėta %1: abiejų kreivių vidurio taškai sutampa.</translation>
     </message>
     <message>
         <source>it takes body edges only of a visible body before the sketch</source>
@@ -32312,10 +32967,6 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     <message>
         <source>a line or a spline handle, or two points or midpoints</source>
         <translation>linijos arba spline rankenėlė, arba du taškai ar vidurinius taškus</translation>
-    </message>
-    <message>
-        <source>a point and a line or arc</source>
-        <translation>taškas ir linija arba lankas</translation>
     </message>
     <message>
         <source>a line to mirror about or a point as the center</source>
@@ -32383,7 +33034,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Fix/Unfix</source>
-        <translation>Ištaisyti / Atstatyti</translation>
+        <translation>Fiksuoti/atlaisvinti</translation>
     </message>
     <message>
         <source>Horizontal</source>
@@ -32935,7 +33586,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Addressed</source>
-        <translation>Adresuota</translation>
+        <translation>Atsakyta</translation>
     </message>
     <message>
         <source>Open, waiting for your answer</source>
@@ -32943,7 +33594,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Open</source>
-        <translation>Atidaryti</translation>
+        <translation>Atviras</translation>
     </message>
     <message>
         <source>%1, target gone</source>
@@ -32963,11 +33614,11 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Resolution</source>
-        <translation>Rezoliucija</translation>
+        <translation>Sprendimas</translation>
     </message>
     <message>
         <source>Resolution by %1</source>
-        <translation>Rezoliucija iki %1</translation>
+        <translation>Sprendimo autorius: %1</translation>
     </message>
     <message>
         <source>Comment %1 (%2), %3: %4</source>
@@ -32983,7 +33634,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Resolution: %1</source>
-        <translation>Skiriamoji geba: %1</translation>
+        <translation>Sprendimas: %1</translation>
     </message>
     <message numerus="yes">
         <source>%n image(s) in the Comments panel</source>
@@ -33490,8 +34141,8 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
         <translation>Nėra renderavimo darbuotojo šalia MitCad</translation>
     </message>
     <message>
-        <source>Rendered frames use the render settings of Render Image</source>
-        <translation>Atvaizduoti rėmeliai naudoja atvaizdavimo nustatymus Render Image</translation>
+        <source>Rendered, or the view&apos;s style in a rendered view: rendered as Render Image does</source>
+        <translation>Atvaizduota, arba rodinio stilius atvaizduotame rodinyje: atvaizduojama taip, kaip tai daro Atvaizduoti paveikslėlį</translation>
     </message>
     <message>
         <source>St&amp;yle:</source>
@@ -33506,8 +34157,8 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
         <translation>Sekite dalis</translation>
     </message>
     <message>
-        <source>Follow the parts moves and zooms evenly from the first frame&apos;s fit to the last&apos;s</source>
-        <translation>Sekti dalių judėjimą ir priartinimą tolygiai nuo pirmojo kadrų sujungimo iki paskutinio</translation>
+        <source>Follow the parts keeps the moving parts in the frame</source>
+        <translation>Sekite dalis laiko judančias dalis kadre</translation>
     </message>
     <message>
         <source>Framin&amp;g:</source>
@@ -33616,6 +34267,10 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     <message>
         <source>Could not export the animation at frame %1: %2</source>
         <translation>Nepavyko eksportuoti animacijos rėme %1: %2</translation>
+    </message>
+    <message>
+        <source>Framing the parts…</source>
+        <translation>Dalių įrėminimas…</translation>
     </message>
     <message>
         <source>Could not follow the parts: no body is shown.</source>
@@ -33841,6 +34496,146 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
         <source>threads per inch</source>
         <translation>sriegių vienam coliui</translation>
     </message>
+    <message>
+        <source>Measured Parameter</source>
+        <translation>Išmatuotas parametras</translation>
+    </message>
+    <message>
+        <source>A value measured in the design, kept in a read-only parameter later features use</source>
+        <translation>Projekte išmatuota reikšmė, laikoma tik skaitomame parametre, kurį naudoja vėlesnės funkcijos</translation>
+    </message>
+    <message>
+        <source>What is measured: one pick, or several edges or faces for a total</source>
+        <translation>Kas matuojama: vienas pasirinkimas arba kelios briaunos ar sienos bendrai sumai</translation>
+    </message>
+    <message>
+        <source>What the distance or the angle is measured to</source>
+        <translation>Iki ko matuojamas atstumas ar kampas</translation>
+    </message>
+    <message>
+        <source>Which value of the picks the parameter keeps</source>
+        <translation>Kurią pasirinkimų reikšmę parametras išsaugo</translation>
+    </message>
+    <message>
+        <source>Pick what to measure</source>
+        <translation>Pasirinkite, ką matuoti</translation>
+    </message>
+    <message>
+        <source>Pick what the distance or the angle is measured to</source>
+        <translation>Pasirinkite, iki ko matuoti atstumą ar kampą</translation>
+    </message>
+    <message>
+        <source>Sketch curves, fixed planes and frames cannot be measured here</source>
+        <translation>Eskizo kreivių, fiksuotų plokštumų ir koordinačių sistemų čia matuoti negalima</translation>
+    </message>
+    <message>
+        <source>Make a measured parameter from a value of Measure</source>
+        <translation>Sukurti išmatuotą parametrą iš priemonės Priemonė reikšmės</translation>
+    </message>
+    <message>
+        <source>Parameter %1, read-only</source>
+        <translation>Parametras %1, tik skaitomas</translation>
+    </message>
+    <message>
+        <source>Parameter %1 = %2, read-only</source>
+        <translation>Parametras %1 = %2, tik skaitomas</translation>
+    </message>
+    <message>
+        <source>Make Parameter</source>
+        <translation>Sukurti parametrą</translation>
+    </message>
+    <message>
+        <source>Type a name for the parameter.</source>
+        <translation>Įveskite parametro pavadinimą.</translation>
+    </message>
+    <message>
+        <source>Make Parameter…</source>
+        <translation>Sukurti parametrą…</translation>
+    </message>
+    <message>
+        <source>Fixed Plane tilts faces about a plane; Parting Line drafts them from edges of the body</source>
+        <translation>Fiksuota plokštuma palenkia sienas apie plokštumą; Skirties linija suteikia joms nuolydį nuo kūno briaunų</translation>
+    </message>
+    <message>
+        <source>Knurl</source>
+        <translation>Rievinimas</translation>
+    </message>
+    <message>
+        <source>A knurled grip on the round side of a shaft: straight, diagonal or crossed</source>
+        <translation>Rievėtas gniaužtų paviršius ant veleno apvalios pusės: tiesus, įstrižas arba kryžminis</translation>
+    </message>
+    <message>
+        <source>Round sides of shafts: cylindrical faces on the outside</source>
+        <translation>Velenų apvalios pusės: išorinės cilindrinės sienos</translation>
+    </message>
+    <message>
+        <source>The grooves along the axis, winding left or right, or both crossing</source>
+        <translation>Grioveliai išilgai ašies, sukti į kairę ar dešinę arba abu susikertantys</translation>
+    </message>
+    <message>
+        <source>Across the grooves; the teeth are rounded to close round the face</source>
+        <translation>Skersai griovelių; dantys užapvalinami, kad apjuostų sieną</translation>
+    </message>
+    <message>
+        <source>Custom Pitch</source>
+        <translation>Pasirinktinis žingsnis</translation>
+    </message>
+    <message>
+        <source>Measured From</source>
+        <translation>Matuojama nuo</translation>
+    </message>
+    <message>
+        <source>The end of the face the offset is measured from</source>
+        <translation>Sienos galas, nuo kurio matuojamas nuokrypis</translation>
+    </message>
+    <message>
+        <source>Profile %1 is a point the panel cannot pick.</source>
+        <translation>Profilis %1 yra taškas, kurio skydelis negali pasirinkti.</translation>
+    </message>
+    <message>
+        <source>Section %1 is a point the panel cannot pick.</source>
+        <translation>Skirsnis %1 yra taškas, kurio skydelis negali pasirinkti.</translation>
+    </message>
+    <message>
+        <source>Profile %1 is a profile of curves the panel cannot show: its curves are chained differently or keep only portions of curves.</source>
+        <translation>Profilis %1 yra kreivių profilis, kurio skydelis negali parodyti: jo kreivės sujungtos kitaip arba išsaugo tik kreivių dalis.</translation>
+    </message>
+    <message>
+        <source>Section %1 is a profile of curves, which the panel cannot show.</source>
+        <translation>Skirsnis %1 yra kreivių profilis, kurio skydelis negali parodyti.</translation>
+    </message>
+    <message>
+        <source>Section %1 is a chain of edges the panel cannot show.</source>
+        <translation>Skirsnis %1 yra briaunų grandinė, kurios skydelis negali parodyti.</translation>
+    </message>
+    <message>
+        <source>Section %1 holds sketch curves the panel cannot show.</source>
+        <translation>Skirsnyje %1 yra eskizo kreivių, kurių skydelis negali parodyti.</translation>
+    </message>
+    <message>
+        <source>Profile %1 is an input the panel cannot show.</source>
+        <translation>Profilis %1 yra įvestis, kurios skydelis negali parodyti.</translation>
+    </message>
+    <message>
+        <source>Section %1 is an input the panel cannot show.</source>
+        <translation>Skirsnis %1 yra įvestis, kurios skydelis negali parodyti.</translation>
+    </message>
+    <message>
+        <source>Rail %1 is a path of fixed geometry, which the panel cannot pick.</source>
+        <translation>Geležinkelis %1 yra fiksuotos geometrijos kelias, kurio skydelis negali pasirinkti.</translation>
+    </message>
+    <message>
+        <source>Rail %1 holds curves or edges the panel cannot show.</source>
+        <translation>Geležinkelyje %1 yra kreivių ar briaunų, kurių skydelis negali parodyti.</translation>
+    </message>
+    <message>
+        <source>The centerline is a path of fixed geometry, which the panel cannot pick.</source>
+        <translation>Centrinė linija yra fiksuotos geometrijos kelias, kurio skydelis negali pasirinkti.</translation>
+    </message>
+    <message>
+        <source>The centerline holds curves or edges the panel cannot show.</source>
+        <translation>Centrinėje linijoje yra kreivių ar briaunų, kurių skydelis negali parodyti.</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -33893,7 +34688,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     <name>RecentEntries</name>
     <message>
         <source>Design</source>
-        <translation>Dizainas</translation>
+        <translation>Modelis</translation>
     </message>
     <message>
         <source>Local project</source>
@@ -33962,7 +34757,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>There are no shots yet: save one in the Frame stage.</source>
-        <translation>Nėra kadrų dar: išsaugoti vieną į Frame etape.</translation>
+        <translation>Kadrų dar nėra: išsaugokite kadrą etape Rėmas.</translation>
     </message>
     <message>
         <source>There is no folder for the images: save the design or choose a folder.</source>
@@ -33987,12 +34782,148 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
 <context>
     <name>RibbonLabel</name>
     <message>
+        <source>Add Light</source>
+        <translation>Pridėti šviesą</translation>
+    </message>
+    <message>
+        <source>3D Roughing</source>
+        <translation>3D grubus</translation>
+    </message>
+    <message>
+        <source>Turn Roughing</source>
+        <translation>Grubus tekin.</translation>
+    </message>
+    <message>
+        <source>Gear Drive</source>
+        <translation>Krumpliaračiai</translation>
+    </message>
+    <message>
+        <source>Midplane</source>
+        <translation>Vidurinė pl.</translation>
+    </message>
+    <message>
+        <source>Offset Curve</source>
+        <translation>Posl. kreivė</translation>
+    </message>
+    <message>
+        <source>Casework</source>
+        <translation>Korpusas</translation>
+    </message>
+    <message>
+        <source>Finger Joint</source>
+        <translation>Pirštų jungtis</translation>
+    </message>
+    <message>
+        <source>End Cap</source>
+        <translation>Dangtelis</translation>
+    </message>
+    <message>
+        <source>Cut List</source>
+        <translation>Pjovimo sąr.</translation>
+    </message>
+    <message>
+        <source>Rotate 90°</source>
+        <translation>Pasukti 90°</translation>
+    </message>
+    <message>
+        <source>Base View</source>
+        <translation>Pagrindinis</translation>
+    </message>
+    <message>
+        <source>Explode</source>
+        <translation>Sprogti</translation>
+    </message>
+    <message>
+        <source>Revolve</source>
+        <translation>Sukti apie ašį</translation>
+    </message>
+    <message>
+        <source>Fix/Unfix</source>
+        <translation>Fiksuoti</translation>
+    </message>
+    <message>
+        <source>Contour</source>
+        <translation>Kontūrai</translation>
+    </message>
+    <message>
+        <source>Patch</source>
+        <translation>Patch</translation>
+    </message>
+    <message>
+        <source>Timber</source>
+        <translation>Mediena</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Išvaizda</translation>
+    </message>
+    <message>
+        <source>Rendered</source>
+        <translation>Atvaizduota</translation>
+    </message>
+    <message>
+        <source>Units</source>
+        <translation>Vienetai</translation>
+    </message>
+    <message>
+        <source>Plates</source>
+        <translation>Plokštės</translation>
+    </message>
+    <message>
+        <source>Joint</source>
+        <translation>Jungtis</translation>
+    </message>
+    <message>
+        <source>Chamfer</source>
+        <translation>Nusklembti</translation>
+    </message>
+    <message>
+        <source>Coincident</source>
+        <translation>Sutapimas</translation>
+    </message>
+    <message>
+        <source>Parallel</source>
+        <translation>Lygiagrečiai</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>Tangentas</translation>
+    </message>
+    <message>
+        <source>Connector</source>
+        <translation>Jungtis</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>Apversti</translation>
+    </message>
+    <message>
+        <source>Welds</source>
+        <translation>Suvirinimai</translation>
+    </message>
+    <message>
+        <source>Save Shot</source>
+        <translation>Išsaugoti</translation>
+    </message>
+    <message>
+        <source>Look Through</source>
+        <translation>Žiūrėti</translation>
+    </message>
+    <message>
+        <source>Pick Up</source>
+        <translation>Pasiimti</translation>
+    </message>
+    <message>
+        <source>Bead</source>
+        <translation>Įspaudas</translation>
+    </message>
+    <message>
         <source>Mount</source>
         <translation>Montuoti</translation>
     </message>
     <message>
         <source>Sketch</source>
-        <translation>Sketch</translation>
+        <translation>Eskizas</translation>
     </message>
     <message>
         <source>Appearances</source>
@@ -34000,19 +34931,19 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>New Setup</source>
-        <translation>Naujas nustatymas</translation>
+        <translation>Nustatymas</translation>
     </message>
     <message>
         <source>Auto Constrain</source>
-        <translation>Automatinis apribojimas</translation>
+        <translation>Apriboti aut.</translation>
     </message>
     <message>
         <source>Fasteners</source>
-        <translation>Tvirtinimo elementai</translation>
+        <translation>Tvirtinimai</translation>
     </message>
     <message>
         <source>Press Pull</source>
-        <translation>Paspauskite traukti</translation>
+        <translation>Stumti/traukti</translation>
     </message>
     <message>
         <source>Section</source>
@@ -34024,11 +34955,11 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Wood Joint</source>
-        <translation>Medienos jungtis</translation>
+        <translation>Med. jungtis</translation>
     </message>
     <message>
         <source>Send to Slicer</source>
-        <translation>Siųsti į „Slicer“</translation>
+        <translation>Į „Slicer“</translation>
     </message>
     <message>
         <source>Offset</source>
@@ -34056,7 +34987,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Extrude</source>
-        <translation>Ekstruzija</translation>
+        <translation>Išstumti</translation>
     </message>
     <message>
         <source>Flat</source>
@@ -34072,7 +35003,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Floor/Roof</source>
-        <translation>Grindys / stogas</translation>
+        <translation>Grind./stogas</translation>
     </message>
     <message>
         <source>Spacing</source>
@@ -34148,15 +35079,15 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Fillet</source>
-        <translation>Filė</translation>
+        <translation>Užapvalinimas</translation>
     </message>
     <message>
         <source>Horiz/Vert</source>
-        <translation>Horizontalus/Žalias</translation>
+        <translation>Horiz./vert.</translation>
     </message>
     <message>
         <source>Perpend.</source>
-        <translation>Perpendikulinė.</translation>
+        <translation>Statmenai</translation>
     </message>
     <message>
         <source>Finish</source>
@@ -34172,7 +35103,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Flat View</source>
-        <translation>Plokščias vaizdas</translation>
+        <translation>Išklotinė</translation>
     </message>
     <message>
         <source>Projected</source>
@@ -34216,7 +35147,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Edge Break</source>
-        <translation>Kraštų pertrauka</translation>
+        <translation>Krašto būklė</translation>
     </message>
     <message>
         <source>Nest</source>
@@ -34288,7 +35219,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>On Face</source>
-        <translation>Ant veido</translation>
+        <translation>Ant sienos</translation>
     </message>
     <message>
         <source>Blend</source>
@@ -34759,12 +35690,80 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
         <source>Items under the pointer</source>
         <translation>Elementai po žymekliu</translation>
     </message>
+    <message>
+        <source>%1: unavailable</source>
+        <translation>%1: nepasiekiama</translation>
+    </message>
+    <message>
+        <source>%1: unavailable (%2)</source>
+        <translation>%1: nepasiekiama (%2)</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Masė</translation>
+    </message>
+    <message>
+        <source>no material</source>
+        <translation>nėra medžiagos</translation>
+    </message>
+    <message>
+        <source>a body has no material</source>
+        <translation>kūnas neturi medžiagos</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Medžiaga</translation>
+    </message>
+    <message>
+        <source>Mixed</source>
+        <translation>Mišrios</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>nėra</translation>
+    </message>
+    <message>
+        <source>Total length</source>
+        <translation>Bendras ilgis</translation>
+    </message>
+    <message>
+        <source>Total length of edges</source>
+        <translation>Bendras briaunų ilgis</translation>
+    </message>
+    <message>
+        <source>Total length of curves</source>
+        <translation>Bendras kreivių ilgis</translation>
+    </message>
+    <message>
+        <source>Total area</source>
+        <translation>Bendras plotas</translation>
+    </message>
+    <message>
+        <source>Total area of faces</source>
+        <translation>Bendras sienų plotas</translation>
+    </message>
+    <message>
+        <source>Total area of profiles</source>
+        <translation>Bendras profilių plotas</translation>
+    </message>
+    <message>
+        <source>Total area of bodies</source>
+        <translation>Bendras kūnų plotas</translation>
+    </message>
+    <message>
+        <source>Total volume</source>
+        <translation>Bendras tūris</translation>
+    </message>
+    <message>
+        <source>Total mass</source>
+        <translation>Bendra masė</translation>
+    </message>
 </context>
 <context>
     <name>SelectionKind</name>
     <message>
         <source>face</source>
-        <translation>veidas</translation>
+        <translation>siena</translation>
     </message>
     <message>
         <source>faces</source>
@@ -34780,7 +35779,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>edge</source>
-        <translation>kraštas</translation>
+        <translation>briauna</translation>
     </message>
     <message>
         <source>edges</source>
@@ -35177,7 +36176,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>On Face</source>
-        <translation>Ant veido</translation>
+        <translation>Ant sienos</translation>
     </message>
     <message>
         <source>%1: %2</source>
@@ -35297,7 +36296,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Perpendicular</source>
-        <translation>Stačiakampis</translation>
+        <translation>Statmenai</translation>
     </message>
     <message>
         <source>Angle</source>
@@ -35354,6 +36353,18 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     <message>
         <source>Tangent Magnitude</source>
         <translation>Tangentinis dydis</translation>
+    </message>
+    <message>
+        <source>Select a control polygon segment and a line, an arc or circle (its normal) or another segment.</source>
+        <translation>Pasirinkite valdymo daugiakampio segmentą ir liniją, lanką ar apskritimą (jo normalę) arba kitą segmentą.</translation>
+    </message>
+    <message>
+        <source>Select a control polygon segment and a line or another segment.</source>
+        <translation>Pasirinkite valdymo daugiakampio segmentą ir liniją arba kitą segmentą.</translation>
+    </message>
+    <message>
+        <source>A control polygon segment takes Length, Delta X, Y and Z, Angle, Parallel, Perpendicular, Equal and the axis alignments.</source>
+        <translation>Valdymo daugiakampio segmentui galima taikyti Ilgis, Delta X, Y ir Z, Kampas, Lygiagrečiai, Statmenai, Lygus ir lygiavimą pagal ašį.</translation>
     </message>
     <message>
         <source>%1 and %2 are coincident already</source>
@@ -35470,6 +36481,14 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     <message>
         <source>%1 and %2 share no end: select the point where they join too.</source>
         <translation>%1 ir %2 neturi pabaigos: pasirinkite tašką, kur jie taip pat jungiasi.</translation>
+    </message>
+    <message>
+        <source>Select one control polygon segment: its true length.</source>
+        <translation>Pasirinkite vieną valdymo daugiakampio segmentą: jo tikrasis ilgis.</translation>
+    </message>
+    <message>
+        <source>Select one control polygon segment: the signed offset from its first point to its second.</source>
+        <translation>Pasirinkite vieną valdymo daugiakampio segmentą: poslinkis su ženklu nuo pirmojo jo taško iki antrojo.</translation>
     </message>
     <message>
         <source>Select one line: its true length.</source>
@@ -35692,12 +36711,24 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
         <translation>Normali kryptis</translation>
     </message>
     <message>
+        <source>Segment axis alignment</source>
+        <translation>Segmento lygiavimas pagal ašį</translation>
+    </message>
+    <message>
+        <source>Segment direction alignment</source>
+        <translation>Segmento krypties lygiavimas</translation>
+    </message>
+    <message>
         <source>Offset</source>
         <translation>Nuokrypis</translation>
     </message>
     <message>
         <source>In-plane dimension</source>
         <translation>Plokštumoje esantis matmuo</translation>
+    </message>
+    <message>
+        <source>Segment Length</source>
+        <translation>Segmento ilgis</translation>
     </message>
     <message>
         <source>Dimension</source>
@@ -36482,11 +37513,11 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>grounded</source>
-        <translation>įžemintas</translation>
+        <translation>užfiksuotas</translation>
     </message>
     <message>
         <source>no longer grounded</source>
-        <translation>nebeprijungtas prie žemės</translation>
+        <translation>nebėra užfiksuotas</translation>
     </message>
     <message>
         <source>transparent</source>
@@ -36637,7 +37668,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Sketch</source>
-        <translation>Sketch</translation>
+        <translation>Eskizas</translation>
     </message>
     <message>
         <source>Shaded</source>
@@ -36849,7 +37880,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Assembly</source>
-        <translation>Surinkimas</translation>
+        <translation>Sąranka</translation>
     </message>
     <message>
         <source>MitCad Cloud</source>
@@ -36891,6 +37922,13 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
         <source>BOTTOM</source>
         <extracomment>A face of the view cube, in capitals; a short word that fits the face.</extracomment>
         <translation>APAČIA</translation>
+    </message>
+</context>
+<context>
+    <name>WeldLabel</name>
+    <message>
+        <source>Bead</source>
+        <translation>Suvirinimo siūlė</translation>
     </message>
 </context>
 <context>
@@ -36966,6 +38004,14 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     <message>
         <source>Radius</source>
         <translation>Spindulys</translation>
+    </message>
+    <message>
+        <source>Segment angle</source>
+        <translation>Segmento kampas</translation>
+    </message>
+    <message>
+        <source>Segment length</source>
+        <translation>Segmento ilgis</translation>
     </message>
     <message>
         <source>Spacing</source>
@@ -37084,7 +38130,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Chamfer</source>
-        <translation>Nuožulni</translation>
+        <translation>Nusklembti</translation>
     </message>
     <message>
         <source>Chamfer Angle</source>
@@ -37152,11 +38198,11 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Draft</source>
-        <translation>Projektas</translation>
+        <translation>Ištraukimo nuolydis</translation>
     </message>
     <message>
         <source>Draft Angle</source>
-        <translation>Projekto kampas</translation>
+        <translation>Ištraukimo nuolydžio kampas</translation>
     </message>
     <message>
         <source>End</source>
@@ -37200,7 +38246,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Fillet</source>
-        <translation>Filė</translation>
+        <translation>Užapvalinimas</translation>
     </message>
     <message>
         <source>Finger Width</source>
@@ -37264,7 +38310,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Hole Draft Angle</source>
-        <translation>Skylės brėžinio kampas</translation>
+        <translation>Skylės nuolydžio kampas</translation>
     </message>
     <message>
         <source>Included Angle</source>
@@ -37344,7 +38390,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Minimum Draft Angle</source>
-        <translation>Mažiausias traukos kampas</translation>
+        <translation>Mažiausias nuolydžio kampas</translation>
     </message>
     <message>
         <source>Minimum Thickness</source>
@@ -37476,7 +38522,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Rib Draft Angle</source>
-        <translation>Rib brėžinio kampas</translation>
+        <translation>Briaunos nuolydžio kampas</translation>
     </message>
     <message>
         <source>Rib Height</source>
@@ -37676,7 +38722,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Web</source>
-        <translation>Žiniatinklis</translation>
+        <translation>Sienelė</translation>
     </message>
     <message>
         <source>Weight</source>
@@ -37958,7 +39004,7 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Insert</source>
-        <translation>Įterpti</translation>
+        <translation>Pjovimo plokštelė</translation>
     </message>
     <message>
         <source>Empty: the diameter</source>
@@ -38437,6 +39483,10 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
         <translation>Pridėti nuosavybę</translation>
     </message>
     <message>
+        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
+        <translation>Automatiškai: masės, plotai ir tūriai gauna modelio dešimtainius skaitmenis, kitos vertės – tiek, kiek turi</translation>
+    </message>
+    <message>
         <source>Level</source>
         <translation>Lygis</translation>
     </message>
@@ -38455,6 +39505,10 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     <message>
         <source>Value</source>
         <translation>Reikšmė</translation>
+    </message>
+    <message>
+        <source>Decimals</source>
+        <translation>Dešimtainiai skaitmenys</translation>
     </message>
 </context>
 <context>
@@ -39897,12 +40951,12 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Unground</source>
-        <translation>Nemalti</translation>
+        <translation>Atlaisvinti</translation>
     </message>
     <message>
         <source>Ground</source>
         <comment>assembly: fix an occurrence in place</comment>
-        <translation>Žemė</translation>
+        <translation>Fiksuoti</translation>
     </message>
     <message>
         <source>Release from Pattern</source>
@@ -40088,7 +41142,11 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     </message>
     <message>
         <source>Project Again</source>
-        <translation>Projektas vėl</translation>
+        <translation>Projektuoti iš naujo</translation>
+    </message>
+    <message>
+        <source>Project Sketch Again</source>
+        <translation>Projektuoti eskizą iš naujo</translation>
     </message>
     <message>
         <source>Look At</source>
@@ -40105,6 +41163,10 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     <message>
         <source>Create Sketch</source>
         <translation>Sukurti eskizą</translation>
+    </message>
+    <message>
+        <source>Keep Screen Size</source>
+        <translation>Palikti ekrano dydį</translation>
     </message>
     <message>
         <source>Change Active Units</source>
@@ -40595,6 +41657,10 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
         <translation>Redaguoti funkciją</translation>
     </message>
     <message>
+        <source>Edit Hole Positions</source>
+        <translation>Redaguoti skylių padėtis</translation>
+    </message>
+    <message>
         <source>Re-attach…</source>
         <translation>Iš naujo pritvirtinti…</translation>
     </message>
@@ -40717,17 +41783,17 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     <message numerus="yes">
         <source>Ground %n Component(s)</source>
         <translation>
-            <numerusform>Įžeminti %n komponentą</numerusform>
-            <numerusform>Įžeminti %n komponentus</numerusform>
-            <numerusform>Įžeminti %n komponentų</numerusform>
+            <numerusform>Fiksuoti %n komponentą</numerusform>
+            <numerusform>Fiksuoti %n komponentus</numerusform>
+            <numerusform>Fiksuoti %n komponentų</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>Unground %n Component(s)</source>
         <translation>
-            <numerusform>Panaikinti %n komponento įžeminimą</numerusform>
-            <numerusform>Panaikinti %n komponentų įžeminimą</numerusform>
-            <numerusform>Panaikinti %n komponentų įžeminimą</numerusform>
+            <numerusform>Atlaisvinti %n komponentą</numerusform>
+            <numerusform>Atlaisvinti %n komponentus</numerusform>
+            <numerusform>Atlaisvinti %n komponentų</numerusform>
         </translation>
     </message>
     <message>
@@ -40761,6 +41827,22 @@ Laikydamiesi kartu, komponentai gauna: %2</translation>
     <message>
         <source>Component: %1</source>
         <translation>Komponentas: %1</translation>
+    </message>
+    <message>
+        <source>Set: the first of %1, mounted by a pattern</source>
+        <translation>Rinkinys: pirmasis iš %1, sumontuotas raštu</translation>
+    </message>
+    <message>
+        <source>Set: the first of %1, %2 apart</source>
+        <translation>Rinkinys: pirmasis iš %1, %2 atstumu</translation>
+    </message>
+    <message>
+        <source>Set: copy %1 of %2 of %3, mounted by a pattern</source>
+        <translation>Rinkinys: %1 kopija iš %2 iš %3, sumontuota raštu</translation>
+    </message>
+    <message>
+        <source>Set: copy %1 of %2 of %3, %4 apart</source>
+        <translation>Rinkinys: %1 kopija iš %2 iš %3, %4 atstumu</translation>
     </message>
     <message>
         <source>Mount setup: %1</source>
@@ -41275,7 +42357,7 @@ Anuliuoti atšaukia redagavimą ir atskyrimą kartu.</translation>
     </message>
     <message>
         <source>Flat Pattern</source>
-        <translation>Plokščias raštas</translation>
+        <translation>Išklotinė</translation>
     </message>
     <message>
         <source>Flat Pattern of %1 is blocked: %2</source>
@@ -41399,7 +42481,7 @@ Anuliuoti atšaukia redagavimą ir atskyrimą kartu.</translation>
     </message>
     <message>
         <source>, grounded</source>
-        <translation>, su žeme</translation>
+        <translation>, užfiksuotas</translation>
     </message>
     <message>
         <source>, flexible</source>
@@ -41479,7 +42561,7 @@ Anuliuoti atšaukia redagavimą ir atskyrimą kartu.</translation>
     </message>
     <message>
         <source>Sketch Blocks</source>
-        <translation>Sketch blokaiName</translation>
+        <translation>Eskizo blokai</translation>
     </message>
     <message numerus="yes">
         <source>Block %1: %n instance(s)</source>
@@ -41623,7 +42705,7 @@ Anuliuoti atšaukia redagavimą ir atskyrimą kartu.</translation>
     </message>
     <message>
         <source>Draft Analysis</source>
-        <translation>Analizės projektas</translation>
+        <translation>Ištraukimo nuolydžio analizė</translation>
     </message>
     <message>
         <source>Point Cloud Deviation</source>
@@ -41738,7 +42820,7 @@ Anuliuoti atšaukia redagavimą ir atskyrimą kartu.</translation>
     </message>
     <message>
         <source>Design</source>
-        <translation>Dizainas</translation>
+        <translation>Modelis</translation>
     </message>
     <message>
         <source>Disk</source>
@@ -43617,7 +44699,7 @@ Anuliuoti atšaukia redagavimą ir atskyrimą kartu.</translation>
     </message>
     <message>
         <source>Renumber Tools</source>
-        <translation>Pernumeravimo įrankiaiName</translation>
+        <translation>Pernumeruoti įrankius</translation>
     </message>
     <message numerus="yes">
         <source>%n tool(s), in the table&apos;s order:</source>
@@ -46737,7 +47819,7 @@ Paspaudimas: %2</translation>
     </message>
     <message>
         <source>Sites</source>
-        <translation>Vietovės</translation>
+        <translation>Svetainės</translation>
     </message>
     <message>
         <source>Your sites, and adding or editing them</source>
@@ -46769,7 +47851,7 @@ Paspaudimas: %2</translation>
     </message>
     <message>
         <source>Other files are refused. Sign-ins and cookies stay in MitCad&apos;s own browsing data, which Sites › Clear Browsing Data… removes.</source>
-        <translation>Prisijungimai ir slapukai lieka „MitCad“ naršymo duomenyse, kuriuos pašalina Svetainės › Išvalyti naršyмо duomenis….</translation>
+        <translation>Kiti failai nepriimami. Prisijungimo duomenys ir slapukai lieka „MitCad“ naršymo duomenyse. Norėdami juos pašalinti, pasirinkite Svetainės › Išvalyti naršymo duomenis…</translation>
     </message>
     <message>
         <source>%1 is not a web address.</source>
@@ -47902,7 +48984,7 @@ Paspaudimas: %2</translation>
     </message>
     <message>
         <source>Design</source>
-        <translation>Dizainas</translation>
+        <translation>Modelis</translation>
     </message>
     <message>
         <source>Version</source>
@@ -51334,6 +52416,14 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
         <translation>Redaguoti parametrus</translation>
     </message>
     <message>
+        <source>%1: finish what is open first.</source>
+        <translation>%1: pirmiausia užbaikite tai, kas atidaryta.</translation>
+    </message>
+    <message>
+        <source>%1 is not available in this sketch.</source>
+        <translation>%1 šiame eskize nepasiekiama.</translation>
+    </message>
+    <message>
         <source>Command canceled.</source>
         <translation>Komanda atšaukta.</translation>
     </message>
@@ -51410,6 +52500,14 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
         <translation>Žiūrėti į: pirmiausia pasirinkite plokštumą, plokščią paviršių arba eskizą.</translation>
     </message>
     <message>
+        <source>Measuring…</source>
+        <translation>Matuojama…</translation>
+    </message>
+    <message>
+        <source>No totals: more than %1 items are selected</source>
+        <translation>Sumų nėra: pasirinkta daugiau nei %1 elementų</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;No command&lt;/b&gt;&lt;br&gt;Press S to search for a command, or right-click the selection for the commands that fit it.</source>
         <translation>&lt;b&gt;Nėra komandos&lt;/b&gt;&lt;br&gt;Paspauskite S, jei norite ieškoti komandos, arba spustelėkite pažymėtą elementą dešiniuoju pelės klavišu, jei norite rasti jam tinkamas komandas.</translation>
     </message>
@@ -51430,8 +52528,16 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
         <translation>Matavimai nepasiekiami</translation>
     </message>
     <message>
+        <source>Mass and material unavailable</source>
+        <translation>Masė ir medžiaga nepasiekiamos</translation>
+    </message>
+    <message>
         <source>Maximum distance: largest nearest-face gap in either direction</source>
         <translation>Maksimalus atstumas: didžiausias artimiausio paviršiaus tarpas bet kuria kryptimi</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Between faces&lt;/b&gt;</source>
+        <translation>&lt;b&gt;Tarp paviršių&lt;/b&gt;</translation>
     </message>
     <message>
         <source>&lt;b&gt;Between faces&lt;/b&gt;&lt;br&gt;Measurements unavailable</source>
@@ -52172,6 +53278,10 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
         <translation>Gamintojas</translation>
     </message>
     <message>
+        <source>Edit Hole Positions</source>
+        <translation>Redaguoti skylių padėtis</translation>
+    </message>
+    <message>
         <source>Open Cage as Form</source>
         <translation>Atidarykite narvą kaip formą</translation>
     </message>
@@ -52278,6 +53388,10 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     <message>
         <source>Transparent</source>
         <translation>Skaidrus</translation>
+    </message>
+    <message>
+        <source>Keep Screen Size</source>
+        <translation>Palikti ekrano dydį</translation>
     </message>
     <message>
         <source>Selectable</source>
@@ -52393,7 +53507,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Face</source>
-        <translation>Veidas</translation>
+        <translation>Siena</translation>
     </message>
     <message>
         <source>X</source>
@@ -52561,7 +53675,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Plane</source>
-        <translation>Lėktuvas</translation>
+        <translation>Plokštuma</translation>
     </message>
     <message>
         <source>The image&apos;s width; calibrate it by two points afterwards</source>
@@ -52669,11 +53783,11 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>%1 is grounded</source>
-        <translation>%1 yra įžemintas</translation>
+        <translation>%1 užfiksuotas</translation>
     </message>
     <message>
         <source>%1 is in a rigid group with %2, which is grounded</source>
-        <translation>%1 yra standioje grupėje su %2, kuri yra įžeminta</translation>
+        <translation>%1 yra standžioje grupėje su užfiksuotu komponentu %2</translation>
     </message>
     <message>
         <source>The joints of %1 cannot be solved where the components are</source>
@@ -53276,7 +54390,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Shots</source>
-        <translation>Šūviai</translation>
+        <translation>Kadrai</translation>
     </message>
     <message>
         <source>Hide Above Sketch</source>
@@ -53625,6 +54739,18 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     <message>
         <source>Sketch canceled: the changes to %1 are taken back; Redo brings them back.</source>
         <translation>Sketch atšauktas: pakeitimai %1 yra priimami atgal; Redo atneša juos atgal.</translation>
+    </message>
+    <message>
+        <source>Brings the canceled sketch work back as Finish Sketch would have left it</source>
+        <translation>Grąžina atšauktą eskizo darbą tokį, kokį jį paliktų Baigti eskizą</translation>
+    </message>
+    <message>
+        <source>The canceled sketch cannot be brought back here: the design changed after it was canceled.</source>
+        <translation>Atšaukto eskizo čia grąžinti negalima: dizainas pasikeitė jį atšaukus.</translation>
+    </message>
+    <message>
+        <source>Finish the open sketch or command first; Redo then brings back the canceled sketch.</source>
+        <translation>Pirmiausia baikite atidarytą eskizą ar komandą; tada Pakartoti grąžins atšauktą eskizą.</translation>
     </message>
     <message>
         <source>%1 is no longer listed; its folder stays as it is. Open Project brings it back.</source>
@@ -55730,7 +56856,7 @@ Pavadinimas:</translation>
     </message>
     <message>
         <source>Chamfer</source>
-        <translation>Nuožulni</translation>
+        <translation>Nusklembti</translation>
     </message>
     <message>
         <source>How wide the chamfer is across, from the edge</source>
@@ -56694,27 +57820,27 @@ Pavadinimas:</translation>
     </message>
     <message>
         <source>Turn Facing</source>
-        <translation>Posūkio atžvilgiu</translation>
+        <translation>Galo tekinimas</translation>
     </message>
     <message>
         <source>Turn Roughing</source>
-        <translation>Sukti grubus apdirbimas</translation>
+        <translation>Grubusis tekinimas</translation>
     </message>
     <message>
         <source>Turn Finishing</source>
-        <translation>Posūkio apdaila</translation>
+        <translation>Baigiamasis tekinimas</translation>
     </message>
     <message>
         <source>Grooving</source>
-        <translation>Groove</translation>
+        <translation>Griovelių tekinimas</translation>
     </message>
     <message>
         <source>Parting Off</source>
-        <translation>Atskyrimas</translation>
+        <translation>Nupjovimas</translation>
     </message>
     <message>
         <source>Threading</source>
-        <translation>Sriegimas</translation>
+        <translation>Sriegių tekinimas</translation>
     </message>
     <message>
         <source>Adds facing of the part&apos;s front on a lathe</source>
@@ -57090,7 +58216,7 @@ Pavadinimas:</translation>
     </message>
     <message>
         <source>Thread</source>
-        <translation>Siūlai</translation>
+        <translation>Sriegis</translation>
     </message>
     <message>
         <source>A standard thread from the thread table fills Pitch and X1</source>
@@ -59311,6 +60437,14 @@ Inserts the saved design.</source>
         <translation>Spausdinimo lovos planavimas</translation>
     </message>
     <message>
+        <source>%1: this face is already set as the print bed face.</source>
+        <translation>%1: ši plokštuma jau nustatyta kaip su spausdinimo pagrindu besiliečianti plokštuma.</translation>
+    </message>
+    <message>
+        <source>%1: this face is now the print bed face.</source>
+        <translation>%1: ši plokštuma dabar liečiasi su spausdinimo pagrindu.</translation>
+    </message>
+    <message>
         <source>Bed Face</source>
         <translation>Lova veidas</translation>
     </message>
@@ -59436,7 +60570,7 @@ Inserts the saved design.</source>
     </message>
     <message>
         <source>Slicer Program</source>
-        <translation>Slicer programaName</translation>
+        <translation>Sluoksniavimo programa</translation>
     </message>
     <message>
         <source>Use the Open Slicer Window</source>
@@ -60867,7 +62001,7 @@ Ištrinti viską? Šie pakeitimai bus prarasti.</translation>
     <message>
         <source>Ground</source>
         <comment>assembly: fix an occurrence in place</comment>
-        <translation>Įžeminti</translation>
+        <translation>Fiksuoti</translation>
     </message>
     <message>
         <source>Fixes the selected components in place</source>
@@ -60875,7 +62009,7 @@ Ištrinti viską? Šie pakeitimai bus prarasti.</translation>
     </message>
     <message>
         <source>Unground</source>
-        <translation>Panaikinti įžeminimą</translation>
+        <translation>Atlaisvinti</translation>
     </message>
     <message>
         <source>Lets the selected components move again</source>
@@ -60928,6 +62062,62 @@ Ištrinti viską? Šie pakeitimai bus prarasti.</translation>
     <message>
         <source>Shows the design of the tab on the left</source>
         <translation>Parodo kairėje esančio skirtuko dizainą</translation>
+    </message>
+    <message>
+        <source>none of its tools applies here</source>
+        <translation>nė vienas jo įrankis čia netaikomas</translation>
+    </message>
+    <message>
+        <source>Cycle Lines</source>
+        <translation>Perjungti linijas</translation>
+    </message>
+    <message>
+        <source>Starts the Lines tools in turn, the first one when none runs</source>
+        <translation>Paeiliui paleidžia linijų įrankius, pirmąjį, kai nė vienas neveikia</translation>
+    </message>
+    <message>
+        <source>Cycle Rectangles</source>
+        <translation>Perjungti stačiakampius</translation>
+    </message>
+    <message>
+        <source>Starts the Rectangles tools in turn, the first one when none runs</source>
+        <translation>Paeiliui paleidžia stačiakampių įrankius, pirmąjį, kai nė vienas neveikia</translation>
+    </message>
+    <message>
+        <source>Cycle Circles</source>
+        <translation>Perjungti apskritimus</translation>
+    </message>
+    <message>
+        <source>Starts the Circles tools in turn, the first one when none runs</source>
+        <translation>Paeiliui paleidžia apskritimų įrankius, pirmąjį, kai nė vienas neveikia</translation>
+    </message>
+    <message>
+        <source>Cycle Arcs</source>
+        <translation>Perjungti lankus</translation>
+    </message>
+    <message>
+        <source>Starts the Arcs tools in turn, the first one when none runs</source>
+        <translation>Paeiliui paleidžia lankų įrankius, pirmąjį, kai nė vienas neveikia</translation>
+    </message>
+    <message>
+        <source>only while a line, rectangle, circle or arc tool is on</source>
+        <translation>tik kai įjungtas linijos, stačiakampio, apskritimo ar lanko įrankis</translation>
+    </message>
+    <message>
+        <source>Next Sketch Tool</source>
+        <translation>Kitas eskizo įrankis</translation>
+    </message>
+    <message>
+        <source>Starts the next tool of the family of the tool that runs</source>
+        <translation>Paleidžia kitą veikiančio įrankio šeimos įrankį</translation>
+    </message>
+    <message>
+        <source>Previous Sketch Tool</source>
+        <translation>Ankstesnis eskizo įrankis</translation>
+    </message>
+    <message>
+        <source>Starts the previous tool of the family of the tool that runs</source>
+        <translation>Paleidžia ankstesnį veikiančio įrankio šeimos įrankį</translation>
     </message>
 </context>
 <context>
@@ -61848,7 +63038,7 @@ Spustelėkite šios sesijos pranešimus.</translation>
     </message>
     <message>
         <source>Joint</source>
-        <translation>Sąnarys</translation>
+        <translation>Jungtis</translation>
     </message>
     <message>
         <source>Motion</source>
@@ -63189,6 +64379,14 @@ Spustelėkite šios sesijos pranešimus.</translation>
         <translation>pavadinimas = reikšmė pavadina šio lauko parametrą.</translation>
     </message>
     <message>
+        <source>This is the value&apos;s own parameter: a value cannot use itself.</source>
+        <translation>Tai paties reikšmės parametras: reikšmė negali naudoti savęs.</translation>
+    </message>
+    <message>
+        <source>The design has no such parameter now.</source>
+        <translation>Modelyje dabar tokio parametro nėra.</translation>
+    </message>
+    <message>
         <source>Backspace on an empty value removes the name</source>
         <translation>Backspace ant tuščios reikšmės pašalina pavadinimą</translation>
     </message>
@@ -63450,6 +64648,10 @@ Spustelėkite šios sesijos pranešimus.</translation>
         <translation>Tarp minimumo ir maksimumo</translation>
     </message>
     <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters tab to put it on the form. A model parameter is moved to User Parameters first.</source>
+        <translation>Dar nėra paskelbtų parametrų. Spustelėkite parametro ★ skirtuke Vartotojo parametrai, kad jį įtrauktumėte į formą. Modelio parametras pirmiausia perkeliamas į Vartotojo parametrus.</translation>
+    </message>
+    <message>
         <source>&amp;Tables</source>
         <translation>Len&amp;telės</translation>
     </message>
@@ -63482,10 +64684,6 @@ Spustelėkite šios sesijos pranešimus.</translation>
         <translation>Standartinis vaizdas rodo išsaugotas grupes ir savininkus; kiti du rodo, kur naudojami parametrai</translation>
     </message>
     <message>
-        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters or Model Parameters tab to put it on the form.</source>
-        <translation>Paskelbtų parametrų dar nėra. Spustelėkite parametro ★ skirtuke Vartotojo parametrai arba Modelio parametrai, kad jis atsirastų formoje.</translation>
-    </message>
-    <message>
         <source>&amp;Edit Formula…</source>
         <translation>&amp;Redaguoti formulę…</translation>
     </message>
@@ -63504,6 +64702,14 @@ Spustelėkite šios sesijos pranešimus.</translation>
     <message>
         <source>Published: on the design&apos;s form</source>
         <translation>Paskelbta: dizaino formoje</translation>
+    </message>
+    <message>
+        <source>Only user parameters are published: move it to User Parameters first (its context menu)</source>
+        <translation>Skelbiami tik vartotojo parametrai: pirmiausia perkelkite jį į Vartotojo parametrus (jo kontekstinis meniu)</translation>
+    </message>
+    <message>
+        <source>Only user parameters are published</source>
+        <translation>Skelbiami tik vartotojo parametrai</translation>
     </message>
     <message>
         <source>Uses %1</source>
@@ -63722,6 +64928,18 @@ Spustelėkite šios sesijos pranešimus.</translation>
         <translation>Perkelti į grupę</translation>
     </message>
     <message>
+        <source>Move %1 to User Parameters</source>
+        <translation>Perkelti %1 į Vartotojo parametrus</translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n Parameter(s) to User Parameters</source>
+        <translation>
+            <numerusform>Perkelti %n parametrą į Vartotojo parametrus</numerusform>
+            <numerusform>Perkelti %n parametrus į Vartotojo parametrus</numerusform>
+            <numerusform>Perkelti %n parametrų į Vartotojo parametrus</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>Edit Parameter Group %1</source>
         <translation>Redaguoti parametrą Grupė %1</translation>
     </message>
@@ -63924,7 +65142,7 @@ Spustelėkite šios sesijos pranešimus.</translation>
     <name>mitcad::PartPicker</name>
     <message>
         <source>Component Picker</source>
-        <translation>Komponentų parinkiklisComment</translation>
+        <translation>Komponentų parinkiklis</translation>
     </message>
     <message>
         <source>&amp;Pin</source>
@@ -64257,6 +65475,10 @@ Spustelėkite šios sesijos pranešimus.</translation>
     <message>
         <source>Each sketch opens with it; the box here changes the open sketch only.</source>
         <translation>Kiekvienas eskizas atidaromas su juo; čia esantis laukas keičia tik atidarytą eskizą.</translation>
+    </message>
+    <message>
+        <source>The next sketch on a planar face starts with the face&apos;s outline; the box here changes the setting itself.</source>
+        <translation>Kitas eskizas ant plokščios sienos prasideda sienos kontūru; langelis čia keičia pačią nuostatą.</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -64783,7 +66005,7 @@ Spustelėkite šios sesijos pranešimus.</translation>
     </message>
     <message>
         <source>Design</source>
-        <translation>Dizainas</translation>
+        <translation>Modelis</translation>
     </message>
     <message>
         <source>“%1” cannot be a name: it may not be empty, start or end with a dot, or hold / \ &lt; &gt; : &quot; | ? *.</source>
@@ -64820,6 +66042,21 @@ Spustelėkite šios sesijos pranešimus.</translation>
     <message>
         <source>Designs, files and folders move only within their project.</source>
         <translation>Dizainai, failai ir aplankai juda tik jų projekte.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PropertyDecimalsDialog</name>
+    <message>
+        <source>Decimals of %1</source>
+        <translation>%1 dešimtainiai skaitmenys</translation>
+    </message>
+    <message>
+        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
+        <translation>Automatiškai: masės, plotai ir tūriai gauna modelio dešimtainius skaitmenis, kitos vertės – tiek, kiek turi</translation>
+    </message>
+    <message>
+        <source>Decimals</source>
+        <translation>Dešimtainiai skaitmenys</translation>
     </message>
 </context>
 <context>
@@ -65075,6 +66312,22 @@ Spustelėkite šios sesijos pranešimus.</translation>
         <translation>Taip pat iš modelio apskaičiuotos reikšmės: tūris, plotas, masė, ilgis, storis</translation>
     </message>
     <message>
+        <source>Decimals</source>
+        <translation>Dešimtainiai skaitmenys</translation>
+    </message>
+    <message>
+        <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
+        <translation>Masių, tūrių ir plotų dešimtainiai skaitmenys, išsaugomi kartu su modeliu ir jo antraštės blokams</translation>
+    </message>
+    <message>
+        <source>Thousands separator</source>
+        <translation>Tūkstančių skyriklis</translation>
+    </message>
+    <message>
+        <source>Group the digits of property values from 1000 up in title blocks and bills of materials</source>
+        <translation>Grupuoti ypatybių verčių skaitmenis nuo 1000 antraščių blokuose ir medžiagų sąrašuose</translation>
+    </message>
+    <message>
         <source>Property</source>
         <translation>Nuosavybė</translation>
     </message>
@@ -65151,6 +66404,10 @@ Spustelėkite šios sesijos pranešimus.</translation>
         <translation>Nuosavas tipas, remiantis %1</translation>
     </message>
     <message>
+        <source>Its own decimals: %1</source>
+        <translation>Savi dešimtainiai skaitmenys: %1</translation>
+    </message>
+    <message>
         <source>Edit</source>
         <translation>Redaguoti</translation>
     </message>
@@ -65221,6 +66478,14 @@ Spustelėkite šios sesijos pranešimus.</translation>
     <message>
         <source>Another part of the project has the number %1: give this part another one.</source>
         <translation>Kita projekto dalis turi numerį %1: duokite šiai daliai dar vieną.</translation>
+    </message>
+    <message>
+        <source>Decimals…</source>
+        <translation>Dešimtainiai skaitmenys…</translation>
+    </message>
+    <message>
+        <source>Only a number or quantity stored on this level has decimals of its own</source>
+        <translation>Tik šiame lygyje saugomas skaičius ar dydis turi savus dešimtainius skaitmenis</translation>
     </message>
 </context>
 <context>
@@ -66578,7 +67843,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>What the image shows: the view as it is now, a named view or a shot of the design</source>
-        <translation>Kas pavaizduota vaizde: dabartinis vaizdas, pavadintas vaizdas arba dizaino kadrai</translation>
+        <translation>Ką rodo paveikslėlis: vaizdą, koks jis yra dabar, pavadintą vaizdą arba modelio kadrą</translation>
     </message>
     <message>
         <source>Camera</source>
@@ -66710,11 +67975,11 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Shots</source>
-        <translation>Šūviai</translation>
+        <translation>Kadrai</translation>
     </message>
     <message>
         <source>Where Render All Shots saves the images; the design&apos;s folder when empty</source>
-        <translation>Kur „Render All Shots“ išsaugo vaizdus; dizaino aplankas, kai jis tuščias</translation>
+        <translation>Kur Atvaizduoti visus kadrus išsaugo paveikslėlius; jei laukas tuščias, modelio aplanke</translation>
     </message>
     <message>
         <source>Browse…</source>
@@ -66726,7 +67991,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Folder for the Shots&apos; Images</source>
-        <translation>Aplankas nuotraukoms</translation>
+        <translation>Kadrų paveikslėlių aplankas</translation>
     </message>
     <message>
         <source>Render shows the image here as it refines.</source>
@@ -66798,7 +68063,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Shot: %1</source>
-        <translation>Šūvis: %1</translation>
+        <translation>Kadras: %1</translation>
     </message>
     <message>
         <source>Waiting for the design…</source>
@@ -66806,7 +68071,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>That shot is gone.</source>
-        <translation>Tas šūvis dingo.</translation>
+        <translation>To kadro nebėra.</translation>
     </message>
     <message>
         <source>There is no named view %1.</source>
@@ -66882,7 +68147,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>There are no shots yet: save one in the Frame stage.</source>
-        <translation>Nėra kadrų dar: išsaugoti vieną į Frame etape.</translation>
+        <translation>Kadrų dar nėra: išsaugokite kadrą etape Rėmas.</translation>
     </message>
     <message>
         <source>Choose a folder for the images first, or save the design.</source>
@@ -66898,7 +68163,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>%1 of %2 shots rendered</source>
-        <translation>Parodyta %1 iš %2 kadrų</translation>
+        <translation>Atvaizduota kadrų: %1 iš %2</translation>
     </message>
     <message>
         <source>%1 running · %2 waiting · %3 done</source>
@@ -66992,15 +68257,15 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Shots</source>
-        <translation>Šūviai</translation>
+        <translation>Kadrai</translation>
     </message>
     <message>
         <source>Shot</source>
-        <translation>Šūvis</translation>
+        <translation>Kadras</translation>
     </message>
     <message>
         <source>Shots to Render</source>
-        <translation>Shots to Render Sisteminiai Reikalavimai</translation>
+        <translation>Atvaizduojami kadrai</translation>
     </message>
     <message>
         <source>Output</source>
@@ -67032,7 +68297,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>The camera: saved views and shots</source>
-        <translation>Fotoaparatas: išsaugoti vaizdai ir kadrai</translation>
+        <translation>Kamera: išsaugoti vaizdai ir kadrai</translation>
     </message>
     <message>
         <source>The image: its size, quality and file, and the render</source>
@@ -67044,7 +68309,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Renders the image of the current shot, or of the view</source>
-        <translation>Atkuria dabartinio kadro arba vaizdo vaizdą</translation>
+        <translation>Atvaizduoja dabartinio kadro arba vaizdo paveikslėlį</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -67092,7 +68357,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Face</source>
-        <translation>Veidas</translation>
+        <translation>Siena</translation>
     </message>
     <message>
         <source>A pick in the view takes one face of a body</source>
@@ -67116,11 +68381,11 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Pick Up</source>
-        <translation>Pasiimti</translation>
+        <translation>Paimti išvaizdą</translation>
     </message>
     <message>
         <source>The next pick in the view gives its appearance to paint others with</source>
-        <translation>Kitas pasirinkimas vaizde suteikia savo išvaizdą dažyti kitus su</translation>
+        <translation>Kitas pasirinkimas vaizde paima išvaizdą, kuria dažomi kiti</translation>
     </message>
     <message>
         <source>Add Light</source>
@@ -67152,23 +68417,23 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Saves the view&apos;s camera as a shot of the design</source>
-        <translation>Išsaugo vaizdo kameros kaip dizaino kadrą</translation>
+        <translation>Išsaugo vaizdo kamerą kaip modelio kadrą</translation>
     </message>
     <message>
         <source>Update Shot to View</source>
-        <translation>Atnaujinkite kadrą, kurį norite peržiūrėti</translation>
+        <translation>Atnaujinti kadrą pagal vaizdą</translation>
     </message>
     <message>
         <source>The chosen shot takes the view&apos;s camera as it is now</source>
-        <translation>Pasirinktas kadras užima vaizdo kamerą taip, kaip ji yra dabar</translation>
+        <translation>Pasirinktas kadras perima vaizdo kamerą tokią, kokia ji yra dabar</translation>
     </message>
     <message>
         <source>Look Through</source>
-        <translation>Pažiūrėk pro langą</translation>
+        <translation>Žiūrėti per kadrą</translation>
     </message>
     <message>
         <source>The view takes the chosen shot&apos;s camera</source>
-        <translation>Vaizdas užima pasirinktą kadrą fotoaparato</translation>
+        <translation>Vaizdas perima pasirinkto kadro kamerą</translation>
     </message>
     <message>
         <source>Update</source>
@@ -67188,11 +68453,11 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Render All Shots</source>
-        <translation>Atkurti visus kadrus</translation>
+        <translation>Atvaizduoti visus kadrus</translation>
     </message>
     <message>
         <source>Renders each shot one after the other and saves its image in the folder</source>
-        <translation>Atkuria kiekvieną kadrą vieną po kito ir išsaugo jo vaizdą aplanke</translation>
+        <translation>Atvaizduoja kadrus vieną po kito ir išsaugo jų paveikslėlius aplanke</translation>
     </message>
     <message>
         <source>Check</source>
@@ -67429,7 +68694,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Look through this shot; Render renders it</source>
-        <translation>Pažvelkite į šį kadrą; Renderas jį atkuria</translation>
+        <translation>Žiūrėti per šį kadrą; Atvaizdavimas jį atvaizduoja</translation>
     </message>
     <message>
         <source>The View</source>
@@ -67441,15 +68706,15 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Render renders this shot</source>
-        <translation>Atvaizdavimas atkuria šį kadrą</translation>
+        <translation>Atvaizdavimas atvaizduoja šį kadrą</translation>
     </message>
     <message>
         <source>No shot chosen: choose one in the list, or save the view as one. Render renders the view as it is.</source>
-        <translation>Nėra pasirinkto kadro: pasirinkite vieną iš sąrašo arba įrašykite vaizdą kaip vieną. Atvaizdavimas atkuria vaizdą tokį, koks jis yra.</translation>
+        <translation>Nepasirinktas joks kadras: pasirinkite jį sąraše arba išsaugokite vaizdą kaip kadrą. Atvaizdavimas atvaizduoja vaizdą tokį, koks jis yra.</translation>
     </message>
     <message>
         <source>%1: Render renders this shot.</source>
-        <translation>%1: Render renderuoja šį kadrą.</translation>
+        <translation>%1: Atvaizdavimas atvaizduoja šį kadrą.</translation>
     </message>
     <message>
         <source>Rename Shot</source>
@@ -67745,6 +69010,10 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
         <translation>Atsiliepimai</translation>
     </message>
     <message>
+        <source>the design is still being computed; send the report without it, or preview the report again once the computation has ended</source>
+        <translation>dizainas dar skaičiuojamas; siųskite ataskaitą be jo arba dar kartą peržiūrėkite ataskaitą, kai skaičiavimas baigsis</translation>
+    </message>
+    <message>
         <source>the design cannot be read here</source>
         <translation>dizainas negali būti skaitomas čia</translation>
     </message>
@@ -67763,6 +69032,18 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     <message>
         <source>The session logs are copied to %1, open in your file manager: drag them into the form to attach them.</source>
         <translation>Sesijos žurnalai nukopijuojami į %1, atidaromi jūsų failų tvarkyklėje: vilkite juos į formą, kad pridėtumėte.</translation>
+    </message>
+    <message>
+        <source>The imported file is copied to %1, open in your file manager. It is larger than the 25 MB an issue takes: e-mail it to %2 and write its name in the issue.</source>
+        <translation>Importuotas failas nukopijuotas į %1, atidarytą jūsų failų tvarkyklėje. Jis didesnis nei 25 MB, kuriuos priima problemos pranešimas: išsiųskite jį el. paštu į %2 ir pranešime nurodykite jo pavadinimą.</translation>
+    </message>
+    <message>
+        <source>The imported file is copied to %1, open in your file manager: drag it into the form to attach it, or e-mail it to %2 and write its name in the issue.</source>
+        <translation>Importuotas failas nukopijuotas į %1, atidarytą jūsų failų tvarkyklėje: nuvilkite jį į formą, kad pridėtumėte, arba išsiųskite el. paštu į %2 ir pranešime nurodykite jo pavadinimą.</translation>
+    </message>
+    <message>
+        <source>Could not copy the imported file: it can no longer be read.</source>
+        <translation>Nepavyko nukopijuoti importuoto failo: jo nebegalima nuskaityti.</translation>
     </message>
     <message>
         <source>Could not make the design&apos;s zip: %1</source>
@@ -68065,6 +69346,10 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
         <source>Copy</source>
         <translation>Kopijuoti</translation>
     </message>
+    <message>
+        <source>Make Parameter…</source>
+        <translation>Sukurti parametrą…</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::Ribbon</name>
@@ -68262,7 +69547,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Design</source>
-        <translation>Dizainas</translation>
+        <translation>Modelis</translation>
     </message>
     <message>
         <source>Finish the sketch to switch the workspace</source>
@@ -69210,7 +70495,7 @@ Versijos, kurių nepavyko išsiųsti (laukimo laikas sekundėmis: %n), bus išsi
     </message>
     <message>
         <source>Design</source>
-        <translation>Dizainas</translation>
+        <translation>Modelis</translation>
     </message>
     <message>
         <source>The design Open shows</source>
@@ -72598,6 +73883,7 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
     <message>
         <source>Off</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: none.</extracomment>
         <translation>Išjungta</translation>
     </message>
     <message>
@@ -72746,7 +74032,7 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
     <message>
         <source>Sketch</source>
-        <translation>Sketch</translation>
+        <translation>Eskizas</translation>
     </message>
     <message>
         <source>&amp;Scale the sketch to its first dimension</source>
@@ -72821,8 +74107,136 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Redaguoti Sketch įrėmina eskizą, kaip Fit daro, padidintą Fit zoom</translation>
     </message>
     <message>
+        <source>Light sources</source>
+        <translation>Šviesos šaltiniai</translation>
+    </message>
+    <message>
+        <source>Preview of the light sources</source>
+        <translation>Šviesos šaltinių peržiūra</translation>
+    </message>
+    <message>
+        <source>A sphere and a box lit as the 3D view lights shaded bodies</source>
+        <translation>Rutulys ir dėžė, apšviesti taip, kaip 3D vaizdas apšviečia šešėliuotus kūnus</translation>
+    </message>
+    <message>
+        <source>Horizontal Angle</source>
+        <translation>Horizontalus kampas</translation>
+    </message>
+    <message>
+        <source>Vertical Angle</source>
+        <translation>Vertikalus kampas</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Spalva</translation>
+    </message>
+    <message>
+        <source>Intensity</source>
+        <translation>Intensyvumas</translation>
+    </message>
+    <message>
         <source> %</source>
         <translation> %</translation>
+    </message>
+    <message>
+        <source>Main light</source>
+        <translation>Pagrindinė šviesa</translation>
+    </message>
+    <message>
+        <source>Main Light Color</source>
+        <translation>Pagrindinės šviesos spalva</translation>
+    </message>
+    <message>
+        <source>The strongest light, which shapes the faces</source>
+        <translation>Stipriausia šviesa, formuojanti sienas</translation>
+    </message>
+    <message>
+        <source>Backlight</source>
+        <translation>Užpakalinė šviesa</translation>
+    </message>
+    <message>
+        <source>Backlight Color</source>
+        <translation>Užpakalinės šviesos spalva</translation>
+    </message>
+    <message>
+        <source>A light from behind the model that brings out its outline and faces turned away</source>
+        <translation>Šviesa iš už modelio, išryškinanti jo kontūrą ir nusuktas sienas</translation>
+    </message>
+    <message>
+        <source>Fill light</source>
+        <translation>Pildoma šviesa</translation>
+    </message>
+    <message>
+        <source>Fill Light Color</source>
+        <translation>Pildomos šviesos spalva</translation>
+    </message>
+    <message>
+        <source>A weaker light from the other side that lifts the shadows of the main light</source>
+        <translation>Silpnesnė šviesa iš kitos pusės, pašviesinanti pagrindinės šviesos šešėlius</translation>
+    </message>
+    <message>
+        <source>%1, horizontal angle</source>
+        <translation>%1, horizontalus kampas</translation>
+    </message>
+    <message>
+        <source>Where the light comes from around the view: 0° from the viewer, positive from the right</source>
+        <translation>Iš kur šviesa krenta aplink vaizdą: 0° nuo žiūrinčiojo, teigiamas iš dešinės</translation>
+    </message>
+    <message>
+        <source>%1, vertical angle</source>
+        <translation>%1, vertikalus kampas</translation>
+    </message>
+    <message>
+        <source>How high the light comes from: 0° level with the view, positive from above</source>
+        <translation>Iš kokio aukščio krenta šviesa: 0° vaizdo lygyje, teigiamas iš viršaus</translation>
+    </message>
+    <message>
+        <source>%1, color</source>
+        <translation>%1, spalva</translation>
+    </message>
+    <message>
+        <source>The color of the light</source>
+        <translation>Šviesos spalva</translation>
+    </message>
+    <message>
+        <source>%1, intensity</source>
+        <translation>%1, intensyvumas</translation>
+    </message>
+    <message>
+        <source>How strong the light is; the lights together set how bright the faces are</source>
+        <translation>Kokia stipri šviesa; kartu šviesos nustato, kokios šviesios yra sienos</translation>
+    </message>
+    <message>
+        <source>The color of the light that reaches every face alike</source>
+        <translation>Šviesos, vienodai pasiekiančios kiekvieną sieną, spalva</translation>
+    </message>
+    <message>
+        <source>Ambient light</source>
+        <translation>Aplinkos šviesa</translation>
+    </message>
+    <message>
+        <source>Light that reaches every face alike, so that no face is black</source>
+        <translation>Šviesa, vienodai pasiekianti kiekvieną sieną, kad nė viena siena nebūtų juoda</translation>
+    </message>
+    <message>
+        <source>Ambient light, color</source>
+        <translation>Aplinkos šviesa, spalva</translation>
+    </message>
+    <message>
+        <source>Ambient light, intensity</source>
+        <translation>Aplinkos šviesa, intensyvumas</translation>
+    </message>
+    <message>
+        <source>How strong the light that reaches every face is</source>
+        <translation>Kokia stipri šviesa, pasiekianti kiekvieną sieną</translation>
+    </message>
+    <message>
+        <source>Ambient Light Color</source>
+        <translation>Aplinkos šviesos spalva</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Peržiūra</translation>
     </message>
     <message>
         <source>In recently used order</source>
@@ -72905,6 +74319,26 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>&amp;Apskritimo ir lanko matmenys:</translation>
     </message>
     <message>
+        <source>Alt or Shift</source>
+        <translation>Alt arba Shift</translation>
+    </message>
+    <message>
+        <source>Alt</source>
+        <translation>Alt</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>The key that pauses Line extensions and Point alignment while a sketch tool draws</source>
+        <translation>Klavišas, kuris pristabdo Linijų plėtinius ir Taškų lygiavimą, kol eskizo įrankis braižo</translation>
+    </message>
+    <message>
+        <source>Pause align&amp;ment hints with:</source>
+        <translation>Pristabdyti lygiavimo &amp;užuominas su:</translation>
+    </message>
+    <message>
         <source>Custom style for fully &amp;constrained curves</source>
         <translation>&amp;Pasirinktinis stilius visiškai apribotoms kreivėms</translation>
     </message>
@@ -72943,6 +74377,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Constrained Curve Color</source>
         <translation>Suvaržytos kreivės spalva</translation>
+    </message>
+    <message>
+        <source>The color of construction curves in sketches</source>
+        <translation>Pagalbinių kreivių spalva eskizuose</translation>
+    </message>
+    <message>
+        <source>Construction Curve Color</source>
+        <translation>Pagalbinių kreivių spalva</translation>
+    </message>
+    <message>
+        <source>Construction curve color:</source>
+        <translation>Pagalbinių kreivių spalva:</translation>
     </message>
     <message>
         <source>How wide projected curves are drawn; Thin is as wide as other curves</source>
@@ -73001,6 +74447,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Nubrėžkite taškus ant kreivių kiekviename eskize; Sketch Palette Rodyti taškus prasideda nuo šio</translation>
     </message>
     <message>
+        <source>Show center points</source>
+        <translation>Rodyti centro taškus</translation>
+    </message>
+    <message>
+        <source>With Show points off, also draw circle, arc and ellipse center points; hidden ones still snap</source>
+        <translation>Kai Rodyti taškus išjungta, braižomi ir apskritimų, lankų bei elipsių centro taškai; prie paslėptų vis tiek prisitraukiama</translation>
+    </message>
+    <message>
         <source>Show A&amp;utoselect after sketching</source>
         <translation>Rodyti a&amp;utomatinį pasirinkimą po eskizo</translation>
     </message>
@@ -73026,7 +74480,7 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
     <message>
         <source>Assembly</source>
-        <translation>Surinkimas</translation>
+        <translation>Sąranka</translation>
     </message>
     <message>
         <source>Where a joint goes when its picks lie outside the active component</source>
@@ -73125,12 +74579,65 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Rodymas</translation>
     </message>
     <message>
+        <source>2x</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: two samples per pixel.</extracomment>
+        <translation>2x</translation>
+    </message>
+    <message>
+        <source>4x</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: four samples per pixel.</extracomment>
+        <translation>4x</translation>
+    </message>
+    <message>
+        <source>8x</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: eight samples per pixel.</extracomment>
+        <translation>8x</translation>
+    </message>
+    <message>
+        <source>Four samples, or none with Intel graphics on Windows</source>
+        <translation>Keturi mėginiai arba jokių su Intel grafika sistemoje Windows</translation>
+    </message>
+    <message>
+        <source>Jagged edges, the fastest drawing</source>
+        <translation>Dantyti kraštai, greičiausias piešimas</translation>
+    </message>
+    <message>
+        <source>Set by the environment variable %1</source>
+        <translation>Nustatyta aplinkos kintamuoju %1</translation>
+    </message>
+    <message>
+        <source>Smooths the 3D view&apos;s edges; more samples look smoother but draw slower</source>
+        <translation>Išlygina 3D rodinio kraštus; daugiau mėginių atrodo glotniau, bet piešia lėčiau</translation>
+    </message>
+    <message>
+        <source>Anti-aliasing:</source>
+        <translation>Kraštų glotninimas:</translation>
+    </message>
+    <message>
         <source>Follow the View</source>
         <translation>Sekite vaizdą</translation>
     </message>
     <message>
         <source>&amp;Orientation cube:</source>
         <translation>&amp;Orientacijos kubas:</translation>
+    </message>
+    <message>
+        <source>Glass</source>
+        <extracomment>The orientation cube&apos;s style: its see-through faces with a sheen.</extracomment>
+        <translation>Stiklas</translation>
+    </message>
+    <message>
+        <source>Plain</source>
+        <extracomment>The orientation cube&apos;s style: one solid color with lines along the faces&apos; edges.</extracomment>
+        <translation>Paprastas</translation>
+    </message>
+    <message>
+        <source>Glass: see-through faces; Plain: one solid color with lines along the faces&apos; edges</source>
+        <translation>Stiklas: permatomos sienos; Paprastas: viena vientisa spalva su linijomis išilgai sienų briaunų</translation>
+    </message>
+    <message>
+        <source>Style:</source>
+        <translation>Stilius:</translation>
     </message>
     <message>
         <source>The orientation cube&apos;s size, with its arrows and Home button</source>
@@ -73838,6 +75345,7 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
     <message>
         <source>Auto</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: the usual choice for this computer&apos;s graphics.</extracomment>
         <translation>Automatinis</translation>
     </message>
     <message>
@@ -73855,6 +75363,46 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Position of warning:</source>
         <translation>Įspėjimo vieta:</translation>
+    </message>
+    <message>
+        <source>Lines</source>
+        <translation>Eilutės</translation>
+    </message>
+    <message>
+        <source>Which lines the selection card shows of the selected items, and their totals</source>
+        <translation>Kurias eilutes žymėjimo kortelė rodo apie pasirinktus elementus ir jų sumas</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>Komponentas</translation>
+    </message>
+    <message>
+        <source>Body</source>
+        <translation>Kūnas</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Plotas</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Tūris</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Masė</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Medžiaga</translation>
+    </message>
+    <message>
+        <source>Totals</source>
+        <translation>Sumos</translation>
+    </message>
+    <message>
+        <source>Selection card:</source>
+        <translation>Žymėjimo kortelė:</translation>
     </message>
     <message>
         <source>Adaptive</source>
@@ -73939,6 +75487,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Names of your own for the XY, XZ and YZ origin planes</source>
         <translation>Jūsų pačių vardai XY, XZ ir YZ kilmės plokštumoms</translation>
+    </message>
+    <message>
+        <source>The color of the origin planes and construction planes in the view</source>
+        <translation>Pradžios plokštumų ir pagalbinių plokštumų spalva rodinyje</translation>
+    </message>
+    <message>
+        <source>Plane Color</source>
+        <translation>Plokštumos spalva</translation>
+    </message>
+    <message>
+        <source>Plane color:</source>
+        <translation>Plokštumos spalva:</translation>
     </message>
     <message>
         <source>Puts the settings of this page, or of all pages, back to their defaults</source>
@@ -76025,7 +77585,7 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     </message>
     <message>
         <source>Design</source>
-        <translation>Dizainas</translation>
+        <translation>Modelis</translation>
     </message>
     <message>
         <source>Project</source>
@@ -76089,7 +77649,7 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     </message>
     <message>
         <source>Assembly</source>
-        <translation>Surinkimas</translation>
+        <translation>Sąranka</translation>
     </message>
     <message>
         <source>Kin&amp;d:</source>
@@ -76126,6 +77686,22 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     <message>
         <source>BOM &amp;Structure:</source>
         <translation>BOM &amp;struktūra:</translation>
+    </message>
+    <message>
+        <source>Clear &amp;Filters</source>
+        <translation>Išvalyti &amp;filtrus</translation>
+    </message>
+    <message>
+        <source>Shows every row of the list again</source>
+        <translation>Vėl rodo visas sąrašo eilutes</translation>
+    </message>
+    <message>
+        <source>Filters the rows by this column: text anywhere in it, * and ? as wildcards</source>
+        <translation>Filtruoja eilutes pagal šį stulpelį: tekstas bet kurioje vietoje, * ir ? kaip pakaitos simboliai</translation>
+    </message>
+    <message>
+        <source>Filtered by “%1”</source>
+        <translation>Filtruota pagal „%1“</translation>
     </message>
     <message>
         <source>Assign &amp;Missing Part Numbers</source>
@@ -76266,6 +77842,38 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     <message>
         <source>Weld</source>
         <translation>Suvirinti</translation>
+    </message>
+    <message>
+        <source>Shown for the rows under it that match the filters</source>
+        <translation>Rodoma eilutėms po juo, kurios atitinka filtrus</translation>
+    </message>
+    <message>
+        <source>Sorted A-Z: a click sorts Z-A</source>
+        <translation>Rūšiuota A-Z: spustelėjus rūšiuojama Z-A</translation>
+    </message>
+    <message>
+        <source>Sorted Z-A: a click shows the list&apos;s own order</source>
+        <translation>Rūšiuota Z-A: spustelėjus rodoma paties sąrašo tvarka</translation>
+    </message>
+    <message>
+        <source>Not sorted: a click sorts A-Z by this column</source>
+        <translation>Nerūšiuota: spustelėjus rūšiuojama A-Z pagal šį stulpelį</translation>
+    </message>
+    <message numerus="yes">
+        <source>Showing %1 of %n row(s)</source>
+        <translation>
+            <numerusform>Rodoma %1 iš %n eilutės</numerusform>
+            <numerusform>Rodoma %1 iš %n eilučių</numerusform>
+            <numerusform>Rodoma %1 iš %n eilučių</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Shows the rows with this text in the column; * and ? are wildcards</source>
+        <translation>Rodo eilutes su šiuo tekstu stulpelyje; * ir ? yra pakaitos simboliai</translation>
+    </message>
+    <message>
+        <source>Filter %1</source>
+        <translation>Filtras %1</translation>
     </message>
     <message>
         <source>New Cut Sheet</source>
@@ -76416,7 +78024,7 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     </message>
     <message>
         <source>Thread</source>
-        <translation>Siūlai</translation>
+        <translation>Sriegis</translation>
     </message>
     <message>
         <source>Feed</source>
@@ -77426,6 +79034,18 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
         <translation>Rodyti arba slėpti, ką kiekvienas piešinio lapas užima pagal numatytuosius nustatymus</translation>
     </message>
     <message>
+        <source>The Sheet&apos;s (%1)</source>
+        <translation>Lapo (%1)</translation>
+    </message>
+    <message>
+        <source>The unit of the lengths below on every sheet; The Sheet&apos;s follows the sheet&apos;s Units</source>
+        <translation>Toliau nurodytų ilgių vienetas kiekviename lape; Lapo seka lapo vienetus</translation>
+    </message>
+    <message>
+        <source>Paper Units</source>
+        <translation>Popieriaus vienetai</translation>
+    </message>
+    <message>
         <source>Automatic</source>
         <translation>Automatinis</translation>
     </message>
@@ -77434,16 +79054,16 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
         <translation>Dešimtainiai skaitmenys</translation>
     </message>
     <message>
-        <source>The letters&apos; height of the drawing&apos;s dimensions and annotations without their own, mm</source>
-        <translation>Brėžinio matmenų ir anotacijų raidžių aukštis be jų pačių, mm</translation>
+        <source>The step of the grid that views and annotations snap to: one of the list or any typed</source>
+        <translation>Tinklelio žingsnis, prie kurio prisitraukia vaizdai ir anotacijos: vienas iš sąrašo arba bet koks įvestas</translation>
+    </message>
+    <message>
+        <source>A drawing&apos;s grid step is from %1 to %2.</source>
+        <translation>Brėžinio tinklelio žingsnis yra nuo %1 iki %2.</translation>
     </message>
     <message>
         <source>A text height is a size in millimeters, not %1.</source>
         <translation>Teksto aukštis yra dydis milimetrais, o ne %1.</translation>
-    </message>
-    <message>
-        <source>A text height is more than 0 and at most 100 mm.</source>
-        <translation>Teksto aukštis yra didesnis nei 0 ir ne daugiau kaip 100 mm.</translation>
     </message>
     <message>
         <source>Text Height (mm)</source>
@@ -77452,6 +79072,34 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     <message>
         <source>ISO</source>
         <translation>ISO</translation>
+    </message>
+    <message>
+        <source>Intersection of two edges of %1</source>
+        <translation>Dviejų %1 briaunų sankirta</translation>
+    </message>
+    <message>
+        <source>Intersection of two circles of %1</source>
+        <translation>Dviejų %1 apskritimų sankirta</translation>
+    </message>
+    <message>
+        <source>Intersection of edge and circle of %1</source>
+        <translation>%1 briaunos ir apskritimo sankirta</translation>
+    </message>
+    <message>
+        <source>Intersection of edge of %1 and edge of %2</source>
+        <translation>%1 briaunos ir %2 briaunos sankirta</translation>
+    </message>
+    <message>
+        <source>Intersection of edge of %1 and circle of %2</source>
+        <translation>%1 briaunos ir %2 apskritimo sankirta</translation>
+    </message>
+    <message>
+        <source>Intersection of circle of %1 and edge of %2</source>
+        <translation>%1 apskritimo ir %2 briaunos sankirta</translation>
+    </message>
+    <message>
+        <source>Intersection of circle of %1 and circle of %2</source>
+        <translation>%1 apskritimo ir %2 apskritimo sankirta</translation>
     </message>
     <message>
         <source>ASME</source>
@@ -77530,54 +79178,6 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
         <translation>Centrinės linijos modelis</translation>
     </message>
     <message>
-        <source>How much further every end of the center marks and centerlines added by hand reaches, mm</source>
-        <translation>Kiek toliau kiekvienas centro žymių ir centrinių linijų, pridėtų rankomis, galas siekia, mm</translation>
-    </message>
-    <message>
-        <source>A center line&apos;s extra reach is from -100 to 100 mm.</source>
-        <translation>Centrinės linijos papildoma siena yra nuo -100 iki 100 mm.</translation>
-    </message>
-    <message>
-        <source>Center Line Reach (mm)</source>
-        <translation>Centrinės linijos pasiekimas (mm)</translation>
-    </message>
-    <message>
-        <source>How far every extension line stands off the edge, corner or center mark it starts from, mm</source>
-        <translation>Kiek kiekviena pagalbinė linija nutolusi nuo briaunos, kampo ar centro žymės, nuo kurios prasideda, mm</translation>
-    </message>
-    <message>
-        <source>An extension line&apos;s gap is from 0 to 10 mm.</source>
-        <translation>Pagalbinės linijos tarpas yra nuo 0 iki 10 mm.</translation>
-    </message>
-    <message>
-        <source>Extension Line Gap (mm)</source>
-        <translation>Pagalbinių linijų tarpas (mm)</translation>
-    </message>
-    <message>
-        <source>How far a section&apos;s letter stands behind its arrow on the cutting line, mm</source>
-        <translation>Kaip toli sekcijos raidė yra už jos rodyklės pjovimo linijoje, mm</translation>
-    </message>
-    <message>
-        <source>A section letter&apos;s gap is from 0 to 100 mm.</source>
-        <translation>Sekcijos raidės tarpas yra nuo 0 iki 100 mm.</translation>
-    </message>
-    <message>
-        <source>Section Letter Gap (mm)</source>
-        <translation>Sekcijos Letter Gap (mm)</translation>
-    </message>
-    <message>
-        <source>The letters&apos; height of the views&apos; labels and of the section and detail letters, mm</source>
-        <translation>Vaizdų užrašų ir pjūvio bei detalės raidžių aukštis, mm</translation>
-    </message>
-    <message>
-        <source>A view label&apos;s height is from 1.8 to 20 mm.</source>
-        <translation>Vaizdo užrašo aukštis yra nuo 1.8 iki 20 mm.</translation>
-    </message>
-    <message>
-        <source>View Label Height (mm)</source>
-        <translation>Vaizdo užrašo aukštis (mm)</translation>
-    </message>
-    <message>
         <source>New section views cut only along their line, not across the whole view</source>
         <translation>Nauji sekcijos vaizdai supjaustyti tik išilgai jų linijos, o ne per visą vaizdą</translation>
     </message>
@@ -77594,8 +79194,52 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
         <translation>Rodyti matmenų vilkimo langelį</translation>
     </message>
     <message>
-        <source>The step of the grid that views and annotations snap to</source>
-        <translation>Tinklelio žingsnis, prie kurio prisitraukia vaizdai ir anotacijos</translation>
+        <source>ISO 128</source>
+        <translation>ISO 128</translation>
+    </message>
+    <message>
+        <source>ASME Y14.2</source>
+        <translation>ASME Y14.2</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Pasirinktinis</translation>
+    </message>
+    <message>
+        <source>The widths of the drawing&apos;s thin, thick and extra thick lines</source>
+        <translation>Brėžinio plonų, storų ir ypač storų linijų pločiai</translation>
+    </message>
+    <message>
+        <source>Line Widths</source>
+        <translation>Linijų pločiai</translation>
+    </message>
+    <message>
+        <source>A line&apos;s width is from %1 to %2.</source>
+        <translation>Linijos plotis yra nuo %1 iki %2.</translation>
+    </message>
+    <message>
+        <source>The width of thin lines: dimensions, hidden edges, center lines, %1</source>
+        <translation>Plonų linijų plotis: matmenys, paslėptos briaunos, ašinės linijos, %1</translation>
+    </message>
+    <message>
+        <source>Thin Line Width (%1)</source>
+        <translation>Plonos linijos plotis (%1)</translation>
+    </message>
+    <message>
+        <source>The width of thick lines: visible edges, %1</source>
+        <translation>Storų linijų plotis: matomos briaunos, %1</translation>
+    </message>
+    <message>
+        <source>Thick Line Width (%1)</source>
+        <translation>Storos linijos plotis (%1)</translation>
+    </message>
+    <message>
+        <source>The width of extra thick lines chosen with Edit Line, %1</source>
+        <translation>Ypač storų linijų, pasirinktų naudojant Redaguoti liniją, plotis, %1</translation>
+    </message>
+    <message>
+        <source>Extra Thick Line Width (%1)</source>
+        <translation>Ypač storos linijos plotis (%1)</translation>
     </message>
     <message>
         <source>Linked View %1</source>
@@ -77688,6 +79332,14 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     <message>
         <source>Bend Notes</source>
         <translation>Bend pastabos</translation>
+    </message>
+    <message>
+        <source>Show the blank from the other side of the body&apos;s Seen From</source>
+        <translation>Rodo ruošinį iš kitos pusės nei kūno Matytas iš</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>Apversti</translation>
     </message>
     <message>
         <source>Given</source>
@@ -77842,6 +79494,18 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
         <translation>Šešėlis</translation>
     </message>
     <message>
+        <source>Edges</source>
+        <translation>Briaunos</translation>
+    </message>
+    <message>
+        <source>Draws the view&apos;s threads by the drawing convention; off, as their edges show them</source>
+        <translation>Brėžia vaizdo sriegius pagal brėžinių konvenciją; išjungta: kaip juos rodo jų briaunos</translation>
+    </message>
+    <message>
+        <source>Thread Symbols</source>
+        <translation>Sriegio simboliai</translation>
+    </message>
+    <message>
         <source>Label</source>
         <translation>Etiketė</translation>
     </message>
@@ -77868,6 +79532,42 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     <message>
         <source>In Line with Its Parent</source>
         <translation>Lygiagrečiai su savo tėvų</translation>
+    </message>
+    <message>
+        <source>Takes its parent&apos;s breaks across the axis both views share, so that they stay in line</source>
+        <translation>Perima pirminio vaizdo pertraukas išilgai ašies, kurią dalijasi abu vaizdai, kad liktų sulygiuoti</translation>
+    </message>
+    <message>
+        <source>Inherit Break</source>
+        <translation>Paveldėti pertrauką</translation>
+    </message>
+    <message>
+        <source>Where the band taken out starts, model millimeters from the view&apos;s origin</source>
+        <translation>Kur prasideda išimta juosta, modelio milimetrais nuo vaizdo pradžios taško</translation>
+    </message>
+    <message>
+        <source>Where the band taken out ends, model millimeters from the view&apos;s origin</source>
+        <translation>Kur baigiasi išimta juosta, modelio milimetrais nuo vaizdo pradžios taško</translation>
+    </message>
+    <message>
+        <source>A break&apos;s side is a place in millimeters, not %1.</source>
+        <translation>Pertraukos pusė yra vieta milimetrais, o ne %1.</translation>
+    </message>
+    <message>
+        <source>Break Start (mm)</source>
+        <translation>Pertraukos pradžia (mm)</translation>
+    </message>
+    <message>
+        <source>Break End (mm)</source>
+        <translation>Pertraukos pabaiga (mm)</translation>
+    </message>
+    <message>
+        <source>Break %1 Start (mm)</source>
+        <translation>Pertraukos %1 pradžia (mm)</translation>
+    </message>
+    <message>
+        <source>Break %1 End (mm)</source>
+        <translation>Pertraukos %1 pabaiga (mm)</translation>
     </message>
     <message>
         <source>Remove Breaks</source>
@@ -77974,6 +79674,14 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
         <translation>Spustelėkite jį, tada antrą kraštą, apskritimą ar kampą, iš kurio</translation>
     </message>
     <message>
+        <source>Both sides of the band are at the same place: click the other side elsewhere.</source>
+        <translation>Abi juostos kraštai yra toje pačioje vietoje: spustelėkite kitą pusę kitur.</translation>
+    </message>
+    <message>
+        <source>The edge is on the middle of the detail: click the edge elsewhere.</source>
+        <translation>Briauna yra detalės viduryje: spustelėkite briauną kitur.</translation>
+    </message>
+    <message>
         <source>Click on a view.</source>
         <translation>Spustelėkite rodinį.</translation>
     </message>
@@ -78038,12 +79746,32 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
         </translation>
     </message>
     <message>
+        <source>Re-attach %1 %2: click the edge, circle or corner for pick %3 of %4 (Enter: keep it, Esc: cancel)</source>
+        <translation>Pakartotinai pritvirtinti %1 %2: spustelėkite briauną, apskritimą arba kampą %3 pasirinkimui iš %4 (Enter: palikti, Esc: atšaukti)</translation>
+    </message>
+    <message>
         <source>Re-attach %1 %2: click the edge, circle or corner it should use (Esc: cancel)</source>
         <translation>Re-attach %1 %2: paspauskite kraštą, apskritimą ar kampą jis turėtų naudoti (Esc: atšaukti)</translation>
     </message>
     <message>
+        <source>Balloon %1 is re-attached; no Bill of Materials lists what it points at.</source>
+        <translation>Balionas %1 pritvirtintas iš naujo; jokiame medžiagų sąraše nėra to, į ką jis rodo.</translation>
+    </message>
+    <message>
+        <source>Balloon %1 is re-attached and now shows item %2.</source>
+        <translation>Balionas %1 pritvirtintas iš naujo ir dabar rodo poziciją %2.</translation>
+    </message>
+    <message>
         <source>Click on the view the annotation is on.</source>
         <translation>Spustelėkite rodinį, kuriame yra komentaras.</translation>
+    </message>
+    <message>
+        <source>An angle takes a straight edge or line there: click one of the view.</source>
+        <translation>Kampui čia reikia tiesios briaunos arba linijos: spustelėkite vieną iš jų vaizde.</translation>
+    </message>
+    <message>
+        <source>It takes a circle, an arc or a rounded face: click one of the view.</source>
+        <translation>Čia reikia apskritimo, lanko arba suapvalintos sienos: spustelėkite vieną iš jų vaizde.</translation>
     </message>
     <message>
         <source>Re-attach…</source>
@@ -78354,6 +80082,62 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
         <translation>Pavadinimas</translation>
     </message>
     <message>
+        <source>The shown columns in their order on the sheet</source>
+        <translation>Rodomi stulpeliai jų tvarka lape</translation>
+    </message>
+    <message>
+        <source>Move Up</source>
+        <translation>Perkelti aukštyn</translation>
+    </message>
+    <message>
+        <source>Move Down</source>
+        <translation>Perkelti žemyn</translation>
+    </message>
+    <message>
+        <source>Column Order</source>
+        <translation>Stulpelių tvarka</translation>
+    </message>
+    <message>
+        <source>Empty: the column&apos;s own header</source>
+        <translation>Tuščia: paties stulpelio antraštė</translation>
+    </message>
+    <message>
+        <source>Column Header</source>
+        <translation>Stulpelio antraštė</translation>
+    </message>
+    <message>
+        <source>Auto: as wide as its widest text; with a width its texts wrap</source>
+        <translation>Auto: tokio pločio kaip plačiausias jo tekstas; nurodžius plotį tekstai laužomi</translation>
+    </message>
+    <message>
+        <source>Column Width (mm)</source>
+        <translation>Stulpelio plotis (mm)</translation>
+    </message>
+    <message>
+        <source>Where the column&apos;s header and cells sit in their cells</source>
+        <translation>Kur stulpelio antraštė ir langeliai yra savo langeliuose</translation>
+    </message>
+    <message>
+        <source>Alignment</source>
+        <translation>Lygiavimas</translation>
+    </message>
+    <message>
+        <source>A column width is a size in millimeters, not %1.</source>
+        <translation>Stulpelio plotis yra dydis milimetrais, o ne %1.</translation>
+    </message>
+    <message>
+        <source>Auto: as high as its texts; a row of more lines is taller</source>
+        <translation>Auto: tokio aukščio kaip jo tekstai; eilutė su daugiau teksto eilučių yra aukštesnė</translation>
+    </message>
+    <message>
+        <source>A row height is a size in millimeters, not %1.</source>
+        <translation>Eilutės aukštis yra dydis milimetrais, o ne %1.</translation>
+    </message>
+    <message>
+        <source>Row Height (mm)</source>
+        <translation>Eilutės aukštis (mm)</translation>
+    </message>
+    <message>
         <source>%1 Items Selected</source>
         <translation>%1 Prekės pasirinktos</translation>
     </message>
@@ -78564,6 +80348,70 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     <message>
         <source>Mils (mil)</source>
         <translation>Mils (mil)</translation>
+    </message>
+    <message>
+        <source>The letters&apos; height of the drawing&apos;s dimensions and annotations without their own, %1</source>
+        <translation>Brėžinio matmenų ir pastabų raidžių aukštis, kai jie neturi savo, %1</translation>
+    </message>
+    <message>
+        <source>A text height is a length (%1), not %2.</source>
+        <translation>Teksto aukštis yra ilgis (%1), o ne %2.</translation>
+    </message>
+    <message>
+        <source>A text height is more than 0 and at most %1.</source>
+        <translation>Teksto aukštis didesnis už 0 ir ne didesnis kaip %1.</translation>
+    </message>
+    <message>
+        <source>Text Height (%1)</source>
+        <translation>Teksto aukštis (%1)</translation>
+    </message>
+    <message>
+        <source>How much further every end of the center marks and centerlines added by hand reaches, %1</source>
+        <translation>Kiek toliau siekia kiekvienas rankomis pridėtų centro ženklų ir ašinių linijų galas, %1</translation>
+    </message>
+    <message>
+        <source>A center line&apos;s extra reach is from %1 to %2.</source>
+        <translation>Ašinės linijos papildomas išsikišimas yra nuo %1 iki %2.</translation>
+    </message>
+    <message>
+        <source>Center Line Reach (%1)</source>
+        <translation>Ašinės linijos išsikišimas (%1)</translation>
+    </message>
+    <message>
+        <source>How far every extension line stands off the edge, corner or center mark it starts from, %1</source>
+        <translation>Kaip toli kiekviena išplėtimo linija atitrūksta nuo briaunos, kampo ar centro ženklo, nuo kurio prasideda, %1</translation>
+    </message>
+    <message>
+        <source>An extension line&apos;s gap is from %1 to %2.</source>
+        <translation>Išplėtimo linijos tarpas yra nuo %1 iki %2.</translation>
+    </message>
+    <message>
+        <source>Extension Line Gap (%1)</source>
+        <translation>Išplėtimo linijos tarpas (%1)</translation>
+    </message>
+    <message>
+        <source>How far a section&apos;s letter stands behind its arrow on the cutting line, %1</source>
+        <translation>Kaip toli pjūvio raidė stovi už savo rodyklės ant pjūvio linijos, %1</translation>
+    </message>
+    <message>
+        <source>A section letter&apos;s gap is from %1 to %2.</source>
+        <translation>Pjūvio raidės tarpas yra nuo %1 iki %2.</translation>
+    </message>
+    <message>
+        <source>Section Letter Gap (%1)</source>
+        <translation>Pjūvio raidės tarpas (%1)</translation>
+    </message>
+    <message>
+        <source>The letters&apos; height of the views&apos; labels and of the section and detail letters, %1</source>
+        <translation>Vaizdų užrašų ir pjūvių bei detalių raidžių aukštis, %1</translation>
+    </message>
+    <message>
+        <source>A view label&apos;s height is from %1 to %2.</source>
+        <translation>Vaizdo užrašo aukštis yra nuo %1 iki %2.</translation>
+    </message>
+    <message>
+        <source>View Label Height (%1)</source>
+        <translation>Vaizdo užrašo aukštis (%1)</translation>
     </message>
     <message>
         <source>The design&apos;s name</source>
@@ -79067,7 +80915,7 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     </message>
     <message>
         <source>Face</source>
-        <translation>Veidas</translation>
+        <translation>Siena</translation>
     </message>
     <message>
         <source>How far the component is turned on the sheet, degrees counter-clockwise</source>
@@ -80312,7 +82160,7 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     </message>
     <message>
         <source>&amp;Tweak</source>
-        <translation>&amp;TweakName</translation>
+        <translation>&amp;Patobulinimas</translation>
     </message>
     <message>
         <source>Changes how an existing tool works</source>
@@ -80393,6 +82241,10 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     <message>
         <source>&amp;Logs</source>
         <translation>Žurna&amp;lai</translation>
+    </message>
+    <message>
+        <source>The i&amp;mported file</source>
+        <translation>Impor&amp;tuotas failas</translation>
     </message>
     <message>
         <source>The screenshot came out empty, so it is not attached. Try again, or send the report without it.</source>
@@ -80549,6 +82401,26 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     <message>
         <source>This session and the last</source>
         <translation>Ši sesija ir paskutinis</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation>Puslapis nerastas</translation>
+    </message>
+    <message>
+        <source>The file the design was imported from is no longer where it was</source>
+        <translation>Failas, iš kurio modelis importuotas, nebėra ten, kur buvo</translation>
+    </message>
+    <message>
+        <source>The file the design was imported from, as it is, private</source>
+        <translation>Failas, iš kurio modelis importuotas, toks, koks yra, privatus</translation>
+    </message>
+    <message>
+        <source>The file the design came from</source>
+        <translation>Failas, iš kurio atsirado modelis</translation>
+    </message>
+    <message>
+        <source>The file the design was imported from, in the design&apos;s zip or beside it</source>
+        <translation>Failas, iš kurio modelis importuotas, modelio zip arba šalia jo</translation>
     </message>
     <message>
         <source>To MitCad Cloud without an account</source>
@@ -80928,6 +82800,34 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
         <translation>Jis didesnis nei 25 MB, kuriuos užima leidimas: atsiųskite el. paštu numeriu %1 ir įrašykite jo pavadinimą leidinyje.</translation>
     </message>
     <message>
+        <source>Imported file (the file the design came from)</source>
+        <translation>Importuotas failas (failas, iš kurio atsirado modelis)</translation>
+    </message>
+    <message>
+        <source>Imported file (the file the design came from, to attach or e-mail)</source>
+        <translation>Importuotas failas (failas, iš kurio atsirado modelis, pridėti arba išsiųsti el. paštu)</translation>
+    </message>
+    <message>
+        <source>%1 is no longer where the design was imported from, so it cannot go with the report.</source>
+        <translation>%1 nebėra ten, iš kur modelis importuotas, todėl jo negalima pridėti prie ataskaitos.</translation>
+    </message>
+    <message>
+        <source>%1, %2. It is sent as it is, byte for byte; names in it are not masked.</source>
+        <translation>%1, %2. Siunčiamas toks, koks yra, baitas po baito; jame esantys pavadinimai neužmaskuojami.</translation>
+    </message>
+    <message>
+        <source>%1, %2. It goes into the design&apos;s zip as it is; names in it are not masked.</source>
+        <translation>%1, %2. Jis dedamas į modelio zip toks, koks yra; jame esantys pavadinimai neužmaskuojami.</translation>
+    </message>
+    <message>
+        <source>%1, %2. Send copies it into a folder and opens it, to attach it to the issue or e-mail it; names in it are not masked.</source>
+        <translation>%1, %2. Siųsti nukopijuoja jį į aplanką ir atidaro, kad galėtumėte pridėti prie problemos pranešimo arba išsiųsti el. paštu; jame esantys pavadinimai neužmaskuojami.</translation>
+    </message>
+    <message>
+        <source>The imported file is always private, as the design</source>
+        <translation>Importuotas failas visada privatus, kaip ir modelis</translation>
+    </message>
+    <message>
         <source>Session logs</source>
         <translation>Sesijos žurnalai</translation>
     </message>
@@ -80982,6 +82882,10 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     <message>
         <source>%1 keeps reports private.</source>
         <translation>%1 laiko ataskaitas privačiomis.</translation>
+    </message>
+    <message>
+        <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. The imported file goes only into a folder Send opens, which you attach or e-mail yourself.</source>
+        <translation>Siųsti atidaro %1 problemų pranešimo formą jūsų naršyklėje su šia ataskaita. Niekas nesiunčiama, kol ten nepateiksite formos. Problemų pranešimai yra vieši. Importuotas failas patenka tik į aplanką, kurį atidaro Siųsti, ir jį pridedate ar siunčiate el. paštu patys.</translation>
     </message>
     <message>
         <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. Your design and its files are never attached.</source>
@@ -81456,7 +83360,7 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
     </message>
     <message>
         <source>Fillet</source>
-        <translation>Filė</translation>
+        <translation>Užapvalinimas</translation>
     </message>
     <message>
         <source>Center Diameter Circle</source>
@@ -81750,6 +83654,10 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
         <source>%1 seen edge-on: the last place is kept</source>
         <translation>%1 matyti kraštas-on: paskutinė vieta yra išsaugota</translation>
     </message>
+    <message>
+        <source>Control polygon segment of %1</source>
+        <translation>%1 valdymo daugiakampio segmentas</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::sketch::Sketch3dPalette</name>
@@ -81766,12 +83674,12 @@ Atsijungus taip pat atsijungia ir kitos Codex programos šiame kompiuteryje, kur
         <translation>Šukuoti pasirinktas kreives, kitaip splines, su jų įlinkimo taškais</translation>
     </message>
     <message>
-        <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
-        <translation>Taškas, linija, lankai ir SKETCH skirtuko splines piešia erdvėje, o Sketch Fillet suapvalina linijų kampus; Sutapimas, Tangentas, Lygus, Fiksuoti, Vidurinis taškas ir Sketch Dimension taikomi pasirinkimui, Lygiuoti linijas palei nustato linijas išilgai X, Y arba Z eskizo ar dizaino ašių, ir santykius bei matmenis aukščiau (Lygiagrečiai, Stačiakampiai, Kampai, Simetriški, Koncentriniai, Kreivi, Plokštumoje tarp jų); kiti 2D eskizų įrankiai netaikomi 3D eskizams. Vilkite tašką, kreivę ar tangentinės rankenėlės, kad perkeltumėte jį.</translation>
+        <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); Mirror, Rectangular Pattern and Circular Pattern copy the selection across a plane, along directions or around axes; the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
+        <translation>Taškas, Linija, lankai ir splainai iš skirtuko ESKIZAS braižo erdvėje, o Sketch Filet užapvalina linijų kampus; Sutapimas, Liestinė, Lygus, Nustatyti, Vidurinė vieta ir Eskizo matmuo taikomi pasirinkimui, Lygiuoti linijas nustato linijas išilgai eskizo ar dizaino X, Y arba Z ašių, taip pat aukščiau esantys ryšiai ir matmenys (tarp jų Lygiagrečiai, Statmenai, Kampas, Simetriškas, Koncentrinis, Kreivumas, Į lėktuvą); Veidrodis, Stačiakampio formos raštas ir Apskritas raštas kopijuoja pasirinkimą per plokštumą, išilgai krypčių arba aplink ašis; kiti 2D eskizo įrankiai 3D eskizui netaikomi. Vilkite tašką, kreivę arba liestinės rankenėlę, kad ją perkeltumėte.</translation>
     </message>
     <message>
         <source>Plane</source>
-        <translation>Lėktuvas</translation>
+        <translation>Plokštuma</translation>
     </message>
     <message>
         <source>Place points on the XY plane through the anchor</source>
@@ -82696,11 +84604,11 @@ Priimti išlaiko %1 be jų; Atšaukti paima jį atgal.</translation>
     </message>
     <message>
         <source>Project</source>
-        <translation>Projektas</translation>
+        <translation>Projektuoti</translation>
     </message>
     <message>
         <source>Project Again</source>
-        <translation>Projektas vėl</translation>
+        <translation>Projektuoti iš naujo</translation>
     </message>
     <message>
         <source>Intersect</source>
@@ -82716,7 +84624,7 @@ Priimti išlaiko %1 be jų; Atšaukti paima jį atgal.</translation>
     </message>
     <message>
         <source>Sketch Dimension</source>
-        <translation>Sketch dimensija</translation>
+        <translation>Eskizo matmuo</translation>
     </message>
     <message>
         <source>Equal Spacing</source>
@@ -82934,7 +84842,7 @@ Priimti išlaiko %1 be jų; Atšaukti paima jį atgal.</translation>
     </message>
     <message>
         <source>Project Again</source>
-        <translation>Projektas vėl</translation>
+        <translation>Projektuoti iš naujo</translation>
     </message>
     <message>
         <source>Projects the source again and carries the constraints and dimensions over to the new curves</source>

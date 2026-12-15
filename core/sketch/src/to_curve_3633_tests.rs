@@ -328,8 +328,8 @@ fn ties_to_other_geometry_and_driving_dimensions_are_refused_and_nothing_changes
     let dimension = edit
         .add_dimension(
             DimensionKind::Distance {
-                a: ids[0],
-                b: ids[1],
+                a: crate::Ref::Point(ids[0]),
+                b: crate::Ref::Point(ids[1]),
             },
             None,
             false,

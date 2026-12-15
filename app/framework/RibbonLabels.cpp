@@ -13,7 +13,7 @@ namespace {
 
 // The toolbar's buttons whose names do not fit under an icon (more than
 // ten letters): a word or two that tells them apart on their tab
-// (mitcad#1975, proposal P6).
+// (mitcad#1975, proposal P6), translated in the context RibbonLabel.
 const std::pair<const char*, const char*> kShortLabels[] = {
     // Solid
     {"construct.offset_plane", QT_TRANSLATE_NOOP("RibbonLabel", "Offset")},
@@ -68,7 +68,6 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"drawing.model_items", QT_TRANSLATE_NOOP("RibbonLabel", "Model")},
     {"drawing.datum", QT_TRANSLATE_NOOP("RibbonLabel", "Datum")},
     {"drawing.frame", QT_TRANSLATE_NOOP("RibbonLabel", "Frame")},
-    {"drawing.finish", QT_TRANSLATE_NOOP("RibbonLabel", "Finish")},
     {"drawing.parts_list", QT_TRANSLATE_NOOP("RibbonLabel", "BOM")},
     {"drawing.add_parts", QT_TRANSLATE_NOOP("RibbonLabel", "Add")},
     // Weld symbols (mitcad#2350).
@@ -112,6 +111,55 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     // Build › Place's Mount Component (mitcad#4345, mitcad#4453): its
     // name is elided under the icon in German.
     {"build.mount", QT_TRANSLATE_NOOP("RibbonLabel", "Mount")},
+    // Sheet Parts › Modify's Bead (mitcad#4800): whole in English, but its
+    // name in several languages says what the bead is in words too long
+    // under an icon; the label is the name's own short word.
+    {"sheet.bead", QT_TRANSLATE_NOOP("RibbonLabel", "Bead")},
+    // Names that fit under the icon in English but not in some languages
+    // (mitcad#4842): the label is the name in English and its short form
+    // (its head noun or a common abbreviation) where the name is longer
+    // than the room; the panel, the timeline, the tooltip and search keep
+    // the name. Solid's Fillet shares Sketch Fillet's label.
+    {"solid.revolve", QT_TRANSLATE_NOOP("RibbonLabel", "Revolve")},
+    {"solid.fillet", QT_TRANSLATE_NOOP("RibbonLabel", "Fillet")},
+    {"solid.chamfer", QT_TRANSLATE_NOOP("RibbonLabel", "Chamfer")},
+    {"assemble.joint", QT_TRANSLATE_NOOP("RibbonLabel", "Joint")},
+    {"assemble.explode", QT_TRANSLATE_NOOP("RibbonLabel", "Explode")},
+    {"construct.midplane", QT_TRANSLATE_NOOP("RibbonLabel", "Midplane")},
+    {"surface.patch", QT_TRANSLATE_NOOP("RibbonLabel", "Patch")},
+    {"build.casework", QT_TRANSLATE_NOOP("RibbonLabel", "Casework")},
+    {"build.gear_drive", QT_TRANSLATE_NOOP("RibbonLabel", "Gear Drive")},
+    {"build.timber", QT_TRANSLATE_NOOP("RibbonLabel", "Timber")},
+    {"build.connector", QT_TRANSLATE_NOOP("RibbonLabel", "Connector")},
+    {"build.end_cap", QT_TRANSLATE_NOOP("RibbonLabel", "End Cap")},
+    {"build.flip", QT_TRANSLATE_NOOP("RibbonLabel", "Flip")},
+    {"build.rotate", QT_TRANSLATE_NOOP("RibbonLabel", "Rotate 90°")},
+    {"build.cut_list", QT_TRANSLATE_NOOP("RibbonLabel", "Cut List")},
+    {"build.welds", QT_TRANSLATE_NOOP("RibbonLabel", "Welds")},
+    {"make.plates", QT_TRANSLATE_NOOP("RibbonLabel", "Plates")},
+    {"make.cam_contour", QT_TRANSLATE_NOOP("RibbonLabel", "Contour")},
+    {"manage.units", QT_TRANSLATE_NOOP("RibbonLabel", "Units")},
+    {"sketch.constraint.coincident", QT_TRANSLATE_NOOP("RibbonLabel", "Coincident")},
+    {"sketch.constraint.tangent", QT_TRANSLATE_NOOP("RibbonLabel", "Tangent")},
+    {"sketch.constraint.parallel", QT_TRANSLATE_NOOP("RibbonLabel", "Parallel")},
+    {"sketch.constraint.fix", QT_TRANSLATE_NOOP("RibbonLabel", "Fix/Unfix")},
+    {"drawing.base_view", QT_TRANSLATE_NOOP("RibbonLabel", "Base View")},
+    {"solid.appearance", QT_TRANSLATE_NOOP("RibbonLabel", "Appearance")},
+    {"view.rendered", QT_TRANSLATE_NOOP("RibbonLabel", "Rendered")},
+};
+
+// The short labels whose English word means another thing on another
+// button, each in a context of its own so that a language can tell them
+// apart (mitcad#4598): Drawing's Finish is a surface finish, Sketch's
+// Finish ends the sketch.
+struct OwnContextLabel {
+  const char* command;
+  const char* context;
+  const char* label;
+};
+
+const OwnContextLabel kOwnContextLabels[] = {
+    {"drawing.finish", "DrawingRibbonLabel", QT_TRANSLATE_NOOP("DrawingRibbonLabel", "Finish")},
 };
 
 } // namespace
@@ -123,6 +171,11 @@ QString defaultShortLabel(const QString& id) {
       return QCoreApplication::translate("RibbonLabel", label);
     }
   }
+  for (const OwnContextLabel& entry : kOwnContextLabels) {
+    if (wanted == entry.command) {
+      return QCoreApplication::translate(entry.context, entry.label);
+    }
+  }
   return QString();
 }
 
@@ -130,6 +183,9 @@ QStringList shortLabelIds() {
   QStringList ids;
   for (const auto& entry : kShortLabels) {
     ids.append(QString::fromLatin1(entry.first));
+  }
+  for (const OwnContextLabel& entry : kOwnContextLabels) {
+    ids.append(QString::fromLatin1(entry.command));
   }
   return ids;
 }

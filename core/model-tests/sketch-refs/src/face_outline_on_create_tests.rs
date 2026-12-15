@@ -352,3 +352,116 @@ fn a_profile_of_ordinary_curves_has_nothing_to_convert() {
         .to_string();
     assert!(error.contains("nothing to convert"), "{error}");
 }
+
+// The outline as construction geometry (mitcad#4700, GitHub
+// mitcad/Mitcad#1618): `sketch.create`'s `project_face_construction`.
+
+/// Whether each entity of `kind` ("line", "point") is construction
+/// geometry.
+fn construction_of(s: &Value, kind: &str) -> Vec<bool> {
+    s["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["type"] == kind)
+        .map(|e| e["construction"] == true)
+        .collect()
+}
+
+/// The linked outline's lines are construction geometry, its points stay
+/// points, in the one undo step that adds the sketch; the sketch's
+/// profiles are those of a sketch with the normal outline (the face's own
+/// edges bound them), and one undo takes the sketch and its outline back.
+#[test]
+fn a_construction_outline_comes_in_the_sketchs_undo_step() {
+    let mut doc = block();
+    let depth = doc.undo_depth();
+    let made = command(
+        &mut doc,
+        json!({"cmd": "sketch.create", "plane": {"face": FACE}, "upright": true,
+               "project_face": true, "project_face_construction": true}),
+    );
+    assert_eq!(made["uid"], "F3", "{made}");
+    assert!(
+        made["projected"].as_array().is_some_and(|p| p.len() >= 4),
+        "{made}"
+    );
+    assert_eq!(doc.undo_depth(), depth + 1);
+    let s = sketch(&doc, "F3");
+    assert!(outline_of(&lines(&s), 60.0), "{s}");
+    assert!(linked(&s) >= 4, "the outline is a linked projection: {s}");
+    assert_eq!(s["projections"][0]["automatic"], true, "{s}");
+    let lines_type = construction_of(&s, "line");
+    assert_eq!(lines_type.len(), 4, "{s}");
+    assert!(lines_type.iter().all(|c| *c), "{s}");
+    let points = construction_of(&s, "point");
+    assert!(!points.is_empty() && points.iter().all(|c| !*c), "{s}");
+    // The same profiles as with the normal outline.
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.create", "plane": {"face": FACE}, "project_face": true}),
+    );
+    let normal = sketch(&doc, "F4");
+    assert!(
+        construction_of(&normal, "line").iter().all(|c| !*c),
+        "{normal}"
+    );
+    let (ours, theirs) = (areas(&s), areas(&normal));
+    assert_eq!(ours.len(), theirs.len(), "{s} against {normal}");
+    for (a, b) in ours.into_iter().zip(theirs) {
+        assert!(close(a, b), "{a} against {b}: {s}");
+    }
+    // One undo each takes a sketch back with its outline.
+    command(&mut doc, json!({"cmd": "undo"}));
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(doc.undo_depth(), depth);
+    assert!(doc.feature(mitcad_model::ids::FeatureUid(3)).is_none());
+}
+
+/// The construction outline follows the face when the body changes and
+/// stays construction geometry.
+#[test]
+fn a_construction_outline_follows_the_face() {
+    let mut doc = block();
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.create", "plane": {"face": FACE}, "project_face": true,
+               "project_face_construction": true}),
+    );
+    assert!(outline_of(&lines(&sketch(&doc, "F3")), 60.0));
+    set_block(&doc, 80.0);
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "d1", "value": 80}),
+    );
+    let s = sketch(&doc, "F3");
+    assert!(outline_of(&lines(&s), 80.0), "{s}");
+    assert!(construction_of(&s, "line").iter().all(|c| *c), "{s}");
+    assert!(linked(&s) >= 4, "{s}");
+}
+
+/// `project_face_construction` without `project_face` projects nothing,
+/// and a call without it gets the normal outline, as before.
+#[test]
+fn the_construction_field_alone_adds_no_outline() {
+    let mut doc = block();
+    let alone = command(
+        &mut doc,
+        json!({"cmd": "sketch.create", "plane": {"face": FACE},
+               "project_face_construction": true}),
+    );
+    assert!(alone.get("projected").is_none(), "{alone}");
+    assert!(
+        sketch(&doc, "F3")["entities"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.create", "plane": {"face": FACE}, "project_face": true}),
+    );
+    let s = sketch(&doc, "F4");
+    assert!(outline_of(&lines(&s), 60.0), "{s}");
+    assert!(construction_of(&s, "line").iter().all(|c| !*c), "{s}");
+}

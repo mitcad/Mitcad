@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# Keep the sketch open while switching theme with an explicitly chosen
+# view background of the opposite tone (mitcad#4543).
+expect-ever 'View area'
+wait-idle
+expect-setting sketch/showViewportSize true
+expect-ever '^Text and icon size: Text size ${MITCAD_TEST_READOUT_TEXT_SIZE}%,'
+expect-ever '^Theme: light [(]preference'
+command view.orthographic
+command view.environment.dark
+expect-view-background '#3b424d' '#1c2027'
+wait-idle
+
+mark
+model-command '{"cmd":"rename_feature","uid":"F1","name":"Long sketch name for the shared readout width"}'
+wait-log '^Timeline Long sketch name for the shared readout width at '
+dblclick-logged '^Timeline Long sketch name for the shared readout width at '
+wait-log '^Editing sketch F1 [(]Long sketch name for the shared readout width[)]$'
+wait-log '^Sketch viewport size .* mm orthographic, '
+view-pointer move 45 45 none
+wait-log '^Sketch readouts painted: 3, fill #dcf8f9fb, text #1d2026$'
+
+# Choose white before changing theme. The overlay repaints in Dark even
+# before moving the pointer back into the view after Preferences.
+command view.environment.white
+expect-view-background '#ffffff' '#ffffff'
+mark
+command tools.preferences.display
+focus-dialog '^Preferences$'
+qt-choice preferencesTheme 'Dark'
+key Return
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-log '^Theme: dark [(]preference'
+wait-log '^Sketch readouts painted: [23], fill #dc1f2024, text #e6e8ec$'
+expect-view-background '#ffffff' '#ffffff'
+view-pointer move 46 45 none
+wait-log '^Sketch readouts painted: 3, fill #dc1f2024, text #e6e8ec$'
+
+# Return to Light, this time over the explicitly chosen dark background.
+command view.environment.dark
+expect-view-background '#3b424d' '#1c2027'
+mark
+command tools.preferences.display
+focus-dialog '^Preferences$'
+qt-choice preferencesTheme 'Light'
+key Return
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-log '^Theme: light [(]preference'
+wait-log '^Sketch readouts painted: [23], fill #dcf8f9fb, text #1d2026$'
+expect-view-background '#3b424d' '#1c2027'
+view-pointer move 47 45 none
+wait-log '^Sketch readouts painted: 3, fill #dcf8f9fb, text #1d2026$'
+
+# The runner compares the three rows after the longer Perspective label
+# has appeared. The badge log still names the sketch opened at the start.
+mark
+command view.perspective
+expect-view-projection perspective
+wait-log '^Sketch viewport size .* at the target depth.* mm perspective, '
+wait-idle
+expect-never 'Recompute failed|Sketch finished|TestDriver: FAIL|OCCT view event failed'

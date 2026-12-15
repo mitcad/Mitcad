@@ -8,7 +8,9 @@
 # that mitcad-cli makes (tools/ui-scripts/drawing-view-sketch.json): a Line
 # between two of a plate's corners in its top view follows the corner when
 # the plate gets longer, Hatch at 135 degrees hatches the plate's outline,
-# and Export PDF writes the sheet.
+# a Circle and a Line from a quadrant follow a hole when the pitch changes,
+# a Rectangle is four lines in one undo step (mitcad#4685), and Export PDF
+# writes the sheet.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-drawing-view-sketch-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -38,6 +40,9 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 }
 Ui-ExpectLog 'Drawing line 1 from 130.00,135.00 to 190.00,165.00' 'the line followed its corner'
 Ui-ExpectLog 'Drawing hatch 2: ' 'the hatch was drawn'
+Ui-ExpectLog 'Drawing circle 3 about 150.00,150.00, radius 15.00' 'the pitch circle followed the holes'
+Ui-ExpectLog 'Drawing line 4 from 165.00,148.00' 'the line followed the quadrant'
+Ui-ExpectLog 'Drawing line 8 from ' 'the rectangle was drawn'
 if (-not (Test-Path (Join-Path $work 'sheet.pdf'))) { Ui-Fail 'the PDF was not written' }
 Ui-ExpectLog 'TestDriver: done' 'Line followed its snaps, Hatch hatched, the PDF was written'
 Ui-StopApp

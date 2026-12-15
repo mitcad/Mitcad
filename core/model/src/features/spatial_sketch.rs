@@ -87,6 +87,9 @@ use crate::sketch::spatial_planar::planar_view;
 use crate::sketch::{ConstraintUid, SketchEntityRef, project};
 use crate::topo::{EdgeName, FaceName, TopoName};
 use crate::transform::Transform;
+// The planes, directions and axes of Mirrors and patterns (mitcad#4707).
+use super::geom_ref::{GeomRef, Want};
+use crate::sketch::spatial_pattern::{SpatialLine, SpatialPatternRef};
 
 impl FeatureInfo for SpatialSketchDef {
     fn references(&self) -> References {
@@ -109,6 +112,14 @@ impl FeatureInfo for SpatialSketchDef {
         // The planes of Symmetric and On Plane relations (mitcad#1661).
         for (_, plane) in self.plane_records() {
             references.features.extend(plane.features());
+        }
+        // Mirrors' and patterns' planes, directions and axes (mitcad#4707).
+        for pattern in &self.patterns {
+            for r in pattern.refs() {
+                if let Some(Ok(reference)) = pattern_reference(r) {
+                    reference.add_to(&mut references);
+                }
+            }
         }
         // The kept linked projections (mitcad#1550).
         for projection in &self.planar.projections {
@@ -219,6 +230,44 @@ impl FeatureInfo for SpatialSketchDef {
                 .with_places(plane.places())
                 .text()
             })?;
+        }
+        // Mirrors' and patterns' planes, directions and axes (mitcad#4707):
+        // references as the body commands check theirs, not the sketch's
+        // own geometry.
+        for pattern in &self.patterns {
+            let want = if pattern.takes_plane() {
+                Want::Plane
+            } else {
+                Want::Axis
+            };
+            for r in pattern.refs() {
+                let Some(reference) = pattern_reference(r) else {
+                    continue;
+                };
+                let about = |e: &str| {
+                    said_around(
+                        |m| format!("the plane, direction or axis of a mirror or pattern: {m}"),
+                        &format!("{}: ", pattern.id),
+                        e,
+                    )
+                };
+                let reference = reference.map_err(|e| about(&e))?;
+                let own = match &reference {
+                    GeomRef::SketchCurves { sketch, .. } | GeomRef::SketchPoint { sketch, .. } => {
+                        *sketch == ctx.uid
+                    }
+                    _ => false,
+                };
+                if own {
+                    return Err(about(&said(
+                        "it cannot be a curve of the sketch itself, which its solve moves: pick \
+                         a plane, an edge, an axis or another sketch's line, or none for the \
+                         sketch's own",
+                        "the reference is a curve of the sketch itself",
+                    )));
+                }
+                reference.check(ctx, want).map_err(|e| about(&e))?;
+            }
         }
         // The kept linked projections (mitcad#1550), as a planar sketch
         // checks its own.
@@ -1743,6 +1792,35 @@ fn solve_sketch<K: Kernel>(
             }
         }
     }
+    // The planes, directions and axes of Mirrors and patterns that are
+    // references of the component (mitcad#4707), in the local frame.
+    for pattern in &def.patterns {
+        for (i, r) in pattern.refs().into_iter().enumerate() {
+            let Some(reference) = pattern_reference(r) else {
+                continue;
+            };
+            let found = reference
+                .and_then(|reference| pattern_line(&reference, pattern.takes_plane(), &frame, ctx));
+            match found {
+                Ok(line) => {
+                    inputs.patterns.insert((pattern.id, i), line);
+                }
+                Err(e) => {
+                    let failure = SpatialFailure {
+                        kind: SpatialFailureKind::Reference,
+                        message: said_around(
+                            |m| format!("the plane, direction or axis of a mirror or pattern: {m}"),
+                            &format!("{}: ", pattern.id),
+                            &e,
+                        ),
+                        constraints: vec![pattern.id],
+                        entities: pattern.originals.iter().map(|r| r.uid()).collect(),
+                    };
+                    return SpatialSketchOutput::failed(Some(frame), def, failure);
+                }
+            }
+        }
+    }
     let solved = solve_with_own_references(def, &mut inputs, &projected, &frame, ctx);
     let curves = def.curves.iter().map(|c| (c.id, c.clone())).collect();
     match solved {
@@ -1778,6 +1856,7 @@ fn solve_sketch<K: Kernel>(
                 targets: inputs.targets,
                 references: inputs.curves,
                 surfaces: inputs.surfaces,
+                patterns: inputs.patterns,
                 solved: Some(solved),
                 failure: None,
             }
@@ -1788,8 +1867,50 @@ fn solve_sketch<K: Kernel>(
             targets: inputs.targets,
             references: inputs.curves,
             surfaces: inputs.surfaces,
+            patterns: inputs.patterns,
             solved: None,
             failure: Some(failure),
         },
     }
+}
+
+/// A Mirror's or pattern's reference read as the body commands take one
+/// (mitcad#4707); None for the sketch's own frame.
+fn pattern_reference(r: &SpatialPatternRef) -> Option<Result<GeomRef, String>> {
+    match r {
+        SpatialPatternRef::Frame(_) => None,
+        SpatialPatternRef::Reference(value) => {
+            Some(serde_json::from_value::<GeomRef>(value.clone()).map_err(|e| e.to_string()))
+        }
+    }
+}
+
+/// A Mirror's plane (its origin and normal) or a pattern's direction or
+/// axis in the sketch's local frame (mitcad#4707), found as the body
+/// commands find theirs.
+fn pattern_line<K: Kernel>(
+    reference: &GeomRef,
+    plane: bool,
+    frame: &SketchFrame,
+    ctx: &mut EvalContext<'_, K>,
+) -> Result<SpatialLine, String> {
+    let (origin, direction) = if plane {
+        let found = ctx.plane(reference)?;
+        (found.origin, found.normal())
+    } else {
+        let found = ctx.axis(reference)?;
+        (found.origin, found.direction)
+    };
+    let d = direction_to_local(frame, direction);
+    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    if !(len > 1e-12 && len.is_finite()) {
+        return Err(said(
+            "the plane, direction or axis has no direction",
+            "the reference has no direction",
+        ));
+    }
+    Ok(SpatialLine {
+        origin: to_local(frame, origin),
+        direction: d.map(|x| x / len),
+    })
 }

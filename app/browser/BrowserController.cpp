@@ -506,11 +506,18 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
           [this](int operation) { m_host.setCurrentCamOperation(operation); });
 
   follow(m_timeline, &TimelineWidget::featuresClicked, &BrowserController::featuresClicked);
+  // A mount's cell goes to a command whose input takes its component
+  // (mitcad#4606: a pattern of components), not to the mount's edit.
+  m_timeline->setMountCellPicks([this](const QString& joint) {
+    const SelectionItem mounted = mountCellComponent(joint);
+    return mounted.isValid() && m_host.takesFeature(mounted);
+  });
   follow(m_timeline, &TimelineWidget::editRequested, &BrowserController::editFeature);
   follow(m_timeline, &TimelineWidget::contextMenuRequested, &BrowserController::timelineMenu, true);
   follow(m_timeline, &TimelineWidget::groupMenuRequested, &BrowserController::groupMenu, true);
   follow(m_timeline, &TimelineWidget::deleteRequested, &BrowserController::deleteFeatureKeyed);
   follow(m_timeline, &TimelineWidget::renamed, &BrowserController::renameFeature);
+  follow(m_timeline, &TimelineWidget::renameClicked, &BrowserController::timelineRenameClicked, true);
   follow(m_timeline, &TimelineWidget::reorderRequested, &BrowserController::reorder);
   follow(m_timeline, &TimelineWidget::markerRequested, &BrowserController::setMarker);
   // A press: never while a job computes the model, whose caller waits with
@@ -5105,6 +5112,12 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       menu.add(QString::fromLatin1(projectionicons::kProjectAgain), tr("Project Again"),
                [this, node] { projectAgain(node.uid); });
     }
+    // A whole earlier sketch projected into it (mitcad#4678).
+    if (const DocumentSnapshot::Feature* sketch = m_snapshot.feature(node.uid);
+        sketch != nullptr && sketch->isSketch() && sketch->sketchProjections > 0) {
+      menu.add(QString::fromLatin1(projectionicons::kProjectAgain), tr("Project Sketch Again"),
+               [this, node] { projectSketchAgain(node.uid); });
+    }
     menu.add(QStringLiteral("look-at"), tr("Look At"), [this, item] { m_host.lookAt(item); });
     menu.add(QStringLiteral("export"), tr("Export DXF…"), [this, node] { m_host.exportSketch(node.uid); });
     // Copy and Paste (mitcad#2904): a planar sketch pasted as a sketch of
@@ -5163,6 +5176,12 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     }
     menu.separator();
     visibility();
+    // Keep Screen Size (mitcad#4634): a construction plane or axis drawn at
+    // a size on the screen whatever the zoom, checked while it is.
+    if (offersScreenSize(node.uid)) {
+      const bool on = datumScreenSized(node.uid);
+      menu.addCheckable(tr("Keep Screen Size"), on, [this, node, on] { setDatumScreenSize(node.uid, !on); });
+    }
     renameEntry();
     menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
     timelineEntry(node.uid);
@@ -6028,6 +6047,26 @@ SelectionItem BrowserController::featureItem(const QString& uid) const {
   return {SelectKind::Feature, uid, QString(), QString()};
 }
 
+SelectionItem BrowserController::mountCellComponent(const QString& joint) const {
+  for (const QJsonValue& value : m_snapshot.buildMounts) {
+    const QJsonObject mount = value.toObject();
+    if (mount.value(QStringLiteral("joint")).toString() != joint) {
+      continue;
+    }
+    const QString component = mount.value(QStringLiteral("component")).toString();
+    const QString occurrence = m_snapshot.firstOccurrence(component);
+    if (component.isEmpty() || occurrence.isEmpty()) {
+      return SelectionItem();
+    }
+    SelectionItem item;
+    item.kind = SelectKind::Component;
+    item.owner = component;
+    item.occurrence = occurrence;
+    return item;
+  }
+  return SelectionItem();
+}
+
 bool BrowserController::takenAsFeature(const QString& uid) const {
   return m_host.takesFeatures() && m_host.takesFeature(featureItem(uid));
 }
@@ -6058,6 +6097,17 @@ Selection BrowserController::featureItems(const QStringList& uids) const {
   // (mitcad#28), placed by its component's first occurrence as its
   // sketches are; the main window keeps it only where it finds such faces.
   for (const QString& uid : uids) {
+    // A Build mount's cell (mitcad#4606) where the running command's input
+    // takes components (a pattern or a mirror of components): the mounted
+    // component, which the pattern then mounts where each copy lands.
+    if (m_timeline->isMountCell(uid)) {
+      const SelectionItem mounted = mountCellComponent(uid);
+      if (mounted.isValid() && m_host.takesFeature(mounted)) {
+        qDebug().noquote() << QStringLiteral("Timeline mount cell picked as its component %1").arg(mounted.occurrence);
+        add(mounted);
+        continue;
+      }
+    }
     if (takenAsFeature(uid)) {
       add(featureItem(uid));
       continue;
@@ -6416,6 +6466,17 @@ void BrowserController::renameClicked(const BrowserNode& node) {
   }
 }
 
+void BrowserController::timelineRenameClicked(const QString& uid) {
+  // As a Browser row's slow second click: silently nothing while the model
+  // cannot change (a command, a sketch, a design open read-only), nor for
+  // a feature the timeline no longer has selected alone.
+  if (m_host.canChangeModel(false) && m_timeline->selectedFeatures() == QStringList{uid}) {
+    m_timeline->startRename(uid);
+  } else {
+    qDebug().noquote() << QStringLiteral("Timeline slow click rename of %1 not started").arg(uid);
+  }
+}
+
 void BrowserController::restoreSearchSelection() {
   // Outside commands and sketches only: a command's inputs keep what the
   // steps gave them.
@@ -6494,6 +6555,31 @@ void BrowserController::featureMenu(const QString& uid, const QPoint& at, const 
   menu.add(feature->isAnySketch() ? QStringLiteral("sketch") : QStringLiteral("edit"),
            feature->isAnySketch() ? tr("Edit Sketch") : tr("Edit Feature"),
            [this, uid] { m_host.editFeature(uid); });
+  // A hole placed by a sketch's points (mitcad#4777): that sketch, whose
+  // points move, add and take away its holes (as holePositionsSketch in
+  // commands/HoleChoices.hpp, whose namespace `cmd` this file's own
+  // cmd() would hide).
+  if (feature->type == QStringLiteral("hole")) {
+    QString positions;
+    try {
+      const QJsonObject placement =
+          m_host.model()
+              .queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), uid}})
+              .value(QStringLiteral("def"))
+              .toObject()
+              .value(QStringLiteral("placement"))
+              .toObject();
+      if (placement.value(QStringLiteral("type")).toString() == QStringLiteral("sketch_points")) {
+        positions = placement.value(QStringLiteral("sketch")).toString();
+      }
+    } catch (const std::exception&) {
+      positions.clear();
+    }
+    if (!positions.isEmpty()) {
+      menu.add(QStringLiteral("sketch"), tr("Edit Hole Positions"),
+               [this, positions] { m_host.editFeature(positions); });
+    }
+  }
   // Re-attach… (mitcad#3643): a failing feature that uses geometry a
   // linked design no longer has (a joint's origin after Update Link).
   if (feature->level == QStringLiteral("error") && !feature->isAnySketch()) {
@@ -6566,6 +6652,11 @@ void BrowserController::featureMenu(const QString& uid, const QPoint& at, const 
   if (feature->isSketch() && feature->projectAgain > 0) {
     menu.add(QString::fromLatin1(projectionicons::kProjectAgain), tr("Project Again"),
              [this, uid] { projectAgain(uid); });
+  }
+  // A whole earlier sketch projected into it (mitcad#4678).
+  if (feature->isSketch() && feature->sketchProjections > 0) {
+    menu.add(QString::fromLatin1(projectionicons::kProjectAgain), tr("Project Sketch Again"),
+             [this, uid] { projectSketchAgain(uid); });
   }
   // A reference's link to its sources (mitcad#3200): it keeps its shape, or
   // follows its sources again.
@@ -6954,6 +7045,16 @@ void BrowserController::projectAgain(const QString& sketch) {
                                           : QStringLiteral("Project Again in %1: %2")
                                                 .arg(name, logged.join(QStringLiteral("; "))));
   m_host.showStatus(message, warnings.isEmpty() ? NoticeLevel::Success : NoticeLevel::Warning);
+}
+
+void BrowserController::projectSketchAgain(const QString& sketch) {
+  if (!canChange()) {
+    return;
+  }
+  // Sketch mode first: the command is the sketch's, previewed in its panel.
+  // Started by the host once the sketch is open (mitcad#4799: startCommand
+  // after editFeature found sketch mode open and started nothing).
+  m_host.startSketchCommand(sketch, QStringLiteral("sketch.project_sketch_again"));
 }
 
 void BrowserController::setSketchDimensionsShown(const QString& sketch, bool shown) {
@@ -7385,6 +7486,35 @@ void BrowserController::setTransparent(const Selection& items, bool transparent)
                               .arg(transparent ? QStringLiteral("Transparent") : QStringLiteral("Opaque"),
                                    names.join(QStringLiteral(", ")));
   }
+}
+
+bool BrowserController::offersScreenSize(const QString& uid) const {
+  const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
+  return feature != nullptr && !m_host.designReadOnly() &&
+         (feature->type == QStringLiteral("construction_plane") || feature->type == QStringLiteral("construction_axis"));
+}
+
+bool BrowserController::datumScreenSized(const QString& uid) const {
+  try {
+    return m_host.model()
+        .queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), uid}})
+        .value(QStringLiteral("screen_size"))
+        .toBool();
+  } catch (const std::exception&) {
+    return false; // gone from the model
+  }
+}
+
+void BrowserController::setDatumScreenSize(const QString& uid, bool on) {
+  // One undo step ("Keep Screen Size Plane1", "Model Size Plane1"); the
+  // view draws it anew from the model's answer.
+  if (!m_host.runModelCommand(
+          cmd("set_datum_screen_size", {{QStringLiteral("uid"), uid}, {QStringLiteral("on"), on}}))) {
+    return;
+  }
+  const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
+  qDebug().noquote() << QStringLiteral("Keep Screen Size of %1: %2")
+                            .arg(feature != nullptr ? feature->name : uid, on ? QStringLiteral("on") : QStringLiteral("off"));
 }
 
 bool BrowserController::allSelectable(const Selection& items) const {
@@ -8063,6 +8193,49 @@ void BrowserController::showMountList(const QString& joint, const QRect& anchor)
     row.occurrence = m_snapshot.firstOccurrence(component);
     row.colour = colourOf(component);
     rows.append(row);
+  }
+  // A mount of a set (mitcad#4606): Mount Component's Count and Spacing, or
+  // a pattern of a mount, made each copy its own mount and cell; the row
+  // tells which set it is in and how many it holds. A click edits the
+  // mount, as the component's row (a repeated set as one).
+  {
+    const QString own = mount.value(QStringLiteral("set")).toString();
+    const QString lead = own.isEmpty() ? component : own;
+    QJsonObject first;
+    QStringList members; // the copies, in the order the model lists them
+    for (const QJsonValue& value : m_snapshot.buildMounts) {
+      const QJsonObject other = value.toObject();
+      const QString uid = other.value(QStringLiteral("component")).toString();
+      if (uid == lead) {
+        first = other;
+      } else if (other.value(QStringLiteral("set")).toString() == lead) {
+        members << uid;
+      }
+    }
+    if (!members.isEmpty() && !first.isEmpty()) {
+      const int count = static_cast<int>(members.size()) + 1;
+      const QJsonObject repeat =
+          first.value(QStringLiteral("mount")).toObject().value(QStringLiteral("repeat")).toObject();
+      const QJsonValue spacing = repeat.value(QStringLiteral("distance"));
+      const QString apart = spacing.isDouble() ? QStringLiteral("%1 mm").arg(spacing.toDouble())
+                                               : spacing.toString();
+      const QString leadName = first.value(QStringLiteral("name")).toString();
+      MountCard::Row row = base(MountCard::Row::Kind::Component);
+      row.uid = component;
+      row.icon = QStringLiteral("build-mount");
+      row.colour = colourOf(component);
+      if (own.isEmpty()) {
+        row.text = repeat.isEmpty() ? tr("Set: the first of %1, mounted by a pattern").arg(count)
+                                    : tr("Set: the first of %1, %2 apart").arg(count).arg(apart);
+      } else {
+        const int index = static_cast<int>(members.indexOf(component)) + 2;
+        row.text = repeat.isEmpty()
+                       ? tr("Set: copy %1 of %2 of %3, mounted by a pattern").arg(index).arg(count).arg(leadName)
+                       : tr("Set: copy %1 of %2 of %3, %4 apart").arg(index).arg(count).arg(leadName, apart);
+      }
+      rows.append(row);
+      qDebug().noquote() << QStringLiteral("Mount list set for Mount %1: %2").arg(name, row.text);
+    }
   }
   // The cell holds what the mount did (mitcad#4578): the component's mount
   // setup frames it holds and, for a copy the mount made, the copy's own

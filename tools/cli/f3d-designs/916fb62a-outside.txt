@@ -5,6 +5,8 @@
 # no placement and its document is not found; the derive comes in as a
 # base feature of the bodies the file stores for it (parametric, read),
 # by another route than the folder's copy, and the items after it as
-# there.
+# there. Its final bodies as the folder's copy's: the file's faces, within
+# 0.00001 mm (mitcad#4936).
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10
 inferred: #5
+check time: 26

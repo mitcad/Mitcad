@@ -1,0 +1,621 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solid (BRepOffset_MakeOffset), the arc join: small roundings beside a
+removed face whose offsets lie wholly past it, and offsets crossing a
+removed face they do not touch (mitcad#4431, follow-up of mitcad#4383 and
+of patches 2463 and 2535).
+
+A body cut by a plane (the removed face, the cap) next to a cylinder that
+ends in a sphere tangent to it along a circle (a rounded corner of radius
+19.5), the cap crossing that circle, with small roundings (0.25 mm2)
+between the cylinder and the flat sides along the cap, shelled 2 inside:
+the roundings' offsets lie wholly past the cap (0.46 to 0.86 mm outside
+it), the sphere's offset, whose face never touches the cap, crosses it,
+and the circle's offset crosses the cap at two points, where the
+cylinder's and the sphere's sections with the cap touch tangentially.
+ToContext extended the roundings' offsets back to the cap and the thick
+solid failed (BRep_Tool: no parameter on edge).
+
+New, with the arc join (not the complete intersection):
+- FindVanishingFaces takes a face beside a cap with one edge on it whose
+  offset lies wholly past the cap (OffsetPastCap: the images of its
+  boundary all lie outside the body across the cap's surface) as
+  vanishing, paired from the cap's edge to each face beyond it that does
+  not reach the cap (extended to the cap across it, as in patch 2463).
+- ToContext: each face beside such a face that reaches the cap itself (the
+  cylinder, the flat sides) extends its edge to it to the cap in one run
+  with its own edges to the cap (patch 2535's runs, ExtentFace): one
+  section, which ends where the edges next to the run cross the cap (the
+  circle's offset at the two points, the flat sides' edges to the
+  roundings beside them where they reach the cap). The faces across those
+  edges (the sphere's offset) are made again with the edges so cut, and
+  the section bounds the face once.
+- Intersection3D (BRepOffset_Inter3d::ContextIntCrossing): where such faces
+  vanish, each planar cap (not one met only tangentially with strips) is
+  intersected with the offsets whose initial faces do not touch it but
+  whose boundaries lie on both sides of its plane, and the sections are
+  stored: the cap cuts them as the offsets extended to it.
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index d43a1a98..aea4c554 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -24,6 +24,8 @@
+ #include <BRepExtrema_DistShapeShape.hxx>
+ #include <BRepLib.hxx>
+ #include <gp_Pln.hxx>
++#include <Bnd_Box.hxx>
++#include <Geom_Curve.hxx>
+ #include <TopoDS_Iterator.hxx>
+ #include <BRepAlgo_AsDes.hxx>
+ #include <BRepAlgo_Image.hxx>
+@@ -3894,6 +3896,104 @@ void BRepOffset_Inter3d::ContextIntByInt(
+   }
+ }
+ 
++//=======================================================================
++// function : ContextIntCrossing
++// purpose  : (mitcad#4431) The offsets crossing a planar cap whose initial
++//            faces do not touch it: intersected with the cap and the
++//            sections stored, as for the offsets extended to the cap.
++//=======================================================================
++void BRepOffset_Inter3d::ContextIntCrossing(
++  const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theCaps,
++  const NCollection_List<TopoDS_Shape>&                                theOffsetFaces,
++  const BRepAlgo_Image&                                                theInitOffsetFace)
++{
++  for (int i = 1; i <= theCaps.Extent(); ++i)
++  {
++    const TopoDS_Face& aCap = TopoDS::Face(theCaps(i));
++    if (myCrossings.IsBound(aCap) || myCapStrips.Contains(aCap))
++    {
++      // (a cap met only tangentially with its strips, mitcad#4483)
++      continue;
++    }
++    const BRepAdaptor_Surface aCapSurf(aCap, false);
++    if (aCapSurf.GetType() != GeomAbs_Plane)
++    {
++      continue;
++    }
++    const gp_Pln aPln = aCapSurf.Plane();
++    const gp_Pnt aO   = aPln.Location();
++    const gp_Dir aN   = aPln.Axis().Direction();
++    Bnd_Box      aCapBox;
++    BRepBndLib::Add(aCap, aCapBox);
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aCapVertices;
++    for (TopExp_Explorer aExpV(aCap, TopAbs_VERTEX); aExpV.More(); aExpV.Next())
++    {
++      aCapVertices.Add(aExpV.Current());
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator aItO(theOffsetFaces); aItO.More(); aItO.Next())
++    {
++      const TopoDS_Face& aOF = TopoDS::Face(aItO.Value());
++      if (IsDone(aCap, aOF) || !theInitOffsetFace.IsImage(aOF))
++      {
++        continue;
++      }
++      const TopoDS_Shape& aInit = theInitOffsetFace.ImageFrom(aOF);
++      if (aInit.ShapeType() != TopAbs_FACE)
++      {
++        continue;
++      }
++      // its initial face does not touch the cap
++      bool bTouch = false;
++      for (TopExp_Explorer aExpV(aInit, TopAbs_VERTEX); aExpV.More() && !bTouch; aExpV.Next())
++      {
++        bTouch = aCapVertices.Contains(aExpV.Current());
++      }
++      if (bTouch)
++      {
++        continue;
++      }
++      // its offset has points of its boundary on both sides of the cap's
++      // plane: five points along each edge, its ends among them
++      double aMin = RealLast(), aMax = RealFirst();
++      for (TopExp_Explorer aExpE(aOF, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++      {
++        const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++        if (BRep_Tool::Degenerated(aE))
++        {
++          continue;
++        }
++        // (the offset edges may have no 3D curve yet: on the face)
++        const BRepAdaptor_Curve aC(aE, aOF);
++        const double            aF = aC.FirstParameter(), aL = aC.LastParameter();
++        for (int k = 0; k <= 4; ++k)
++        {
++          const double aD = gp_Vec(aO, aC.Value(aF + (aL - aF) * k / 4.)).Dot(gp_Vec(aN));
++          aMin            = std::min(aMin, aD);
++          aMax            = std::max(aMax, aD);
++        }
++      }
++      if (aMin >= -Precision::Confusion() || aMax <= Precision::Confusion())
++      {
++        continue;
++      }
++      Bnd_Box aBox;
++      BRepBndLib::Add(aOF, aBox);
++      if (aBox.IsOut(aCapBox))
++      {
++        continue;
++      }
++      NCollection_List<TopoDS_Shape> LInt1, LInt2;
++      TopoDS_Edge                    aNullE;
++      TopoDS_Face                    aNullF;
++      BRepOffset_Tool::Inter3D(aCap, aOF, LInt1, LInt2, TopAbs_OUT, aNullE, aNullF, aNullF);
++      if (!LInt1.IsEmpty())
++      {
++        Store(aCap, aOF, LInt1, LInt2);
++      }
++    }
++  }
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_Inter3d::ContextIntByArc(
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+index 5cbe6f03..73446028 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+@@ -221,6 +221,18 @@ public:
+     return myStepTraces;
+   }
+ 
++  //! The arc join (mitcad#4431): intersects each planar cap of theCaps with
++  //! the offsets of theOffsetFaces whose initial faces (theInitOffsetFace)
++  //! do not touch it but which cross its plane inside it, and stores the
++  //! sections: such an offset (a sphere's offset beside a cylinder's that
++  //! is extended to the cap) is cut by the cap as the offsets extended to
++  //! it are. Caps met only tangentially that keep strips are left to
++  //! ContextIntByArc.
++  Standard_EXPORT void ContextIntCrossing(
++    const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theCaps,
++    const NCollection_List<TopoDS_Shape>&                                theOffsetFaces,
++    const BRepAlgo_Image&                                                theInitOffsetFace);
++
+ private:
+   //! Stores the intersection results into AsDes
+   Standard_EXPORT void Store(const TopoDS_Face&                    F1,
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 20a262ef..97f914d2 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -343,7 +343,8 @@ static void FindVanishingFaces(
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                   theVanished,
+   NCollection_List<TopoDS_Shape>&                                           theAcross,
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theBesideTube = nullptr,
+-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theDropped    = nullptr);
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theDropped    = nullptr,
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   thePastCap    = nullptr);
+ 
+ //! Whether the arc join puts a tube along the edge (mitcad#4482): an edge
+ //! between two faces, concave for an inward offset, convex for an outward one.
+@@ -3078,6 +3079,8 @@ void BRepOffset_MakeOffset::Clear()
+   // (the faces and tubes extended to such caps in the arc join, mitcad#4483)
+   myExtendedToCap.Clear();
+   myCapSections.Clear();
++  // (the faces whose offsets lie past a cap, mitcad#4431)
++  myFacesPastCaps.Clear();
+ }
+ 
+ //=================================================================================================
+@@ -3379,6 +3382,8 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aMFBesideTube;
+   // (mitcad#4482) the faces beside a tube dropped, and the removed faces
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aMFDroppedBesideTube, aMFRemoved;
++  // (mitcad#4431) the faces whose offsets lie past a cap, of this run
++  myFacesPastCaps.Clear();
+   if (!myThickening && !(myInter && myIsPlanar && myJoin == GeomAbs_Intersection)
+       && (std::abs(myOffset) > Precision::Confusion() || !myFaceOffset.IsEmpty()))
+   {
+@@ -3401,7 +3406,8 @@ void BRepOffset_MakeOffset::MakeOffsetShape(const Message_ProgressRange& theRang
+                        aMFVanished,
+                        aLAcross,
+                        myJoin == GeomAbs_Arc && !myInter ? &aMFBesideTube : nullptr,
+-                       &aMFDroppedBesideTube);
++                       &aMFDroppedBesideTube,
++                       myJoin == GeomAbs_Arc && !myInter ? &myFacesPastCaps : nullptr);
+     // (the removed faces get no offset)
+     for (int i = 1; i <= myFaces.Extent(); ++i)
+     {
+@@ -4904,6 +4910,74 @@ static int VanishesBetween(
+   return aNbKept == aNbStations ? 0 : -1;
+ }
+ 
++//! Whether the offset of the face theF lies wholly past the removed face
++//! theCap (mitcad#4431): the images of the points of its boundary, its
++//! vertices and five stations along each edge, all lie off the cap's surface
++//! on the side its outward normal points to (outside the body), by more than
++//! the confusion tolerance. Such a face (a small rounding the cap cuts,
++//! offset inside by more than it reaches into the body) has no offset
++//! inside the cap.
++static bool OffsetPastCap(
++  const TopoDS_Face&                                                        theF,
++  const TopoDS_Face&                                                        theCap,
++  const NCollection_DataMap<TopoDS_Shape, double, TopTools_ShapeMapHasher>& theFaceOffset,
++  const double                                                              theOffset)
++{
++  const occ::handle<Geom_Surface> aSC = BRep_Tool::Surface(theCap);
++  if (aSC.IsNull())
++  {
++    return false;
++  }
++  const double aDF   = FaceOffsetValue(theF, theFaceOffset, theOffset);
++  const int    aNbSt = 5;
++  for (TopExp_Explorer aExpE(theF, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++    if (BRep_Tool::Degenerated(aE))
++    {
++      continue;
++    }
++    double aF, aL;
++    BRep_Tool::Range(aE, aF, aL);
++    for (int i = 0; i <= aNbSt + 1; ++i)
++    {
++      const double aT = i == 0 ? aF : (i == aNbSt + 1 ? aL : aF + (aL - aF) * (i - 0.5) / aNbSt);
++      gp_Pnt       aP;
++      gp_Vec       aN;
++      gp_Pnt2d     aUV;
++      if (!PointOnEdgeOfFace(aE, theF, aT, aP, aN, aUV))
++      {
++        return false;
++      }
++      const gp_Pnt               aIm = aP.Translated(aN * aDF);
++      GeomAPI_ProjectPointOnSurf aProj(aIm, aSC);
++      if (aProj.NbPoints() == 0)
++      {
++        return false;
++      }
++      double aU, aV;
++      aProj.LowerDistanceParameters(aU, aV);
++      gp_Pnt aQ;
++      gp_Vec aDU, aDV;
++      aSC->D1(aU, aV, aQ, aDU, aDV);
++      gp_Vec aNC = aDU.Crossed(aDV);
++      if (aNC.Magnitude() < gp::Resolution())
++      {
++        return false;
++      }
++      if (theCap.Orientation() == TopAbs_REVERSED)
++      {
++        aNC.Reverse();
++      }
++      if (gp_Vec(aQ, aIm).Dot(aNC.Normalized()) <= Precision::Confusion())
++      {
++        return false;
++      }
++    }
++  }
++  return true;
++}
++
+ //! The two wires of a ring (a face of two wires, such as a flat annulus):
+ //! the edges of each but the seams and degenerated ones; false where the face
+ //! has another number of wires or a wire has no such edge (mitcad#2936).
+@@ -5203,7 +5277,8 @@ static void FindVanishingFaces(
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                   theVanished,
+   NCollection_List<TopoDS_Shape>&                                           theAcross,
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theBesideTube,
+-  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theDropped)
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   theDropped,
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>*                   thePastCap)
+ {
+   // Face -> the pairs of its opposite edges across which it vanishes
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+@@ -5601,6 +5676,71 @@ static void FindVanishingFaces(
+     }
+   }
+   //
++  // (mitcad#4431) A face beside a removed face (a cap) whose offset lies
++  // wholly past the cap, outside the body (a small rounding the cap cuts,
++  // offset inside by more than it reaches into the body; the arc join): the
++  // cap cuts its offset away whole. It vanishes, and each face beyond it
++  // that does not reach the cap itself is extended to the cap across it:
++  // the pair of the cap's edge and the edge to that face, as for a face
++  // vanishing beside a cap (mitcad#2463). The faces beside it that reach
++  // the cap extend their own edges to the cap over it (ToContext).
++  if (thePastCap != nullptr)
++  {
++    for (TopExp_Explorer aExpF(theShape, TopAbs_FACE); aExpF.More(); aExpF.Next())
++    {
++      const TopoDS_Face& aF = TopoDS::Face(aExpF.Current());
++      if (aDMFPairs.Contains(aF))
++      {
++        continue;
++      }
++      TopoDS_Edge aEC;
++      TopoDS_Face aCap;
++      int         aNbCapEdges = 0;
++      for (TopExp_Explorer aExpE(aF, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++      {
++        if (theCapOfEdge.IsBound(aExpE.Current()) && !aExpE.Current().IsSame(aEC))
++        {
++          ++aNbCapEdges;
++          aEC  = TopoDS::Edge(aExpE.Current());
++          aCap = TopoDS::Face(theCapOfEdge(aEC));
++        }
++      }
++      if (aNbCapEdges != 1 || !OffsetPastCap(aF, aCap, theFaceOffset, theOffset))
++      {
++        continue;
++      }
++      NCollection_List<TopoDS_Shape> aPairs;
++      for (TopExp_Explorer aExpE(aF, TopAbs_EDGE); aExpE.More(); aExpE.Next())
++      {
++        const TopoDS_Edge& aE = TopoDS::Edge(aExpE.Current());
++        if (aE.IsSame(aEC) || BRep_Tool::Degenerated(aE))
++        {
++          continue;
++        }
++        const TopoDS_Face aG = OtherFace(theAnalyse, aE, aF);
++        if (aG.IsNull())
++        {
++          continue;
++        }
++        bool bGAtCap = false;
++        for (TopExp_Explorer aExpG(aG, TopAbs_EDGE); aExpG.More() && !bGAtCap; aExpG.Next())
++        {
++          bGAtCap = theCapOfEdge.IsBound(aExpG.Current()) && theCapOfEdge(aExpG.Current()).IsSame(aCap);
++        }
++        if (!bGAtCap)
++        {
++          aPairs.Append(aEC);
++          aPairs.Append(aE);
++        }
++      }
++      if (!aPairs.IsEmpty())
++      {
++        aDMFPairs.Add(aF, aPairs);
++        thePastCap->Add(aF);
++      }
++    }
++  }
++  //
+   // Faces beyond the vanishing ones: across each pair, past vanishing faces
+   // in a row, to the first face kept on each side. A face that cannot be
+   // closed this way (a free or open edge beyond it) stays.
+@@ -5680,6 +5820,11 @@ static void FindVanishingFaces(
+   {
+     theVanished.Add(aDMFPairs.FindKey(i));
+   }
++  if (thePastCap != nullptr)
++  {
++    // (mitcad#4431) only those that do vanish
++    thePastCap->Intersect(theVanished);
++  }
+   //
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aMEDone;
+   for (int i = 1; i <= aDMFPairs.Extent(); ++i)
+@@ -7020,6 +7165,72 @@ void BRepOffset_MakeOffset::SelfInter(
+   throw Standard_NotImplemented();
+ }
+ 
++//=======================================================================
++// function : JoinCapRunsOverPastFace
++// purpose  : (mitcad#4431) The face thePast, beside the cap theCap at its
++//            edge theE, has an offset lying wholly past the cap. Each face
++//            beside it that reaches the cap itself (a cylinder's or a flat
++//            side's beside a small rounding the cap cuts) has the offset of
++//            its edge to thePast extended to the cap, in a run with its own
++//            edges to the cap (ExtentFace): one section, which meets the
++//            edges next to the run where they cross the cap. Those offset
++//            edges (theCapRunEdges) and faces (theCapRunFaces) are noted.
++//=======================================================================
++static void JoinCapRunsOverPastFace(
++  const TopoDS_Face&                                                             thePast,
++  const TopoDS_Shape&                                                            theE,
++  const TopoDS_Face&                                                             theCap,
++  const BRepOffset_Analyse&                                                      theAnalyse,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                  theVanished,
++  const NCollection_DataMap<TopoDS_Shape, BRepOffset_Offset, TopTools_ShapeMapHasher>& theMapSF,
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>&                 theFacesToBuild,
++  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>&      theMEF,
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                        theRunEdges,
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                        theCapRunEdges,
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                        theCapRunFaces)
++{
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aCapEdges;
++  for (TopExp_Explorer aExpC(theCap, TopAbs_EDGE); aExpC.More(); aExpC.Next())
++  {
++    aCapEdges.Add(aExpC.Current());
++  }
++  for (TopExp_Explorer aExpT(thePast, TopAbs_EDGE); aExpT.More(); aExpT.Next())
++  {
++    const TopoDS_Shape& aET = aExpT.Current();
++    if (aET.IsSame(theE) || !theAnalyse.HasAncestor(aET))
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator aItG(theAnalyse.Ancestors(aET)); aItG.More(); aItG.Next())
++    {
++      const TopoDS_Shape& aG = aItG.Value();
++      if (aG.IsSame(thePast) || !theMapSF.IsBound(aG) || theVanished.Contains(aG))
++      {
++        continue;
++      }
++      bool bAtCap = false;
++      for (TopExp_Explorer aExpG(aG, TopAbs_EDGE); aExpG.More() && !bAtCap; aExpG.Next())
++      {
++        bAtCap = aCapEdges.Contains(aExpG.Current());
++      }
++      if (!bAtCap)
++      {
++        continue;
++      }
++      const TopoDS_Shape aOE = theMapSF(aG).Generated(aET);
++      if (aOE.IsNull() || theMEF.IsBound(aOE))
++      {
++        continue;
++      }
++      theFacesToBuild.Add(aG);
++      theMEF.Bind(aOE, theCap);
++      theRunEdges.Add(aOE);
++      theCapRunEdges.Add(aOE);
++      theCapRunFaces.Add(aG);
++    }
++  }
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_MakeOffset::ToContext(
+@@ -7037,6 +7248,11 @@ void BRepOffset_MakeOffset::ToContext(
+   // the sections already bound (mitcad#2535).
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aRunEdges;
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aSectionsBound;
++  // The offset edges of faces beside faces whose offsets lie past a cap,
++  // extended to the cap in runs with their own edges to it, and those faces
++  // (mitcad#4431).
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aCapRunEdges;
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aCapRunFaces;
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>            FacesToBuild;
+   NCollection_List<TopoDS_Shape>::Iterator                                 itl;
+   TopExp_Explorer                                                          exp;
+@@ -7103,6 +7319,23 @@ void BRepOffset_MakeOffset::ToContext(
+               aCapOfAcross.Bind(aOEAcross, CF);
+               aRunEdges.Add(aOEAcross);
+             }
++            // (mitcad#4431) A face whose offset lies past the cap: the faces
++            // beside it that reach the cap themselves extend their edges to
++            // it to the cap with their own edges to the cap, as one run.
++            if (myFacesPastCaps.Contains(itl.Value()))
++            {
++              JoinCapRunsOverPastFace(TopoDS::Face(itl.Value()),
++                                      E,
++                                      CF,
++                                      myAnalyse,
++                                      *theVanished,
++                                      MapSF,
++                                      FacesToBuild,
++                                      MEF,
++                                      aRunEdges,
++                                      aCapRunEdges,
++                                      aCapRunFaces);
++            }
+             continue;
+           }
+           const BRepOffset_Offset& OF = MapSF(itl.Value());
+@@ -7172,6 +7405,46 @@ void BRepOffset_MakeOffset::ToContext(
+       FacesToBuild.Add(itl.Value());
+     }
+   }
++  // (mitcad#4431) The edges to the cap next to such an edge, on its face,
++  // join its run, and the edges to the cap next to those.
++  for (bool bGrown = !aCapRunEdges.IsEmpty(); bGrown;)
++  {
++    bGrown = false;
++    for (NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator aItF(aCapRunFaces); aItF.More();
++         aItF.Next())
++    {
++      const TopoDS_Face& aOF = TopoDS::Face(MapSF(aItF.Value()).Face());
++      NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aVE;
++      TopExp::MapShapesAndAncestors(aOF, TopAbs_VERTEX, TopAbs_EDGE, aVE);
++      for (exp.Init(aOF, TopAbs_EDGE); exp.More(); exp.Next())
++      {
++        const TopoDS_Shape& aOE = exp.Current();
++        if (!MEF.IsBound(aOE) || aRunEdges.Contains(aOE))
++        {
++          continue;
++        }
++        bool bNext = false;
++        for (TopExp_Explorer aExpV(aOE, TopAbs_VERTEX); aExpV.More() && !bNext; aExpV.Next())
++        {
++          for (NCollection_List<TopoDS_Shape>::Iterator aItE(aVE.FindFromKey(aExpV.Current())); aItE.More();
++               aItE.Next())
++          {
++            if (aCapRunEdges.Contains(aItE.Value()) && MEF(aItE.Value()).IsSame(MEF(aOE)))
++            {
++              bNext = true;
++              break;
++            }
++          }
++        }
++        if (bNext)
++        {
++          aRunEdges.Add(aOE);
++          aCapRunEdges.Add(aOE);
++          bGrown = true;
++        }
++      }
++    }
++  }
+   //---------------------------
+   // Reconstruction of faces.
+   //---------------------------
+@@ -7192,6 +7465,30 @@ void BRepOffset_MakeOffset::ToContext(
+     F   = TopoDS::Face(BOF.Face());
+     BRepOffset_Tool::ExtentFace(F, Created, MEF, Side, myTol, NF, &aRunEdges);
+     MapSF.UnBind(S);
++    // (mitcad#4431) A face whose run of edges to a cap went over a face
++    // whose offset lies past the cap: the edges next to the run end where
++    // they cross the cap, and the faces across them (a sphere's offset
++    // tangent to a cylinder's) take those edges: they are made again too.
++    if (aCapRunFaces.Contains(S))
++    {
++      for (exp.Init(S, TopAbs_EDGE); exp.More(); exp.Next())
++      {
++        const TopoDS_Shape& aE  = exp.Current();
++        const TopoDS_Shape  aOE = BOF.Generated(aE);
++        if (aOE.IsNull() || !Created.IsBound(aOE) || Created(aOE).IsSame(aOE) || !myAnalyse.HasAncestor(aE))
++        {
++          continue;
++        }
++        for (itl.Initialize(myAnalyse.Ancestors(aE)); itl.More(); itl.Next())
++        {
++          if (!itl.Value().IsSame(S) && MapSF.IsBound(itl.Value())
++              && !(theVanished && theVanished->Contains(itl.Value())))
++          {
++            FacesToBuild.Add(itl.Value());
++          }
++        }
++      }
++    }
+     //--------------
+     // MAJ SD.
+     //--------------
+@@ -7275,6 +7572,13 @@ void BRepOffset_MakeOffset::ToContext(
+             {
+               NE.Orientation(Or);
+             }
++            // (mitcad#4431) an edge to the cap in a run over a face whose
++            // offset lies past the cap: the run's section bounds the face
++            // once
++            if (aCapRunEdges.Contains(OE) && !aSectionsBound.Add(NE))
++            {
++              continue;
++            }
+             myAsDes->Add(NF, NE);
+           }
+           else
+@@ -8008,6 +8312,12 @@ void BRepOffset_MakeOffset::Intersection3D(
+                             myInitOffsetEdge,
+                             aPS.Next(),
+                             theAcross);
++      // (mitcad#4431) the offsets crossing a cap they do not touch, where
++      // faces beside a cap vanish past it
++      if (!myFacesPastCaps.IsEmpty())
++      {
++        Inter.ContextIntCrossing(myFaces, OffsetFaces, myInitOffsetFace);
++      }
+     }
+   }
+   if (myInter)
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+index 6f15747d..bdd97693 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.hxx
+@@ -332,6 +332,12 @@ private:
+   NCollection_List<TopoDS_Shape> myExtendedToCap;
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+     myCapSections;
++  // (mitcad#4431) The faces beside a cap whose offsets lie wholly past it
++  // (the arc join): they vanish; the faces beside them reaching the cap
++  // extend their edges to them to the cap with their own (ToContext), and
++  // the offsets crossing a cap they do not touch are cut by it
++  // (BRepOffset_Inter3d::ContextIntCrossing).
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myFacesPastCaps;
+   occ::handle<BRepAlgo_AsDes>                                        myAsDes;
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+                        myEdgeIntEdges;

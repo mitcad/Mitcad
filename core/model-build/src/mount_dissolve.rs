@@ -81,19 +81,33 @@ struct MountParts {
     hardware: Vec<ComponentUid>,
 }
 
+/// What is asked of a mount, for the refusal of a component that is not
+/// mounted: each command refuses with a whole message of its own, so that
+/// no English verb is a parameter of a translated template (mitcad#4616).
+#[derive(Clone, Copy)]
+enum MountAction {
+    Dissolve,
+    Remove,
+}
+
 fn mount_parts<K: Kernel>(
     doc: &Document<K>,
     component: ComponentUid,
-    action: &str,
+    action: MountAction,
 ) -> Result<MountParts, ModelError> {
     let info = doc
         .part_info(component)
         .filter(|i| i.record.role == BuildRole::Mounted)
         .ok_or_else(|| {
-            refuse(format!(
-                "{} is not mounted by Mount Component: there is no mount to {action}",
-                doc.assembly().name(component)
-            ))
+            let name = doc.assembly().name(component);
+            refuse(match action {
+                MountAction::Dissolve => format!(
+                    "{name} is not mounted by Mount Component: there is no mount to dissolve"
+                ),
+                MountAction::Remove => {
+                    format!("{name} is not mounted by Mount Component: there is no mount to remove")
+                }
+            })
         })?;
     // The whole repeated set: its lead and every mount that names it.
     let lead = info.record.set.unwrap_or(component);
@@ -148,7 +162,7 @@ impl<K: Kernel> MountDissolveBuild<K> for Document<K> {
             components,
             features,
             hardware,
-        } = mount_parts(self, component, "dissolve")?;
+        } = mount_parts(self, component, MountAction::Dissolve)?;
         let label = format!("Dissolve the mount of {name}");
         let dissolved = MountDissolved {
             components: components.clone(),
@@ -186,7 +200,7 @@ impl<K: Kernel> MountDissolveBuild<K> for Document<K> {
             components,
             features,
             hardware,
-        } = mount_parts(self, component, "remove")?;
+        } = mount_parts(self, component, MountAction::Remove)?;
         // The hardware goes as Build's Remove takes a part (its derived
         // part, its joint, what depends on them).
         let mut plans = Vec::new();

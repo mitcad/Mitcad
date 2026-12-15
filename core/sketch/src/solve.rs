@@ -33,6 +33,8 @@ use crate::spline_handles::{
     FitHandle, HandleRef, HandleTo, fit_handles, handle_angle, handle_vector,
 };
 use crate::spline_tangents::HandleSide;
+// Control polygon segments of control point splines (mitcad#4706).
+use crate::polygon_segments::{SegmentRef, SegmentTo};
 
 /// The tolerance of a second solve where the first did not converge
 /// (relative to the sketch size, as [`SolveOptions::tolerance`]; 1e-5 mm
@@ -326,6 +328,11 @@ struct Built {
     fits: BTreeMap<EntityUid, (Vec<EntityUid>, bool)>,
     /// The fit points (spline, point) whose tangent is free (mitcad#3619).
     freed: BTreeSet<(EntityUid, EntityUid)>,
+    /// The lines of the system that stand for the control polygon
+    /// segments the constraints and driving dimensions name
+    /// (mitcad#4706): between the segments' two control points, no curve
+    /// of the sketch's and with no unknowns of their own.
+    segments: BTreeMap<SegmentRef, EntityId>,
 }
 
 impl Built {
@@ -503,11 +510,18 @@ impl Built {
         // constraint of its own, which is no item of the sketch's (its two
         // unknowns and two equations leave the degrees of freedom as they
         // are). A constraint names it in place of a point.
+        // So do the driving dimensions that measure from a midpoint
+        // (mitcad#4587).
         let mut mids = BTreeMap::new();
+        let dimension_refs = dimensions
+            .iter()
+            .filter(|d| d.value.is_some() && !extra.left_out.contains(&d.id))
+            .flat_map(|d| d.kind.refs());
         for r in constraints
             .iter()
             .filter(|c| !extra.left_out.contains(&c.id))
             .flat_map(|c| c.kind.refs())
+            .chain(dimension_refs)
         {
             let Ref::Mid(u) = r else {
                 continue;
@@ -528,6 +542,30 @@ impl Built {
                 .add_constraint(S::Midpoint(point, curve))
                 .map_err(|error| format!("{r}: {error}"))?;
             mids.insert(u, point);
+        }
+        // The control polygon segments the constraints and driving
+        // dimensions name (mitcad#4706): a line of the system between the
+        // two control points of each, which adds no unknowns. Constraints
+        // on it move those points, and so reshape the spline.
+        let mut segments = BTreeMap::new();
+        for s in constraints
+            .iter()
+            .filter(|c| !extra.left_out.contains(&c.id))
+            .flat_map(|c| c.kind.segments())
+            .chain(
+                dimensions
+                    .iter()
+                    .filter(|d| d.value.is_some() && !extra.left_out.contains(&d.id))
+                    .flat_map(|d| d.kind.segments()),
+            )
+        {
+            if segments.contains_key(&s) {
+                continue;
+            }
+            let line = system
+                .add_line(p(s.a)?, p(s.b)?)
+                .map_err(|error| format!("{s}: {error}"))?;
+            segments.insert(s, line);
         }
         let spacings = constraints
             .iter()
@@ -552,6 +590,7 @@ impl Built {
             restating: extra.restating.clone(),
             fits,
             freed,
+            segments,
         };
         // A fixed line whose both end points are fixed (the sketch's axis
         // lines, mitcad#500) is held by its points' fixes; fixing the line
@@ -1127,6 +1166,13 @@ pub(crate) trait PlanarIds {
     fn handle_id(&self, h: HandleRef) -> Result<mitcad_solver::Handle, String> {
         Err(format!("{h} is not a handle of a planar sketch"))
     }
+    /// The line that stands for a control polygon segment (mitcad#4706);
+    /// none in a 3D sketch's in-plane relations.
+    fn segment_id(&self, s: SegmentRef) -> Result<EntityId, String> {
+        Err(format!(
+            "{s} is not a control polygon segment of a planar sketch"
+        ))
+    }
     /// An equal spacing's anchors, mode and direction, by its id.
     fn spacing_of(&self, constraint: ConstraintUid) -> Option<SpacingDef<'_>>;
 }
@@ -1201,6 +1247,22 @@ impl PlanarIds for Built {
             fit: fit_index,
             after: h.side == HandleSide::After,
         })
+    }
+
+    fn segment_id(&self, s: SegmentRef) -> Result<EntityId, String> {
+        self.segments
+            .get(&s)
+            .copied()
+            .ok_or_else(|| format!("{s} is not a control polygon segment"))
+    }
+}
+
+/// The solver line a segment relation refers to (mitcad#4706): a line of
+/// the sketch or another segment's stand-in.
+fn segment_to_id(ids: &dyn PlanarIds, to: SegmentTo) -> Result<EntityId, String> {
+    match to {
+        SegmentTo::Curve(line) => ids.curve_id(line),
+        SegmentTo::Segment(s) => ids.segment_id(s),
     }
 }
 
@@ -1489,6 +1551,21 @@ pub(crate) fn planar_constraint(
             handle_dir(ids, *to)?,
         )],
         K::HandleEqual { a, b } => vec![S::HandleEqual(ids.handle_id(*a)?, ids.handle_id(*b)?)],
+        // Control polygon segments (mitcad#4706): their stand-in lines.
+        K::SegmentHorizontal { segment } => vec![S::Horizontal(ids.segment_id(*segment)?)],
+        K::SegmentVertical { segment } => vec![S::Vertical(ids.segment_id(*segment)?)],
+        K::SegmentParallel { segment, to } => vec![S::Parallel(
+            ids.segment_id(*segment)?,
+            segment_to_id(ids, *to)?,
+        )],
+        K::SegmentPerpendicular { segment, to } => vec![S::Perpendicular(
+            ids.segment_id(*segment)?,
+            segment_to_id(ids, *to)?,
+        )],
+        K::SegmentEqual { segment, to } => vec![S::Equal(
+            ids.segment_id(*segment)?,
+            segment_to_id(ids, *to)?,
+        )],
     })
 }
 
@@ -1515,26 +1592,28 @@ pub(crate) fn planar_dimension(
 ) -> Result<S, String> {
     use DimensionKind as D;
     let (p, c) = (|u| ids.point_id(u), |u| ids.curve_id(u));
+    // A point, or the midpoint of a line or an arc (mitcad#4587).
+    let at = |r: Ref| position_id(ids, r);
     Ok(match kind {
         D::Distance { a, b } => S::Distance {
-            a: p(*a)?,
-            b: p(*b)?,
+            a: at(*a)?,
+            b: at(*b)?,
             value,
         },
         D::HorizontalDistance { a, b, signed } => S::HorizontalDistance {
-            a: p(*a)?,
-            b: p(*b)?,
+            a: at(*a)?,
+            b: at(*b)?,
             value,
             signed: *signed,
         },
         D::VerticalDistance { a, b, signed } => S::VerticalDistance {
-            a: p(*a)?,
-            b: p(*b)?,
+            a: at(*a)?,
+            b: at(*b)?,
             value,
             signed: *signed,
         },
         D::PointLineDistance { point, line } => S::PointLineDistance {
-            point: p(*point)?,
+            point: at(*point)?,
             line: c(*line)?,
             value,
         },
@@ -1664,6 +1743,21 @@ pub(crate) fn planar_dimension(
             value,
             reverse: *reverse,
         },
+        // Control polygon segments (mitcad#4706): their stand-in lines.
+        D::SegmentLength { segment } => S::Length {
+            line: ids.segment_id(*segment)?,
+            value,
+        },
+        D::SegmentAngle {
+            segment,
+            to,
+            reverse,
+        } => S::Angle {
+            a: ids.segment_id(*segment)?,
+            b: segment_to_id(ids, *to)?,
+            value,
+            supplement: Some(*reverse),
+        },
     })
 }
 
@@ -1701,6 +1795,12 @@ pub fn circle_cap(
 pub fn measure(kind: &DimensionKind, solved: &Solved) -> Option<f64> {
     use DimensionKind as D;
     let p = |u: &EntityUid| solved.points.get(u).copied();
+    // A point, or the midpoint of a line or an arc (mitcad#4587).
+    let at = |r: &Ref| match r {
+        Ref::Point(u) => p(u),
+        Ref::Mid(u) => solved.curves.get(u)?.middle(),
+        Ref::Curve(_) => None,
+    };
     let line = |u: &EntityUid| match solved.curves.get(u)? {
         Curve2::Line { a, b } => Some((*a, *b)),
         _ => None,
@@ -1715,10 +1815,10 @@ pub fn measure(kind: &DimensionKind, solved: &Solved) -> Option<f64> {
         _ => None,
     };
     Some(match kind {
-        D::Distance { a, b } => dist(p(a)?, p(b)?),
-        D::HorizontalDistance { a, b, signed } => signed_or_abs(p(b)?[0] - p(a)?[0], *signed),
-        D::VerticalDistance { a, b, signed } => signed_or_abs(p(b)?[1] - p(a)?[1], *signed),
-        D::PointLineDistance { point, line: l } => point_line(p(point)?, line(l)?),
+        D::Distance { a, b } => dist(at(a)?, at(b)?),
+        D::HorizontalDistance { a, b, signed } => signed_or_abs(at(b)?[0] - at(a)?[0], *signed),
+        D::VerticalDistance { a, b, signed } => signed_or_abs(at(b)?[1] - at(a)?[1], *signed),
+        D::PointLineDistance { point, line: l } => point_line(at(point)?, line(l)?),
         D::LineDistance { a, b } => {
             let (b0, b1) = line(b)?;
             point_line([(b0[0] + b1[0]) / 2.0, (b0[1] + b1[1]) / 2.0], line(a)?)
@@ -1852,6 +1952,24 @@ pub fn measure(kind: &DimensionKind, solved: &Solved) -> Option<f64> {
                     sub(b1, b0)
                 }
                 HandleTo::Handle(o) => handle_vector(&solved.fit_handles, *o)?,
+            };
+            handle_angle(a, b, *reverse)
+        }
+        // Control polygon segments (mitcad#4706): from the first control
+        // point to the second.
+        D::SegmentLength { segment } => dist(p(&segment.a)?, p(&segment.b)?),
+        D::SegmentAngle {
+            segment,
+            to,
+            reverse,
+        } => {
+            let a = sub(p(&segment.b)?, p(&segment.a)?);
+            let b = match to {
+                SegmentTo::Curve(l) => {
+                    let (b0, b1) = line(l)?;
+                    sub(b1, b0)
+                }
+                SegmentTo::Segment(o) => sub(p(&o.b)?, p(&o.a)?),
             };
             handle_angle(a, b, *reverse)
         }

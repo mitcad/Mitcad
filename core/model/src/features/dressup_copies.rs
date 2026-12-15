@@ -25,8 +25,12 @@
 //! face is another one at the copy's place) is found by its place: the
 //! edge of a body whose middle, direction and length are those of the
 //! original edge (on the body before the fillet) moved by the element's
-//! transform. An edge found neither way (a copy that reaches no body) is
-//! left out with a warning. A mirror with `edges_by_name` (mitcad#3108)
+//! transform. A piece of a rim (`#k`) whose copy's rim lies in other
+//! pieces (mitcad#4715: a bore's rim cut in two by a revolved wall's seam,
+//! its turned copies whole) is found on the copy's edges between the
+//! copies of its faces that run along it moved there
+//! ([`pieces_along_rim`]). An edge found none of these ways (a copy that
+//! reaches no body) is left out with a warning. A mirror with `edges_by_name` (mitcad#3108)
 //! does not look for edges by their place: a fillet's or chamfer's edge no
 //! image has by its name is left out there, without a warning, and a
 //! fillet or chamfer whose edges no image has is repeated nowhere.
@@ -69,6 +73,7 @@ use super::bodies::BodySet;
 use super::pattern::Element;
 use super::reference::FaceRef;
 use super::{ChamferSizeDef, ChamferVertexSizeDef, EvalContext, FeatureDef, FilletSizeDef};
+use crate::datum::PathParameter;
 use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{EdgeMiddle, Kernel};
 use crate::topo::{EdgeName, FaceName, RoleKey, VertexName};
@@ -105,14 +110,20 @@ pub(crate) fn copied_features(
     out
 }
 
-/// The edges a fillet's or chamfer's sets name; a draft's fixed edges.
+/// The edges a fillet's or chamfer's sets name; a draft's fixed edges and
+/// its parting line (mitcad#4618).
 /// (A vertex chamfer's Three Distances edges go with their corners,
 /// [`corner_edges_at`].)
 fn named_edges(def: &FeatureDef) -> Vec<EdgeName> {
     match def {
         FeatureDef::Fillet(f) => f.sets.iter().flat_map(|s| s.edges.clone()).collect(),
         FeatureDef::Chamfer(c) => c.sets.iter().flat_map(|s| s.edges.clone()).collect(),
-        FeatureDef::Draft(d) => d.fixed_edges.clone(),
+        FeatureDef::Draft(d) => d
+            .fixed_edges
+            .iter()
+            .chain(&d.parting_edges)
+            .cloned()
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -272,6 +283,68 @@ fn at_place(original: &EdgeMiddle, transform: &Transform, middles: &[EdgeMiddle]
         .collect()
 }
 
+/// How far (mm) a point of one piece of a rim may lie from the other's
+/// curve and still be on it (mitcad#4715): the two are the same
+/// intersection of the same two faces, one of them moved, each worked out
+/// by the kernel on its own to its tolerance.
+const ON_RIM: f64 = 1e-2;
+
+/// The least `|cos|` of the angle between the two pieces' directions there.
+const ALONG_RIM: f64 = 1.0 - 1e-4;
+
+/// The copy of one piece `original` of a rim (an edge numbered `#k` among
+/// the edges between its two faces, on the body before the fillet) on the
+/// copy's rim, where that rim lies in other pieces (mitcad#4715: the
+/// original's rim is cut in two by the seam of a revolved face, its copies
+/// turned away from the seam are whole, so the copy has no `#1`). Of
+/// `candidates`, the copy's edges between the copies of the original's two
+/// faces (with their middles), those along the original moved by
+/// `transform`: the ones the moved original's middle lies on (a copy of
+/// the rim in fewer pieces), and the ones whose middles lie on the
+/// original (one in more pieces; asked where `transform` is a rigid motion
+/// or a mirror, whose inverse moves them back). `on_candidate` gives a
+/// candidate's point nearest a point; `on_original` the original's point
+/// nearest a point where it was. A candidate is on the other where that
+/// point is within [`ON_RIM`] and runs along it ([`ALONG_RIM`]). Empty when
+/// none is: the copy lacks the edge.
+fn pieces_along_rim(
+    original: &EdgeMiddle,
+    transform: &Transform,
+    candidates: &[EdgeMiddle],
+    on_candidate: &mut dyn FnMut(&EdgeName, [f64; 3]) -> Option<crate::datum::PathPoint>,
+    on_original: &mut dyn FnMut([f64; 3]) -> Option<crate::datum::PathPoint>,
+) -> Vec<EdgeName> {
+    let point = transform.apply_point(original.point);
+    let Some(tangent) = mitcad_vec3::unit(transform.apply_vector(original.tangent)) else {
+        return Vec::new();
+    };
+    let back = transform
+        .is_orthogonal()
+        .then(|| crate::assembly::inverse(transform));
+    let on = |at: Option<crate::datum::PathPoint>, point: [f64; 3], tangent: [f64; 3]| {
+        at.is_some_and(|at| {
+            mitcad_vec3::distance(at.point, point) <= ON_RIM
+                && mitcad_vec3::dot(at.tangent, tangent).abs() >= ALONG_RIM
+        })
+    };
+    let mut found = Vec::new();
+    for candidate in candidates {
+        let Ok(name) = candidate.name.parse::<EdgeName>() else {
+            continue;
+        };
+        let along = on(on_candidate(&name, point), point, tangent)
+            || back.is_some_and(|back| {
+                let there = back.apply_point(candidate.point);
+                mitcad_vec3::unit(back.apply_vector(candidate.tangent))
+                    .is_some_and(|direction| on(on_original(there), there, direction))
+            });
+        if along && !found.contains(&name) {
+            found.push(name);
+        }
+    }
+    found
+}
+
 /// The shape of `body` that fillet or chamfer `uid` started from: the last
 /// one the features before it set.
 pub(super) fn input_shape<K: Kernel>(
@@ -344,6 +417,29 @@ impl CopyNames<'_> {
         copy
     }
 
+    /// The copy of `edge` without its `#k`, each face the copy keeps (one
+    /// no copied feature made) that is a piece of a split face taken whole
+    /// (mitcad#4896): the copy's rim may lie on other pieces of that face
+    /// than the original's (a hole copied across a rib that cuts a plate's
+    /// underside in two, its rim there two arcs, one on each piece). None
+    /// where the copy keeps no such face.
+    fn widened(&self, edge: &EdgeName) -> Option<EdgeName> {
+        let mut widened = false;
+        let [a, b] = edge.faces().each_ref().map(|face| {
+            let copy = self.face(face);
+            if copy == *face && !face.split.is_empty() {
+                widened = true;
+                FaceName {
+                    split: Vec::new(),
+                    ..copy
+                }
+            } else {
+                copy
+            }
+        });
+        widened.then(|| EdgeName::new(a, b))
+    }
+
     pub fn vertex(&self, vertex: &VertexName) -> VertexName {
         let mut copy = VertexName::new(vertex.faces().iter().map(|f| self.face(f)))
             .expect("a vertex has faces");
@@ -354,19 +450,35 @@ impl CopyNames<'_> {
     /// The copies of edges (found by their place, else those with a copied
     /// face), split into those whose first face stays first and, when
     /// `sides` (distances measured on the first face), those whose first
-    /// face is now the second (edges found by their place keep theirs).
+    /// face is now the second (edges found by their place keep theirs,
+    /// except pieces of a rim between the copies of the original's faces,
+    /// mitcad#4715, which follow their faces as a copy found by its name).
     fn edges(&self, edges: &[EdgeName], sides: bool) -> (Vec<EdgeName>, Vec<EdgeName>) {
         let (mut kept, mut swapped) = (Vec::new(), Vec::new());
         for edge in edges {
+            let copy = self.edge(edge);
+            let turned = sides && copy.faces()[0] != self.face(&edge.faces()[0]);
             if let Some(placed) = self.placed.get(edge) {
-                kept.extend(placed.iter().cloned());
+                // (A piece on another piece of a face the copy keeps,
+                // mitcad#4896, follows its faces too.)
+                let whole = self.widened(edge).unwrap_or_else(|| {
+                    let mut whole = copy.clone();
+                    whole.index = None;
+                    whole
+                });
+                for piece in placed {
+                    if turned && copy != *edge && edge_matches(piece, &whole) {
+                        swapped.push(piece.clone());
+                    } else {
+                        kept.push(piece.clone());
+                    }
+                }
                 continue;
             }
-            let copy = self.edge(edge);
             if copy == *edge {
                 continue;
             }
-            if sides && copy.faces()[0] != self.face(&edge.faces()[0]) {
+            if turned {
                 swapped.push(copy);
             } else {
                 kept.push(copy);
@@ -515,6 +627,22 @@ impl CopyNames<'_> {
                     }
                     copy.faces.push(face_copy);
                 }
+                // A parting line (mitcad#4618): the copies of its edges,
+                // the faces (where it names any) those of the copy.
+                if draft.from_parting_line() {
+                    copy.parting_edges = draft
+                        .parting_edges
+                        .iter()
+                        .map(|edge| match self.placed.get(edge).and_then(|p| p.first()) {
+                            Some(placed) => placed.clone(),
+                            None => self.edge(edge),
+                        })
+                        .filter(|edge| !draft.parting_edges.contains(edge))
+                        .collect();
+                    let whole = draft.faces.is_empty() || !copy.faces.is_empty();
+                    return (whole && !copy.parting_edges.is_empty())
+                        .then_some(FeatureDef::Draft(copy));
+                }
                 (!copy.faces.is_empty()).then_some(FeatureDef::Draft(copy))
             }
             _ => None,
@@ -626,7 +754,15 @@ fn present<K: Kernel>(
                 copy.faces.push(face);
             }
             lost |= copy.faces.len() < draft.faces.len();
-            (!copy.faces.is_empty()).then_some(FeatureDef::Draft(copy))
+            // A parting line (mitcad#4618): the edges found.
+            if draft.from_parting_line() {
+                copy.parting_edges = draft.parting_edges.iter().filter_map(&edge_now).collect();
+                lost |= copy.parting_edges.len() < draft.parting_edges.len();
+                let whole = draft.faces.is_empty() || !copy.faces.is_empty();
+                (whole && !copy.parting_edges.is_empty()).then_some(FeatureDef::Draft(copy))
+            } else {
+                (!copy.faces.is_empty()).then_some(FeatureDef::Draft(copy))
+            }
         }
         _ => None,
     }?;
@@ -906,6 +1042,8 @@ pub(crate) fn repeat_dressup<K: Kernel>(
     // the copies found by their place (measured when needed).
     let named = named_edges(&entry.def);
     let mut originals: Option<Vec<EdgeMiddle>> = None;
+    // The body before the fillet, for pieces of a rim (mitcad#4715).
+    let mut before: Option<Option<K::Shape>> = None;
     let mut middles: BTreeMap<BodyUid, Vec<EdgeMiddle>> = BTreeMap::new();
     // A vertex chamfer's corners, where they were before it and the
     // bodies' vertices, for the copies found by their place (mitcad#4022).
@@ -957,6 +1095,131 @@ pub(crate) fn repeat_dressup<K: Kernel>(
                 }
                 hit.is_some()
             };
+            // A face of the edge the copy keeps that is a piece of a split
+            // face (mitcad#4896): the copy's rim may lie on other pieces of
+            // it too.
+            let widened = names.widened(edge).filter(|_| copy != *edge);
+            if by_name && widened.is_none() {
+                continue;
+            }
+            // A piece of a rim (`#k`) whose copy lies in other pieces
+            // (mitcad#4715): the copy's edges between the copies of its
+            // faces along the original moved there; and a rim on a piece
+            // of a face the copy keeps, whose copy lies on other pieces of
+            // that face, found by its name or not (mitcad#4896: a hole and
+            // the chamfer of its rim on a plate's underside patterned round
+            // a ring, two copies across a rib under the plate, which cuts
+            // the underside in two there and the copy's rim into an arc on
+            // each piece; both are the copy's rim). Found by the faces'
+            // names, so also for a mirror that takes edges by name only.
+            if copy != *edge && (edge.index.is_some() || widened.is_some()) {
+                let originals = originals.get_or_insert_with(|| {
+                    input_shape(ctx, uid, home)
+                        .and_then(|s| ctx.kernel.edge_middles(&s).ok())
+                        .unwrap_or_default()
+                });
+                let before = before.get_or_insert_with(|| input_shape(ctx, uid, home));
+                let whole = widened.clone().unwrap_or_else(|| {
+                    let mut whole = copy.clone();
+                    whole.index = None;
+                    whole
+                });
+                let mut pieces = Vec::new();
+                let mut on_body = None;
+                for original in originals.iter().filter(|m| {
+                    m.name
+                        .parse::<EdgeName>()
+                        .is_ok_and(|n| edge_matches(&n, edge))
+                }) {
+                    let Ok(original_name) = original.name.parse::<EdgeName>() else {
+                        continue;
+                    };
+                    for body in &changed {
+                        let Some(shape) = set.get(*body) else {
+                            continue;
+                        };
+                        let on = middles
+                            .entry(*body)
+                            .or_insert_with(|| ctx.kernel.edge_middles(shape).unwrap_or_default());
+                        let candidates: Vec<EdgeMiddle> = on
+                            .iter()
+                            .filter(|m| {
+                                m.name
+                                    .parse::<EdgeName>()
+                                    .is_ok_and(|n| edge_matches(&n, &whole))
+                            })
+                            .cloned()
+                            .collect();
+                        // (Found by its name and nothing on the other
+                        // pieces: nothing to add.)
+                        let only_named = by_name
+                            && candidates.iter().all(|m| {
+                                m.name
+                                    .parse::<EdgeName>()
+                                    .is_ok_and(|n| edge_matches(&n, &copy))
+                            });
+                        if candidates.is_empty() || only_named {
+                            continue;
+                        }
+                        let kernel = ctx.kernel;
+                        let mut on_candidate = |name: &EdgeName, near: [f64; 3]| {
+                            kernel
+                                .path_point(
+                                    shape,
+                                    std::slice::from_ref(name),
+                                    PathParameter::Near(near),
+                                )
+                                .ok()
+                        };
+                        let mut on_original = |near: [f64; 3]| {
+                            before.as_ref().and_then(|b| {
+                                kernel
+                                    .path_point(
+                                        b,
+                                        std::slice::from_ref(&original_name),
+                                        PathParameter::Near(near),
+                                    )
+                                    .ok()
+                            })
+                        };
+                        let found = pieces_along_rim(
+                            original,
+                            &transform,
+                            &candidates,
+                            &mut on_candidate,
+                            &mut on_original,
+                        );
+                        if !found.is_empty() {
+                            on_body.get_or_insert(*body);
+                            for piece in found {
+                                if !pieces.contains(&piece) {
+                                    pieces.push(piece);
+                                }
+                            }
+                            break;
+                        }
+                    }
+                }
+                if by_name {
+                    // (Found by its name: the pieces on the other pieces
+                    // of the kept face join it; none, the name alone.)
+                    if pieces.iter().any(|piece| !edge_matches(piece, &copy)) {
+                        let mut all = vec![copy.clone()];
+                        all.extend(
+                            pieces
+                                .into_iter()
+                                .filter(|piece| !edge_matches(piece, &copy)),
+                        );
+                        names.placed.insert(edge.clone(), all);
+                    }
+                    continue;
+                }
+                if let Some(body) = on_body {
+                    hint.get_or_insert(body);
+                    names.placed.insert(edge.clone(), pieces);
+                    continue;
+                }
+            }
             if by_name {
                 continue;
             }
@@ -1589,5 +1852,320 @@ mod tests {
             FeatureUid(11),
             &alone
         ));
+    }
+
+    /// An arc of a hole's rim: `center + radius (0, cos t, sin t)` for t
+    /// from `from` to `to` (radians, `from < to`), in the plane x = center.x.
+    #[derive(Clone, Copy)]
+    struct RimArc {
+        center: [f64; 3],
+        radius: f64,
+        from: f64,
+        to: f64,
+    }
+
+    impl RimArc {
+        fn at(&self, t: f64) -> crate::datum::PathPoint {
+            let [x, y, z] = self.center;
+            crate::datum::PathPoint {
+                point: [x, y + self.radius * t.cos(), z + self.radius * t.sin()],
+                tangent: [0.0, -t.sin(), t.cos()],
+            }
+        }
+
+        /// The arc's point nearest `p` (its ends where `p`'s angle is off
+        /// the arc).
+        fn nearest(&self, p: [f64; 3]) -> crate::datum::PathPoint {
+            let turn = std::f64::consts::TAU;
+            let mut t = (p[2] - self.center[2]).atan2(p[1] - self.center[1]);
+            while t < self.from {
+                t += turn;
+            }
+            if t > self.to {
+                let ends = [self.at(self.from), self.at(self.to)];
+                return if mitcad_vec3::distance(ends[0].point, p)
+                    <= mitcad_vec3::distance(ends[1].point, p)
+                {
+                    ends[0]
+                } else {
+                    ends[1]
+                };
+            }
+            self.at(t)
+        }
+
+        fn middle(&self, name: &str) -> EdgeMiddle {
+            let m = self.at((self.from + self.to) / 2.0);
+            EdgeMiddle {
+                name: name.to_owned(),
+                point: m.point,
+                tangent: m.tangent,
+                length: self.radius * (self.to - self.from),
+            }
+        }
+    }
+
+    /// [`pieces_along_rim`] of `original` on the copy's `pieces` (each an
+    /// arc where the original is, moved by `transform`), by name.
+    fn along(original: RimArc, transform: &Transform, pieces: &[(&str, RimArc)]) -> Vec<String> {
+        let back = crate::assembly::inverse(transform);
+        let moved = |p: crate::datum::PathPoint| crate::datum::PathPoint {
+            point: transform.apply_point(p.point),
+            tangent: transform.apply_vector(p.tangent),
+        };
+        let candidates: Vec<EdgeMiddle> = pieces
+            .iter()
+            .map(|(name, arc)| {
+                let m = arc.middle(name);
+                EdgeMiddle {
+                    point: transform.apply_point(m.point),
+                    tangent: transform.apply_vector(m.tangent),
+                    ..m
+                }
+            })
+            .collect();
+        let mut on_candidate = |name: &EdgeName, p: [f64; 3]| {
+            let (_, arc) = pieces.iter().find(|(n, _)| *n == name.to_string())?;
+            Some(moved(arc.nearest(back.apply_point(p))))
+        };
+        let mut on_original = |p: [f64; 3]| Some(original.nearest(p));
+        pieces_along_rim(
+            &original.middle("E{F2:side(c2[c1,c3])|F4:side(c1)}#1"),
+            transform,
+            &candidates,
+            &mut on_candidate,
+            &mut on_original,
+        )
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+    }
+
+    #[test]
+    fn a_rims_piece_is_found_on_the_copys_other_pieces() {
+        use std::f64::consts::{PI, TAU};
+        // mitcad#4715: a hole's rim on a revolved face, cut in two by the
+        // face's seam (z = 0): the chamfer names its piece #1, below the
+        // seam. Turned a quarter about the revolve's axis (y), the copy's
+        // rim is whole.
+        let rim = |from: f64, to: f64| RimArc {
+            center: [20.0, 20.0, 0.0],
+            radius: 3.0,
+            from,
+            to,
+        };
+        let below = rim(PI, TAU);
+        let turned = Transform::rotation([0.0; 3], [0.0, 1.0, 0.0], PI / 2.0).unwrap();
+        let whole = "E{F2:side(c2[c1,c3])|F6:inst1(F4:side(c1))}";
+        assert_eq!(along(below, &turned, &[(whole, rim(0.0, TAU))]), [whole]);
+        // A copy whose rim lies in two other pieces (another seam across
+        // it): both pieces along the original's, the one whose middle lies
+        // on it (the first, off the original's middle) and the one the
+        // original's middle lies on.
+        let first = "E{F2:side(c2[c1,c3])|F6:inst1(F4:side(c1))}#0";
+        let second = "E{F2:side(c2[c1,c3])|F6:inst1(F4:side(c1))}#1";
+        let pieces = [
+            (first, rim(PI, 1.25 * PI)),
+            (second, rim(1.25 * PI, 2.25 * PI)),
+        ];
+        assert_eq!(along(below, &turned, &pieces), [first, second]);
+        assert_eq!(along(below, &turned, &pieces[..1]), [first]);
+        // Without the inverse of a scale, only the moved middle is asked.
+        let scaled = Transform::scale([0.0; 3], [1.0, 1.0, 1.0 + 1e-6]);
+        assert_eq!(along(below, &scaled, &pieces), [second]);
+        // A mirror image alike.
+        let mirrored = Transform::mirror([0.0; 3], [1.0, 0.0, 0.0]).unwrap();
+        assert_eq!(along(below, &mirrored, &[(whole, rim(0.0, TAU))]), [whole]);
+        // The piece above the seam only: the original's middle is not on
+        // it, nor is its middle on the original (they meet at an end).
+        assert!(along(below, &turned, &[(first, rim(0.0, PI))]).is_empty());
+        // A rim elsewhere between the same faces (another hole of the
+        // copy): no piece of the original's.
+        let elsewhere = RimArc {
+            center: [20.0, 30.0, 0.0],
+            ..rim(0.0, TAU)
+        };
+        assert!(along(below, &turned, &[(whole, elsewhere)]).is_empty());
+        // Off by a micrometre (the copy's rim worked out on its own): still
+        // along it; off by a tenth of a millimetre: not.
+        let near = |d: f64| RimArc {
+            radius: 3.0 + d,
+            ..rim(0.0, TAU)
+        };
+        assert_eq!(along(below, &turned, &[(whole, near(1e-3))]), [whole]);
+        assert!(along(below, &turned, &[(whole, near(0.1))]).is_empty());
+    }
+
+    #[test]
+    fn a_rims_piece_is_found_on_a_moved_copys_pieces() {
+        use std::f64::consts::{PI, TAU};
+        // mitcad#4808: Rectangular Pattern, Pattern on Path without a turn,
+        // Pattern at Points and a Table Pattern's row move a copy without
+        // turning it. A rim cut in two (below and above z = 0), its copy
+        // 30 mm up, there whole: found from the moved middle; in two other
+        // pieces: both, the one whose middle lies on the original found by
+        // moving it back.
+        let rim = |from: f64, to: f64| RimArc {
+            center: [20.0, 20.0, 0.0],
+            radius: 3.0,
+            from,
+            to,
+        };
+        let below = rim(PI, TAU);
+        let up = Transform::translation([0.0, 0.0, 30.0]);
+        let whole = "E{F2:side(c2[c1,c3])|F6:inst1(F4:side(c1))}";
+        assert_eq!(along(below, &up, &[(whole, rim(0.0, TAU))]), [whole]);
+        let first = "E{F2:side(c2[c1,c3])|F6:inst1(F4:side(c1))}#0";
+        let second = "E{F2:side(c2[c1,c3])|F6:inst1(F4:side(c1))}#1";
+        let pieces = [
+            (first, rim(PI, 1.25 * PI)),
+            (second, rim(1.25 * PI, 2.25 * PI)),
+        ];
+        assert_eq!(along(below, &up, &pieces), [first, second]);
+        // A copy moved a tenth of a millimetre farther than the element
+        // (its rim another hole's): no piece of the original's.
+        let farther = Transform::translation([0.0, 0.0, 30.1]);
+        let back = Transform::translation([0.0, 0.0, -30.1]);
+        let mut on_original = |p: [f64; 3]| Some(below.nearest(p));
+        let mut on_candidate = |_: &EdgeName, p: [f64; 3]| {
+            let at = rim(0.0, TAU).nearest(back.apply_point(p));
+            Some(crate::datum::PathPoint {
+                point: farther.apply_point(at.point),
+                tangent: at.tangent,
+            })
+        };
+        let moved = rim(0.0, TAU).middle(whole);
+        let candidate = EdgeMiddle {
+            point: farther.apply_point(moved.point),
+            ..moved
+        };
+        assert!(
+            pieces_along_rim(
+                &below.middle("E{F2:side(c2[c1,c3])|F4:side(c1)}#1"),
+                &up,
+                &[candidate],
+                &mut on_candidate,
+                &mut on_original,
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_rim_on_a_kept_faces_piece_is_found_on_its_other_pieces() {
+        use std::f64::consts::{PI, TAU};
+        // mitcad#4896: a hole F5 in a plate's underside F4 (a piece of it,
+        // #0#0, another rib having split the underside) and the chamfer of
+        // its whole rim, patterned round an axis. A copy lands across a rib
+        // under the plate, which cuts the underside in two there: the
+        // copy's rim is an arc on each piece, #0#0 and #0#2, both its rim.
+        let copied: BTreeSet<FeatureUid> = [FeatureUid(5)].into();
+        let dressups = BTreeSet::new();
+        let names = CopyNames {
+            pattern: FeatureUid(6),
+            copied: &copied,
+            dressups: &dressups,
+            instances: vec![Instance::new(FeatureUid(6), 1)],
+            placed: HashMap::new(),
+            placed_vertices: HashMap::new(),
+        };
+        let original = edge("F4:end(r{c1})#0#0", "F5:side(c2)");
+        let widened = names.widened(&original).expect("a kept face's piece");
+        assert_eq!(
+            widened.to_string(),
+            "E{F4:end(r{c1})|F6:inst1(F5:side(c2))}"
+        );
+        let on_this = "E{F4:end(r{c1})#0#0|F6:inst1(F5:side(c2))}";
+        let on_that = "E{F4:end(r{c1})#0#2|F6:inst1(F5:side(c2))}";
+        for piece in [on_this, on_that] {
+            assert!(edge_matches(&piece.parse().unwrap(), &widened));
+        }
+        assert!(!edge_matches(
+            &on_that.parse().unwrap(),
+            &names.edge(&original)
+        ));
+        // A kept face that is no piece, or both faces copied: as before.
+        assert!(
+            names
+                .widened(&edge("F4:end(r{c1})", "F5:side(c2)"))
+                .is_none()
+        );
+        assert!(
+            names
+                .widened(&edge("F5:end(r{c2})#1", "F5:side(c2)"))
+                .is_none()
+        );
+        // The two arcs of the copy's rim along the whole original rim
+        // turned there; an arc of another hole between the same faces not.
+        let rim = |from: f64, to: f64| RimArc {
+            center: [20.0, 20.0, 0.0],
+            radius: 1.75,
+            from,
+            to,
+        };
+        let turned = Transform::rotation([0.0; 3], [0.0, 1.0, 0.0], PI / 3.0).unwrap();
+        let arcs = [
+            (on_this, rim(0.4 * PI, 0.6 * PI)),
+            (on_that, rim(1.4 * PI, 1.6 * PI)),
+        ];
+        assert_eq!(along(rim(0.0, TAU), &turned, &arcs), [on_this, on_that]);
+        let elsewhere = RimArc {
+            center: [20.0, 30.0, 0.0],
+            ..rim(1.4 * PI, 1.6 * PI)
+        };
+        assert_eq!(
+            along(rim(0.0, TAU), &turned, &[arcs[0], (on_that, elsewhere)]),
+            [on_this]
+        );
+        // Both arcs go into the copy's definition, following their faces.
+        let names = CopyNames {
+            placed: [(
+                original.clone(),
+                vec![names.edge(&original), on_that.parse().unwrap()],
+            )]
+            .into(),
+            ..names
+        };
+        let (kept, swapped) = names.edges(std::slice::from_ref(&original), false);
+        assert!(swapped.is_empty());
+        assert_eq!(
+            kept.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            [on_this, on_that]
+        );
+    }
+
+    #[test]
+    fn rim_pieces_found_by_their_place_follow_their_faces() {
+        // mitcad#4715: a two-distance chamfer's distances stay on the faces
+        // the original measured them on where the copy's rim was found in
+        // other pieces, as for an edge found by its name.
+        let copied: BTreeSet<FeatureUid> = [FeatureUid(4)].into();
+        let dressups = BTreeSet::new();
+        let original = edge("F4:side(c1)", "F3:side(c2)").with_index(1);
+        let names = CopyNames {
+            pattern: FeatureUid(1),
+            copied: &copied,
+            dressups: &dressups,
+            instances: vec![Instance::new(FeatureUid(1), 1)],
+            placed: HashMap::new(),
+            placed_vertices: HashMap::new(),
+        };
+        let copy = names.edge(&original);
+        // "F1:inst1(…)" sorts before "F3:…": the copied face is now first.
+        assert_eq!(copy.faces()[0], names.face(&name("F4:side(c1)")));
+        let mut whole = copy.clone();
+        whole.index = None;
+        let elsewhere = edge("F3:side(c2)", "F3:end(r{c1})");
+        let names = CopyNames {
+            placed: [(original.clone(), vec![whole.clone(), elsewhere.clone()])].into(),
+            ..names
+        };
+        let (kept, swapped) = names.edges(std::slice::from_ref(&original), true);
+        assert_eq!(swapped, [whole.clone()]);
+        assert_eq!(kept, std::slice::from_ref(&elsewhere));
+        // Equal distances measure no side.
+        let (kept, swapped) = names.edges(std::slice::from_ref(&original), false);
+        assert!(swapped.is_empty());
+        assert_eq!(kept, [whole, elsewhere]);
     }
 }

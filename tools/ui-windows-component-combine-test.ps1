@@ -287,7 +287,7 @@ Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
 Ui-ExpectNew "Extrude Profiles: 1 profile [profile $r of F3" "crank's rectangle taken"
 Ui-Mark
 # One wheel step towards the user: the next extent, To Object.
-Ui-Step 'To Object (wheel)'              { Ui-WheelLogged 'Panel Extrude input extent' -1 }
+Ui-Step 'To Object (click)'              { Ui-ClickLogged 'Panel Extrude input extent=to_object' }
 Ui-ExpectNew 'Extrude: Extent = To Object' 'to object chosen' 30
 Ui-ExpectNew 'Pick places:' 'the object input takes faces'
 Ui-Mark
@@ -418,7 +418,7 @@ Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
 Ui-ExpectNew "Extrude Profiles: 1 profile [profile $r of F2" "crank's rectangle taken"
 Ui-Mark
 # One wheel step towards the user: the next extent, To Object.
-Ui-Step 'To Object (wheel)'              { Ui-WheelLogged 'Panel Extrude input extent' -1 }
+Ui-Step 'To Object (click)'              { Ui-ClickLogged 'Panel Extrude input extent=to_object' }
 Ui-ExpectNew 'Extrude: Extent = To Object' 'to object chosen' 30
 Ui-ExpectLog 'Datum F1 in O1 at' "frame's plane can be picked"
 Ui-Sync

@@ -828,17 +828,49 @@ if(BUILD_TESTING)
   # Reorient Design on the test files' bench (c71542a1) and drawer
   # (1dc60c2a) assemblies, found by content id under MITCAD_IAM_CORPUS (else MITCAD_IPT_CORPUS)
   # (mitcad#537): every offered turn taken, the drawer also turned twice.
-  add_test(NAME iam.corpus_reorient
-    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
-            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/iam-corpus-reorient" -P "${CMAKE_CURRENT_SOURCE_DIR}/reorient-corpus.cmake")
-  set_tests_properties(iam.corpus_reorient PROPERTIES SKIP_REGULAR_EXPRESSION "reorient corpus: skipped" TIMEOUT 3000)
+  # In nine parts (mitcad#4802): one test of it all took 730 to 1030 s
+  # (3000 s its limit), the longest single test of the corpus step. Each
+  # part imports its design (75 s) and takes three turns or two (25 to 60 s
+  # each, in a check), in a folder of its own, so that the test runner
+  # spreads the parts over the nodes. Each part's TIMEOUT comes from the
+  # known-good times: the whole test's longest of 5.-8.12.2026 (1161 s),
+  # shared out by the part's import and turns as the check of 14.12.2026
+  # timed them (1034 s in all; reorient-corpus.cmake prints each one's
+  # seconds now), a quarter more and 60 s. Fields: name, design, kind,
+  # turns, TIMEOUT.
+  set(reorient_parts
+    "c71542a1.history.x|c71542a1|history|x90,x180,x270|396"
+    "c71542a1.history.y|c71542a1|history|y90,y180,y270|378"
+    "c71542a1.history.z|c71542a1|history|z90,z180,z270|358"
+    "c71542a1.history.planes|c71542a1|history|xz,yz|270"
+    "c71542a1.bodies.x|c71542a1|bodies|x90,x180,x270|322"
+    "c71542a1.bodies.y|c71542a1|bodies|y90,y180,y270|303"
+    "c71542a1.bodies.z|c71542a1|bodies|z90,z180,z270|278"
+    "c71542a1.bodies.planes|c71542a1|bodies|xz,yz|258"
+    "1dc60c2a|1dc60c2a|history||131")
+  foreach(reorient_part IN LISTS reorient_parts)
+    string(REPLACE "|" ";" reorient_fields "${reorient_part}")
+    list(GET reorient_fields 0 reorient_name)
+    list(GET reorient_fields 1 reorient_design)
+    list(GET reorient_fields 2 reorient_kind)
+    list(GET reorient_fields 3 reorient_turns)
+    list(GET reorient_fields 4 reorient_timeout)
+    add_test(NAME iam.corpus_reorient.${reorient_name}
+      COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+              "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/iam-corpus-reorient/${reorient_name}"
+              "-DDESIGN=${reorient_design}" "-DKIND=${reorient_kind}" "-DTURNS=${reorient_turns}"
+              "-DLIMIT=${reorient_timeout}" -P "${CMAKE_CURRENT_SOURCE_DIR}/reorient-corpus.cmake")
+    set_tests_properties(iam.corpus_reorient.${reorient_name} PROPERTIES
+      SKIP_REGULAR_EXPRESSION "reorient corpus: skipped" TIMEOUT ${reorient_timeout})
+  endforeach()
 
   # The IFC import (mitcad#273): the reader's test building (written by
   # mitcad-cli at the test, never kept), every product accounted for: the
   # storeys as components, the wall's extrusion with its opening cut, the
   # window type's two occurrences, the clipped column, the faceted cube and
   # the tetrahedron mesh, with their volumes. Real files under
-  # MITCAD_IFC_CORPUS: ifc-corpus.cmake.
+  # MITCAD_IFC_CORPUS: ifc-corpus.cmake, each file in a child process of
+  # its own, several at once (mitcad_run_parallel, mitcad#4897).
   set(ifc "${CMAKE_CURRENT_BINARY_DIR}/ifc")
   file(MAKE_DIRECTORY "${ifc}")
   add_test(NAME cli.ifc_file COMMAND mitcad-cli import-ifc --write-test "${ifc}/building.ifc")
@@ -851,7 +883,8 @@ if(BUILD_TESTING)
   set_tests_properties(cli.info_ifc PROPERTIES FIXTURES_REQUIRED cli_ifc_saved
     PASS_REGULAR_EXPRESSION "Wall A 1WALL00000000000000000")
   add_test(NAME ifc.corpus
-    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/ifc-corpus"
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/ifc-corpus"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/ifc-corpus.cmake")
   set_tests_properties(ifc.corpus PROPERTIES SKIP_REGULAR_EXPRESSION "ifc corpus: skipped")
   # The .rvt import (mitcad#274): the reader's test project (two levels, a
@@ -1114,11 +1147,48 @@ if(BUILD_TESTING)
   # Fillet4) ran out of its item time. The import's time limits are on a
   # clock that leaves the load out now, and a definition cut short at its
   # share goes on on its worker for the second round.
-  add_test(NAME f3d.corpus_designs
-    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/f3d-designs"
-            "-DSLOWER=${f3d_designs_slower}" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/f3d-designs.cmake")
-  set_tests_properties(f3d.corpus_designs PROPERTIES SKIP_REGULAR_EXPRESSION "f3d designs: skipped")
+  # In parts (mitcad#4782), as a sharper alarm, not a looser one: one test
+  # of all the designs grew from 240-360 s to 1300-1500 s under a check's
+  # load (61 designs, 2206 s of children) and a slowed design hid among the
+  # others until the whole test hit its 1500 s timeout. The designs are
+  # dealt into F3D_DESIGN_PARTS ctests, f3d.corpus_designs.1 to .8, of about
+  # the same time by their rows' known-good `check time:` (f3d_design_deal
+  # in f3d-design-rows.cmake; each part's run deals them alike and checks
+  # its own), which the test runner spreads over the nodes and slots. Each
+  # part's TIMEOUT comes from its own designs' known-good times
+  # (f3d_design_part_timeout: its longest design or half their sum,
+  # whichever is longer, a quarter more and 60 s), every one far under the
+  # former 1500 s, so a design that gets slower fails its own part. The row
+  # files and the corpus folders' lab queues are read here for that, and a
+  # row file or a lab queue added or changed configures again.
+  include("${CMAKE_CURRENT_SOURCE_DIR}/f3d-design-rows.cmake")
+  file(GLOB f3d_design_row_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/f3d-designs/*.txt")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${f3d_design_row_files})
+  f3d_design_folders(f3d_design_folders_found)
+  foreach(f3d_folder IN LISTS f3d_design_folders_found)
+    if(EXISTS "${f3d_folder}/lab-queue.txt")
+      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${f3d_folder}/lab-queue.txt")
+    endif()
+  endforeach()
+  f3d_design_rows_read("${CMAKE_CURRENT_SOURCE_DIR}/f3d-designs")
+  set(F3D_DESIGN_PARTS 8)
+  # The lab-queued designs (never checked) are left out of the deal, as each
+  # part's run leaves them out (f3d_design_deal).
+  f3d_design_deal(${F3D_DESIGN_PARTS} ${f3d_designs})
+  foreach(f3d_part RANGE 1 ${F3D_DESIGN_PARTS})
+    add_test(NAME f3d.corpus_designs.${f3d_part}
+      COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/f3d-designs"
+              "-DSLOWER=${f3d_designs_slower}" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
+              "-DPART=${f3d_part}" "-DPARTS=${F3D_DESIGN_PARTS}" "-DTIMEOUT=${f3d_part_${f3d_part}_timeout}"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/f3d-designs.cmake")
+    # Its designs' count for the test runner (mitcad#4837): it plans the
+    # part's children by the designs' history only once that history has
+    # every one of them, not by the few a part cut short by its timeout
+    # recorded (one design's history planned one child at a time).
+    list(LENGTH f3d_part_${f3d_part} f3d_part_count)
+    set_tests_properties(f3d.corpus_designs.${f3d_part} PROPERTIES SKIP_REGULAR_EXPRESSION "f3d designs: skipped"
+      TIMEOUT ${f3d_part_${f3d_part}_timeout} ENVIRONMENT "MITCAD_CORPUS_COUNT=${f3d_part_count}")
+  endforeach()
 
   # .f3d designs driven by their user parameters (mitcad#641), found by
   # their content ids likewise: imported, their parameters changed and
@@ -3363,14 +3433,19 @@ if(BUILD_TESTING)
               --work "${CMAKE_CURRENT_BINARY_DIR}/loft-rails-four-sections")
     set_tests_properties(cli.loft_rails_four_sections PROPERTIES TIMEOUT 600
       ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
-    add_test(NAME cli.loft_rails_reported
-      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/loft-rails-reported-test.py"
-              --cli "$<TARGET_FILE:mitcad-cli>" --case reported --verbose
-              --probe "$<TARGET_FILE:test_probe_loft_outermost>"
-              --work "${CMAKE_CURRENT_BINARY_DIR}/loft-rails-reported")
-    set_tests_properties(cli.loft_rails_reported PROPERTIES TIMEOUT 1200
-      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
-      SKIP_REGULAR_EXPRESSION "loft rails reported: skipped")
+    # The reported designs one ctest each (mitcad#4858: #607, #610 as saved
+    # and its 15 mm variant one after another took over five minutes).
+    foreach(loft_part IN ITEMS 607 610-as-saved 610-15mm)
+      string(REPLACE "-" "_" loft_test "${loft_part}")
+      add_test(NAME cli.loft_rails_reported.${loft_test}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/loft-rails-reported-test.py"
+                --cli "$<TARGET_FILE:mitcad-cli>" --case reported --part ${loft_part} --verbose
+                --probe "$<TARGET_FILE:test_probe_loft_outermost>"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/loft-rails-reported-${loft_part}")
+      set_tests_properties(cli.loft_rails_reported.${loft_test} PROPERTIES TIMEOUT 1200
+        ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+        SKIP_REGULAR_EXPRESSION "loft rails reported: skipped")
+    endforeach()
   endif()
 endif()
 
@@ -5302,13 +5377,17 @@ endif()
 if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
-    add_test(NAME cli.drawing_base_view_reported
-      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/drawing-base-view-reported-test.py"
-              --cli "$<TARGET_FILE:mitcad-cli>"
-              --work "${CMAKE_CURRENT_BINARY_DIR}/drawing/base-view-reported")
-    set_tests_properties(cli.drawing_base_view_reported PROPERTIES TIMEOUT 3600
-      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
-      SKIP_REGULAR_EXPRESSION "drawing base view reported: skipped")
+    # Each drawing a ctest of its own (mitcad#4858: both one after another
+    # took five minutes), its own work folder.
+    foreach(base_view_drawing IN ITEMS reporter component)
+      add_test(NAME cli.drawing_base_view_reported.${base_view_drawing}
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/drawing-base-view-reported-test.py"
+                --cli "$<TARGET_FILE:mitcad-cli>" --drawing ${base_view_drawing}
+                --work "${CMAKE_CURRENT_BINARY_DIR}/drawing/base-view-reported-${base_view_drawing}")
+      set_tests_properties(cli.drawing_base_view_reported.${base_view_drawing} PROPERTIES TIMEOUT 3600
+        ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+        SKIP_REGULAR_EXPRESSION "drawing base view reported: skipped")
+    endforeach()
   endif()
 endif()
 
@@ -5469,7 +5548,8 @@ endif()
 # analytic (mitcad#3885, geometry.canonical_short_arc). A rounding
 # that fails writes the body it started from into the test's folder, and
 # MITCAD_FILLET_WRAPPED_BODIES (a folder) has each design's body written
-# there first, for the OCCT lab (mitcad#3885).
+# there first, for the OCCT lab (mitcad#3885). The reopened designs are
+# recomputed once, by their open (mitcad#4854).
 if(BUILD_TESTING)
   add_test(NAME cli.fillet_wrapped_text_reported
     COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
@@ -5529,13 +5609,34 @@ endif()
 # The .sldprt feature history on single corpus parts (mitcad#2930): fillets
 # and chamfers on circular edges, a mirror of features
 # (sldprt-history-files-test.cmake); skipped without MITCAD_SLDPRT_CORPUS.
+# Its parts in children, several at once, as a corpus test's (the label: the
+# test runner gives it children from its files' history, mitcad#4853).
 if(BUILD_TESTING)
   add_test(NAME sldprt.history_files
-    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DRUNNER=$<TARGET_FILE:mitcad_run_parallel>"
             "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sldprt-history-files"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/sldprt-history-files-test.cmake")
   set_tests_properties(sldprt.history_files PROPERTIES
-    SKIP_REGULAR_EXPRESSION "sldprt history files: skipped" TIMEOUT 900)
+    SKIP_REGULAR_EXPRESSION "sldprt history files: skipped" TIMEOUT 900 LABELS corpus)
+endif()
+
+# A dimension to where a frame's edge meets a pipe's rim on the reporter's
+# drawing (mitcad#4626, cloud report #1827; MITCAD_MITCAD_REPORTED,
+# drawing-edge-crossing-reported-test.py): a held press lists the crossing,
+# a linear and an ordinate dimension to it measure the sheet's distance
+# without a replaced value, kept when saved and opened again and in the
+# export (skipped without the design).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.drawing_edge_crossing_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/drawing-edge-crossing-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/drawing/edge-crossing-reported")
+    set_tests_properties(cli.drawing_edge_crossing_reported PROPERTIES TIMEOUT 1800
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "drawing edge crossing reported: skipped")
+  endif()
 endif()
 
 if(BUILD_TESTING AND WIN32)

@@ -3,6 +3,7 @@
 # check-all sources: app/sketch/SketchPalette.cpp app/sketch/SketchPalette.hpp app/sketch/PaletteFamilyButton.cpp
 # check-all sources: app/sketch/PaletteFamilyButton.hpp app/sketch/PaletteCreateTools.cpp app/framework/ToolVariants.cpp
 # check-all sources: app/framework/ToolVariants.hpp app/framework/Ribbon.cpp app/resources/layout/default.json
+# check-all sources: app/MainWindowSketchCycle.cpp
 # The Sketch Palette's tool families (mitcad#3202, GitHub
 # mitcad/Mitcad#750), in an empty design, in the Floating and the Docked
 # layout:
@@ -16,7 +17,9 @@
 #      Line and shows checked while it is on.
 #   4. Another tool started (R), the selection changed (Ctrl+A) and another
 #      family's variant chosen (3-Point Circle) keep Lines' choice; the
-#      toolbar keeps its configured Line while not shared.
+#      toolbar takes no choice while not shared: its Circles shows 3-Point
+#      Circle only while it runs (mitcad#4711), Center Diameter Circle again
+#      after it.
 #   5. Share variants with toolbar: the toolbar's Lines split button shows
 #      Midpoint Line at once; a variant chosen from the toolbar's Arcs
 #      submenu becomes the palette's too.
@@ -35,6 +38,13 @@ no_new_line() {
     ui_fail "$2: '$1' was logged"
   fi
   echo "ok   $2"
+}
+
+# split_shown path: the variant the newest "Ribbon split <path> shows <id>"
+# line names, once the events are handled.
+split_shown() {
+  ui_sync
+  grep "^Ribbon split $1 shows " "$UI_LOG" | tail -1 | sed 's/.* shows //'
 }
 
 # section_y line title: the top of a section in a "Palette section places:
@@ -215,7 +225,13 @@ for layout in floating docked; do
   ui_expect_new "Palette family Circles: circle_3pt" "the Circles button shows 3-Point Circle"
   ui_step "end the tool (Esc)"             ui_key Escape
   no_new_line "Palette family Lines: " "Lines keeps Midpoint Line"
-  no_new_line "Ribbon split SKETCH/CREATE/" "the toolbar keeps its configured defaults"
+  no_new_line "Ribbon variant chosen " "the toolbar takes no choice while not shared"
+  # The toolbar's Circles showed 3-Point Circle only while it ran
+  # (mitcad#4711), its configured default again once it ended.
+  ui_expect_new "Ribbon split SKETCH/CREATE/Circles shows sketch.circle_3pt" "the toolbar's Circles showed the running tool"
+  [ "$(split_shown SKETCH/CREATE/Circles)" = sketch.circle ] ||
+    ui_fail "the toolbar's Circles shows $(split_shown SKETCH/CREATE/Circles), not its configured default, after the tool"
+  echo "ok   the toolbar's Circles shows its configured default again"
   place_current Lines
   ui_mark
   ui_step "the Lines button"               ui_click_logged "Palette paletteFamily_Lines"

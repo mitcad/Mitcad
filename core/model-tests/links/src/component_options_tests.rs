@@ -582,3 +582,92 @@ fn a_linked_design_with_options_outside_the_project_is_not_read() {
     assert_eq!(messages, [refused]);
     mitcad_model::testing::remove_temp(&dir);
 }
+
+/// A design of one plate and no parameters: nothing to configure.
+fn plate() -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = doc
+        .add_rectangle(
+            sketch,
+            [0.0, 0.0],
+            &ValueInput::Number(100.0),
+            &ValueInput::Number(50.0),
+        )
+        .unwrap()
+        .region;
+    doc.add_feature(
+        &def(
+            json!({"type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
+                    "extent": {"type": "distance", "distance": "5 mm"}, "operation": "new_body"}),
+        ),
+        None,
+    )
+    .unwrap();
+    doc
+}
+
+/// The `components` query's entry of a component.
+fn component_entry(doc: &Document<MockKernel>, component: ComponentUid) -> Value {
+    let answer = query(doc, json!({"query": "components"}));
+    answer["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["uid"] == json!(component))
+        .cloned()
+        .unwrap()
+}
+
+#[test]
+fn the_components_query_says_which_components_have_options() {
+    // mitcad#2865: the Browser's gear shows on the rows of components with
+    // options to change, those whose Edit Options card shows fields.
+    let dir = mitcad_model::testing::unique_temp_dir("2865-has-options");
+    std::fs::write(dir.join("board.mitcad"), board().to_json()).unwrap();
+    std::fs::write(dir.join("plate.mitcad"), plate().to_json()).unwrap();
+    let mut doc = shelf();
+    // A library part with options.
+    let library = uid(&insert(&mut doc, json!({"Length": "900 mm"})));
+    assert!(doc.component_has_options(library));
+    assert_eq!(component_entry(&doc, library)["has_options"], true);
+    // Its card has fields: the source's form, or its options' choosers.
+    let form = query(&doc, json!({"query": "form", "component": library}));
+    let options = query(&doc, json!({"query": "configure", "component": library}));
+    assert!(
+        form["fields"].as_array().is_some_and(|f| !f.is_empty())
+            || options["options"].as_array().is_some_and(|o| !o.is_empty()),
+        "{form} {options}"
+    );
+    // A design linked with options.
+    let linked_board = uid(&command(
+        &mut doc,
+        json!({"cmd": "insert_component", "path": "board.mitcad",
+                   "base": dir.to_string_lossy(), "parameters": {"Length": "Shelf_W / 2"}}),
+    )
+    .unwrap());
+    assert!(doc.component_has_options(linked_board));
+    assert_eq!(component_entry(&doc, linked_board)["has_options"], true);
+    // A linked design without options: no gear; its card says it has none.
+    let linked_plate = uid(&command(
+        &mut doc,
+        json!({"cmd": "insert_component", "path": "plate.mitcad",
+                   "base": dir.to_string_lossy()}),
+    )
+    .unwrap());
+    assert!(!doc.component_has_options(linked_plate));
+    assert_eq!(
+        component_entry(&doc, linked_plate)["has_options"],
+        Value::Null
+    );
+    let refused = doc
+        .query(&json!({"query": "configure", "component": linked_plate}).to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("has no options"), "{refused}");
+    // A component of the design's own and the design itself have none.
+    let own = command(&mut doc, json!({"cmd": "create_component", "name": "Own"})).unwrap();
+    assert!(!doc.component_has_options(uid(&own)));
+    assert!(!doc.component_has_options(ComponentUid::ROOT));
+    mitcad_model::testing::remove_temp(&dir);
+}

@@ -26,7 +26,8 @@ impl FlangeSizes {
     }
 }
 
-/// Where a flange on one edge is built, as [`flange_sizes`] reads it: the
+/// Where a flange on one edge is built (or a flange on several edges on
+/// its first, mitcad#4727), as [`flange_sizes`] reads it: the
 /// edge's frame (operation coordinates `x` along `frame.m`, out of the
 /// panel across the edge, and `y` along `frame.e`), its first bend and
 /// where it lies.

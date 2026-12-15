@@ -33,6 +33,14 @@
 //   model's design_package query at Preview (for its size) and again at
 //   Send; Send then opens the zip's folder and says how to attach it or
 //   e-mail it, and the issue's body names it.
+// - The imported file (mitcad#4670): while the open design was made by an
+//   import (Host::importedFile), the form offers the file it came from
+//   beside the design, both on when that import had errors
+//   (report::importHadErrors), else both off; a file no longer there is
+//   offered disabled. To MitCad Cloud it is a private attachment of the
+//   design's part; to the issue list it goes into the design's zip under
+//   `mitcad-report/imported/`, or without the zip is copied into a folder
+//   of `reports` that Send opens. The log names it by its kind and size.
 // - Include the logs (mitcad#1896): Send Feedback's form can ask for this
 //   session's and the previous session's log files
 //   (framework/SessionLog.hpp): in the design's zip when there is one,
@@ -136,6 +144,10 @@ public:
     // picture when the screen's grab is blank or cannot be read; unset, the
     // window's grab.
     std::function<QPixmap()> windowPicture;
+    // The file the open design was imported from and whether that import
+    // had errors (mitcad#4670); an empty path for a design not made by an
+    // import. Unset: none.
+    std::function<report::ImportedFile()> importedFile;
   };
 
   ReportCenter(QMainWindow& window, Host host, QObject* parent = nullptr);
@@ -320,21 +332,27 @@ private:
   // the previous session's logs (mitcad#1896); `screenshotPrivate`: the
   // screenshot starts private in MitCad Cloud's Who Sees It (a region's,
   // mitcad#2616).
+  // `importedFile`: the file the open design was imported from
+  // (mitcad#4670), "" when the form did not ask for it.
   bool previewAndSend(const report::Report& report, const QImage& screenshot, QWidget* parent,
                       bool includeDesign = false, bool includeLogs = false, const QStringList& files = QStringList(),
-                      bool screenshotPrivate = false);
+                      bool screenshotPrivate = false, const QString& importedFile = QString());
   // `designZip`: where the design's zip goes, "" for none; `sessionLogs`:
-  // the session logs to attach (in the zip when there is one).
+  // the session logs to attach (in the zip when there is one);
+  // `importedFile`: the imported file (mitcad#4670), in the zip when there
+  // is one, else copied into a folder of `reports` that Send opens.
   void deliver(const report::Report& report, const QImage& screenshot, QWidget* parent,
                const QString& logFile = QString(), const QString& designZip = QString(),
-               const QStringList& sessionLogs = QStringList());
+               const QStringList& sessionLogs = QStringList(), const QString& importedFile = QString());
   // Writes the design's zip at `path` with the report's Markdown, the
-  // screenshot's file (when there is one), the log of this run and the
-  // session logs given.
+  // screenshot's file (when there is one), the log of this run, the
+  // session logs given and the imported file (mitcad#4670, at
+  // report::importedFileZipName).
   // `withRunLog`: the log of this run in it (not for MitCad Cloud, where
   // the logs have their own visibility).
   report::DesignZip writeDesignZip(const QString& path, const QString& markdown, const QString& screenshotFile,
-                                   const QStringList& sessionLogs = QStringList(), bool withRunLog = true) const;
+                                   const QStringList& sessionLogs = QStringList(), bool withRunLog = true,
+                                   const QString& importedFile = QString()) const;
   // MitCad Cloud (ReportCloud.cpp).
   bool cloudOn() const;
   QString cloudAccount() const;
@@ -357,9 +375,11 @@ private:
   // service did not answer (Community's preselection then).
   QJsonObject cloudPolicy();
   report::CloudPreview cloudPreview(const QStringList& files);
+  // `importedFile` (mitcad#4670): an attachment of the design's part,
+  // private always, sent as it is.
   void deliverToCloud(const report::Report& report, const QImage& screenshot, QWidget* parent, const QString& logFile,
                       const QString& designZip, const QStringList& sessionLogs, const QStringList& files,
-                      const report::ReportPreviewDialog& choices);
+                      const report::ReportPreviewDialog& choices, const QString& importedFile = QString());
   void showCloudSent(const QJsonObject& sent, QWidget* parent);
   // The issue a duplicate key belongs to, when the user may see it
   // (feedback_known, waited for a few seconds); empty when none or offline.

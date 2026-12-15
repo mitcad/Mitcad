@@ -598,34 +598,9 @@ QString mountedPicked(const CommandState& state, const CommandContext& model) {
   return QString();
 }
 
-// The repeat of a mounted component from Direction 1's quantity and
-// distance: along its profile, from one to the next (Flip: towards End A
-// for one measured from End A).
-Built mountedRepeat(const QString& component, const CommandState& state) {
-  if (!state.items(QStringLiteral("direction2")).isEmpty() || !state.items(QStringLiteral("direction3")).isEmpty()) {
-    return Built::failure(QObject::tr("A mounted component repeats along its profile only: leave Direction 2 empty."),
-                          QStringLiteral("direction2"));
-  }
-  if (state.choice(QStringLiteral("distance_type")) != QStringLiteral("spacing")) {
-    return Built::failure(QObject::tr("A mounted component repeats by the distance from one to the next: choose "
-                                      "Spacing."),
-                          QStringLiteral("distance_type"));
-  }
-  const QString distance = state.expression(QStringLiteral("distance1"));
-  const QJsonObject command{
-      {QStringLiteral("cmd"), QStringLiteral("build_mount_edit")},
-      {QStringLiteral("component"), component},
-      {QStringLiteral("repeat"),
-       QJsonObject{{QStringLiteral("count"), static_cast<int>(std::lround(state.value(QStringLiteral("quantity1"))))},
-                   {QStringLiteral("distance"),
-                    state.checked(QStringLiteral("flip1")) ? negated(distance) : distance}}}};
-  qDebug().noquote() << QStringLiteral("Rectangular Pattern: %1 repeated by Build").arg(component);
-  return Built::of(QJsonObject{{QStringLiteral("label"), QObject::tr("Repeat Mounted Component")},
-                               {QStringLiteral("commands"), QJsonArray{command}}});
-}
-
-// A Circular Pattern, Pattern on Path or Mirror of a mounted component
-// (mitcad#4374): the definition the feature would have, given to
+// A Rectangular, Circular Pattern, Pattern on Path or Mirror of a mounted
+// component (mitcad#4374; Rectangular too since mitcad#4606, which was
+// Build's repeat of Direction 1 only): the definition the feature would have, given to
 // `build_mount_edit` as its `pattern`, so that the model mounts each copy
 // where the pattern puts it (its own component, joint, holes and screws, on
 // the profile side it lands on) instead of adding the feature. A definition
@@ -758,13 +733,13 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
   // stored signed distance with Flip off. A symmetric direction hides Flip
   // and builds the distance as typed (mitcad#545): its copies lie on both
   // sides, and only an even quantity's extra copy follows the sign.
-  // A mounted component's pattern is Build's repeat (mitcad#4374): each
-  // copy its own component, joint, holes and screws.
+  // A mounted component's pattern mounts each copy where it lands
+  // (mitcad#4374, mitcad#4606: `build_mount_edit`'s `pattern`): each copy
+  // its own component, joint, holes and screws, Build's repeat when they
+  // all lie along its own side; previewed where they land.
   def.modelCommandWhen = [&context](const CommandState& state) { return !mountedPicked(state, context).isEmpty(); };
+  def.previewModelCommands = true;
   def.build = [](const CommandState& state, const CommandContext& model) {
-    if (const QString mounted = mountedPicked(state, model); !mounted.isEmpty()) {
-      return mountedRepeat(mounted, state);
-    }
     Built result;
     const QJsonObject objects = objectsOf(state, result);
     if (!result.error.isEmpty()) {
@@ -838,7 +813,7 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
     // Components (mitcad#3111): the kept context and the pattern followed.
     addContext(result.def, state);
     addFollow(result.def, state, model, result);
-    return result;
+    return mountedOr(result, state, model, "Rectangular Pattern");
   };
 
   // An imported or saved pattern shows its stored Direction Types and
@@ -962,6 +937,7 @@ CommandDef circularPatternCommand(const CommandContext& context) {
   // A mounted component's pattern is Build's mount of each copy
   // (mitcad#4374): its own component, joint, holes and screws.
   def.modelCommandWhen = [&context](const CommandState& state) { return !mountedPicked(state, context).isEmpty(); };
+  def.previewModelCommands = true; // the copies where they land (mitcad#4606)
 
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
@@ -1144,6 +1120,7 @@ CommandDef pathPatternCommand(const CommandContext& context) {
   // A mounted component's pattern is Build's mount of each copy
   // (mitcad#4374); along its own side, evenly, Build's repeat.
   def.modelCommandWhen = [&context](const CommandState& state) { return !mountedPicked(state, context).isEmpty(); };
+  def.previewModelCommands = true; // the copies where they land (mitcad#4606)
 
   // Where the run starts on the path and which way it goes (mitcad#3419):
   // each copy is the original carried as the path's point at Start Point
@@ -1195,7 +1172,7 @@ CommandDef pathPatternCommand(const CommandContext& context) {
                            (curves.size() == 1 && wholeSketchPick(curves.first()));
       path = spatial ? pathOf(curves, false, result, id, context, keptPathReversed(state, id))
              : curves.size() > 1 || curves.first().kind == SelectKind::Feature || curves.first().kind == SelectKind::Edge
-                 ? pathOf(curves, false, result, id)
+                 ? pathOf(curves, false, result, id, PathPicks::CurveFeatures)
                  : curves.first().reference();
       if (!result.error.isEmpty()) {
         return result;
@@ -1314,6 +1291,7 @@ CommandDef mirrorCommand(const CommandContext& context) {
   // A mounted component's mirror is Build's mount of its copy
   // (mitcad#4374): on the side of a profile the mirror puts it on.
   def.modelCommandWhen = [&context](const CommandState& state) { return !mountedPicked(state, context).isEmpty(); };
+  def.previewModelCommands = true; // the copies where they land (mitcad#4606)
 
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;

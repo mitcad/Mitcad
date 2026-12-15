@@ -46,6 +46,7 @@
 #include <BRep_Tool.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
+#include <OSD_Chronometer.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
@@ -55,6 +56,7 @@
 #include "../src/history.hpp"
 #include "../src/thread_options.hpp"
 #include "check.hpp"
+#include "test_time_scale.hpp"
 
 namespace test {
 namespace {
@@ -668,27 +670,75 @@ ShapePtr perforated(int n) {
   return joined.pieces.at(0).shape;
 }
 
+// The CPU time this process has used so far, in milliseconds: user and
+// system time of all its threads (the thread's tools are built in
+// parallel), as OCCT reads it on each platform.
+double process_cpu_ms() {
+  double user = 0.0;
+  double system = 0.0;
+  OSD_Chronometer::GetProcessCPU(user, system);
+  return 1000.0 * (user + system);
+}
+
+// The middle one of three values.
+double median_of_three(std::array<double, 3> values) {
+  std::sort(values.begin(), values.end());
+  return values[1];
+}
+
 void test_large_body() {
   // The thread changes the large body exactly as the plain one, in about
   // the same time: only the faces near the thread take part.
+  //
+  // The measure (mitcad#4718): the large thread must not cost more than
+  // about 4 times the small one (plus a constant 2 s for the work every
+  // thread does, times MITCAD_TEST_TIME_SCALE for a slower build). Cost
+  // is the CPU time the process spends in the thread, not the wall time:
+  // a loaded check machine or node stretches the wall time of whichever
+  // of the two runs it happens to fall on, and the ratio of two wall
+  // times then fails although neither thread did more work. Both threads
+  // are built three times, small and large back to back in each round, and
+  // the medians are compared, so that a burst of contention (cores shared
+  // with other jobs slow down every instruction, which the CPU time sees
+  // too) or the first call's warm-up in one round does not decide it. The
+  // wall times are printed beside them.
   using Clock = std::chrono::steady_clock;
   const ShapePtr small = perforated(0);
   const ShapePtr large = perforated(56);
   CHECK(large->face_count() > 3000);
   const ThreadSpec spec = spec_of("T", "S:side(c1)", 1.5, k6g);
-  const auto t0 = Clock::now();
-  const ShapePtr a = modeled_thread(*small, spec);
-  const auto t1 = Clock::now();
-  const ShapePtr b = modeled_thread(*large, spec);
-  const auto t2 = Clock::now();
+  std::array<double, 3> small_cpu{};
+  std::array<double, 3> large_cpu{};
+  std::array<double, 3> small_wall{};
+  std::array<double, 3> large_wall{};
+  ShapePtr a;
+  ShapePtr b;
+  for (std::size_t round = 0; round < 3; ++round) {
+    const double c0 = process_cpu_ms();
+    const auto t0 = Clock::now();
+    a = modeled_thread(*small, spec);
+    const double c1 = process_cpu_ms();
+    const auto t1 = Clock::now();
+    b = modeled_thread(*large, spec);
+    const double c2 = process_cpu_ms();
+    const auto t2 = Clock::now();
+    small_cpu[round] = c1 - c0;
+    large_cpu[round] = c2 - c1;
+    small_wall[round] = std::chrono::duration<double, std::milli>(t1 - t0).count();
+    large_wall[round] = std::chrono::duration<double, std::milli>(t2 - t1).count();
+  }
+  CHECK(a && b);
   CHECK_NEAR_TOL(volume(*small) - volume(*a), volume(*large) - volume(*b), 1e-5);
   CHECK(b->face_count() - large->face_count() == a->face_count() - small->face_count());
   CHECK(!b->find_faces("T:thread(S:side(c1))").empty());
-  const double small_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
-  const double large_ms = std::chrono::duration<double, std::milli>(t2 - t1).count();
-  std::printf("thread: %d faces in %.0f ms, %d faces in %.0f ms\n", small->face_count(), small_ms,
-              large->face_count(), large_ms);
-  CHECK(large_ms < 4.0 * small_ms + 2000.0);
+  const double small_ms = median_of_three(small_cpu);
+  const double large_ms = median_of_three(large_cpu);
+  const double allowance_ms = mitcad::test_time::limit(2000.0);
+  std::printf("thread: %d faces in %.0f ms CPU (%.0f ms wall), %d faces in %.0f ms CPU (%.0f ms wall); "
+              "medians of 3, limit %.0f ms CPU\n",
+              small->face_count(), small_ms, median_of_three(small_wall), large->face_count(), large_ms,
+              median_of_three(large_wall), 4.0 * small_ms + allowance_ms);
+  CHECK(large_ms < 4.0 * small_ms + allowance_ms);
 }
 // A piece of a thread, by its number (`#k` after the thread's name), and a
 // point on it.

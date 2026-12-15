@@ -1,0 +1,131 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: an OnSame end whose opposite contact already ends on the
+prolonged edge is met at its crossing with that edge (mitcad#4570).
+
+A frame's corner of three tubes on axes at 60 degrees to each other, with a
+rod along the corner's axis of symmetry whose tip pokes 0.39 past the tubes
+(a curved triangle of 0.42 mm2 between the three tubes). Each edge between
+two tubes, rounded with 2, ends at that tip, which the rounding consumes
+(ChFi3d_SliverFaceAtEnd: the end is the third tube's OnSame end across that
+face). The walk runs on past the tip until both contacts reach the third
+tube's edges in one section, so the opposite contact already ends on the
+prolonged edge (its point's arc is that edge): its curve, an approximation,
+ends a hair short of the third tube's surface, and its intersection with
+that surface (IntersUpdateOnSame, and its retries on the untrimmed surface
+and for a touch) found no point within the curve's range; the corner
+failed with "OneCorner : bouchon non ecrit". The same edge's other end, at
+the plane behind the corner, is port patch 4512's.
+
+- ChFi3d_ContactEndOnProlongedEdge: where the opposite contact's end lies
+  on the prolonged edge within the tolerance, its point is the contact's
+  crossing with that edge (the edge's curve on the face at the end against
+  the contact's curve on the blend, as IntersUpdateOnSame refines its
+  point on that edge).
+- PerformOneCorner: the OnSame end (not rolled on an edge or past its
+  vertex) tries it after the existing retries fail.
+
+OnSame ends whose intersection is found, and ends rolled on an edge or
+past its vertex, are as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4570.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 3d55e34..f88afad 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -601,6 +601,67 @@ static bool IntersUpdateOnSame(occ::handle<GeomAdaptor_Surface>& HGs,
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ContactEndOnProlongedEdge
++// purpose  : (mitcad#4570) OnSame: the opposite contact's end <CPop>, where
++//            the walk stopped, lies on the prolonged edge <Eprol> itself,
++//            within <Tol> (a rounding whose two contacts reach the face at
++//            the end <Fprol> in its last section, past a sliver at the
++//            vertex that it consumes, ChFi3d_SliverFaceAtEnd). The contact's
++//            curve, an approximation, ends a little short of the face's
++//            surface there, so that its intersection with the surface
++//            (IntersUpdateOnSame) finds no point within the curve's range:
++//            the point is the contact's crossing with the edge, found from
++//            the edge's curve on <Fprol> and the contact's on the blend
++//            <HGs>, as IntersUpdateOnSame refines its point on that edge.
++//=======================================================================
++
++static bool ChFi3d_ContactEndOnProlongedEdge(const occ::handle<BRepAdaptor_Surface>& HBs,
++                                             const occ::handle<GeomAdaptor_Surface>& HGs,
++                                             const TopoDS_Face&                      Fprol,
++                                             const TopoDS_Edge&                      Eprol,
++                                             const bool                              isFirst,
++                                             const double                            Tol,
++                                             ChFiDS_FaceInterference&                FIop,
++                                             ChFiDS_CommonPoint&                     CPop,
++                                             gp_Pnt2d&                               FprolUV,
++                                             double&                                 c3dU)
++{
++  if (Eprol.IsNull() || BRep_Tool::Degenerated(Eprol) || FIop.PCurveOnSurf().IsNull())
++  {
++    return false;
++  }
++  double                          ef = 0., el = 0.;
++  const occ::handle<Geom_Curve>   c3dprol = BRep_Tool::Curve(Eprol, ef, el);
++  const occ::handle<Geom2d_Curve> gpc     = BRep_Tool::CurveOnSurface(Eprol, Fprol, ef, el);
++  if (c3dprol.IsNull() || gpc.IsNull())
++  {
++    return false;
++  }
++  GeomAPI_ProjectPointOnCurve aProj(CPop.Point(), c3dprol, ef, el);
++  if (aProj.NbPoints() == 0 || aProj.LowerDistance() > Tol)
++  {
++    return false;
++  }
++  ChFiDS_FaceInterference                aFI     = FIop;
++  ChFiDS_CommonPoint                     aCP     = CPop;
++  gp_Pnt2d                               aUV     = FprolUV;
++  double                                 aW      = FIop.Parameter(isFirst);
++  double                                 partemp = aProj.LowerDistanceParameter();
++  const occ::handle<Geom2dAdaptor_Curve> pcprol  = new Geom2dAdaptor_Curve(gpc);
++  if (!Update(HBs, pcprol, HGs, aFI, aCP, aUV, isFirst, partemp, aW, Tol)
++      || aCP.Point().Distance(CPop.Point()) > Tol)
++  {
++    return false;
++  }
++  FIop    = aFI;
++  CPop    = aCP;
++  FprolUV = aUV;
++  c3dU    = aW;
++  ChFi3d_IntoFaceDomain(*HBs, Fprol, FprolUV);
++  return true;
++}
++
+ //=======================================================================
+ // function : ChFi3d_ContactOnEdgeCurve
+ // purpose  : (mitcad#4526) At an OnSame end the contact on the face that
+@@ -12170,6 +12231,22 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+                                             p2dbout,
+                                             wop);
+     }
++    // (mitcad#4570) The opposite contact ends on the prolonged edge itself
++    // (both contacts reach the face at the end in the walk's last section,
++    // past a sliver the blend consumes): its crossing with that edge.
++    if (!inters && !isRolledEnd && !isRolledPast)
++    {
++      inters = ChFi3d_ContactEndOnProlongedEdge(HBs,
++                                                HGs,
++                                                Fv,
++                                                Arcprol,
++                                                isfirst,
++                                                10 * tolapp3d,
++                                                FiopArc,
++                                                CPopArc,
++                                                p2dbout,
++                                                wop);
++    }
+ 
+     if (isRolledEnd)
+     {

@@ -1180,6 +1180,30 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Hossz</translation>
     </message>
     <message>
+        <source>Total length</source>
+        <translation>Teljes hossz</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Terület</translation>
+    </message>
+    <message>
+        <source>Total area</source>
+        <translation>Teljes terület</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Térfogat</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Átmérő</translation>
+    </message>
+    <message>
+        <source>Minimum distance</source>
+        <translation>Legkisebb távolság</translation>
+    </message>
+    <message>
         <source>Center</source>
         <translation>Középpont</translation>
     </message>
@@ -1596,6 +1620,10 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Különálló: ez a hossz</translation>
     </message>
     <message>
+        <source>Turns freely</source>
+        <translation>Szabadon forog</translation>
+    </message>
+    <message>
         <source>End A</source>
         <translation>A vég</translation>
     </message>
@@ -1968,6 +1996,10 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Szög</translation>
     </message>
     <message>
+        <source>Placement Sketch</source>
+        <translation>Elhelyezési vázlat</translation>
+    </message>
+    <message>
         <source>From Two Edges</source>
         <translation>Két élből</translation>
     </message>
@@ -2284,6 +2316,14 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Koordináta-rendszerből koordináta-rendszerbe</translation>
     </message>
     <message>
+        <source>Component Origin</source>
+        <translation>Komponens origója</translation>
+    </message>
+    <message>
+        <source>Point</source>
+        <translation>Pont</translation>
+    </message>
+    <message>
         <source>Free Move</source>
         <translation>Szabad mozgatás</translation>
     </message>
@@ -2330,6 +2370,30 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Adjust</source>
         <translation>Beállítás</translation>
+    </message>
+    <message>
+        <source>Sketch YZ Plane</source>
+        <translation>Vázlat YZ síkja</translation>
+    </message>
+    <message>
+        <source>Sketch ZX Plane</source>
+        <translation>Vázlat ZX síkja</translation>
+    </message>
+    <message>
+        <source>Sketch XY Plane</source>
+        <translation>Vázlat XY síkja</translation>
+    </message>
+    <message>
+        <source>Sketch X Axis</source>
+        <translation>Vázlat X tengelye</translation>
+    </message>
+    <message>
+        <source>Sketch Y Axis</source>
+        <translation>Vázlat Y tengelye</translation>
+    </message>
+    <message>
+        <source>Sketch Z Axis</source>
+        <translation>Vázlat Z tengelye</translation>
     </message>
     <message>
         <source>Extent</source>
@@ -2413,7 +2477,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>Boss</source>
-        <translation>Dudor</translation>
+        <translation>Rögzítőoszlop</translation>
     </message>
     <message>
         <source>Groove</source>
@@ -3336,6 +3400,10 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Derékszögű: minden vég a rajzolt módon</translation>
     </message>
     <message>
+        <source>As Edge Cells</source>
+        <translation>Szélső cellákként</translation>
+    </message>
+    <message>
         <source>Pins</source>
         <translation>Csapok</translation>
     </message>
@@ -3482,6 +3550,26 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Tangent to Face</source>
         <translation>Érintő a laphoz</translation>
+    </message>
+    <message>
+        <source>Straight (RAA)</source>
+        <translation>Egyenes (RAA)</translation>
+    </message>
+    <message>
+        <source>Diagonal Left (RBL)</source>
+        <translation>Átlós balra (RBL)</translation>
+    </message>
+    <message>
+        <source>Diagonal Right (RBR)</source>
+        <translation>Átlós jobbra (RBR)</translation>
+    </message>
+    <message>
+        <source>Crossed, Raised Points (RGE)</source>
+        <translation>Keresztezett, kiemelkedő csúcsok (RGE)</translation>
+    </message>
+    <message>
+        <source>Crossed, Sunken Points (RGV)</source>
+        <translation>Keresztezett, süllyedt csúcsok (RGV)</translation>
     </message>
     <message>
         <source>As it is</source>
@@ -3842,6 +3930,14 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Separate Pieces</source>
         <translation>Darabok szétválasztása</translation>
+    </message>
+    <message>
+        <source>Fixed Plane</source>
+        <translation>Rögzített sík</translation>
+    </message>
+    <message>
+        <source>Parting Line</source>
+        <translation>Elválasztóvonal</translation>
     </message>
     <message>
         <source>Nut Pocket</source>
@@ -5035,6 +5131,13 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
 </context>
 <context>
+    <name>DrawingRibbonLabel</name>
+    <message>
+        <source>Finish</source>
+        <translation>Érdesség</translation>
+    </message>
+</context>
+<context>
     <name>DrawingStaleView</name>
     <message numerus="yes">
         <source>%n body(s) not shown</source>
@@ -5519,6 +5622,30 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Kattintson az ív középpontjára, kezdőpontjára, majd végpontjára (óramutató járásával ellentétesen)</translation>
     </message>
     <message>
+        <source>Circle</source>
+        <translation>Kör</translation>
+    </message>
+    <message>
+        <source>Draws a circle on the sheet or in a view, outside the design</source>
+        <translation>Kört húz a lapon vagy egy nézetben, a terven kívül</translation>
+    </message>
+    <message>
+        <source>Click the circle&apos;s center, then a point on it</source>
+        <translation>Kattintson a kör középpontjára, majd egy rajta lévő pontra</translation>
+    </message>
+    <message>
+        <source>Rectangle</source>
+        <translation>Téglalap</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle on the sheet or in a view, outside the design</source>
+        <translation>Téglalapot húz a lapon vagy egy nézetben, a terven kívül</translation>
+    </message>
+    <message>
+        <source>Click two opposite corners of the rectangle</source>
+        <translation>Kattintson a téglalap két átellenes sarkára</translation>
+    </message>
+    <message>
         <source>Hatch</source>
         <translation>Sraffozás</translation>
     </message>
@@ -5803,6 +5930,10 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Hajlítási jegyzetek</translation>
     </message>
     <message>
+        <source>Flip</source>
+        <translation>Megfordítás</translation>
+    </message>
+    <message>
         <source>Projected View</source>
         <translation>Vetített nézet</translation>
     </message>
@@ -5905,6 +6036,14 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Spline</source>
         <translation>Spline</translation>
+    </message>
+    <message>
+        <source>Bevel Butt with Broad Root Face (Left Chamfer)</source>
+        <translation>Fél V-varrat széles gyökfelülettel (bal oldali letörés)</translation>
+    </message>
+    <message>
+        <source>Bevel Butt with Broad Root Face (Right Chamfer)</source>
+        <translation>Fél V-varrat széles gyökfelülettel (jobb oldali letörés)</translation>
     </message>
     <message>
         <source>Undercut (-)</source>
@@ -6188,6 +6327,14 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>A section view shows no hidden edges</source>
         <translation>A metszeti nézet nem mutat rejtett éleket</translation>
+    </message>
+    <message>
+        <source>Draws the view&apos;s edges over its shaded faces</source>
+        <translation>A nézet éleit az árnyalt lapjai fölé rajzolja</translation>
+    </message>
+    <message>
+        <source>Only a shaded view can leave out its edges</source>
+        <translation>Csak az árnyalt nézetből hagyhatók el az élek</translation>
     </message>
 </context>
 <context>
@@ -7105,7 +7252,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>The sheet-metal components&apos; Flat Patterns are laid out on a cut sheet, as many copies as chosen, where they can be moved and turned and their plasma cutting program written.</source>
-        <translation>A lemezkomponensek kiterítéseit egy vágólapon helyezi el, annyi példányban, amennyit választ; ott mozgathatók és forgathatók, és megírható a plazmavágó programjuk.</translation>
+        <translation>A lemezalkatrészek kiterített mintáit a megadott példányszámban helyezi el a szabásterven. Itt mozgathatja és forgathatja őket, és elkészítheti a plazmavágó programot.</translation>
     </message>
     <message>
         <source>Component</source>
@@ -7125,7 +7272,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>How many of this component the cut sheet holds</source>
-        <translation>Ennyi darab kerül a komponensből a vágólapra</translation>
+        <translation>A komponens példányainak száma a szabásterven</translation>
     </message>
     <message>
         <source>%1 mm</source>
@@ -7133,11 +7280,11 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>The cut sheet the Flat Patterns go onto: a new one or one of the design&apos;s</source>
-        <translation>A vágólap, amelyre a kiterítések kerülnek: új vagy a terv egyik meglévője</translation>
+        <translation>A kiterített minták helye egy új szabásterv vagy a terv egyik meglévő szabásterve lehet</translation>
     </message>
     <message>
         <source>New Cut Sheet</source>
-        <translation>Új vágólap</translation>
+        <translation>Új szabásterv</translation>
     </message>
     <message>
         <source>The material&apos;s width, along X</source>
@@ -9124,7 +9271,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>Joinery</source>
-        <translation>Ácsolás</translation>
+        <translation>Fakötések</translation>
     </message>
     <message>
         <source>Edge Banding</source>
@@ -9959,7 +10106,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>flush</source>
-        <translation>egy vonalban</translation>
+        <translation>egy síkban</translation>
     </message>
     <message>
         <source>centered on the side</source>
@@ -9975,7 +10122,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>flush with %1</source>
-        <translation>egy vonalban ezzel: %1</translation>
+        <translation>egy síkban ezzel: %1</translation>
     </message>
     <message>
         <source>%1 of %2</source>
@@ -11854,6 +12001,14 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>A mező: egy vázlat profiljai; a bennük lévő hurok szabadon marad</translation>
     </message>
     <message>
+        <source>Keep-Out Profiles</source>
+        <translation>Kizárt profilok</translation>
+    </message>
+    <message>
+        <source>Profiles in the field&apos;s plane kept clear as drawn</source>
+        <translation>A mező síkjában lévő profilok, amelyek úgy maradnak szabadon, ahogy rajzolták őket</translation>
+    </message>
+    <message>
         <source>Shape</source>
         <translation>Alak</translation>
     </message>
@@ -11915,6 +12070,14 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Cellák, amelyeket egy él keresztez: kihagyva, a saját vonalaik mentén vágva, vagy körülvágva</translation>
     </message>
     <message>
+        <source>Keep-Out Edge Cells</source>
+        <translation>Kizárt szélső cellák</translation>
+    </message>
+    <message>
+        <source>Cells the edges of keep-outs and of loops in the field cross</source>
+        <translation>Cellák, amelyeket a mezőben a kizárások és a hurkok élei metszenek</translation>
+    </message>
+    <message>
         <source>Margin</source>
         <translation>Margó</translation>
     </message>
@@ -11939,12 +12102,12 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Egy test éleit és lapjait jelölje ki.</translation>
     </message>
     <message>
-        <source>Select one intersection curve or helix curve.</source>
-        <translation>Egy metszési vagy csavarvonal-görbét jelöljön ki.</translation>
-    </message>
-    <message>
         <source>Select edges of one body.</source>
         <translation>Egy test éleit jelölje ki.</translation>
+    </message>
+    <message>
+        <source>Curves of different sketches, bodies or curve features are not one path: join them with Composite Curve (the Solid tab&apos;s Create › Curves), then pick that one curve here.</source>
+        <translation>Különböző vázlatok, testek vagy görbeelemek görbéi nem alkotnak egy pályát: egyesítse őket az Összetett görbe paranccsal (a Tömör lap Létrehozás › Görbék csoportja), majd itt válassza ki ezt az egy görbét.</translation>
     </message>
     <message>
         <source>Select curves of one sketch.</source>
@@ -12085,6 +12248,14 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Pick both parts inside the component the joint is in.</source>
         <translation>A kötést tartalmazó komponensen belül jelölje ki mindkét alkatrészt.</translation>
+    </message>
+    <message>
+        <source>A pick lies outside the component that keeps the parameter. Pick only what that component holds, or activate a component that holds every pick.</source>
+        <translation>Egy kiválasztott elem kívül esik azon a komponensen, amely a paramétert tárolja. Csak azt válassza ki, amit az a komponens tartalmaz, vagy aktiváljon egy olyan komponenst, amely az összes kiválasztott elemet tartalmazza.</translation>
+    </message>
+    <message>
+        <source>The two picks lie in different placements of the component that keeps the parameter. Pick both in one placement.</source>
+        <translation>A két kiválasztott elem a paramétert tároló komponens különböző elhelyezésében van. Mindkettőt ugyanabban az elhelyezésben válassza ki.</translation>
     </message>
     <message>
         <source>Automatic</source>
@@ -12369,6 +12540,26 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>A solid body, of this component or another</source>
         <translation>Tömör test, ebből vagy egy másik komponensből</translation>
+    </message>
+    <message>
+        <source>Display Size</source>
+        <translation>Megjelenítési méret</translation>
+    </message>
+    <message>
+        <source>How large the plane is drawn, its square&apos;s side. Empty: fitted to what it is made from.</source>
+        <translation>A sík megjelenítési mérete, a négyzet oldalhossza. Üres: ahhoz igazodik, amiből készült.</translation>
+    </message>
+    <message>
+        <source>How long the axis is drawn. Empty: fitted to what it is made from.</source>
+        <translation>A tengely megjelenített hossza. Üres: ahhoz igazodik, amiből készült.</translation>
+    </message>
+    <message>
+        <source>%1 × %2</source>
+        <translation>%1 × %2</translation>
+    </message>
+    <message>
+        <source>Enter a display size greater than zero and no larger than one kilometer.</source>
+        <translation>Adjon meg nullánál nagyobb, de legfeljebb egy kilométeres megjelenítési méretet.</translation>
     </message>
     <message>
         <source>A frame and plane: at 0 mm Offset, through Origin with Z Axis as its normal</source>
@@ -13445,10 +13636,6 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>A Dombornyomás a zárt görbékkel határolt területeket emeli ki. Kattintson az egyik terület belsejébe. Görbe menti falhoz használja a Vékony kihúzás vagy a Merevítőfal parancsot.</translation>
     </message>
     <message>
-        <source>The face to emboss: planar, wrapped (cylinder, cone) or projected; none: sketch plane</source>
-        <translation>A dombornyomandó lap: sík, ráhajlított (henger, kúp) vagy vetített; nincs: a vázlatsík</translation>
-    </message>
-    <message>
         <source>Wrap keeps the profiles&apos; lengths around the face; Projection projects them onto it</source>
         <translation>A Ráhajlítás megtartja a profilok hosszát a lap körül; a Vetítés rávetíti őket</translation>
     </message>
@@ -13467,10 +13654,6 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Raise or Sink</source>
         <translation>Kiemelés vagy süllyesztés</translation>
-    </message>
-    <message>
-        <source>Out of the material (joined) or into it (cut)</source>
-        <translation>Az anyagból ki (egyesítve) vagy bele (kivágva)</translation>
     </message>
     <message>
         <source>Along Axis</source>
@@ -13497,12 +13680,24 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Egy vázlat profiljai; kattintson egy szöveg körvonalára a teljes szöveghez</translation>
     </message>
     <message>
+        <source>The face to emboss, or faces of one body to project onto; none: sketch plane</source>
+        <translation>A dombornyomandó lap, vagy egy test lapjai, amelyekre vetíteni kell; egyik sem: vázlatsík</translation>
+    </message>
+    <message>
+        <source>Raised and joined, sunk and cut, or raised as a new body or component</source>
+        <translation>Kiemelve és egyesítve, besüllyesztve és kivágva, vagy kiemelve új testként vagy komponensként</translation>
+    </message>
+    <message>
         <source>Rotation</source>
         <translation>Forgatás</translation>
     </message>
     <message>
         <source>The bodies it joins or cuts; none: the face&apos;s body, or all</source>
         <translation>A testek, amelyekhez egyesít vagy amelyekből kivág; nincs: a lap teste, vagy mind</translation>
+    </message>
+    <message>
+        <source>Select faces of one body.</source>
+        <translation>Válassza ki egy test lapjait.</translation>
     </message>
     <message>
         <source>Envelope</source>
@@ -14105,12 +14300,36 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Dőlés</translation>
     </message>
     <message>
-        <source>Tilts faces about where they meet a fixed plane</source>
-        <translation>Lapokat dönt el ott, ahol egy rögzített síkkal találkoznak</translation>
+        <source>Tilts faces about a fixed plane or drafts them from a parting line</source>
+        <translation>Egy rögzített sík körül megdönti a lapokat, vagy elválasztóvonaltól dőlést ad nekik</translation>
     </message>
     <message>
-        <source>The fixed plane: its normal is the pull direction</source>
-        <translation>A rögzített sík: a normálisa a húzás iránya</translation>
+        <source>The plane the faces turn about; its normal is the pull direction unless one is given</source>
+        <translation>A sík, amely körül a lapok elfordulnak; a normálisa a húzási irány, ha nincs más megadva</translation>
+    </message>
+    <message>
+        <source>The direction to draft along: a plane&apos;s normal, an edge&apos;s direction or a round face&apos;s axis</source>
+        <translation>Az irány, amely mentén a dőlés készül: egy sík normálisa, egy él iránya vagy egy kerek lap tengelye</translation>
+    </message>
+    <message>
+        <source>A plane&apos;s normal, an edge&apos;s direction or a round face&apos;s axis; none: the plane&apos;s normal</source>
+        <translation>Egy sík normálisa, egy él iránya vagy egy kerek lap tengelye; nincs: a sík normálisa</translation>
+    </message>
+    <message>
+        <source>Fixed Edges</source>
+        <translation>Rögzített élek</translation>
+    </message>
+    <message>
+        <source>A straight edge on each face that the face turns about instead of the plane</source>
+        <translation>Egy egyenes él minden lapon, amely körül a lap a sík helyett elfordul</translation>
+    </message>
+    <message>
+        <source>Parting Line</source>
+        <translation>Elválasztóvonal</translation>
+    </message>
+    <message>
+        <source>The edges the faces beside them are drafted from, curved ones too</source>
+        <translation>Az élek, amelyektől a mellettük lévő lapok dőlést kapnak, az íveltek is</translation>
     </message>
     <message>
         <source>Draft Sides</source>
@@ -14119,6 +14338,34 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Flip Pull Direction</source>
         <translation>Húzásirány megfordítása</translation>
+    </message>
+    <message>
+        <source>Other Side</source>
+        <translation>Másik oldal</translation>
+    </message>
+    <message>
+        <source>Draft the faces on the other side of the parting line</source>
+        <translation>Dőlést ad az elválasztóvonal másik oldalán lévő lapoknak</translation>
+    </message>
+    <message>
+        <source>Select the pull direction.</source>
+        <translation>Válassza ki a húzási irányt.</translation>
+    </message>
+    <message>
+        <source>Fixed Edges: pick one straight edge on each face.</source>
+        <translation>Rögzített élek: válasszon ki egy egyenes élt minden lapon.</translation>
+    </message>
+    <message>
+        <source>Draft Sides: a draft about fixed edges drafts one side.</source>
+        <translation>Dőlésoldalak: a rögzített élek körüli dőlés egy oldalt dönt meg.</translation>
+    </message>
+    <message>
+        <source>Select the plane.</source>
+        <translation>Jelölje ki a síkot.</translation>
+    </message>
+    <message>
+        <source>Select the plane or a pull direction.</source>
+        <translation>Jelölje ki a síkot vagy egy húzási irányt.</translation>
     </message>
     <message>
         <source>Offset Face</source>
@@ -14385,10 +14632,6 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Érintősúly</translation>
     </message>
     <message>
-        <source>0.1 to 2: how far the curvature continuous rounding keeps to the faces before it turns</source>
-        <translation>0,1-től 2-ig: mennyire tartja magát a görbületfolytonos lekerekítés a lapokhoz, mielőtt elfordul</translation>
-    </message>
-    <message>
         <source>Add Set</source>
         <translation>Készlet hozzáadása</translation>
     </message>
@@ -14435,6 +14678,10 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Setback corner %1 is not a corner the feature sets back: pick a vertex where three or more of its edges meet.</source>
         <translation>A(z) %1 sarok nem húzható vissza ezzel a jellemzővel. Válasszon olyan csúcspontot, ahol legalább három érintett él találkozik.</translation>
+    </message>
+    <message>
+        <source>0.1 to 2: how far the rounding keeps to the faces before it turns; tangent at 1: circular</source>
+        <translation>0,1–2: mennyire követi a lekerekítés a felületeket, mielőtt elfordul; érintő 1-nél: kör alakú</translation>
     </message>
     <message>
         <source>Mid Radii</source>
@@ -15679,6 +15926,10 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Bekezdések</translation>
     </message>
     <message>
+        <source>Not here: further holes go on the same face</source>
+        <translation>Itt nem: a további furatok ugyanarra a lapra kerülnek</translation>
+    </message>
+    <message>
         <source>%1 in</source>
         <translation>%1 in</translation>
     </message>
@@ -16194,6 +16445,36 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <source>The hole&apos;s distance from the plane it is measured from, along the shaft</source>
         <translation>A furat távolsága attól a síktól, amelytől mérik, a tengely mentén</translation>
     </message>
+    <message numerus="yes">
+        <source>%n holes; %1 + click on the face adds one or takes one out</source>
+        <translation>
+            <numerusform>%n furat; %1 + kattintás a lapon hozzáad egyet vagy eltávolít egyet</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 + click on the face adds another hole</source>
+        <translation>%1 + kattintás a lapon újabb furatot ad hozzá</translation>
+    </message>
+    <message>
+        <source>Holes</source>
+        <translation>Furatok</translation>
+    </message>
+    <message>
+        <source>Hole %1</source>
+        <translation>Furat %1</translation>
+    </message>
+    <message>
+        <source>Add Hole</source>
+        <translation>Furat hozzáadása</translation>
+    </message>
+    <message>
+        <source>Take out</source>
+        <translation>Eltávolítás</translation>
+    </message>
+    <message>
+        <source>Next hole</source>
+        <translation>Következő furat</translation>
+    </message>
     <message>
         <source>Sketch Points</source>
         <translation>Vázlatpontok</translation>
@@ -16271,10 +16552,6 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Komponens rögzítése</translation>
     </message>
     <message>
-        <source>Puts any component on a profile and cuts its holes into the profile</source>
-        <translation>Egy komponenst profilra helyez, és kivágja a furatait a profilba</translation>
-    </message>
-    <message>
         <source>In the design: click it; From Library… and From Web… bring one in first</source>
         <translation>A tervben: kattintson rá; a Könyvtárból… és a Webről… előbb behoz egyet</translation>
     </message>
@@ -16285,10 +16562,6 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Mount Face</source>
         <translation>Rögzítőlap</translation>
-    </message>
-    <message>
-        <source>Its flat face that lies on the profile; only when it has no mount setup yet</source>
-        <translation>A profilon fekvő sík lapja; csak akkor, ha még nincs rögzítési beállítása</translation>
     </message>
     <message>
         <source>Mount Holes</source>
@@ -16311,8 +16584,84 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Kattintson a rögzítőfuratokra</translation>
     </message>
     <message>
+        <source>A shaft of Ø%1 mm into a hole of Ø%2 mm</source>
+        <translation>Ø%1 mm-es tengely egy Ø%2 mm-es furatban</translation>
+    </message>
+    <message>
+        <source>Into a hole of Ø%1 mm</source>
+        <translation>Ø%1 mm-es furatba</translation>
+    </message>
+    <message>
+        <source>Its end flush with the hole&apos;s mouth</source>
+        <translation>A vége egy síkban van a furat nyílásával</translation>
+    </message>
+    <message>
+        <source>Its end %1 mm into the hole</source>
+        <translation>A vége %1 mm-re bent van a furatban</translation>
+    </message>
+    <message>
+        <source>Its end %1 mm out of the hole</source>
+        <translation>A vége %1 mm-rel kilóg a furatból</translation>
+    </message>
+    <message>
+        <source>Rigid in the hole</source>
+        <translation>Merev a furatban</translation>
+    </message>
+    <message>
+        <source>Turns freely about its axis</source>
+        <translation>Szabadon forog a tengelye körül</translation>
+    </message>
+    <message>
+        <source>Click a hole to put the shaft in: its round face or its rim</source>
+        <translation>Kattintson egy furatra, amelybe a tengely kerül: a kerek lapjára vagy a peremére</translation>
+    </message>
+    <message>
+        <source>Click the hole the shaft goes into.</source>
+        <translation>Kattintson arra a furatra, amelybe a tengely kerül.</translation>
+    </message>
+    <message>
+        <source>Puts a component on a profile, cutting its holes, or a shaft into a hole</source>
+        <translation>Komponenst helyez egy profilra, kivágva annak furatait, vagy egy tengelyt egy furatba</translation>
+    </message>
+    <message>
+        <source>Click the flat face that lies on the profile, or a round face for a shaft</source>
+        <translation>Kattintson a profilon fekvő sík lapra, vagy tengely esetén egy kerek lapra</translation>
+    </message>
+    <message>
+        <source>Its flat face that lies on the profile, or a round face: a shaft into a hole</source>
+        <translation>A profilon fekvő sík lapja, vagy egy kerek lap: tengely egy furatba</translation>
+    </message>
+    <message>
         <source>Its holes on that face: a rim, a hole&apos;s wall or a slot&apos;s edge; same-size holes are marked</source>
         <translation>A furatai ezen a lapon: egy perem vagy egy furat fala, egy horony bármelyik élével; az azonos méretű furatok meg vannak jelölve</translation>
+    </message>
+    <message>
+        <source>Click a hole: its round face or its rim.</source>
+        <translation>Kattintson egy furatra: a kerek lapjára vagy a peremére.</translation>
+    </message>
+    <message>
+        <source>The hole the shaft goes into: its round face or its rim</source>
+        <translation>A furat, amelybe a tengely kerül: a kerek lapja vagy a pereme</translation>
+    </message>
+    <message>
+        <source>How far its end goes into the hole past the mouth; 0: flush</source>
+        <translation>Milyen mélyen megy a vége a furatba a nyíláson túl; 0: egy síkban</translation>
+    </message>
+    <message>
+        <source>Turns freely about its axis, or Rigid at the Angle</source>
+        <translation>Szabadon forog a tengelye körül, vagy Merev a megadott Szögnél</translation>
+    </message>
+    <message>
+        <source>Its turn about its axis</source>
+        <translation>Elfordulása a tengelye körül</translation>
+    </message>
+    <message>
+        <source>The round face&apos;s other end into the hole</source>
+        <translation>A kerek lap másik vége kerül a furatba</translation>
+    </message>
+    <message>
+        <source>How much smaller than the hole the shaft may be without a warning</source>
+        <translation>Mennyivel lehet kisebb a tengely a furatnál figyelmeztetés nélkül</translation>
     </message>
     <message>
         <source>Click a side of the profile, not its end.</source>
@@ -16337,6 +16686,14 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>End for end along the profile</source>
         <translation>Végcsere a profil mentén</translation>
+    </message>
+    <message>
+        <source>How many to mount along the side, this one first; each copy has its own holes</source>
+        <translation>Hányat kell rögzíteni az oldal mentén, ezt először; minden másolatnak saját furatai vannak</translation>
+    </message>
+    <message>
+        <source>From one to the next along the profile, away from the end From names</source>
+        <translation>Egyiktől a következőig a profil mentén, a Honnan által megnevezett végtől távolodva</translation>
     </message>
     <message>
         <source>Profile Hole</source>
@@ -16414,9 +16771,19 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <source>Pick the component&apos;s mount face.</source>
         <translation>Válassza ki a komponens rögzítőlapját.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n copy(ies) after it along the side, %1 apart, each with its own holes.</source>
+        <translation>
+            <numerusform>%n másolat utána az oldal mentén, %1 távolságra egymástól, saját furatokkal.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>The component is mounted; its screws were left out: %1</source>
         <translation>A komponens rögzítve; a csavarjai kimaradtak: %1</translation>
+    </message>
+    <message>
+        <source>The component is mounted; its copies were not made: %1</source>
+        <translation>A komponens rögzítve van; a másolatai nem készültek el: %1</translation>
     </message>
     <message>
         <source>Click one of its holes on that face: all holes of its size are marked</source>
@@ -16561,6 +16928,10 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Pick a shaft or a hole of the active component</source>
         <translation>Válasszon egy tengelyt vagy furatot az aktív komponensből</translation>
+    </message>
+    <message>
+        <source>The last hole is not on its face; click the face again</source>
+        <translation>Az utolsó furat nincs a lapján; kattintson újra a lapra</translation>
     </message>
     <message>
         <source>Enter a clearance of zero or more</source>
@@ -17703,6 +18074,14 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
         <translation>A tömegek, térfogatok és területek tizedesjegyeinek száma. A terv tárolja, így a feliratmezők is használják</translation>
+    </message>
+    <message>
+        <source>Thousands separator</source>
+        <translation>Ezreselválasztó</translation>
+    </message>
+    <message>
+        <source>Group the digits of property values from 1000 up in title blocks and bills of materials</source>
+        <translation>A tulajdonságértékek számjegyeit 1000-től csoportosítja a címtáblákban és a darabjegyzékekben</translation>
     </message>
     <message>
         <source>Decimals</source>
@@ -19869,6 +20248,10 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Jelölje ki a célkeretet: koordináta-rendszert vagy pontot.</translation>
     </message>
     <message>
+        <source>Select the pivot point: a vertex, a point or a circle&apos;s center.</source>
+        <translation>Válassza ki a forgáspontot: egy csúcspontot, egy pontot vagy egy kör középpontját.</translation>
+    </message>
+    <message>
         <source>A coordinate system, or the point where the frame is: a vertex, a point or a circle&apos;s center</source>
         <translation>Koordináta-rendszer vagy a keret helyét megadó csúcs, pont vagy körközéppont</translation>
     </message>
@@ -19959,6 +20342,14 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Move Object</source>
         <translation>Objektum mozgatása</translation>
+    </message>
+    <message>
+        <source>What the angles turn about and the distances move from</source>
+        <translation>A pont, amely körül a szögek elfordulnak, és amelytől a távolságokat mérik</translation>
+    </message>
+    <message>
+        <source>A vertex, a point or a circle&apos;s center</source>
+        <translation>Egy csúcspont, egy pont vagy egy kör középpontja</translation>
     </message>
     <message>
         <source>Create Copy</source>
@@ -20225,18 +20616,6 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Kihagyott másolatok szám szerint (2, 5): kattintson a pontokra a nézetben</translation>
     </message>
     <message>
-        <source>A mounted component repeats along its profile only: leave Direction 2 empty.</source>
-        <translation>A rögzített komponens csak a profilja mentén ismétlődik: hagyja üresen a 2. irányt.</translation>
-    </message>
-    <message>
-        <source>A mounted component repeats by the distance from one to the next: choose Spacing.</source>
-        <translation>A rögzített komponens az egyiktől a következőig mért távolsággal ismétlődik: válassza a Térköz módot.</translation>
-    </message>
-    <message>
-        <source>Repeat Mounted Component</source>
-        <translation>Rögzített komponens ismétlése</translation>
-    </message>
-    <message>
         <source>Pattern Mounted Component</source>
         <translation>Rögzített komponens mintázása</translation>
     </message>
@@ -20478,7 +20857,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>A boss, lip, groove, snap fit or rest on a face, or a plastic rule</source>
-        <translation>Egy dudor, perem, horony, pattintós illesztés vagy támasz egy lapon, vagy egy műanyagszabály</translation>
+        <translation>Rögzítőoszlop, perem, horony, pattintós illesztés vagy támasz létrehozása egy lapon, illetve műanyagszabály megadása</translation>
     </message>
     <message>
         <source>The face it stands on (a click places it); for a lip or groove the rim face round the opening</source>
@@ -20522,7 +20901,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>0: 0.3 times the boss&apos;s radius</source>
-        <translation>0: a dudor sugarának 0,3-szerese</translation>
+        <translation>0 esetén a rögzítőoszlop sugarának 0,3-szerese</translation>
     </message>
     <message>
         <source>Rib Length</source>
@@ -20530,7 +20909,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>Out of the boss&apos;s wall; 0: its radius</source>
-        <translation>A dudor falából kifelé; 0: a sugara</translation>
+        <translation>A rögzítőoszlop falától kifelé mérve. 0 esetén az oszlop sugara</translation>
     </message>
     <message>
         <source>Rib Offset</source>
@@ -20538,7 +20917,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>The ribs&apos; tops below the boss&apos;s top</source>
-        <translation>A bordák teteje a dudor teteje alatt</translation>
+        <translation>A bordák tetejének távolsága a rögzítőoszlop tetejétől lefelé mérve</translation>
     </message>
     <message>
         <source>Rib Angle</source>
@@ -20546,7 +20925,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>The first rib&apos;s angle about the boss&apos;s axis; the others follow it evenly</source>
-        <translation>Az első borda szöge a dudor tengelye körül; a többi egyenletesen követi</translation>
+        <translation>Az első borda szöge a rögzítőoszlop tengelye körül. A többi borda egyenletesen oszlik el</translation>
     </message>
     <message>
         <source>Rib Draft</source>
@@ -22547,16 +22926,16 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Lemezkivágás</translation>
     </message>
     <message>
-        <source>The flat face the sketch lies on</source>
-        <translation>A sík lap, amelyen a vázlat fekszik</translation>
-    </message>
-    <message>
         <source>Across Bends</source>
         <translation>Hajlatokon át</translation>
     </message>
     <message>
         <source>Bends to open for the cut, so that it runs on across them</source>
         <translation>A vágáshoz kinyitandó hajlatok, hogy a vágás rajtuk át folytatódjon</translation>
+    </message>
+    <message>
+        <source>How far the cut reaches along the sketch&apos;s normal; Symmetric: through all on both sides</source>
+        <translation>Milyen messzire ér a vágás a vázlat normálisa mentén; Szimmetrikus: mindenen át, mindkét irányban</translation>
     </message>
     <message>
         <source>Perforate</source>
@@ -22707,12 +23086,12 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Profilok: az anyagra merőlegesen vág. Egyenes: a vázlat normálisa mentén vág. Síkig: sík lapokat vág vissza</translation>
     </message>
     <message>
-        <source>The sheet-metal body to cut, or one of its faces</source>
-        <translation>A vágandó lemeztest vagy annak egyik lapja</translation>
+        <source>The flat face the sketch lies on or is parallel to; a second face is cut too</source>
+        <translation>A sík lap, amelyen a vázlat fekszik vagy amellyel párhuzamos; a második lapot is kivágja</translation>
     </message>
     <message>
-        <source>How far the cut reaches along the sketch&apos;s normal: All, or a Distance</source>
-        <translation>A vágás mélysége a vázlat normálisa mentén: Teljes vagy Távolság</translation>
+        <source>The sheet-metal body to cut, or one of its faces</source>
+        <translation>A vágandó lemeztest vagy annak egyik lapja</translation>
     </message>
     <message>
         <source>On: cuts against the sketch&apos;s normal</source>
@@ -22737,6 +23116,10 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Off: removes what lies past the plane, where its normal or a face&apos;s outside points; on: keeps it</source>
         <translation>Kikapcsolva a sík normálisa, illetve a lap kifelé mutató iránya felőli részt távolítja el. Bekapcsolva ezt a részt tartja meg</translation>
+    </message>
+    <message>
+        <source>Select two faces of one sheet.</source>
+        <translation>Jelöljön ki két lapot egy lemezből.</translation>
     </message>
     <message>
         <source>%1, bend %2</source>
@@ -23324,7 +23707,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>Bead</source>
-        <translation>Sicke</translation>
+        <translation>Merevítőborda</translation>
     </message>
     <message>
         <source>Presses stiffening ribs into a flat face along sketch lines and arcs on it</source>
@@ -23340,15 +23723,15 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>The shape across the bead: round, U, V or trapezoid</source>
-        <translation>A sicke keresztmetszetének alakja: kerek, U, V vagy trapéz</translation>
+        <translation>A merevítőborda keresztmetszete lehet kerek, U, V vagy trapéz alakú</translation>
     </message>
     <message>
         <source>Across the bead on the face, between its edges</source>
-        <translation>A sickén keresztben a lapon, a szélei között</translation>
+        <translation>A merevítőborda két széle közötti távolság a lapon mérve</translation>
     </message>
     <message>
         <source>From the face to the bead&apos;s crown</source>
-        <translation>A laptól a sicke tetejéig</translation>
+        <translation>A laptól a merevítőborda tetejéig</translation>
     </message>
     <message>
         <source>The angle of the trapezoid&apos;s flanks to the face</source>
@@ -23356,7 +23739,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>The bead stands out of the sketch&apos;s face, or is pressed into it</source>
-        <translation>A sicke kiemelkedik a vázlat lapjából, vagy bele van nyomva</translation>
+        <translation>A merevítőborda kiemelkedik a vázlatot hordozó lapból, vagy belesüllyed abba</translation>
     </message>
     <message>
         <source>Round, or a straight ramp from the face up to the crown</source>
@@ -23428,11 +23811,11 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>Off: the bead&apos;s bends have the rules&apos; bend radius</source>
-        <translation>Ki: a sicke hajlatai a szabályok hajlítási sugarát kapják</translation>
+        <translation>Kikapcsolva a merevítőborda hajlítási sugarát a lemezszabályok határozzák meg</translation>
     </message>
     <message>
         <source>The inside radius of the bead&apos;s bends</source>
-        <translation>A sicke hajlatainak belső sugara</translation>
+        <translation>A merevítőborda hajlatainak belső sugara</translation>
     </message>
     <message>
         <source>Select lines and arcs of one sketch.</source>
@@ -23488,7 +23871,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>A screw slot with a nut pocket in a plate&apos;s end, the screw&apos;s hole in its mate</source>
-        <translation>Csavarhorony anyazsebbel egy lemez végén, a csavar furata a párján</translation>
+        <translation>Csavarhorony anyafészekkel egy lemez végén, a csavar furata a párján</translation>
     </message>
     <message>
         <source>The plate&apos;s planar end face the slot starts from</source>
@@ -23516,7 +23899,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>Across the nut&apos;s flats</source>
-        <translation>Az anya lapjain át</translation>
+        <translation>Az anya laptávolsága</translation>
     </message>
     <message>
         <source>Nut Thickness</source>
@@ -23528,7 +23911,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>From the end face to the nut&apos;s pocket</source>
-        <translation>A végfelülettől az anya zsebéig</translation>
+        <translation>A végfelület és az anyafészek közötti távolság</translation>
     </message>
     <message>
         <source>The screw&apos;s hole goes into another plate than the slot&apos;s.</source>
@@ -23548,7 +23931,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>Cut sheet</source>
-        <translation>Vágott lemez</translation>
+        <translation>Szabásterv</translation>
     </message>
     <message>
         <source>Slit Width</source>
@@ -23564,7 +23947,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>A box solid as six finger-jointed plates, laid out on a cut sheet</source>
-        <translation>Egy doboz tömör testként hat ujjas kötésű lemezből, vágólapon elrendezve</translation>
+        <translation>Egy doboz alakú tömör test felbontása hat, ujjas kötéssel illeszkedő lemezre és elrendezésük egy szabásterven</translation>
     </message>
     <message>
         <source>A rectangular block along the component&apos;s axes</source>
@@ -23584,15 +23967,15 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>Cut Sheet Width</source>
-        <translation>Vágólap szélessége</translation>
+        <translation>A szabásterv szélessége</translation>
     </message>
     <message>
         <source>Cut Sheet</source>
-        <translation>Vágólap</translation>
+        <translation>Szabásterv</translation>
     </message>
     <message>
         <source>Cut Sheet Height</source>
-        <translation>Vágólap magassága</translation>
+        <translation>A szabásterv magassága</translation>
     </message>
     <message>
         <source>Glue Flap</source>
@@ -23883,8 +24266,116 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Középpont</translation>
     </message>
     <message>
+        <source>only while a 3D sketch is edited</source>
+        <translation>csak 3D vázlat szerkesztése közben</translation>
+    </message>
+    <message>
+        <source>Points and curves of the 3D sketch; a curve&apos;s points go with it</source>
+        <translation>A 3D vázlat pontjai és görbéi; a görbe pontjai vele tartoznak</translation>
+    </message>
+    <message>
+        <source>No 3D sketch is being edited.</source>
+        <translation>Nincs szerkesztés alatt álló 3D vázlat.</translation>
+    </message>
+    <message>
+        <source>Mirrored copies of 3D sketch geometry across a plane, kept symmetric</source>
+        <translation>3D vázlatgeometria tükrözött másolatai egy síkra, szimmetrikusan megtartva</translation>
+    </message>
+    <message>
+        <source>A plane or a planar face; none: the sketch plane chosen below</source>
+        <translation>Egy sík vagy síklap; nincs: az alább választott vázlatsík</translation>
+    </message>
+    <message>
+        <source>Sketch Plane</source>
+        <translation>Vázlatsík</translation>
+    </message>
+    <message>
+        <source>The plane of the sketch&apos;s own frame the copies are mirrored across</source>
+        <translation>A vázlat saját keretének síkja, amelyre a másolatok tükröződnek</translation>
+    </message>
+    <message>
+        <source>Copies of 3D sketch geometry along up to three directions</source>
+        <translation>3D vázlatgeometria másolatai legfeljebb három irány mentén</translation>
+    </message>
+    <message>
+        <source>Direction %1</source>
+        <translation>Irány %1</translation>
+    </message>
+    <message>
+        <source>An axis, a straight edge or another sketch&apos;s line; none: the sketch axis chosen below</source>
+        <translation>Egy tengely, egyenes él vagy másik vázlat vonala; nincs: az alább választott vázlattengely</translation>
+    </message>
+    <message>
+        <source>Sketch Axis %1</source>
+        <translation>Vázlattengely %1</translation>
+    </message>
+    <message>
+        <source>Quantity %1</source>
+        <translation>Mennyiség %1</translation>
+    </message>
+    <message>
+        <source>The instances along the direction, the original included</source>
+        <translation>A példányok az irány mentén, az eredetit is beleértve</translation>
+    </message>
+    <message>
+        <source>Distance Type %1</source>
+        <translation>Távolság típusa %1</translation>
+    </message>
+    <message>
+        <source>Spacing: copy to copy; Extent: first copy to last</source>
+        <translation>Térköz: másolattól másolatig; Kiterjedés: az elsőtől az utolsó másolatig</translation>
+    </message>
+    <message>
+        <source>Spacing %1</source>
+        <translation>Térköz %1</translation>
+    </message>
+    <message>
+        <source>Symmetric %1</source>
+        <translation>Szimmetrikus %1</translation>
+    </message>
+    <message>
+        <source>Copies on both sides of the original (an odd quantity)</source>
+        <translation>Másolatok az eredeti mindkét oldalán (páratlan mennyiség)</translation>
+    </message>
+    <message>
+        <source>Copies the other way along the direction</source>
+        <translation>Másolatok az iránnyal ellentétes oldalon</translation>
+    </message>
+    <message>
+        <source>The quantity must be at least 1.</source>
+        <translation>A mennyiség legalább 1 kell legyen.</translation>
+    </message>
+    <message>
         <source>The quantity must be at least 2.</source>
         <translation>A mennyiségnek legalább 2-nek kell lennie.</translation>
+    </message>
+    <message>
+        <source>Copies of 3D sketch geometry around an axis, and again around a second one</source>
+        <translation>3D vázlatgeometria másolatai egy tengely körül, majd egy második körül is</translation>
+    </message>
+    <message>
+        <source>An axis, an edge, another sketch&apos;s line or a cylinder; none: the sketch axis below</source>
+        <translation>Egy tengely, él, másik vázlat vonala vagy henger; nincs: az alábbi vázlattengely</translation>
+    </message>
+    <message>
+        <source>Sketch Axis</source>
+        <translation>Vázlattengely</translation>
+    </message>
+    <message>
+        <source>A second axis the copies turn about again; none: the sketch axis chosen below</source>
+        <translation>Egy második tengely, amely körül a másolatok újra elfordulnak; nincs: az alább választott vázlattengely</translation>
+    </message>
+    <message>
+        <source>Sketch Axis 2</source>
+        <translation>Vázlattengely 2</translation>
+    </message>
+    <message>
+        <source>The instances about the second axis, the first ones included; 1: none</source>
+        <translation>A példányok a második tengely körül, az elsőket is beleértve; 1: nincs</translation>
+    </message>
+    <message>
+        <source>Copies on both sides about the second axis, the angle centered</source>
+        <translation>Másolatok a második tengely körül mindkét oldalon, a szög középre igazítva</translation>
     </message>
     <message>
         <source>Two Sides: each side its own distance; Symmetric: one distance on both sides</source>
@@ -24559,6 +25050,38 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Az összeállításból átvett geometria csatolva marad az összeállítás fájljához</translation>
     </message>
     <message>
+        <source>Project Sketch Again</source>
+        <translation>Vázlat újravetítése</translation>
+    </message>
+    <message>
+        <source>Brings a projected earlier sketch up to date, or follows another in its place</source>
+        <translation>Naprakésszé teszi a vetített korábbi vázlatot, vagy helyette egy másikat követ</translation>
+    </message>
+    <message>
+        <source>Projected Sketch</source>
+        <translation>Vetített vázlat</translation>
+    </message>
+    <message>
+        <source>The earlier sketch projected whole into this one</source>
+        <translation>A korábbi vázlat, egészében ebbe vetítve</translation>
+    </message>
+    <message>
+        <source>Replacement</source>
+        <translation>Csere</translation>
+    </message>
+    <message>
+        <source>An earlier sketch to follow instead; empty: the projected sketch as it is now</source>
+        <translation>Egy korábbi vázlat, amelyet helyette követ; üresen: a vetített vázlat jelenlegi állapotában</translation>
+    </message>
+    <message>
+        <source>%1 (%2 of %3)</source>
+        <translation>%1 (%2 / %3)</translation>
+    </message>
+    <message>
+        <source>This sketch projects no earlier sketch as a whole</source>
+        <translation>Ez a vázlat egyetlen korábbi vázlatot sem vetít egészében</translation>
+    </message>
+    <message>
         <source>Convert to Unlinked Sketch Geometry</source>
         <translation>Átalakítás független vázlatgeometriává</translation>
     </message>
@@ -25085,6 +25608,26 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Each picked edge, face, vertex, curve, axis or point is projected at once</source>
         <translation>Minden kiválasztott él, lap, csúcspont, görbe, tengely vagy pont azonnal vetítésre kerül</translation>
+    </message>
+    <message>
+        <source>Project the Face&apos;s Edges into a Sketch on a Face</source>
+        <translation>A lap éleinek vetítése egy lapon lévő vázlatba</translation>
+    </message>
+    <message>
+        <source>The next sketch on a planar face starts with the face&apos;s outline; also in Preferences</source>
+        <translation>A következő vázlat egy sík lapon a lap körvonalával indul; a Beállításokban is</translation>
+    </message>
+    <message>
+        <source>The type of the next picks and of a new face sketch&apos;s outline; Construction bounds no profile</source>
+        <translation>A következő kijelölések és egy új lapvázlat körvonalának típusa; a Segédgeometria nem határol profilt</translation>
+    </message>
+    <message>
+        <source>Project: the next picks are construction geometry (X).</source>
+        <translation>Vetítés: a következő kijelölések segédgeometriák (X).</translation>
+    </message>
+    <message>
+        <source>Project: the next picks are normal geometry (X).</source>
+        <translation>Vetítés: a következő kijelölések normál geometriák (X).</translation>
     </message>
     <message>
         <source>Project with Options…</source>
@@ -25987,12 +26530,28 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Első</translation>
     </message>
     <message>
+        <source>Sketch curves round the loop, 3D sketches too, or whole curve features such as blend curves</source>
+        <translation>Vázlatgörbék a hurok körül, 3D vázlatok is, vagy teljes görbejellemzők, például átmeneti görbék</translation>
+    </message>
+    <message>
+        <source>Sketch curves or curve features inside the loop that the surface runs through, not bounding it</source>
+        <translation>Vázlatgörbék vagy görbejellemzők a hurkon belül, amelyeken a felület áthalad, de nem határolják</translation>
+    </message>
+    <message>
         <source>Reverse Edge Pairing</source>
         <translation>Élpárosítás megfordítása</translation>
     </message>
     <message>
         <source>Join the sections&apos; other ends, to untwist the loft</source>
         <translation>Kösse össze a szelvények másik végét, hogy az átmenet ne legyen csavarodott</translation>
+    </message>
+    <message>
+        <source>A loft has a centerline or rails, not both: remove the rails or clear the centerline.</source>
+        <translation>Az átmenetnek középvonala vagy sínjei vannak, nem mindkettő: távolítsa el a síneket, vagy törölje a középvonalat.</translation>
+    </message>
+    <message>
+        <source>A loft of sketch curves or edges has no centerline: clear the centerline, or select profiles and faces.</source>
+        <translation>A vázlatgörbékből vagy élekből álló átmenetnek nincs középvonala: törölje a középvonalat, vagy jelöljön ki profilokat és lapokat.</translation>
     </message>
     <message>
         <source>Join the edges&apos; other ends, to untwist the blend</source>
@@ -26015,6 +26574,22 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Minden láncnak csak egy sorban adjon egyéni folytonosságot.</translation>
     </message>
     <message>
+        <source>Pick a curve of Curves One Way or Crossing Curves in each Own Continuity row.</source>
+        <translation>Minden Egyéni folytonosság sorban válasszon egy görbét a Görbék egy irányban vagy a Keresztező görbék közül.</translation>
+    </message>
+    <message>
+        <source>Give each curve its own continuity in one row only.</source>
+        <translation>Minden görbének csak egy sorban adjon egyéni folytonosságot.</translation>
+    </message>
+    <message>
+        <source>Pick a face beside the edge, of the edge&apos;s body.</source>
+        <translation>Válasszon egy, az él mellett lévő lapot az él testéről.</translation>
+    </message>
+    <message>
+        <source>Pick the face that the curve meets.</source>
+        <translation>Válassza ki azt a lapot, amelyhez a görbe csatlakozik.</translation>
+    </message>
+    <message>
         <source>Boundary Surface</source>
         <translation>Határolt felület</translation>
     </message>
@@ -26027,10 +26602,6 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Határgörbék</translation>
     </message>
     <message>
-        <source>Sketch curves round the loop, of one sketch or several, 3D sketches too</source>
-        <translation>Vázlatgörbék a hurok körül, egy vagy több vázlatból, 3D vázlatok is</translation>
-    </message>
-    <message>
         <source>Tangent to Sketch Plane</source>
         <translation>Érintő a vázlatsíkhoz</translation>
     </message>
@@ -26041,10 +26612,6 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Guide Curves</source>
         <translation>Vezetőgörbék</translation>
-    </message>
-    <message>
-        <source>Sketch curves inside the loop that the surface runs through, without bounding or splitting it</source>
-        <translation>Vázlatgörbék a hurkon belül, amelyeken a felület átfut, anélkül hogy határolná vagy felosztaná</translation>
     </message>
     <message>
         <source>Portions to Keep</source>
@@ -26113,6 +26680,34 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>None, or two or more sketch curves, edges or curve features crossing every curve one way</source>
         <translation>Egy sem, vagy két vagy több vázlatgörbe, él vagy görbejellemző, amely minden görbét egy irányban metsz</translation>
+    </message>
+    <message>
+        <source>Curve</source>
+        <translation>Görbe</translation>
+    </message>
+    <message>
+        <source>The first or the last of Curves One Way or of Crossing Curves</source>
+        <translation>A Görbék egy irányban vagy a Keresztező görbék első vagy utolsó görbéje</translation>
+    </message>
+    <message>
+        <source>The face the curve meets: beside an edge, or along a sketch curve or curve feature</source>
+        <translation>A lap, amelyhez a görbe csatlakozik: egy él mellett, vagy egy vázlatgörbe vagy görbejellemző mentén</translation>
+    </message>
+    <message>
+        <source>How the surface meets the face along this curve</source>
+        <translation>Hogyan csatlakozik a felület a laphoz e görbe mentén</translation>
+    </message>
+    <message>
+        <source>Add Curve</source>
+        <translation>Görbe hozzáadása</translation>
+    </message>
+    <message>
+        <source>Curve %1</source>
+        <translation>Görbe %1</translation>
+    </message>
+    <message>
+        <source>Outer curves that meet a face tangent or with curvature</source>
+        <translation>Külső görbék, amelyek érintőlegesen vagy görbülettel csatlakoznak egy laphoz</translation>
     </message>
     <message>
         <source>Select two curves or more one way.</source>
@@ -26321,6 +26916,14 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>How far the takeoff reaches: 1 leaves at about the pace the sections are apart (0 to 10)</source>
         <translation>Meddig ér az indulás: az 1 nagyjából a metszetek távolságának ütemében hagyja el (0–10)</translation>
+    </message>
+    <message>
+        <source>A closed loft takes no start or end condition: choose Free, or clear Closed.</source>
+        <translation>A zárt átmenet nem fogad el kezdő- vagy végfeltételt: válassza a Szabad lehetőséget, vagy törölje a Zárt jelölését.</translation>
+    </message>
+    <message>
+        <source>A ruled loft takes no start or end condition: choose Free, or clear Ruled.</source>
+        <translation>A vonalfelületű átmenet nem fogad el kezdő- vagy végfeltételt: válassza a Szabad lehetőséget, vagy törölje a Vonalfelületű jelölését.</translation>
     </message>
     <message>
         <source>Loft</source>
@@ -26587,18 +27190,12 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Görbe a lapon</translation>
     </message>
     <message>
-        <source>A free curve through points picked on a face, lying on the face</source>
-        <translation>Szabad görbe a lapon, amely a lapon kijelölt pontokon halad át</translation>
+        <source>A free curve on one face or several that meet, through points picked on them</source>
+        <translation>Szabad görbe egy lapon vagy több, összeérő lapon, a rajtuk kijelölt pontokon át</translation>
     </message>
     <message>
-        <source>The face the curve lies on, and the points it runs through, clicked on it</source>
-        <translation>A görbét hordozó lap és a lapra kattintva megadott pontok, amelyeken a görbe áthalad</translation>
-    </message>
-    <message numerus="yes">
-        <source>1 face, %n point(s)</source>
-        <translation>
-            <numerusform>1 lap, %n pont</numerusform>
-        </translation>
+        <source>One face, or several of one body meeting at edges, the curve lies on; click its points on them</source>
+        <translation>Egy lap, vagy egy test több, éleknél összeérő lapja, amelyen a görbe fekszik; kattintson a pontjaira rajtuk</translation>
     </message>
     <message>
         <source>How the start meets another curve: at its end, along it, or with its curvature too</source>
@@ -26643,6 +27240,10 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>Click the face at two points or more where the curve runs.</source>
         <translation>Kattintson a lap legalább két pontjára, amelyen a görbe áthalad.</translation>
+    </message>
+    <message>
+        <source>Pick faces of one body: the curve lies on faces that meet at edges.</source>
+        <translation>Válassza ki egy test lapjait: a görbe az éleknél összeérő lapokon fekszik.</translation>
     </message>
     <message>
         <source>Offset Curve</source>
@@ -26914,7 +27515,7 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     </message>
     <message>
         <source>A drawing of views, or a cut sheet of flat components at 1:1 for cutting</source>
-        <translation>Nézetekből álló rajz, vagy vágáshoz 1:1-ben lévő sík komponensek vágólapja</translation>
+        <translation>Nézeteket tartalmazó rajz vagy sík komponensek 1:1 méretarányú szabásterve vágáshoz</translation>
     </message>
     <message>
         <source>&amp;Kind</source>
@@ -27763,6 +28364,14 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>Mi kerül be:</translation>
     </message>
     <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file: %5.&lt;br&gt;%6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (alkatrész, %2, konfiguráció: %3)&lt;br&gt;%4 test van tárolva a fájlban: %5.&lt;br&gt;%6</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file, one base feature: %5.&lt;br&gt;%6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (alkatrész, %2, konfiguráció: %3)&lt;br&gt;%4 test van tárolva a fájlban, egy alapjellemzővel: %5.&lt;br&gt;%6</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies. %6</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 idővonalelem: %4.&lt;br&gt;%5 test. %6</translation>
     </message>
@@ -28005,6 +28614,34 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
         <translation>%1 érvényes, %2 érvénytelen, %3 nincs felépítve</translation>
     </message>
     <message>
+        <source>The bodies only: the part&apos;s feature history was not read.</source>
+        <translation>Csak a testek: az alkatrész jellemzőtörténete nem lett beolvasva.</translation>
+    </message>
+    <message>
+        <source>The bodies only: the part&apos;s feature history was not read: %1.</source>
+        <translation>Csak a testek: az alkatrész jellemzőtörténete nem lett beolvasva: %1.</translation>
+    </message>
+    <message>
+        <source>%1 %2 of %3</source>
+        <translation>%1 %2 / %3</translation>
+    </message>
+    <message>
+        <source>The part&apos;s feature history came in, its replay giving the stored bodies.&lt;br&gt;Features read (translated of read): %1.</source>
+        <translation>Az alkatrész jellemzőtörténete beérkezett, lejátszása adja a tárolt testeket.&lt;br&gt;Beolvasott jellemzők (lefordított / beolvasott): %1.</translation>
+    </message>
+    <message>
+        <source>The bodies only: the part&apos;s feature history is not used: %1.&lt;br&gt;Features read (translated of read): %2.</source>
+        <translation>Csak a testek: az alkatrész jellemzőtörténete nincs használatban: %1.&lt;br&gt;Beolvasott jellemzők (lefordított / beolvasott): %2.</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;Not translated:</source>
+        <translation>&lt;br&gt;Nem lefordítva:</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;&amp;nbsp;&amp;nbsp;and %1 more not translated</source>
+        <translation>&lt;br&gt;&amp;nbsp;&amp;nbsp;és még %1 nincs lefordítva</translation>
+    </message>
+    <message>
         <source>%1 bodies, the shapes FreeCAD stored (the history was not imported).</source>
         <translation>%1 test, a FreeCAD által tárolt alakzatok (az előzmény nem lett importálva).</translation>
     </message>
@@ -28079,10 +28716,6 @@ Ellenőrizze az internetkapcsolatot, majd nyissa meg újra az oktatóanyagot.</t
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (assembly, %2)&lt;br&gt;%3; %4 sub-assemblies, %5 occurrences placed.&lt;br&gt;Checked against the file: %6 of %7 parts&apos; bodies lie within the boxes it stores for them.&lt;br&gt;The parts&apos; bodies only: their feature history is not imported.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (összeállítás, %2)&lt;br&gt;%3; %4 részösszeállítás, %5 példány elhelyezve.&lt;br&gt;Ellenőrizve a fájllal: %7 alkatrészből %6 testei esnek a fájl által számukra tárolt dobozokba.&lt;br&gt;Csak az alkatrészek testei: a jellemzőelőzményeik nincsenek importálva.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file, one base feature: %5.&lt;br&gt;The bodies only: the part&apos;s feature history is not imported.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt; (alkatrész, %2, konfiguráció: %3)&lt;br&gt;%4 test van tárolva a fájlban, egy alapjellemző: %5.&lt;br&gt;Csak a testek: az alkatrész jellemzőelőzményei nincsenek importálva.</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2, view %3, from %4)&lt;br&gt;%5 products: %6.&lt;br&gt;%7 bodies, %8 features, %9 type shapes as components; %10 storey planes, %11 grid axes.&lt;br&gt;Checked against the file: %12 of %13 element volumes agree with its quantities.</source>
@@ -30479,12 +31112,24 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
         <translation>Távoli érintő</translation>
     </message>
     <message>
+        <source>Arc Length</source>
+        <translation>Ívhossz</translation>
+    </message>
+    <message>
+        <source>Arc Angle</source>
+        <translation>Ívszög</translation>
+    </message>
+    <message>
         <source>Driven</source>
         <translation>Vezérelt</translation>
     </message>
     <message>
         <source>Driving</source>
         <translation>Vezérlő</translation>
+    </message>
+    <message>
+        <source>Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or vertex (projected onto the sketch plane), a sketch axis or the origin, a Fit Point Spline&apos;s handle or a control polygon segment, then right-click for Driven.</source>
+        <translation>Vázlatméret: válasszon egy vonalat, kört, ívet vagy pontot a vázlatból, vagy egy test élét vagy csúcspontját (a vázlat síkjára vetítve), egy vázlattengelyt vagy az origót, egy illesztőpontos spline kezelőjét vagy egy vezérlőpoligon-szegmenst, majd jobb kattintással válassza a Vezérelt lehetőséget.</translation>
     </message>
     <message>
         <source>Sketch Dimension: pick another point or curve. Right-click: Driven.</source>
@@ -30575,10 +31220,6 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
         <translation>Megszakítás: kattintson a görbére a kattintás körüli metszéspontoknál vagy a görbén fekvő pontoknál történő felosztáshoz.</translation>
     </message>
     <message>
-        <source>Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or vertex (projected onto the sketch plane), a sketch axis or the origin, or a Fit Point Spline&apos;s handle, then right-click for Driven.</source>
-        <translation>Vázlatméret: válasszon vázlatvonalat, -kört, -ívet vagy -pontot, a vázlatsíkra vetített testélt vagy -csúcsot, vázlattengelyt, origót vagy illesztőpontos spline érintőfogópontját. A Vezérelt lehetőséget a helyi menüben választhatja.</translation>
-    </message>
-    <message>
         <source>it does not take a spline handle</source>
         <translation>Spline érintőfogópontja nem használható.</translation>
     </message>
@@ -30619,6 +31260,14 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
         <translation>válasszon egy görbét</translation>
     </message>
     <message>
+        <source>it does not take a control polygon segment</source>
+        <translation>nem fogad vezérlőpoligon-szegmenst</translation>
+    </message>
+    <message>
+        <source>pick a line or a control polygon segment</source>
+        <translation>válasszon egy vonalat vagy egy vezérlőpoligon-szegmenst</translation>
+    </message>
+    <message>
         <source>pick a line, a circle, an arc or a spline</source>
         <translation>válasszon egy vonalat, kört, ívet vagy spline-t</translation>
     </message>
@@ -30647,12 +31296,12 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
         <translation>válasszon egy vonalat vagy ívet</translation>
     </message>
     <message>
-        <source>pick a point</source>
-        <translation>válasszon egy pontot</translation>
-    </message>
-    <message>
         <source>pick a line to mirror about or a point as the center</source>
         <translation>Válasszon vonalat tükrözési tengelynek, vagy pontot középpontnak.</translation>
+    </message>
+    <message>
+        <source>%1 added: the midpoints of the two curves coincide.</source>
+        <translation>A(z) %1 hozzáadva: a két görbe felezőpontja egybeesik.</translation>
     </message>
     <message>
         <source>%1 added; the selection is kept for the next command.</source>
@@ -30665,6 +31314,10 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     <message>
         <source>a line or a spline handle, or two points or midpoints</source>
         <translation>Egy vonal vagy spline-fogópont, illetve két pont vagy felezőpont</translation>
+    </message>
+    <message>
+        <source>a point and a line or arc, or two lines or arcs</source>
+        <translation>egy pont és egy vonal vagy ív, illetve két vonal vagy ív</translation>
     </message>
     <message>
         <source>a line to mirror about or a point as the center</source>
@@ -30725,10 +31378,6 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     <message>
         <source>%1 added.</source>
         <translation>%1 hozzáadva.</translation>
-    </message>
-    <message>
-        <source>a point and a line or arc</source>
-        <translation>egy pont és egy vonal vagy ív</translation>
     </message>
     <message>
         <source>an entity</source>
@@ -31378,7 +32027,7 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     </message>
     <message>
         <source>Resolution by %1</source>
-        <translation>Megoldás: %1</translation>
+        <translation>A megoldást megadta: %1</translation>
     </message>
     <message>
         <source>Comment %1 (%2), %3: %4</source>
@@ -31899,8 +32548,8 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
         <translation>Nincs megjelenítő munkafolyamat a MitCad mellett</translation>
     </message>
     <message>
-        <source>Rendered frames use the render settings of Render Image</source>
-        <translation>A renderelt képkockák a Kép renderelése beállításait használják</translation>
+        <source>Rendered, or the view&apos;s style in a rendered view: rendered as Render Image does</source>
+        <translation>Renderelt, vagy a nézet stílusa renderelt nézetben: úgy renderelve, ahogy a Kép renderelése teszi</translation>
     </message>
     <message>
         <source>St&amp;yle:</source>
@@ -31915,8 +32564,8 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
         <translation>Alkatrészek követése</translation>
     </message>
     <message>
-        <source>Follow the parts moves and zooms evenly from the first frame&apos;s fit to the last&apos;s</source>
-        <translation>Az Alkatrészek követése egyenletesen mozgatja a kamerát és változtatja a nagyítást az első és az utolsó képkockához igazított nézet között</translation>
+        <source>Follow the parts keeps the moving parts in the frame</source>
+        <translation>Az Alkatrészek követése a mozgó alkatrészeket a képkivágásban tartja</translation>
     </message>
     <message>
         <source>Framin&amp;g:</source>
@@ -32025,6 +32674,10 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     <message>
         <source>Could not export the animation at frame %1: %2</source>
         <translation>Az animáció exportálása a(z) %1 képkockánál sikertelen: %2</translation>
+    </message>
+    <message>
+        <source>Framing the parts…</source>
+        <translation>Képkivágás az alkatrészekhez…</translation>
     </message>
     <message>
         <source>Could not follow the parts: no body is shown.</source>
@@ -33645,6 +34298,146 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
         <source>threads per inch</source>
         <translation>menet hüvelykenként</translation>
     </message>
+    <message>
+        <source>Measured Parameter</source>
+        <translation>Mért paraméter</translation>
+    </message>
+    <message>
+        <source>A value measured in the design, kept in a read-only parameter later features use</source>
+        <translation>A tervben mért érték, amelyet egy csak olvasható paraméter tárol, és a későbbi jellemzők használnak</translation>
+    </message>
+    <message>
+        <source>What is measured: one pick, or several edges or faces for a total</source>
+        <translation>Mit mér: egy kijelölés, vagy több él vagy lap összegzéshez</translation>
+    </message>
+    <message>
+        <source>What the distance or the angle is measured to</source>
+        <translation>Mihez képest mérjük a távolságot vagy a szöget</translation>
+    </message>
+    <message>
+        <source>Which value of the picks the parameter keeps</source>
+        <translation>A kijelölések melyik értékét tartja meg a paraméter</translation>
+    </message>
+    <message>
+        <source>Pick what to measure</source>
+        <translation>Jelölje ki, mit mérjen</translation>
+    </message>
+    <message>
+        <source>Pick what the distance or the angle is measured to</source>
+        <translation>Jelölje ki, mihez képest mérje a távolságot vagy a szöget</translation>
+    </message>
+    <message>
+        <source>Sketch curves, fixed planes and frames cannot be measured here</source>
+        <translation>Vázlatgörbék, rögzített síkok és koordináta-rendszerek itt nem mérhetők</translation>
+    </message>
+    <message>
+        <source>Make a measured parameter from a value of Measure</source>
+        <translation>Mért paraméter létrehozása a Mérés egyik értékéből</translation>
+    </message>
+    <message>
+        <source>Parameter %1, read-only</source>
+        <translation>%1 paraméter, csak olvasható</translation>
+    </message>
+    <message>
+        <source>Parameter %1 = %2, read-only</source>
+        <translation>%1 paraméter = %2, csak olvasható</translation>
+    </message>
+    <message>
+        <source>Make Parameter</source>
+        <translation>Paraméter létrehozása</translation>
+    </message>
+    <message>
+        <source>Type a name for the parameter.</source>
+        <translation>Adjon nevet a paraméternek.</translation>
+    </message>
+    <message>
+        <source>Make Parameter…</source>
+        <translation>Paraméter létrehozása…</translation>
+    </message>
+    <message>
+        <source>Fixed Plane tilts faces about a plane; Parting Line drafts them from edges of the body</source>
+        <translation>A Rögzített sík egy sík körül megdönti a lapokat; az Elválasztóvonal a test éleitől ad nekik dőlést</translation>
+    </message>
+    <message>
+        <source>Knurl</source>
+        <translation>Recézés</translation>
+    </message>
+    <message>
+        <source>A knurled grip on the round side of a shaft: straight, diagonal or crossed</source>
+        <translation>Recézett fogás egy tengely kerek oldalán: egyenes, átlós vagy keresztezett</translation>
+    </message>
+    <message>
+        <source>Round sides of shafts: cylindrical faces on the outside</source>
+        <translation>A tengelyek kerek oldalai: a külső hengeres lapok</translation>
+    </message>
+    <message>
+        <source>The grooves along the axis, winding left or right, or both crossing</source>
+        <translation>A tengely menti hornyok, balra vagy jobbra csavarodva, vagy mindkettő keresztezve</translation>
+    </message>
+    <message>
+        <source>Across the grooves; the teeth are rounded to close round the face</source>
+        <translation>A hornyokra keresztben; a fogak száma kerekítve van, hogy körbezárjanak a lapon</translation>
+    </message>
+    <message>
+        <source>Custom Pitch</source>
+        <translation>Egyéni osztás</translation>
+    </message>
+    <message>
+        <source>Measured From</source>
+        <translation>Innen mérve</translation>
+    </message>
+    <message>
+        <source>The end of the face the offset is measured from</source>
+        <translation>A lap azon vége, amelytől az eltolást mérik</translation>
+    </message>
+    <message>
+        <source>Profile %1 is a point the panel cannot pick.</source>
+        <translation>A(z) %1 profil egy pont, amelyet a panel nem tud kiválasztani.</translation>
+    </message>
+    <message>
+        <source>Section %1 is a point the panel cannot pick.</source>
+        <translation>A(z) %1 szelvény egy pont, amelyet a panel nem tud kiválasztani.</translation>
+    </message>
+    <message>
+        <source>Profile %1 is a profile of curves the panel cannot show: its curves are chained differently or keep only portions of curves.</source>
+        <translation>A(z) %1 profil görbékből álló profil, amelyet a panel nem tud megjeleníteni: a görbéi másképp vannak láncolva, vagy csak görbék részeit tartalmazzák.</translation>
+    </message>
+    <message>
+        <source>Section %1 is a profile of curves, which the panel cannot show.</source>
+        <translation>A(z) %1 szelvény görbékből álló profil, amelyet a panel nem tud megjeleníteni.</translation>
+    </message>
+    <message>
+        <source>Section %1 is a chain of edges the panel cannot show.</source>
+        <translation>A(z) %1 szelvény élekből álló lánc, amelyet a panel nem tud megjeleníteni.</translation>
+    </message>
+    <message>
+        <source>Section %1 holds sketch curves the panel cannot show.</source>
+        <translation>A(z) %1 szelvény olyan vázlatgörbéket tartalmaz, amelyeket a panel nem tud megjeleníteni.</translation>
+    </message>
+    <message>
+        <source>Profile %1 is an input the panel cannot show.</source>
+        <translation>A(z) %1 profil olyan bemenet, amelyet a panel nem tud megjeleníteni.</translation>
+    </message>
+    <message>
+        <source>Section %1 is an input the panel cannot show.</source>
+        <translation>A(z) %1 szelvény olyan bemenet, amelyet a panel nem tud megjeleníteni.</translation>
+    </message>
+    <message>
+        <source>Rail %1 is a path of fixed geometry, which the panel cannot pick.</source>
+        <translation>A(z) %1 sín rögzített geometriából álló pálya, amelyet a panel nem tud kiválasztani.</translation>
+    </message>
+    <message>
+        <source>Rail %1 holds curves or edges the panel cannot show.</source>
+        <translation>A(z) %1 sín olyan görbéket vagy éleket tartalmaz, amelyeket a panel nem tud megjeleníteni.</translation>
+    </message>
+    <message>
+        <source>The centerline is a path of fixed geometry, which the panel cannot pick.</source>
+        <translation>A középvonal rögzített geometriából álló pálya, amelyet a panel nem tud kiválasztani.</translation>
+    </message>
+    <message>
+        <source>The centerline holds curves or edges the panel cannot show.</source>
+        <translation>A középvonal olyan görbéket vagy éleket tartalmaz, amelyeket a panel nem tud megjeleníteni.</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -33787,6 +34580,142 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
 <context>
     <name>RibbonLabel</name>
     <message>
+        <source>Add Light</source>
+        <translation>Fény</translation>
+    </message>
+    <message>
+        <source>3D Roughing</source>
+        <translation>3D nagyolás</translation>
+    </message>
+    <message>
+        <source>Turn Roughing</source>
+        <translation>Nagyolás</translation>
+    </message>
+    <message>
+        <source>Gear Drive</source>
+        <translation>Fogaskerék</translation>
+    </message>
+    <message>
+        <source>Midplane</source>
+        <translation>Középsík</translation>
+    </message>
+    <message>
+        <source>Offset Curve</source>
+        <translation>Eltolt görbe</translation>
+    </message>
+    <message>
+        <source>Casework</source>
+        <translation>Bútortest</translation>
+    </message>
+    <message>
+        <source>Finger Joint</source>
+        <translation>Ujjas kötés</translation>
+    </message>
+    <message>
+        <source>End Cap</source>
+        <translation>Végzáró</translation>
+    </message>
+    <message>
+        <source>Cut List</source>
+        <translation>Vágási lista</translation>
+    </message>
+    <message>
+        <source>Rotate 90°</source>
+        <translation>90° forgatás</translation>
+    </message>
+    <message>
+        <source>Base View</source>
+        <translation>Alapnézet</translation>
+    </message>
+    <message>
+        <source>Explode</source>
+        <translation>Robbantás</translation>
+    </message>
+    <message>
+        <source>Revolve</source>
+        <translation>Forgatás</translation>
+    </message>
+    <message>
+        <source>Fix/Unfix</source>
+        <translation>Rögzítés</translation>
+    </message>
+    <message>
+        <source>Contour</source>
+        <translation>Körvonal</translation>
+    </message>
+    <message>
+        <source>Patch</source>
+        <translation>Folt</translation>
+    </message>
+    <message>
+        <source>Timber</source>
+        <translation>Fa</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Megjelenés</translation>
+    </message>
+    <message>
+        <source>Rendered</source>
+        <translation>Renderelt</translation>
+    </message>
+    <message>
+        <source>Units</source>
+        <translation>Egységek</translation>
+    </message>
+    <message>
+        <source>Plates</source>
+        <translation>Lemezek</translation>
+    </message>
+    <message>
+        <source>Joint</source>
+        <translation>Kapcsolat</translation>
+    </message>
+    <message>
+        <source>Chamfer</source>
+        <translation>Letörés</translation>
+    </message>
+    <message>
+        <source>Coincident</source>
+        <translation>Egybeesés</translation>
+    </message>
+    <message>
+        <source>Parallel</source>
+        <translation>Párhuzamos</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>Érintő</translation>
+    </message>
+    <message>
+        <source>Connector</source>
+        <translation>Kötőelem</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>Megfordítás</translation>
+    </message>
+    <message>
+        <source>Welds</source>
+        <translation>Hegesztések</translation>
+    </message>
+    <message>
+        <source>Save Shot</source>
+        <translation>Mentés</translation>
+    </message>
+    <message>
+        <source>Look Through</source>
+        <translation>Nézés ezen át</translation>
+    </message>
+    <message>
+        <source>Pick Up</source>
+        <translation>Átvétel</translation>
+    </message>
+    <message>
+        <source>Bead</source>
+        <translation>Borda</translation>
+    </message>
+    <message>
         <source>Mount</source>
         <translation>Rögzítés</translation>
     </message>
@@ -33800,7 +34729,7 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     </message>
     <message>
         <source>Send to Slicer</source>
-        <translation>Küldés szeletelőnek</translation>
+        <translation>Szeletelőbe</translation>
     </message>
     <message>
         <source>Offset</source>
@@ -33932,7 +34861,7 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     </message>
     <message>
         <source>Finish</source>
-        <translation>Felületkezelés</translation>
+        <translation>Befejezés</translation>
     </message>
     <message>
         <source>Cancel</source>
@@ -33944,7 +34873,7 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     </message>
     <message>
         <source>Flat View</source>
-        <translation>Kiterített nézet</translation>
+        <translation>Kiterített</translation>
     </message>
     <message>
         <source>Projected</source>
@@ -34032,7 +34961,7 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     </message>
     <message>
         <source>Bend Table</source>
-        <translation>Hajlítási táblázat</translation>
+        <translation>Hajlítások</translation>
     </message>
     <message>
         <source>As-Built</source>
@@ -34084,7 +35013,7 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     </message>
     <message>
         <source>Auto Constrain</source>
-        <translation>Automatikus kényszerezés</translation>
+        <translation>Autokényszer</translation>
     </message>
     <message>
         <source>Fasteners</source>
@@ -34092,7 +35021,7 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     </message>
     <message>
         <source>Press Pull</source>
-        <translation>Nyomás-húzás</translation>
+        <translation>Nyom–húz</translation>
     </message>
     <message>
         <source>Wood Joint</source>
@@ -34103,7 +35032,7 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     <name>RibbonName</name>
     <message>
         <source>Start</source>
-        <translation>Kezdet</translation>
+        <translation>Kezdőlap</translation>
     </message>
     <message>
         <source>Solid</source>
@@ -34127,7 +35056,7 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     </message>
     <message>
         <source>Cut Sheet</source>
-        <translation>Vágólap</translation>
+        <translation>Szabásterv</translation>
     </message>
     <message>
         <source>Manage</source>
@@ -34363,7 +35292,7 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     </message>
     <message>
         <source>Joinery</source>
-        <translation>Ácsolás</translation>
+        <translation>Fakötések</translation>
     </message>
     <message>
         <source>Mesh</source>
@@ -34558,6 +35487,74 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     <message>
         <source>Close-up of the points under the pointer</source>
         <translation>A mutató alatti pontok nagyított nézete</translation>
+    </message>
+    <message>
+        <source>%1: unavailable</source>
+        <translation>%1: nem érhető el</translation>
+    </message>
+    <message>
+        <source>%1: unavailable (%2)</source>
+        <translation>%1: nem érhető el (%2)</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Tömeg</translation>
+    </message>
+    <message>
+        <source>no material</source>
+        <translation>nincs anyag</translation>
+    </message>
+    <message>
+        <source>a body has no material</source>
+        <translation>egy testnek nincs anyaga</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Anyag</translation>
+    </message>
+    <message>
+        <source>Mixed</source>
+        <translation>Vegyes</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>nincs</translation>
+    </message>
+    <message>
+        <source>Total length</source>
+        <translation>Teljes hossz</translation>
+    </message>
+    <message>
+        <source>Total length of edges</source>
+        <translation>Élek teljes hossza</translation>
+    </message>
+    <message>
+        <source>Total length of curves</source>
+        <translation>Görbék teljes hossza</translation>
+    </message>
+    <message>
+        <source>Total area</source>
+        <translation>Teljes terület</translation>
+    </message>
+    <message>
+        <source>Total area of faces</source>
+        <translation>Lapok teljes területe</translation>
+    </message>
+    <message>
+        <source>Total area of profiles</source>
+        <translation>Profilok teljes területe</translation>
+    </message>
+    <message>
+        <source>Total area of bodies</source>
+        <translation>Testek teljes területe</translation>
+    </message>
+    <message>
+        <source>Total volume</source>
+        <translation>Teljes térfogat</translation>
+    </message>
+    <message>
+        <source>Total mass</source>
+        <translation>Teljes tömeg</translation>
     </message>
 </context>
 <context>
@@ -35156,6 +36153,18 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
         <translation>Érintő nagysága</translation>
     </message>
     <message>
+        <source>Select a control polygon segment and a line, an arc or circle (its normal) or another segment.</source>
+        <translation>Jelöljön ki egy vezérlőpoligon-szegmenst és egy vonalat, egy ívet vagy kört (a normálisát) vagy egy másik szegmenst.</translation>
+    </message>
+    <message>
+        <source>Select a control polygon segment and a line or another segment.</source>
+        <translation>Jelöljön ki egy vezérlőpoligon-szegmenst és egy vonalat vagy egy másik szegmenst.</translation>
+    </message>
+    <message>
+        <source>A control polygon segment takes Length, Delta X, Y and Z, Angle, Parallel, Perpendicular, Equal and the axis alignments.</source>
+        <translation>A vezérlőpoligon-szegmens a következőket fogadja: Hossz, X-, Y- és Z-különbség, Szög, Párhuzamos, Merőleges, Egyenlő és a tengelyigazítások.</translation>
+    </message>
+    <message>
         <source>%1 and %2 are coincident already</source>
         <translation>A(z) %1 és a(z) %2 már egybeesik</translation>
     </message>
@@ -35270,6 +36279,14 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     <message>
         <source>%1 and %2 share no end: select the point where they join too.</source>
         <translation>A(z) %1 és a(z) %2 végpontja nem közös: jelölje ki azt a pontot is, ahol csatlakoznak.</translation>
+    </message>
+    <message>
+        <source>Select one control polygon segment: its true length.</source>
+        <translation>Jelöljön ki egy vezérlőpoligon-szegmenst: a valódi hossza.</translation>
+    </message>
+    <message>
+        <source>Select one control polygon segment: the signed offset from its first point to its second.</source>
+        <translation>Jelöljön ki egy vezérlőpoligon-szegmenst: az első pontjától a másodikig mért előjeles eltolás.</translation>
     </message>
     <message>
         <source>Select one line: its true length.</source>
@@ -35488,12 +36505,24 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
         <translation>Normális iránya</translation>
     </message>
     <message>
+        <source>Segment axis alignment</source>
+        <translation>Szegmens tengelyigazítása</translation>
+    </message>
+    <message>
+        <source>Segment direction alignment</source>
+        <translation>Szegmens irányigazítása</translation>
+    </message>
+    <message>
         <source>Offset</source>
         <translation>Eltolás</translation>
     </message>
     <message>
         <source>In-plane dimension</source>
         <translation>Síkbeli méret</translation>
+    </message>
+    <message>
+        <source>Segment Length</source>
+        <translation>Szegmens hossza</translation>
     </message>
     <message>
         <source>Dimension</source>
@@ -36664,6 +37693,13 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     </message>
 </context>
 <context>
+    <name>WeldLabel</name>
+    <message>
+        <source>Bead</source>
+        <translation>Hegesztési varrat</translation>
+    </message>
+</context>
+<context>
     <name>WhereUsedDimension</name>
     <message>
         <source>Angle</source>
@@ -36736,6 +37772,14 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     <message>
         <source>Radius</source>
         <translation>Sugár</translation>
+    </message>
+    <message>
+        <source>Segment angle</source>
+        <translation>Szegmens szöge</translation>
+    </message>
+    <message>
+        <source>Segment length</source>
+        <translation>szegmens hossza</translation>
     </message>
     <message>
         <source>Spacing</source>
@@ -38207,6 +39251,10 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
         <translation>Tulajdonság hozzáadása</translation>
     </message>
     <message>
+        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
+        <translation>Automatikus: a tömegek, területek és térfogatok a terv tizedesjegyeit használják, a többi érték annyit, amennyi van</translation>
+    </message>
+    <message>
         <source>Level</source>
         <translation>Szint</translation>
     </message>
@@ -38225,6 +39273,10 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     <message>
         <source>Value</source>
         <translation>Érték</translation>
+    </message>
+    <message>
+        <source>Decimals</source>
+        <translation>Tizedesjegyek</translation>
     </message>
 </context>
 <context>
@@ -39525,7 +40577,7 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     </message>
     <message>
         <source>Finish Edit in Place</source>
-        <translation>Szerkesztés a helyén befejezése</translation>
+        <translation>Helyben szerkesztés befejezése</translation>
     </message>
     <message>
         <source>Reorient Design…</source>
@@ -39823,6 +40875,14 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     <message>
         <source>Reset Pose</source>
         <translation>Helyzet visszaállítása</translation>
+    </message>
+    <message>
+        <source>Project Sketch Again</source>
+        <translation>Vázlat újravetítése</translation>
+    </message>
+    <message>
+        <source>Keep Screen Size</source>
+        <translation>Képernyőméret megtartása</translation>
     </message>
     <message>
         <source>Change Active Units</source>
@@ -40311,6 +41371,10 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
         <translation>Jellemző szerkesztése</translation>
     </message>
     <message>
+        <source>Edit Hole Positions</source>
+        <translation>Furatpozíciók szerkesztése</translation>
+    </message>
+    <message>
         <source>Re-attach…</source>
         <translation>Újracsatolás…</translation>
     </message>
@@ -40473,6 +41537,22 @@ Együtt tartva a komponensek ezt kapják: %2</translation>
     <message>
         <source>Component: %1</source>
         <translation>Komponens: %1</translation>
+    </message>
+    <message>
+        <source>Set: the first of %1, mounted by a pattern</source>
+        <translation>Készlet: a(z) %1 első tagja, mintával rögzítve</translation>
+    </message>
+    <message>
+        <source>Set: the first of %1, %2 apart</source>
+        <translation>Készlet: a(z) %1 első tagja, %2 távolságra</translation>
+    </message>
+    <message>
+        <source>Set: copy %1 of %2 of %3, mounted by a pattern</source>
+        <translation>Készlet: %1. másolat, %2 közül, a(z) %3 másolata, mintával rögzítve</translation>
+    </message>
+    <message>
+        <source>Set: copy %1 of %2 of %3, %4 apart</source>
+        <translation>Készlet: %1. másolat, %2 közül, a(z) %3 másolata, %4 távolságra</translation>
     </message>
     <message>
         <source>Mount setup: %1</source>
@@ -53870,7 +54950,7 @@ A(z) %3 csak generált szerszámpályákat használ. A Generálás naprakésszé
     </message>
     <message>
         <source>Finish Edit in Place</source>
-        <translation>Szerkesztés a helyén befejezése</translation>
+        <translation>Helyben szerkesztés befejezése</translation>
     </message>
     <message>
         <source>Returns to the assembly, which takes the linked design&apos;s changes</source>
@@ -55451,6 +56531,14 @@ A mentett tervet szúrja be.</translation>
         <translation>A nyomtatótábla tervezése</translation>
     </message>
     <message>
+        <source>%1: this face is already set as the print bed face.</source>
+        <translation>%1: ez a lap már a nyomtatótáblával érintkező lapként van beállítva.</translation>
+    </message>
+    <message>
+        <source>%1: this face is now the print bed face.</source>
+        <translation>%1: most ez a lap érintkezik a nyomtatótáblával.</translation>
+    </message>
+    <message>
         <source>Bed Face</source>
         <translation>Tábla lapja</translation>
     </message>
@@ -56691,6 +57779,10 @@ A mentett tervet szúrja be.</translation>
         <translation>Gyártás</translation>
     </message>
     <message>
+        <source>Edit Hole Positions</source>
+        <translation>Furatpozíciók szerkesztése</translation>
+    </message>
+    <message>
         <source>Open Cage as Form</source>
         <translation>Kalitka megnyitása Formaként</translation>
     </message>
@@ -56797,6 +57889,10 @@ A mentett tervet szúrja be.</translation>
     <message>
         <source>Transparent</source>
         <translation>Átlátszó</translation>
+    </message>
+    <message>
+        <source>Keep Screen Size</source>
+        <translation>Képernyőméret megtartása</translation>
     </message>
     <message>
         <source>Selectable</source>
@@ -57296,6 +58392,14 @@ A mentett tervet szúrja be.</translation>
         <translation>előbb fejezze be vagy szakítsa meg a megnyitott parancsot</translation>
     </message>
     <message>
+        <source>%1: finish what is open first.</source>
+        <translation>%1: előbb fejezze be, ami nyitva van.</translation>
+    </message>
+    <message>
+        <source>%1 is not available in this sketch.</source>
+        <translation>A(z) %1 nem érhető el ebben a vázlatban.</translation>
+    </message>
+    <message>
         <source>%1 was outside the isolation; added to it so the new body can be seen.</source>
         <translation>A(z) %1 az elkülönítésen kívül volt; hozzáadtuk, hogy az új test látható legyen.</translation>
     </message>
@@ -57310,6 +58414,22 @@ A mentett tervet szúrja be.</translation>
     <message>
         <source>%1 were outside the isolation; added to it so they can be seen.</source>
         <translation>A(z) %1 az elkülönítésen kívül volt; hozzáadtuk őket, hogy láthatók legyenek.</translation>
+    </message>
+    <message>
+        <source>Measuring…</source>
+        <translation>Mérés…</translation>
+    </message>
+    <message>
+        <source>No totals: more than %1 items are selected</source>
+        <translation>Nincs összeg: több mint %1 elem van kijelölve</translation>
+    </message>
+    <message>
+        <source>Mass and material unavailable</source>
+        <translation>A tömeg és az anyag nem érhető el</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Between faces&lt;/b&gt;</source>
+        <translation>&lt;b&gt;Lapok között&lt;/b&gt;</translation>
     </message>
     <message>
         <source>Projection Link</source>
@@ -58296,7 +59416,7 @@ A mentett tervet szúrja be.</translation>
     </message>
     <message>
         <source>Lays the sheet-metal components&apos; Flat Patterns out on a cut sheet for cutting</source>
-        <translation>A lemezkomponensek kiterítéseit egy vágólapon rendezi el vágáshoz</translation>
+        <translation>A lemezalkatrészek kiterített mintáit szabásterven rendezi el a vágáshoz</translation>
     </message>
     <message>
         <source>The design has no sheet-metal component to nest.</source>
@@ -58915,6 +60035,18 @@ A mentett tervet szúrja be.</translation>
         <translation>Vázlat megszakítva: a(z) %1 módosításai visszavonva; az Újra visszahozza őket.</translation>
     </message>
     <message>
+        <source>Brings the canceled sketch work back as Finish Sketch would have left it</source>
+        <translation>Visszahozza a megszakított vázlatmunkát úgy, ahogy a Vázlat befejezése hagyta volna</translation>
+    </message>
+    <message>
+        <source>The canceled sketch cannot be brought back here: the design changed after it was canceled.</source>
+        <translation>A megszakított vázlat itt nem hozható vissza: a modell megváltozott a megszakítás után.</translation>
+    </message>
+    <message>
+        <source>Finish the open sketch or command first; Redo then brings back the canceled sketch.</source>
+        <translation>Előbb fejezze be a nyitott vázlatot vagy parancsot; az Újra ezután visszahozza a megszakított vázlatot.</translation>
+    </message>
+    <message>
         <source>Toolbar Panel</source>
         <translation>Eszköztárpanel</translation>
     </message>
@@ -59138,7 +60270,7 @@ A mentett tervet szúrja be.</translation>
     </message>
     <message>
         <source>Print Cut Sheet</source>
-        <translation>Vágólap nyomtatása</translation>
+        <translation>Szabásterv nyomtatása</translation>
     </message>
     <message>
         <source>Print Sketch</source>
@@ -60400,6 +61532,62 @@ Mégis törli? Ezek a módosítások elvesznek.</translation>
     <message>
         <source>Shows the design of the tab on the left</source>
         <translation>Megmutatja a bal oldali lap tervét</translation>
+    </message>
+    <message>
+        <source>none of its tools applies here</source>
+        <translation>egyik eszköze sem alkalmazható itt</translation>
+    </message>
+    <message>
+        <source>Cycle Lines</source>
+        <translation>Vonalak léptetése</translation>
+    </message>
+    <message>
+        <source>Starts the Lines tools in turn, the first one when none runs</source>
+        <translation>Sorban elindítja a Vonalak eszközeit; ha egyik sem fut, az elsőt</translation>
+    </message>
+    <message>
+        <source>Cycle Rectangles</source>
+        <translation>Téglalapok léptetése</translation>
+    </message>
+    <message>
+        <source>Starts the Rectangles tools in turn, the first one when none runs</source>
+        <translation>Sorban elindítja a Téglalapok eszközeit; ha egyik sem fut, az elsőt</translation>
+    </message>
+    <message>
+        <source>Cycle Circles</source>
+        <translation>Körök léptetése</translation>
+    </message>
+    <message>
+        <source>Starts the Circles tools in turn, the first one when none runs</source>
+        <translation>Sorban elindítja a Körök eszközeit; ha egyik sem fut, az elsőt</translation>
+    </message>
+    <message>
+        <source>Cycle Arcs</source>
+        <translation>Ívek léptetése</translation>
+    </message>
+    <message>
+        <source>Starts the Arcs tools in turn, the first one when none runs</source>
+        <translation>Sorban elindítja az Ívek eszközeit; ha egyik sem fut, az elsőt</translation>
+    </message>
+    <message>
+        <source>only while a line, rectangle, circle or arc tool is on</source>
+        <translation>csak vonal-, téglalap-, kör- vagy ívrajzoló eszköz használata közben</translation>
+    </message>
+    <message>
+        <source>Next Sketch Tool</source>
+        <translation>Következő vázlateszköz</translation>
+    </message>
+    <message>
+        <source>Starts the next tool of the family of the tool that runs</source>
+        <translation>Elindítja a futó eszköz családjának következő eszközét</translation>
+    </message>
+    <message>
+        <source>Previous Sketch Tool</source>
+        <translation>Előző vázlateszköz</translation>
+    </message>
+    <message>
+        <source>Starts the previous tool of the family of the tool that runs</source>
+        <translation>Elindítja a futó eszköz családjának előző eszközét</translation>
     </message>
 </context>
 <context>
@@ -62655,6 +63843,14 @@ Kattintson e munkamenet üzeneteihez.</translation>
         <translation>név = érték megnevezi ennek a mezőnek a saját paraméterét.</translation>
     </message>
     <message>
+        <source>This is the value&apos;s own parameter: a value cannot use itself.</source>
+        <translation>Ez az érték saját paramétere: egy érték nem használhatja önmagát.</translation>
+    </message>
+    <message>
+        <source>The design has no such parameter now.</source>
+        <translation>A tervben most nincs ilyen paraméter.</translation>
+    </message>
+    <message>
         <source>Backspace on an empty value removes the name</source>
         <translation>A Backspace egy üres értéken eltávolítja a nevet</translation>
     </message>
@@ -62888,10 +64084,6 @@ Kattintson e munkamenet üzeneteihez.</translation>
         <translation>Közzétéve</translation>
     </message>
     <message>
-        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters or Model Parameters tab to put it on the form.</source>
-        <translation>Még nincs közzétett paraméter. Kattintson egy paraméter ★ jelére a Felhasználói paraméterek vagy a Modellparaméterek lapon, hogy az űrlapra kerüljön.</translation>
-    </message>
-    <message>
         <source>&amp;Edit Formula…</source>
         <translation>Képlet &amp;szerkesztése…</translation>
     </message>
@@ -62956,12 +64148,24 @@ Kattintson e munkamenet üzeneteihez.</translation>
         <translation>Szerkeszti a kijelölt paraméter képletét és határait</translation>
     </message>
     <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters tab to put it on the form. A model parameter is moved to User Parameters first.</source>
+        <translation>Még nincs közzétett paraméter. Kattintson egy paraméter ★ jelére a Felhasználói paraméterek lapon, hogy felkerüljön az űrlapra. A modellparaméter előbb a Felhasználói paraméterek közé kerül.</translation>
+    </message>
+    <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
         <source>Measured by a driven dimension; make it driving to set it</source>
         <translation>Vezérelt méret méri; tegye vezérlővé a beállításához</translation>
+    </message>
+    <message>
+        <source>Only user parameters are published: move it to User Parameters first (its context menu)</source>
+        <translation>Csak a felhasználói paraméterek tehetők közzé: előbb helyezze át a Felhasználói paraméterek közé (helyi menü)</translation>
+    </message>
+    <message>
+        <source>Only user parameters are published</source>
+        <translation>Csak a felhasználói paraméterek tehetők közzé</translation>
     </message>
     <message>
         <source>Uses %1</source>
@@ -63174,6 +64378,16 @@ Kattintson e munkamenet üzeneteihez.</translation>
     <message>
         <source>Move to Group</source>
         <translation>Áthelyezés csoportba</translation>
+    </message>
+    <message>
+        <source>Move %1 to User Parameters</source>
+        <translation>A(z) %1 áthelyezése a Felhasználói paraméterek közé</translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n Parameter(s) to User Parameters</source>
+        <translation>
+            <numerusform>%n paraméter áthelyezése a Felhasználói paraméterek közé</numerusform>
+        </translation>
     </message>
     <message>
         <source>Edit Parameter Group %1</source>
@@ -63705,6 +64919,10 @@ Kattintson e munkamenet üzeneteihez.</translation>
     <message>
         <source>Each sketch opens with it; the box here changes the open sketch only.</source>
         <translation>Minden vázlat ezzel a beállítással nyílik meg. Az itteni kapcsoló csak az éppen megnyitott vázlatra hat.</translation>
+    </message>
+    <message>
+        <source>The next sketch on a planar face starts with the face&apos;s outline; the box here changes the setting itself.</source>
+        <translation>A következő vázlat egy sík lapon a lap körvonalával indul; az itteni jelölőnégyzet magát a beállítást módosítja.</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -64267,6 +65485,21 @@ Kattintson e munkamenet üzeneteihez.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::PropertyDecimalsDialog</name>
+    <message>
+        <source>Decimals of %1</source>
+        <translation>A(z) %1 tizedesjegyei</translation>
+    </message>
+    <message>
+        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
+        <translation>Automatikus: a tömegek, területek és térfogatok a terv tizedesjegyeit használják, a többi érték annyit, amennyi van</translation>
+    </message>
+    <message>
+        <source>Decimals</source>
+        <translation>Tizedesjegyek</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::PropertyFormEditor</name>
     <message>
         <source>Text</source>
@@ -64519,6 +65752,22 @@ Kattintson e munkamenet üzeneteihez.</translation>
         <translation>A tervből számított értékek is: térfogat, felület, tömeg, hosszúság, vastagság</translation>
     </message>
     <message>
+        <source>Decimals</source>
+        <translation>Tizedesjegyek</translation>
+    </message>
+    <message>
+        <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
+        <translation>A tömegek, térfogatok és területek tizedesjegyeinek száma. A terv tárolja, így a címtáblák is használják</translation>
+    </message>
+    <message>
+        <source>Thousands separator</source>
+        <translation>Ezreselválasztó</translation>
+    </message>
+    <message>
+        <source>Group the digits of property values from 1000 up in title blocks and bills of materials</source>
+        <translation>A tulajdonságértékek számjegyeit 1000-től csoportosítja a címtáblákban és a darabjegyzékekben</translation>
+    </message>
+    <message>
         <source>Property</source>
         <translation>Tulajdonság</translation>
     </message>
@@ -64595,6 +65844,10 @@ Kattintson e munkamenet üzeneteihez.</translation>
         <translation>Saját típus, ezen alapulva: %1</translation>
     </message>
     <message>
+        <source>Its own decimals: %1</source>
+        <translation>Saját tizedesjegyek: %1</translation>
+    </message>
+    <message>
         <source>Edit</source>
         <translation>Szerkesztés</translation>
     </message>
@@ -64665,6 +65918,14 @@ Kattintson e munkamenet üzeneteihez.</translation>
     <message>
         <source>Another part of the project has the number %1: give this part another one.</source>
         <translation>A projekt egy másik alkatrésze már a(z) %1 cikkszámot használja. Ehhez az alkatrészhez adjon másik számot.</translation>
+    </message>
+    <message>
+        <source>Decimals…</source>
+        <translation>Tizedesjegyek…</translation>
+    </message>
+    <message>
+        <source>Only a number or quantity stored on this level has decimals of its own</source>
+        <translation>Csak az ezen a szinten tárolt szám vagy mennyiség rendelkezik saját tizedesjegyekkel</translation>
     </message>
 </context>
 <context>
@@ -66622,7 +67883,7 @@ Ami %n másodpercen belül nem kerül elküldésre, a projekt következő megnyi
     </message>
     <message>
         <source>Render All</source>
-        <translation>Mind renderelése</translation>
+        <translation>Mind renderel</translation>
     </message>
     <message>
         <source>Search appearances</source>
@@ -67161,6 +68422,10 @@ Ami %n másodpercen belül nem kerül elküldésre, a projekt következő megnyi
         <translation>Visszajelzés</translation>
     </message>
     <message>
+        <source>the design is still being computed; send the report without it, or preview the report again once the computation has ended</source>
+        <translation>a terv számítása még tart; küldje el a jelentést nélküle, vagy a számítás végeztével nézze meg újra a jelentés előnézetét</translation>
+    </message>
+    <message>
         <source>the design cannot be read here</source>
         <translation>a terv itt nem olvasható</translation>
     </message>
@@ -67179,6 +68444,18 @@ Ami %n másodpercen belül nem kerül elküldésre, a projekt következő megnyi
     <message>
         <source>The session logs are copied to %1, open in your file manager: drag them into the form to attach them.</source>
         <translation>A munkamenetnaplók át vannak másolva ide: %1, megnyitva a fájlkezelőjében: húzza őket az űrlapba a csatoláshoz.</translation>
+    </message>
+    <message>
+        <source>The imported file is copied to %1, open in your file manager. It is larger than the 25 MB an issue takes: e-mail it to %2 and write its name in the issue.</source>
+        <translation>Az importált fájl ide lett másolva: %1, megnyitva a fájlkezelőben. Nagyobb, mint a 25 MB, amelyet egy bejelentés befogad: küldje el e-mailben a(z) %2 címre, és írja le a nevét a bejelentésben.</translation>
+    </message>
+    <message>
+        <source>The imported file is copied to %1, open in your file manager: drag it into the form to attach it, or e-mail it to %2 and write its name in the issue.</source>
+        <translation>Az importált fájl ide lett másolva: %1, megnyitva a fájlkezelőben. Húzza az űrlapra a csatoláshoz, vagy küldje el e-mailben a(z) %2 címre, és írja le a nevét a bejelentésben.</translation>
+    </message>
+    <message>
+        <source>Could not copy the imported file: it can no longer be read.</source>
+        <translation>Az importált fájlt nem sikerült átmásolni: már nem olvasható.</translation>
     </message>
     <message>
         <source>Could not make the design&apos;s zip: %1</source>
@@ -67469,6 +68746,10 @@ Ami %n másodpercen belül nem kerül elküldésre, a projekt következő megnyi
         <source>Copy</source>
         <translation>Másolás</translation>
     </message>
+    <message>
+        <source>Make Parameter…</source>
+        <translation>Paraméter létrehozása…</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::Ribbon</name>
@@ -67686,7 +68967,7 @@ Ami %n másodpercen belül nem kerül elküldésre, a projekt következő megnyi
     </message>
     <message>
         <source>Cut Sheet: the tools of the cut sheet open</source>
-        <translation>Vágólap: a megnyitott vágólap eszközei</translation>
+        <translation>Szabásterv: a megnyitott szabásterv eszközei</translation>
     </message>
     <message>
         <source>Drawing: the tools of the drawing open</source>
@@ -70729,7 +72010,7 @@ Ami %n másodpercen belül nem kerül elküldésre, a projekt következő megnyi
     </message>
     <message>
         <source>Start</source>
-        <translation>Kezdet</translation>
+        <translation>Indítás</translation>
     </message>
     <message>
         <source>Start Over</source>
@@ -71868,6 +73149,7 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
     <message>
         <source>Off</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: none.</extracomment>
         <translation>Ki</translation>
     </message>
     <message>
@@ -72019,6 +73301,26 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Körök és ívek &amp;méretezése:</translation>
     </message>
     <message>
+        <source>Alt or Shift</source>
+        <translation>Alt vagy Shift</translation>
+    </message>
+    <message>
+        <source>Alt</source>
+        <translation>Alt</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>The key that pauses Line extensions and Point alignment while a sketch tool draws</source>
+        <translation>Az a billentyű, amely felfüggeszti a Vonalhosszabbítások és A pont igazítása működését, amíg egy vázlateszköz rajzol</translation>
+    </message>
+    <message>
+        <source>Pause align&amp;ment hints with:</source>
+        <translation>Igazítási &amp;tippek szüneteltetése ezzel:</translation>
+    </message>
+    <message>
         <source>Custom style for fully &amp;constrained curves</source>
         <translation>Egyéni stílus a teljesen &amp;kényszerezett görbékhez</translation>
     </message>
@@ -72045,6 +73347,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Constrained Curve Color</source>
         <translation>Kényszerezett görbék színe</translation>
+    </message>
+    <message>
+        <source>The color of construction curves in sketches</source>
+        <translation>A segédgörbék színe a vázlatokban</translation>
+    </message>
+    <message>
+        <source>Construction Curve Color</source>
+        <translation>Segédgörbe színe</translation>
+    </message>
+    <message>
+        <source>Construction curve color:</source>
+        <translation>Segédgörbe színe:</translation>
     </message>
     <message>
         <source>How wide projected curves are drawn; Thin is as wide as other curves</source>
@@ -72101,6 +73415,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Draw the points on curves in every sketch; the Sketch Palette&apos;s Show points starts from this</source>
         <translation>Minden vázlat görbéin megjeleníti a pontokat. A vázlatpaletta Pontok mutatása beállítása ezt veszi át kezdőértékként</translation>
+    </message>
+    <message>
+        <source>Show center points</source>
+        <translation>Középpontok mutatása</translation>
+    </message>
+    <message>
+        <source>With Show points off, also draw circle, arc and ellipse center points; hidden ones still snap</source>
+        <translation>Ha a Pontok mutatása ki van kapcsolva, a kör, az ív és az ellipszis középpontját is megrajzolja; a rejtett pontokhoz továbbra is illeszkedik a kurzor</translation>
     </message>
     <message>
         <source>Show A&amp;utoselect after sketching</source>
@@ -72205,6 +73527,59 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>2x</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: two samples per pixel.</extracomment>
+        <translation>2x</translation>
+    </message>
+    <message>
+        <source>4x</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: four samples per pixel.</extracomment>
+        <translation>4x</translation>
+    </message>
+    <message>
+        <source>8x</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: eight samples per pixel.</extracomment>
+        <translation>8x</translation>
+    </message>
+    <message>
+        <source>Four samples, or none with Intel graphics on Windows</source>
+        <translation>Négy minta, vagy egy sem Intel grafikával Windowson</translation>
+    </message>
+    <message>
+        <source>Jagged edges, the fastest drawing</source>
+        <translation>Szaggatott élek, a leggyorsabb rajzolás</translation>
+    </message>
+    <message>
+        <source>Set by the environment variable %1</source>
+        <translation>A(z) %1 környezeti változó állítja be</translation>
+    </message>
+    <message>
+        <source>Smooths the 3D view&apos;s edges; more samples look smoother but draw slower</source>
+        <translation>Simítja a 3D nézet éleit; több minta simábbnak látszik, de lassabban rajzol</translation>
+    </message>
+    <message>
+        <source>Anti-aliasing:</source>
+        <translation>Élsimítás:</translation>
+    </message>
+    <message>
+        <source>Glass</source>
+        <extracomment>The orientation cube&apos;s style: its see-through faces with a sheen.</extracomment>
+        <translation>Üveg</translation>
+    </message>
+    <message>
+        <source>Plain</source>
+        <extracomment>The orientation cube&apos;s style: one solid color with lines along the faces&apos; edges.</extracomment>
+        <translation>Sima</translation>
+    </message>
+    <message>
+        <source>Glass: see-through faces; Plain: one solid color with lines along the faces&apos; edges</source>
+        <translation>Üveg: átlátszó lapok; Sima: egyetlen tömör szín, a lapok éleinél vonalakkal</translation>
+    </message>
+    <message>
+        <source>Style:</source>
+        <translation>Stílus:</translation>
     </message>
     <message>
         <source>Reset Position</source>
@@ -72515,8 +73890,136 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Gyújtótávol&amp;ság:</translation>
     </message>
     <message>
+        <source>Light sources</source>
+        <translation>Fényforrások</translation>
+    </message>
+    <message>
+        <source>Preview of the light sources</source>
+        <translation>A fényforrások előnézete</translation>
+    </message>
+    <message>
+        <source>A sphere and a box lit as the 3D view lights shaded bodies</source>
+        <translation>Egy gömb és egy doboz úgy megvilágítva, ahogy a 3D nézet megvilágítja az árnyalt testeket</translation>
+    </message>
+    <message>
+        <source>Horizontal Angle</source>
+        <translation>Vízszintes szög</translation>
+    </message>
+    <message>
+        <source>Vertical Angle</source>
+        <translation>Függőleges szög</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Szín</translation>
+    </message>
+    <message>
+        <source>Intensity</source>
+        <translation>Intenzitás</translation>
+    </message>
+    <message>
         <source> %</source>
         <translation> %</translation>
+    </message>
+    <message>
+        <source>Main light</source>
+        <translation>Főfény</translation>
+    </message>
+    <message>
+        <source>Main Light Color</source>
+        <translation>Főfény színe</translation>
+    </message>
+    <message>
+        <source>The strongest light, which shapes the faces</source>
+        <translation>A legerősebb fény, amely a lapok formáját adja</translation>
+    </message>
+    <message>
+        <source>Backlight</source>
+        <translation>Ellenfény</translation>
+    </message>
+    <message>
+        <source>Backlight Color</source>
+        <translation>Ellenfény színe</translation>
+    </message>
+    <message>
+        <source>A light from behind the model that brings out its outline and faces turned away</source>
+        <translation>A modell mögül érkező fény, amely kiemeli a körvonalát és az elfordult lapokat</translation>
+    </message>
+    <message>
+        <source>Fill light</source>
+        <translation>Derítőfény</translation>
+    </message>
+    <message>
+        <source>Fill Light Color</source>
+        <translation>Derítőfény színe</translation>
+    </message>
+    <message>
+        <source>A weaker light from the other side that lifts the shadows of the main light</source>
+        <translation>Gyengébb fény a másik oldalról, amely feloldja a főfény árnyékait</translation>
+    </message>
+    <message>
+        <source>%1, horizontal angle</source>
+        <translation>%1, vízszintes szög</translation>
+    </message>
+    <message>
+        <source>Where the light comes from around the view: 0° from the viewer, positive from the right</source>
+        <translation>Honnan érkezik a fény a nézet körül: 0° a nézőtől, pozitív jobbról</translation>
+    </message>
+    <message>
+        <source>%1, vertical angle</source>
+        <translation>%1, függőleges szög</translation>
+    </message>
+    <message>
+        <source>How high the light comes from: 0° level with the view, positive from above</source>
+        <translation>Milyen magasról érkezik a fény: 0° a nézet szintjén, pozitív felülről</translation>
+    </message>
+    <message>
+        <source>%1, color</source>
+        <translation>%1, szín</translation>
+    </message>
+    <message>
+        <source>The color of the light</source>
+        <translation>A fény színe</translation>
+    </message>
+    <message>
+        <source>%1, intensity</source>
+        <translation>%1, intenzitás</translation>
+    </message>
+    <message>
+        <source>How strong the light is; the lights together set how bright the faces are</source>
+        <translation>Mennyire erős a fény; a fények együtt határozzák meg, mennyire világosak a lapok</translation>
+    </message>
+    <message>
+        <source>The color of the light that reaches every face alike</source>
+        <translation>Az összes lapot egyformán elérő fény színe</translation>
+    </message>
+    <message>
+        <source>Ambient light</source>
+        <translation>Környezeti fény</translation>
+    </message>
+    <message>
+        <source>Light that reaches every face alike, so that no face is black</source>
+        <translation>Az összes lapot egyformán elérő fény, hogy egyik lap se legyen fekete</translation>
+    </message>
+    <message>
+        <source>Ambient light, color</source>
+        <translation>Környezeti fény, szín</translation>
+    </message>
+    <message>
+        <source>Ambient light, intensity</source>
+        <translation>Környezeti fény, intenzitás</translation>
+    </message>
+    <message>
+        <source>How strong the light that reaches every face is</source>
+        <translation>Mennyire erős az összes lapot elérő fény</translation>
+    </message>
+    <message>
+        <source>Ambient Light Color</source>
+        <translation>Környezeti fény színe</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Előnézet</translation>
     </message>
     <message>
         <source>Anaglyph 3D: how far apart the eyes are; more gives more depth</source>
@@ -73312,6 +74815,7 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
     <message>
         <source>Auto</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: the usual choice for this computer&apos;s graphics.</extracomment>
         <translation>Automatikus</translation>
     </message>
     <message>
@@ -73331,6 +74835,46 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>A figyelmeztetés helye:</translation>
     </message>
     <message>
+        <source>Lines</source>
+        <translation>Sorok</translation>
+    </message>
+    <message>
+        <source>Which lines the selection card shows of the selected items, and their totals</source>
+        <translation>Mely sorokat mutatja a kijelöléskártya a kijelölt elemekről, valamint az összegeiket</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>Komponens</translation>
+    </message>
+    <message>
+        <source>Body</source>
+        <translation>Test</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Terület</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Térfogat</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Tömeg</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Anyag</translation>
+    </message>
+    <message>
+        <source>Totals</source>
+        <translation>Összegek</translation>
+    </message>
+    <message>
+        <source>Selection card:</source>
+        <translation>Kijelöléskártya:</translation>
+    </message>
+    <message>
         <source>Origin &amp;planes:</source>
         <translation>Origó&amp;síkok:</translation>
     </message>
@@ -73341,6 +74885,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Names of your own for the XY, XZ and YZ origin planes</source>
         <translation>Egyéni nevek az XY, XZ és YZ origósíkhoz</translation>
+    </message>
+    <message>
+        <source>The color of the origin planes and construction planes in the view</source>
+        <translation>Az origósíkok és a segédsíkok színe a nézetben</translation>
+    </message>
+    <message>
+        <source>Plane Color</source>
+        <translation>Sík színe</translation>
+    </message>
+    <message>
+        <source>Plane color:</source>
+        <translation>Sík színe:</translation>
     </message>
     <message>
         <source>Restart Now</source>
@@ -75468,6 +77024,22 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         <translation>Darabjegyzék-&amp;szerkezet:</translation>
     </message>
     <message>
+        <source>Clear &amp;Filters</source>
+        <translation>&amp;Szűrők törlése</translation>
+    </message>
+    <message>
+        <source>Shows every row of the list again</source>
+        <translation>Ismét megjeleníti a lista összes sorát</translation>
+    </message>
+    <message>
+        <source>Filters the rows by this column: text anywhere in it, * and ? as wildcards</source>
+        <translation>Szűri a sorokat ezen oszlop szerint: szöveg bárhol benne, * és ? helyettesítő karakterként</translation>
+    </message>
+    <message>
+        <source>Filtered by “%1”</source>
+        <translation>Szűrve: „%1”</translation>
+    </message>
+    <message>
         <source>Assign &amp;Missing Part Numbers</source>
         <translation>Hiányzó &amp;cikkszámok kiosztása</translation>
     </message>
@@ -75477,7 +77049,7 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     </message>
     <message>
         <source>The cut sheet the Flat Patterns go onto: a new one or one of the design&apos;s</source>
-        <translation>A vágólap, amelyre a kiterítések kerülnek: új vagy a terv egyik meglévője</translation>
+        <translation>A kiterített minták helye egy új szabásterv vagy a terv egyik meglévő szabásterve lehet</translation>
     </message>
     <message>
         <source>Cut s&amp;heet:</source>
@@ -75485,11 +77057,11 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     </message>
     <message>
         <source>&amp;Add All to Cut Sheet</source>
-        <translation>&amp;Mind hozzáadása a vágólaphoz</translation>
+        <translation>&amp;Az összes hozzáadása a szabástervhez</translation>
     </message>
     <message>
         <source>Puts every sheet part&apos;s Flat Pattern on the cut sheet, as many as the design has</source>
-        <translation>Minden lemezalkatrész kiterítését a vágólapra teszi, annyit, ahányat a terv tartalmaz</translation>
+        <translation>Minden lemezalkatrész kiterített mintáját annyi példányban helyezi el a szabásterven, ahány a tervben szerepel</translation>
     </message>
     <message>
         <source>Copy as &amp;CSV</source>
@@ -75596,8 +77168,38 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         <translation>Varrat</translation>
     </message>
     <message>
+        <source>Shown for the rows under it that match the filters</source>
+        <translation>Az alatta lévő, a szűrőknek megfelelő sorokhoz jelenik meg</translation>
+    </message>
+    <message>
+        <source>Sorted A-Z: a click sorts Z-A</source>
+        <translation>Rendezve A-Z: kattintásra Z-A szerint rendez</translation>
+    </message>
+    <message>
+        <source>Sorted Z-A: a click shows the list&apos;s own order</source>
+        <translation>Rendezve Z-A: kattintásra a lista saját sorrendjét mutatja</translation>
+    </message>
+    <message>
+        <source>Not sorted: a click sorts A-Z by this column</source>
+        <translation>Nincs rendezve: kattintásra ezen oszlop szerint A-Z rendez</translation>
+    </message>
+    <message numerus="yes">
+        <source>Showing %1 of %n row(s)</source>
+        <translation>
+            <numerusform>%n sorból %1 látható</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Shows the rows with this text in the column; * and ? are wildcards</source>
+        <translation>Megmutatja azokat a sorokat, amelyekben az oszlopban ez a szöveg szerepel; * és ? helyettesítő karakter</translation>
+    </message>
+    <message>
+        <source>Filter %1</source>
+        <translation>%1 szűrő</translation>
+    </message>
+    <message>
         <source>New Cut Sheet</source>
-        <translation>Új vágólap</translation>
+        <translation>Új szabásterv</translation>
     </message>
     <message numerus="yes">
         <source>%1: %n sheet(s), one for each part</source>
@@ -76519,7 +78121,7 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     </message>
     <message>
         <source>The cut sheet&apos;s material: its width and height</source>
-        <translation>A vágólap anyaga: a szélessége és magassága</translation>
+        <translation>A szabástervhez használt lemez szélessége és magassága</translation>
     </message>
     <message>
         <source>View %1: %2</source>
@@ -76527,7 +78129,7 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     </message>
     <message>
         <source>A cut sheet holds components: Add Components… adds them.</source>
-        <translation>Egy vágólap komponenseket tartalmaz: a Komponensek hozzáadása… hozzáadja őket.</translation>
+        <translation>A szabástervhez a „Komponensek hozzáadása…” paranccsal adhat hozzá komponenseket.</translation>
     </message>
     <message>
         <source>The title block is being edited: Done or Cancel first.</source>
@@ -76602,16 +78204,8 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         <translation>Tizedesjegyek</translation>
     </message>
     <message>
-        <source>The letters&apos; height of the drawing&apos;s dimensions and annotations without their own, mm</source>
-        <translation>A rajz méreteinek és saját nélküli jegyzeteinek betűmagassága, mm</translation>
-    </message>
-    <message>
         <source>A text height is a size in millimeters, not %1.</source>
         <translation>A szövegmagasság milliméterben megadott méret, nem %1.</translation>
-    </message>
-    <message>
-        <source>A text height is more than 0 and at most 100 mm.</source>
-        <translation>A szövegmagasság 0-nál nagyobb és legfeljebb 100 mm.</translation>
     </message>
     <message>
         <source>Text Height (mm)</source>
@@ -76620,6 +78214,34 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     <message>
         <source>ISO</source>
         <translation>ISO</translation>
+    </message>
+    <message>
+        <source>The Sheet&apos;s (%1)</source>
+        <translation>A lap (%1)</translation>
+    </message>
+    <message>
+        <source>The unit of the lengths below on every sheet; The Sheet&apos;s follows the sheet&apos;s Units</source>
+        <translation>Az alábbi hosszak mértékegysége minden lapon; A lapé a lap mértékegységeit követi</translation>
+    </message>
+    <message>
+        <source>Paper Units</source>
+        <translation>Papír mértékegységei</translation>
+    </message>
+    <message>
+        <source>The letters&apos; height of the drawing&apos;s dimensions and annotations without their own, %1</source>
+        <translation>A rajz saját magassággal nem rendelkező méreteinek és jegyzeteinek betűmagassága, %1</translation>
+    </message>
+    <message>
+        <source>A text height is a length (%1), not %2.</source>
+        <translation>A szövegmagasság hosszúság (%1), nem %2.</translation>
+    </message>
+    <message>
+        <source>A text height is more than 0 and at most %1.</source>
+        <translation>A szövegmagasság nagyobb 0-nál, és legfeljebb %1.</translation>
+    </message>
+    <message>
+        <source>Text Height (%1)</source>
+        <translation>Szövegmagasság (%1)</translation>
     </message>
     <message>
         <source>ASME</source>
@@ -76660,6 +78282,62 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     <message>
         <source>A scale is a ratio of two positive numbers, such as 2:3 or 1:1.5, not %1.</source>
         <translation>A méretarány két pozitív szám aránya, például 2:3 vagy 1:1,5, nem %1.</translation>
+    </message>
+    <message>
+        <source>How much further every end of the center marks and centerlines added by hand reaches, %1</source>
+        <translation>Mennyivel nyúlik tovább a kézzel hozzáadott középjelek és középvonalak mindkét vége, %1</translation>
+    </message>
+    <message>
+        <source>A center line&apos;s extra reach is from %1 to %2.</source>
+        <translation>A középvonal extra túlnyúlása %1 és %2 között van.</translation>
+    </message>
+    <message>
+        <source>Center Line Reach (%1)</source>
+        <translation>Középvonal túlnyúlása (%1)</translation>
+    </message>
+    <message>
+        <source>How far every extension line stands off the edge, corner or center mark it starts from, %1</source>
+        <translation>Milyen messze áll minden kiegészítő vonal attól az éltől, saroktól vagy középjeltől, ahonnan indul, %1</translation>
+    </message>
+    <message>
+        <source>An extension line&apos;s gap is from %1 to %2.</source>
+        <translation>A kiegészítő vonal távolsága %1 és %2 között van.</translation>
+    </message>
+    <message>
+        <source>Extension Line Gap (%1)</source>
+        <translation>Kiegészítő vonal távolsága (%1)</translation>
+    </message>
+    <message>
+        <source>How far a section&apos;s letter stands behind its arrow on the cutting line, %1</source>
+        <translation>Milyen messze áll a metszet betűje a nyila mögött a vágóvonalon, %1</translation>
+    </message>
+    <message>
+        <source>A section letter&apos;s gap is from %1 to %2.</source>
+        <translation>A metszetbetű távolsága %1 és %2 között van.</translation>
+    </message>
+    <message>
+        <source>Section Letter Gap (%1)</source>
+        <translation>Metszetbetű távolsága (%1)</translation>
+    </message>
+    <message>
+        <source>The letters&apos; height of the views&apos; labels and of the section and detail letters, %1</source>
+        <translation>A nézetek feliratainak, valamint a metszet- és részletbetűknek a magassága, %1</translation>
+    </message>
+    <message>
+        <source>A view label&apos;s height is from %1 to %2.</source>
+        <translation>A nézetfelirat magassága %1 és %2 között van.</translation>
+    </message>
+    <message>
+        <source>View Label Height (%1)</source>
+        <translation>Nézetfelirat magassága (%1)</translation>
+    </message>
+    <message>
+        <source>The step of the grid that views and annotations snap to: one of the list or any typed</source>
+        <translation>A rács lépése, amelyhez a nézetek és a jegyzetek illeszkednek: a lista egyike vagy bármely beírt érték</translation>
+    </message>
+    <message>
+        <source>A drawing&apos;s grid step is from %1 to %2.</source>
+        <translation>A rajz rácslépése %1 és %2 között lehet.</translation>
     </message>
     <message>
         <source>Base View</source>
@@ -76886,6 +78564,34 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         <translation>Élhosszabbítás metszéspontja</translation>
     </message>
     <message>
+        <source>Intersection of two edges of %1</source>
+        <translation>Két él metszéspontja: %1</translation>
+    </message>
+    <message>
+        <source>Intersection of two circles of %1</source>
+        <translation>Két kör metszéspontja: %1</translation>
+    </message>
+    <message>
+        <source>Intersection of edge and circle of %1</source>
+        <translation>Él és kör metszéspontja: %1</translation>
+    </message>
+    <message>
+        <source>Intersection of edge of %1 and edge of %2</source>
+        <translation>Él (%1) és él (%2) metszéspontja</translation>
+    </message>
+    <message>
+        <source>Intersection of edge of %1 and circle of %2</source>
+        <translation>Él (%1) és kör (%2) metszéspontja</translation>
+    </message>
+    <message>
+        <source>Intersection of circle of %1 and edge of %2</source>
+        <translation>Kör (%1) és él (%2) metszéspontja</translation>
+    </message>
+    <message>
+        <source>Intersection of circle of %1 and circle of %2</source>
+        <translation>Kör (%1) és kör (%2) metszéspontja</translation>
+    </message>
+    <message>
         <source>Line of Edge Extension</source>
         <translation>Élhosszabbítás vonala</translation>
     </message>
@@ -77064,54 +78770,6 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         <translation>Középvonal vonalmintája</translation>
     </message>
     <message>
-        <source>How much further every end of the center marks and centerlines added by hand reaches, mm</source>
-        <translation>Mennyivel nyúlik tovább a kézzel létrehozott középpontjelek és középvonalak minden vége, milliméterben</translation>
-    </message>
-    <message>
-        <source>A center line&apos;s extra reach is from -100 to 100 mm.</source>
-        <translation>A középvonal meghosszabbítása −100 és 100 mm közötti érték lehet.</translation>
-    </message>
-    <message>
-        <source>Center Line Reach (mm)</source>
-        <translation>Középvonal meghosszabbítása (mm)</translation>
-    </message>
-    <message>
-        <source>How far every extension line stands off the edge, corner or center mark it starts from, mm</source>
-        <translation>Milyen messze áll meg minden segédvonal attól az éltől, saroktól vagy középjeltől, amelyből indul, mm</translation>
-    </message>
-    <message>
-        <source>An extension line&apos;s gap is from 0 to 10 mm.</source>
-        <translation>A segédvonal hézaga 0 és 10 mm közötti érték lehet.</translation>
-    </message>
-    <message>
-        <source>Extension Line Gap (mm)</source>
-        <translation>Segédvonalak hézaga (mm)</translation>
-    </message>
-    <message>
-        <source>How far a section&apos;s letter stands behind its arrow on the cutting line, mm</source>
-        <translation>A metszet betűjelének távolsága a metszősíkvonal nyila mögött, milliméterben</translation>
-    </message>
-    <message>
-        <source>A section letter&apos;s gap is from 0 to 100 mm.</source>
-        <translation>A metszet betűjelének távolsága 0 és 100 mm közötti érték lehet.</translation>
-    </message>
-    <message>
-        <source>Section Letter Gap (mm)</source>
-        <translation>Metszet betűjelének távolsága (mm)</translation>
-    </message>
-    <message>
-        <source>The letters&apos; height of the views&apos; labels and of the section and detail letters, mm</source>
-        <translation>A nézetfeliratok, valamint a metszet- és részletbetűk betűmagassága, mm</translation>
-    </message>
-    <message>
-        <source>A view label&apos;s height is from 1.8 to 20 mm.</source>
-        <translation>A nézetfelirat magassága 1,8 és 20 mm között lehet.</translation>
-    </message>
-    <message>
-        <source>View Label Height (mm)</source>
-        <translation>Nézetfelirat magassága (mm)</translation>
-    </message>
-    <message>
         <source>New section views cut only along their line, not across the whole view</source>
         <translation>Az új metszetek a metszésvonal mentén vágnak, a nézet teljes szélességén nem</translation>
     </message>
@@ -77128,8 +78786,52 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         <translation>Méretkeret megjelenítése húzáskor</translation>
     </message>
     <message>
-        <source>The step of the grid that views and annotations snap to</source>
-        <translation>A rács lépésköze, amelyhez a nézetek és a jegyzetek illeszkednek</translation>
+        <source>ISO 128</source>
+        <translation>ISO 128</translation>
+    </message>
+    <message>
+        <source>ASME Y14.2</source>
+        <translation>ASME Y14.2</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Egyéni</translation>
+    </message>
+    <message>
+        <source>The widths of the drawing&apos;s thin, thick and extra thick lines</source>
+        <translation>A rajz vékony, vastag és extra vastag vonalainak szélessége</translation>
+    </message>
+    <message>
+        <source>Line Widths</source>
+        <translation>Vonalszélességek</translation>
+    </message>
+    <message>
+        <source>A line&apos;s width is from %1 to %2.</source>
+        <translation>A vonal szélessége %1 és %2 között lehet.</translation>
+    </message>
+    <message>
+        <source>The width of thin lines: dimensions, hidden edges, center lines, %1</source>
+        <translation>A vékony vonalak szélessége: méretek, rejtett élek, középvonalak, %1</translation>
+    </message>
+    <message>
+        <source>Thin Line Width (%1)</source>
+        <translation>Vékony vonal szélessége (%1)</translation>
+    </message>
+    <message>
+        <source>The width of thick lines: visible edges, %1</source>
+        <translation>A vastag vonalak szélessége: látható élek, %1</translation>
+    </message>
+    <message>
+        <source>Thick Line Width (%1)</source>
+        <translation>Vastag vonal szélessége (%1)</translation>
+    </message>
+    <message>
+        <source>The width of extra thick lines chosen with Edit Line, %1</source>
+        <translation>A Vonal szerkesztése paranccsal választott extra vastag vonalak szélessége, %1</translation>
+    </message>
+    <message>
+        <source>Extra Thick Line Width (%1)</source>
+        <translation>Extra vastag vonal szélessége (%1)</translation>
     </message>
     <message>
         <source>Linked View %1</source>
@@ -77188,6 +78890,14 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         <translation>Kijelöli a nézet forrásnézetét a frissítéshez</translation>
     </message>
     <message>
+        <source>Show the blank from the other side of the body&apos;s Seen From</source>
+        <translation>A munkadarabot a test Nézet innen beállításához képest a másik oldalról mutatja</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>Megfordítás</translation>
+    </message>
+    <message>
         <source>Orient In</source>
         <translation>Tájolás tengelyei</translation>
     </message>
@@ -77230,6 +78940,54 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     <message>
         <source>Placement</source>
         <translation>Elhelyezés</translation>
+    </message>
+    <message>
+        <source>Edges</source>
+        <translation>Élek</translation>
+    </message>
+    <message>
+        <source>Draws the view&apos;s threads by the drawing convention; off, as their edges show them</source>
+        <translation>A nézet meneteit a rajzszabvány szerint rajzolja; kikapcsolva úgy, ahogy az éleik mutatják</translation>
+    </message>
+    <message>
+        <source>Thread Symbols</source>
+        <translation>Menetszimbólumok</translation>
+    </message>
+    <message>
+        <source>Takes its parent&apos;s breaks across the axis both views share, so that they stay in line</source>
+        <translation>A szülőnézet töréseit veszi át a két nézet közös tengelye mentén, így azok egy vonalban maradnak</translation>
+    </message>
+    <message>
+        <source>Inherit Break</source>
+        <translation>Törés öröklése</translation>
+    </message>
+    <message>
+        <source>Where the band taken out starts, model millimeters from the view&apos;s origin</source>
+        <translation>Hol kezdődik a kivett sáv, modell-milliméterben a nézet origójától</translation>
+    </message>
+    <message>
+        <source>Where the band taken out ends, model millimeters from the view&apos;s origin</source>
+        <translation>Hol ér véget a kivett sáv, modell-milliméterben a nézet origójától</translation>
+    </message>
+    <message>
+        <source>A break&apos;s side is a place in millimeters, not %1.</source>
+        <translation>A törés oldala egy hely milliméterben, nem a(z) %1.</translation>
+    </message>
+    <message>
+        <source>Break Start (mm)</source>
+        <translation>Törés kezdete (mm)</translation>
+    </message>
+    <message>
+        <source>Break End (mm)</source>
+        <translation>Törés vége (mm)</translation>
+    </message>
+    <message>
+        <source>Break %1 Start (mm)</source>
+        <translation>%1. törés kezdete (mm)</translation>
+    </message>
+    <message>
+        <source>Break %1 End (mm)</source>
+        <translation>%1. törés vége (mm)</translation>
     </message>
     <message>
         <source>How deep the local section cuts from the front of the view, in millimeters</source>
@@ -77304,6 +79062,14 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         <translation>Rajzolja újra a határvonalat abban a nézetben, amelyhez a helyi metszet tartozik.</translation>
     </message>
     <message>
+        <source>Both sides of the band are at the same place: click the other side elsewhere.</source>
+        <translation>A sáv mindkét oldala ugyanazon a helyen van: kattintson a másik oldalra máshol.</translation>
+    </message>
+    <message>
+        <source>The edge is on the middle of the detail: click the edge elsewhere.</source>
+        <translation>Az él a részlet közepén van: kattintson az élre máshol.</translation>
+    </message>
+    <message>
         <source>Nothing round there: click a circle, an arc or a rounded face.</source>
         <translation>Ott nincs semmi kerek: kattintson egy körre, ívre vagy lekerekített lapra.</translation>
     </message>
@@ -77344,12 +79110,32 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         </translation>
     </message>
     <message>
+        <source>Re-attach %1 %2: click the edge, circle or corner for pick %3 of %4 (Enter: keep it, Esc: cancel)</source>
+        <translation>Újracsatolás %1 %2: kattintson az élre, körre vagy sarokra a(z) %4 közül a(z) %3. kijelöléshez (Enter: megtartás, Esc: mégse)</translation>
+    </message>
+    <message>
         <source>Re-attach %1 %2: click the edge, circle or corner it should use (Esc: cancel)</source>
         <translation>%1 %2 újracsatolása: kattintson a használni kívánt élre, körre vagy sarokra (Esc: megszakítás)</translation>
     </message>
     <message>
+        <source>Balloon %1 is re-attached; no Bill of Materials lists what it points at.</source>
+        <translation>A(z) %1 pozíciószám-buborék újra csatolva; egyetlen darabjegyzék sem sorolja fel, amire mutat.</translation>
+    </message>
+    <message>
+        <source>Balloon %1 is re-attached and now shows item %2.</source>
+        <translation>A(z) %1 pozíciószám-buborék újra csatolva, és most a(z) %2. tételt mutatja.</translation>
+    </message>
+    <message>
         <source>Click on the view the annotation is on.</source>
         <translation>Kattintson arra a nézetre, amelyen a jegyzet van.</translation>
+    </message>
+    <message>
+        <source>An angle takes a straight edge or line there: click one of the view.</source>
+        <translation>A szög ott egyenes élt vagy vonalat vár: kattintson egyre a nézeten.</translation>
+    </message>
+    <message>
+        <source>It takes a circle, an arc or a rounded face: click one of the view.</source>
+        <translation>Kört, ívet vagy lekerekített lapot vár: kattintson egyre a nézeten.</translation>
     </message>
     <message>
         <source>Re-attach…</source>
@@ -77658,6 +79444,62 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     <message>
         <source>Title</source>
         <translation>Cím</translation>
+    </message>
+    <message>
+        <source>The shown columns in their order on the sheet</source>
+        <translation>A megjelenített oszlopok a lapon látható sorrendjükben</translation>
+    </message>
+    <message>
+        <source>Move Up</source>
+        <translation>Mozgatás felfelé</translation>
+    </message>
+    <message>
+        <source>Move Down</source>
+        <translation>Mozgatás lefelé</translation>
+    </message>
+    <message>
+        <source>Column Order</source>
+        <translation>Oszlopsorrend</translation>
+    </message>
+    <message>
+        <source>Empty: the column&apos;s own header</source>
+        <translation>Üres: az oszlop saját fejléce</translation>
+    </message>
+    <message>
+        <source>Column Header</source>
+        <translation>Oszlopfejléc</translation>
+    </message>
+    <message>
+        <source>Auto: as wide as its widest text; with a width its texts wrap</source>
+        <translation>Auto: olyan széles, mint a legszélesebb szövege; megadott szélességnél a szövegek tördelődnek</translation>
+    </message>
+    <message>
+        <source>Column Width (mm)</source>
+        <translation>Oszlopszélesség (mm)</translation>
+    </message>
+    <message>
+        <source>Where the column&apos;s header and cells sit in their cells</source>
+        <translation>Hol helyezkedik el az oszlop fejléce és cellái a celláikban</translation>
+    </message>
+    <message>
+        <source>Alignment</source>
+        <translation>Igazítás</translation>
+    </message>
+    <message>
+        <source>A column width is a size in millimeters, not %1.</source>
+        <translation>Az oszlop szélessége milliméterben megadott méret, nem %1.</translation>
+    </message>
+    <message>
+        <source>Auto: as high as its texts; a row of more lines is taller</source>
+        <translation>Auto: olyan magas, mint a szövegei; a több soros szöveget tartalmazó sor magasabb</translation>
+    </message>
+    <message>
+        <source>A row height is a size in millimeters, not %1.</source>
+        <translation>A sor magassága milliméterben megadott méret, nem %1.</translation>
+    </message>
+    <message>
+        <source>Row Height (mm)</source>
+        <translation>Sormagasság (mm)</translation>
     </message>
     <message>
         <source>%1 Items Selected</source>
@@ -78279,7 +80121,7 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     </message>
     <message>
         <source>Export Cut Sheet</source>
-        <translation>Vágólap exportálása</translation>
+        <translation>Szabásterv exportálása</translation>
     </message>
     <message>
         <source>Export Drawing</source>
@@ -78335,7 +80177,7 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     </message>
     <message>
         <source>Cut Sheet</source>
-        <translation>Vágólap</translation>
+        <translation>Szabásterv</translation>
     </message>
     <message>
         <source>&amp;Width</source>
@@ -78442,7 +80284,7 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     </message>
     <message>
         <source>%1: a cut sheet</source>
-        <translation>%1: egy vágólap</translation>
+        <translation>%1: szabásterv</translation>
     </message>
     <message numerus="yes">
         <source>%1: %n sheet(s)</source>
@@ -79705,6 +81547,10 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         <translation>&amp;Naplók</translation>
     </message>
     <message>
+        <source>The i&amp;mported file</source>
+        <translation>Az i&amp;mportált fájl</translation>
+    </message>
+    <message>
         <source>The screenshot came out empty, so it is not attached. Try again, or send the report without it.</source>
         <translation>A képernyőkép üres lett, ezért nem került a mellékletek közé. Próbálja újra, vagy küldje el a bejelentést képernyőkép nélkül.</translation>
     </message>
@@ -79831,6 +81677,26 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     <message>
         <source>This session and the last</source>
         <translation>A jelenlegi és az előző munkamenet</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation>Nem található</translation>
+    </message>
+    <message>
+        <source>The file the design was imported from is no longer where it was</source>
+        <translation>Az a fájl, amelyből a terv importálva lett, már nincs a régi helyén</translation>
+    </message>
+    <message>
+        <source>The file the design was imported from, as it is, private</source>
+        <translation>Az a fájl, amelyből a terv importálva lett, változatlanul, privátként</translation>
+    </message>
+    <message>
+        <source>The file the design came from</source>
+        <translation>A fájl, amelyből a terv származik</translation>
+    </message>
+    <message>
+        <source>The file the design was imported from, in the design&apos;s zip or beside it</source>
+        <translation>Az a fájl, amelyből a terv importálva lett, a terv zip-jében vagy mellette</translation>
     </message>
     <message>
         <source>To MitCad Cloud without an account</source>
@@ -80200,6 +82066,34 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         <translation>Nagyobb, mint a hibabejelentés által fogadott 25 MB: küldje el e-mailben ide: %1, és írja be a nevét a bejelentésbe.</translation>
     </message>
     <message>
+        <source>Imported file (the file the design came from)</source>
+        <translation>Importált fájl (a fájl, amelyből a terv származik)</translation>
+    </message>
+    <message>
+        <source>Imported file (the file the design came from, to attach or e-mail)</source>
+        <translation>Importált fájl (a fájl, amelyből a terv származik, csatoláshoz vagy e-mailhez)</translation>
+    </message>
+    <message>
+        <source>%1 is no longer where the design was imported from, so it cannot go with the report.</source>
+        <translation>A(z) %1 már nincs ott, ahonnan a terv importálva lett, ezért nem kerülhet a jelentéssel együtt.</translation>
+    </message>
+    <message>
+        <source>%1, %2. It is sent as it is, byte for byte; names in it are not masked.</source>
+        <translation>%1, %2. Változatlanul, bájtról bájtra kerül elküldésre; a benne lévő nevek nincsenek maszkolva.</translation>
+    </message>
+    <message>
+        <source>%1, %2. It goes into the design&apos;s zip as it is; names in it are not masked.</source>
+        <translation>%1, %2. Változatlanul kerül a terv zip-jébe; a benne lévő nevek nincsenek maszkolva.</translation>
+    </message>
+    <message>
+        <source>%1, %2. Send copies it into a folder and opens it, to attach it to the issue or e-mail it; names in it are not masked.</source>
+        <translation>%1, %2. A Küldés egy mappába másolja és megnyitja, hogy a bejelentéshez csatolhassa vagy e-mailben elküldhesse; a benne lévő nevek nincsenek maszkolva.</translation>
+    </message>
+    <message>
+        <source>The imported file is always private, as the design</source>
+        <translation>Az importált fájl mindig privát, mint a terv</translation>
+    </message>
+    <message>
         <source>Session logs (files you attach to the issue)</source>
         <translation>Munkamenetnaplók (fájlok, amelyeket Ön csatol a hibabejelentéshez)</translation>
     </message>
@@ -80254,6 +82148,10 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
     <message>
         <source>%1 keeps reports private.</source>
         <translation>A(z) %1 csak privát bejelentéseket engedélyez.</translation>
+    </message>
+    <message>
+        <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. The imported file goes only into a folder Send opens, which you attach or e-mail yourself.</source>
+        <translation>A Küldés megnyitja a(z) %1 bejelentési űrlapját a webböngészőben, kitöltve ezzel a jelentéssel. Semmi sem kerül elküldésre, amíg ott el nem küldi az űrlapot. A bejelentések nyilvánosak. Az importált fájl csak egy olyan mappába kerül, amelyet a Küldés megnyit, és amelyből Ön csatolja vagy küldi el e-mailben.</translation>
     </message>
     <message>
         <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. Your design and its files are never attached.</source>
@@ -81010,6 +82908,10 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         <source>%1 seen edge-on: the last place is kept</source>
         <translation>%1 élével szemben látszik: az utolsó hely megmarad</translation>
     </message>
+    <message>
+        <source>Control polygon segment of %1</source>
+        <translation>%1 vezérlőpoligon-szegmense</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::sketch::Sketch3dPalette</name>
@@ -81026,8 +82928,8 @@ A kijelentkezés a számítógép többi, ezt a bejelentkezést használó Codex
         <translation>Megjeleníti a kijelölt görbék görbületi fésűjét és inflexiós pontjait. Ha nincs kijelölés, a spline-okat vizsgálja</translation>
     </message>
     <message>
-        <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
-        <translation>A Vázlat lap Pont, Egyenes, ív- és spline-eszközei térben rajzolnak. A Vázlatlekerekítés az egyenesek sarkait kerekíti le. Az Egybeesés, Érintőleges, Egyenlő, Rögzítés, Felezőpont és Vázlatméret a kijelölésre vonatkozik. Az Egyenesek tengelyhez igazítása a vázlat vagy a terv X, Y vagy Z tengelye mentén igazítja az egyeneseket. A fenti viszonyok és méretek (köztük a Párhuzamos, Merőleges, Szög, Szimmetrikus, Koncentrikus, Görbület és Síkon) szintén használhatók. A többi 2D vázlateszköz nem alkalmazható 3D vázlatra. Pont, görbe vagy érintőfogantyú mozgatásához húzza el az elemet.</translation>
+        <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); Mirror, Rectangular Pattern and Circular Pattern copy the selection across a plane, along directions or around axes; the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
+        <translation>A VÁZLAT lap Pont, Vonal, ív- és spline-eszközei a térben rajzolnak, a Vázlatlekerekítés pedig vonalak sarkait kerekíti; az Egybeesés, Érintő, Egyenlő, Rögzítés, Felezőpont és Vázlatméret a kijelölésre vonatkozik, a Vonalak igazítása vonalakat a vázlat vagy a terv X, Y vagy Z tengelye mentén igazít, a fenti viszonyok és méretek közé tartozik a Párhuzamos, Merőleges, Szög, Szimmetrikus, Koncentrikus, Görbület és Síkon; a Tükrözés, a Négyszögminta és a Körminta a kijelölést egy síkra, irányok mentén vagy tengelyek körül másolja; a többi 2D vázlateszköz nem használható 3D vázlatban. Húzzon meg egy pontot, görbét vagy érintőfogantyút az áthelyezéséhez.</translation>
     </message>
     <message>
         <source>Plane</source>

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# The reported design of wood-grain-reported.mitcad-ui (mitcad#2624,
+# mitcad#3775) opened again after Body2's move and the save: both plates
+# drawn with the Pine's texture again. Run by
+# tools/ui-macos-wood-grain-reported-test.sh, which checks in the log that
+# each body keeps the grain offset it had at first.
+expect-ever 'View area' 60
+wait-idle 600
+expect-ever '^View textured body F3\.b0: 1 textured looks, grain offset ' 60
+expect-ever '^View textured body F4\.b0: 1 textured looks, grain offset ' 60
+wait-idle
+sleep 500
+expect-never 'Recompute failed'

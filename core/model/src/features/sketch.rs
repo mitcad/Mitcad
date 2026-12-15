@@ -613,6 +613,9 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
         if let Some(warning) = crate::sketch::mirror_holds::repeats_warning(def, &solved.status) {
             ctx.warn(warning);
         }
+        // A spline the geometry kernel cannot build is named where it is,
+        // not left out of the view silently (mitcad#4817).
+        warn_unbuilt_splines(&solved, &frame, ctx);
         // Constraints whose geometry an edit of a block removed
         // (mitcad#2110), where that geometry was.
         let lost: Vec<crate::notice::NoticePlace> = self
@@ -910,6 +913,84 @@ fn linked_offset_joins<K: Kernel>(
 /// corners in the sketch's coordinates): a box about it in the component's
 /// coordinates, a little larger than the outline so that it has a size
 /// across the sketch plane too.
+/// The sketch's splines (by control points, through fit points, conics:
+/// every curve the view gets as a spline) that the geometry kernel cannot
+/// build, each named in the sketch's warnings with why, in words, at the
+/// box of its control points (mitcad#4817): the view leaves out a curve it
+/// cannot build and no profile can use it, and before, nothing said so. A
+/// kernel that cannot tell says nothing.
+fn warn_unbuilt_splines<K: Kernel>(
+    solved: &Solved,
+    frame: &SketchFrame,
+    ctx: &mut super::EvalContext<'_, K>,
+) {
+    for curve in solved.curves.values() {
+        let crate::sketch::geometry::Curve2::Nurbs(nurbs) = curve else {
+            continue;
+        };
+        let spline = kernel_spline(nurbs, frame);
+        let Ok(Some(refusal)) = ctx.kernel.curve_refusal(&spline) else {
+            continue;
+        };
+        // The knots' fault in the sketch's own words, else the kernel's.
+        let reason = crate::sketch::kernel_splines::kernel_form_problem(
+            nurbs.degree,
+            nurbs.control.len(),
+            &nurbs.knots,
+        )
+        .map_or(refusal, str::to_owned);
+        let Curve3::BSpline { poles, .. } = &spline else {
+            continue;
+        };
+        let min = std::array::from_fn(|i| poles.iter().map(|p| p[i]).fold(f64::INFINITY, f64::min));
+        let max =
+            std::array::from_fn(|i| poles.iter().map(|p| p[i]).fold(f64::NEG_INFINITY, f64::max));
+        ctx.warn_at(
+            format!(
+                "a spline of the sketch cannot be built by the geometry kernel, so it is not \
+                 shown and bounds no profile: {reason}"
+            ),
+            vec![crate::notice::NoticePlace::Box { min, max }],
+        );
+    }
+}
+
+/// A sketch's spline as the view builds it (`ModelShapes.cpp`), placed by
+/// `frame`: knots within 1e-9 of the first of their run one, a knot vector
+/// of the wrong length the clamped uniform one, weights only when there is
+/// one per control point.
+fn kernel_spline(nurbs: &crate::sketch::geometry::Nurbs, frame: &SketchFrame) -> Curve3 {
+    let (p, n) = (nurbs.degree, nurbs.control.len());
+    let knots = if nurbs.knots.len() == n + p + 1 {
+        let mut knots = nurbs.knots.clone();
+        let mut first = f64::NAN;
+        for k in &mut knots {
+            if (*k - first).abs() < 1e-9 {
+                *k = first;
+            } else {
+                first = *k;
+            }
+        }
+        knots
+    } else {
+        let inner = n.saturating_sub(p + 1);
+        let mut knots = vec![0.0; p + 1];
+        knots.extend((1..=inner).map(|i| i as f64 / (inner + 1) as f64));
+        knots.extend(std::iter::repeat_n(1.0, p + 1));
+        knots
+    };
+    Curve3::BSpline {
+        degree: p as u32,
+        poles: nurbs.control.iter().map(|c| frame.point(*c)).collect(),
+        weights: if nurbs.weights.len() == n {
+            nurbs.weights.clone()
+        } else {
+            Vec::new()
+        },
+        knots,
+    }
+}
+
 fn letter_place(frame: &SketchFrame, low: [f64; 2], high: [f64; 2]) -> crate::notice::NoticePlace {
     let corners = [
         frame.point(low),

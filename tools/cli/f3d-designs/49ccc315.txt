@@ -10,4 +10,15 @@
 # A rounding of three edges (#30) and the circular pattern after it (#31)
 # fell back until the port patches of mitcad#2038 and mitcad#2031 (1805
 # rounds corners, so most likely 1805): both are parametric now.
+# Final bodies against the stored ones (mitcad#4794, the checks of
+# 14.12.2026): 283 and 296 faces against 228 in two checks, and 230
+# against 227; the circular pattern #7 leaves a cylinder in three pieces
+# (mitcad#4831), and the roundings from #35 on lie up to 0.045 mm off the
+# file's (mitcad#4830).
+# The checks of 15.12.2026 (mitcad#4936): 272 faces against 228 and 230
+# against 227; the second body's big cylinder stays in pieces from the
+# extrusion #23 on, four of them left apart by the merge.
+face difference: 47
+surface deviation: 0.046
 parametric: #30,#31,#34,#35,#36
+check time: 36

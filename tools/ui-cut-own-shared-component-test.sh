@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/CutTargetsPanel.cpp app/framework/CutTargetsPanel.hpp app/commands/ExtrudeCommands.cpp
-# check-all sources: core/model/src/features/extrude_scope.rs tools/cli
+# check-all sources: core/model/src/features/extrude_scope.rs tools/cli app/commands/CommandSupport.cpp
 # Extrude Cut inside a component with several occurrences cuts that
 # component's own definition (mitcad#769), through the real UI: Ring is
 # placed twice (Ring:1 shown, Ring:2 hidden) with a block and a sketch of
 # its own, a square inside the block; Other, placed twice too, has a block
 # over Ring:1. With Ring active, a new cut from Ring's square:
 #   - lists Ring once, eligible and checked, saying that every occurrence
-#     changes, and no row for the hidden Ring:2; Other stays disabled;
+#     changes, and no row for the hidden Ring:2; Other starts unchecked, as
+#     every other component of a part's new cut does (mitcad#4588), and
+#     would be machined at that occurrence only;
 #   - OK is enabled and commits; Ring's block (its definition, which both
 #     occurrences show) is cut, Other's is not;
-#   - the saved cut_scope has Ring:1 as its context and no exclusions.
+#   - the saved cut_scope has Ring:1 as its context and includes Ring:1
+#     alone, without exclusions.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cut-own-shared-component-test.sh
@@ -96,9 +99,9 @@ if [ "$downs" -gt 0 ]; then
 fi
 ui_expect_log "Cut target C1@O1: eligible, checked, intersects, own definition" \
   "Ring listed once, eligible and checked, as the component being edited"
-# Other's shared definition is left out; it could be machined at this
-# occurrence only when checked (mitcad#2131).
-ui_expect_log "Cut target C2@O2: machinable here, unchecked, intersects" "Other's shared definition left out"
+# Other starts unchecked (mitcad#4588); checked, it would be machined at
+# this occurrence only (mitcad#2131).
+ui_expect_log "Cut target C2@O2: eligible, unchecked, intersects, machined here" "Other starts unchecked"
 ui_expect_log "Preview Extrude: ok" "the cut previews"
 ui_expect_log "Cut target row C1@O1 at " "Ring's row laid out"
 ui_sync
@@ -118,8 +121,9 @@ ui_mark
 ui_step "save (Ctrl+S)"                  ui_key ctrl+s
 ui_expect_new "Saved $FILE" "saved"
 expect_scope '.context == {"component": "C1", "occurrence": "O1"}' "Ring:1 is the context"
-expect_scope '.targets.type == "automatic"' "an automatic scope"
-expect_scope '(.targets.excluded // []) == [] and (.targets.excluded_bodies // []) == []' "no exclusions"
+expect_scope '.targets.type == "explicit"' "an explicit scope"
+expect_scope '.targets.included == [{"component": "C1", "occurrence": "O1"}]' "Ring:1 alone included"
+expect_scope '(.targets.excluded_bodies // []) == []' "no exclusions"
 ui_crashed && ui_fail "the application crashed"
 
 ui_finish "UI cut own shared component test"

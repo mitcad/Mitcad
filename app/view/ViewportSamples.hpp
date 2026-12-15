@@ -5,22 +5,32 @@
 // (OcctViewer::attachGl, before the view's first frame, so that OCCT never
 // makes its framebuffers with samples first).
 //
-// Four samples by default. On Windows with an Intel graphics driver none
-// (mitcad#2874, GitHub mitcad/Mitcad#924): on computers with Intel UHD/HD
-// 620 or 630 alone, MitCad 0.78.0 and later froze or left the window white
-// as soon as the window was resized or maximized, with the processor idle
-// (a wait in the driver). MITCAD_VIEWPORT_AA=off, which draws without
-// samples, drew and never froze on the same computer, while
+// Auto (the default) gives four samples. On Windows with an Intel graphics
+// driver none (mitcad#2874, GitHub mitcad/Mitcad#924): on computers with
+// Intel UHD/HD 620 or 630 alone, MitCad 0.78.0 and later froze or left the
+// window white as soon as the window was resized or maximized, with the
+// processor idle (a wait in the driver). MITCAD_VIEWPORT_AA=off, which
+// draws without samples, drew and never froze on the same computer, while
 // MITCAD_DIAG_GL_FINISH and MITCAD_DIAG_NO_RESET_NOTIFICATION still froze.
 //
-// MITCAD_VIEWPORT_AA always decides when set: msaa4 or msaa2 brings the
-// samples back on an Intel driver too, off and ray-aa draw without (ray-aa
-// also sets OCCT's ray tracer's flag, which does not affect this raster
-// view). Another value is reported and the default kept.
+// Preferences › Display › Anti-aliasing (mitcad#5002, GitHub
+// mitcad/Mitcad#1649; view/ViewportAntialiasingPreference.hpp) chooses
+// otherwise: Off, 2x, 4x or 8x win over Auto's choice, on an Intel driver
+// too; a number of samples above the driver's GL_MAX_SAMPLES is lowered to
+// the most it allows (2, 4 or 8), and the log says so.
+//
+// MITCAD_VIEWPORT_AA always decides when set, over Preferences too: msaa4
+// or msaa2 brings the samples back on an Intel driver too, off and ray-aa
+// draw without (ray-aa also sets OCCT's ray tracer's flag, which does not
+// affect this raster view). Another value is reported and Preferences'
+// choice (Auto: the default) kept.
 //
 // Plain Qt Core, so that the decision is tested on every platform
 // (app.unit, tests/viewport_samples.cpp).
 #pragma once
+
+#include <initializer_list>
+#include <optional>
 
 #include <QString>
 
@@ -35,6 +45,98 @@ inline bool intelGraphics(const QString& vendor, const QString& renderer) {
          renderer.contains(QLatin1String("intel"), Qt::CaseInsensitive);
 }
 
+// Preferences › Display › Anti-aliasing (mitcad#5002), in the row's order.
+enum class ViewportAntialiasing { Auto, Off, Samples2, Samples4, Samples8 };
+
+// The id kept in the settings ("view/viewportAntialiasing") and logged:
+// "auto", "off", "2x", "4x", "8x".
+inline QString viewportAntialiasingId(ViewportAntialiasing choice) {
+  switch (choice) {
+  case ViewportAntialiasing::Auto:
+    break;
+  case ViewportAntialiasing::Off:
+    return QStringLiteral("off");
+  case ViewportAntialiasing::Samples2:
+    return QStringLiteral("2x");
+  case ViewportAntialiasing::Samples4:
+    return QStringLiteral("4x");
+  case ViewportAntialiasing::Samples8:
+    return QStringLiteral("8x");
+  }
+  return QStringLiteral("auto");
+}
+
+// The choice of an id; nullopt for another.
+inline std::optional<ViewportAntialiasing> viewportAntialiasingFromId(const QString& id) {
+  for (const ViewportAntialiasing choice :
+       {ViewportAntialiasing::Auto, ViewportAntialiasing::Off, ViewportAntialiasing::Samples2,
+        ViewportAntialiasing::Samples4, ViewportAntialiasing::Samples8}) {
+    if (id == viewportAntialiasingId(choice)) {
+      return choice;
+    }
+  }
+  return std::nullopt;
+}
+
+// The samples an explicit choice asks for (Off none); -1 for Auto.
+inline int viewportAntialiasingSamples(ViewportAntialiasing choice) {
+  switch (choice) {
+  case ViewportAntialiasing::Auto:
+    break;
+  case ViewportAntialiasing::Off:
+    return 0;
+  case ViewportAntialiasing::Samples2:
+    return 2;
+  case ViewportAntialiasing::Samples4:
+    return 4;
+  case ViewportAntialiasing::Samples8:
+    return 8;
+  }
+  return -1;
+}
+
+// The samples of `requested` (2, 4 or 8) a driver whose GL_MAX_SAMPLES is
+// `maxSamples` allows: the most of 8, 4 and 2 within both, none below 2;
+// `requested` itself while the limit is not known (0).
+inline int allowedViewportSamples(int requested, int maxSamples) {
+  if (requested <= 0) {
+    return 0;
+  }
+  if (maxSamples <= 0) {
+    return requested;
+  }
+  for (const int samples : {8, 4, 2}) {
+    if (samples <= requested && samples <= maxSamples) {
+      return samples;
+    }
+  }
+  return 0;
+}
+
+// Whether MITCAD_VIEWPORT_AA's value `aa` decides (one of its values): the
+// Anti-aliasing row then shows it and is disabled.
+inline bool viewportAaVariableDecides(const QString& aa) {
+  const QString value = aa.trimmed().toLower();
+  return value == QLatin1String("msaa4") || value == QLatin1String("msaa2") || value == QLatin1String("off") ||
+         value == QLatin1String("ray-aa");
+}
+
+// The Anti-aliasing row's choice that shows MITCAD_VIEWPORT_AA's value
+// (msaa4 4x, msaa2 2x, off and ray-aa Off); Auto for another.
+inline ViewportAntialiasing viewportAntialiasingOfVariable(const QString& aa) {
+  const QString value = aa.trimmed().toLower();
+  if (value == QLatin1String("msaa4")) {
+    return ViewportAntialiasing::Samples4;
+  }
+  if (value == QLatin1String("msaa2")) {
+    return ViewportAntialiasing::Samples2;
+  }
+  if (value == QLatin1String("off") || value == QLatin1String("ray-aa")) {
+    return ViewportAntialiasing::Off;
+  }
+  return ViewportAntialiasing::Auto;
+}
+
 struct ViewportSamples {
   // NbMsaaSamples.
   int samples = 4;
@@ -42,6 +144,8 @@ struct ViewportSamples {
   bool rayAntialiasing = false;
   // MITCAD_VIEWPORT_AA was unset, empty or one of its values.
   bool knownValue = true;
+  // Preferences' explicit choice was lowered to the driver's limit.
+  bool lowered = false;
   // The session log's line: "Viewport MSAA off on Intel GPU (mitcad#2874)…".
   QString line;
 };
@@ -49,8 +153,12 @@ struct ViewportSamples {
 // The samples for MITCAD_VIEWPORT_AA's value `aa` (empty when unset) and
 // the driver's GL_VENDOR and GL_RENDERER; `windows` is the platform whose
 // Intel driver froze (only there does an Intel driver drop the samples).
+// `choice` is Preferences' Anti-aliasing, `maxSamples` the driver's
+// GL_MAX_SAMPLES (0 while not known).
 inline ViewportSamples viewportSamples(const QString& aa, const QString& vendor, const QString& renderer,
-                                       bool windows) {
+                                       bool windows,
+                                       ViewportAntialiasing choice = ViewportAntialiasing::Auto,
+                                       int maxSamples = 0) {
   ViewportSamples chosen;
   const QString value = aa.trimmed().toLower();
   if (value == QLatin1String("msaa4") || value == QLatin1String("msaa2")) {
@@ -65,9 +173,30 @@ inline ViewportSamples viewportSamples(const QString& aa, const QString& vendor,
     return chosen;
   }
   chosen.knownValue = value.isEmpty();
+  const int requested = viewportAntialiasingSamples(choice);
+  if (requested >= 0) {
+    // Preferences' Off, 2x, 4x or 8x (mitcad#5002): over the Intel driver's
+    // default too, within the driver's limit.
+    chosen.samples = allowedViewportSamples(requested, maxSamples);
+    chosen.lowered = chosen.samples != requested;
+    if (chosen.lowered) {
+      const QString samples =
+          chosen.samples > 0 ? QStringLiteral("%1 samples").arg(chosen.samples) : QStringLiteral("off");
+      chosen.line = QStringLiteral("Viewport MSAA %1 (Preferences: %2 asked, the driver allows at most %3)")
+                        .arg(samples)
+                        .arg(requested)
+                        .arg(maxSamples);
+    } else if (chosen.samples == 0) {
+      chosen.line = QStringLiteral("Viewport MSAA off (Preferences)");
+    } else {
+      chosen.line = QStringLiteral("Viewport MSAA %1 samples (Preferences)").arg(chosen.samples);
+    }
+    return chosen;
+  }
   if (windows && intelGraphics(vendor, renderer)) {
     chosen.samples = 0;
-    chosen.line = QStringLiteral("Viewport MSAA off on Intel GPU (mitcad#2874); MITCAD_VIEWPORT_AA=msaa4 turns it on");
+    chosen.line = QStringLiteral("Viewport MSAA off on Intel GPU (mitcad#2874); Anti-aliasing in Preferences "
+                                 "or MITCAD_VIEWPORT_AA=msaa4 turns it on");
     return chosen;
   }
   chosen.line = QStringLiteral("Viewport MSAA %1 samples (default)").arg(chosen.samples);

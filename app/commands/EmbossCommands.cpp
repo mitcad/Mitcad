@@ -6,7 +6,9 @@
 // Rotation, each with a handle in the view. Taper Angle (mitcad#1547) tilts
 // the walls from the face's normals, with a ring in the view. Profiles of
 // a sketch on a curved face take the offsets too, moved on that face
-// (mitcad#4312).
+// (mitcad#4312). Face takes several faces of one body, which the profiles
+// are projected onto together, and Raise or Sink has New Body and New
+// Component (mitcad#4633).
 #include <cmath>
 #include <exception>
 #include <optional>
@@ -14,6 +16,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QVector>
 
 #include <BRepAdaptor_Surface.hxx>
 #include <TopExp_Explorer.hxx>
@@ -30,8 +33,31 @@
 namespace mitcad::cmd {
 namespace {
 
+// New Body and New Component raise the profiles as Raise does and make the
+// raised shape a body of its own (mitcad#4633).
+const QString kNewBodyMode = QStringLiteral("new_body");
+const QString kNewComponentMode = QStringLiteral("new_component");
 const Choices kModes = {{QStringLiteral("raise"), QStringLiteral("Raise")},
-                        {QStringLiteral("sink"), QStringLiteral("Sink")}};
+                        {QStringLiteral("sink"), QStringLiteral("Sink")},
+                        {kNewBodyMode, QStringLiteral("New Body")},
+                        {kNewComponentMode, QStringLiteral("New Component")}};
+
+// Whether the raised shape is a body of its own, joining and cutting none.
+bool makesBody(const CommandState& state) {
+  const QString mode = state.choice(QStringLiteral("mode"));
+  return mode == kNewBodyMode || mode == kNewComponentMode;
+}
+
+// A definition's further faces (`more_faces`, mitcad#4633) as face
+// references on the body of its `face`.
+QVector<QJsonValue> moreFaceRefs(const QJsonObject& feature) {
+  QVector<QJsonValue> refs;
+  const QJsonValue body = feature.value(QStringLiteral("face")).toObject().value(QStringLiteral("body"));
+  for (const QJsonValue& name : feature.value(QStringLiteral("more_faces")).toArray()) {
+    refs.append(QJsonObject{{QStringLiteral("body"), body}, {QStringLiteral("face"), name}});
+  }
+  return refs;
+}
 
 // How the profiles go onto a cylinder or a cone: wrapped by their lengths
 // (mitcad#458, cones mitcad#473), or projected (mitcad#1091).
@@ -39,9 +65,11 @@ const QString kWrap = QStringLiteral("wrap");
 const QString kProjection = QStringLiteral("projection");
 const Choices kMethods = {{kWrap, QStringLiteral("Wrap")}, {kProjection, QStringLiteral("Projection")}};
 
+// One cylindrical or conical face; several faces are always projected
+// (mitcad#4633).
 bool wrappable(const Selection& face) {
-  return !face.isEmpty() && (face.first().geometry == QStringLiteral("cylinder") ||
-                             face.first().geometry == QStringLiteral("cone"));
+  return face.size() == 1 && (face.first().geometry == QStringLiteral("cylinder") ||
+                              face.first().geometry == QStringLiteral("cone"));
 }
 
 // Whether the profiles are wrapped: a cylinder or a cone with Wrap chosen.
@@ -83,23 +111,27 @@ bool offsetsApply(const CommandState& state) {
   return wraps(state) || (state.checked(kCurvedProfile) && state.items(QStringLiteral("face")).isEmpty());
 }
 
-// Whether the profiles are projected: a face that is neither planar,
-// cylindrical nor conical, a cylinder or cone with Projection chosen, or a
-// planar face projected along a picked direction.
+// Whether the profiles are projected: several faces (mitcad#4633), a face
+// that is neither planar, cylindrical nor conical, a cylinder or cone with
+// Projection chosen, or a planar face projected along a picked direction.
 bool projects(const CommandState& state) {
   const Selection& face = state.items(QStringLiteral("face"));
   if (face.isEmpty() || wraps(state)) {
     return false;
   }
-  return face.first().geometry != QStringLiteral("plane") || !state.items(QStringLiteral("direction")).isEmpty();
+  return face.size() > 1 || face.first().geometry != QStringLiteral("plane") ||
+         !state.items(QStringLiteral("direction")).isEmpty();
 }
 
 // Where the profiles go, for the log: "a planar face", "a cylindrical
-// face, wrapped", "a face (sphere), projected".
+// face, wrapped", "a face (sphere), projected", "3 faces, projected".
 QString placement(const CommandState& state) {
   const Selection& face = state.items(QStringLiteral("face"));
   if (face.isEmpty()) {
     return QStringLiteral("the sketch plane");
+  }
+  if (face.size() > 1) {
+    return QStringLiteral("%1 faces, projected").arg(face.size());
   }
   const QString geometry = face.first().geometry;
   if (projects(state)) {
@@ -378,8 +410,10 @@ CommandDef embossCommand(const CommandContext& context) {
             return QString();
           })
           .withOnChange([](CommandState& state, const CommandContext& model) { followCurvedProfile(state, model); }),
-      selectionInput(QStringLiteral("face"), QObject::tr("Face"), SelectKind::Face, 0, 1)
-          .withTooltip(QObject::tr("The face to emboss: planar, wrapped (cylinder, cone) or projected; none: sketch plane"))
+      // Several faces of one body take the profiles projected onto them
+      // together (mitcad#4633); a wrap and a planar face take one.
+      selectionInput(QStringLiteral("face"), QObject::tr("Face"), SelectKind::Face, 0, 0)
+          .withTooltip(QObject::tr("The face to emboss, or faces of one body to project onto; none: sketch plane"))
           .withoutMeshes(),
       choiceInput(QStringLiteral("method"), QObject::tr("Method"), kMethods, kWrap)
           .withTooltip(QObject::tr("Wrap keeps the profiles' lengths around the face; Projection projects them onto it"))
@@ -396,7 +430,7 @@ CommandDef embossCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Tilts the walls from the face's normals; positive widens the profiles away from the face"))
           .withManipulator(taperHandle),
       choiceInput(QStringLiteral("mode"), QObject::tr("Raise or Sink"), kModes, QStringLiteral("raise"))
-          .withTooltip(QObject::tr("Out of the material (joined) or into it (cut)")),
+          .withTooltip(QObject::tr("Raised and joined, sunk and cut, or raised as a new body or component")),
       valueInput(kAlong, QObject::tr("Along Axis"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Moves the profiles along the face's axis; on a free-form face, along its straight lines"))
           .withManipulator(alongHandle)
@@ -412,7 +446,9 @@ CommandDef embossCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("objects"), QObject::tr("Objects"), SelectKind::Body, 0, 0)
           .withTooltip(QObject::tr("The bodies it joins or cuts; none: the face's body, or all"))
           .withoutMeshes()
-          .withTargetScope(), // none picked: every eligible body (mitcad#3545)
+          .withTargetScope() // none picked: every eligible body (mitcad#3545)
+          // A new body or component joins and cuts none (mitcad#4633).
+          .withVisible([](const CommandState& s) { return !makesBody(s); }),
   };
   def.init = [](CommandState& state, const CommandContext& model) {
     newestProfile(state, model);
@@ -445,6 +481,17 @@ CommandDef embossCommand(const CommandContext& context) {
     }
     if (!face.isEmpty()) {
       result.def.insert(QStringLiteral("face"), face.first().reference());
+      // Further faces of the same body (mitcad#4633), by name.
+      if (face.size() > 1) {
+        QJsonArray more;
+        for (int i = 1; i < face.size(); ++i) {
+          if (face[i].owner != face.first().owner || face[i].occurrence != face.first().occurrence) {
+            return Built::failure(QObject::tr("Select faces of one body."), QStringLiteral("face"));
+          }
+          more.append(face[i].name);
+        }
+        result.def.insert(QStringLiteral("more_faces"), more);
+      }
       // A cylinder or a cone takes the projection only when asked; other
       // faces take it by themselves (a planar one along a direction).
       if (wrappable(face) && !wraps(state)) {
@@ -463,11 +510,12 @@ CommandDef embossCommand(const CommandContext& context) {
         }
       }
     }
-    if (state.choice(QStringLiteral("mode")) == QStringLiteral("sink")) {
-      result.def.insert(QStringLiteral("mode"), QStringLiteral("sink"));
+    const QString mode = state.choice(QStringLiteral("mode"));
+    if (mode != QStringLiteral("raise")) {
+      result.def.insert(QStringLiteral("mode"), mode);
     }
     const Selection& objects = state.items(QStringLiteral("objects"));
-    if (!objects.isEmpty()) {
+    if (!objects.isEmpty() && !makesBody(state)) {
       result.def.insert(QStringLiteral("participants"), bodyUids(objects));
     }
     return result;
@@ -478,7 +526,15 @@ CommandDef embossCommand(const CommandContext& context) {
     followCurvedProfile(state, context);
     const SelectionItem face = itemOf(feature.value(QStringLiteral("face")), context);
     if (face.isValid()) {
-      state.setItems(QStringLiteral("face"), {face});
+      // The further faces of its body (mitcad#4633) after it.
+      Selection faces{face};
+      for (const QJsonValue& ref : moreFaceRefs(feature)) {
+        const SelectionItem more = itemOf(ref, context);
+        if (more.isValid()) {
+          faces.append(more);
+        }
+      }
+      state.setItems(QStringLiteral("face"), faces);
     }
     const bool projected = feature.value(QStringLiteral("projection")).toBool(false) ||
                            feature.contains(QStringLiteral("direction"));
@@ -501,6 +557,11 @@ CommandDef embossCommand(const CommandContext& context) {
     for (const QString& key : {QStringLiteral("face"), QStringLiteral("direction")}) {
       const QJsonValue ref = feature.value(key);
       if (!ref.isUndefined() && !ref.isNull() && !isShowable(ref, context)) {
+        return false;
+      }
+    }
+    for (const QJsonValue& ref : moreFaceRefs(feature)) {
+      if (!isShowable(ref, context)) {
         return false;
       }
     }

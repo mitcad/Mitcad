@@ -32,6 +32,14 @@
 //! taper; wrapped, the top's boundary moves within the top surface by
 //! `depth tan(taper)`; projected, the region moves so in the sketch plane
 //! before it is projected onto the face and grown (the kernel's specs).
+//!
+//! Several faces (mitcad#4633): `more_faces`, further faces of the face's
+//! body, take the profiles projected onto all of them together, so that a
+//! profile may cross the edges between them (a revolved free-form body's
+//! faces); the raised or sunk shape follows each face's normals and is one
+//! solid. A wrap and a planar face keep taking one face. The modes
+//! `new_body` and `new_component` make the raised shape a body or a
+//! component of its own instead of joining it.
 
 use std::borrow::Cow;
 
@@ -41,6 +49,7 @@ use super::extrude::{
     Operation, ProfileRef, apply_operation, check_participants, check_profiles, participant_bodies,
     profile_references, profile_regions_on_faces, profile_set,
 };
+use super::face_refs::{add_faces, check_faces};
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::reference::FaceRef;
@@ -55,9 +64,11 @@ use crate::kernel::{
 };
 use crate::parameters::ParamId;
 use crate::profile::{ProfileRegion, SketchFrame};
+use crate::topo::FaceName;
 use mitcad_vec3::{add, dot, scale, sub, unit};
 
-/// Whether the profiles stand up from the face or go down into it.
+/// Whether the profiles stand up from the face or go down into it, and
+/// what becomes of the raised shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EmbossMode {
@@ -66,6 +77,12 @@ pub enum EmbossMode {
     Raise,
     /// Into the material, cut from the body.
     Sink,
+    /// Out of the material as a raise, made a body of its own; the face's
+    /// body is left as it is (mitcad#4633).
+    NewBody,
+    /// Out of the material as a raise, made a body of a new component
+    /// (mitcad#4633).
+    NewComponent,
 }
 
 impl EmbossMode {
@@ -73,11 +90,18 @@ impl EmbossMode {
         *self == Self::Raise
     }
 
+    /// Whether the profiles go out of the material (every mode but Sink).
+    pub fn raises(self) -> bool {
+        self != Self::Sink
+    }
+
     /// The operation the tool takes part in.
     pub fn operation(self) -> Operation {
         match self {
             Self::Raise => Operation::Join,
             Self::Sink => Operation::Cut,
+            Self::NewBody => Operation::NewBody,
+            Self::NewComponent => Operation::NewComponent,
         }
     }
 }
@@ -130,6 +154,11 @@ pub struct EmbossDef<P = ParamId> {
     /// taper; absent: 0, the walls along the normals.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub taper_angle: Option<P>,
+    /// Further faces of the face's body (mitcad#4633) the profiles are
+    /// projected onto together with `face`: a profile may cross the edges
+    /// between them. Implies the projection; empty: `face` alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more_faces: Vec<FaceName>,
 }
 
 impl<P> EmbossDef<P> {
@@ -149,18 +178,23 @@ impl<P> EmbossDef<P> {
             around_angle: option,
             rotation_angle: option,
             taper_angle: option,
+            more_faces: clone,
         }
     }
 
     /// Whether the profiles are projected whatever the face (a planar,
-    /// cylindrical or conical face otherwise takes them its own way).
+    /// cylindrical or conical face otherwise takes them its own way);
+    /// several faces always take them so (mitcad#4633).
     fn projects(&self) -> bool {
-        self.projection || self.direction.is_some()
+        self.projection || self.direction.is_some() || !self.more_faces.is_empty()
     }
 
-    /// The bodies it works on when none are listed: the face's.
+    /// The bodies it works on when none are listed: the face's; none for a
+    /// new body or component.
     fn default_participants(&self) -> Vec<BodyUid> {
-        if self.participants.is_empty() {
+        if self.mode.operation().makes_bodies() {
+            Vec::new()
+        } else if self.participants.is_empty() {
             self.face.iter().map(|f| f.body).collect()
         } else {
             self.participants.clone()
@@ -175,6 +209,7 @@ impl FeatureInfo for EmbossDef {
         if let Some(face) = &self.face {
             face.add_references(&mut references);
         }
+        add_faces(&mut references, &self.more_faces);
         for body in &self.participants {
             references.body(*body);
         }
@@ -188,6 +223,13 @@ impl FeatureInfo for EmbossDef {
         check_profiles(ctx, &self.profiles)?;
         if let Some(face) = &self.face {
             face.check(ctx)?;
+            if !self.more_faces.is_empty() {
+                // Each face of the body once (mitcad#4633).
+                let all: Vec<FaceName> = std::iter::once(face.face.clone())
+                    .chain(self.more_faces.iter().cloned())
+                    .collect();
+                check_faces(ctx, &all, "faces to emboss")?;
+            }
         } else if self.projects() {
             return Err(
                 "a projected emboss needs the face to project the profiles onto".to_owned(),
@@ -241,6 +283,10 @@ impl FeatureInfo for EmbossDef {
     fn profiles(&self) -> &[ProfileRef] {
         &self.profiles
     }
+
+    fn new_component(&self) -> bool {
+        self.mode == EmbossMode::NewComponent
+    }
 }
 
 impl<K: Kernel> Evaluate<K> for EmbossDef {
@@ -274,7 +320,7 @@ impl<K: Kernel> Evaluate<K> for EmbossDef {
                         .to_owned(),
                 );
             }
-            let raise = self.mode == EmbossMode::Raise;
+            let raise = self.mode.raises();
             // A general cone or cylinder (mitcad#4290) is mapped by the
             // sketch points themselves: the offsets move the profiles in
             // its development (mitcad#4312).
@@ -635,7 +681,7 @@ impl EmbossDef {
         taper: f64,
     ) -> Result<K::Shape, String> {
         let normal = frame.normal();
-        let raise = self.mode == EmbossMode::Raise;
+        let raise = self.mode.raises();
         // Along Axis, Around and Rotation move wrapped profiles only.
         let unwrapped = || {
             if offsets.is_zero() {
@@ -732,24 +778,51 @@ impl EmbossDef {
         }
         let shape = ctx.surface_body(face.body)?;
         let found = ctx.face_on(face.body, &shape, &face.face)?;
+        // The further faces of the same body (mitcad#4633), followed as the
+        // first one is when the body changes.
+        let more = ctx.faces_on(face.body, &shape, &self.more_faces)?;
         let spec = EmbossProjectSpec {
             feature: ctx.uid,
             frame,
             regions,
             body: &shape,
             face: &found,
+            more_faces: &more,
             direction,
             depth: if raise { depth } else { -depth },
             taper,
         };
         ctx.kernel.projected_emboss(&spec).map_err(|e| {
             let inner = crate::notice::FeatureError::from_text(&e.to_string());
+            let (message, detail) = if self.more_faces.is_empty() {
+                (
+                    format!("to project onto the face: {}", inner.message),
+                    format!("to project onto face {}: {}", face.face, inner.agent_text()),
+                )
+            } else {
+                let names: Vec<String> = std::iter::once(&face.face)
+                    .chain(&self.more_faces)
+                    .map(ToString::to_string)
+                    .collect();
+                (
+                    format!("to project onto the faces: {}", inner.message),
+                    format!(
+                        "to project onto faces {}: {}",
+                        names.join(", "),
+                        inner.agent_text()
+                    ),
+                )
+            };
             crate::notice::FeatureError {
-                message: format!("to project onto the face: {}", inner.message),
-                detail: format!("to project onto face {}: {}", face.face, inner.agent_text()),
+                message,
+                detail,
                 places: inner.places,
             }
-            .at(crate::notice::NoticePlace::face(face.face.to_string()))
+            .with_places(
+                std::iter::once(&face.face)
+                    .chain(&self.more_faces)
+                    .map(|name| crate::notice::NoticePlace::face(name.to_string())),
+            )
             .text()
         })
     }

@@ -6,7 +6,7 @@
 
 use super::*;
 use mitcad_import_replay::internal::suppressed::{
-    ROLLED_BACK_UNCHECKED, SUPPRESSED_UNCHECKED, SuppressedReport,
+    CLOSED_RUNS_BREAK, ROLLED_BACK_UNCHECKED, SUPPRESSED_UNCHECKED, SuppressedReport,
 };
 use mitcad_model_api::DocumentApi;
 
@@ -1055,4 +1055,321 @@ fn a_rolled_back_pattern_repeats_a_rolled_back_fillet_on_its_copies() {
         "{:?}: {text}",
         shapes(&doc)
     );
+}
+
+/// A thread suppressed in the file through the extrusion it depends on
+/// (mitcad#4532: a reported plate's tapped holes, whose cut is suppressed).
+/// No state of the file holds the extrusion's faces, so the decoder gives
+/// the thread's face by its names only: the side face the extrusion's
+/// operation 314 named 4, swept from the sketch's c0. With the extrusion's
+/// closed run built again the name leads to the extrusion's side face, and
+/// the thread comes in suppressed with its definition on it. Without the
+/// extrusion's side face names it stays a placeholder whose note says why.
+#[test]
+fn a_thread_suppressed_through_its_extrusion_finds_its_face_by_its_name() {
+    let import = |names: bool| {
+        let mut plate = extrude(1, 0, "NewBodyFeatureOperation", "d2");
+        plate["_f3d"]["ops"] = json!([301, 302]);
+        let mut pin = suppressed_extrude(3, 2, "NewBodyFeatureOperation", 10.0, "000100");
+        pin["_f3d"]["ops"] = json!([314, 315]);
+        if names {
+            pin["detail"]["_f3d_side_faces"] =
+                json!([{"tag": "4", "id": "c0", "sketch_timeline_index": 2}]);
+        }
+        let info = json!({"_type": "ThreadInfo", "threadType": "ISO Metric profile",
+            "threadDesignation": "M10x1.5", "threadClass": "6g", "isInternal": false});
+        let mut thread = thread_item(5, info, true, 1.0, [0.0; 3]);
+        thread["detail"]["inputCylindricalFaces"] = json!([{
+            "kind": "face", "objectType": "BRepFace",
+            "_f3d": {"recipe": "bounded_face",
+                     "entities": [[{"tag": "4", "kind": 0, "ops": [314]}],
+                                  [{"tag": "1", "kind": 0, "ops": [301]}],
+                                  [{"tag": "2", "kind": 0, "ops": [301]}]],
+                     "found": "the face is not in the history state"}}]);
+        thread["_f3d"] = json!({"result_no": -1, "flags": "010000", "ops": [316]});
+        let items = vec![
+            rectangle_sketch(0),
+            plate,
+            circle_sketch(2),
+            pin,
+            // A sketch that is not suppressed closes the extrusion's run.
+            rectangle_sketch(4),
+            thread,
+        ];
+        let mut doc = Document::new(TestKernel {
+            face_listing: true,
+            ..TestKernel::default()
+        });
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        (doc, report)
+    };
+    let (mut doc, report) = import(true);
+    let text = report.text();
+    let thread = &report.items[5];
+    assert_eq!(thread.outcome, Outcome::Parametric, "{text}");
+    assert!(
+        thread
+            .note
+            .as_deref()
+            .is_some_and(|n| n.starts_with(SUPPRESSED_UNCHECKED)),
+        "{text}"
+    );
+    assert_eq!(report.suppressed.suppressed_as_features, 2, "{text}");
+    assert_eq!(report.suppressed.suppressed_as_placeholders, 0, "{text}");
+    assert_eq!(report.suppressed.suppressed_indirectly, 1, "{text}");
+    let pin: FeatureUid = report.items[3].features[0].parse().unwrap();
+    let uid: FeatureUid = thread.features[0].parse().unwrap();
+    for f in [pin, uid] {
+        assert!(doc.feature(f).unwrap().suppressed, "{f}: {text}");
+    }
+    let entry = timeline_item(&doc, "Thread5");
+    assert_eq!(entry["type"], "thread", "{entry}");
+    let query = json!({"query": "feature", "uid": uid.to_string()}).to_string();
+    let answer: Value = serde_json::from_str(&doc.query(&query).unwrap()).unwrap();
+    let face = answer["def"]["faces"][0]["face"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(face.starts_with(&format!("{pin}:side(c")), "{answer}");
+    assert!(report.warnings.is_empty(), "{text}");
+    // Both unsuppressed, the thread builds on the extrusion's side face.
+    doc.set_suppressed_many(&[pin, uid], false).unwrap();
+    let entry = timeline_item(&doc, "Thread5");
+    assert_eq!(entry["status"], "ok", "{entry}");
+
+    // Without the names of the extrusion's side faces nothing leads to the
+    // face: a placeholder, its note in words.
+    let (doc, report) = import(false);
+    let text = report.text();
+    let thread = &report.items[5];
+    assert_eq!(thread.outcome, Outcome::Skipped, "{text}");
+    assert!(
+        thread.note.as_deref().is_some_and(|n| n.contains(
+            "no state stored in the file holds it, and no face built here is the one its name gives"
+        ) && n
+            .ends_with("(suppressed through an item it depends on)")),
+        "{text}"
+    );
+    assert_eq!(timeline_item(&doc, "Thread5")["type"], "placeholder");
+}
+
+/// A suppressed cut tried with a join suppressed before it built again,
+/// where a join that is not suppressed between them fails on the joined
+/// body (mitcad#4795: a reported design's suppressed join was retried
+/// with a fillet suppressed 120 items before it built again, which rebuilt
+/// every feature after the fillet for 114 to 190 s before it found that
+/// they did not all build): the retry gives up at that join, the cut is
+/// not tried there, and its placeholder's note says why in words.
+#[test]
+fn a_retry_with_the_closed_runs_built_again_gives_up_where_a_feature_fails() {
+    let items = || {
+        vec![
+            rectangle_sketch(0),
+            extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+            rectangle_beside(2),
+            // The join beside the block, suppressed in the file.
+            suppressed_extrude(3, 2, "JoinFeatureOperation", 30.0, "000100"),
+            // A sketch that is not suppressed closes the join's run.
+            rectangle_sketch(4),
+            // A join that is not suppressed, on the body the join before
+            // it would change.
+            extrude(5, 0, "JoinFeatureOperation", "d2"),
+            // The cut beside the block, into the suppressed join's material
+            // only.
+            suppressed_extrude(6, 2, "CutFeatureOperation", 5.0, "000100"),
+        ]
+    };
+    let import = |fail_targets: &[String]| {
+        let kernel = TestKernel::default();
+        // (A cut whose tool's bounds miss a body's cuts into no body.)
+        kernel.mock.cuts_by_bounds.set(true);
+        kernel
+            .mock
+            .boolean_fail_targets
+            .borrow_mut()
+            .extend(fail_targets.iter().cloned());
+        let mut doc = Document::new(kernel);
+        let started = std::time::Instant::now();
+        let report = import_design(
+            &mut doc,
+            &timeline_dump(items()),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        (doc, report, started.elapsed())
+    };
+    // Where the join after the suppressed one builds on the joined body,
+    // the cut comes in with the suppressed join (mitcad#4177).
+    let (mut doc, report, _) = import(&[]);
+    let text = report.text();
+    assert_eq!(report.items[6].outcome, Outcome::Parametric, "{text}");
+    assert_eq!(report.suppressed.suppressed_as_features, 2, "{text}");
+    // The body the join after it takes when the suppressed join is built:
+    // the booleans on it fail below.
+    let join: FeatureUid = report.items[3].features[0].parse().unwrap();
+    let after: FeatureUid = report.items[5].features[0].parse().unwrap();
+    doc.set_suppressed(join, false).unwrap();
+    let at = doc.features().position(|f| f.uid == after).unwrap();
+    doc.set_marker(at).unwrap();
+    let joined: Vec<String> = doc
+        .bodies()
+        .iter()
+        .map(|b| b.shape.history.clone())
+        .collect();
+    assert!(!joined.is_empty());
+
+    let (doc, report, time) = import(&joined);
+    let text = report.text();
+    let cut = &report.items[6];
+    assert_eq!(cut.outcome, Outcome::Skipped, "{text}");
+    let note = cut.note.as_deref().unwrap_or_default();
+    assert!(
+        note.contains("does not cut into any participant body")
+            && note.ends_with(&format!("; {CLOSED_RUNS_BREAK}")),
+        "{text}"
+    );
+    assert_eq!(timeline_item(&doc, "Extrude6")["type"], "placeholder");
+    // The suppressed join stays a suppressed feature with its definition,
+    // and the join after it builds as before.
+    let join = &report.items[3];
+    assert_eq!(join.outcome, Outcome::Parametric, "{text}");
+    let uid: FeatureUid = join.features[0].parse().unwrap();
+    assert!(doc.feature(uid).unwrap().suppressed, "{text}");
+    assert_eq!(report.items[5].outcome, Outcome::Parametric, "{text}");
+    assert_eq!(timeline_item(&doc, "Extrude5")["status"], "ok");
+    assert_eq!(report.suppressed.suppressed_as_features, 1, "{text}");
+    assert_eq!(report.suppressed.suppressed_as_placeholders, 1, "{text}");
+    assert!(report.warnings.is_empty(), "{text}");
+    // The bodies as without the suppressed join and cut.
+    assert!(
+        (volume(&doc)
+            - volume_of(vec![
+                rectangle_sketch(0),
+                extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+                extrude(5, 0, "JoinFeatureOperation", "d2"),
+            ]))
+        .abs()
+            < 1e-9,
+        "{text}"
+    );
+    // (A synthetic design of seven items on the mock kernel: well within
+    // a second; the reported one's retry took minutes.)
+    mitcad_test_time::assert_within("the import", time, std::time::Duration::from_secs(10));
+}
+
+/// The design of
+/// `a_retry_with_the_closed_runs_built_again_gives_up_where_a_feature_fails`
+/// with its suppressed cut in another component, Plate, into no body of its
+/// own (mitcad#4795: a reported design's suppressed join into a lid was
+/// retried with a fillet of the box suppressed 120 items before it built
+/// again): the suppressed join of the root changes no body the cut reads,
+/// so the cut is not tried with it built again; the join after it in the
+/// root, which fails on the joined body, is not rebuilt, and the cut's
+/// placeholder gives the reason its definition did not build.
+#[test]
+fn a_retry_with_the_closed_runs_leaves_out_those_in_components_the_item_does_not_read() {
+    let owned = |mut item: Value, owner: u64| {
+        item["_f3d"]["component"] = json!(owner);
+        item
+    };
+    let items = || {
+        vec![
+            owned(rectangle_sketch(0), 3),
+            owned(extrude(1, 0, "NewBodyFeatureOperation", "d2"), 3),
+            owned(rectangle_beside(2), 3),
+            // The join beside the root's block, suppressed in the file.
+            owned(
+                suppressed_extrude(3, 2, "JoinFeatureOperation", 30.0, "000100"),
+                3,
+            ),
+            // A sketch that is not suppressed closes the join's run.
+            owned(rectangle_sketch(4), 3),
+            // A join that is not suppressed, on the body the suppressed
+            // join would change.
+            owned(extrude(5, 0, "JoinFeatureOperation", "d2"), 3),
+            // Plate's block, and a cut beside it suppressed in the file.
+            owned(rectangle_sketch(6), 10),
+            owned(extrude(7, 6, "NewBodyFeatureOperation", "d2"), 10),
+            owned(rectangle_beside(8), 10),
+            owned(
+                suppressed_extrude(9, 8, "CutFeatureOperation", 5.0, "000100"),
+                10,
+            ),
+        ]
+    };
+    let dump = || {
+        let mut value: Value = serde_json::to_value(timeline_dump(items())).unwrap();
+        value["document"] = json!({"root_component": "Assembly"});
+        value["components"] = json!([
+            {"name": "Assembly", "is_root": true, "_f3d": {"object_id": 3}},
+            {"name": "Plate", "_f3d": {"object_id": 10}}]);
+        value["occurrences"] = json!([
+            {"component": "Plate", "_f3d": {"component_object": 10},
+             "transform": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0],
+                           [0.0, 0.0, 0.0, 1.0]]}]);
+        Dump::from_json(&value.to_string()).unwrap()
+    };
+    let import = |fail_targets: &[String]| {
+        let kernel = TestKernel::default();
+        // (A cut whose tool's bounds miss a body's cuts into no body.)
+        kernel.mock.cuts_by_bounds.set(true);
+        kernel
+            .mock
+            .boolean_fail_targets
+            .borrow_mut()
+            .extend(fail_targets.iter().cloned());
+        let mut doc = Document::new(kernel);
+        let started = std::time::Instant::now();
+        let report = import_design(&mut doc, &dump(), &mut NoGeometry, &Options::default());
+        (doc, report, started.elapsed())
+    };
+    // The body the join after the suppressed one takes when that one is
+    // built: the booleans on it fail below.
+    let (mut doc, report, _) = import(&[]);
+    let text = report.text();
+    assert_eq!(
+        report.items[9].component.as_deref(),
+        Some("Plate"),
+        "{text}"
+    );
+    assert_eq!(report.items[3].component, None, "{text}");
+    let join: FeatureUid = report.items[3].features[0].parse().unwrap();
+    let after: FeatureUid = report.items[5].features[0].parse().unwrap();
+    doc.set_suppressed(join, false).unwrap();
+    let at = doc.features().position(|f| f.uid == after).unwrap();
+    doc.set_marker(at).unwrap();
+    let joined: Vec<String> = doc
+        .bodies()
+        .iter()
+        .map(|b| b.shape.history.clone())
+        .collect();
+    assert!(!joined.is_empty());
+
+    let (doc, report, time) = import(&joined);
+    let text = report.text();
+    let cut = &report.items[9];
+    assert_eq!(cut.outcome, Outcome::Skipped, "{text}");
+    let note = cut.note.as_deref().unwrap_or_default();
+    // (Built again, the join after the suppressed one would have failed:
+    // the note would end with CLOSED_RUNS_BREAK.)
+    assert!(
+        note.contains("does not cut into any participant body")
+            && !note.contains("items suppressed in the file before it"),
+        "{text}"
+    );
+    let join = &report.items[3];
+    assert_eq!(join.outcome, Outcome::Parametric, "{text}");
+    let uid: FeatureUid = join.features[0].parse().unwrap();
+    assert!(doc.feature(uid).unwrap().suppressed, "{text}");
+    for i in [5, 7] {
+        assert_eq!(report.items[i].outcome, Outcome::Parametric, "{i}: {text}");
+    }
+    assert_eq!(report.suppressed.suppressed_as_features, 1, "{text}");
+    assert_eq!(report.suppressed.suppressed_as_placeholders, 1, "{text}");
+    assert!(report.warnings.is_empty(), "{text}");
+    assert!(time.as_secs_f64() < 10.0, "{time:?}");
 }

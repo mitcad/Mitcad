@@ -127,6 +127,20 @@ pub(crate) fn has_display_size(def: &FeatureDef) -> bool {
 /// refused, so that a drag far out of the view stores no absurd size.
 const MAX_DATUM_DISPLAY_SIZE: f64 = 1.0e6;
 
+/// Whether `size` is a display size kept for the construction plane or axis
+/// `name`: finite, greater than 0 and at most [`MAX_DATUM_DISPLAY_SIZE`];
+/// None (none set) always is.
+pub(crate) fn check_display_size_value(name: &str, size: Option<f64>) -> Result<(), ModelError> {
+    match size {
+        Some(size) if !(size.is_finite() && size > 0.0 && size <= MAX_DATUM_DISPLAY_SIZE) => {
+            Err(invalid(format!(
+                "the display size of {name} must be greater than 0 and at most {MAX_DATUM_DISPLAY_SIZE} mm, got {size}"
+            )))
+        }
+        _ => Ok(()),
+    }
+}
+
 impl DocState {
     /// The sketches some feature uses (a profile, curves or points).
     /// Suppressed features and those after the timeline marker count too,
@@ -437,22 +451,9 @@ impl<K: Kernel> Document<K> {
         uid: FeatureUid,
         size: Option<f64>,
     ) -> Result<(), ModelError> {
+        self.check_datum_display_size(uid, size)?;
         let position = self.state.require(uid)?;
         let entry = &self.state.features[position];
-        if !has_display_size(&entry.def) {
-            return Err(invalid(format!(
-                "{} has no display size: only construction planes and axes are resized",
-                entry.name
-            )));
-        }
-        if let Some(size) = size
-            && !(size.is_finite() && size > 0.0 && size <= MAX_DATUM_DISPLAY_SIZE)
-        {
-            return Err(invalid(format!(
-                "the display size of {} must be greater than 0 and at most {MAX_DATUM_DISPLAY_SIZE} mm, got {size}",
-                entry.name
-            )));
-        }
         if self.state.datum_display_sizes.get(&uid).copied() == size {
             return Ok(());
         }
@@ -462,6 +463,81 @@ impl<K: Kernel> Document<K> {
                 Some(size) => state.datum_display_sizes.insert(uid, size),
                 None => state.datum_display_sizes.remove(&uid),
             };
+            Ok((label, (), false))
+        })
+    }
+
+    /// Whether a feature takes `size` as its display size
+    /// ([`Self::set_datum_display_size`]): a construction plane or axis,
+    /// and a size that is finite, greater than 0 and at most a kilometre
+    /// (None always). The refusal says which.
+    pub fn check_datum_display_size(
+        &self,
+        uid: FeatureUid,
+        size: Option<f64>,
+    ) -> Result<(), ModelError> {
+        let position = self.state.require(uid)?;
+        let entry = &self.state.features[position];
+        if !has_display_size(&entry.def) {
+            return Err(invalid(format!(
+                "{} has no display size: only construction planes and axes are resized",
+                entry.name
+            )));
+        }
+        check_display_size_value(&entry.name, size)
+    }
+
+    /// Whether `size` is a display size a construction plane or axis keeps,
+    /// before it is added (mitcad#4634: `add_feature`'s `display_size`):
+    /// finite, greater than 0 and at most a kilometre. `what` names it in
+    /// the refusal ("the new plane").
+    pub fn check_display_size_value(
+        &self,
+        what: &str,
+        size: Option<f64>,
+    ) -> Result<(), ModelError> {
+        check_display_size_value(what, size)
+    }
+
+    /// Whether a construction plane or axis is drawn at a size on the
+    /// screen (Keep Screen Size, mitcad#4634): false when not set.
+    pub fn datum_screen_size(&self, uid: FeatureUid) -> bool {
+        self.state.datum_screen_sizes.contains(&uid)
+    }
+
+    /// Sets whether the application draws a construction plane or axis at a
+    /// size on the screen, whatever the zoom (Keep Screen Size,
+    /// mitcad#4634), instead of in millimetres. An undo step (`Keep Screen
+    /// Size Plane1`, `Model Size Plane1` when it goes off) unless nothing
+    /// changes; nothing is recomputed and the datum's geometry stays as it
+    /// is: only the view's drawing follows. Its display size
+    /// ([`Self::datum_display_size`]) is kept as it is, so that the drawing
+    /// in millimetres comes back when the switch goes off. Kept and saved
+    /// with the feature (`"screen_size": true`), forgotten when the feature
+    /// is deleted.
+    pub fn set_datum_screen_size(&mut self, uid: FeatureUid, on: bool) -> Result<(), ModelError> {
+        let position = self.state.require(uid)?;
+        let entry = &self.state.features[position];
+        if !has_display_size(&entry.def) {
+            return Err(invalid(format!(
+                "{} has no screen size: only construction planes and axes keep one",
+                entry.name
+            )));
+        }
+        if self.state.datum_screen_sizes.contains(&uid) == on {
+            return Ok(());
+        }
+        let label = if on {
+            format!("Keep Screen Size {}", entry.name)
+        } else {
+            format!("Model Size {}", entry.name)
+        };
+        self.apply_with(|state| {
+            if on {
+                state.datum_screen_sizes.insert(uid);
+            } else {
+                state.datum_screen_sizes.remove(&uid);
+            }
             Ok((label, (), false))
         })
     }

@@ -107,6 +107,7 @@ const SettingsRule kRules[] = {
     {"view/cubeProjection", "preferences", PathKind::None},
     {"view/cubeSize", "preferences", PathKind::None},
     {"view/cubeLabelHeight", "preferences", PathKind::None}, // mitcad#3131
+    {"view/cubeStyle", "preferences", PathKind::None},       // mitcad#4774
     {"view/focalLength", "preferences", PathKind::None},
     {"view/anaglyph", "preferences", PathKind::None},
     {"view/anaglyphFocalLength", "preferences", PathKind::None},
@@ -152,6 +153,8 @@ const SettingsRule kRules[] = {
     {"view/sketchPrecisionCross", "preferences", PathKind::None},       // mitcad#4442
     {"view/pointerWarnings/", "preferences", PathKind::None},           // mitcad#4510
     {"view/messageBandHints", "preferences", PathKind::None},           // mitcad#4535
+    {"view/selectionCard/", "preferences", PathKind::None},             // mitcad#4624
+    {"view/lights/", "preferences", PathKind::None},                    // mitcad#4698
     // The View menu.
     {"view/style", "preferences", PathKind::None},
     {"view/componentColors", "preferences", PathKind::None},
@@ -208,13 +211,18 @@ const SettingsRule kRules[] = {
     {"sketch/showViewportSize", "preferences", PathKind::None},
     {"sketch/hidePlanesWhileSketching", "preferences", PathKind::None}, // mitcad#3315
     {"sketch/showSketchPoints", "preferences", PathKind::None},         // mitcad#3625
+    {"sketch/showCenterPoints", "preferences", PathKind::None},         // mitcad#4705
     {"sketch/showAutoselectAfterSketching", "preferences", PathKind::None}, // mitcad#3797
     {"sketch/linkProjectedGeometry", "preferences", PathKind::None},        // mitcad#3836
     {"sketch/addConstraintsWhileDrawing", "preferences", PathKind::None},   // mitcad#4341
     {"sketch/profileFillColor", "preferences", PathKind::None},             // mitcad#4496
+    {"sketch/projectGeometryType", "preferences", PathKind::None},          // mitcad#4700
     {"sketch/profileFillOpacity", "preferences", PathKind::None},
     {"sketch/keepSelectionAfterConstraint", "preferences", PathKind::None}, // mitcad#4537
     {"sketch/projectedLineWidth", "preferences", PathKind::None}, // mitcad#4536
+    {"view/planeColor", "preferences", PathKind::None},           // mitcad#4680
+    {"sketch/constructionColor", "preferences", PathKind::None},
+    {"sketch/alignmentHintsPauseKey", "preferences", PathKind::None}, // mitcad#4771
     {"suppliers/region", "preferences", PathKind::None},
     {"suppliers/shops", "preferences", PathKind::None},
     {"assembly/jointComponent", "preferences", PathKind::None},
@@ -245,14 +253,11 @@ const SettingsRule kRules[] = {
     {"recentCommandOrder", "preferences", PathKind::None},
 
     // The ribbon's and panels' layout: the left column's split, the panels'
-    // and cards' widths, the command panels' lists of picks (mitcad#2064),
-    // the Configuration card's disclosure.
+    // and cards' widths, the Configuration card's disclosure. The command
+    // panels' lists of picks are not remembered (mitcad#4783).
     {"floating/leftSplit", "layout", PathKind::None},
     {"native/leftSplit", "layout", PathKind::None},
     {"commandPanel/dockWidth", "layout", PathKind::None},
-    {"commandPanel/picksShown", "layout", PathKind::None},
-    // The lists of an operation's target bodies (mitcad#3545).
-    {"commandPanel/targetPicksShown", "layout", PathKind::None},
     {"browser/cardWidth", "layout", PathKind::None},
     {"inspector/cardWidth", "layout", PathKind::None},
     {"projects/cardWidth", "layout", PathKind::None},

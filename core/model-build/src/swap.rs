@@ -84,11 +84,8 @@ impl<K: Kernel> SwapBuild<K> for Document<K> {
             return Err(refuse(format!("{label} is no fastener")));
         }
         let wood = source.meta.wood.is_some();
-        let kind = source
-            .meta
-            .wood
-            .as_ref()
-            .map_or("screw", |w| if w.kind == "nail" { "nail" } else { "screw" });
+        // A nail or a screw, for its warnings' whole messages (mitcad#4616).
+        let nail = source.meta.wood.as_ref().is_some_and(|w| w.kind == "nail");
         // The new part's frames, for a nut's or a screw's own frame.
         let mounts = if wood {
             BTreeMap::new()
@@ -195,7 +192,7 @@ impl<K: Kernel> SwapBuild<K> for Document<K> {
                     used.config = size.config.clone();
                     let mut driven = size.clone();
                     driven.length += self.wood_seat(&used)?.2;
-                    self.fastener_warnings(fastening, &driven, i, point, kind, &mut warnings);
+                    self.fastener_warnings(fastening, &driven, i, point, nail, &mut warnings);
                 }
                 (size.config.clone(), Some(size))
             } else {

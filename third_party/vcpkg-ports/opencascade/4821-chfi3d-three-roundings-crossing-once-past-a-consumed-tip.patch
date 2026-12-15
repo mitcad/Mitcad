@@ -1,0 +1,799 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: three roundings whose ends reach past one another, each pair's
+contacts crossing once on their common face, cut by one another to the
+point where the three blends meet (mitcad#4821, after mitcad#4570).
+
+A frame's corner of three tubes on axes at 60 degrees to each other, with a
+rod along the corner's axis of symmetry whose tip pokes past the tubes; the
+three edges between two tubes rounded together. Each rounding walks on past
+the rod's tip, which it consumes, until both its contacts reach the third
+tube's edges (port patch 4570's end); there each pair of roundings'
+contacts on their common tube cross once, with no common vertex. Every
+corner was computed, then the check of crossing blends
+(ChFi3d_StripeEdgeInter) refused the stripes ("fillets have too big
+radiuses"); trimCrossingStripes (port patch 0271) cuts only stripes whose
+contacts cross twice.
+
+- threeBlendsMeet, in ChFi3d_Builder::Compute after trimCrossingStripes:
+  for three open stripes not cut, dropped or riding, whose end SurfData lie
+  on common faces pairwise: the contacts of each pair cross once inside
+  both lines (contactsCrossOnce, in 3D: on a closed face the lines'
+  p-curves may lie in different periods), each stripe's two sides crossing
+  the other two's. The point T where the three blends meet
+  (blendsMeetAtOnePoint: Newton's steps over the three tangent planes, from
+  the middle of the crossings, within the patches), past both crossings of
+  each stripe towards its end. Each pair's intersection from T to its
+  crossing (blendsMeetFromTo: one blend's isolines cut by the other's
+  surface; from T, where the surfaces cross, to the crossing, where both
+  are tangent to the face), with its p-curves. Each stripe's end SurfData is
+  split at its crossings: the piece past them, on the same surface (one
+  face), has the two intersections as its sides, on no face, and ends in T
+  (a blend ending in a point of its surface, as ChFi3d_FilDS takes it). What
+  the corners at those ends put into the data structure goes: the ends'
+  curves and the curves of the faces between their points, their points,
+  and their p-curves on the blends. Nothing changes where a step fails.
+- After the stripes are in the data structure, each intersection's points
+  are made one and the curve runs from its start to its end, used the other
+  way on the blend whose piece runs against it (meetOnCurve, as for 0271).
+- ChFi3d_FilDS: a SurfData with both sides on no face whose contacts no
+  face of the spine holds (such a piece) takes its sides' transitions from
+  the piece before or after it on the same surface.
+
+On the synthetic corner (geometry.port.4821, the tubes' seams opposite the
+line facing the axis of symmetry) the three chains together are valid, 15
+faces, 170.8 mm3 added (57.4 for each chain alone); before, they failed.
+On the import's stored body before the design's rounding (OCCT lab): built,
+no faults beyond the body's own, the same tube faces as the file's result
+(their areas within 0.02 mm2), 170.8 mm3 added. The file's own blends are
+curvature continuous (their cross-section's radius 4.2 at the sides, 1.0 in
+the middle), which the import does not read for this design (mitcad#4821's
+follow-up): its result adds 104.6.
+
+With the tubes' seams at the crossings the walks are split there and the
+pairs are taken for blends overlapping on the face between their edges
+(OverlappingStripes): unchanged (a follow-up).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4821.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 90c7bb28..2ece0bc2 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -103,6 +103,9 @@
+ #include <Geom2dAPI_ProjectPointOnCurve.hxx>
+ #include <Geom2dInt_GInter.hxx>
+ #include <GeomAPI_IntCS.hxx>
++#include <GeomAPI_ExtremaCurveCurve.hxx>
++#include <math_Gauss.hxx>
++#include <math_Vector.hxx>
+ #include <GeomAPI_Interpolate.hxx>
+ #include <NCollection_HArray1.hxx>
+ #include <IntRes2d_IntersectionPoint.hxx>
+@@ -7520,6 +7523,541 @@ static void meetOnCurve(TopOpeBRepDS_DataStructure& DStr,
+   }
+ }
+ 
++// Three blends meeting at one point past their ends (mitcad#4821): a frame's
++// corner of three tubes, each edge between two tubes rounded, each rounding
++// walking on past the corner's tip until both its contacts reach the third
++// tube's edges. Each pair's contacts on their common tube cross once near
++// those ends, with no common vertex; past the crossings the three blends cut
++// one another along their pairwise intersections, which run from the
++// crossings to the one point where the three blends meet.
++
++// The crossing of the contacts of SurfDatas p and q on a face they share:
++// their lines' one common point X inside both (p's side kp at tp, q's side
++// kq at tq).
++static bool contactsCrossOnce(const TopOpeBRepDS_DataStructure&   DStr,
++                              const occ::handle<ChFiDS_SurfData>& p,
++                              const occ::handle<ChFiDS_SurfData>& q,
++                              const double                        tol3d,
++                              int&                                kp,
++                              int&                                kq,
++                              double&                             tp,
++                              double&                             tq,
++                              gp_Pnt&                             X)
++{
++  int aFound = 0;
++  for (int i = 1; i <= 2; i++)
++  {
++    for (int j = 1; j <= 2; j++)
++    {
++      if (p->Index(i) <= 0 || p->Index(i) != q->Index(j) || p->IsOnCurve(i) || q->IsOnCurve(j))
++      {
++        continue;
++      }
++      const ChFiDS_FaceInterference& FP = p->Interference(i);
++      const ChFiDS_FaceInterference& FQ = q->Interference(j);
++      if (FP.LineIndex() <= 0 || FQ.LineIndex() <= 0)
++      {
++        continue;
++      }
++      const occ::handle<Geom_Curve>& CP = DStr.Curve(FP.LineIndex()).Curve();
++      const occ::handle<Geom_Curve>& CQ = DStr.Curve(FQ.LineIndex()).Curve();
++      const double p1 = std::min(FP.FirstParameter(), FP.LastParameter());
++      const double p2 = std::max(FP.FirstParameter(), FP.LastParameter());
++      const double q1 = std::min(FQ.FirstParameter(), FQ.LastParameter());
++      const double q2 = std::max(FQ.FirstParameter(), FQ.LastParameter());
++      if (CP.IsNull() || CQ.IsNull() || p2 - p1 <= Precision::PConfusion() || q2 - q1 <= Precision::PConfusion())
++      {
++        continue;
++      }
++      // (In 3D: the contacts' p-curves on a closed face may lie in different
++      // periods.)
++      GeomAPI_ExtremaCurveCurve anEx(CP, CQ, p1, p2, q1, q2);
++      if (anEx.IsParallel())
++      {
++        return false;
++      }
++      const double mp = 1.e-6 * (p2 - p1) + Precision::PConfusion();
++      const double mq = 1.e-6 * (q2 - q1) + Precision::PConfusion();
++      for (int ie = 1; ie <= anEx.NbExtrema(); ie++)
++      {
++        if (anEx.Distance(ie) > 10. * tol3d)
++        {
++          continue;
++        }
++        double u = 0., v = 0.;
++        anEx.Parameters(ie, u, v);
++        gp_Pnt a, b;
++        anEx.Points(ie, a, b);
++        const gp_Pnt aX((a.XYZ() + b.XYZ()) / 2.);
++        if (aFound > 0 && aX.Distance(X) <= 10. * tol3d)
++        {
++          continue; // (the same crossing twice)
++        }
++        if (u <= p1 + mp || u >= p2 - mp || v <= q1 + mq || v >= q2 - mq)
++        {
++          return false; // (a touch at an end)
++        }
++        aFound++;
++        kp = i;
++        kq = j;
++        tp = u;
++        tq = v;
++        X  = aX;
++      }
++    }
++  }
++  return aFound == 1;
++}
++
++// The coordinate along the spine of point uv of SurfData Fd's surface (along
++// its lines there), growing from its first section towards its last.
++static double alongSpine(const occ::handle<ChFiDS_SurfData>& Fd, const gp_Pnt2d& uv)
++{
++  const ChFiDS_FaceInterference& FI = Fd->Interference(1);
++  const gp_Pnt2d a = FI.PCurveOnSurf()->Value(FI.FirstParameter());
++  const gp_Pnt2d b = FI.PCurveOnSurf()->Value(FI.LastParameter());
++  const bool     alongU = std::abs(b.X() - a.X()) >= std::abs(b.Y() - a.Y());
++  const double   aWay   = alongU ? b.X() - a.X() : b.Y() - a.Y();
++  return (alongU ? uv.X() : uv.Y()) * (aWay >= 0. ? 1. : -1.);
++}
++
++// The point T where the blends of SurfDatas F[0], F[1] and F[2] meet, from
++// T as given (Newton's steps over the planes tangent to the three surfaces at
++// T's projections within their patches; within theReach of it), and its
++// parameters on each.
++static bool blendsMeetAtOnePoint(const TopOpeBRepDS_DataStructure& DStr,
++                                 const occ::handle<ChFiDS_SurfData> F[3],
++                                 const double                      tol3d,
++                                 const double                      theReach,
++                                 gp_Pnt&                           T,
++                                 gp_Pnt2d                          uv[3])
++{
++  const gp_Pnt aFrom = T;
++  for (int iter = 0; iter < 30; iter++)
++  {
++    gp_XYZ N[3];
++    double d[3];
++    double aWorst = 0.;
++    for (int s = 0; s < 3; s++)
++    {
++      const occ::handle<Geom_Surface>& GS = DStr.Surface(F[s]->Surf()).Surface();
++      double                           u1, u2, v1, v2;
++      patchBox(F[s], u1, u2, v1, v2);
++      GeomAPI_ProjectPointOnSurf aPr(T, GS, u1, u2, v1, v2);
++      if (aPr.NbPoints() == 0)
++      {
++        return false;
++      }
++      double u = 0., v = 0.;
++      aPr.LowerDistanceParameters(u, v);
++      gp_Pnt Q;
++      gp_Vec du, dv;
++      GS->D1(u, v, Q, du, dv);
++      const gp_Vec n = du.Crossed(dv);
++      if (n.Magnitude() <= gp::Resolution())
++      {
++        return false;
++      }
++      N[s]   = n.Normalized().XYZ();
++      d[s]   = (T.XYZ() - Q.XYZ()).Dot(N[s]);
++      uv[s]  = gp_Pnt2d(u, v);
++      aWorst = std::max(aWorst, aPr.LowerDistance());
++    }
++    if (aWorst <= 1.e-3 * tol3d)
++    {
++      return true;
++    }
++    math_Matrix M(1, 3, 1, 3);
++    math_Vector R(1, 3), D(1, 3);
++    for (int s = 0; s < 3; s++)
++    {
++      M(s + 1, 1) = N[s].X();
++      M(s + 1, 2) = N[s].Y();
++      M(s + 1, 3) = N[s].Z();
++      R(s + 1)    = -d[s];
++    }
++    math_Gauss G(M);
++    if (!G.IsDone())
++    {
++      return false;
++    }
++    G.Solve(R, D);
++    T.SetXYZ(T.XYZ() + gp_XYZ(D(1), D(2), D(3)));
++    if (T.Distance(aFrom) > theReach)
++    {
++      return false; // (gone off: no meeting near the crossings)
++    }
++  }
++  return false;
++}
++
++// The intersection of the blends of SurfDatas a and b from P1 to P2 (at uv1
++// and uv2 on a's surface): a's isolines between the two cut by b's surface
++// within b's patch, each point the one nearest the last, interpolated. P1 is
++// where the surfaces cross; at P2, where their contacts cross on a face, both
++// are tangent to that face (the intersection has a node there), so the walk
++// starts at P1.
++static occ::handle<Geom_Curve> blendsMeetFromTo(const TopOpeBRepDS_DataStructure&   DStr,
++                                                const occ::handle<ChFiDS_SurfData>& a,
++                                                const occ::handle<ChFiDS_SurfData>& b,
++                                                const gp_Pnt&                       P1,
++                                                const gp_Pnt2d&                     uv1,
++                                                const gp_Pnt&                       P2,
++                                                const gp_Pnt2d&                     uv2,
++                                                const double                        tol3d)
++{
++  const occ::handle<Geom_Surface>& SA = DStr.Surface(a->Surf()).Surface();
++  const occ::handle<Geom_Surface>& SB = DStr.Surface(b->Surf()).Surface();
++  const bool alongU = std::abs(uv2.X() - uv1.X()) >= std::abs(uv2.Y() - uv1.Y());
++  double     au1, au2, av1, av2, bu1, bu2, bv1, bv2;
++  patchBox(a, au1, au2, av1, av2);
++  patchBox(b, bu1, bu2, bv1, bv2);
++  const int                    aNb   = 48;
++  const double                 aStep = P1.Distance(P2) / aNb;
++  NCollection_Sequence<gp_Pnt> aPnts;
++  aPnts.Append(P1);
++  gp_Pnt aPrev = P1;
++  for (int i = 1; i < aNb; i++)
++  {
++    const double w = alongU ? uv1.X() + (uv2.X() - uv1.X()) * i / aNb : uv1.Y() + (uv2.Y() - uv1.Y()) * i / aNb;
++    const occ::handle<Geom_Curve> anIso = alongU ? SA->UIso(w) : SA->VIso(w);
++    GeomAPI_IntCS                 anInter(anIso, SB);
++    if (!anInter.IsDone())
++    {
++      continue;
++    }
++    double aBest = RealLast();
++    gp_Pnt aPnt;
++    for (int k = 1; k <= anInter.NbPoints(); k++)
++    {
++      double u = 0., v = 0., c = 0.;
++      anInter.Parameters(k, u, v, c);
++      if ((alongU ? (c < av1 || c > av2) : (c < au1 || c > au2)) || u < bu1 || u > bu2 || v < bv1 || v > bv2)
++      {
++        continue;
++      }
++      const double dist = anInter.Point(k).Distance(aPrev);
++      if (dist < aBest)
++      {
++        aBest = dist;
++        aPnt  = anInter.Point(k);
++      }
++    }
++    // (Near the node the isolines cross b's surface at a grazing angle:
++    // points not found there, or off the curve, are left out.)
++    if (aBest > 8. * aStep || aPnt.Distance(P2) <= 0.25 * aStep)
++    {
++      continue;
++    }
++    aPnts.Append(aPnt);
++    aPrev = aPnt;
++  }
++  aPnts.Append(P2);
++  if (aPnts.Length() < aNb / 2)
++  {
++    return occ::handle<Geom_Curve>();
++  }
++  occ::handle<NCollection_HArray1<gp_Pnt>> anArr = new NCollection_HArray1<gp_Pnt>(1, aPnts.Length());
++  for (int i = 1; i <= aPnts.Length(); i++)
++  {
++    anArr->SetValue(i, aPnts(i));
++  }
++  GeomAPI_Interpolate anInterp(anArr, false, tol3d * 1.e-3);
++  anInterp.Perform();
++  if (!anInterp.IsDone())
++  {
++    return occ::handle<Geom_Curve>();
++  }
++  occ::handle<Geom_Curve> aCurve(anInterp.Curve().get());
++  return aCurve;
++}
++
++// A curve where two blends cut by each other meet, for meetOnCurve once all
++// stripes are in the data structure: from P1 to P2, used the other way on
++// surface Against (where non-zero).
++struct ChFi3d_BlendsMeet
++{
++  int    Curve = 0;
++  gp_Pnt P1, P2;
++  int    Against = 0;
++};
++
++// Three open stripes S whose ends reach past one another (see above), their
++// end SurfData each split where its contacts cross the other two's, the
++// piece past the crossings bounded by the blends' intersections, on no face,
++// and ending in the point where the three meet (a blend ending in a point of
++// its surface, as ChFi3d_FilDS takes it). What the corners at those ends put
++// into the data structure (the ends' curves on the third tube and their
++// points) goes. Nothing is changed where any step fails.
++static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
++                            const occ::handle<ChFiDS_Stripe>        S[3],
++                            const double                            tol3d,
++                            NCollection_Sequence<ChFi3d_BlendsMeet>& theMeets)
++{
++  for (int s = 0; s < 3; s++)
++  {
++    if (S[s]->SetOfSurfData().IsNull() || S[s]->SetOfSurfData()->IsEmpty() || S[s]->Spine().IsNull()
++        || S[s]->Spine()->IsPeriodic())
++    {
++      return false;
++    }
++  }
++  // The ends (true: the first), and for pair p of stripes p and p+1 the
++  // sides of their contacts that cross, where, and at what parameters.
++  bool                         e[3] = {false, false, false};
++  occ::handle<ChFiDS_SurfData> F[3];
++  int                          kA[3], kB[3];
++  double                       tA[3], tB[3];
++  gp_Pnt                       X[3];
++  bool                         aFound = false;
++  for (int aCombo = 0; aCombo < 8 && !aFound; aCombo++)
++  {
++    bool aOk = true;
++    for (int s = 0; s < 3 && aOk; s++)
++    {
++      e[s] = (aCombo & (1 << s)) != 0;
++      F[s] = e[s] ? S[s]->SetOfSurfData()->Value(1) : S[s]->SetOfSurfData()->Value(S[s]->SetOfSurfData()->Length());
++      aOk  = S[s]->IsInDS(e[s]) <= 1 && !F[s]->Interference(1).PCurveOnSurf().IsNull()
++            && !F[s]->Interference(2).PCurveOnSurf().IsNull();
++    }
++    for (int p = 0; p < 3 && aOk; p++)
++    {
++      aOk = contactsCrossOnce(DStr, F[p], F[(p + 1) % 3], tol3d, kA[p], kB[p], tA[p], tB[p], X[p]);
++    }
++    // (Each stripe's two sides crossing the other two's.)
++    for (int s = 0; s < 3 && aOk; s++)
++    {
++      aOk = kA[s] != kB[(s + 2) % 3];
++    }
++    aFound = aOk;
++  }
++  if (!aFound)
++  {
++    return false;
++  }
++  // (From the middle of the crossings, within a few times their spread.)
++  gp_Pnt   T((X[0].XYZ() + X[1].XYZ() + X[2].XYZ()) / 3.);
++  gp_Pnt2d uvT[3];
++  const double aSpread = std::max(X[0].Distance(X[1]), std::max(X[1].Distance(X[2]), X[2].Distance(X[0])));
++  if (!blendsMeetAtOnePoint(DStr, F, tol3d, 4. * aSpread, T, uvT))
++  {
++    return false;
++  }
++  // Each stripe's crossings, as (side, parameter, point, pair), and the
++  // point past both towards the end.
++  struct Side
++  {
++    int    K;
++    double t;
++    gp_Pnt P;
++    int    Pair;
++  };
++  Side aSides[3][2];
++  for (int s = 0; s < 3; s++)
++  {
++    const int pPrev = (s + 2) % 3;
++    aSides[s][0]    = {kA[s], tA[s], X[s], s};
++    aSides[s][1]    = {kB[pPrev], tB[pPrev], X[pPrev], pPrev};
++    const double aT = alongSpine(F[s], uvT[s]);
++    // (A stripe of one SurfData: its end the one T lies towards.)
++    if (S[s]->SetOfSurfData()->Length() == 1)
++    {
++      e[s] = aT < alongSpine(F[s], F[s]->Interference(aSides[s][0].K).PCurveOnSurf()->Value(aSides[s][0].t));
++      if (S[s]->IsInDS(e[s]) > 1)
++      {
++        return false;
++      }
++    }
++    for (const Side& aS : aSides[s])
++    {
++      const double aX = alongSpine(F[s], F[s]->Interference(aS.K).PCurveOnSurf()->Value(aS.t));
++      if ((e[s] ? aT >= aX : aT <= aX) || T.Distance(aS.P) <= 100. * tol3d)
++      {
++        return false;
++      }
++    }
++  }
++  // The intersections, each from the crossing's end of its first stripe's
++  // piece past the crossings to the other end of it, with its p-curves.
++  occ::handle<Geom_Curve>   R[3];
++  occ::handle<Geom2d_Curve> PC[3][2]; // (on stripe p's surface, on stripe p+1's)
++  bool                      fromX[3];
++  for (int p = 0; p < 3; p++)
++  {
++    const int q = (p + 1) % 3;
++    R[p] = blendsMeetFromTo(DStr, F[p], F[q], T, uvT[p], X[p], F[p]->Interference(kA[p]).PCurveOnSurf()->Value(tA[p]),
++                            tol3d);
++    if (R[p].IsNull())
++    {
++      return false;
++    }
++    // (The piece of a last end runs from its crossings to T, as the curve
++    // then does.)
++    fromX[p] = !e[p];
++    if (fromX[p])
++    {
++      R[p] = R[p]->Reversed();
++    }
++    const double r1 = R[p]->FirstParameter(), r2 = R[p]->LastParameter();
++    PC[p][0] = GeomProjLib::Curve2d(R[p], r1, r2, DStr.Surface(F[p]->Surf()).Surface());
++    PC[p][1] = GeomProjLib::Curve2d(R[p], r1, r2, DStr.Surface(F[q]->Surf()).Surface());
++    if (PC[p][0].IsNull() || PC[p][1].IsNull())
++    {
++      return false;
++    }
++  }
++  // What the corners at the ends left: their curves (the end's curve, and
++  // curves of the third face between the end's points) and points.
++  NCollection_Map<int> anOldPoints, anOldCurves;
++  for (int s = 0; s < 3; s++)
++  {
++    anOldPoints.Add(S[s]->IndexPoint(e[s], 1));
++    anOldPoints.Add(S[s]->IndexPoint(e[s], 2));
++    if (S[s]->Curve(e[s]) > 0)
++    {
++      anOldCurves.Add(S[s]->Curve(e[s]));
++    }
++  }
++  NCollection_Map<int> aMidPoints;
++  for (int ic = 1; ic <= DStr.NbCurves(); ic++)
++  {
++    bool aCap = anOldCurves.Contains(ic);
++    for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator it(DStr.CurveInterferences(ic));
++         it.More() && !aCap;
++         it.Next())
++    {
++      aCap = it.Value()->GeometryType() == TopOpeBRepDS_POINT && anOldPoints.Contains(it.Value()->Geometry());
++    }
++    if (!aCap)
++    {
++      continue;
++    }
++    anOldCurves.Add(ic);
++    for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator it(DStr.CurveInterferences(ic));
++         it.More();
++         it.Next())
++    {
++      if (it.Value()->GeometryType() == TopOpeBRepDS_POINT && !anOldPoints.Contains(it.Value()->Geometry()))
++      {
++        aMidPoints.Add(it.Value()->Geometry());
++      }
++    }
++  }
++  const auto isOld = [&](const occ::handle<TopOpeBRepDS_Interference>& I) {
++    return (I->GeometryType() == TopOpeBRepDS_CURVE && anOldCurves.Contains(I->Geometry()))
++           || (I->GeometryType() == TopOpeBRepDS_POINT
++               && (anOldPoints.Contains(I->Geometry()) || aMidPoints.Contains(I->Geometry())));
++  };
++  const auto dropOld = [&](NCollection_List<occ::handle<TopOpeBRepDS_Interference>>& L) {
++    for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator it(L); it.More();)
++    {
++      if (isOld(it.Value()))
++      {
++        L.Remove(it);
++      }
++      else
++      {
++        it.Next();
++      }
++    }
++  };
++  for (int i = 1; i <= DStr.NbShapes(); i++)
++  {
++    dropOld(DStr.ChangeShapeInterferences(i));
++  }
++  for (int i = 1; i <= DStr.NbSurfaces(); i++)
++  {
++    dropOld(DStr.ChangeSurfaceInterferences(i));
++  }
++  for (NCollection_Map<int>::Iterator it(anOldCurves); it.More(); it.Next())
++  {
++    DStr.ChangeCurveInterferences(it.Key()).Clear();
++    DStr.ChangeKeepCurve(it.Key(), false);
++  }
++  // The pieces past the crossings.
++  int iR[3];
++  for (int p = 0; p < 3; p++)
++  {
++    iR[p] = DStr.AddCurve(TopOpeBRepDS_Curve(R[p], tol3d));
++    ChFi3d_BlendsMeet aMeet;
++    aMeet.Curve = iR[p];
++    aMeet.P1    = R[p]->Value(R[p]->FirstParameter());
++    aMeet.P2    = R[p]->Value(R[p]->LastParameter());
++    // (Stripe p+1's piece runs along the curve where its end is a last one.)
++    const int q = (p + 1) % 3;
++    if (fromX[p] != !e[q])
++    {
++      aMeet.Against = F[q]->Surf();
++    }
++    theMeets.Append(aMeet);
++  }
++  const int iT = DStr.AddPoint(TopOpeBRepDS_Point(T, tol3d));
++  for (int s = 0; s < 3; s++)
++  {
++    const occ::handle<ChFiDS_SurfData>& Fd = F[s];
++    occ::handle<ChFiDS_SurfData>        L  = new ChFiDS_SurfData();
++    L->Copy(Fd);
++    const double W1 = Fd->FirstSpineParam(), W2 = Fd->LastSpineParam();
++    double       Ws = 0.;
++    for (const Side& aS : aSides[s])
++    {
++      const ChFiDS_FaceInterference& FI = Fd->Interference(aS.K);
++      Ws += 0.5 * (W1 + (W2 - W1) * (aS.t - FI.FirstParameter()) / (FI.LastParameter() - FI.FirstParameter()));
++    }
++    for (const Side& aS : aSides[s])
++    {
++      const int p    = aS.Pair;
++      const int side = aS.K;
++      Fd->ChangeInterference(side).SetParameter(aS.t, e[s]);
++      ChFiDS_CommonPoint& CP = Fd->ChangeVertex(e[s], side);
++      CP.Reset();
++      CP.SetPoint(aS.P);
++      // (The curve at R's end at the crossing, X.)
++      const occ::handle<Geom2d_Curve>& aPC = PC[p][p == s ? 0 : 1];
++      const double                     rX  = fromX[p] ? R[p]->FirstParameter() : R[p]->LastParameter();
++      const double                     rT  = fromX[p] ? R[p]->LastParameter() : R[p]->FirstParameter();
++      ChFiDS_FaceInterference&         FL  = L->ChangeInterference(side);
++      FL.SetInterference(iR[p], FL.Transition(), aPC, aPC);
++      FL.SetFirstParameter(e[s] ? rT : rX);
++      FL.SetLastParameter(e[s] ? rX : rT);
++      ChFiDS_CommonPoint& CT = L->ChangeVertex(e[s], side);
++      CT.Reset();
++      CT.SetPoint(T);
++      ChFiDS_CommonPoint& CX = L->ChangeVertex(!e[s], side);
++      CX.Reset();
++      CX.SetPoint(aS.P);
++      if (side == 1)
++      {
++        L->ChangeIndexOfS1(0);
++        L->SetIndexOfC1(0);
++      }
++      else
++      {
++        L->ChangeIndexOfS2(0);
++        L->SetIndexOfC2(0);
++      }
++    }
++    NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeq = S[s]->ChangeSetOfSurfData()->ChangeSequence();
++    if (e[s])
++    {
++      Fd->FirstSpineParam(Ws);
++      L->LastSpineParam(Ws);
++      aSeq.Prepend(L);
++    }
++    else
++    {
++      Fd->LastSpineParam(Ws);
++      L->FirstSpineParam(Ws);
++      aSeq.Append(L);
++    }
++    S[s]->SetCurve(0, e[s]);
++    S[s]->InDS(e[s], 0);
++    S[s]->SetIndexPoint(iT, e[s], 1);
++    S[s]->SetIndexPoint(iT, e[s], 2);
++  }
++  return true;
++}
++
+ // Whether the blend of SurfData SB, whose side OnB rolls on the contact line
+ // C (from T1 to T2) of another blend, runs along C against it: its own line
+ // there (before it is replaced by C) runs the other way.
+@@ -11520,6 +12058,101 @@ void ChFi3d_Builder::Compute()
+         }
+       }
+     }
++    // Three stripes whose ends reach past one another, each pair's contacts
++    // crossing once on their common face (mitcad#4821): cut by one another
++    // to the point where the three blends meet.
++    NCollection_Sequence<ChFi3d_BlendsMeet> aThreeMeets;
++    {
++      NCollection_Sequence<occ::handle<ChFiDS_Stripe>> aFree;
++      for (itel.Initialize(myListStripe); itel.More(); itel.Next())
++      {
++        const occ::handle<ChFiDS_Stripe>& A = itel.Value();
++        if (!myDroppedStripes.Contains(A) && !myRideStripes.Contains(A) && !myRideOn.Contains(A)
++            && !aCutA.Contains(A) && !aCutB.Contains(A) && !A->SetOfSurfData().IsNull()
++            && !A->SetOfSurfData()->IsEmpty())
++        {
++          aFree.Append(A);
++        }
++      }
++      // (Whether an end SurfData of each of A and B lies on one face, the
++      // two with no corner point in common: stripes meeting at a corner are
++      // not crossing ones, as for ChFi3d_StripeEdgeInter.)
++      const auto endsShareFace = [](const occ::handle<ChFiDS_Stripe>& A, const occ::handle<ChFiDS_Stripe>& B) {
++        for (int s1 = 1; s1 <= 2; s1++)
++        {
++          for (int s2 = 1; s2 <= 2; s2++)
++          {
++            for (const bool f1 : {true, false})
++            {
++              for (const bool f2 : {true, false})
++              {
++                if (A->IndexPoint(f1, s1) > 0 && A->IndexPoint(f1, s1) == B->IndexPoint(f2, s2))
++                {
++                  return false;
++                }
++              }
++            }
++          }
++        }
++        for (const bool eA : {true, false})
++        {
++          const occ::handle<ChFiDS_SurfData>& a =
++            A->SetOfSurfData()->Value(eA ? 1 : A->SetOfSurfData()->Length());
++          for (const bool eB : {true, false})
++          {
++            const occ::handle<ChFiDS_SurfData>& b =
++              B->SetOfSurfData()->Value(eB ? 1 : B->SetOfSurfData()->Length());
++            for (int i = 1; i <= 2; i++)
++            {
++              for (int j = 1; j <= 2; j++)
++              {
++                if (a->Index(i) > 0 && a->Index(i) == b->Index(j))
++                {
++                  return true;
++                }
++              }
++            }
++          }
++        }
++        return false;
++      };
++      NCollection_List<occ::handle<ChFiDS_Stripe>> aMet;
++      for (int i = 1; i <= aFree.Length(); i++)
++      {
++        for (int j = i + 1; j <= aFree.Length() && !aMet.Contains(aFree(i)); j++)
++        {
++          if (aMet.Contains(aFree(j)) || !endsShareFace(aFree(i), aFree(j)))
++          {
++            continue;
++          }
++          for (int k = j + 1; k <= aFree.Length() && !aMet.Contains(aFree(j)); k++)
++          {
++            if (aMet.Contains(aFree(k)) || !endsShareFace(aFree(j), aFree(k))
++                || !endsShareFace(aFree(i), aFree(k)))
++            {
++              continue;
++            }
++            const occ::handle<ChFiDS_Stripe> aThree[3] = {aFree(i), aFree(j), aFree(k)};
++            bool                             aCut     = false;
++            try
++            {
++              OCC_CATCH_SIGNALS
++              aCut = threeBlendsMeet(DStr, aThree, tolapp3d, aThreeMeets);
++            }
++            catch (Standard_Failure const&)
++            {
++              aCut = false;
++            }
++            if (aCut)
++            {
++              aMet.Append(aFree(i));
++              aMet.Append(aFree(j));
++              aMet.Append(aFree(k));
++            }
++          }
++        }
++      }
++    }
+     const auto areCut = [&](const occ::handle<ChFiDS_Stripe>& S1,
+                             const occ::handle<ChFiDS_Stripe>& S2) {
+       NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itCA(aCutA), itCB(aCutB);
+@@ -11712,6 +12345,12 @@ void ChFi3d_Builder::Compute()
+                   aCutAgainst(ip),
+                   10. * tolapp3d);
+     }
++    // (Where three blends cut by one another meet, mitcad#4821: the same.)
++    for (int ip = 1; done && ip <= aThreeMeets.Length(); ip++)
++    {
++      const ChFi3d_BlendsMeet& aM = aThreeMeets(ip);
++      meetOnCurve(DStr, aM.Curve, aM.P1, aM.P2, aM.Against, 10. * tolapp3d);
++    }
+     // (Where a part ride's blends meet inside the line ridden on, each
+     // stripe made its own point.)
+     for (int ip = 1; done && ip <= ChFi3d_PartRideEnds().Length(); ip++)
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index 9780b0da..25ab6c60 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -5516,6 +5516,24 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+         aRidden2 = ChFi3d_SpineFaceHoldingContact(DStr, SolidIndex, spine, Fd, 2, tol3d);
+       }
+     }
++    // (Both sides on no face where no face holds a contact: a piece past the
++    // crossings of its contacts with two other blends', cut by them, on the
++    // surface of the piece before or after it (mitcad#4821). Its sides'
++    // transitions are that piece's, computed on its faces.)
++    int aTrShape1 = Ishape1, aTrShape2 = Ishape2;
++    if (Ishape1 == 0 && Ishape2 == 0 && aRidden1.IsNull() && aRidden2.IsNull())
++    {
++      for (const int jn : {j - 1, j + 1})
++      {
++        if (jn >= 1 && jn <= SeqFil.Length() && SeqFil(jn)->Surf() == Isurf
++            && (SeqFil(jn)->IndexOfS1() != 0 || SeqFil(jn)->IndexOfS2() != 0) && aTrShape1 == 0
++            && aTrShape2 == 0)
++        {
++          aTrShape1 = SeqFil(jn)->IndexOfS1();
++          aTrShape2 = SeqFil(jn)->IndexOfS2();
++        }
++      }
++    }
+     if (!aRidden1.IsNull())
+     {
+       trafil1 = TopAbs::Compose(aRidden1.Orientation(), Fd->Orientation());
+@@ -5528,15 +5546,15 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+       trafil2 = TopAbs::Compose(TopAbs::Reverse(Fi2.Transition()), trafil2);
+       trafil1 = TopAbs::Reverse(trafil2);
+     }
+-    else if (Ishape1 != 0 && !aPointOn1)
++    else if (aTrShape1 != 0 && !aPointOn1)
+     {
+-      if (Ishape1 > 0)
++      if (aTrShape1 > 0)
+       {
+-        trafil1 = DStr.Shape(Ishape1).Orientation();
++        trafil1 = DStr.Shape(aTrShape1).Orientation();
+       }
+       else
+       {
+-        ChFi3d_Orientation(SolidInterfs, SolidIndex, -Ishape1, trafil1);
++        ChFi3d_Orientation(SolidInterfs, SolidIndex, -aTrShape1, trafil1);
+       }
+       trafil1 = TopAbs::Compose(trafil1, Fd->Orientation());
+       trafil1 = TopAbs::Compose(TopAbs::Reverse(Fi1.Transition()), trafil1);
+@@ -5544,13 +5562,13 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+     }
+     else
+     {
+-      if (Ishape2 > 0)
++      if (aTrShape2 > 0)
+       {
+-        trafil2 = DStr.Shape(Ishape2).Orientation();
++        trafil2 = DStr.Shape(aTrShape2).Orientation();
+       }
+       else
+       {
+-        ChFi3d_Orientation(SolidInterfs, SolidIndex, -Ishape2, trafil2);
++        ChFi3d_Orientation(SolidInterfs, SolidIndex, -aTrShape2, trafil2);
+       }
+       trafil2 = TopAbs::Compose(trafil2, Fd->Orientation());
+       trafil2 = TopAbs::Compose(TopAbs::Reverse(Fi2.Transition()), trafil2);

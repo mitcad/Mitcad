@@ -69,12 +69,13 @@ impl PanelJointKind {
         }
     }
 
-    /// The undo step's words.
+    /// The undo step's words, one whole label per kind so that no English
+    /// word is a parameter of a translated template (mitcad#4616).
     fn label(self) -> &'static str {
         match self {
-            PanelJointKind::Dado => "Dado",
-            PanelJointKind::Rabbet => "Rabbet",
-            PanelJointKind::TongueAndGroove => "Tongue and Groove",
+            PanelJointKind::Dado => "Wood Joint Dado",
+            PanelJointKind::Rabbet => "Wood Joint Rabbet",
+            PanelJointKind::TongueAndGroove => "Wood Joint Tongue and Groove",
         }
     }
 }
@@ -556,7 +557,7 @@ impl<K: Kernel> PanelJointBuild<K> for Document<K> {
         let plan = self.plan_panel_joint(input)?;
         let host = self.build_host();
         self.state().editable(host)?;
-        let label = format!("Wood Joint {}", plan.kind.label());
+        let label = plan.kind.label().to_owned();
         self.apply(|state| {
             let cut = plan.cut.clone();
             edit_part(state, plan.into_part, |def| def.cuts.push(cut))?;

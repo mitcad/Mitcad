@@ -14,7 +14,10 @@
 # sketch drag step", "Timing refresh actions" and "Timing view paint layer
 # upload", then the parts of a step (the command, the refresh and its parts)
 # and the frames, and how many title lines took more than 1 ms and how many
-# drag steps more than 5 ms. --check exits 1 when any did.
+# drag steps more than 5 ms. --check exits 1 when any did. The drop's
+# modified mark counts as the drag's title line (mitcad#4603: the steps
+# leave it to the drop), and the worker's own time ("Timing worker") is
+# among a step's parts.
 #
 # Numbers are a release build's: a debug build's model is many times slower.
 #   UI_APP=build/rel/app/mitcad tools/sketch-drag-timing.sh --platform both --check
@@ -208,6 +211,13 @@ over() {
 }
 
 TITLES_OVER=$(over title 1)
+# The modified mark, set as the drag ends (mitcad#4603): its title line
+# follows the "Dragged" line and counts as the drag's.
+MARK=$(sed -n "${last},\$p" "$UI_LOG" | grep -m 1 '^Timing title: .*modified mark')
+MARK_MS=$(printf '%s\n' "$MARK" | sed -n 's/^Timing title: \([0-9.]*\) ms.*/\1/p')
+if [ -n "$MARK_MS" ] && awk -v v="$MARK_MS" 'BEGIN { exit !(v > 1) }'; then
+  TITLES_OVER=$((TITLES_OVER + 1))
+fi
 STEPS_OVER=$(over 'sketch drag step' 5)
 {
   echo "=== Sketch drag timings on $PLATFORM ($STEPS moves)"
@@ -219,16 +229,38 @@ STEPS_OVER=$(over 'sketch drag step' 5)
     stats "$name"
   done
   echo "The parts of a step:"
-  for name in command refresh 'refresh snapshot' 'refresh bodies' 'bodies instances' 'refresh sketches' \
-    'refresh sketch entities' 'refresh datums' 'sketch reload' 'refresh browser'; do
+  for name in command worker refresh 'refresh snapshot' 'refresh bodies' 'bodies instances' 'refresh sketches' \
+    'refresh sketch entities' 'sketch query' 'display sketch entities' 'refresh datums' 'sketch reload' \
+    'refresh browser'; do
     stats "$name"
   done
+  # What a step built again of the edited sketch and kept of the others
+  # (mitcad#4813: only the entities the drag changed are built).
+  echo "  last sketch entities: $(grep '^Timing refresh sketch entities: ' "$DRAG" | tail -1 | sed 's/^Timing refresh sketch entities: [0-9.]* ms, *//')"
+  echo "  last entities drawn: $(grep '^Timing display sketch entities: ' "$DRAG" | tail -1 | sed 's/^Timing display sketch entities: [0-9.]* ms, *//')"
   echo "The frames:"
   for name in 'view paint layer' frame 'frame swap' 'pointer to frame'; do
     stats "$name"
   done
   echo "  last bodies read: $(grep '^Timing bodies instances: ' "$DRAG" | tail -1 | sed 's/^Timing bodies instances: [0-9.]* ms, *//')"
   echo "  last title: $(grep '^Timing title: ' "$DRAG" | tail -1 | sed 's/^Timing //')"
+  # The first step's parts and where the modified mark went (mitcad#4603):
+  # the worker's own time apart from the wait, and the mark set as the drag
+  # ends, not inside a step.
+  echo "  first step: $(grep -m 1 '^Timing sketch drag step: ' "$DRAG" | sed 's/^Timing //')"
+  echo "  first command: $(grep -m 1 '^Timing command: ' "$DRAG" | sed 's/^Timing //')"
+  echo "  first worker: $(grep -m 1 '^Timing worker: ' "$DRAG" | sed 's/^Timing //')"
+  # Every part of the first step (mitcad#4813), to name where its time
+  # went: the timing lines up to its "Timing sketch drag step" line.
+  echo "  the first step's parts:"
+  sed -n '1,/^Timing sketch drag step: /p' "$DRAG" | grep -E '^(Timing|Computing) ' | sed 's/^/    /'
+  grep '^Computing sketch.drag' "$DRAG" | sed 's/^/  /'
+  echo "  modified mark at the drop: ${MARK#Timing }"
+  # Its parts (mitcad#4899), logged before it: the frame's tab and the
+  # window's title on the window system, to name what a mark above 1 ms
+  # spent its time on.
+  sed -n "${last},\$p" "$UI_LOG" | sed -n '1,/^Timing title: .*modified mark/p' |
+    grep -E '^Timing frame (tab|title): ' | sed 's/^Timing /    /'
   echo "Title lines above 1 ms: $TITLES_OVER; drag steps above 5 ms: $STEPS_OVER"
 } | tee "$OUT/summary.txt"
 cp -f "$UI_LOG" "$OUT/app.log"

@@ -1,16 +1,26 @@
 # SPDX-License-Identifier: MIT
-# The command Repeat's own key (mitcad#2052) on repeat-key.json (a 30 x 20
-# mm rectangle in an unused Sketch1, F1):
+# The command Repeat's own key (mitcad#2052) and the environment it follows
+# (mitcad#4632) on repeat-key.json (a 30 x 20 mm rectangle in an unused
+# Sketch1, F1, and an empty Drawing1):
 #   1. Extrude by E with the rectangle, 10 mm, Enter in its field is OK.
 #   2. No key bound (the default): Space in the 3D view repeats nothing.
-#   3. Keyboard Shortcuts: Repeat has a row of its own (3D View) with no
-#      key; Space recorded for it, OK saves it.
+#   3. Keyboard Shortcuts: the search "last command" finds Repeat, whose
+#      row (3D View, Sketch) has no key; Space recorded for it in both
+#      contexts, OK saves it.
 #   4. Space in the focused 3D view: Repeat Extrude, logged with its key;
 #      Space again while the repeated Extrude's panel is open starts
 #      nothing (Repeat is not available there); Esc cancels it.
-#   5. In a sketch Space starts nothing.
-#   6. The browser has the keys: Space with its tree focused is the tree's,
+#   5. In a sketch, with no sketch command used yet, Space starts nothing;
+#      after Line ended by Esc, Space starts Line again; with the tool
+#      running it starts nothing.
+#   6. Create Sketch, Finish Sketch: Space in the 3D view starts Create
+#      Sketch (not Extrude); Esc leaves it.
+#   7. The browser has the keys: Space with its tree focused is the tree's,
 #      and typed into a rename it is a space in the name; neither repeats.
+#   8. Drawing1 open, no drawing tool used: Space and Enter start nothing
+#      and the drawing stays open; after Dimension ended by Esc, Space
+#      starts Dimension again; Enter still starts no model command. Closed,
+#      Space in the 3D view starts Create Sketch again.
 # Run by tools/ui-repeat-key-test.sh (Linux),
 # tools/ui-windows-repeat-key-test.ps1 (Windows) and
 # tools/ui-macos-repeat-key-test.sh (macOS).
@@ -38,18 +48,20 @@ key space
 wait-idle
 expect-no-log '^Repeat |^Command Extrude started'
 
-# 3. Keyboard Shortcuts: Repeat's row has no key; Space given to it.
+# 3. Keyboard Shortcuts: the search finds Repeat by its words; its row has
+# no key; Space given to it in the 3D View and Sketch contexts.
 mark
 command tools.shortcuts
 focus-dialog '^Keyboard Shortcuts$'
 focus-widget shortcutSearch
-type Repeat
+type 'last command'
 key Down
-wait-log '^Keyboard Shortcuts row: Repeat \| 3D View \| \(none\)$'
+wait-log '^Keyboard Shortcuts row: Repeat \| 3D View, Sketch \| \(none\)$'
 key Return
-wait-log '^Keyboard Shortcuts recording: Repeat \| 3D View$'
+wait-log '^Keyboard Shortcuts recording: Repeat \| 3D View, Sketch$'
 key space
-wait-log '^Keyboard Shortcuts key: Repeat \| 3D View = Space$'
+wait-log '^Keyboard Shortcuts key: Repeat \| 3D View, Sketch = Space$'
+wait-log '^Keyboard Shortcuts keys of Repeat: 3D View Space, Sketch Space$'
 focus-widget shortcutSearch
 key Return
 wait-log '^Keyboard Shortcuts saved$'
@@ -75,7 +87,9 @@ key Escape
 wait-log '^Command Extrude cancelled'
 wait-idle
 
-# 5. In a sketch Space starts nothing.
+# 5. In a sketch, no sketch command used yet: Space starts nothing (not
+# the 3D view's Extrude). Line ended by Esc: Space starts Line again;
+# with the tool running Space starts nothing.
 mark
 dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F1 \(Sketch1\)'
@@ -84,11 +98,59 @@ mark
 key space
 wait-idle
 expect-no-log '^Repeat |^Command Extrude started'
+mark
+command sketch.line
+wait-log '^Sketch tool Line$'
+wait-idle
+focus-widget modelView
+mark
+key Escape
+wait-log '^Sketch tool ended: Line$'
+wait-idle
+focus-widget modelView
+mark
+key space
+wait-log '^Repeat Line \(Space\)$'
+wait-log '^Sketch tool Line$'
+wait-idle
+focus-widget modelView
+mark
+key space
+wait-idle
+expect-no-log '^Repeat '
+mark
+key Escape
+wait-log '^Sketch tool ended: Line$'
+wait-idle
 command sketch.finish
 wait-log '^Sketch finished'
 wait-idle
 
-# 6. The browser's tree and a rename keep Space.
+# 6. Create Sketch on XY, Finish Sketch: Space in the 3D view starts
+# Create Sketch, the last command started there; Esc leaves it.
+mark
+command sketch.create
+wait-log '^Datum xy at ' 20
+wait-idle
+mark
+click-logged '^Datum xy at '
+wait-log '^Sketch started on ' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+focus-widget modelView
+mark
+key space
+wait-log '^Repeat Create Sketch \(Space\)$'
+expect-no-log '^Command Extrude started'
+wait-idle
+focus-widget modelView
+key Escape
+wait-idle
+
+# 7. The browser's tree and a rename keep Space.
 click-logged '^Browser Root/Bodies at '
 key Right
 click-logged '^Browser Root/Bodies/Body1 at '
@@ -111,4 +173,56 @@ key Return
 expect-log '^Renamed Body1 to Plate X$'
 wait-idle
 expect-no-log '^Repeat |^Command Extrude started'
+
+# 8. Drawing1 open, no drawing tool used yet: Space and Enter start
+# nothing, no model command either, and the drawing stays open.
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1'
+wait-idle
+focus-widget drawingSheet
+mark
+key space
+key Return
+wait-idle
+expect-no-log '^Repeat |^Command (Extrude|Create Sketch) started|^Drawing closed'
+# Dimension ended by Esc: Space starts it again, Esc ends it.
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension$'
+wait-idle
+focus-widget drawingSheet
+mark
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+focus-widget drawingSheet
+mark
+key space
+wait-log '^Repeat Dimension \(Space\)$'
+wait-log '^Drawing tool: Dimension$'
+wait-idle
+mark
+key Escape
+wait-log '^Drawing tool: selection$'
+wait-idle
+# Enter in the drawing is still no model command's.
+focus-widget drawingSheet
+mark
+key Return
+wait-idle
+expect-no-log '^Repeat |^Drawing closed'
+# Closed: the 3D view's last command is still Create Sketch.
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+focus-widget modelView
+mark
+key space
+wait-log '^Repeat Create Sketch \(Space\)$'
+wait-idle
+focus-widget modelView
+key Escape
+wait-idle
 expect-never 'TestDriver: FAIL'

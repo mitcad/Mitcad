@@ -363,6 +363,13 @@ public:
   static bool offersTransparent(const Selection& items);
   bool allTransparent(const Selection& items) const;
   void setTransparent(const Selection& items, bool transparent);
+  // Keep Screen Size (mitcad#4634): whether the Browser's and the view's
+  // menus offer it for a feature (a construction plane or axis of an
+  // editable design), whether it is drawn at a size on the screen now, and
+  // switching it, one undo step, logged "Keep Screen Size of Plane1: on".
+  bool offersScreenSize(const QString& uid) const;
+  bool datumScreenSized(const QString& uid) const;
+  void setDatumScreenSize(const QString& uid, bool on);
   // Selectable in the view's context menu (mitcad#3292), the rows'
   // Selectable (mitcad#3244) for the selection: each body of the faces,
   // edges, vertices and bodies in the occurrence it was picked in, and the
@@ -506,6 +513,11 @@ private:
   // Curves (the sketch's Project and Intersect) leaves other features,
   // whole sketches among them, to their rows' items, as before it took any.
   bool takenAsFeature(const QString& uid) const;
+  // The mounted component of the Build mount whose timeline cell is
+  // `joint`'s, as a Browser component row picks it (mitcad#4606: a pattern
+  // of components takes a mount's cell as its component); none when it
+  // has no occurrence.
+  SelectionItem mountCellComponent(const QString& joint) const;
   // The features of `uids` that are not taken as features: the browser
   // shows their rows as selected.
   QStringList notTakenAsFeatures(const QStringList& uids) const;
@@ -635,6 +647,9 @@ private:
   void restoreSearchSelection();
   // A slow second click on a browser row (mitcad#177).
   void renameClicked(const BrowserNode& node);
+  // A slow second click on a timeline feature (mitcad#4576): its rename in
+  // the timeline's presentation, as F2 there starts it.
+  void timelineRenameClicked(const QString& uid);
   // Timeline groups (P9): a group's menu, and grouping features.
   void groupMenu(const QString& name, const QPoint& at);
   void groupFeatures(const QStringList& uids);
@@ -651,6 +666,10 @@ private:
   // longer follow their sources made anew (one undo step), what stays on
   // the old curves shown in the status bar.
   void projectAgain(const QString& sketch);
+  // Project Sketch Again (mitcad#4678): the sketch opened, and the
+  // command's panel started in it (DocumentHost::startSketchCommand,
+  // mitcad#4799), its preview listing what changes before OK keeps it.
+  void projectSketchAgain(const QString& sketch);
   // Detach from Source and Link to Source (mitcad#3200): a Reference Faces
   // or Reference Edges keeps the shape it has now, or follows its sources
   // again (one undo step); a refusal (a source gone) shown in the status

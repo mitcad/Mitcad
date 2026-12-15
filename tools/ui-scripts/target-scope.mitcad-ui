@@ -14,11 +14,13 @@
 #      names them; the first row's ✕ takes Body1 out; the chip's ✕ clears
 #      the rest and the automatic scope is back. Body1 picked again, 10 mm
 #      typed and OK: a Join with Body1.
-#   5. Extrude1 edited: Local Bodies "1 selected", Body1 in the open list;
-#      cleared to the automatic scope; cancelled.
+#   5. Extrude1 edited: Local Bodies "1 selected", its list closed again
+#      (each panel opens with its lists closed, mitcad#4783); its ▸ shows
+#      Body1; cleared to the automatic scope; cancelled.
 #   6. Revolve with Join and Hole show the same automatic scope in their
-#      own target rows (Local Bodies, Objects to Cut).
-#   7. The list closed again (the next run starts with it closed).
+#      own target rows (Local Bodies, Objects to Cut), Revolve's list
+#      closed until its own ▸ opens it.
+#   7. A new Extrude: its list closed; opened and closed by its ▸.
 # Run by tools/ui-target-scope-test.sh (Linux, Floating and Docked) and
 # tools/ui-macos-target-scope-test.sh (macOS).
 expect-ever 'View area'
@@ -127,13 +129,22 @@ wait-log '^Added extrude [(]Join[)]' 30
 wait-idle 30
 expect-model-bodies 2 72000
 
-# 5. The saved Join edited: its one body, then the automatic scope again.
+# 5. The saved Join edited: its list closed again although the previous
+# panel's was open (mitcad#4783); its ▸ shows its one body, then the
+# automatic scope again.
 mark
 dblclick-logged '^Timeline Extrude1 at '
 expect-log 'Editing F4 with Extrude'
-wait-log '^Panel Extrude picks objects shown: 1[.] Body1$' 30
+wait-log '^Panel Extrude picks_objects at ' 30
 wait-idle 30
 expect-widget-property select_objects text '1 selected'
+expect-widget-property picks_objects text '▸'
+expect-no-log '^Panel Extrude picks objects shown'
+mark
+button '^▸$' picks_objects
+wait-log '^Panel Extrude picks objects list opened$' 30
+wait-log '^Panel Extrude picks objects shown: 1[.] Body1$' 30
+wait-idle 30
 expect-widget-property picks_objects text '▾'
 mark
 button '^✕$' clear_objects
@@ -160,8 +171,13 @@ qt-choice input_operation 'Join'
 wait-log '^Revolve: Operation = Join$' 30
 wait-idle 30
 expect-widget-property select_objects text 'All eligible bodies'
-expect-widget-property picks_objects text '▾'
+expect-widget-property picks_objects text '▸'
+expect-no-log '^Panel Revolve picks objects shown'
+mark
+button '^▸$' picks_objects
+wait-log '^Panel Revolve picks objects list opened$' 30
 wait-log '^Panel Revolve picks objects shown: All eligible bodies$' 30
+wait-idle 30
 mark
 focus-main
 key Escape
@@ -178,7 +194,8 @@ key Escape
 wait-log '^Command Hole cancelled'
 wait-idle
 
-# 7. Closed again, in a panel of its own.
+# 7. A new panel: its list closed although Revolve's was open; its ▸
+# opens and closes it.
 mark
 command solid.extrude
 wait-log '^Command Extrude started' 30
@@ -186,6 +203,14 @@ wait-idle 30
 qt-choice input_operation 'Join'
 wait-log '^Extrude: Operation = Join$' 30
 wait-idle 30
+expect-widget-property picks_objects text '▸'
+expect-no-log '^Panel Extrude picks objects shown'
+mark
+button '^▸$' picks_objects
+wait-log '^Panel Extrude picks objects list opened$' 30
+wait-log '^Panel Extrude picks objects shown: All eligible bodies$' 30
+wait-idle 30
+mark
 button '^▾$' picks_objects
 wait-log '^Panel Extrude picks objects list closed$' 30
 wait-log '^Panel Extrude picks objects hidden$' 30

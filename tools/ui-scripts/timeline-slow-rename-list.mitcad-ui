@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: MIT
+# A slow second click renames a timeline feature in the History list, as
+# on a Browser row (mitcad#4576, GitHub mitcad/Mitcad#1580), on
+# timeline-slow-rename.json (Sketch1, Extrude1, Plane1), the runner having
+# chosen the History list in the settings (timeline/presentation list):
+#   1. A first click on Extrude1's name selects its row and opens no
+#      editor.
+#   2. A second click on the selected row's name after the double-click
+#      interval opens the row's editor; Enter renames it Block.
+#   3. Again on Block: the editor opens, Esc keeps the name.
+#   4. A double-click on the selected Block edits the feature, and no
+#      rename follows.
+#   5. A click on the selected row's eye hides its body and renames
+#      nothing; a second click shows it again.
+#   6. A Shift+click on the selected row renames nothing; neither does a
+#      drag of it.
+#   7. The context menu's Rename still opens the row's editor.
+#   8. F2 on the selected row opens its editor after a first click on it
+#      (mitcad#4695): Enter renames Sketch1 Profile, Esc keeps Plane1's
+#      name.
+# Run by tools/ui-timeline-slow-rename-test.sh (Linux) in the Floating and
+# the Docked layout; the runner counts the edits and the editors.
+expect-ever 'View area'
+wait-idle
+wait-log '^History list: Sketch1, Extrude1, Plane1; marker after Plane1$'
+expect-ever '^History row Extrude1 at '
+wait-idle
+
+# 1. The first click selects: no editor.
+mark
+click-logged '^History row Extrude1 at '
+wait-log '^History selected: Extrude1$'
+wait-idle
+sleep 1000
+expect-no-log '^Timeline slow click on '
+expect-no-log '^Renaming '
+
+# 2. The slow second click on the name: the row's editor; Enter renames.
+mark
+click-logged '^History row Extrude1 at '
+wait-log '^Timeline slow click on Extrude1$'
+wait-log '^Timeline slow click renames Extrude1$'
+wait-log '^Renaming Extrude1 in the History list$'
+key ctrl+a
+type Block
+key Return
+wait-log '^Renamed Extrude1 to Block$'
+wait-log '^History row Block at '
+wait-idle
+
+# 3. Again: Esc keeps the name.
+sleep 1000
+mark
+click-logged '^History row Block at '
+wait-log '^Timeline slow click renames Block$'
+wait-log '^Renaming Block in the History list$'
+type 'not this name'
+key Escape
+wait-idle
+sleep 500
+expect-no-log '^Renamed Block to '
+
+# 4. A double-click on the selected row edits the feature, no rename.
+sleep 1000
+mark
+dblclick-logged '^History row Block at '
+wait-log '^Editing F2 with Extrude'
+sleep 1000
+expect-no-log '^Timeline slow click renames '
+expect-no-log '^Renaming '
+key Escape
+wait-log '^Command Extrude cancelled$'
+wait-idle
+
+# 5. The eye of the selected row: its body hidden and shown, no rename.
+# Sketch1 selected first, then Block (first clicks), as Block may still be
+# selected after the edit.
+sleep 1000
+mark
+click-logged '^History row Sketch1 at '
+wait-log '^History selected: Sketch1$'
+wait-idle
+sleep 1000
+click-logged '^History row Block at '
+wait-log '^History selected: Block$'
+wait-idle
+sleep 1000
+expect-no-log '^Timeline slow click on '
+mark
+click-logged '^History eye Block at '
+wait-log '^History eye click Block$'
+wait-log '^History eye Block: hidden$'
+wait-idle
+sleep 1000
+click-logged '^History eye Block at '
+wait-log '^History eye Block: shown$'
+wait-idle
+sleep 1000
+expect-no-log '^Timeline slow click on '
+expect-no-log '^Renaming '
+
+# 6. Shift+click on the selected row, then a drag of it: no rename.
+mark
+click-logged '^History row Block at ' shift
+wait-idle
+sleep 1000
+drag-from '^History row Block at ' 0 12
+wait-idle
+sleep 1000
+expect-no-log '^Timeline slow click on '
+expect-no-log '^Renaming '
+
+# 7. The context menu's Rename still renames in the row.
+mark
+context-menu-logged '^History row Block at ' 'Rename'
+wait-log '^Renaming Block in the History list$'
+key Escape
+wait-idle
+expect-no-log '^Timeline slow click '
+
+# 8. F2 on the selected row (mitcad#4695): a first click on Sketch1's name
+# selects it and gives the list the keyboard, as a person's click does;
+# F2 opens the row's editor and Enter renames it Profile. Then on Plane1:
+# F2 opens the editor, Esc keeps the name.
+sleep 1000
+mark
+click-logged '^History row Sketch1 at '
+wait-log '^History selected: Sketch1$'
+wait-idle
+expect-widget-property timelineHistoryList focus true
+key F2
+wait-log '^Renaming Sketch1 in the History list$'
+key ctrl+a
+type Profile
+key Return
+wait-log '^Renamed Sketch1 to Profile$'
+wait-log '^History row Profile at '
+wait-idle
+sleep 1000
+mark
+click-logged '^History row Plane1 at '
+wait-log '^History selected: Plane1$'
+wait-idle
+expect-widget-property timelineHistoryList focus true
+key F2
+wait-log '^Renaming Plane1 in the History list$'
+type 'not this name'
+key Escape
+wait-idle
+sleep 500
+expect-no-log '^Renamed Plane1 to '
+expect-no-log '^Timeline slow click '
+expect-never '^Renamed Block to |Recompute failed|TestDriver: FAIL'

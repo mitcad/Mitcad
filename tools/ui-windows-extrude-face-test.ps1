@@ -117,7 +117,7 @@ Ui-ExpectNew 'Extrude: automatic Operation = Join' 'Join: out of the cube' 30
 # (mitcad#765): 10 and -3 preview; 10 and -10 meet and are refused; back
 # to One Side.
 Ui-Mark
-Ui-Step 'Two Sides (wheel)'              { Ui-WheelLogged 'Panel Extrude input direction' -1 }
+Ui-Step 'Two Sides (click)'              { Ui-ClickLogged 'Panel Extrude input direction=two_sides' }
 Ui-ExpectNew 'Extrude: Direction = Two Sides' 'two sides chosen' 30
 Ui-Mark
 Ui-Step 'side two -10'                   { Ui-TypeIn 'Panel Extrude input distance2' '-10' }
@@ -126,7 +126,7 @@ Ui-Mark
 Ui-Step 'side two -3'                    { Ui-TypeIn 'Panel Extrude input distance2' '-3' }
 Ui-ExpectNew 'Preview Extrude: ok' 'a negative side two previewed' 30
 Ui-Mark
-Ui-Step 'One Side (wheel)'               { Ui-WheelLogged 'Panel Extrude input direction' 1 }
+Ui-Step 'One Side (click)'               { Ui-ClickLogged 'Panel Extrude input direction=one_side' }
 Ui-ExpectNew 'Extrude: Direction = One Side' 'one side again' 30
 Ui-Mark
 Ui-Step 'distance 5'                     { Ui-TypeIn 'Panel Extrude input distance' '5' }

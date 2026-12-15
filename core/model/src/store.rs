@@ -334,6 +334,8 @@ enum StoredRead {
     // A read in a saved assembly Position (mitcad#3395).
     InPosition(u32, Box<StoredRead>),
     PositionProblem(u32, Option<Hex>),
+    // A saved explicit cut scope's places (mitcad#4588).
+    CutScope(Box<crate::features::extrude_scope::ScopePlaces>, Hex),
 }
 
 impl StoredRead {
@@ -371,6 +373,7 @@ impl StoredRead {
             Read::Condition(uid, key) => Self::Condition(*uid, hex(key)),
             Read::InPosition(id, read) => Self::InPosition(*id, Box::new(Self::new(read, params))),
             Read::PositionProblem(id, key) => Self::PositionProblem(*id, hex(key)),
+            Read::CutScope(places, key) => Self::CutScope(places.clone(), Hex(*key)),
         }
     }
 
@@ -410,6 +413,7 @@ impl StoredRead {
             Self::Condition(uid, key) => Read::Condition(*uid, version(key)),
             Self::InPosition(id, read) => Read::InPosition(*id, Box::new(read.read(params)?)),
             Self::PositionProblem(id, key) => Read::PositionProblem(*id, version(key)),
+            Self::CutScope(places, key) => Read::CutScope(places.clone(), key.0),
         })
     }
 }
@@ -607,6 +611,8 @@ pub(crate) fn storable(def: &FeatureDef) -> bool {
         FeatureDef::CompositeCurve(_) => false,
         // Curves through points (mitcad#4130): made again from the points.
         FeatureDef::CurveThroughPoints(_) => false,
+        // Measured parameters (mitcad#4708): only a value, measured again.
+        FeatureDef::MeasuredParameter(_) => false,
         // Base features too, also those that only bring in bodies
         // (mitcad#887): a stored body keeps the names evaluating derives.
         _ => true,

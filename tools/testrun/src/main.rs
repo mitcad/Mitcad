@@ -71,6 +71,10 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if options.memory_need {
+        print!("{}", runner.memory_need());
+        return ExitCode::SUCCESS;
+    }
     if options.dry_run {
         print!("{}", runner.dry_run());
         return ExitCode::SUCCESS;

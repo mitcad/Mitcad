@@ -34,6 +34,14 @@ cmake_minimum_required(VERSION 3.24)
 # saved ones without a note. A design whose archive is not there is left
 # out (said in the output); skipped when neither is there.
 #
+# The time goes into recomputing the designs: each run's open evaluates every
+# feature (about 10 s of a release build's work per open on the build
+# machine, the first Fillet the costliest), a letter's run adds its Fillet's
+# preview (1-2 s, the commit reuses it). The reopen scripts ask for no
+# Recompute All of their own: the open already evaluates every feature of
+# the loaded design, and the second recompute doubled each reopen
+# (mitcad#4854, about a third of the test's time).
+#
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P fillet-wrapped-text-reported-test.cmake
 
 foreach(var CLI SCRIPTS WORK)

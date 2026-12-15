@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Cell Grid's Keep-Out Profiles (mitcad#4869, after mitcad#4775) for tools/ui-scripts/cell-grid-keepouts.mitcad-ui: a plate 100 x 60 x 10 about the origin (Box1, F1, F1.b0) whose top face F1:top is at z 10; Sketch1 (F2) on that face (the model origin projected onto it, x along X) with the field, a rectangle from (-40, -25) to (40, 25), and a circle of diameter 24 about the origin nested in it; Sketch2 (F3) on the same face with the keep-out rectangle from (20, -10) to (50, 10), across the field's right edge to the plate's."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-50, -30], "length": 100, "width": 60, "height": 10, "operation": "new_body"}},
+  {"expect": {"body": "F1.b0", "volume": 60000}},
+  {"cmd": "sketch.create", "plane": {"face": "F1:top", "body": "F1.b0"}},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [-40, -25], "width": 80, "height": 50},
+  {"cmd": "sketch.add_circle", "sketch": "F2", "center": [0, 0], "diameter": 24},
+  {"cmd": "sketch.create", "plane": {"face": "F1:top", "body": "F1.b0"}},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [20, -10], "width": 30, "height": 20}
+]

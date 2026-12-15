@@ -1,0 +1,72 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset (BRepOffset_MakeOffset, the intersection join) of a body whose faces
+meet at a crease of a fraction of a degree (mitcad#4663, follow-up of
+mitcad#4597; the stress item S6733): a cone frustum 1000 tall, 6 across at
+its foot and 1 at the top, with a boss 1 across on its whole top face, so
+that the boss's side meets the cone's side at a concave crease of 0.143
+degrees. MitCad's closed Shell (offset 0.06 inside, no face removed) was
+not done; it said "the offset faces do not close up".
+
+The edge analysis (BRepOffset_Analyse, ChFi3d::IsTangentFaces) takes two
+faces whose normals agree within a tenth of a radian along their edge for
+tangent, whatever the offset. The offset faces then share one image of the
+edge and of its vertex (MakeOffsetFaces, ShapeTgt): the face offset first
+(the boss's cylinder) makes the image of the edge's vertex at its own offset
+of it, and the cone's offset takes it, though its own offset of that vertex
+lies the offset times the sine of the crease's angle away along the cone,
+0.15 micrometres here, while the vertex's tolerance covered only the
+offsets' distance across (1.9e-7 mm). The cone's offset seam ends at the
+shared vertex and its image of the crease at its own offset of the vertex:
+the loop builder (BRepAlgo_Loop, SelectEdge) joins edges whose ends lie
+within a hundred times the vertex's tolerance, found no edge after the
+crease, and the cone's offset got no face. The gap is about 2 / angle
+times the tolerance (the tolerance about the offset times angle squared
+over 2), so creases under about 1.15 degrees failed this way (a cone 200
+tall, 0.72 degrees, too); at 1.43 degrees the 80 tolerances passed.
+
+New: BRepOffset_Offset, where a face takes the image of a vertex that an
+earlier face made (the vertex of a shared tangent edge's image, or a
+vertex of tangent edges only), widens that vertex's tolerance to its
+distance from this face's own offset of the vertex. The loop then closes
+as it did above 1.15 degrees; the shared edge's tolerance comes out as
+before (1.57e-3 mm for the 1.43 degree crease, 1.6e-4 mm for 0.143
+degrees). Where both offsets of the vertex coincide (faces truly tangent),
+nothing changes.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4663.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
+index f91a7bbf..917713a5 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Offset.cxx
+@@ -1160,6 +1160,27 @@ void BRepOffset_Offset::Init(
+           }
+           vend = P2d2.Y();
+         }
++        // (mitcad#4663) A vertex whose image an earlier face made (the
++        // offset of a tangential edge, or of a vertex of tangential edges
++        // only) covers this face's own image of it: the analysis takes
++        // faces whose normals agree within a tenth of a radian along the
++        // edge for tangent, and their offsets' images of the edge lie up
++        // to the offset times the sine of that angle apart.
++        for (int aK = 0; aK < 2; ++aK)
++        {
++          const TopoDS_Vertex& aV = aK == 0 ? V1 : V2;
++          if (aV.IsNull() || VonDegen.Contains(aV) || !MapSS.IsBound(aV)
++              || !(Created.IsBound(E) || Created.IsBound(aV)))
++          {
++            continue;
++          }
++          const TopoDS_Vertex& aOV   = TopoDS::Vertex(MapSS(aV));
++          const double         aDist = (aK == 0 ? P1 : P2).Distance(BRep_Tool::Pnt(aOV));
++          if (aDist > BRep_Tool::Tolerance(aOV))
++          {
++            myBuilder.UpdateVertex(aOV, aDist);
++          }
++        }
+         // E a-t-il ume image dans la Map des Created ?
+         if (Created.IsBound(E))
+         {

@@ -9,6 +9,11 @@ on, found from the build itself rather than from a list kept by hand:
   folder's paths left out, so that checkouts share the fingerprints);
 - the files and folders of the source tree its command names (a cli
   test's JSON script, a cmake -P script, a design);
+- the files and folders it declares it reads (ctest's REQUIRED_FILES):
+  repo.translations names app/translations/languages.txt and reads the
+  catalogues beside it, so it declares that folder (mitcad#4815). Unlike a
+  file the command names, a declared one still counts for the targets
+  whose folder holds it;
 - for each executable its command names (the test program, mitcad-cli
   as -DCLI=..., ...), the CMake targets it is built from, through their
   dependencies (CMake's file API, codemodel-v2): each target's folder
@@ -376,6 +381,14 @@ def test_strings(test):
     return words
 
 
+def read_paths(test):
+    """The files and folders the test declares it reads (REQUIRED_FILES):
+    the folder of the data its command names, when it reads more of that
+    folder than the named file (mitcad#4815)."""
+    value = properties(test).get("REQUIRED_FILES", [])
+    return [v for v in value.split(";") if v] if isinstance(value, str) else list(value)
+
+
 def path_value(word):
     m = re.match(r"^-D[A-Za-z0-9_]+(?::[A-Z]+)?=(.*)$", word)
     return m.group(1) if m else word
@@ -440,7 +453,7 @@ def fingerprint_lines(tests, tree, cmake, cargo):
         interpreter = bool(command) and INTERPRETERS.match(os.path.basename(command[0]))
         if interpreter and name not in WHOLE_TREE:
             known = True
-        for word in test_strings(test):
+        for word in test_strings(test) + read_paths(test):
             value = path_value(word)
             if not os.path.isabs(value):
                 continue

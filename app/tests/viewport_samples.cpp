@@ -2,11 +2,15 @@
 // The 3D view's multisampling (mitcad#2874, view/ViewportSamples.hpp): four
 // samples by default, none on Windows with Intel's OpenGL driver (GitHub
 // mitcad/Mitcad#924: the window froze on a resize or maximize with them,
-// never without), and MITCAD_VIEWPORT_AA deciding over both.
+// never without), and MITCAD_VIEWPORT_AA deciding over both. Preferences ›
+// Display › Anti-aliasing (mitcad#5002): Auto keeps those choices, Off, 2x,
+// 4x and 8x win over the Intel default, the variable over the setting, and
+// a number above the driver's GL_MAX_SAMPLES is lowered to what it allows.
 #include "UnitTests.hpp"
 #include "view/ViewportSamples.hpp"
 
 #include <cstdio>
+#include <initializer_list>
 
 namespace {
 
@@ -74,6 +78,85 @@ int viewportSamplesTests() {
   CHECK(!unknownMesa.knownValue && unknownMesa.samples == 4);
   const ViewportSamples unknownIntel = viewportSamples(QStringLiteral("msaa8"), intelVendor, intelRenderer, true);
   CHECK(!unknownIntel.knownValue && unknownIntel.samples == 0);
+
+  // Preferences › Display › Anti-aliasing (mitcad#5002, GitHub
+  // mitcad/Mitcad#1649).
+  using AA = ViewportAntialiasing;
+  // The ids kept in the settings, both ways.
+  CHECK(viewportAntialiasingId(AA::Auto) == QStringLiteral("auto"));
+  CHECK(viewportAntialiasingId(AA::Off) == QStringLiteral("off"));
+  CHECK(viewportAntialiasingId(AA::Samples2) == QStringLiteral("2x"));
+  CHECK(viewportAntialiasingId(AA::Samples4) == QStringLiteral("4x"));
+  CHECK(viewportAntialiasingId(AA::Samples8) == QStringLiteral("8x"));
+  for (const AA choice : {AA::Auto, AA::Off, AA::Samples2, AA::Samples4, AA::Samples8}) {
+    CHECK(viewportAntialiasingFromId(viewportAntialiasingId(choice)) == choice);
+  }
+  CHECK(!viewportAntialiasingFromId(QStringLiteral("16x")).has_value());
+  CHECK(!viewportAntialiasingFromId(QString()).has_value());
+
+  // Auto keeps today's choices: four, none on Windows with Intel's driver,
+  // whatever the driver's limit.
+  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Auto, 8).samples == 0);
+  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Auto, 8).line.startsWith(
+      QStringLiteral("Viewport MSAA off on Intel GPU (mitcad#2874)")));
+  CHECK(viewportSamples(QString(), nvidiaVendor, nvidiaRenderer, true, AA::Auto, 32).samples == 4);
+  CHECK(viewportSamples(QString(), mesaVendor, mesaRenderer, false, AA::Auto, 4).line ==
+        QStringLiteral("Viewport MSAA 4 samples (default)"));
+  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, false, AA::Auto, 16).samples == 4);
+
+  // Each explicit choice wins over the Intel driver's default, and is
+  // logged as Preferences' choice.
+  const ViewportSamples intel4 = viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Samples4, 16);
+  CHECK(intel4.samples == 4 && !intel4.lowered && intel4.knownValue);
+  CHECK(intel4.line == QStringLiteral("Viewport MSAA 4 samples (Preferences)"));
+  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Samples2, 16).samples == 2);
+  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Samples8, 16).samples == 8);
+  CHECK(viewportSamples(QString(), intelVendor, intelRenderer, true, AA::Samples8, 16).line ==
+        QStringLiteral("Viewport MSAA 8 samples (Preferences)"));
+  // Off elsewhere: none, without the ray tracer's flag.
+  const ViewportSamples prefOff = viewportSamples(QString(), nvidiaVendor, nvidiaRenderer, false, AA::Off, 32);
+  CHECK(prefOff.samples == 0 && !prefOff.rayAntialiasing && !prefOff.lowered);
+  CHECK(prefOff.line == QStringLiteral("Viewport MSAA off (Preferences)"));
+  CHECK(viewportSamples(QString(), mesaVendor, mesaRenderer, false, AA::Samples2, 8).samples == 2);
+  // Before the driver is known (no limit yet) the choice as it is.
+  CHECK(viewportSamples(QString(), QString(), QString(), false, AA::Samples8, 0).samples == 8);
+
+  // MITCAD_VIEWPORT_AA wins over the setting.
+  CHECK(viewportSamples(QStringLiteral("off"), nvidiaVendor, nvidiaRenderer, true, AA::Samples8, 32).samples == 0);
+  CHECK(viewportSamples(QStringLiteral("msaa2"), mesaVendor, mesaRenderer, false, AA::Samples4, 8).samples == 2);
+  CHECK(viewportSamples(QStringLiteral("msaa4"), intelVendor, intelRenderer, true, AA::Off, 8).line ==
+        QStringLiteral("Viewport MSAA 4 samples (MITCAD_VIEWPORT_AA=msaa4)"));
+  // An unknown value: reported, the setting decides.
+  const ViewportSamples unknownPref =
+      viewportSamples(QStringLiteral("msaa8"), intelVendor, intelRenderer, true, AA::Samples4, 8);
+  CHECK(!unknownPref.knownValue && unknownPref.samples == 4);
+  // Which values decide, and what the row shows for them.
+  CHECK(viewportAaVariableDecides(QStringLiteral(" MSAA4 ")));
+  CHECK(viewportAaVariableDecides(QStringLiteral("ray-aa")));
+  CHECK(!viewportAaVariableDecides(QString()));
+  CHECK(!viewportAaVariableDecides(QStringLiteral("msaa8")));
+  CHECK(viewportAntialiasingOfVariable(QStringLiteral("msaa4")) == AA::Samples4);
+  CHECK(viewportAntialiasingOfVariable(QStringLiteral("msaa2")) == AA::Samples2);
+  CHECK(viewportAntialiasingOfVariable(QStringLiteral("off")) == AA::Off);
+  CHECK(viewportAntialiasingOfVariable(QStringLiteral("ray-aa")) == AA::Off);
+  CHECK(viewportAntialiasingOfVariable(QStringLiteral("msaa8")) == AA::Auto);
+
+  // 8x within the driver's limit: the most of 8, 4 and 2 it allows, and the
+  // log says so.
+  CHECK(allowedViewportSamples(8, 16) == 8);
+  CHECK(allowedViewportSamples(8, 8) == 8);
+  CHECK(allowedViewportSamples(8, 6) == 4);
+  CHECK(allowedViewportSamples(8, 4) == 4);
+  CHECK(allowedViewportSamples(4, 2) == 2);
+  CHECK(allowedViewportSamples(2, 1) == 0);
+  CHECK(allowedViewportSamples(0, 8) == 0);
+  CHECK(allowedViewportSamples(8, 0) == 8);
+  const ViewportSamples lowered = viewportSamples(QString(), mesaVendor, mesaRenderer, false, AA::Samples8, 4);
+  CHECK(lowered.samples == 4 && lowered.lowered);
+  CHECK(lowered.line == QStringLiteral("Viewport MSAA 4 samples (Preferences: 8 asked, the driver allows at most 4)"));
+  const ViewportSamples none = viewportSamples(QString(), mesaVendor, mesaRenderer, false, AA::Samples2, 1);
+  CHECK(none.samples == 0 && none.lowered);
+  CHECK(none.line == QStringLiteral("Viewport MSAA off (Preferences: 2 asked, the driver allows at most 1)"));
 
   return failures;
 }

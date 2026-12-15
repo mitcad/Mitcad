@@ -77,4 +77,44 @@ bool RepeatKeyFilter::eventFilter(QObject* watched, QEvent* event) {
   return false;
 }
 
+bool repeatRemembers(const QString& id) {
+  if (id.isEmpty()) {
+    return false;
+  }
+  for (const QLatin1String family : {QLatin1String("view."), QLatin1String("file."), QLatin1String("window."),
+                                     QLatin1String("help."), QLatin1String("tools."), QLatin1String("test.")}) {
+    if (id.startsWith(family)) {
+      return false;
+    }
+  }
+  for (const QLatin1String own : {QLatin1String("edit.undo"), QLatin1String("edit.redo"), QLatin1String("edit.repeat"),
+                                  QLatin1String("drawing.snap_grid"), QLatin1String("drawing.include_view_warnings")}) {
+    if (id == own) {
+      return false;
+    }
+  }
+  // By the command's own name: Invert Selection and the selection menus,
+  // Finish Sketch, Close Drawing, Finish Edit in Place, the exports.
+  const QString name = id.section(QLatin1Char('.'), -1);
+  return !name.contains(QLatin1String("select")) && name != QLatin1String("close") &&
+         name != QLatin1String("finish") && !name.startsWith(QLatin1String("finish_")) &&
+         !name.startsWith(QLatin1String("export"));
+}
+
+RepeatEnvironment repeatEnvironmentOf(const RepeatStart& start) {
+  if (!repeatRemembers(start.id)) {
+    return RepeatEnvironment::None;
+  }
+  if (start.drawingOpen) {
+    if (start.drawingCommand) {
+      return RepeatEnvironment::Drawing;
+    }
+    return start.leavesDrawing && !start.sketchCommand ? RepeatEnvironment::Model : RepeatEnvironment::None;
+  }
+  if (start.drawingCommand || start.sketchEditing || start.sketchCommand) {
+    return RepeatEnvironment::None;
+  }
+  return RepeatEnvironment::Model;
+}
+
 } // namespace mitcad

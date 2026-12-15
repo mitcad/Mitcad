@@ -133,7 +133,7 @@ fn a_run_with_the_switch_off_is_unchanged() {
     assert_eq!(code, Some(0), "{said}");
     assert_eq!(
         plain,
-        ["name result 10", "fake.a passed 10", "fake.b passed 10"],
+        ["name result 11", "fake.a passed 11", "fake.b passed 11"],
         "{said}"
     );
     assert!(!said.contains("Cluster"), "{said}");

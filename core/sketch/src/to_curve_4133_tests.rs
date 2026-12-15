@@ -383,8 +383,8 @@ fn kept_end_points_keep_their_fix_and_dimensions_with_and_without_originals() {
         let across = edit
             .add_dimension(
                 DimensionKind::HorizontalDistance {
-                    a: anchor,
-                    b: b.top,
+                    a: crate::Ref::Point(anchor),
+                    b: crate::Ref::Point(b.top),
                     signed: false,
                 },
                 None,

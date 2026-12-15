@@ -21,6 +21,10 @@ struct ListTable {
   // The column of the names (the component, the command) that keeps its
   // room on a printed page (build/ListPages.hpp); -1 for none.
   int nameColumn = -1;
+  // The rows as csvOf writes them, when they differ from `rows`: property
+  // values without thousands separators (mitcad#4791), so that a
+  // spreadsheet reads them as numbers. Empty, or not one per row: `rows`.
+  QVector<QStringList> csvRows{};
 };
 
 // The tables as CSV: each table's columns and rows, a blank line between

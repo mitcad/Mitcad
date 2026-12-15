@@ -287,21 +287,62 @@ pub fn treatments(
     geometry: &dyn StepGeometry,
     bevel: bool,
 ) -> Vec<Treatment> {
+    treatments_counted(before, after, geometry, bevel).0
+}
+
+/// What became of a step's new faces in [`treatments`] (for the import's
+/// trace, mitcad#4596, printed as it is): how many faces on a new surface
+/// the step made, how many of them had fewer than two supports, how many
+/// had supports that shared no edge the step deleted, and the carriers of
+/// those whose shared deleted edges none fitted (`cylinder`, `torus`,
+/// `plane`, `cone`, `other`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Census {
+    pub new_faces: usize,
+    pub one_support: usize,
+    pub no_shared_deleted: usize,
+    pub unfitted: Vec<&'static str>,
+}
+
+impl Carrier {
+    /// The carrier's kind in a word ([`Census`]).
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Carrier::Cylinder { .. } => "cylinder",
+            Carrier::Torus { .. } => "torus",
+            Carrier::Plane { .. } => "plane",
+            Carrier::Cone { .. } => "cone",
+            Carrier::Other => "other",
+        }
+    }
+}
+
+/// [`treatments`] with its [`Census`].
+pub fn treatments_counted(
+    before: &Topology,
+    after: &Topology,
+    geometry: &dyn StepGeometry,
+    bevel: bool,
+) -> (Vec<Treatment>, Census) {
     let step = Step::new(before, after);
     let mut out = Vec::new();
+    let mut census = Census::default();
     for face in 0..after.faces.len() {
         if !step.is_treatment(face) {
             continue;
         }
+        census.new_faces += 1;
         let supports = step.supports(face);
         let mut faces: Vec<usize> = supports.iter().map(|s| s.0).collect();
         faces.sort_unstable();
         faces.dedup();
         if faces.len() < 2 {
+            census.one_support += 1;
             continue;
         }
         let shared = step.shared_deleted(&faces);
         if shared.is_empty() {
+            census.no_shared_deleted += 1;
             continue;
         }
         let carrier = geometry.after_carrier(face);
@@ -324,8 +365,12 @@ pub fn treatments(
             }
         };
         let edges: Vec<usize> = match carrier {
+            // (mitcad#4691) Several such edges when they are pieces of one
+            // chain between the same two supports (a free-form rounding
+            // between two earlier roundings, each face of the chain beside
+            // every piece of it).
             Carrier::Other if !bevel => {
-                if shared.len() == 1 {
+                if shared.len() == 1 || one_pair(before, &shared) {
                     shared.into_iter().collect()
                 } else {
                     Vec::new()
@@ -334,6 +379,7 @@ pub fn treatments(
             _ => shared.into_iter().filter(|&e| fits(e)).collect(),
         };
         if edges.is_empty() {
+            census.unfitted.push(carrier.kind());
             continue;
         }
         let setbacks = match (bevel, edges.as_slice()) {
@@ -347,7 +393,22 @@ pub fn treatments(
             setbacks,
         });
     }
-    out
+    (out, census)
+}
+
+/// Whether the edges before the item all lie between the same two faces.
+fn one_pair(before: &Topology, edges: &BTreeSet<usize>) -> bool {
+    let pair = |e: usize| -> Option<(usize, usize)> {
+        match before.edges[e].1.as_slice() {
+            [f, g] if f != g => Some((*f.min(g), *f.max(g))),
+            _ => None,
+        }
+    };
+    let mut pairs = edges.iter().map(|&e| pair(e));
+    match pairs.next() {
+        Some(Some(first)) => pairs.all(|p| p == Some(first)),
+        _ => false,
+    }
 }
 
 /// A bevel's setbacks on the two faces of its replaced edge `e`: the
@@ -746,6 +807,74 @@ mod tests {
         // An edge along the cone's axis is not one it bevels.
         g.before_edges.insert(0, ([5.0, 0.0, 0.0], [0.0, 0.0, 1.0]));
         assert!(treatments(&before, &after, &g, true).is_empty());
+    }
+
+    #[test]
+    fn the_census_says_why_a_new_face_is_no_treatment() {
+        let (before, after) = block_edge();
+        let mut g = Made::default();
+        g.before_edges.insert(0, ([5.0, 0.0, 0.0], [1.0, 0.0, 0.0]));
+        // A rounding along the edge: one new face, a treatment.
+        g.after.insert(
+            4,
+            Carrier::Cylinder {
+                origin: [0.0, 2.0, -2.0],
+                axis: [1.0, 0.0, 0.0],
+                radius: 2.0,
+            },
+        );
+        let (t, census) = treatments_counted(&before, &after, &g, false);
+        assert_eq!(t.len(), 1);
+        assert_eq!(
+            census,
+            Census {
+                new_faces: 1,
+                ..Census::default()
+            }
+        );
+        // A torus whose axis runs along the edge fits none of the deleted
+        // edges.
+        g.after.insert(
+            4,
+            Carrier::Torus {
+                center: [0.0; 3],
+                axis: [1.0, 0.0, 0.0],
+                minor: 2.0,
+            },
+        );
+        let (t, census) = treatments_counted(&before, &after, &g, false);
+        assert!(t.is_empty());
+        assert_eq!(census.unfitted, ["torus"]);
+        assert_eq!(census.new_faces, 1);
+        // The edge kept: the supports share no deleted edge.
+        let mut kept = after.clone();
+        kept.edges.push((20, vec![0, 1]));
+        let (_, census) = treatments_counted(&before, &kept, &g, false);
+        assert_eq!((census.new_faces, census.no_shared_deleted), (1, 1));
+    }
+
+    #[test]
+    fn a_free_form_rounding_takes_the_pieces_of_one_chain_between_its_supports() {
+        // (mitcad#4691) The edge between top and front in two pieces (20
+        // and 29), both replaced by a rounding of another surface (a
+        // free-form rounding between two earlier roundings): it takes both.
+        let (mut before, after) = block_edge();
+        before.edges.push((29, vec![0, 1]));
+        let g = Made::default();
+        let (t, census) = treatments_counted(&before, &after, &g, false);
+        assert_eq!(t.len(), 1, "{census:?}");
+        assert_eq!(t[0].carrier, Carrier::Other);
+        assert_eq!(t[0].edges, [0, 5]);
+        // A chamfer of another surface takes none.
+        assert!(treatments(&before, &after, &g, true).is_empty());
+        // Shared deleted edges between other faces too (the top's edge to
+        // an end, gone and not made again): which of them it replaced
+        // does not read.
+        let mut gone = after.clone();
+        gone.edges.retain(|(entity, _)| *entity != 23);
+        let (t, census) = treatments_counted(&before, &gone, &g, false);
+        assert!(t.is_empty(), "{t:?}");
+        assert_eq!(census.unfitted, ["other"]);
     }
 
     #[test]

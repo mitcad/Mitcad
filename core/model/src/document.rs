@@ -333,6 +333,11 @@ pub struct DocState {
     /// their resize handles (mitcad#1748; `document/browser.rs`): display
     /// only, the datum's geometry does not change.
     pub datum_display_sizes: BTreeMap<FeatureUid, f64>,
+    /// The construction planes and axes the application draws at a size on
+    /// the screen instead of in millimetres (Keep Screen Size, mitcad#4634;
+    /// `document/browser.rs`): display only, their display size is kept for
+    /// when the switch goes off.
+    pub datum_screen_sizes: BTreeSet<FeatureUid>,
     /// Cameras saved by name (U5), in the order they were added.
     pub named_views: Vec<NamedView>,
     /// The Origin folder's light bulb and Isolate (P9).
@@ -421,8 +426,12 @@ pub struct DocState {
     /// the order they were set.
     pub(crate) purge_volumes: Vec<crate::print_purge::PurgeOverride>,
     /// Drawings of the root and the components (mitcad#707), in the order
-    /// they were made.
-    pub drawings: Vec<crate::drawing::def::Drawing>,
+    /// they were made. Held shared (mitcad#4731): a clone of the state, an
+    /// undo step, copies pointers; equality takes the same pointer as the
+    /// same drawing without reading it, and the undo, redo and Recompute
+    /// All paths compare them by pointer only
+    /// (`DocState::same_with_drawings_held`, mitcad#4828).
+    pub drawings: Vec<crate::drawing::shared::SharedDrawing>,
     /// Image references (mitcad#782), in the order they were inserted.
     pub(crate) image_references: Vec<ImageReference>,
     /// Suppression of features and visibility of occurrences from
@@ -512,6 +521,10 @@ pub struct DocState {
     /// embedded in the design (mitcad#4092, `document/library_textures.rs`):
     /// each the library's look with that texture, by the library's id.
     pub(crate) library_looks: Vec<Appearance>,
+    /// Whether property values of 1000 and more group their digits by
+    /// three (mitcad#4791, `document/physical_decimals.rs`); off by default
+    /// and in designs saved before.
+    pub(crate) thousands_separator: bool,
 }
 
 impl Default for DocState {
@@ -526,6 +539,7 @@ impl Default for DocState {
             assembly: Assembly::default(),
             feature_visibility: BTreeMap::new(),
             datum_display_sizes: BTreeMap::new(),
+            datum_screen_sizes: BTreeSet::new(),
             named_views: Vec::new(),
             display: DisplayState::default(),
             parameter_forms: BTreeMap::new(),
@@ -584,6 +598,7 @@ impl Default for DocState {
             assembly_positions: Vec::new(),
             name_formulas: NameFormulas::default(),
             library_looks: Vec::new(),
+            thousands_separator: false,
         }
     }
 }
@@ -779,13 +794,13 @@ impl DocState {
         let mut created = Vec::new();
         let mut kept = Vec::new();
         // The parameters other features use: a slot's own parameter that one
-        // of them uses stays this feature's (mitcad#1536).
-        let elsewhere: BTreeSet<ParamId> = self
-            .features
-            .iter()
-            .filter(|f| f.uid != owner)
-            .flat_map(|f| f.def.params())
-            .collect();
+        // of them uses stays this feature's (mitcad#1536). Gathered only when
+        // a slot uses its own parameter (an edit): gathering them for every
+        // feature added went through every definition of the design each
+        // time, which made adding features quadratic in the design's
+        // features (mitcad#4561: most of a large building import's time).
+        let features = &self.features;
+        let mut elsewhere: Option<BTreeSet<ParamId>> = None;
         // A derived part's values take its source's units (mitcad#801).
         let mut part_units = crate::part_options::slot_units(self, def);
         // A table pattern's variables take their parameters' own units
@@ -794,6 +809,14 @@ impl DocState {
             &self.parameters,
             def,
         ));
+        // A measured parameter's is a length, an area, a volume or an angle
+        // by the value it keeps (mitcad#4708).
+        if let FeatureDef::MeasuredParameter(measured) = def {
+            part_units.insert(
+                "parameter".to_owned(),
+                crate::features::measured_parameter::value_unit(measured.value, &self.parameters),
+            );
+        }
         let params = &mut self.parameters;
         let mut resolved = def.map_params(&mut |slot, value| -> Result<ParamId, ModelError> {
             if let ValueInput::Name(expression) = value {
@@ -814,10 +837,18 @@ impl DocState {
             if let Some(p) = own.filter(|p| {
                 params.owner(*p) == Some(owner) && uses_own_parameter(params, value, *p)
             }) {
-                let shared = elsewhere.contains(&p)
-                    || old_slots
-                        .iter()
-                        .any(|(other, id)| other.as_str() != slot && *id == p);
+                let shared = old_slots
+                    .iter()
+                    .any(|(other, id)| other.as_str() != slot && *id == p)
+                    || elsewhere
+                        .get_or_insert_with(|| {
+                            features
+                                .iter()
+                                .filter(|f| f.uid != owner)
+                                .flat_map(|f| f.def.params())
+                                .collect()
+                        })
+                        .contains(&p);
                 if !shared {
                     params.set_owner(p, None);
                     keep = Some(p);
@@ -863,6 +894,11 @@ impl DocState {
         // A bound length's parameter is its own reference (mitcad#375).
         if let FeatureDef::BoundLength(bound) = &resolved {
             crate::features::bound_length::settle_parameter(params, bound.parameter, owner)
+                .map_err(invalid)?;
+        }
+        // So is a measured parameter's (mitcad#4708).
+        if let FeatureDef::MeasuredParameter(measured) = &resolved {
+            crate::features::measured_parameter::settle_parameter(params, measured, owner)
                 .map_err(invalid)?;
         }
         // So are an edge frame's miter angles (mitcad#2234).
@@ -1145,6 +1181,8 @@ impl DocState {
                 }
                 // A bound length keeps its own reference (mitcad#375).
                 Some(FeatureDef::BoundLength(def)) => BTreeSet::from([def.parameter]),
+                // So does a measured parameter (mitcad#4708).
+                Some(FeatureDef::MeasuredParameter(def)) => BTreeSet::from([def.parameter]),
                 // A Flex item keeps its length (mitcad#1713).
                 Some(FeatureDef::Flex(def)) => def.length.into_iter().collect(),
                 // An edge frame keeps its miter angles (mitcad#2234).
@@ -1170,6 +1208,8 @@ impl DocState {
     /// its offsets, texts or placement. The refusal names the value that
     /// uses it in words (`Sketch1's offset distance`).
     pub(crate) fn check_reference_order(&self) -> Result<(), ModelError> {
+        // Measured parameters' values the same way (mitcad#4708).
+        self.check_measured_order()?;
         // Each reference: its sketch's position and name, and its dimension.
         let mut refs: HashMap<ParamId, (usize, &str, crate::sketch::ConstraintUid)> =
             HashMap::new();
@@ -1295,6 +1335,57 @@ impl DocState {
                              {user} cannot use it{through}{who}",
                             self.parameters.name(r)
                         )));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses uses of a measured parameter's value (mitcad#4708) the
+    /// timeline gives no value: it is known only after its feature, so only
+    /// the features after it may use it, directly or through other
+    /// parameters' expressions. The refusal names the parameter, its
+    /// feature and the feature that uses it.
+    fn check_measured_order(&self) -> Result<(), ModelError> {
+        let mut measured: HashMap<ParamId, (usize, &str)> = HashMap::new();
+        for (position, entry) in self.features.iter().enumerate() {
+            if let FeatureDef::MeasuredParameter(def) = &entry.def {
+                measured.insert(def.parameter, (position, entry.name.as_str()));
+            }
+        }
+        if measured.is_empty() {
+            return Ok(());
+        }
+        let table = self.parameters.table();
+        for (position, entry) in self.features.iter().enumerate() {
+            if matches!(entry.def, FeatureDef::MeasuredParameter(_)) {
+                // Its own parameter is its only value.
+                continue;
+            }
+            for id in entry.def.params() {
+                let mut seen = BTreeSet::from([id]);
+                let mut todo = vec![id];
+                while let Some(p) = todo.pop() {
+                    if let Some(&(at, name)) = measured.get(&p)
+                        && position < at
+                    {
+                        let through = if id == p {
+                            String::new()
+                        } else {
+                            format!(" (through parameter {})", self.parameters.name(id))
+                        };
+                        return Err(invalid(format!(
+                            "{} is what {name} measures: {}, before {name} in the timeline, \
+                             cannot use it{through}; only features after {name} can",
+                            self.parameters.name(p),
+                            entry.name
+                        )));
+                    }
+                    for d in table.get(p).map(|p| p.dependencies()).unwrap_or_default() {
+                        if seen.insert(*d) {
+                            todo.push(*d);
+                        }
                     }
                 }
             }
@@ -1661,6 +1752,7 @@ impl DocState {
             .retain(|uid, _| !removed.contains(uid));
         self.datum_display_sizes
             .retain(|uid, _| !removed.contains(uid));
+        self.datum_screen_sizes.retain(|uid| !removed.contains(uid));
         self.import_notes.retain(|uid, _| !removed.contains(uid));
         self.acknowledged_warnings
             .retain(|uid, _| !removed.contains(uid));
@@ -2664,7 +2756,8 @@ impl<K: Kernel> Document<K> {
         next.take_measured(&result.measured);
         next.take_flex_places(&result);
         next.follow_set_body_transfers(Some((&self.state, &self.result)), &result);
-        let changed = next != self.state;
+        // Its drawings by pointer, none of them read (mitcad#4828).
+        let changed = !next.same_with_drawings_held(&mut self.state);
         if changed {
             self.commit("Recompute All".to_owned(), next);
         }
@@ -3388,7 +3481,10 @@ impl<K: Kernel> Document<K> {
     /// `def` with where an assembly cut lies against each occurrence it
     /// machines kept (mitcad#2131, `CutScope::keep_frames`): by the
     /// placements the feature `at` read where it is in the timeline, else
-    /// (a new feature, which goes at the marker) those at the marker.
+    /// (a new feature, which goes at the marker) those at the marker. The
+    /// open command's preview of the feature read every occurrence it
+    /// could reach; a saved explicit scope's recompute reads none of them
+    /// one by one (mitcad#4588), so the preview's come first.
     fn with_machined_frames<'d>(
         &self,
         def: &'d FeatureDef<ValueInput>,
@@ -3397,22 +3493,24 @@ impl<K: Kernel> Document<K> {
         let Some(scope) = def.active_cut_scope() else {
             return std::borrow::Cow::Borrowed(def);
         };
-        let read: BTreeMap<OccurrenceUid, crate::transform::Transform> = at
-            .and_then(|uid| self.result.result(uid))
-            .and_then(|r| r.output.as_ref())
-            .map(|output| {
-                output
-                    .reads
-                    .iter()
-                    .filter_map(|read| match read {
-                        crate::recompute::Read::Placement(uid, Some(bits)) => {
-                            Some((*uid, crate::recompute::placement_from_bits(bits)))
-                        }
-                        _ => None,
-                    })
-                    .collect()
+        let previewed = self
+            .preview
+            .as_ref()
+            .filter(|p| Some(p.uid) == at)
+            .and_then(|p| p.result.result(p.uid));
+        let committed = at.and_then(|uid| self.result.result(uid));
+        let read: BTreeMap<OccurrenceUid, crate::transform::Transform> = committed
+            .into_iter()
+            .chain(previewed)
+            .filter_map(|r| r.output.as_ref())
+            .flat_map(|output| &output.reads)
+            .filter_map(|read| match read {
+                crate::recompute::Read::Placement(uid, Some(bits)) => {
+                    Some((*uid, crate::recompute::placement_from_bits(bits)))
+                }
+                _ => None,
             })
-            .unwrap_or_default();
+            .collect();
         // A posed occurrence where it is built, as the cut reads it
         // (mitcad#4340).
         let placement = |o: OccurrenceUid| {
@@ -3784,9 +3882,12 @@ impl<K: Kernel> Document<K> {
                     .rename_parameter(old, new)
                     .map_err(invalid)?;
                 next.cam.rename_parameter(old, new);
-                // And the drawings' texts that show it (mitcad#2483).
+                // And the drawings' texts that show it (mitcad#2483); a
+                // drawing without one stays shared (mitcad#4828).
                 for drawing in &mut next.drawings {
-                    drawing.rename_parameter(old, new);
+                    crate::drawing::shared::Shared::change(drawing, |d| {
+                        d.rename_parameter(old, new)
+                    });
                 }
                 // And the property values that refer to it (mitcad#4504).
                 next.rename_parameter_in_properties(old, new);
@@ -4290,6 +4391,42 @@ impl<K: Kernel> Document<K> {
             entry.suppressed = suppressed;
             let verb = if suppressed { "Suppress" } else { "Unsuppress" };
             Ok((format!("{verb} {}", entry.name), ()))
+        })
+    }
+
+    /// Suppresses or unsuppresses several features in one undo step and
+    /// one recompute (mitcad#4532: the import's runs of items suppressed in
+    /// the file, changed one at a time, recomputed every feature after each
+    /// of them again). A condition a feature's suppression followed is
+    /// removed, as [`Document::set_suppressed`] does. Nothing changes, and
+    /// no undo step is added, where every feature already is so.
+    pub fn set_suppressed_many(
+        &mut self,
+        uids: &[FeatureUid],
+        suppressed: bool,
+    ) -> Result<(), ModelError> {
+        let mut positions = Vec::with_capacity(uids.len());
+        for uid in uids {
+            positions.push((*uid, self.state.require(*uid)?));
+        }
+        let changes = positions.iter().any(|(uid, position)| {
+            self.state.features[*position].suppressed != suppressed
+                || self.state.bindings.suppressed_when.contains_key(uid)
+        });
+        if !changes {
+            return Ok(());
+        }
+        let verb = if suppressed { "Suppress" } else { "Unsuppress" };
+        let label = match positions[..] {
+            [(_, position)] => format!("{verb} {}", self.state.features[position].name),
+            _ => format!("{verb} {} features", positions.len()),
+        };
+        self.apply(|state| {
+            for (uid, position) in &positions {
+                state.bindings.suppressed_when.remove(uid);
+                Arc::make_mut(&mut state.features[*position]).suppressed = suppressed;
+            }
+            Ok((label, ()))
         })
     }
 
@@ -5209,44 +5346,9 @@ impl<K: Kernel> Document<K> {
         };
         // The picked points and curves where the source sketch has them: a
         // planar sketch's solved ones, or a 3D sketch's (mitcad#1543).
-        let picked: Vec<(crate::sketch::Ref, Option<crate::kernel::Curve3>)> = if spatial {
-            let output = self
-                .spatial_sketch(source)
-                .filter(|o| o.is_solved())
-                .ok_or_else(unevaluated)?;
-            let picked: Vec<crate::sketch::Ref> = match entities {
-                Some(list) => list.to_vec(),
-                None => output
-                    .model_curves()
-                    .into_iter()
-                    .map(|(id, _)| crate::sketch::Ref::Curve(id))
-                    .collect(),
-            };
-            picked
-                .into_iter()
-                .map(|entity| (entity, output.entity_curve(entity)))
-                .collect()
-        } else {
-            let output = self.sketch_output(source).ok_or_else(unevaluated)?;
-            let picked: Vec<crate::sketch::Ref> = match entities {
-                Some(list) => list.to_vec(),
-                None => output
-                    .solved
-                    .curves
-                    .keys()
-                    .map(|id| crate::sketch::Ref::Curve(*id))
-                    .collect(),
-            };
-            picked
-                .into_iter()
-                .map(|entity| {
-                    (
-                        entity,
-                        crate::features::sketch::sketch_entity_curve(output, entity),
-                    )
-                })
-                .collect()
-        };
+        let picked = self
+            .sketch_curves_to_project(source, entities)
+            .ok_or_else(unevaluated)?;
         if picked.is_empty() {
             return Err(fail(format!("{} has no curves to project", entry.name)));
         }
@@ -5336,7 +5438,11 @@ impl<K: Kernel> Document<K> {
     /// marked as the sketch's automatic outline
     /// ([`crate::sketch::Projection::automatic`], mitcad#2197): its curves
     /// do not split an area the sketch's other curves close. What
-    /// `sketch.create` with `project_face` does (mitcad#2051).
+    /// `sketch.create` with `project_face` does (mitcad#2051). With
+    /// `construction` its curves are construction geometry, as
+    /// `sketch.project` with `construction` makes them (mitcad#4700,
+    /// `sketch.create`'s `project_face_construction`); its points stay
+    /// points.
     pub fn project_face_outline(
         &mut self,
         sketch: FeatureUid,
@@ -5344,6 +5450,7 @@ impl<K: Kernel> Document<K> {
         body: Option<BodyUid>,
         occurrence: Option<&[OccurrenceUid]>,
         context: Option<&[OccurrenceUid]>,
+        construction: bool,
     ) -> Result<EditReport, ModelError> {
         let source = crate::topo::TopoName::Face(face.clone());
         self.project_or_section(
@@ -5355,7 +5462,7 @@ impl<K: Kernel> Document<K> {
             context,
             false,
             true,
-            false,
+            construction,
         )
     }
 
@@ -5597,6 +5704,77 @@ impl<K: Kernel> Document<K> {
         error: &dyn Fn(String) -> ModelError,
     ) -> Result<ProjectionTarget, ModelError> {
         let position = self.state.require(sketch)?;
+        let component = self.state.features[position].component;
+        let link = match occurrence {
+            Some(path) => crate::links::link_for(&self.state.assembly, component, path, context)
+                .map_err(error)?,
+            None => None,
+        };
+        self.projection_target_through(sketch, link, error)
+    }
+
+    /// The picked points and curves of the sketch `source` where it has
+    /// them (`entities`, or every curve of it when None: a whole sketch
+    /// picked), as Project takes them (mitcad#904): a planar sketch's
+    /// solved ones, or a 3D sketch's (mitcad#1543). None when the sketch
+    /// does not evaluate.
+    #[allow(clippy::type_complexity)]
+    fn sketch_curves_to_project(
+        &self,
+        source: FeatureUid,
+        entities: Option<&[crate::sketch::Ref]>,
+    ) -> Option<Vec<(crate::sketch::Ref, Option<crate::kernel::Curve3>)>> {
+        let at = self.state.require(source).ok()?;
+        if matches!(self.state.features[at].def, FeatureDef::SpatialSketch(_)) {
+            let output = self.spatial_sketch(source).filter(|o| o.is_solved())?;
+            let picked: Vec<crate::sketch::Ref> = match entities {
+                Some(list) => list.to_vec(),
+                None => output
+                    .model_curves()
+                    .into_iter()
+                    .map(|(id, _)| crate::sketch::Ref::Curve(id))
+                    .collect(),
+            };
+            Some(
+                picked
+                    .into_iter()
+                    .map(|entity| (entity, output.entity_curve(entity)))
+                    .collect(),
+            )
+        } else {
+            let output = self.sketch_output(source)?;
+            let picked: Vec<crate::sketch::Ref> = match entities {
+                Some(list) => list.to_vec(),
+                None => output
+                    .solved
+                    .curves
+                    .keys()
+                    .map(|id| crate::sketch::Ref::Curve(*id))
+                    .collect(),
+            };
+            Some(
+                picked
+                    .into_iter()
+                    .map(|entity| {
+                        (
+                            entity,
+                            crate::features::sketch::sketch_entity_curve(output, entity),
+                        )
+                    })
+                    .collect(),
+            )
+        }
+    }
+
+    /// [`Document::projection_target`] through a link already made (a
+    /// recorded projection's, mitcad#4678: Project Sketch Again keeps it).
+    fn projection_target_through(
+        &self,
+        sketch: FeatureUid,
+        link: Option<crate::links::OccurrenceLink>,
+        error: &dyn Fn(String) -> ModelError,
+    ) -> Result<ProjectionTarget, ModelError> {
+        let position = self.state.require(sketch)?;
         let frame = match (
             self.sketch_output(sketch),
             &self.state.features[position].def,
@@ -5613,12 +5791,6 @@ impl<K: Kernel> Document<K> {
         // component's is moved there through a link.
         let component = self.state.features[position].component;
         let assembly = &self.state.assembly;
-        let link = match occurrence {
-            Some(path) => {
-                crate::links::link_for(assembly, component, path, context).map_err(error)?
-            }
-            None => None,
-        };
         let (from, to_sketch) = match &link {
             Some(link) => {
                 let placements = &self.result.placements;
@@ -5689,6 +5861,46 @@ impl<K: Kernel> Document<K> {
         let source_sketch = groups
             .iter()
             .find_map(|g| g.source.as_ref().and_then(|s| s.sketch()).map(|e| e.sketch));
+        let projected = self.projected_groups(sketch, frame, &groups, to_sketch);
+        // Projection Link off with its source remembered (mitcad#3836); not
+        // for a pick of the assembly around a design edited in place
+        // (mitcad#3928): that is fixed where it is, and the design, which
+        // opens on its own, has no such source to follow later.
+        let of_assembly = self.in_place.as_ref().is_some_and(|mode| {
+            link.as_ref()
+                .is_some_and(|l| l.source.0.first() == Some(&mode.occurrence))
+        });
+        let keep_source = !linked && self.keep_unlinked_sources && !of_assembly;
+        let how = PushGroup {
+            body,
+            link: &link,
+            linked,
+            keep_source,
+            section,
+            automatic,
+            construction,
+            source_sketch,
+        };
+        let ((), report) = self.edit_sketch(sketch, label, |edit| {
+            for (group, projected) in groups.into_iter().zip(&projected) {
+                push_group(edit, group, projected, &how);
+            }
+            Ok(())
+        })?;
+        Ok(report)
+    }
+
+    /// The curves of each group, in the sketch's component's coordinates
+    /// (moved there by `to_sketch`), projected onto the sketch's plane
+    /// (`frame`) without repeats, as [`Document::push_projections`] adds
+    /// them.
+    fn projected_groups(
+        &self,
+        sketch: FeatureUid,
+        frame: &crate::profile::SketchFrame,
+        groups: &[crate::sketch::project::SourceCurves],
+        to_sketch: Option<&crate::transform::Transform>,
+    ) -> Vec<Vec<crate::sketch::project::Projected>> {
         // A sketch on a cylindrical or conical face (mitcad#1768): the
         // curves' developments, as its evaluation follows linked ones, so
         // that a projection is made as it then stays (mitcad#3324: a cone's
@@ -5697,7 +5909,7 @@ impl<K: Kernel> Document<K> {
         let developed = self
             .sketch_output(sketch)
             .and_then(|output| output.developed.clone());
-        let projected: Vec<_> = groups
+        groups
             .iter()
             .map(|group| {
                 let mut curves: Vec<crate::kernel::Curve3> = match to_sketch {
@@ -5716,105 +5928,129 @@ impl<K: Kernel> Document<K> {
                 }
                 crate::sketch::project::distinct(crate::sketch::project::project(&curves, frame))
             })
-            .collect();
-        // Projection Link off with its source remembered (mitcad#3836); not
-        // for a pick of the assembly around a design edited in place
-        // (mitcad#3928): that is fixed where it is, and the design, which
-        // opens on its own, has no such source to follow later.
-        let of_assembly = self.in_place.as_ref().is_some_and(|mode| {
-            link.as_ref()
-                .is_some_and(|l| l.source.0.first() == Some(&mode.occurrence))
-        });
-        let keep_source = !linked && self.keep_unlinked_sources && !of_assembly;
-        let ((), report) = self.edit_sketch(sketch, label, |edit| {
-            use crate::sketch::project;
-            for (group, projected) in groups.into_iter().zip(&projected) {
-                // Joined to the projected geometry already there (mitcad#741):
-                // an edge projected again, or a face after one of its edges,
-                // adds no second curve, and ends that meet share a point.
-                let joinable = project::joinable(
-                    &edit.def,
-                    linked.then_some((body, link.as_ref())),
-                    source_sketch,
-                );
-                let mut next = project::FRESH;
-                let mut fresh = project::entities(projected, &mut || {
-                    next += 1;
-                    EntityUid(next)
-                });
-                // Construction curves (mitcad#2786) before they are joined:
-                // they join only construction curves already there, and a
-                // curve already there keeps its flag. Points stay points.
-                if construction {
-                    for e in fresh.iter_mut().filter(|e| !e.is_point()) {
-                        e.construction = true;
-                    }
-                }
-                let joined = project::join_existing(&edit.def, &joinable, fresh, linked);
-                // The sketch's entities it uses instead of new ones
-                // (mitcad#3836): Project's picks keep them when another
-                // pick is taken back.
-                for id in &joined.reused {
-                    if let Some(e) = edit.def.entity(*id) {
-                        let r = e.as_ref();
-                        if !edit.report.reused.contains(&r) {
-                            edit.report.reused.push(r);
-                        }
-                    }
-                }
-                let mut entities = joined.entities;
-                let ids = edit.ids(entities.len());
-                project::renumber(&mut entities, &ids);
-                for (_, kept) in &joined.same {
-                    // In plain words, the id for agents (mitcad#1612).
-                    edit.report.warnings.push(
-                        crate::notice::FeatureError::new(
-                            "a curve is in the sketch already: not projected again",
-                        )
-                        .with_detail(format!(
-                            "c{} is in the sketch already: not projected again",
-                            kept.0
-                        ))
-                        .text(),
-                    );
-                }
-                let refs = project::refs(&entities);
-                for entity in entities {
-                    edit.push(entity);
-                }
-                // Pieces on faces without names come in unlinked (mitcad#736).
-                // Unlinked, the source is remembered when asked
-                // (mitcad#3836): Projection Link can turn on later.
-                if (linked || keep_source)
-                    && !refs.is_empty()
-                    && let Some(source) = group.source
-                {
-                    let record = crate::sketch::Projection {
-                        source,
-                        body,
-                        entities: refs,
-                        link: link.clone(),
-                        by_geometry: true,
-                        section,
-                        chain: group.chain,
-                        after: None,
-                        outline: group.outline,
-                        automatic,
-                        boundaries: Vec::new(),
-                        part: None,
-                    };
-                    if linked {
-                        edit.def.projections.push(record);
-                    } else {
-                        edit.def.unlinked_projections.push(record);
-                    }
-                }
-            }
-            Ok(())
-        })?;
-        Ok(report)
+            .collect()
     }
+}
 
+/// How [`push_group`] adds a group's curves to a sketch
+/// ([`Document::push_projections`]).
+struct PushGroup<'a> {
+    body: Option<BodyUid>,
+    link: &'a Option<crate::links::OccurrenceLink>,
+    linked: bool,
+    /// Unlinked, its source remembered (mitcad#3836).
+    keep_source: bool,
+    section: bool,
+    automatic: bool,
+    construction: bool,
+    /// Joined only to the projections of this sketch's geometry, or of
+    /// model geometry (mitcad#904).
+    source_sketch: Option<FeatureUid>,
+}
+
+/// Adds one group's projected curves (`projected`) to the sketch being
+/// edited, joined to the projected geometry already there, and for a
+/// linked projection its record; the entities it added.
+fn push_group(
+    edit: &mut SketchEdit<'_>,
+    group: crate::sketch::project::SourceCurves,
+    projected: &[crate::sketch::project::Projected],
+    how: &PushGroup<'_>,
+) -> Vec<crate::sketch::Ref> {
+    use crate::sketch::project;
+    let PushGroup {
+        body,
+        link,
+        linked,
+        keep_source,
+        section,
+        automatic,
+        construction,
+        source_sketch,
+    } = *how;
+    // Joined to the projected geometry already there (mitcad#741): an edge
+    // projected again, or a face after one of its edges, adds no second
+    // curve, and ends that meet share a point.
+    let joinable = project::joinable(
+        &edit.def,
+        linked.then_some((body, link.as_ref())),
+        source_sketch,
+    );
+    let mut next = project::FRESH;
+    let mut fresh = project::entities(projected, &mut || {
+        next += 1;
+        EntityUid(next)
+    });
+    // Construction curves (mitcad#2786) before they are joined: they join
+    // only construction curves already there, and a curve already there
+    // keeps its flag. Points stay points.
+    if construction {
+        for e in fresh.iter_mut().filter(|e| !e.is_point()) {
+            e.construction = true;
+        }
+    }
+    let joined = project::join_existing(&edit.def, &joinable, fresh, linked);
+    // The sketch's entities it uses instead of new ones (mitcad#3836):
+    // Project's picks keep them when another pick is taken back.
+    for id in &joined.reused {
+        if let Some(e) = edit.def.entity(*id) {
+            let r = e.as_ref();
+            if !edit.report.reused.contains(&r) {
+                edit.report.reused.push(r);
+            }
+        }
+    }
+    let mut entities = joined.entities;
+    let ids = edit.ids(entities.len());
+    project::renumber(&mut entities, &ids);
+    for (_, kept) in &joined.same {
+        // In plain words, the id for agents (mitcad#1612).
+        edit.report.warnings.push(
+            crate::notice::FeatureError::new(
+                "a curve is in the sketch already: not projected again",
+            )
+            .with_detail(format!(
+                "c{} is in the sketch already: not projected again",
+                kept.0
+            ))
+            .text(),
+        );
+    }
+    let refs = project::refs(&entities);
+    for entity in entities {
+        edit.push(entity);
+    }
+    // Pieces on faces without names come in unlinked (mitcad#736).
+    // Unlinked, the source is remembered when asked (mitcad#3836):
+    // Projection Link can turn on later.
+    if (linked || keep_source)
+        && !refs.is_empty()
+        && let Some(source) = group.source
+    {
+        let record = crate::sketch::Projection {
+            source,
+            body,
+            entities: refs.clone(),
+            link: link.clone(),
+            by_geometry: true,
+            section,
+            chain: group.chain,
+            after: None,
+            outline: group.outline,
+            automatic,
+            boundaries: Vec::new(),
+            part: None,
+        };
+        if linked {
+            edit.def.projections.push(record);
+        } else {
+            edit.def.unlinked_projections.push(record);
+        }
+    }
+    refs
+}
+
+impl<K: Kernel> Document<K> {
     /// Adds a rectangle to a sketch, as V0 did: four lines with new curve
     /// ids, the corner points (the first fixed), horizontal and vertical
     /// constraints and width and height dimensions (new parameters for
@@ -6105,12 +6341,23 @@ impl<K: Kernel> Document<K> {
     /// Merges the undo steps after the first `depth` into one step named
     /// `label`, so that a command made of many (an import) undoes at once.
     pub fn merge_undo(&mut self, depth: usize, label: &str) {
+        self.merge_undo_with(depth, label, true);
+    }
+
+    /// [`Self::merge_undo`], the sketch work steps the merged commands
+    /// recorded made one per sketch when `sketch_steps` is true, as today,
+    /// and left as recorded when it is false: a whole sketch edit of
+    /// several tools (Finish Sketch, Cancel Sketch) is one undo step and
+    /// keeps a step per tool (mitcad#4790).
+    pub fn merge_undo_with(&mut self, depth: usize, label: &str, sketch_steps: bool) {
         if self.undo.len() <= depth {
             return;
         }
         // The sketch steps of the commands merged are one step too
-        // (mitcad#1750).
-        self.merge_sketch_steps(depth);
+        // (mitcad#1750), unless asked to stay (mitcad#4790).
+        if sketch_steps {
+            self.merge_sketch_steps(depth);
+        }
         // The state and its revision stay: only the steps in between go,
         // the library files they wrote joining the first (mitcad#655).
         let files: Vec<library_items::FileWrite> = self.undo[depth..]
@@ -6128,6 +6375,18 @@ impl<K: Kernel> Document<K> {
             .last()
             .filter(|step| self.in_place_step_allowed(&step.state))
             .map(|step| step.label.as_str())
+    }
+
+    /// The revision of the state Redo would bring back, of the step
+    /// `redo_label` names; None when there is none (mitcad#4622). No other
+    /// state had it, so it tells one redo step from another with the same
+    /// label: a Redo offered for a canceled sketch edit checks that it is
+    /// still the step Redo takes.
+    pub fn redo_revision(&self) -> Option<u64> {
+        self.redo
+            .last()
+            .filter(|step| self.in_place_step_allowed(&step.state))
+            .map(|step| step.revision)
     }
 
     // Revisions and the saved state (P8).
@@ -7402,6 +7661,8 @@ pub use mount_setup::{
     MOUNT_FACE, MOUNT_HOLE, MOUNT_TOLERANCE, MountFace, MountHole, MountSetupDone, MountSetupInput,
     NEEDS_SOLID, same_hole_diameter,
 };
+// A shaft mounted into a hole (mitcad#4605).
+pub use mount_setup::{MountShaft, SHAFT_FACE, ShaftHole};
 
 // A body's own grain direction, set by picking an edge or an axis
 // (mitcad#4366).
@@ -7427,3 +7688,21 @@ mod property_references;
 // The caps of an Extrude or a Revolve keep their places when an edit
 // changes it between one side and two (mitcad#4560).
 mod cap_sides;
+
+// Project Sketch Again: a whole sketch projected into a later sketch
+// brought up to date with it, or with another earlier sketch in its place,
+// in one undo step (mitcad#4678, GitHub mitcad/Mitcad#1615).
+mod sketch_again;
+pub use sketch_again::SketchAgain;
+
+// Move to User Parameters of any model parameter, a feature's or a
+// sketch dimension's, in one undo step (mitcad#4788, GitHub
+// mitcad/Mitcad#1640).
+mod parameter_moves;
+pub use parameter_moves::MovedParameter;
+
+// Copies of a component that keep sharing the components placed below
+// it that nothing makes differ (mitcad#4905).
+mod shared_copies;
+// Why such a copy copies a component (mitcad#4979).
+pub use shared_copies::SharingBlocker;

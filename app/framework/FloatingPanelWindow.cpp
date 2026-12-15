@@ -9,12 +9,14 @@
 #include <QMenuBar>
 #include <QRect>
 #include <QSet>
+#include <QStringList>
 #include <QTimer>
 #include <QWidget>
 #include <QWindow>
 #include <QWindowStateChangeEvent>
 #include <QtLogging>
 
+#include <algorithm>
 #include <utility>
 
 #ifdef Q_OS_LINUX
@@ -27,6 +29,9 @@
 
 namespace mitcad {
 namespace {
+
+// FloatingPanelWindow::setMinimizedAfterShowWindow (mitcad#4889).
+int minimizedAfterShowMs = 1000;
 
 // The main window's top-level window (a document frame or the main window
 // itself), which owns the floating panel's window.
@@ -58,14 +63,8 @@ xcb_atom_t x11Atom(xcb_connection_t* connection, const char* name) {
   return atom;
 }
 
-// Before the window is mapped (EWMH: the client sets _NET_WM_STATE itself
-// then): Qt adds its own states to those it finds when it maps the window.
-void skipTaskbarBeforeMap(xcb_connection_t* connection, xcb_window_t window) {
-  const xcb_atom_t state = x11Atom(connection, "_NET_WM_STATE");
-  const xcb_atom_t skip = x11Atom(connection, "_NET_WM_STATE_SKIP_TASKBAR");
-  if (state == XCB_ATOM_NONE || skip == XCB_ATOM_NONE) {
-    return;
-  }
+// The atoms of a window's _NET_WM_STATE.
+QList<xcb_atom_t> x11NetWmState(xcb_connection_t* connection, xcb_window_t window, xcb_atom_t state) {
   QList<xcb_atom_t> atoms;
   xcb_get_property_reply_t* reply = xcb_get_property_reply(
       connection, xcb_get_property(connection, 0, window, state, XCB_ATOM_ATOM, 0, 1024), nullptr);
@@ -79,13 +78,79 @@ void skipTaskbarBeforeMap(xcb_connection_t* connection, xcb_window_t window) {
     }
     std::free(reply);
   }
-  if (atoms.contains(skip)) {
-    return;
+  return atoms;
+}
+
+// Before the window is mapped (EWMH: the client sets _NET_WM_STATE itself
+// then): Qt adds its own states to those it finds when it maps the window,
+// and removes none. A _NET_WM_STATE_HIDDEN found there was left by the
+// window manager while the window was last shown (a show and a hide within
+// milliseconds, mitcad#4889): mapped with it, the window is minimized once
+// placed. Dropped; returns whether it was there.
+bool skipTaskbarBeforeMap(xcb_connection_t* connection, xcb_window_t window) {
+  const xcb_atom_t state = x11Atom(connection, "_NET_WM_STATE");
+  const xcb_atom_t skip = x11Atom(connection, "_NET_WM_STATE_SKIP_TASKBAR");
+  const xcb_atom_t hidden = x11Atom(connection, "_NET_WM_STATE_HIDDEN");
+  if (state == XCB_ATOM_NONE || skip == XCB_ATOM_NONE) {
+    return false;
   }
-  atoms.append(skip);
+  QList<xcb_atom_t> atoms = x11NetWmState(connection, window, state);
+  const bool wasHidden = hidden != XCB_ATOM_NONE && atoms.removeAll(hidden) > 0;
+  if (atoms.contains(skip) && !wasHidden) {
+    return false;
+  }
+  if (!atoms.contains(skip)) {
+    atoms.append(skip);
+  }
   xcb_change_property(connection, XCB_PROP_MODE_REPLACE, window, state, XCB_ATOM_ATOM, 32,
                       static_cast<std::uint32_t>(atoms.size()), atoms.constData());
   xcb_flush(connection);
+  return wasHidden;
+}
+
+// "WM_STATE iconic; _NET_WM_STATE: _NET_WM_STATE_HIDDEN, …" for the log
+// (mitcad#4889): what the window manager says of the panel's window.
+QString x11StateText(xcb_connection_t* connection, xcb_window_t window) {
+  QString wmState = QStringLiteral("none");
+  const xcb_atom_t wmStateAtom = x11Atom(connection, "WM_STATE");
+  if (wmStateAtom != XCB_ATOM_NONE) {
+    xcb_get_property_reply_t* reply = xcb_get_property_reply(
+        connection, xcb_get_property(connection, 0, window, wmStateAtom, wmStateAtom, 0, 2), nullptr);
+    if (reply != nullptr) {
+      if (reply->format == 32 && xcb_get_property_value_length(reply) >= static_cast<int>(sizeof(std::uint32_t))) {
+        const auto* values = static_cast<const std::uint32_t*>(xcb_get_property_value(reply));
+        switch (values[0]) {
+        case 0:
+          wmState = QStringLiteral("withdrawn");
+          break;
+        case 1:
+          wmState = QStringLiteral("normal");
+          break;
+        case 3:
+          wmState = QStringLiteral("iconic");
+          break;
+        default:
+          wmState = QString::number(values[0]);
+          break;
+        }
+      }
+      std::free(reply);
+    }
+  }
+  QStringList names;
+  const xcb_atom_t state = x11Atom(connection, "_NET_WM_STATE");
+  if (state != XCB_ATOM_NONE) {
+    for (const xcb_atom_t atom : x11NetWmState(connection, window, state)) {
+      xcb_get_atom_name_reply_t* name =
+          xcb_get_atom_name_reply(connection, xcb_get_atom_name(connection, atom), nullptr);
+      if (name != nullptr) {
+        names << QString::fromLatin1(xcb_get_atom_name_name(name), xcb_get_atom_name_name_length(name));
+        std::free(name);
+      }
+    }
+  }
+  return QStringLiteral("WM_STATE %1; _NET_WM_STATE: %2")
+      .arg(wmState, names.isEmpty() ? QStringLiteral("none") : names.join(QStringLiteral(", ")));
 }
 
 // After the window is mapped (Qt has deleted WM_TRANSIENT_FOR when it
@@ -266,13 +331,34 @@ bool FloatingPanelWindow::showAgain(QDockWidget* dock) {
   return true;
 }
 
+int FloatingPanelWindow::setMinimizedAfterShowWindow(int milliseconds) {
+  return std::exchange(minimizedAfterShowMs, std::max(0, milliseconds));
+}
+
 bool FloatingPanelWindow::eventFilter(QObject* watched, QEvent* event) {
-  if (m_waitedOwner != nullptr && watched == m_waitedOwner.data() && watched != m_dock) {
-    // The main window has its native window now: the panel can be owned.
-    if (event->type() == QEvent::Show || event->type() == QEvent::WinIdChange) {
-      watched->removeEventFilter(this);
+  if (watched != m_dock) {
+    if (m_waitedOwner != nullptr && watched == m_waitedOwner.data() &&
+        (event->type() == QEvent::Show || event->type() == QEvent::WinIdChange)) {
+      // The main window has its native window now: the panel can be owned.
+      if (watched != m_stateOwner.data()) {
+        watched->removeEventFilter(this);
+      }
       m_waitedOwner = nullptr;
       schedule();
+    }
+    if (m_stateOwner != nullptr && watched == m_stateOwner.data() && event->type() == QEvent::WindowStateChange) {
+      // The main window restored from minimized (mitcad#4889): a panel the
+      // system minimized on its own comes back with it, as those it
+      // minimized with the main window do. After the system's own restore
+      // of those: only one still minimized then.
+      const bool was = static_cast<const QWindowStateChangeEvent*>(event)->oldState().testFlag(Qt::WindowMinimized);
+      if (was && !m_stateOwner->isMinimized()) {
+        QTimer::singleShot(0, this, [this] {
+          if (hiddenBySystem(m_dock) && m_stateOwner != nullptr && !m_stateOwner->isMinimized()) {
+            bringBack(QStringLiteral("with the main window"));
+          }
+        });
+      }
     }
     return QObject::eventFilter(watched, event);
   }
@@ -296,6 +382,11 @@ bool FloatingPanelWindow::eventFilter(QObject* watched, QEvent* event) {
         qInfo().noquote() << QStringLiteral("Floating panel %1: shown again, no longer minimized")
                                  .arg(m_dock->objectName());
       }
+      // A minimize by the system shortly after this show is undone
+      // (mitcad#4889); not after a show of bringBack's own.
+      if (!event->spontaneous() && m_dock->isWindow() && !m_bringingBack) {
+        m_shownByMitCad.start();
+      }
       // Floated with its Float button, by the window's menu or a restored
       // arrangement, or dropped after a drag out of its dock (Qt shows it
       // again without the drag's window flags).
@@ -314,6 +405,29 @@ bool FloatingPanelWindow::eventFilter(QObject* watched, QEvent* event) {
         qInfo().noquote() << QStringLiteral("Floating panel %1: %2")
                                  .arg(m_dock->objectName(), m_dock->isMinimized() ? QStringLiteral("minimized")
                                                                                   : QStringLiteral("no longer minimized"));
+#ifdef Q_OS_LINUX
+        // What the window manager says of the window (mitcad#4889).
+        if (xcb_connection_t* connection = x11Connection(); connection != nullptr && m_dock->internalWinId() != 0) {
+          qInfo().noquote() << QStringLiteral("Floating panel %1: %2")
+                                   .arg(m_dock->objectName(),
+                                        x11StateText(connection, static_cast<xcb_window_t>(m_dock->internalWinId())));
+        }
+#endif
+      }
+      // Minimized by the system right after MitCad showed it, the main
+      // window not minimized (mitcad#4889: GNOME on XWayland minimized the
+      // Browser 66 ms after the design was opened again, with no input):
+      // shown again, once per show. Weighed after the event, when the main
+      // window's own minimizing (which takes its panels with it) has come.
+      if (!was && m_dock->isWindow() && m_dock->isMinimized() && m_shownByMitCad.isValid() &&
+          m_shownByMitCad.elapsed() < minimizedAfterShowMs) {
+        m_shownByMitCad.invalidate();
+        QTimer::singleShot(0, this, [this] {
+          const QWidget* owner = ownerOf(m_dock);
+          if (hiddenBySystem(m_dock) && (owner == nullptr || !owner->isMinimized())) {
+            bringBack(QStringLiteral("right after it was shown"));
+          }
+        });
       }
       break;
     }
@@ -387,6 +501,7 @@ void FloatingPanelWindow::own(bool beforeShow) {
   if (window == nullptr || ownerWindow == nullptr) {
     return;
   }
+  watchOwnerState(owner);
   if (window->transientParent() != ownerWindow) {
     window->setTransientParent(ownerWindow);
     qInfo().noquote() << QStringLiteral("Floating panel %1: owned by the main window").arg(m_dock->objectName());
@@ -399,7 +514,10 @@ void FloatingPanelWindow::own(bool beforeShow) {
     return;
   }
   if (beforeShow) {
-    skipTaskbarBeforeMap(connection, panel);
+    if (skipTaskbarBeforeMap(connection, panel)) {
+      qInfo().noquote() << QStringLiteral("Floating panel %1: a hidden state the system left on its window dropped")
+                               .arg(m_dock->objectName());
+    }
   } else {
     ownAfterMap(connection, panel, mainWindow);
   }
@@ -412,11 +530,39 @@ void FloatingPanelWindow::waitForOwner(QWidget* owner) {
   if (m_waitedOwner == owner) {
     return;
   }
-  if (m_waitedOwner != nullptr) {
+  if (m_waitedOwner != nullptr && m_waitedOwner != m_stateOwner) {
     m_waitedOwner->removeEventFilter(this);
   }
   m_waitedOwner = owner;
   owner->installEventFilter(this);
+}
+
+void FloatingPanelWindow::watchOwnerState(QWidget* owner) {
+  if (m_stateOwner == owner) {
+    return;
+  }
+  if (m_stateOwner != nullptr && m_stateOwner != m_waitedOwner) {
+    m_stateOwner->removeEventFilter(this);
+  }
+  m_stateOwner = owner;
+  if (owner != nullptr) {
+    owner->installEventFilter(this);
+  }
+}
+
+void FloatingPanelWindow::bringBack(const QString& why) {
+  // As showAgain, without taking the keys from the main window: no longer
+  // minimized (on X11 a map request the window manager takes as the window
+  // wanted on the screen), shown, raised. Qt's Show turns its entry on.
+  m_bringingBack = true;
+  m_dock->setWindowState(m_dock->windowState() & ~Qt::WindowMinimized);
+  if (!m_dock->isVisible()) {
+    m_dock->show();
+  }
+  m_dock->raise();
+  m_bringingBack = false;
+  qInfo().noquote() << QStringLiteral("Floating panel %1: shown again after the system minimized it %2")
+                           .arg(m_dock->objectName(), why);
 }
 
 void FloatingPanelWindow::lendShortcuts() {

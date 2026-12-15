@@ -501,8 +501,14 @@ pub fn from_planar(
     let on_reference = |refs: &[Ref]| refs.iter().any(|r| references.contains_key(&r.uid()));
     for c in &fragment.constraints {
         // Nor a constraint on a curve's midpoint (mitcad#3356), which a 3D
-        // sketch does not take.
-        if !c.active || on_reference(&c.kind.refs()) || c.kind.names_mid() {
+        // sketch does not take, nor one on a control polygon segment
+        // (mitcad#4706), which the 3D sketch's in-plane relations do not
+        // take.
+        if !c.active
+            || on_reference(&c.kind.refs())
+            || c.kind.names_mid()
+            || !c.kind.segments().is_empty()
+        {
             out.left_out += 1;
             continue;
         }
@@ -520,10 +526,14 @@ pub fn from_planar(
             .push(SpatialConstraintDef { id: c.id, kind });
     }
     for d in &fragment.dimensions {
-        // A common spacing names its equal spacing by id: left out.
+        // A common spacing names its equal spacing by id: left out; so is
+        // a dimension from a curve's midpoint (mitcad#4587), which a 3D
+        // sketch does not take.
         if !d.active
             || matches!(d.kind, DimensionKind::Spacing { .. })
             || on_reference(&d.kind.refs())
+            || d.kind.names_mid()
+            || !d.kind.segments().is_empty()
         {
             out.left_out += 1;
             continue;
@@ -631,6 +641,16 @@ fn renamed<T: Serialize + DeserializeOwned>(
             Value::String(text) => {
                 if let Some(name) = names.get(text.as_str()) {
                     *text = name.clone();
+                } else if let Ok(s) = text.parse::<crate::polygon_segments::SegmentRef>() {
+                    // A control polygon segment (mitcad#4706): its spline's
+                    // and points' new names.
+                    let part = |name: String| names.get(&name).cloned().unwrap_or(name);
+                    *text = format!(
+                        "{}:{}-{}",
+                        part(curve_name(s.curve)),
+                        part(point_name(s.a)),
+                        part(point_name(s.b))
+                    );
                 }
             }
             Value::Array(items) => {

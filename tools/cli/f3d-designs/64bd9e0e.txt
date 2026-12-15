@@ -11,7 +11,18 @@
 # is rounded (#18): the rounding's ends are cut by the bottom face from
 # where its contact leaves the wall (port patch 4265), so it ends on the
 # bottom face. Every item parametric, every modelling input read; the
-# final body is the file's within 5e-7 in volume (80 faces against the
-# file's 97: the file keeps face splits the replay does not).
+# final body is the file's within 5e-7 in volume, 80 faces against the
+# file's 97 (mitcad#4794): the file's rounding of the teeth's tips (#7)
+# leaves planes under a micrometre wide (0.0012 mm2 over 2.5 mm and
+# less) where it ends on the tips' edges, and the rounding #19 cuts two
+# faces of the rounding #18 in two spline pieces each (1.837 and 0.320
+# mm2, the replay's one of 2.157). No later item names them: the
+# file's splits and slivers the comparison counts as its faces
+# (mitcad#4832), so the face counts are the file's. (One plane of 0.0009
+# mm2 is about 0.01 mm wide, on the tolerance's edge; it is no sliver.)
+# The file's slivers give the surface deviation no points (mitcad#5063):
+# four of them make a needle 2.5 mm tall on a tooth's tip, whose top
+# measured 2.107 mm from the replay's body.
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20
 volume tolerance: 1e-5
+check time: 10

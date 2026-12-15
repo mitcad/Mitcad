@@ -3,10 +3,15 @@
 # bracket's side rounded along a bevel (mitcad#4481;
 # f3d-plate-feet-rounding-test.cmake), the design and its earlier copy found
 # by their content ids in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS: Fillet3
-# and Fillet1 parametric and verified without a retry, nothing else falling
-# back but OffsetFaces1; skipped without the designs.
-add_test(NAME cli.f3d_plate_feet_rounding
-  COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>"
-          -P "${CMAKE_CURRENT_SOURCE_DIR}/f3d-plate-feet-rounding-test.cmake")
-set_tests_properties(cli.f3d_plate_feet_rounding PROPERTIES TIMEOUT 2400
-  SKIP_REGULAR_EXPRESSION "f3d plate feet rounding: skipped")
+# and Fillet1 parametric and verified without a retry, the suppressed
+# Thread1 with its definition (mitcad#4532), nothing else falling back but
+# OffsetFaces1; each skipped without its design. One test per design
+# (mitcad#4838): the two imports one after the other took 520 to 620 s in
+# one test, each about half of it.
+foreach(plate_feet_design IN ITEMS 98a29231 24523ade)
+  add_test(NAME cli.f3d_plate_feet_rounding.${plate_feet_design}
+    COMMAND "${CMAKE_COMMAND}" "-DCLI=$<TARGET_FILE:mitcad-cli>" "-DDESIGN=${plate_feet_design}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/f3d-plate-feet-rounding-test.cmake")
+  set_tests_properties(cli.f3d_plate_feet_rounding.${plate_feet_design} PROPERTIES TIMEOUT 1200
+    SKIP_REGULAR_EXPRESSION "f3d plate feet rounding: skipped")
+endforeach()

@@ -2,7 +2,8 @@
 """Shared helpers of the cli tests on reporters' designs (mitcad#3748).
 
 A reporter's design lies in a folder of its own under MITCAD_MITCAD_REPORTED
-(never committed), as a `.mitcad` file or inside the report's `.zip`. A test
+(never committed), as a `.mitcad` file or inside the report's `.zip` or
+`.tar.gz`. A test
 finds it by its content id (the first 8 hex digits of its SHA-256, or of the
 archive that holds it) and copies it into the test's work folder, so that
 nothing is written beside the reported files. A test whose design's id is
@@ -11,8 +12,13 @@ the report (`wanted`); a design there that is not the report's fails the
 test rather than skipping it.
 
 `run` runs mitcad-cli on a design with a script, optionally previewing a
-command (`--preview`), asking a query (`--query`) and saving the result
-(`--save`).
+command (`--preview`), asking a query or several of the same opening
+(`--query`, mitcad#4858) and saving the result (`--save`). It and
+`timed_run` print each run's time and the features that took a second or
+more (`time <case>: <s> s`, from MITCAD_LOG_TIMING), so that a check's
+log shows where a slow test's time goes (mitcad#4858); `timed_run` also
+the steps of a kernel trace the caller turns on that took a second or more
+(TRACED_STEPS, mitcad#4915).
 """
 
 import hashlib
@@ -21,7 +27,25 @@ import math
 import os
 import subprocess
 import sys
+import re
+import tarfile
+import threading
+import time
 import zipfile
+
+# MITCAD_LOG_TIMING's line of a feature's evaluation (core/model
+# recompute.rs): `Timing evaluate F7 Fillet2: 1234.56 ms`.
+SLOW_FEATURE = re.compile(r"Timing evaluate (\S+ .*): ([0-9.]+) ms$")
+SLOWEST = 5  # features printed per run
+# The kernel traces whose steps a run times (timed_run, mitcad#4915): a
+# line written and flushed as each step begins, which the caller turns on
+# with its variable: the tapered extrusion's (MITCAD_TAPER_TRACE,
+# `tapered` in geometry/src/sweep.cpp).
+TRACED_STEPS = ("taper-trace: ",)
+# The trace's own clock in a step's line (`taper-trace: 1.234 s: draft`).
+TRACE_CLOCK = re.compile(r"^(\S+: )[0-9.]+ s: (.*)$")
+SLOW_STEP = 1.0  # seconds: a step printed from this long on
+SLOWEST_STEPS = 8  # steps printed per run
 
 
 def fail(message):
@@ -40,7 +64,7 @@ def content_id(data):
 
 def _candidates(folder):
     """(name, bytes, ids) of every design in `folder`: its `.mitcad` files
-    and the `.mitcad` files inside its `.zip` archives; `ids` are the
+    and the `.mitcad` files inside its `.zip` and `.tar.gz` archives; `ids` are the
     design's content id and, for one in an archive, the archive's."""
     found = []
     for name in sorted(os.listdir(folder)):
@@ -60,6 +84,16 @@ def _candidates(folder):
                     if info.filename.lower().endswith(".mitcad"):
                         data = z.read(info)
                         found.append((f"{name}/{info.filename}", data, {content_id(data), archive}))
+        elif lower.endswith(".tar.gz") or lower.endswith(".tgz"):
+            # A report's tar archive (mitcad#4766): its designs read from it,
+            # nothing unpacked.
+            with open(path, "rb") as f:
+                archive = content_id(f.read())
+            with tarfile.open(path, "r:gz") as t:
+                for member in t.getmembers():
+                    if member.isfile() and member.name.lower().endswith(".mitcad"):
+                        data = t.extractfile(member).read()
+                        found.append((f"{name}/{member.name}", data, {content_id(data), archive}))
     return found
 
 
@@ -136,33 +170,116 @@ def value(design, v):
     return 0.0
 
 
+def timed_run(case, arguments, **options):
+    """subprocess.run of a mitcad-cli command with the model's feature
+    times on (MITCAD_LOG_TIMING): prints `time <case>: <s> s` and the
+    features that took a second or more (mitcad#4858: where a test's time
+    goes is then in every check's log). Each line of standard error is
+    timed as it comes, so that the steps of a kernel trace the caller
+    turns on in `env` (TRACED_STEPS, written as each step begins) that took
+    a second or more are printed too (print_slow_steps, mitcad#4915). The
+    completed process, its stderr without the timing and trace lines."""
+    env = dict(options.pop("env", None) or os.environ, MITCAD_LOG_TIMING="1")
+    started = time.monotonic()
+    process = subprocess.Popen(arguments, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                               encoding="utf-8", errors="replace", env=env, **options)
+    lines = []  # (when it came, the line) of standard error
+
+    def read_errors():
+        for line in process.stderr:
+            lines.append((time.monotonic(), line))
+
+    reader = threading.Thread(target=read_errors, daemon=True)
+    reader.start()
+    stdout = process.stdout.read()
+    process.wait()
+    reader.join()
+    ended = time.monotonic()
+    stderr = "".join(line for _, line in lines)
+    print_times(case, ended - started, stderr)
+    print_slow_steps(lines, ended)
+    return subprocess.CompletedProcess(arguments, process.returncode, stdout, untimed(stderr))
+
+
+def print_slow_steps(lines, ended):
+    """The traced steps (lines starting with one of TRACED_STEPS) that took
+    a second or more: from the step's line to the next line of standard
+    error, or to the end of the run for the last, the slowest first, at
+    most SLOWEST_STEPS of them."""
+    slow = []
+    for k, (when, line) in enumerate(lines):
+        if not line.startswith(TRACED_STEPS):
+            continue
+        until = lines[k + 1][0] if k + 1 < len(lines) else ended
+        if until - when >= SLOW_STEP:
+            # (The step's words without the trace's own clock, at most 160
+            # characters: the taper's near cap lists every edge.)
+            words = line.strip()
+            m = TRACE_CLOCK.match(words)
+            if m:
+                words = f"{m.group(1)}{m.group(2)}"
+            slow.append((until - when, words[:160], until == ended))
+    slow.sort(reverse=True)
+    for seconds, words, last in slow[:SLOWEST_STEPS]:
+        print(f"  step {words}: {seconds:.1f} s{' (up to the end of the run)' if last else ''}")
+    if len(slow) > SLOWEST_STEPS:
+        print(f"  ... {len(slow) - SLOWEST_STEPS} more steps of a second or more")
+
+
+def print_times(case, seconds, stderr):
+    """The run's time and its slowest features from the `Timing evaluate`
+    lines of MITCAD_LOG_TIMING (each evaluation, a feature computed more
+    than once in a run counted each time)."""
+    print(f"time {case}: {seconds:.1f} s")
+    slow = []
+    for line in (stderr or "").splitlines():
+        m = SLOW_FEATURE.match(line)
+        if m and float(m.group(2)) >= 1000.0:
+            slow.append((float(m.group(2)), m.group(1)))
+    slow.sort(reverse=True)
+    for ms, feature in slow[:SLOWEST]:
+        print(f"  {feature}: {ms / 1000.0:.1f} s")
+    if len(slow) > SLOWEST:
+        print(f"  ... {len(slow) - SLOWEST} more of a second or more")
+
+
+def untimed(text):
+    """The output without MITCAD_LOG_TIMING's lines and the traced steps'."""
+    return "".join(line for line in (text or "").splitlines(keepends=True)
+                   if not line.startswith(("Timing ",) + TRACED_STEPS))
+
+
 def run(cli, work, case, design, steps, preview=None, query=None, save=None):
     """mitcad-cli run of the script `steps` on `design`; returns the
     preview's answer of `preview` (a command) and the answer of `query`,
-    each None when not asked; with `save` the design is written there."""
+    each None when not asked; with `save` the design is written there.
+    `query` may be a list of queries, asked in turn of the same document
+    (one opening of the design for them all, mitcad#4858): its answer is
+    then the list of their answers."""
     script = os.path.join(work, f"{case}-script.json")
     with open(script, "w", encoding="utf-8") as f:
         json.dump([{"comment": f"mitcad#3748: {case}."}] + steps, f, indent=1)
     arguments = [cli, "run", script, "--open", design]
     answers = {}
-    for key, request in (("preview", preview), ("query", query)):
+    asked_queries = query if isinstance(query, list) else [query] if query is not None else []
+    for key, request in [("preview", preview)] + [(f"query{i or ''}", q) for i, q in enumerate(asked_queries)]:
         if request is None:
             continue
         asked = os.path.join(work, f"{case}-{key}.json")
         with open(asked, "w", encoding="utf-8") as f:
             json.dump(request, f, indent=1)
         answers[key] = os.path.join(work, f"{case}-{key}-answer.json")
-        arguments += [f"--{key}", asked, answers[key]]
+        arguments += [f"--{key.rstrip('0123456789')}", asked, answers[key]]
     if save is not None:
         arguments += ["--save", save]
-    done = subprocess.run(arguments, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace")
+    done = timed_run(case, arguments)
     if done.returncode != 0:
         fail(f"{case}: mitcad-cli run failed ({done.returncode}):\n{done.stdout}{done.stderr}")
-    result = []
-    for key in ("preview", "query"):
-        result.append(load(answers[key]) if key in answers else None)
-    return result
+    preview_answer = load(answers["preview"]) if "preview" in answers else None
+    query_answers = [load(answers[f"query{i or ''}"]) for i in range(len(asked_queries))]
+    if isinstance(query, list):
+        return [preview_answer, query_answers]
+    return [preview_answer, query_answers[0] if query_answers else None]
 
 
 def dist(a, b):

@@ -167,3 +167,6 @@ mod insert_row_sketches_4271_tests;
 // A linked design's properties on the component that links it, followed
 // through Update Link (mitcad#4504).
 mod linked_properties_4504_tests;
+// An assembly's computed Volume, Area and Mass as the totals of its
+// components, linked and copied, each placement counted (mitcad#4789).
+mod assembly_totals_4789_tests;

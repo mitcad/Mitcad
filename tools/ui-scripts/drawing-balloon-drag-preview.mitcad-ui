@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: MIT
+# A dragged balloon's preview (mitcad#4659, after mitcad#4558) on
+# drawing-balloon-drag-preview.json: Drawing1's top view of three
+# components with a Bill of Materials and its balloons (annotation 1, the
+# balloons 2 and 3), run by tools/ui-drawing-balloon-drag-preview-test.sh
+# (MITCAD_SHADE_LAYER_AREAS=1: the view's shading, once on, is a layer of
+# its own, as a large assembly's is). Balloon 2 dragged with the pointer:
+#   1. On the view not shaded: while dragged its number goes with the
+#      pointer, its leader still from its anchor; dropped there: one
+#      edit_drawing_annotation, one undo step, drawn where its preview
+#      was; the drop's time to the screen printed.
+#   2. Undo puts it back, redo where it was dropped.
+#   3. Dragged again and Esc pressed before the release: the drag ends,
+#      no command, no undo step, the selection kept.
+#   4. Shaded on (its time to the screen printed); dragged and dropped on
+#      the shaded view: as in 1, the view's layer reused, no area painted
+#      again.
+#   5. Snap to Grid on: the preview at its snap on the 5 mm grid, not at
+#      the pointer; dropped there.
+#   6. Its arrowhead slid along its edge: its tip moves, its number stays.
+expect-ever 'View area' 30
+wait-idle
+mark
+workspace DRAWING
+wait-log '^Workspace DRAWING: opened D1$'
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing annotations drawn: 1 = .* [|] 2 = [12] [|] 3 = [12]$'
+wait-log '^Drawing annotation 2 at '
+wait-log '^Drawing annotation 2 tip at '
+capture n2 '^Drawing balloon 2: number ([12]) at '
+capture at2 '^Drawing balloon 2: number [12] at ([-0-9.]+,[-0-9.]+), leader to '
+capture tip2 '^Drawing balloon 2: number [12] at [-0-9.]+,[-0-9.]+, leader to ([-0-9.]+,[-0-9.]+)$'
+wait-idle
+sleep 300
+capture-undo-depth start
+
+# 1. Not shaded: the preview at the pointer, then the drop.
+mark
+pointer-logged press '^Drawing annotation 2 at ' left
+pointer-logged move '^Drawing annotation 2 at ' left 30 -40
+wait-log '^Drawing balloon 2 drag preview: number ${n2} at [-0-9.]+,[-0-9.]+ moved by [-0-9.]+,[-0-9.]+ at the pointer, leader from its anchor$'
+capture dropped '^Drawing balloon 2 drag preview: number [12] at ([-0-9.]+,[-0-9.]+) moved by '
+expect-no-log '^Drawing annotation 2 dragged by '
+expect-no-log '^Drawing command: '
+pointer-logged release '^Drawing annotation 2 at ' left 30 -40
+wait-log '^Drawing annotation 2 dragged by '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":2)(?=.*"move")'
+wait-log '^Drawing balloon 2: number ${n2} at ${dropped:re}, leader to ${tip2:re}$'
+wait-log '^Drawing balloon drop shown in [0-9]+ ms [(][a-z ]+, 0 shaded layers painting[)]$'
+wait-log '^Drawing annotation 2 at '
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
+
+# 2. Undo and redo of the move.
+mark
+command edit.undo
+wait-log '^Drawing balloon 2: number ${n2} at ${at2:re}, leader to ${tip2:re}$'
+wait-idle
+expect-undo-depth ${start} 0
+mark
+command edit.redo
+wait-log '^Drawing balloon 2: number ${n2} at ${dropped:re}, leader to ${tip2:re}$'
+wait-log '^Drawing annotation 2 at '
+wait-idle
+expect-undo-depth ${start} 1
+sleep 300
+
+# 3. Esc during the drag: back in place, nothing committed.
+mark
+pointer-logged press '^Drawing annotation 2 at ' left
+pointer-logged move '^Drawing annotation 2 at ' left -35 25
+wait-log '^Drawing balloon 2 drag preview: number ${n2} at [-0-9.]+,[-0-9.]+ moved by [-0-9.]+,[-0-9.]+ at the pointer, leader from its anchor$'
+key Escape
+wait-log '^Drawing drag canceled [(]Esc[)]: annotation 2$'
+pointer-logged release '^Drawing annotation 2 at ' left -35 25
+wait-idle
+sleep 300
+expect-no-log '^Drawing annotation 2 dragged by '
+expect-no-log '^Drawing command: '
+expect-no-log '^Drawing selection cleared'
+expect-no-log '^Drawing balloon 2: '
+expect-undo-depth ${start} 1
+
+# 4. Shaded on: its time to the screen; the drag on the shaded view.
+mark
+model-command '{"cmd":"edit_drawing_view","drawing":"D1","view":1,"style":{"shaded":true}}'
+wait-log '^Drawing shaded view [^:]+: [0-9]+ areas, read in [0-9]+ ms, painted in [0-9]+ ms$' 60
+wait-log '^Drawing edit_drawing_view shown in [0-9]+ ms [(][a-z ]+, 0 shaded layers painting[)]$' 60
+wait-log '^Drawing shaded layers: 1 reused, 0 painting$'
+wait-idle
+sleep 300
+mark
+pointer-logged press '^Drawing annotation 2 at ' left
+pointer-logged move '^Drawing annotation 2 at ' left -30 35
+wait-log '^Drawing balloon 2 drag preview: number ${n2} at [-0-9.]+,[-0-9.]+ moved by [-0-9.]+,[-0-9.]+ at the pointer, leader from its anchor$'
+capture shaded '^Drawing balloon 2 drag preview: number [12] at ([-0-9.]+,[-0-9.]+) moved by '
+pointer-logged release '^Drawing annotation 2 at ' left -30 35
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":2)(?=.*"move")'
+wait-log '^Drawing balloon 2: number ${n2} at ${shaded:re}, leader to ${tip2:re}$'
+wait-log '^Drawing balloon drop shown in [0-9]+ ms [(][a-z ]+, 0 shaded layers painting[)]$'
+wait-log '^Drawing shaded layers: 1 reused, 0 painting$'
+wait-log '^Drawing annotation 2 at '
+wait-idle
+expect-no-log '^Drawing shaded view '
+expect-no-log '^Drawing command refused'
+expect-undo-depth ${start} 3
+sleep 300
+
+# 5. Snap to Grid: the preview at its snap, dropped there.
+mark
+model-command '{"cmd":"edit_drawing","drawing":"D1","snap_grid":true}'
+wait-log '^Drawing Snap to Grid is on$'
+wait-idle
+capture-undo-depth grid
+sleep 300
+mark
+pointer-logged press '^Drawing annotation 2 at ' left
+pointer-logged move '^Drawing annotation 2 at ' left 33 -27
+wait-log '^Drawing snap: 5[.]00 mm grid$'
+wait-log '^Drawing balloon 2 drag preview: number ${n2} at [-0-9.]+,[-0-9.]+ moved by [-0-9.]+,[-0-9.]+ at its snap, leader from its anchor$'
+capture snapped '^Drawing balloon 2 drag preview: number [12] at ([-0-9.]+,[-0-9.]+) moved by [-0-9.]+,[-0-9.]+ at its snap'
+pointer-logged release '^Drawing annotation 2 at ' left 33 -27
+wait-log '^Drawing annotation moved: balloon .*on the 5[.]00 mm grid'
+wait-log '^Drawing balloon 2: number ${n2} at ${snapped:re}, leader to ${tip2:re}$'
+wait-log '^Drawing annotation 2 tip at '
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-undo-depth ${grid} 1
+sleep 300
+
+# 6. The arrowhead slid along its edge: the tip moves, the number stays.
+mark
+pointer-logged press '^Drawing annotation 2 tip at ' left
+pointer-logged move '^Drawing annotation 2 tip at ' left 8 8
+pointer-logged release '^Drawing annotation 2 tip at ' left 8 8
+wait-log '^Drawing annotation 2 tip dragged by '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":2)(?=.*"slide")'
+wait-log '^Drawing balloon 2: number ${n2} at ${snapped:re}, leader to (?!${tip2:re}$)[-0-9.]+,[-0-9.]+$'
+wait-idle
+expect-no-log '^Drawing balloon 2 drag preview: '
+expect-no-log '^Drawing annotation 2 tip not moved'
+expect-no-log '^Drawing command refused'
+expect-undo-depth ${grid} 2
+expect-never 'TestDriver: FAIL'

@@ -36,7 +36,10 @@ fn a_point_dimensioned_from_a_projected_lines_end_keeps_its_side_when_the_line_m
         entity: Ref::Curve(line),
     });
     edit.add_dimension(
-        DimensionKind::Distance { a: point, b: start },
+        DimensionKind::Distance {
+            a: crate::Ref::Point(point),
+            b: crate::Ref::Point(start),
+        },
         Some(&ValueInput::Number(0.5)),
         false,
         None,

@@ -16,7 +16,9 @@
 #include "../print/PrintKeys.hpp"
 
 class QCheckBox;
+class QComboBox;
 class QLabel;
+class QPoint;
 class QPushButton;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -81,6 +83,15 @@ private:
   void addProperty();
   void removeProperty();
   void editTypes();
+  // The design's number formats (mitcad#4791): its Decimals of masses,
+  // areas and volumes (the one Physical Properties shows) and its
+  // Thousands separator, each a model command.
+  void designDecimalsChosen();
+  void thousandsToggled(bool on);
+  // A row's right-click menu: Decimals… of a number or quantity stored on
+  // the row's level (mitcad#4791), its own decimals in a small dialog.
+  void rowMenu(const QPoint& at);
+  void editDecimals(QTreeWidgetItem* item);
   // Property Forms (mitcad#3247) for the levels shown.
   void openForms();
   // The print settings the most specific level prints with (mitcad#640,
@@ -120,6 +131,8 @@ private:
   QLabel* m_title = nullptr;
   QLabel* m_message = nullptr;
   QCheckBox* m_computed = nullptr;
+  QComboBox* m_decimals = nullptr;  // the design's Decimals (mitcad#4791)
+  QCheckBox* m_thousands = nullptr; // the design's Thousands separator
   QPushButton* m_add = nullptr;
   QPushButton* m_remove = nullptr;
   QPushButton* m_types = nullptr;
@@ -130,6 +143,10 @@ private:
   bool m_building = false;
   QString m_logged;     // the cells' places
   QString m_loggedRows; // the properties as shown
+  QString m_loggedFormat; // the design's number formats as shown
+  // Shown for another body, occurrence or component since the last
+  // refresh: its levels from the top, not the last one's current row.
+  bool m_newTarget = false;
   PrintKeyTable m_keys;     // print_keys (mitcad#655)
   QString m_addedKey;       // a key Add a setting… added, shown until it is set
   // The print block's widgets by the name their place is logged under.

@@ -40,9 +40,15 @@
 # points' distance is named Distance, a point and a line's Minimum
 # distance (mitcad#3611).
 #
+# At the Floating card's default width, two top discs: their Total boundary
+# length, the longest name, wrapped inside the name column or on one line,
+# never with its value under it or cut, both on the one decimal axis
+# (mitcad#4646).
+#
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # With a picture's path, also the result card in the dark theme, a second
-# picture beside it (<name>-dark.png).
+# picture beside it (<name>-dark.png); the history (<name>-history.png) and
+# the two discs in the Floating layout (<name>-floating.png) too.
 # Usage: tools/ui-measure-test.sh [screenshot.png]
 
 source "$(dirname "$0")/ui-test-lib.sh"
@@ -303,6 +309,48 @@ ui_expect_new "distance 40, angle 0 deg, axis distance 50, axis lines 2" "measur
 expect_layout
 ui_mark
 ui_step "Close"                            ui_click_logged "Panel Measure Close"
+ui_expect_new "Closed Measure" "measure closed"
+
+echo "--- A long name at the Floating card's default width (mitcad#4646)"
+# Body1's and Body2's top discs: each pick's group has its Total boundary
+# length, the card's longest name. At the Floating card's default width the
+# name wraps at its spaces inside the one name column where the values do
+# not fit beside it on one line, its value beside its first line on the
+# card's decimal axis: no row's value under its name, nothing cut.
+ui_mark
+ui_step "measure (I)"                      ui_key i
+ui_expect_new "Command Measure started" "measure started"
+ui_step "pick Body1's top"                 ui_click_pick "face F2.b0/F2:end(r{c1})"
+ui_expect_new "Measure Selection 1: 1 face" "the first top"
+ui_step "pick Body2's top"                 ui_click_pick "face F4.b0/F4:end(r{c1})"
+ui_expect_new "Measure Selection 2: 1 face" "the second top"
+ui_expect_new "Panel Measure result Selection 2: planar face: " "the second pick's group, a planar face"
+ui_expect_new "Total boundary length = 31.416 mm" "with its Total boundary length"
+ui_expect_new "Panel Measure result 2 Total boundary length at" "its row laid out"
+ui_sync
+since=$((UI_MARK + 1))
+width=$(tail -n +"$since" "$UI_LOG" | grep -o "Panel Measure width [0-9]* of" | tail -1 | sed 's/[^0-9]//g')
+result=$(tail -n +"$since" "$UI_LOG" | grep -F "Panel Measure result: " | tail -1)
+[[ $result == *"rows, one line each" ]] ||
+  ui_fail "at the Floating card's width ${width:-?} a row is under its name or cut: $result"
+echo "ok   ${result#Panel Measure result: } at the Floating card's width ${width:-?}"
+axis=$(tail -n +"$since" "$UI_LOG" | grep -F "Panel Measure result decimal axis x " | tail -1)
+[[ $axis =~ ^Panel\ Measure\ result\ decimal\ axis\ x\ [0-9]+,\ units\ x\ [0-9]+:\ .*1\ Area,\ 1\ Total\ boundary\ length.*2\ Area,\ 2\ Total\ boundary\ length ]] ||
+  ui_fail "the Total boundary lengths are not on the card's one decimal axis: $axis"
+echo "ok   both Total boundary lengths on the one decimal axis (${axis#Panel Measure result decimal axis })"
+wrapped=$(tail -n +"$since" "$UI_LOG" | grep -F "Panel Measure result names wrapped in the name column: " | tail -1)
+if [ -n "$wrapped" ]; then
+  IFS=',' read -r -a keys <<< "${wrapped#Panel Measure result names wrapped in the name column: }"
+  for key in "${keys[@]}"; do
+    [[ $key =~ ^\ ?[12]\ Total\ boundary\ length$ ]] ||
+      ui_fail "a shorter name than Total boundary length wraps: $wrapped"
+  done
+  echo "ok   wrapped in the name column, the values beside them: ${wrapped#Panel Measure result names wrapped in the name column: }"
+else
+  echo "ok   every name on one line beside its value at ${width:-?}"
+fi
+[ -n "$SHOT" ] && ui_capture "${SHOT%.png}-floating.png"
+ui_step "close (Enter)"                    ui_key Return
 ui_expect_new "Closed Measure" "measure closed"
 
 echo "--- A shown sketch in the body's middle plane (mitcad#869)"

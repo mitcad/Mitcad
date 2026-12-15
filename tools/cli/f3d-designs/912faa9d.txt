@@ -11,3 +11,4 @@
 parametric: #0,#1,#2,#3
 inferred: #3
 volume tolerance: 1e-6
+check time: 1

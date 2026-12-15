@@ -13,6 +13,7 @@
 #include <QColor>
 #include <QContextMenuEvent>
 #include <QEvent>
+#include <QFocusEvent>
 #include <QFont>
 #include <QHash>
 #include <QHelpEvent>
@@ -688,6 +689,17 @@ QRect TimelineHistoryList::fxRect(QTreeWidgetItem* row) const {
   return browserRows::rowParts(m_delegate, option, index).fx;
 }
 
+QRect TimelineHistoryList::nameRect(QTreeWidgetItem* row) const {
+  if (row == nullptr || (row->parent() != nullptr && !row->parent()->isExpanded())) {
+    return QRect();
+  }
+  const QModelIndex index = indexFromItem(row, 0);
+  QStyleOptionViewItem option;
+  initViewItemOption(&option);
+  option.rect = visualRect(index);
+  return browserRows::rowParts(m_delegate, option, index).name;
+}
+
 void TimelineHistoryList::toggleGroup(QTreeWidgetItem* row) {
   const QString name = row->text(0);
   const bool fold = row->isExpanded();
@@ -870,6 +882,10 @@ void TimelineHistoryList::paintEvent(QPaintEvent* event) {
 }
 
 void TimelineHistoryList::mousePressEvent(QMouseEvent* event) {
+  // Another press, anywhere: no slow second click waits (mitcad#4576; a
+  // quick second click is a double-click, mouseDoubleClickEvent).
+  m_owner.cancelSlowRename();
+  m_renamePress = false;
   if (event->button() != Qt::LeftButton) {
     event->accept(); // no selection of its own: the context menu follows
     return;
@@ -922,6 +938,11 @@ void TimelineHistoryList::mousePressEvent(QMouseEvent* event) {
   m_pressAt = at;
   m_shift = event->modifiers().testFlag(Qt::ShiftModifier);
   m_toggle = event->modifiers().testFlag(Qt::ControlModifier);
+  // A plain press on the name of the feature that is already the only one
+  // selected: perhaps the slow second click that renames it (mitcad#4576),
+  // decided at the release.
+  m_renamePress = (event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier && nameRect(row).contains(at) &&
+                  m_owner.slowRenameTarget(uidOf(row));
 }
 
 void TimelineHistoryList::mouseMoveEvent(QMouseEvent* event) {
@@ -961,6 +982,7 @@ void TimelineHistoryList::mouseMoveEvent(QMouseEvent* event) {
     }
     if (!m_dragItem && (at - m_pressAt).manhattanLength() > kDragPixels) {
       m_dragItem = true;
+      m_renamePress = false; // a drag, no slow second click (mitcad#4576)
       setCursor(Qt::ClosedHandCursor);
     }
     if (m_dragItem) {
@@ -1009,6 +1031,8 @@ void TimelineHistoryList::mouseReleaseEvent(QMouseEvent* event) {
   const int pressed = m_press;
   const bool dragged = m_dragItem;
   const int index = m_dropIndex;
+  const bool renamePress = m_renamePress;
+  m_renamePress = false;
   m_press = -1;
   m_dragItem = false;
   m_dropIndex = -1;
@@ -1025,11 +1049,22 @@ void TimelineHistoryList::mouseReleaseEvent(QMouseEvent* event) {
   }
   QTreeWidgetItem* row = itemAt(event->position().toPoint());
   if (row != nullptr && kindOf(row) == Kind::Feature && firstOf(row) == pressed) {
+    const QString uid = uidOf(row);
+    const bool onName = renamePress && nameRect(row).contains(event->position().toPoint());
     m_owner.clickItem(pressed, m_shift, m_toggle);
+    // The slow second click (mitcad#4576): renamed in its row once the time
+    // for a double-click has passed, when it is still the one selected.
+    if (onName) {
+      m_owner.armSlowRename(uid);
+    }
   }
 }
 
 void TimelineHistoryList::mouseDoubleClickEvent(QMouseEvent* event) {
+  // A double-click keeps its own action: no slow second click
+  // (mitcad#4576).
+  m_owner.cancelSlowRename();
+  m_renamePress = false;
   if (event->button() != Qt::LeftButton) {
     return;
   }
@@ -1055,6 +1090,7 @@ void TimelineHistoryList::mouseDoubleClickEvent(QMouseEvent* event) {
 }
 
 void TimelineHistoryList::contextMenuEvent(QContextMenuEvent* event) {
+  m_owner.cancelSlowRename();
   QTreeWidgetItem* row = itemAt(event->pos());
   if (row == nullptr) {
     return;
@@ -1072,6 +1108,7 @@ void TimelineHistoryList::contextMenuEvent(QContextMenuEvent* event) {
 }
 
 void TimelineHistoryList::keyPressEvent(QKeyEvent* event) {
+  m_owner.cancelSlowRename(); // a key before it: no slow second click
   if (event->matches(QKeySequence::Find)) {
     m_owner.openSearch(); // Ctrl+F, Cmd+F on macOS (mitcad#179)
     return;
@@ -1194,6 +1231,16 @@ bool TimelineHistoryList::event(QEvent* event) {
     m_hover = nullptr;
     m_owner.hoverFeature(QString());
     QToolTip::hideText();
+  }
+  // Hidden, its window left or blocked, or the keyboard taken by another
+  // control (a click or Tab elsewhere): no slow second click renames
+  // (mitcad#4576).
+  if (event->type() == QEvent::Hide || event->type() == QEvent::WindowDeactivate ||
+      event->type() == QEvent::WindowBlocked ||
+      (event->type() == QEvent::FocusOut &&
+       TimelineWidget::focusTakenAway(static_cast<QFocusEvent*>(event)->reason()))) {
+    m_renamePress = false;
+    m_owner.cancelSlowRename();
   }
   // A modal dialog took the input (a long computation's progress) and with
   // it the release: the marker stays where it was dragged to, as the

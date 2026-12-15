@@ -49,10 +49,20 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.89.0
+  VERSION 0.90.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
+# vcpkg's manifest install alone (tools/port-prebuild.sh, mitcad#4806): the
+# configure up to here, where the toolchain has installed the ports, and
+# nothing of MitCad's own build. The ports are built exactly as in a full
+# configure of the same preset, so their packages in vcpkg's binary cache
+# are the ones a later configure restores.
+option(MITCAD_VCPKG_PORTS_ONLY "Configure only vcpkg's ports (tools/port-prebuild.sh), not MitCad's build" OFF)
+if(MITCAD_VCPKG_PORTS_ONLY)
+  message(STATUS "MITCAD_VCPKG_PORTS_ONLY: vcpkg's ports are installed; MitCad's build is not configured")
+  return()
+endif()
 # An internal test build's mark (tools/cloud-test-build.md, mitcad-cloud#36):
 # appended to the version the application shows and reports and to the
 # packages' names, and such a build checks for no updates. Empty for every
@@ -214,8 +224,23 @@ endif()
 # longest step of the check; debuggers still read the .dwo files. Windows
 # (pdb) and macOS (dsym) keep their own defaults. Applied wherever the cache
 # environment above is, so Corrosion and the test fixtures share one build.
+#
+# The crates' test builds (cargo test --no-run, core/cargo-tests.cmake: the
+# whole test dependency graph is on the test profile) turn the split off
+# again (mitcad#4765): with "unpacked" each incremental session hard-links
+# the reused codegen units' .dwo files into deps/ under a new per-session
+# name, the binaries keep referencing the first name, and nothing removes
+# the others, so a check folder piled up about 100,000 .dwo names. The test
+# binaries carry their (line-table) debug information inline instead, about
+# 43 MB larger each; gdb and backtraces keep file:line. Set here, not in
+# core/Cargo.toml, because rustc on Windows accepts only "packed". The
+# examples and programs of that build are on the dev profile: the test
+# build's environment (core.cargo_build, core/CMakeLists.txt) replaces the
+# dev setting below with "off" for its folder only (mitcad#4907).
 if(UNIX AND NOT APPLE)
-  list(APPEND MITCAD_RUST_CACHE_ENVIRONMENT "CARGO_PROFILE_DEV_SPLIT_DEBUGINFO=unpacked")
+  list(APPEND MITCAD_RUST_CACHE_ENVIRONMENT
+    "CARGO_PROFILE_DEV_SPLIT_DEBUGINFO=unpacked"
+    "CARGO_PROFILE_TEST_SPLIT_DEBUGINFO=off")
 endif()
 
 # cargo's build folders outside the build folder (mitcad_private#131), so
@@ -380,6 +405,27 @@ if(APPLE)
   # The installed application includes the MCP bridge for standard stdio
   # clients; building the app must leave that executable ready to install.
   add_dependencies(mitcad mitcad-cli)
+  # A Mach-O weak-definition bind can coalesce with a definition in the
+  # main executable even under the two-level namespace. Keep only the
+  # OCCT code at those binds out of the executables' export tries (mitcad#3789).
+  set(mac_occt_exports_check "${CMAKE_CURRENT_SOURCE_DIR}/tools/occt-own-functions-macos.sh")
+  set(mac_occt_unexported "${CMAKE_CURRENT_BINARY_DIR}/occt-unexported-$<CONFIG>.txt")
+  set(mac_occt_libraries)
+  foreach(occt_toolkit IN LISTS OpenCASCADE_LIBRARIES)
+    if(TARGET ${occt_toolkit})
+      list(APPEND mac_occt_libraries "$<TARGET_FILE:${occt_toolkit}>")
+    endif()
+  endforeach()
+  add_custom_command(OUTPUT "${mac_occt_unexported}"
+    COMMAND bash "${mac_occt_exports_check}" --write-list "${mac_occt_unexported}" ${mac_occt_libraries}
+    DEPENDS "${mac_occt_exports_check}" ${mac_occt_libraries}
+    VERBATIM)
+  add_custom_target(mitcad-mac-occt-unexported DEPENDS "${mac_occt_unexported}")
+  foreach(executable IN ITEMS mitcad mitcad-cli)
+    add_dependencies(${executable} mitcad-mac-occt-unexported)
+    target_link_options(${executable} PRIVATE "LINKER:-unexported_symbols_list,${mac_occt_unexported}")
+    set_property(TARGET ${executable} APPEND PROPERTY LINK_DEPENDS "${mac_occt_unexported}")
+  endforeach()
 endif()
 add_subdirectory(tools/geomtool)
 add_subdirectory(tools/rounding-specs)
@@ -466,6 +512,21 @@ if(BUILD_TESTING)
       COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ctest_fingerprints.py")
     set_tests_properties(repo.ctest-fingerprints PROPERTIES ENVIRONMENT
       "PYTHONDONTWRITEBYTECODE=1;CTEST_FINGERPRINTS_WORK=${CMAKE_CURRENT_BINARY_DIR}/ctest-fingerprints-self-test")
+    # The bundle checks' timing alarm (tools/check-timing-alarm.py,
+    # mitcad#4803): a planted slowdown in a fixture history files one
+    # ticket, once; noise, short tests and rechecks file none.
+    add_test(NAME repo.check-timing-alarm
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_timing_alarm.py")
+    set_tests_properties(repo.check-timing-alarm PROPERTIES ENVIRONMENT
+      "PYTHONDONTWRITEBYTECODE=1;CHECK_TIMING_ALARM_WORK=${CMAKE_CURRENT_BINARY_DIR}/check-timing-alarm-self-test")
+    # A failed UI test's failure line and crash reports for the check's
+    # output and history (tools/ui-failure-line.py, mitcad#4881): never a
+    # graphics driver's notice at the app's end.
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ui-failure-line-self-test")
+    add_test(NAME repo.ui-failure-line
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ui_failure_line.py")
+    set_tests_properties(repo.ui-failure-line PROPERTIES ENVIRONMENT
+      "PYTHONDONTWRITEBYTECODE=1;UI_FAILURE_LINE_WORK=${CMAKE_CURRENT_BINARY_DIR}/ui-failure-line-self-test")
   endif()
   # What the Linux check script runs beside what (mitcad#2886): its
   # decisions, and the order in which tools/check-all.sh starts its steps.
@@ -493,6 +554,11 @@ if(BUILD_TESTING)
     add_test(NAME repo.ui-ribbon-menu
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-ui-ribbon-menu.sh"
         "${CMAKE_CURRENT_BINARY_DIR}/ui-ribbon-menu-self-test")
+    # The port prebuild (mitcad#4806): the configure it runs and what it
+    # reports of OCCT's port, with a stand-in cmake.
+    add_test(NAME repo.port-prebuild
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-port-prebuild.sh"
+        "${CMAKE_CURRENT_BINARY_DIR}/port-prebuild-self-test")
   endif()
 endif()
 

@@ -36,21 +36,27 @@ Either way mitcad-cli exits normally; a signal or an abort fails the test.
 
 With --packaged the cli is the packaged one (tools/appimage-test.sh: a
 wrapper running `MitCad.AppImage cli`): the control and the ticket's case
-only.
+only. `--case control|upper|both` (repeatable) runs only those cases: each
+is a ctest of its own (cli.taper_many_edges_reported.<case>, mitcad#4858:
+the three one after another took over five minutes). Each mitcad-cli run
+prints its time, the features that took a second or more and, with the
+taper's trace on (MITCAD_TAPER_TRACE), the taper's steps that did
+(mitcad#4915: which step of the 100 mm taper takes the time, in every
+check's log).
 
 Skipped when the folder or the design is not there.
 
   python3 taper-many-edges-reported-test.py --cli <mitcad-cli> --work <folder> [--packaged]
+                                            [--case control|upper|both]...
 """
 
 import argparse
 import json
 import math
 import os
-import subprocess
 import sys
 
-from reported_designs import check, fail, find_design, load
+from reported_designs import check, fail, find_design, load, timed_run
 
 FOLDER = "github-811"
 DESIGN = "d5dafe1d"  # design.mitcad
@@ -58,6 +64,8 @@ ARCHIVE = "3ee17c0a"  # the report's archive that holds it
 SKIP = "taper many edges reported: skipped"
 
 SKETCH = "F1"
+# The cases --case picks: the control, the ticket's case, the report's.
+CASES = ("control", "upper", "both")
 SEGMENTS = 1312
 TAPER = "1 deg"
 TANGENT = math.tan(math.radians(1.0))
@@ -91,8 +99,7 @@ def cli_run(cli, work, case, steps, design, preview=None, query=None):
         with open(answers[key], "w", encoding="utf-8") as f:
             f.write("")
         arguments += [f"--{key}", asked, answers[key]]
-    done = subprocess.run(arguments, cwd=work, capture_output=True, text=True, encoding="utf-8",
-                          errors="replace")
+    done = timed_run(case, arguments, cwd=work, env=dict(os.environ, MITCAD_TAPER_TRACE="1"))
     output = f"{done.stdout}{done.stderr}"
     # A signal (negative), the shell's 128 + signal of a wrapper (the
     # packaged cli), or std::terminate's abort.
@@ -228,7 +235,10 @@ def main():
     parser.add_argument("--cli", required=True)
     parser.add_argument("--work", required=True)
     parser.add_argument("--packaged", action="store_true")
+    parser.add_argument("--case", choices=CASES, action="append",
+                        help="only these cases (each a ctest of its own, mitcad#4858); all without it")
     options = parser.parse_args()
+    cases = options.case or (["control", "upper"] if options.packaged else list(CASES))
     work = os.path.abspath(options.work)
     design = find_design(work, FOLDER, SKIP, ids=(DESIGN, ARCHIVE))
     if design is None:
@@ -245,11 +255,13 @@ def main():
 
     (upper, upper_area, _), (lower, lower_area, _) = outlines(options.cli, work, design)
     outcomes = {}
-    outcomes["control"] = check_case(options.cli, work, design, span, "both outlines at 10 mm",
-                                     [upper, lower], [upper_area, lower_area], 10.0, expect_ok=True)
-    outcomes["one"] = check_case(options.cli, work, design, span, "the upper outline at 100 mm",
-                                 [upper], [upper_area], 100.0)
-    if not options.packaged:
+    if "control" in cases:
+        outcomes["control"] = check_case(options.cli, work, design, span, "both outlines at 10 mm",
+                                         [upper, lower], [upper_area, lower_area], 10.0, expect_ok=True)
+    if "upper" in cases:
+        outcomes["one"] = check_case(options.cli, work, design, span, "the upper outline at 100 mm",
+                                     [upper], [upper_area], 100.0)
+    if "both" in cases:
         outcomes["both"] = check_case(options.cli, work, design, span, "both outlines at 100 mm",
                                       [upper, lower], [upper_area, lower_area], 100.0)
     print("ok   mitcad-cli went on through every case: "

@@ -38,6 +38,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
+use std::sync::Arc;
 
 use crate::ids::{EntityUid, FeatureUid, parse_number, string_serde};
 
@@ -211,22 +212,30 @@ impl SegmentKey {
 /// key stays as small as a region's: the names and the feature definitions
 /// that hold region keys do not grow (a separate field made several of
 /// them large enum variants).
+///
+/// The segments are shared between copies (mitcad#4885): a key names every
+/// segment of its region, and each edge name of an extrusion's cap holds
+/// the cap's name, so a profile of 800 segments made 1 600 copies of an
+/// 800-segment set at each build. Equal keys that share their segments
+/// compare equal without going through them.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RegionKey {
-    segments: BTreeSet<SegmentKey>,
+    segments: Arc<BTreeSet<SegmentKey>>,
 }
 
 impl RegionKey {
     /// Fails for an empty boundary.
     pub fn new(segments: impl IntoIterator<Item = SegmentKey>) -> Option<Self> {
         let segments: BTreeSet<_> = segments.into_iter().collect();
-        (!segments.is_empty()).then_some(Self { segments })
+        (!segments.is_empty()).then(|| Self {
+            segments: Arc::new(segments),
+        })
     }
 
     /// The whole text `text` of the sketch (mitcad#4339): `r{t<n>}`.
     pub fn whole_text(text: EntityUid) -> Self {
         Self {
-            segments: BTreeSet::from([Self::whole_text_mark(text)]),
+            segments: Arc::new(BTreeSet::from([Self::whole_text_mark(text)])),
         }
     }
 
@@ -1030,12 +1039,15 @@ mod tests {
         ] {
             assert!(bad.parse::<RegionKey>().is_err(), "accepted {bad:?}");
         }
-        // As small as a region's key: the definitions holding keys keep
-        // their size.
-        assert_eq!(
-            std::mem::size_of::<RegionKey>(),
-            std::mem::size_of::<BTreeSet<SegmentKey>>()
-        );
+        // No larger than a region's segments: the definitions holding keys
+        // keep their size (shared segments, mitcad#4885, make it a pointer).
+        assert!(std::mem::size_of::<RegionKey>() <= std::mem::size_of::<BTreeSet<SegmentKey>>());
+        // A copy shares the segments and is equal to the original.
+        let shared = rectangle();
+        let copy = shared.clone();
+        assert!(Arc::ptr_eq(&shared.segments, &copy.segments));
+        assert_eq!(copy, shared);
+        assert_eq!(copy.to_string(), shared.to_string());
         let face: FaceName = "F4:side(t7.g2.c0)#1".parse().unwrap();
         assert_eq!(face.to_string(), "F4:side(t7.g2.c0)#1");
         // Another sketch's curves in a profile of several sketches'

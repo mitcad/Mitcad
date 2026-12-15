@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: MIT
+# A tapered Extrude Cut whose preview does not end (mitcad#4673, GitHub
+# mitcad/Mitcad#1625: a ring of a sketch cut 5 mm with a Taper Angle and
+# All Edges, its preview "Updating affected components…" for 20 minutes),
+# on extrude-cut-taper-hang.json (a 60 x 40 x 10 plate, F1.b0, 24000 mm3,
+# and a sketch on its top with the ring between circles of radius 12 and
+# 6), opened with spare = 2 mm, a change for Autosave to write (every 2 s,
+# into ${MITCAD_TEST_WORK}/autosave):
+#   1. Extrude of the ring, Cut, 5 mm, Taper Angle 5 deg: previewed.
+#   2. The tapered tool's kernel call does not return (kernel-hang: it
+#      first waits a minute deaf to any cancel): Taper Angle 6 deg starts
+#      a preview that hangs. Meanwhile Autosave skips its writes and the
+#      last recovery files stay; Send Feedback opens at once, and its
+#      design, asked for in the preview, is said to be still computing.
+#      Esc stops the preview within seconds and ends the command; the
+#      design is as it was.
+#   3. Without the hang: Extrude of the ring again previews and OK cuts it;
+#      Autosave writes the change; Send Feedback takes the design.
+# Run by tools/ui-extrude-cut-taper-hang-test.sh.
+expect-ever 'View area'
+wait-idle 30
+window-resize 1400 990
+command view.fit
+wait-idle 30
+expect-model-bodies 1 24000
+wait-log '^Autosaved extrude-cut-taper-hang[.]mitcad: ' 30
+capture-undo-depth initial_depth
+
+# 1. The ring cut 5 mm with a Taper Angle of 5 deg, previewed.
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle 30
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+wait-log '^Pick profile F2/r\{c2' 20
+click-pick 'profile F2/r\{c2'
+wait-log '^Extrude Profiles: 1 profile' 20
+wait-idle 30
+qt-choice input_operation 'Cut'
+wait-idle 30
+mark
+type-in '^Panel Extrude input distance at ' '5 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+mark
+type-in '^Panel Extrude input taper at ' '5 deg'
+wait-log '^Panel Extrude input taper_edges at [0-9]+,[0-9]+$' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-choice-text operation '^Cut$'
+expect-choice-text taper_edges '^All Edges$'
+
+# 2. The next preview's tapered tool does not return.
+mark
+kernel-hang 60
+type-in '^Panel Extrude input taper at ' '6 deg'
+wait-log '^Computing preview started' 30
+sleep 3000
+expect-model-busy true
+# Autosave waits; the last recovery point stays.
+wait-log '^Autosave skipped: busy' 10
+expect-files '${MITCAD_TEST_WORK}/autosave' '*.mitcad' 1
+expect-files '${MITCAD_TEST_WORK}/autosave' '*.json' 1
+# Send Feedback opens at once; the design waits for the computation.
+command-now help.send_feedback
+wait-log '^Command help[.]send_feedback runs while the model computes$' 10
+wait-log '^Send Feedback: the form shows$' 10
+focus-dialog '^Send Feedback$'
+button-now '^The design$' feedbackDesign
+wait-log '^Feedback design on$' 10
+button-now '^Preview'
+focus-dialog '^Review Report$' 30
+wait-log '^Report design zip not made: the model computes$' 10
+wait-log '^Report section design: not made: the design is still being computed' 10
+button-now '^Cancel$'
+wait-log '^Report not sent: the preview was cancelled$' 10
+focus-dialog '^Send Feedback$'
+button-now '^Cancel$'
+wait-log '^Send Feedback cancelled$' 10
+# (expect-no-log and expect-never wait for an idle model, so the checks
+# that nothing was deferred or removed come after the Esc below.)
+focus-main
+expect-model-busy true
+# Esc stops the preview inside the kernel call and ends the command.
+mark
+key-now Escape
+wait-log '^Computing preview cancelled after ' 10
+# (Within the wait's 10 s of the Esc, and far from the minute the call
+# waits: it was given up, not waited for.)
+capture esc_ms '^Computing preview cancelled after ([0-9]+) ms'
+expect-less ${esc_ms} 45000
+expect-log '^Command Extrude cancelled' 10
+wait-idle 10
+expect-model-busy false
+kernel-hang 0
+expect-no-log '^Added extrude'
+expect-never '^Command help[.]send_feedback waits until the model is idle|^Autosave removed for'
+expect-files '${MITCAD_TEST_WORK}/autosave' '*.json' 1
+expect-model-bodies 1 24000
+expect-undo-depth ${initial_depth} 0
+expect-files '${MITCAD_TEST_WORK}/autosave' '*.mitcad' 1
+
+# 3. The design goes on: the same cut previews and OK makes it; Autosave
+# writes it.
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-idle 30
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+wait-log '^Pick profile F2/r\{c2' 20
+click-pick 'profile F2/r\{c2'
+wait-log '^Extrude Profiles: 1 profile' 20
+wait-idle 30
+qt-choice input_operation 'Cut'
+wait-idle 30
+mark
+type-in '^Panel Extrude input distance at ' '5 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+mark
+type-in '^Panel Extrude input taper at ' '5 deg'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added extrude' 30
+wait-idle 30
+capture cut 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+# The ring of 12 and 6 mm 5 mm deep, 540 pi mm3, its walls leaned by
+# 5 deg either way: 540 pi +- 450 pi tan 5 deg.
+expect-less ${cut} 22600
+expect-less 22000 ${cut}
+expect-undo-depth ${initial_depth} 1
+wait-log '^Autosaved extrude-cut-taper-hang[.]mitcad: ' 30
+# Send Feedback with the design once the model is idle: the zip is made.
+mark
+command help.send_feedback
+wait-log '^Send Feedback: the form shows$' 10
+focus-dialog '^Send Feedback$'
+button '^The design$' feedbackDesign
+wait-log '^Feedback design on$' 10
+button '^Preview'
+focus-dialog '^Review Report$' 30
+wait-log '^Report section design: [^,]+[.]zip, [0-9]+ bytes' 30
+button '^Cancel$'
+wait-log '^Report not sent: the preview was cancelled$' 10
+focus-dialog '^Send Feedback$'
+button '^Cancel$'
+wait-log '^Send Feedback cancelled$' 10
+focus-main
+expect-never 'The document was read while a job computes it|Input dropped while the model computes|TestDriver: FAIL'

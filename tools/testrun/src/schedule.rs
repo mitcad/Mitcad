@@ -310,7 +310,7 @@ fn admit_within(
         return Err(Refusal::Available);
     }
     let load = effective_load(running, now, limits);
-    if load >= limits.cpu_gate {
+    if load >= limits.cpu_gate || !books_cpu(c, running, load, limits) {
         return Err(Refusal::Cpu);
     }
     if c.sensitive && (load >= limits.sensitive_load || running.sensitive >= limits.sensitive_max) {
@@ -320,6 +320,28 @@ fn admit_within(
         return Err(Refusal::Ui);
     }
     Ok(())
+}
+
+/// CPU booking (mitcad#4803): whether the candidate's own predicted cores
+/// (the p90 of its runs' CPU time over wall time, `profile::predict`) fit
+/// beside the host's load (`effective_load`) under the CPU gate. The gate
+/// alone let a test start whenever the load was just below it, whatever
+/// it would add: a test of several cores started beside a full node and
+/// every test there slowed (`cli.taper_many_edges_reported` and
+/// `ui-rvt-import` ran 220 to 1220 s by what ran beside them). The
+/// candidate books at most the gate's share of the host's cores, so a test
+/// predicted larger than the host still starts there once nothing else of
+/// the run does; and with none of the run's tests on the host it books
+/// nothing (only the gate holds): another job's load must not hold a test
+/// away from an idle host for good, nor a node held for a long entry
+/// (`cluster::place`) once its tests have ended.
+pub fn books_cpu(c: &Candidate, running: &Running, load: f64, limits: &Limits) -> bool {
+    if running.count == 0 {
+        return true;
+    }
+    let cores = limits.cores.max(1.0);
+    let own = c.prediction.cores.max(0.0).min(cores * limits.cpu_gate) / cores;
+    load + own <= limits.cpu_gate + 1e-9
 }
 
 /// How evenly the test would fill what is left of the memory budget and
@@ -866,6 +888,39 @@ mod tests {
         let calm = Now::default();
         assert_eq!(admit(&small, &cores, &calm, &LIMITS), Err(Refusal::Cpu));
         assert_eq!(admit(&small, &busy, &calm, &LIMITS), Ok(()));
+    }
+
+    #[test]
+    fn a_test_books_its_own_cores() {
+        // mitcad#4803: 5 of 8 cores booked (load 0.625, below the 0.9
+        // gate). A one-core test fits under the gate (0.75); a four-core
+        // one (1.125) would overload the host and waits.
+        let five = running(&[test(100.0, 5.0, 1.0)]);
+        let calm = Now::default();
+        assert_eq!(admit(&test(10.0, 1.0, 1.0), &five, &calm, &LIMITS), Ok(()));
+        let heavy = test(10.0, 4.0, 1.0);
+        assert_eq!(admit(&heavy, &five, &calm, &LIMITS), Err(Refusal::Cpu));
+        // Up to the gate exactly: 6 cores booked and 1.2 more is 0.9.
+        let six: Vec<Candidate> = std::iter::repeat_n(test(100.0, 2.0, 1.0), 3).collect();
+        let six = running(&six);
+        assert_eq!(admit(&test(10.0, 1.2, 1.0), &six, &calm, &LIMITS), Ok(()));
+        // The measured load counts where higher than the predictions
+        // (another job on the host).
+        let one = running(&[test(100.0, 1.0, 1.0)]);
+        assert_eq!(admit(&heavy, &one, &calm, &LIMITS), Ok(()));
+        let loaded = Now {
+            load: 0.6,
+            ..Now::default()
+        };
+        assert_eq!(admit(&heavy, &one, &loaded, &LIMITS), Err(Refusal::Cpu));
+        // A test predicted larger than the host books the gate's share: it
+        // waits while other tests of the run are there and starts once none
+        // is, on a node too, whatever another job's load below the gate.
+        let huge = test(10.0, 16.0, 1.0);
+        assert_eq!(admit(&huge, &one, &calm, &LIMITS), Err(Refusal::Cpu));
+        let idle = Running::default();
+        assert_eq!(admit_node(&huge, &idle, &loaded, &LIMITS), Ok(()));
+        assert!(books_cpu(&huge, &idle, 0.6, &LIMITS));
     }
 
     #[test]
@@ -1488,5 +1543,49 @@ mod tests {
             elsewhere.add_elsewhere(&ui);
         }
         assert_eq!(admit_node(&ui, &elsewhere, &now, &LIMITS), Ok(()));
+    }
+
+    #[test]
+    fn one_slow_run_on_a_full_host_does_not_make_a_long_entry() {
+        // mitcad#4946: cli.f3d_edit_reported ran 116 to 137 s alone, then
+        // 356 s on a full host; that run in the p90 made it a long entry
+        // for good. Read by the runs' loads it stays a short one.
+        use crate::profile::{Defaults, Run, predict};
+        let run = |wall: f64, load: f64| Run {
+            when: 0,
+            result: ResultKind::Passed,
+            wall,
+            cpu: 1.7 * wall,
+            peak: 1 << 30,
+            load,
+            limit: None,
+            beside: None,
+        };
+        let defaults = Defaults {
+            wall: 60.0,
+            cores: 1.0,
+            memory: 512 << 20,
+            margin: 1.25,
+        };
+        let runs = [
+            run(116.0, 0.20),
+            run(137.0, 0.30),
+            run(127.0, 0.25),
+            run(356.0, 0.95),
+        ];
+        let mut c = test(0.0, 1.0, 1.0);
+        c.prediction = predict(&runs, 0.0, &defaults);
+        assert!((c.prediction.wall - 135.0).abs() < 1e-9);
+        assert!(!long_entry(&c));
+        // Without the loads the slow run counted as its length: 290.3 s.
+        let unloaded: Vec<Run> = runs
+            .iter()
+            .map(|r| Run {
+                load: 0.0,
+                ..r.clone()
+            })
+            .collect();
+        c.prediction = predict(&unloaded, 0.0, &defaults);
+        assert!(long_entry(&c));
     }
 }

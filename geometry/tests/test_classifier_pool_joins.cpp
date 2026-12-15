@@ -11,8 +11,16 @@
 // top rim is rounded, each joined with a loft again and again, the results
 // the same each time; and classifiers of a joined solid of 90 faces loaded
 // on several threads at once, each with the pool, classifying the same.
+//
+// The rounded loft's rim is 50 edges meeting at corners, rounded together:
+// 50 stripes on one face, so a rounding step that looks at every pair or
+// triple of stripes shows in this test's time. Port patch 4821's search of
+// three stripes meeting asked the curves' extrema of every pair for every
+// third stripe and took the test from 15-40 s to 74-600 s (mitcad#4976; its
+// speed-up is mitcad#4916's). The rounding's own time is printed.
 
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -145,7 +153,13 @@ void test_joins_of_a_rounded_loft() {
       fillet.Add(0.3, TopoDS::Edge(it.Current()));
     }
   }
+  const auto start = std::chrono::steady_clock::now();
   fillet.Build();
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  if (seconds >= 1.0) {
+    std::printf("rounding of the loft's rim: %.1f s\n", seconds);
+    std::fflush(stdout);
+  }
   CHECK(fillet.IsDone());
   if (!fillet.IsDone()) {
     return;

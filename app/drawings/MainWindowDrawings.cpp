@@ -241,6 +241,9 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
           }
           return false;
         });
+    // A drawing command's time to the sheet's paint (mitcad#4659).
+    connect(m_documentSession, &DocumentSession::jobStarted, m_drawingWorkspace,
+            [this](const QString& label, const QString& /*stage*/) { m_drawingWorkspace->modelJobStarted(label); });
     // The Drawings card marks the sheet shown (mitcad#1990), and the view
     // or the annotation selected on it (mitcad#2620).
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::sheetShown, this, [this] { refreshDrawingsCard(); });
@@ -270,6 +273,9 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
           action->setChecked(tool.id == active);
         }
       }
+      // Repeat waits while a drawing tool is on and starts the last one
+      // once it is off (mitcad#4632).
+      updateRepeatEnabled();
 #ifdef MITCAD_MACOS_NATIVE_UI
       // The AppKit ribbon's buttons and menus too (mitcad#1073).
       if (m_nativeWindow) {
@@ -288,9 +294,10 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
     if (m_cutLabelsAction != nullptr) {
       m_drawingWorkspace->setCutLabels(m_cutLabelsAction->isChecked());
     }
-    // Edit Parameters one click away while a drawing is open (mitcad#1582;
-    // the navigation bar, which has it in the 3D view, is hidden here).
+    // The drawing keeps Edit Parameters and Fit at hand while the 3D
+    // navigation bar is hidden (mitcad#1582, mitcad#4945).
     m_drawingWorkspace->addBarAction(m_registry->action(QStringLiteral("solid.parameters")));
+    m_drawingWorkspace->addBarAction(m_registry->action(QStringLiteral("view.fit")));
     // The tools are the ribbon's (mitcad#1008), the AppKit frontend's too
     // (mitcad#1073): its ribbon shows the retained ribbon's DRAWING tab
     // (MainWindow::refreshNativeActions).
@@ -317,7 +324,9 @@ bool MainWindow::leavesDrawing(const CommandDef& def) {
   // Edit Parameters opens its table over the drawing (mitcad#1582): the
   // drawing follows the design's changes. Design Properties… is a dialog
   // of the File menu that also shows on the Manage tab (mitcad#1975).
-  if (def.id == QStringLiteral("solid.parameters") || def.id == QStringLiteral("file.design_properties")) {
+  // Fit acts on the drawing's sheet while it is open (mitcad#4945).
+  if (def.id == QStringLiteral("solid.parameters") || def.id == QStringLiteral("file.design_properties") ||
+      def.id == QStringLiteral("view.fit")) {
     return false;
   }
   return !defaultHome(def.id).isEmpty() && !isDrawingCommand(def);
@@ -412,6 +421,8 @@ QString MainWindow::drawingTitle() const {
 
 bool MainWindow::drawingOpen() const { return m_drawingWorkspace != nullptr && m_drawingWorkspace->isOpen(); }
 
+bool MainWindow::drawingToolOn() const { return drawingOpen() && !m_drawingWorkspace->toolId().isEmpty(); }
+
 void MainWindow::moveBySpaceMouse(const SpaceMouseRates& rates) {
   // Only the view shown moves (mitcad#3132): the sheet while a drawing is
   // open, the 3D view otherwise; the other one gets zero rates, which stop
@@ -437,7 +448,8 @@ bool MainWindow::spaceMouseCommandInDrawing(const QString& id) {
   }
   switch (spaceMouseSheetCommand(id)) {
   case SpaceMouseSheetCommand::FitSheet:
-    m_drawingWorkspace->fitSheet();
+    fitView();
+    qDebug().noquote() << QStringLiteral("Drawing sheet fitted by the 3D mouse");
     return true;
   case SpaceMouseSheetCommand::Nothing:
     qDebug().noquote() << QStringLiteral("3D mouse: %1 does nothing in a drawing").arg(id);

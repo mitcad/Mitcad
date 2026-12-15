@@ -35,3 +35,6 @@ mod sketch_origin_3204_tests;
 // A sketch's own warnings acknowledged from the Sketch Palette: the sketch
 // query's feature_warnings and warnings_acknowledged (mitcad#3956).
 mod sketch_acknowledged_warnings_3956_tests;
+// A drawing inserted into a new sketch keeps its curves after Finish Sketch,
+// its splines in the form the geometry kernel builds (mitcad#4682).
+mod sketch_dxf_finish_4682_tests;

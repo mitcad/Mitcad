@@ -219,6 +219,18 @@ struct ThreadSpec {
   // and roots. A modelled straight thread of one start without extra
   // clearance only, not through a thin wall (`threaded_shell`).
   double rounding = 0.0;
+  // A modelled thread's faces whole (mitcad#4833): the pieces of each of
+  // its flanks, roots and crests, a turn each, joined into one face over
+  // all the turns, and the edges between the same two faces along one
+  // curve into one edge (detail::join_surface_pieces), as the bodies
+  // stored in files keep threads; each joined face holds all its pieces'
+  // names, so references to a piece find it. The geometry stays as it is.
+  // Without it (by default) each turn's piece is a face of its own, which
+  // later booleans near the thread take faster on (mitcad#343). Pieces
+  // that do not lie on one surface stay as they are; the grooves' pieces
+  // are joined first, then the crest's (the face's pieces), and a set
+  // whose joined faces would not be valid keeps its pieces.
+  bool whole_faces = false;
 };
 
 // The body with the threads. The thread's new faces (flanks, crests and

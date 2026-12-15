@@ -26,3 +26,4 @@
 parametric: Extrude8,Fillet3,PathPattern3,Extrude9,Extrude10,Extrude11,Extrude12,Chamfer1,Fillet4,Extrude18,Extrude19,Fillet5,Chamfer6,R-Pattern3,Combine2,Extrude20
 inferred: Extrude7,Combine2
 time limit: 375
+check time: 67

@@ -130,6 +130,12 @@ public:
   // its family's variant while the palette's choices are shared.
   QString splitVariant(const QString& path) const;
   void noteToolbarVariant(const QString& id);
+  // The sketch tool that runs (mitcad#4711: its command id, "" for none):
+  // a family's split button shows and names the variant while it runs,
+  // whether the palette's choices are shared or not, and its usual variant
+  // again once it ends. Applied once the events of the change are handled
+  // (a tool switch ends one tool before the next starts).
+  void showRunningVariant(const QString& id);
 
   // A tab's groups in the application's layout, in order.
   static QStringList groups(const QString& tab);
@@ -581,6 +587,12 @@ private:
   // window's toolbar follows. The Select group's filter buttons have no
   // menu of their own and stay where the others leave them.
   void orderRow(const QString& place, QWidget* row);
+  // The gaps of a group's row (mitcad#4622, CommandDef::spacedApart): a
+  // kKeptApartGap gap widget (`ribbonApartGap`) between a button kept apart
+  // and each button beside it, made again after the buttons were ordered
+  // or the pins made again. Logged with the layout as `Ribbon button gap
+  // <left id> <right id> <px>`.
+  void spaceApart(QWidget* row);
   static QStringList rowKeys(const QWidget* row, bool shown = false);
   QStringList defaultRowKeys(const QString& place, const QWidget* row) const;
   QStringList groupRowKeys(const QString& tab, const QString& group) const;
@@ -757,6 +769,9 @@ private:
   };
   QHash<QString, SplitFamily> m_splitFamilies;
   void applySplitVariant(const QString& path);
+  // showRunningVariant's tool, and whether its application is queued.
+  QString m_runningVariant;
+  bool m_runningVariantQueued = false;
   QHash<QWidget*, QList<GroupInfo>> m_groupsOfPage;
   QHash<QWidget*, QWidget*> m_classicPages;
   bool m_groupCards = false; // setGroupCards

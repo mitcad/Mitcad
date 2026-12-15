@@ -14,7 +14,10 @@
 #include <cmath>
 #include <cstdio>
 
+#include <QColor>
 #include <QFont>
+#include <QImage>
+#include <QLatin1String>
 #include <QPainterPath>
 #include <QRectF>
 #include <QString>
@@ -150,6 +153,42 @@ int viewCubeLabelTests() {
   CHECK(viewCubeLabelPath(viewCubeFaceName(QStringLiteral("FRONT")), face, 100) ==
             viewCubeLabelPath(QStringLiteral("FRONT"), face, 100),
         QStringLiteral("FRONT keeps its outline"));
+
+  // The cube's style (mitcad#4774, GitHub mitcad/Mitcad#1638): its ids in
+  // the settings, any other reading as Glass (the default).
+  CHECK(cubeStyleId(CubeStyle::Glass) == QLatin1String("glass") &&
+            cubeStyleId(CubeStyle::Plain) == QLatin1String("plain"),
+        QStringLiteral("the styles' ids are glass and plain"));
+  CHECK(cubeStyleFromId(QStringLiteral("plain")) == CubeStyle::Plain &&
+            cubeStyleFromId(QStringLiteral("glass")) == CubeStyle::Glass,
+        QStringLiteral("the ids read back as their styles"));
+  for (const QString& other : {QString(), QStringLiteral("Plain"), QStringLiteral("flat"), QStringLiteral("1")}) {
+    CHECK(cubeStyleFromId(other) == CubeStyle::Glass, QStringLiteral("'%1' reads as Glass").arg(other));
+  }
+  // A Plain face's ground: one opaque colour inside, whatever alpha the
+  // colour came with, and the line along all four edges, whole on the
+  // texture and as wide on each, the same on every face (no gradient or
+  // sheen: the top and the bottom alike).
+  const QColor fill(0xe4, 0xe8, 0xee, 120);
+  const QColor line(0xa8, 0xb2, 0xbf);
+  const QImage plain = plainCubeFace(face, fill, line);
+  CHECK(plain.width() == face && plain.height() == face, QStringLiteral("the Plain face is the texture's size"));
+  const int lineWidth = static_cast<int>(std::lround(face * kCubePlainLineShare));
+  CHECK(lineWidth >= 1, QStringLiteral("the Plain face's line is at least a texel"));
+  const QRgb inside = qRgba(fill.red(), fill.green(), fill.blue(), 255);
+  const QRgb edge = qRgba(line.red(), line.green(), line.blue(), 255);
+  bool opaque = true;
+  bool even = true;
+  for (int y = 0; y < face; ++y) {
+    for (int x = 0; x < face; ++x) {
+      const QRgb pixel = plain.pixel(x, y);
+      opaque = opaque && qAlpha(pixel) == 255;
+      const bool onLine = x < lineWidth || y < lineWidth || x >= face - lineWidth || y >= face - lineWidth;
+      even = even && pixel == (onLine ? edge : inside);
+    }
+  }
+  CHECK(opaque, QStringLiteral("the Plain face is opaque everywhere"));
+  CHECK(even, QStringLiteral("the Plain face is one colour inside its lines, the lines in theirs"));
   return failures;
 }
 MITCAD_UNIT_TEST(viewCubeLabelTests);

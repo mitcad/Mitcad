@@ -52,6 +52,10 @@ use mitcad_model::sketch::spatial_edit::{
 };
 use mitcad_model::sketch::spatial_inputs::{SpatialDrawnInputs, SpatialInputPoints, place_only};
 use mitcad_model::sketch::spatial_planar::planar_view;
+// Mirror and patterns (mitcad#4707).
+use mitcad_model::sketch::spatial_pattern::{
+    SpatialPatternAxis, SpatialPatternDirection, SpatialPatternKind, SpatialPatternRef,
+};
 use mitcad_model::sketch::{ConstraintUid, Ref, SketchText, TextAlign, TextVAlign};
 use mitcad_model::{Document, PlanarConversion, SketchConversion, SpatialEditError};
 
@@ -395,7 +399,201 @@ named_enum! {
             #[serde(default)]
             plane: Option<String>,
         },
+        // Mirror and patterns (mitcad#4707): copies of points, lines,
+        // arcs, circles and splines bound to their originals.
+        "sketch3d.mirror" => Mirror {
+            sketch: FeatureUid,
+            /// Points and curves (`p3`, `c4`); a curve's points go with it.
+            entities: Vec<String>,
+            /// `{"frame": "x"}` (the sketch's plane square to its X axis,
+            /// its YZ plane; `y` its ZX, `z` its XY plane) or `{"reference":
+            /// …}` (a plane as features take it); the sketch's YZ plane when
+            /// left out.
+            #[serde(default)]
+            plane: Option<SpatialPatternRef>,
+        },
+        "sketch3d.rectangular_pattern" => RectangularPattern {
+            sketch: FeatureUid,
+            entities: Vec<String>,
+            /// One to three directions.
+            directions: Vec<PatternDirectionInput>,
+        },
+        "sketch3d.circular_pattern" => CircularPattern {
+            sketch: FeatureUid,
+            entities: Vec<String>,
+            /// One or two axes.
+            axes: Vec<PatternAxisInput>,
+        },
+        // A Mirror's plane or a pattern's directions or axes, counts and
+        // values changed (mitcad#4707).
+        "sketch3d.edit_pattern" => EditPattern {
+            sketch: FeatureUid,
+            /// The Mirror or pattern (`k7`).
+            pattern: String,
+            #[serde(default)]
+            plane: Option<SpatialPatternRef>,
+            /// The directions as they are to be (a direction's distance
+            /// left out keeps its parameter).
+            #[serde(default)]
+            directions: Option<Vec<PatternDirectionInput>>,
+            /// The axes as they are to be (an angle left out keeps its
+            /// parameter).
+            #[serde(default)]
+            axes: Option<Vec<PatternAxisInput>>,
+        },
     }
+}
+
+/// A rectangular pattern's direction in a command (mitcad#4707).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PatternDirectionInput {
+    /// `{"frame": "x"}` or `{"reference": …}` (an axis as features take
+    /// it); the sketch's X, Y and Z axis for the first, second and third
+    /// direction when left out.
+    #[serde(default)]
+    along: Option<SpatialPatternRef>,
+    count: u32,
+    /// The spacing, or with `extent` the distance from the first instance
+    /// to the last; negative: against the direction.
+    #[serde(default)]
+    distance: Option<ValueInput>,
+    #[serde(default)]
+    extent: bool,
+    #[serde(default)]
+    symmetric: bool,
+}
+
+/// A circular pattern's axis in a command (mitcad#4707).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PatternAxisInput {
+    /// `{"frame": "z"}` or `{"reference": …}`; the sketch's Z axis for the
+    /// first axis when left out.
+    #[serde(default)]
+    axis: Option<SpatialPatternRef>,
+    count: u32,
+    /// The total angle (`"360 deg"`, a full turn when left out on a new
+    /// axis).
+    #[serde(default)]
+    angle: Option<ValueInput>,
+    #[serde(default)]
+    symmetric: bool,
+}
+
+/// The directions of a rectangular pattern from a command: the sketch's
+/// axes where none is given; a new direction's distance needed.
+fn pattern_directions(
+    directions: Vec<PatternDirectionInput>,
+) -> Result<SpatialPatternKind<Option<ValueInput>>, String> {
+    let directions = directions
+        .into_iter()
+        .enumerate()
+        .map(|(i, d)| {
+            let axis = SpatialAxis::of_index(i).unwrap_or(SpatialAxis::Z);
+            SpatialPatternDirection {
+                along: d.along.unwrap_or(SpatialPatternRef::Frame(axis)),
+                count: d.count,
+                distance: d.distance,
+                extent: d.extent,
+                symmetric: d.symmetric,
+            }
+        })
+        .collect();
+    Ok(SpatialPatternKind::Rectangular { directions })
+}
+
+/// The axes of a circular pattern from a command: the sketch's Z axis for
+/// the first where none is given.
+fn pattern_axes(
+    axes: Vec<PatternAxisInput>,
+) -> Result<SpatialPatternKind<Option<ValueInput>>, String> {
+    let mut list = Vec::new();
+    for (i, a) in axes.into_iter().enumerate() {
+        let axis = match (a.axis, i) {
+            (Some(axis), _) => axis,
+            (None, 0) => SpatialPatternRef::Frame(SpatialAxis::Z),
+            (None, _) => {
+                return Err(notice::said(
+                    "a second axis of a circular pattern needs its axis",
+                    "axes[1] needs \"axis\"",
+                ));
+            }
+        };
+        list.push(SpatialPatternAxis {
+            axis,
+            count: a.count,
+            angle: a.angle,
+            symmetric: a.symmetric,
+        });
+    }
+    Ok(SpatialPatternKind::Circular { axes: list })
+}
+
+/// Refuses a Mirror's or pattern's reference to the sketch's own geometry
+/// (mitcad#4707), which its solve moves; the model refuses it too.
+fn refuse_own<P>(sketch: FeatureUid, kind: &SpatialPatternKind<P>) -> Result<(), ApiError> {
+    let own = json!(sketch.to_string());
+    for r in kind.refs() {
+        if let SpatialPatternRef::Reference(Value::Object(map)) = r
+            && map.get("sketch") == Some(&own)
+        {
+            return Err(ApiError(notice::said(
+                "the plane, direction or axis of a mirror or pattern cannot be a curve of the \
+                 sketch itself, which its solve moves: pick a plane, an edge, an axis or another \
+                 sketch's line, or none for the sketch's own",
+                format!(
+                    "{} is a curve of the sketch itself ({sketch})",
+                    serde_json::to_string(r).unwrap_or_default()
+                ),
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The points and curves a Mirror or pattern copies, by their ids.
+fn pattern_entities(entities: &[String]) -> Result<Vec<Ref>, String> {
+    entities
+        .iter()
+        .map(|item| match item.parse::<Ref>() {
+            Ok(r @ (Ref::Point(_) | Ref::Curve(_))) => Ok(r),
+            _ => Err(notice::said(
+                "Mirror and the patterns copy points and curves of the sketch",
+                format!("\"{item}\" is no point or curve id like \"p3\" or \"c4\""),
+            )),
+        })
+        .collect()
+}
+
+/// A new Mirror or pattern (mitcad#4707): every value given, a circular
+/// pattern's angle a full turn where none is.
+fn add_pattern<K: Kernel>(
+    doc: &mut Document<K>,
+    sketch: FeatureUid,
+    what: &str,
+    entities: &[String],
+    kind: SpatialPatternKind<Option<ValueInput>>,
+) -> Result<Value, ApiError> {
+    let originals = pattern_entities(entities).map_err(ApiError)?;
+    refuse_own(sketch, &kind)?;
+    let mut missing = false;
+    let kind = kind.map_values(|v| {
+        v.unwrap_or_else(|| {
+            missing = true;
+            ValueInput::Number(0.0)
+        })
+    });
+    if missing {
+        return Err(ApiError(notice::said(
+            "each direction of a rectangular pattern needs its distance",
+            "a direction needs \"distance\"",
+        )));
+    }
+    let (id, report) = edit(doc, sketch, what, |e| e.add_pattern(&kind, &originals))?;
+    let mut value = report_json(&report);
+    value["pattern"] = json!(id.to_string());
+    Ok(value)
 }
 
 /// The axis square to a frame plane named in a command: `xy`, `yz` or
@@ -1132,10 +1330,13 @@ fn conversion_json<K: Kernel>(
             .iter()
             .chain(&converted.attachments)
             .chain(converted.on_sketch_plane.iter().map(|(k, _)| k))
+            .chain(converted.midpoints.iter().map(|(_, _, k)| k))
             .copied()
             .collect();
+        let made: BTreeSet<EntityUid> = converted.midpoints.iter().map(|(p, _, _)| *p).collect();
         kept = json!({
-            "points": def.points.iter().map(|p| point_name(p.id)).collect::<Vec<_>>(),
+            "points": def.points.iter().filter(|p| !made.contains(&p.id))
+                .map(|p| point_name(p.id)).collect::<Vec<_>>(),
             "curves": def.curves.iter().map(|c| curve_name(c.id)).collect::<Vec<_>>(),
             "texts": def.texts.iter().map(|t| format!("t{}", t.planar.id.0)).collect::<Vec<_>>(),
             "constraints": def.constraints.iter().map(|c| c.id).filter(|k| !new.contains(k))
@@ -1162,6 +1363,21 @@ fn conversion_json<K: Kernel>(
     if let Some((relation, kept)) = &converted.on_sketch_plane {
         value["on_sketch_plane"] =
             json!({"relation": relation.to_string(), "points": points(kept)});
+    }
+    // The points made where dimensions measured from a curve's midpoint
+    // (mitcad#4724).
+    if !converted.midpoints.is_empty() {
+        value["midpoints"] = json!(
+            converted
+                .midpoints
+                .iter()
+                .map(|(point, curve, relation)| json!({
+                    "point": point_name(*point),
+                    "curve": curve_name(*curve),
+                    "relation": relation.to_string(),
+                }))
+                .collect::<Vec<_>>()
+        );
     }
     // What the 3D sketch keeps of the planar sketch in its planar records
     // (mitcad#1550).
@@ -2067,6 +2283,94 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
                 at,
                 plane,
             } => paste(self, sketch, fragment, at, plane.as_deref())?,
+            // Mirror and patterns (mitcad#4707).
+            Sketch3dCommand::Mirror {
+                sketch,
+                entities,
+                plane,
+            } => {
+                let kind = SpatialPatternKind::Mirror {
+                    plane: plane.unwrap_or(SpatialPatternRef::Frame(SpatialAxis::X)),
+                };
+                add_pattern(self, sketch, "Mirror", &entities, kind)?
+            }
+            Sketch3dCommand::RectangularPattern {
+                sketch,
+                entities,
+                directions,
+            } => {
+                let kind = pattern_directions(directions).map_err(ApiError)?;
+                add_pattern(self, sketch, "Rectangular Pattern", &entities, kind)?
+            }
+            Sketch3dCommand::CircularPattern {
+                sketch,
+                entities,
+                axes,
+            } => {
+                let kind = pattern_axes(axes)
+                    .map_err(ApiError)?
+                    .map_values(|v| Some(v.unwrap_or(ValueInput::Number(std::f64::consts::TAU))));
+                add_pattern(self, sketch, "Circular Pattern", &entities, kind)?
+            }
+            Sketch3dCommand::EditPattern {
+                sketch,
+                pattern,
+                plane,
+                directions,
+                axes,
+            } => {
+                let id = constraint_id(&pattern).map_err(ApiError)?;
+                let old = match self.feature(sketch).map(|f| &f.def) {
+                    Some(FeatureDef::SpatialSketch(def)) => def.pattern(id).cloned(),
+                    _ => None,
+                };
+                let Some(old) = old else {
+                    return Err(ApiError(notice::said(
+                        "the mirror or pattern does not exist",
+                        format!("{id} is no mirror or pattern of {sketch}"),
+                    )));
+                };
+                // What is not given stays as it is.
+                let kind = match (&old.kind, plane, directions, axes) {
+                    (SpatialPatternKind::Mirror { plane: before }, plane, None, None) => {
+                        SpatialPatternKind::Mirror {
+                            plane: plane.unwrap_or_else(|| before.clone()),
+                        }
+                    }
+                    (SpatialPatternKind::Rectangular { .. }, None, Some(directions), None) => {
+                        pattern_directions(directions).map_err(ApiError)?
+                    }
+                    (SpatialPatternKind::Rectangular { directions }, None, None, None) => {
+                        SpatialPatternKind::Rectangular {
+                            directions: directions.clone(),
+                        }
+                        .map_values(|_| None)
+                    }
+                    (SpatialPatternKind::Circular { .. }, None, None, Some(axes)) => {
+                        pattern_axes(axes).map_err(ApiError)?
+                    }
+                    (SpatialPatternKind::Circular { axes }, None, None, None) => {
+                        SpatialPatternKind::Circular { axes: axes.clone() }.map_values(|_| None)
+                    }
+                    _ => {
+                        return Err(ApiError(notice::said(
+                            "a mirror takes a plane, a rectangular pattern directions and a \
+                             circular pattern axes",
+                            format!(
+                                "{id} is a {}: a mirror takes \"plane\", a rectangular pattern \
+                                 \"directions\" and a circular pattern \"axes\"",
+                                old.type_name()
+                            ),
+                        )));
+                    }
+                };
+                refuse_own(sketch, &kind)?;
+                let ((), report) =
+                    edit(self, sketch, "Edit Pattern", |e| e.edit_pattern(id, &kind))?;
+                let mut value = report_json(&report);
+                value["pattern"] = json!(id.to_string());
+                value
+            }
         })
     }
 
@@ -2222,6 +2526,41 @@ impl<K: Kernel> Sketch3dOps<K> for Document<K> {
             "status": status.map(status_json),
             "warnings": self.warnings(uid),
         });
+        // Mirrors and patterns (mitcad#4707): each with its originals, its
+        // values' parameters, expressions and values, and its copies.
+        if !def.patterns.is_empty() {
+            let patterns: Vec<Value> = def
+                .patterns
+                .iter()
+                .map(|p| {
+                    let mut value = serde_json::to_value(
+                        p.map_value(&mut |_, id| Ok::<_, ()>(params.name(*id)))
+                            .expect("names never fail"),
+                    )
+                    .expect("serializes");
+                    value["expressions"] = json!(
+                        p.values()
+                            .iter()
+                            .map(|id| params
+                                .get(**id)
+                                .map(|q| q.expression().to_owned())
+                                .unwrap_or_default())
+                            .collect::<Vec<_>>()
+                    );
+                    value["values"] = json!(
+                        p.values()
+                            .iter()
+                            .map(|id| params.value(**id))
+                            .collect::<Vec<_>>()
+                    );
+                    if redundant(&p.id) {
+                        value["redundant"] = json!(true);
+                    }
+                    value
+                })
+                .collect();
+            value["patterns"] = json!(patterns);
+        }
         if !def.texts.is_empty() {
             // Each text with its id, its plane and its outline where the
             // solve put its frame (mitcad#1550: the view draws it).
@@ -2361,7 +2700,10 @@ fn remove(e: &mut SpatialEdit<'_>, items: &[String], dependents: bool) -> Result
     for item in items {
         if item.starts_with('k') {
             let id = constraint_id(item)?;
-            if e.def.constraint(id).is_none() && e.def.dimension(id).is_none() {
+            if e.def.constraint(id).is_none()
+                && e.def.dimension(id).is_none()
+                && e.def.pattern(id).is_none()
+            {
                 return Err(notice::said(
                     "the relation or dimension does not exist",
                     format!("{id} does not exist"),
@@ -2402,7 +2744,11 @@ fn remove(e: &mut SpatialEdit<'_>, items: &[String], dependents: bool) -> Result
         e.delete_text(id)?;
     }
     for id in relations {
-        if e.def.constraint(id).is_some() || e.def.dimension(id).is_some() {
+        // A Mirror or pattern too (mitcad#4707): its copies stay.
+        if e.def.constraint(id).is_some()
+            || e.def.dimension(id).is_some()
+            || e.def.pattern(id).is_some()
+        {
             e.remove_relation(id)?;
         }
     }

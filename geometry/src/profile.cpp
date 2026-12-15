@@ -6,11 +6,14 @@
 #include <exception>
 #include <optional>
 #include <stdexcept>
+#include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepCheck_Status.hxx>
+#include <BRepCheck_Wire.hxx>
 #include <BRepLib.hxx>
 #include <BRepTools_ReShape.hxx>
 #include <BRepTools_WireExplorer.hxx>
@@ -19,16 +22,19 @@
 #include <BRep_Tool.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_Circle.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <NCollection_Array1.hxx>
 #include <Precision.hxx>
 #include <ShapeExtend_WireData.hxx>
 #include <ShapeFix_Face.hxx>
 #include <ShapeFix_Wire.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
+#include <gp.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Circ.hxx>
@@ -374,6 +380,143 @@ void widen_touching_vertices(const std::vector<TopoDS_Wire>& wires) {
   }
 }
 
+// How close two edges of a loop that meet in a cusp must come for OCCT's
+// wire check to take them for touching: its intersection tolerance (1e-10)
+// and the error of the distance computed at sketch coordinates.
+constexpr double kCuspNear = 1e-9;
+
+// The farthest a cusp vertex's tolerance is widened (mm): a tenth of the
+// import's geometric tolerance (0.01 mm, mitcad#224), so a cusp whose two
+// curves stay together longer still fails the check and is reported.
+constexpr double kCuspReachLimit = 1e-3;
+
+// The unit direction in which an edge leaves its vertex `vertex`, and the
+// edge's parameter there; false where the vertex is not one end of the edge
+// (or both: a closed edge).
+bool leaving(const TopoDS_Edge& edge, const TopoDS_Vertex& vertex, gp_Vec& direction, double& parameter) {
+  const BRepAdaptor_Curve curve(edge);
+  const double first = curve.FirstParameter();
+  const double last = curve.LastParameter();
+  const double at = BRep_Tool::Parameter(vertex, edge);
+  const bool at_first = std::abs(at - first) <= std::abs(at - last);
+  if (curve.Value(first).Distance(curve.Value(last)) <= Precision::Confusion()) {
+    return false;
+  }
+  gp_Pnt point;
+  gp_Vec d1;
+  curve.D1(at_first ? first : last, point, d1);
+  if (d1.Magnitude() <= gp::Resolution()) {
+    return false;
+  }
+  direction = at_first ? d1 : d1.Reversed();
+  direction.Normalize();
+  parameter = at_first ? first : last;
+  return true;
+}
+
+// The distance from the vertex along `along` up to which it stays within
+// kCuspNear of `other`: sample points at distances growing by a fifth from
+// 1e-7 mm to kCuspReachLimit; the reach is the sample after the last that is
+// that near (0 when none is).
+double near_reach(const TopoDS_Edge& along, double parameter, const gp_Vec& direction, const TopoDS_Edge& other) {
+  const BRepAdaptor_Curve curve(along);
+  gp_Pnt start;
+  gp_Vec d1;
+  curve.D1(parameter, start, d1);
+  const double speed = d1.Magnitude();
+  const double sign = d1.Dot(direction) >= 0.0 ? 1.0 : -1.0;
+  double first = 0.0;
+  double last = 0.0;
+  const occ::handle<Geom_Curve> target = BRep_Tool::Curve(other, first, last);
+  if (target.IsNull() || speed <= gp::Resolution()) {
+    return 0.0;
+  }
+  double reach = 0.0;
+  for (double s = 1e-7; s <= kCuspReachLimit; s *= 1.2) {
+    const double u = parameter + sign * s / speed;
+    if (u < curve.FirstParameter() || u > curve.LastParameter()) {
+      break;
+    }
+    GeomAPI_ProjectPointOnCurve projection(curve.Value(u), target, first, last);
+    if (projection.NbPoints() > 0 && projection.LowerDistance() <= kCuspNear) {
+      reach = std::min(1.2 * s, kCuspReachLimit);
+    }
+  }
+  return reach;
+}
+
+// The tolerance a vertex where two edges of a loop meet in a cusp needs: an
+// arc that touches a circle from inside and the circle, where the region
+// between them tapers to a point (mitcad#4691), leave the vertex in one
+// direction, and OCCT's wire check finds them within its intersection
+// tolerance, or crossing where the sketch's values put one a little
+// outside the other (some 1e-10 mm: within 1e-4 mm of the vertex for
+// circles of 15 and 100 mm), and takes the wire for self-intersecting
+// unless that lies within the vertex's tolerance. Zero where the edges do
+// not leave the vertex together.
+double cusp_reach(const TopoDS_Edge& a, const TopoDS_Edge& b, const TopoDS_Vertex& vertex) {
+  gp_Vec da;
+  gp_Vec db;
+  double ua = 0.0;
+  double ub = 0.0;
+  if (a.IsSame(b) || !leaving(a, vertex, da, ua) || !leaving(b, vertex, db, ub)) {
+    return 0.0;
+  }
+  if (da.Dot(db) <= 0.0 || da.Crossed(db).Magnitude() > 1e-3) {
+    return 0.0;
+  }
+  return std::max(near_reach(a, ua, da, b), near_reach(b, ub, db, a));
+}
+
+// The most crossings of one wire whose cusp vertex is widened.
+constexpr int kMaxCuspRounds = 64;
+
+// Widens a cusp vertex of the face's wires only where OCCT's wire check
+// takes the wire for self-intersecting, and only the vertex the two
+// crossing edges share, to the cusp's reach (cusp_reach); repeated while
+// the check finds another such pair. A face the check takes as it is keeps
+// its vertices: a line that ends where it touches an arc tangentially is a
+// cusp too, and its vertex's tolerance decides what later booleans and
+// fillets of the body make of it. True when a vertex was widened.
+bool widen_crossing_cusps(const TopoDS_Face& face) {
+  BRep_Builder builder;
+  bool widened = false;
+  for (TopExp_Explorer w(face, TopAbs_WIRE); w.More(); w.Next()) {
+    for (int round = 0; round < kMaxCuspRounds; ++round) {
+      throw_if_cancelled();
+      occ::handle<BRepCheck_Wire> check = new BRepCheck_Wire(TopoDS::Wire(w.Current()));
+      TopoDS_Edge a;
+      TopoDS_Edge b;
+      if (check->SelfIntersect(face, a, b, false) != BRepCheck_SelfIntersectingWire || a.IsNull() || b.IsNull()) {
+        break;
+      }
+      TopoDS_Vertex a1;
+      TopoDS_Vertex a2;
+      TopoDS_Vertex b1;
+      TopoDS_Vertex b2;
+      TopExp::Vertices(a, a1, a2);
+      TopExp::Vertices(b, b1, b2);
+      bool raised = false;
+      for (const TopoDS_Vertex& v : {a1, a2}) {
+        if (v.IsNull() || !(v.IsSame(b1) || v.IsSame(b2))) {
+          continue;
+        }
+        const double reach = cusp_reach(a, b, v);
+        if (reach > BRep_Tool::Tolerance(v)) {
+          builder.UpdateVertex(v, reach);
+          raised = true;
+        }
+      }
+      if (!raised) {
+        // Not a cusp (or one already as wide as it may be): the check reports it.
+        break;
+      }
+      widened = true;
+    }
+  }
+  return widened;
+}
+
 // Stores the curves of the face's edges on its plane before the face is
 // checked (mitcad#2719). Without them OCCT projects an edge's 3D curve
 // onto the plane each time it asks for its 2D curve, and the checker's
@@ -434,6 +577,7 @@ ProfileFace exact_profile(const Frame& frame, const Region& region) {
   profile.face = maker.Face();
   profile.pinched = pinched;
   store_curves_on_plane(profile.face);
+  widen_crossing_cusps(profile.face);
   detail::require_valid(profile.face, "the profile");
   ShapeMap edges;
   for (TopExp_Explorer it(profile.face, TopAbs_EDGE); it.More(); it.Next()) {

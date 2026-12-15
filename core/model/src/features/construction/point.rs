@@ -313,6 +313,9 @@ impl<K: Kernel> Evaluate<K> for ConstructionPointDef {
         use PointDefinition as D;
         ctx.geom_links.clone_from(&self.links);
         ctx.datum_links.clone_from(&self.datum_links);
+        // Point Along Path's path ends and where the point stands on it
+        // (mitcad#4639), as Plane Along Path reports them.
+        let mut limits = None;
         let point = match &self.definition {
             D::Point { point } => ctx.point(point)?,
             D::TwoEdges { line1, line2 } => meet(&ctx.axis(line1)?, &ctx.axis(line2)?)?,
@@ -358,7 +361,14 @@ impl<K: Kernel> Evaluate<K> for ConstructionPointDef {
                 } else {
                     PathParameter::Fraction(value)
                 };
-                ctx.path_point(path, at)?.point
+                let on = ctx.path_point(path, at)?;
+                // For the Distance arrow and the path's end markers only
+                // (mitcad#4639): a path whose limits cannot be told still
+                // gives its point.
+                limits = super::plane::path_limits(ctx, path)
+                    .ok()
+                    .map(|limits| limits.standing_at(value, *physical, on.tangent));
+                on.point
             }
             D::Fixed { point } => *point,
             D::FaceOffset {
@@ -411,6 +421,7 @@ impl<K: Kernel> Evaluate<K> for ConstructionPointDef {
         };
         Ok(FeatureOutput {
             datum: Some(finite(Datum::Point(DatumPoint { point }))?),
+            path_limits: limits,
             ..FeatureOutput::default()
         })
     }

@@ -83,7 +83,8 @@ public:
   // A choice of the running command made outside its panel (mitcad#418:
   // BUILD's part picker): option `value` of its choice input `input`, as if
   // chosen in the panel, or `value` as the text of its text input `input`
-  // (mitcad#519: the Openings window), while the command `command`
+  // (mitcad#519: the Openings window), or "true" or "false" for its check
+  // input `input` (mitcad#4700), while the command `command`
   // ("build.profile") is the one running; false otherwise.
   virtual bool chooseInCommand(const QString& /*command*/, const QString& /*input*/, const QString& /*value*/) {
     return false;
@@ -208,6 +209,12 @@ public:
   // Convert to 2D Sketch (mitcad#1550): opens the 3D sketch and turns it
   // back into a planar sketch in place.
   virtual void convertSketchTo2d(const QString& /*sketch*/) {}
+  // Opens the planar sketch in sketch mode, as its timeline double-click
+  // does, and starts the sketch command `id` in it (mitcad#4799: Project
+  // Sketch Again from the Timeline's and the Browser's menus; startCommand
+  // starts only commands of the 3D view, from no open sketch). Nothing
+  // starts when the sketch does not open.
+  virtual void startSketchCommand(const QString& /*sketch*/, const QString& /*id*/) {}
   // Opens an analysis kept in the document in its command's panel
   // (mitcad#41: Section Analysis with its plane, offset and flip).
   virtual void editAnalysis(const QString& name) = 0;

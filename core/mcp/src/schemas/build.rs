@@ -31,6 +31,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "build_mount_dissolve",
     // A mount removed, its component kept (mitcad#4578).
     "build_mount_remove",
+    // A shaft mounted into a hole (mitcad#4605).
+    "build_mount_shaft",
 ];
 
 /// Where BUILD's reference describes the fields.
@@ -305,6 +307,23 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["component"],
             "examples": [{"cmd": "build_mount_remove", "component": "Bracket"}]
+        }),
+        // A shaft mounted into a hole (mitcad#4605).
+        "build_mount_shaft" => json!({
+            "description": "Mounts a component as a shaft into a hole of any body of the design: its round face (or its shaft mount frame) goes coaxially into the hole's round wall or rim, its tip into the hole from the side the hole opens on, flush with the mouth at depth 0. One joint in the Build host (revolute by default, rigid with an angle about the axis); nothing is cut. A component mounted as a shaft already is mounted again (its edit), its shaft and hole kept when left out. One undo step. Result: component, occurrence, joint, warnings (a shaft larger than the hole, or smaller by more than the clearance; deeper than a blind hole). The build_mount_shaft_preview query previews it. model_reference {\"section\": \"Mount Component: a shaft into a hole\"}.",
+            "properties": {
+                "component": id("The component to mount (uid or name)"),
+                "shaft": object("The shaft's round face on the component ({\"body\", \"face\"}); left out: its shaft mount frame, or in an edit the face its record keeps"),
+                "hole": object("The hole: {\"occurrence\" (the path from the Build host to the hole's component, \"\" for the host's own bodies), \"geometry\" (the hole's round face or its rim), \"point\" (the click in the Build host, which picks the end of a hole open at both ends)}; an edit keeps its record's when left out"),
+                "depth": value_input("How far the tip goes into the hole past its mouth, mm; negative: out of it; 0 (flush) when left out"),
+                "joint": {"type": "string", "enum": ["revolute", "rigid"], "description": "revolute (the shaft turns freely about its axis, the default) or rigid"},
+                "angle": value_input("A rigid joint's turn about the axis (a number in radians or a text with its unit)"),
+                "flip": flag(false, "The round face's other end into the hole"),
+                "clearance": value_input("How much smaller than the hole the shaft may be without a warning, mm (0.5 when left out)"),
+                "point": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "The preview's only; the command refuses it"}
+            },
+            "required": ["component"],
+            "examples": [{"cmd": "build_mount_shaft", "component": "Rod", "shaft": {"body": "F4.b0", "face": "F4:side0"}, "hole": {"occurrence": "Block:1", "geometry": {"body": "F2.b0", "face": "F3:wall"}}, "depth": 5}]
         }),
         _ => return None,
     };

@@ -337,6 +337,8 @@ fn role<S>(
                 | FeatureDef::JointOrigin(_)
                 | FeatureDef::PatternAtPoints(_)
                 | FeatureDef::BoundLength(_)
+                // A Measured Parameter sets its parameter (mitcad#4708).
+                | FeatureDef::MeasuredParameter(_)
                 | FeatureDef::EdgeFrame(_)
                 | FeatureDef::BodyTransfer(_)
                 // A Flex item measures its length (mitcad#1713).
@@ -378,6 +380,8 @@ fn role<S>(
                 // A saved Position's (mitcad#3395).
                 | Read::InPosition(..)
                 | Read::PositionProblem(..)
+                // A saved explicit cut scope's places (mitcad#4588).
+                | Read::CutScope(..)
                 | Read::Assembly(_) => {
                     true
                 }

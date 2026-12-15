@@ -1842,7 +1842,8 @@ fn wall_cuts(
 /// s`, mitcad#3380): cut back, then each step's bend and wall, as the
 /// corners `rules` (each step's, by the input sheet's start and end of the
 /// edge) let them. `metrics` and `walls` are the steps' bends and walls'
-/// lengths.
+/// lengths. With `sizes` (the flange's own Angle and Length, on its first
+/// edge) it records where the panel draws them (mitcad#4727).
 #[allow(clippy::too_many_arguments)]
 fn edge_flange<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
@@ -1854,6 +1855,7 @@ fn edge_flange<K: Kernel>(
     tangent: f64,
     gap: f64,
     rules: &[&[EndRule; 2]],
+    sizes: Option<&SheetFlangeDef<f64>>,
 ) -> Result<(), String> {
     let thickness = metrics[0].thickness;
     let frame: PortFrame = port_frame(state, reference)?;
@@ -2028,6 +2030,23 @@ fn edge_flange<K: Kernel>(
             "At a corner the Corner Gap leaves no room for the bend on one of the flange's \
              edges; make the gap smaller or the edges longer.",
             &both,
+        ));
+    }
+    // Where the panel draws the flange's Angle and Length (mitcad#4727):
+    // on its first edge, as one Angle and one Length apply to every edge;
+    // the bend from where its wall's root starts to where it ends. (Its
+    // offsets and own relief are a flange on one edge's, mitcad#3717.)
+    if let Some(d) = sizes {
+        ctx.flange_sizes = Some(super::flange_sizes::flange_sizes(
+            d,
+            &super::flange_sizes::FlangePlace {
+                frame: &frame,
+                metrics: &metrics[0],
+                tangent,
+                span: (moving_start, w - moving_stop),
+                wall: Some(walls[0]),
+                relief: None,
+            },
         ));
     }
     let diagonal = first.diagonal.is_some() || last.diagonal.is_some();
@@ -2255,6 +2274,9 @@ fn mitred<K: Kernel>(
     for edge in &edges {
         free(&state, edge)?;
     }
+    // Its own Angle and Length, not a cross-section's steps (whose angles
+    // and lengths are the section sketch's dimensions, mitcad#4052).
+    let own_steps = given.is_none();
     // Each step's bend and the length of its wall: the flange's one, or a
     // cross-section's each (mitcad#3380).
     let (metrics, walls) = match given {
@@ -2499,6 +2521,7 @@ fn mitred<K: Kernel>(
             tangent,
             gap,
             &rules,
+            (k == 0 && own_steps).then_some(d),
         )?;
     }
     // The gap at each corner between the new walls of each step

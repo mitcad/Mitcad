@@ -2,15 +2,16 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/CutTargetsPanel.cpp app/framework/CutTargetsPanel.hpp app/commands/ExtrudeCommands.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/Command.hpp app/framework/CommandPanel.cpp
-# check-all sources: core/model/src/features/extrude_scope.rs tools/cli
+# check-all sources: core/model/src/features/extrude_scope.rs tools/cli app/commands/CommandSupport.cpp
 # Extrude Cut's Affected components start unchecked for what the view hides
 # (mitcad#475), through the real UI: a new cut from Part A's sketch goes
 # through Part A's two blocks and Part B's block above them, with Part B's
 # light bulb off and Part A's second block hidden:
 #   - Part B starts unchecked, marked "(hidden)", and can be checked and
 #     unchecked again; Part A starts partial (its hidden block unchecked);
-#   - the committed feature's cut_scope lists Part B in `excluded` and the
-#     hidden block in `excluded_bodies`; the shown block was cut;
+#   - the committed feature's cut_scope includes Part A alone (a part's
+#     new cut starts so, mitcad#4588) and lists the hidden block in
+#     `excluded_bodies`; the shown block was cut;
 #   - Part A hidden afterwards, editing the cut keeps its checks as stored.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -135,8 +136,8 @@ expect_none "(F3.b0): volume" "Part B's block not cut"
 ui_mark
 ui_step "save (Ctrl+S)"                  ui_key ctrl+s
 ui_expect_new "Saved $FILE" "saved"
-expect_scope '.targets.type == "automatic"' "an automatic scope"
-expect_scope '.targets.excluded == [{"component": "C2", "occurrence": "O2"}]' "Part B in excluded"
+expect_scope '.targets.type == "explicit"' "an explicit scope (a part's new cut, mitcad#4588)"
+expect_scope '.targets.included == [{"component": "C1", "occurrence": "O1"}]' "Part A alone included"
 expect_scope '.targets.excluded_bodies == [{"component": "C1", "occurrence": "O1", "body": "F2.b0"}]' \
   "the hidden block in excluded_bodies"
 

@@ -4775,6 +4775,179 @@ pub fn turned_with_view(annotation: &mut ViewAnnotation, angle: f64) {
     }
 }
 
+/// What an annotation keeps of its place carried over its view seen from
+/// the other side (mitcad#4781: a Flat Pattern view's Flip, or the Seen
+/// From of the body it shows changed), so that it stays on the features it
+/// was on: a view point `p` lies at `mirror · p` afterwards (a reflection;
+/// a sheet direction is mirrored alike).
+///
+/// - Where a leader's pick was clicked is mirrored, a horizontal or
+///   vertical dimension's direction (its `turn`, an ordinate's with its
+///   sign, so that it measures the same value), a surface finish symbol's
+///   own rotation and its side of the pick, and a center mark's ends moved
+///   by hand (left and right, or top and bottom, swapped).
+/// - With its picks as the view saw them `before` and sees them `after`
+///   (each with that view's frame), its line and its text go where the
+///   mirror takes them ([`placing_point`] mirrored, then [`moved`] there):
+///   a leader's text, a balloon's circle and a symbol's reference line on
+///   the other side of its arrow, a dimension's line and text where they
+///   were on the features (its text on the same side of its line). A
+///   dimension's line or text at its default place stays at its default
+///   place. Tables stay where they are on the sheet.
+/// - Without its picks (an annotation that is broken), a leader's text is
+///   mirrored about its arrow.
+pub fn mirrored_with_view(
+    annotation: &mut ViewAnnotation,
+    mirror: [[f64; 2]; 2],
+    before: Option<(&[Seen], &Frame<'_>)>,
+    after: Option<(&[Seen], &Frame<'_>)>,
+) {
+    let apply = |p: P2| {
+        [
+            mirror[0][0] * p[0] + mirror[0][1] * p[1],
+            mirror[1][0] * p[0] + mirror[1][1] * p[1],
+        ]
+    };
+    let angle_of = |d: P2| d[1].atan2(d[0]).to_degrees();
+    let old = annotation.clone();
+    if let Some(at) = annotation.at {
+        annotation.at = Some(apply(at));
+    }
+    // A horizontal or vertical dimension measures along the mirrored
+    // direction: a linear one along the line (either way, a quarter turn
+    // the other axis), an ordinate with its sign, so its value stays.
+    if matches!(
+        annotation.kind,
+        AnnotationType::Linear | AnnotationType::Ordinate
+    ) && matches!(annotation.along, Some(Along::Horizontal | Along::Vertical))
+    {
+        let base = match annotation.along {
+            Some(Along::Vertical) => [0.0, 1.0],
+            _ => [1.0, 0.0],
+        };
+        let d = apply(turned(base, annotation.turn));
+        let mut turn = angle_of(d) - angle_of(base);
+        if annotation.kind == AnnotationType::Linear {
+            // A line, either way: within a quarter turn either side.
+            turn = turn.rem_euclid(180.0);
+            if turn > 90.0 + 1e-9 {
+                turn -= 180.0;
+            }
+            if (turn - 90.0).abs() < 1e-9 {
+                annotation.along = Some(match annotation.along {
+                    Some(Along::Vertical) => Along::Horizontal,
+                    _ => Along::Vertical,
+                });
+                turn = 0.0;
+            }
+        } else {
+            turn = turn.rem_euclid(360.0);
+            if turn > 180.0 + 1e-9 {
+                turn -= 360.0;
+            }
+        }
+        annotation.turn = (turn.abs() > 1e-9).then_some(turn);
+    }
+    // A surface finish symbol rises the mirrored way, on the other side of
+    // its pick's own direction (which the mirror turns over).
+    if let Some(finish) = &mut annotation.finish {
+        if let Some(rotation) = finish.rotation {
+            let a = rotation.to_radians();
+            let up = apply([-a.sin(), a.cos()]);
+            let mut degrees = (-up[0]).atan2(up[1]).to_degrees();
+            if degrees <= -180.0 + 1e-9 {
+                degrees += 360.0;
+            }
+            finish.rotation = Some(if degrees.abs() < 1e-9 { 0.0 } else { degrees });
+        }
+        finish.stand = finish.stand.map(|side| match side {
+            FinishSide::Left => FinishSide::Right,
+            FinishSide::Right => FinishSide::Left,
+        });
+    }
+    // A center mark's ends on the sheet's axes: swapped where the mirror
+    // turns that axis over (a mirror along neither axis leaves them).
+    if mirror[0][1].abs() < 1e-9 && mirror[1][0].abs() < 1e-9 {
+        let reach = &mut annotation.reach;
+        if mirror[0][0] < 0.0 {
+            std::mem::swap(&mut reach.left, &mut reach.right);
+        }
+        if mirror[1][1] < 0.0 {
+            std::mem::swap(&mut reach.top, &mut reach.bottom);
+        }
+    }
+    if old.kind.is_table() {
+        return;
+    }
+    let mut placed = false;
+    if let (Some((seen_b, frame_b)), Some((seen_a, frame_a))) = (before, after)
+        && let (Some(p), Some(q)) = (
+            placing_point(&old, seen_b, frame_b),
+            placing_point(annotation, seen_a, frame_a),
+        )
+    {
+        let target = frame_a.at(apply(frame_b.map.view_point(p)));
+        moved(annotation, seen_a, frame_a, None, sub2(target, q));
+        placed = true;
+        // A dimension's text across its line stays on the same side of it
+        // as seen on the features: the way the text reads along the line
+        // may have turned over with the mirror.
+        let along = |a: &ViewAnnotation, seen: &[Seen], frame: &Frame<'_>| -> Option<P2> {
+            match a.kind {
+                AnnotationType::Linear => linear_axes(a.along, a.turn, seen)
+                    .ok()
+                    .map(|(_, d)| upright_along(d)),
+                AnnotationType::Radius | AnnotationType::Diameter => {
+                    let SideOn {
+                        ends: [_, _, fa, fb],
+                        n,
+                        ..
+                    } = side_on(a, seen.first()?, frame)?;
+                    Some(upright_along(line_towards(fa, fb, n)))
+                }
+                _ => None,
+            }
+        };
+        if let Some([u, v]) = annotation.text_offset
+            && v != 0.0
+            && let (Some(ab), Some(aa)) = (
+                along(&old, seen_b, frame_b),
+                along(annotation, seen_a, frame_a),
+            )
+        {
+            let s = if dot2(aa, apply(ab)) < 0.0 { -1.0 } else { 1.0 };
+            annotation.text_offset = Some([u, -s * v]);
+        }
+    }
+    if old.kind.is_dimension() {
+        // A default place stays the default place, worked out again on
+        // the mirrored view; an ordinate's line keeps the level it was
+        // drawn at (its default is beyond the view's box along its leader,
+        // which an ordinate measuring the other way has turned round).
+        if old.line_offset.is_none() && (old.kind != AnnotationType::Ordinate || !placed) {
+            annotation.line_offset = None;
+        }
+        if old.text_offset.is_none() {
+            annotation.text_offset = None;
+        }
+    } else if !placed
+        && matches!(
+            old.kind,
+            AnnotationType::Note
+                | AnnotationType::Datum
+                | AnnotationType::Frame
+                | AnnotationType::Finish
+                | AnnotationType::Balloon
+                | AnnotationType::Weld
+                | AnnotationType::EdgeBreak
+                | AnnotationType::HoleCallout
+        )
+        && let Some(shift) = annotation.text_offset
+    {
+        annotation.text_offset = Some(apply(shift));
+    }
+}
+
 /// A drawing's hole callout as the sheet writes it (mitcad#2054): the
 /// hole's `lines` (the model's callout engine's), or the drawing's own text
 /// in place of them (`format.replace`, lines split at its line breaks);
@@ -5344,6 +5517,7 @@ mod tests {
             outline: None,
             extreme: None,
             bend: None,
+            crossing: None,
         };
         let mut d = ViewAnnotation::new(1, AnnotationType::Linear, vec![pick.clone()]);
         assert!(d.check().unwrap_err().contains("takes 2 picks"));
@@ -5683,6 +5857,7 @@ mod tests {
             outline: None,
             extreme: None,
             bend: None,
+            crossing: None,
         };
         let mut d = ViewAnnotation::new(1, AnnotationType::Linear, Vec::new());
         d.along = Some(Along::Horizontal);
@@ -6352,6 +6527,7 @@ mod tests {
             outline: None,
             extreme: None,
             bend: None,
+            crossing: None,
         };
         let picked = |a: &ViewAnnotation| {
             let mut a = a.clone();
@@ -6615,6 +6791,7 @@ mod tests {
             outline: None,
             extreme: None,
             bend: None,
+            crossing: None,
         };
         let mut d = ViewAnnotation::new(1, AnnotationType::Datum, vec![pick.clone()]);
         d.letter = Some("A".to_owned());
@@ -6708,6 +6885,7 @@ mod tests {
             outline: None,
             extreme: None,
             bend: None,
+            crossing: None,
         };
         let mut d = ViewAnnotation::new(1, AnnotationType::Datum, vec![face.clone()]);
         d.letter = Some("B".to_owned());
@@ -6987,6 +7165,7 @@ mod hole_callout_tests {
                 outline: None,
                 extreme: None,
                 bend: None,
+                crossing: None,
             }];
             checked.check().unwrap();
         }
@@ -7029,3 +7208,7 @@ mod finish_tests;
 #[cfg(test)]
 #[path = "annotate_angle_run_on_tests.rs"]
 mod angle_run_on_tests;
+
+#[cfg(test)]
+#[path = "annotate_mirror_4781_tests.rs"]
+mod mirror_4781_tests;

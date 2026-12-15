@@ -53,6 +53,15 @@ fn drafted_boss(
     plane: Value,
     flip: bool,
 ) -> (Document<MockKernel>, FeatureUid, FaceName, FeatureUid) {
+    drafted_boss_pulled(plane, flip, Value::Null)
+}
+
+/// [`drafted_boss`] with the draft's `pull` (mitcad#4619; none when null).
+fn drafted_boss_pulled(
+    plane: Value,
+    flip: bool,
+    pull: Value,
+) -> (Document<MockKernel>, FeatureUid, FaceName, FeatureUid) {
     let mut b = block();
     let top = FaceName::end(b.extrude, b.region.clone());
     b.doc.kernel().surfaces.borrow_mut().insert(
@@ -85,13 +94,37 @@ fn drafted_boss(
         Value::Null => json!({"body": "F2.b0", "face": top}),
         plane => plane,
     };
-    let draft = add(
-        &mut b.doc,
-        json!({"type": "draft", "body": "F2.b0", "faces": [side], "plane": plane,
-               "angle": 0.05, "flip": flip}),
-    );
+    let mut value = json!({"type": "draft", "body": "F2.b0", "faces": [side], "plane": plane,
+                           "angle": 0.05, "flip": flip});
+    if !pull.is_null() {
+        value["pull"] = pull;
+    }
+    let draft = add(&mut b.doc, value);
     assert_eq!(status(&b.doc, draft), FeatureStatus::Ok);
     (b.doc, boss, side, draft)
+}
+
+/// A draft with a pull direction of its own (mitcad#4619): its image pulls
+/// along the image of that direction, about the image of the plane.
+#[test]
+fn a_mirrored_draft_pulls_along_the_image_of_its_own_pull_direction() {
+    let pull = json!({"type": "fixed", "origin": [0, 0, 0], "direction": [0.6, 0, 0.8]});
+    let (mut doc, boss, side, draft) = drafted_boss_pulled(Value::Null, false, pull);
+    let own = drafts(&doc, draft);
+    assert_eq!(own.len(), 1, "{own:?}");
+    assert!(
+        own[0].starts_with(&format!("{draft}: {side} about face F2:end("))
+            && own[0].ends_with(", pull (0.6, 0, 0.8)"),
+        "{own:?}"
+    );
+    let uid = add(&mut doc, mirror(&[boss, draft]));
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    assert_eq!(
+        drafts(&doc, uid),
+        [format!(
+            "{uid}: {uid}:inst1({side}) about (60, 0, 20) (0, 0, -1), pull (-0.6, 0, 0.8)"
+        )]
+    );
 }
 
 fn mirror(objects: &[FeatureUid]) -> Value {

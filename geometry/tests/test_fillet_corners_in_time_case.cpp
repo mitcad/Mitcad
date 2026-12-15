@@ -90,6 +90,7 @@
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "bundled_test.hpp"
+#include "test_time_scale.hpp"
 
 namespace test {
 namespace {
@@ -491,7 +492,7 @@ void test_eight_at_once() {
   // 20 s share the import gives a definition (a loose bound: a loaded
   // machine and a debug build take longer than the kernel's own 0.2 s).
   CHECK_NEAR_TOL(volume, stored_volume, 1e-5);
-  CHECK(seconds < 20.0);
+  CHECK(mitcad::test_time::within(seconds, 20.0, std::string(name) + ": the eight corners at once"));
 }
 
 // A body's volume by OCCT's adaptive integral (relative error 1e-9 a face).

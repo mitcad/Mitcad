@@ -59,4 +59,10 @@ rust::Vec<CrossingCurve> offset_curve_on_face(const geometry::Shape& shape, rust
 CrossingCurve curve_on_face_with_ends(const geometry::Shape& shape, rust::Str face, rust::Slice<const double> points,
                                       rust::Slice<const double> ends);
 
+// The curve on several faces meeting at edges through points with its ends
+// held (mitcad#4640, geometry::curve_on_faces): `points` and `ends` as
+// curve_on_face_with_ends's.
+CrossingCurve curve_on_faces(const geometry::Shape& shape, rust::Slice<const rust::String> faces,
+                             rust::Slice<const double> points, rust::Slice<const double> ends);
+
 } // namespace mitcad::bridge

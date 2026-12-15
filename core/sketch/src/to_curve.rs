@@ -536,11 +536,7 @@ impl SketchEdit<'_> {
                     return Err(crate::said(
                         "Convert to Curve takes joined lines, arcs, elliptical arcs, open \
                          splines and conics",
-                        format!(
-                            "{} is a {}, which Convert to Curve does not take",
-                            Ref::Curve(c),
-                            e.kind.type_name()
-                        ),
+                        format!("Convert to Curve does not take {}", Ref::Curve(c)),
                     ));
                 }
             }

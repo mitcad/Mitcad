@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: MIT
+# Sorting and quick filters of the Bill of Materials window (mitcad#4627) in
+# the project Bench that tools/ui-bom-sort-filter-test.sh makes:
+# assembly.mitcad, open (tools/ui-scripts/bom-edit-assembly.json: Base
+# once, Rail twice), and parts/bracket.mitcad, not open
+# (tools/ui-scripts/bom-edit-bracket.json: another Base and Bracket).
+#   1. Design scope, Every component: Quantity's header A-Z, Z-A and back
+#      to the list's order; Component Z-A, and a Supplier typed in the
+#      sorted list set on Base itself, the sort kept after the list is read
+#      again.
+#   2. Component's filter: `r?il` leaves Rail; Copy as CSV copies that row
+#      only; Clear Filters shows both again.
+#   3. Project scope, still Component Z-A: the four rows in order; the
+#      Design column filtered by `br*`; Bracket's Supplier set in its
+#      design's file; Copy as CSV with the bracket's rows, the value on
+#      Bracket's row.
+wait-idle 60
+
+# 1. Design scope: a header's three states.
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+expect-log '^Build parts list view: list$'
+wait-log '^Build BOM shown: 2 of 2 row\(s\), sort none, filters none$' 10
+expect-log '^Build BOM order: Base, Rail$'
+expect-widget-property buildPartsClearFilters visible false
+wait-idle
+mark
+dialog-click-logged '^Build BOM header Quantity at '
+wait-log '^Build BOM shown: 2 of 2 row\(s\), sort Quantity A-Z, filters none$' 10
+expect-log '^Build BOM order: Base, Rail$'
+wait-idle
+mark
+dialog-click-logged '^Build BOM header Quantity at '
+wait-log '^Build BOM shown: 2 of 2 row\(s\), sort Quantity Z-A, filters none$' 10
+expect-log '^Build BOM order: Rail, Base$'
+wait-idle
+mark
+dialog-click-logged '^Build BOM header Quantity at '
+wait-log '^Build BOM shown: 2 of 2 row\(s\), sort none, filters none$' 10
+expect-log '^Build BOM order: Base, Rail$'
+wait-idle
+# Component Z-A: two clicks.
+mark
+dialog-click-logged '^Build BOM header Component at '
+wait-log '^Build BOM shown: 2 of 2 row\(s\), sort Component A-Z, filters none$' 10
+wait-idle
+mark
+dialog-click-logged '^Build BOM header Component at '
+wait-log '^Build BOM shown: 2 of 2 row\(s\), sort Component Z-A, filters none$' 10
+expect-log '^Build BOM order: Rail, Base$'
+wait-idle
+# Base's Supplier, typed in its row, now the second.
+mark
+dialog-dblclick-logged '^Build BOM cell Base Supplier at '
+key Ctrl+a
+type Acme
+key Return
+wait-log '^Build BOM cell set: Base Supplier: Acme$' 20
+wait-log '^Build BOM shown: 2 of 2 row\(s\), sort Component Z-A, filters none$' 20
+expect-log '^Build BOM order: Rail, Base$'
+expect-no-log '^Build BOM cell refused: '
+wait-idle
+
+# 2. Component's filter: a wildcard, case-insensitive.
+mark
+dialog-click-logged '^Build BOM filter button Component at '
+wait-log '^Build BOM filter opened: Component$' 10
+type R?IL
+wait-log '^Build BOM shown: 1 of 2 row\(s\), sort Component Z-A, filters Component = R\?IL$' 10
+expect-log '^Build BOM order: Rail$'
+key Return
+wait-idle
+expect-widget-property buildPartsList rowCount 1
+expect-widget-property buildPartsClearFilters visible true
+expect-widget-property buildPartsFilterNote visible true
+# Copied as shown.
+mark
+button '^Copy as CSV$'
+wait-log '^Build list copied as CSV: ' 10
+expect-log '^Build list CSV: Quantity,Component,Supplier,'
+expect-log '^Build list CSV: 2,Rail,'
+expect-no-log '^Build list CSV: 1,Base,'
+mark
+button '^Clear Filters$'
+wait-log '^Build BOM filters cleared$' 10
+wait-log '^Build BOM shown: 2 of 2 row\(s\), sort Component Z-A, filters none$' 10
+expect-log '^Build BOM order: Rail, Base$'
+wait-idle
+expect-widget-property buildPartsList rowCount 2
+expect-widget-property buildPartsClearFilters visible false
+
+# 3. Project scope: sorted as before, then filtered by design.
+mark
+qt-choice buildPartsScope 'Project'
+wait-log '^Build BOM scope: project$' 10
+wait-log '^Build BOM project row: bracket: 1 x Bracket$' 60
+# The two Bases tie: in the order the project lists its designs.
+wait-log '^Build BOM order: assembly/Rail, bracket/Bracket, (assembly/Base, bracket/Base|bracket/Base, assembly/Base)$' 20
+expect-widget-property buildPartsList rowCount 4
+wait-idle
+mark
+dialog-click-logged '^Build BOM filter button Design at '
+wait-log '^Build BOM filter opened: Design$' 10
+type br*
+wait-log '^Build BOM shown: 2 of 4 row\(s\), sort Component Z-A, filters Design = br\*$' 10
+expect-log '^Build BOM order: bracket/Bracket, bracket/Base$'
+key Return
+wait-idle
+expect-widget-property buildPartsList rowCount 2
+# A cell of the design that is not open, on its own part.
+mark
+dialog-dblclick-logged '^Build BOM cell bracket/Bracket Supplier at '
+key Ctrl+a
+type Bolt Co
+key Return
+wait-log '^Build BOM: parts/bracket[.]mitcad changed and saved: Set Supplier of Bracket$' 60
+wait-log '^Build BOM cell set: parts/bracket[.]mitcad/Bracket Supplier: Bolt Co$' 60
+wait-log '^Build BOM order: bracket/Bracket, bracket/Base$' 60
+expect-no-log '^Build BOM cell refused: '
+wait-idle
+mark
+button '^Copy as CSV$'
+wait-log '^Build list copied as CSV: ' 10
+expect-log '^Build list CSV: Design,Quantity,Component,Supplier,'
+expect-log '^Build list CSV: bracket,1,Bracket,Bolt Co,'
+expect-log '^Build list CSV: bracket,1,Base,,'
+expect-no-log '^Build list CSV: assembly,'
+key Escape
+expect-dialog-gone '^Bill of Materials$'
+focus-main
+wait-idle
+# The open design: the Supplier on Base only.
+expect-model-text '{"query":"parts_list"}' rows.name=Base.supplier '^Acme$'
+expect-model-text '{"query":"parts_list"}' rows.name=Rail.supplier '^(null)?$'
+expect-never 'Parts list not read|^Build BOM: .* not read: '

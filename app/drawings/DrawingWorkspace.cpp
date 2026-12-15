@@ -32,6 +32,7 @@
 #include <QFrame>
 #include <QGuiApplication>
 #include <QGridLayout>
+#include <QHash>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -78,6 +79,7 @@
 #include "../view/AnnotationDialogs.hpp"
 #include "../view/VersionWatermark.hpp"
 #include "DrawingPreferences.hpp"
+#include "PaperUnits.hpp"
 #include "DrawingSheetView.hpp"
 #include "ParameterInsert.hpp"
 #include "SheetSizeRows.hpp"
@@ -238,6 +240,100 @@ private:
   QWidget* m_panel;
 };
 
+// An order list as high as its rows (a few at most, more scroll), worked
+// out each time the layout asks, with the font and style it has then: a
+// height fixed once left the list taller than the row the panel's layout
+// gave it, which cut its last row off (a table's Column Order, mitcad#4758).
+class RowsList : public QListWidget {
+public:
+  explicit RowsList(int rows) : m_rows(rows) { setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed); }
+
+  QSize sizeHint() const override { return {QListWidget::sizeHint().width(), rowsHeight()}; }
+  QSize minimumSizeHint() const override { return {QListWidget::minimumSizeHint().width(), rowsHeight()}; }
+
+  int rowsHeight() const {
+    const int row = count() > 0 ? sizeHintForRow(0) : fontMetrics().height();
+    return row * m_rows + 2 * frameWidth();
+  }
+
+private:
+  int m_rows;
+};
+
+// The height the panel's form needs at the width it has: what its rows ask
+// there (word-wrapped texts take more lines the narrower they are), its
+// rows' least heights without word-wrapped ones (mitcad#4758).
+int formNeed(const QFormLayout* form) {
+  const int width = form->geometry().width();
+  return form->hasHeightForWidth() && width > 0 ? form->heightForWidth(width) : form->minimumSize().height();
+}
+
+// Where the first shown row after a form's row starts in its page (the
+// top of its label or field), "none" after its last one (mitcad#4968).
+QString formRowTopAfter(const QFormLayout* form, int row) {
+  for (int next = row + 1; next < form->rowCount(); ++next) {
+    if (!form->isRowVisible(next)) {
+      continue;
+    }
+    int top = -1;
+    for (const QFormLayout::ItemRole role :
+         {QFormLayout::LabelRole, QFormLayout::FieldRole, QFormLayout::SpanningRole}) {
+      const QLayoutItem* item = form->itemAt(next, role);
+      if (item != nullptr && !item->isEmpty()) {
+        top = top < 0 ? item->geometry().top() : std::min(top, item->geometry().top());
+      }
+    }
+    if (top >= 0) {
+      return QString::number(top);
+    }
+  }
+  return QStringLiteral("none");
+}
+
+// The panel's form, which leaves its least width to the panel (its fields
+// take the panel's width, the narrow one's too, and the fields' own least
+// width is 1 px), so that the column holding it gives it the height it
+// needs at the width it gets (mitcad#4758). A vertical box layout gives a
+// word-wrapped layout the height it needs at the layout's least width,
+// even when it is laid out narrower: the narrow panel's form, 194 px wide,
+// got 765 px where its rows need 901 (its wrapped texts take more lines
+// there), the page's stretch under it got the rest, and the form took the
+// missing height from its rows, a table's Column Order the first: the row
+// after it lay over its last 20 px.
+//
+// Its rows are worked out for the width it is laid out at (mitcad#4968).
+// QFormLayout keeps one set of row heights but takes it as worked out for
+// two widths: the last width its height was asked at, and the width of its
+// size hint. The scroll area asks the fields' size hint, which asks the
+// form's height at its size hint's width (wider than the narrow panel):
+// that replaced the rows of the panel's width with the wider width's rows,
+// while the form still took them as the panel's. When the page then grew
+// (608 to 901 px on a table's first fill), the form was laid out with those
+// rows: its word-wrapped texts one or two lines high (17 and 34 px of the
+// 85 and 170 they need), the rest of its height empty under its last row,
+// and after the next fill everything under the texts moved down. Asked at
+// another width first, the form works its rows out again for the width it
+// gets.
+class PanelForm : public QFormLayout {
+public:
+  QSize minimumSize() const override { return {0, QFormLayout::minimumSize().height()}; }
+
+  void setGeometry(const QRect& rect) override {
+    // A rectangle it already has (and is not dirty for) is not laid out
+    // again: its rows stay where they are.
+    if (rect != geometry() && hasHeightForWidth()) {
+      // Neither the width it gets nor its size hint's, the other width the
+      // form takes as worked out.
+      int other = rect.width() + 1;
+      if (other == QFormLayout::sizeHint().width()) {
+        ++other;
+      }
+      static_cast<void>(QFormLayout::heightForWidth(other));
+    }
+    QFormLayout::setGeometry(rect);
+  }
+};
+
 // A box of a few lines in the panel that sends its text when it is left
 // (a hole callout's own texts, mitcad#2054, and a dimension's, mitcad#3664:
 // a line break in one makes a line of its own on the sheet). Tab leaves
@@ -379,6 +475,21 @@ QString compact(const QJsonObject& object) {
   return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
 }
 
+QString compact(const QJsonArray& array) {
+  return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
+}
+
+// An annotation's first pick that names a face a linked design no longer
+// has (mitcad#3643); -1 for none.
+int gonePick(const QJsonArray& picks) {
+  for (qsizetype i = 0; i < picks.size(); ++i) {
+    if (compact(picks.at(i).toObject()).contains(QStringLiteral(":replaced("))) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
+}
+
 // The views' projections a drawing command or the `drawing` query asked
 // for, one line each in the log (mitcad#1033): how many bodies, how long,
 // and whether the kernel projected them or the cache had them.
@@ -400,6 +511,19 @@ QComboBox* comboOf(const QList<QPair<QString, QString>>& choices, const QString&
   }
   combo->setCurrentIndex(std::max(0, index));
   return combo;
+}
+
+// The length units a sheet's Units (mitcad#725) and a drawing's Paper
+// Units (mitcad#4580) offer, after the choice that inherits.
+QList<QPair<QString, QString>> lengthUnitChoices(const QString& inherited) {
+  return {{QString(), inherited},
+          {QStringLiteral("mm"), DrawingWorkspace::tr("Millimeters (mm)")},
+          {QStringLiteral("cm"), DrawingWorkspace::tr("Centimeters (cm)")},
+          {QStringLiteral("m"), DrawingWorkspace::tr("Meters (m)")},
+          {QStringLiteral("in"), DrawingWorkspace::tr("Inches (in)")},
+          {QStringLiteral("ft"), DrawingWorkspace::tr("Feet (ft)")},
+          {QStringLiteral("um"), DrawingWorkspace::tr("Micrometres (um)")},
+          {QStringLiteral("mil"), DrawingWorkspace::tr("Mils (mil)")}};
 }
 
 // Whether an annotation of this type takes a color of its own (mitcad#3188):
@@ -607,12 +731,11 @@ bool previewedType(const QString& type) { return type == QStringLiteral("balloon
 // job, off the window's thread.
 constexpr int kSyncShadedAreas = 50000;
 
-// A tool whose clicks snap to a view's points (mitcad#1272): a line or an
-// arc drawn outside the model (mitcad#729), a section's line or a break's
-// sides (mitcad#1362).
+// A tool whose clicks snap to a view's points (mitcad#1272): a line, an
+// arc, a circle or a rectangle drawn outside the model (mitcad#729,
+// mitcad#4685), a section's line or a break's sides (mitcad#1362).
 bool snapsToPoints(const DrawingToolDef* tool) {
-  return tool != nullptr && (tool->pick == SheetPick::Segment || tool->pick == SheetPick::ArcPoints ||
-                             tool->pick == SheetPick::Line);
+  return tool != nullptr && (drawsOutside(tool->pick) || tool->pick == SheetPick::Line);
 }
 
 // The Dimension tool with its Type Radius or Diameter (mitcad#4324): its
@@ -658,6 +781,35 @@ QString pickWords(const QString& seen, const QJsonObject& answer, const QString&
   // a point of the annotation, not of the body.
   if (answer.value(QStringLiteral("extension_crossing")).toBool()) {
     return DrawingWorkspace::tr("Intersection of Edge Extension");
+  }
+  // Where two edges the view draws cross (mitcad#4626): both named, by
+  // what each is (a straight edge or a circle, an arc too) and their body,
+  // once when both are of one body.
+  const QJsonObject intersection = answer.value(QStringLiteral("intersection")).toObject();
+  if (!intersection.isEmpty()) {
+    const bool firstEdge = intersection.value(QStringLiteral("first")).toString() == QStringLiteral("edge");
+    const bool secondEdge = intersection.value(QStringLiteral("second")).toString() == QStringLiteral("edge");
+    if (intersection.value(QStringLiteral("one_body")).toBool()) {
+      if (firstEdge && secondEdge) {
+        return DrawingWorkspace::tr("Intersection of two edges of %1").arg(of);
+      }
+      if (!firstEdge && !secondEdge) {
+        return DrawingWorkspace::tr("Intersection of two circles of %1").arg(of);
+      }
+      return DrawingWorkspace::tr("Intersection of edge and circle of %1").arg(of);
+    }
+    const QString second = intersection.value(QStringLiteral("second_name")).toString();
+    const QString other = second.isEmpty() ? DrawingWorkspace::tr("a body") : second;
+    if (firstEdge && secondEdge) {
+      return DrawingWorkspace::tr("Intersection of edge of %1 and edge of %2").arg(of, other);
+    }
+    if (firstEdge) {
+      return DrawingWorkspace::tr("Intersection of edge of %1 and circle of %2").arg(of, other);
+    }
+    if (secondEdge) {
+      return DrawingWorkspace::tr("Intersection of circle of %1 and edge of %2").arg(of, other);
+    }
+    return DrawingWorkspace::tr("Intersection of circle of %1 and circle of %2").arg(of, other);
   }
   // An Edge Extension's line or a Line drawn in the view (mitcad#4500): an
   // angle's line of the annotation, not of the body.
@@ -857,6 +1009,16 @@ QString noHiddenLinesReason(const QJsonObject& view) {
     return QCoreApplication::translate("DrawingWorkspace", "A section view shows no hidden edges");
   }
   return QString();
+}
+
+// Edges (mitcad#4621): what it does, and why Base View's waits while its
+// Shaded is off.
+QString edgesTip() {
+  return QCoreApplication::translate("DrawingWorkspace", "Draws the view's edges over its shaded faces");
+}
+
+QString edgesUnshadedReason() {
+  return QCoreApplication::translate("DrawingWorkspace", "Only a shaded view can leave out its edges");
 }
 
 // Whether Section View's options cut a local section (mitcad#3519), and
@@ -1234,7 +1396,9 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
   fields->setMinimumWidth(1);
   auto* fieldColumn = new QVBoxLayout(fields);
   fieldColumn->setContentsMargins(0, 0, 0, 0);
-  m_form = new QFormLayout;
+  // Its least width left to the panel: its column gives it the height it
+  // needs at the width it gets (PanelForm, mitcad#4758).
+  m_form = new PanelForm;
   // Its fields take the panel's width on every platform (macOS's style
   // keeps them at their size otherwise), as a command's panel does: a
   // wider panel widens a base view's Shows (mitcad#1692).
@@ -1288,6 +1452,7 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
   connect(m_sheetView, &DrawingSheetView::annotationSelected, this, [this] { selectionFollowed(); });
   connect(m_sheetView, &DrawingSheetView::annotationMoved, this, &DrawingWorkspace::annotationMoved);
   connect(m_sheetView, &DrawingSheetView::annotationTipMoved, this, &DrawingWorkspace::annotationTipMoved);
+  connect(m_sheetView, &DrawingSheetView::tableColumnResized, this, &DrawingWorkspace::tableColumnResized);
   connect(m_sheetView, &DrawingSheetView::annotationDeleteRequested, this, &DrawingWorkspace::deleteAnnotation);
   connect(m_sheetView, &DrawingSheetView::detailCircleMoved, this, [this](int view, QPointF center) {
     run({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
@@ -1296,15 +1461,42 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
          {QStringLiteral("center"), QJsonArray{center.x(), center.y()}}});
   });
   // A view's label dragged (mitcad#1909): kept as its offset from its place.
+  // Its anchor on the sheet's grid while Snap to Grid is on (mitcad#4635);
+  // with Shift or Alt where it is dropped.
   connect(m_sheetView, &DrawingSheetView::viewLabelMoved, this, [this](int view, QPointF delta) {
+    const bool freely = DrawingSheetView::dragsFreely(m_sheetView->releaseModifiers());
+    if (const std::optional<QPointF> snapped = labelSnap(view, -1, delta, freely)) {
+      delta = *snapped;
+      const QPointF to = labelAnchor(view, -1).value_or(QPointF()) + delta;
+      qDebug().noquote() << QStringLiteral("Drawing view %1 label moved to %2,%3: on the %4 mm grid")
+                                .arg(view)
+                                .arg(millimetres(to.x()), millimetres(to.y()), millimetres(m_gridStep));
+    }
     run({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
          {QStringLiteral("drawing"), m_drawing},
          {QStringLiteral("view"), view},
          {QStringLiteral("label_move"), QJsonArray{delta.x(), delta.y()}}});
   });
+  // A label's or a letter's anchor while it is dragged (mitcad#4635).
+  connect(m_sheetView, &DrawingSheetView::labelDragged, this,
+          [this](int view, int letter, QPointF delta, bool freely) {
+            const std::optional<QPointF> snapped = labelSnap(view, letter, delta, freely);
+            m_sheetView->setLabelDragSnap(snapped.has_value(), snapped.value_or(delta));
+          });
   // A section's letter dragged on its parent's cutting line (mitcad#3466):
   // kept as its offset from behind its own arrow, the other letter staying.
+  // A detail's letter beside its circle likewise (mitcad#4635); each on the
+  // sheet's grid while Snap to Grid is on.
   connect(m_sheetView, &DrawingSheetView::sectionLetterMoved, this, [this](int view, int end, QPointF delta) {
+    const bool freely = DrawingSheetView::dragsFreely(m_sheetView->releaseModifiers());
+    if (const std::optional<QPointF> snapped = labelSnap(view, end, delta, freely)) {
+      delta = *snapped;
+      const QPointF to = labelAnchor(view, end).value_or(QPointF()) + delta;
+      qDebug().noquote() << QStringLiteral("Drawing view %1 letter %2 moved to %3,%4: on the %5 mm grid")
+                                .arg(view)
+                                .arg(end)
+                                .arg(millimetres(to.x()), millimetres(to.y()), millimetres(m_gridStep));
+    }
     run({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
          {QStringLiteral("drawing"), m_drawing},
          {QStringLiteral("view"), view},
@@ -1357,6 +1549,12 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
   // The clicks of a line or an arc drawn outside the model snap to the
   // view's points (mitcad#1272).
   m_sheetView->setPointSnap([this](int view, const QPointF& at) { return snapPoint(view, at); });
+  // And to the drawing's grid while Snap to Grid is on (mitcad#4635), as a
+  // break's sides and a detail's circle; a break's two sides at one place
+  // and a detail's edge on its middle are clicked again.
+  m_sheetView->setGridSnap([this](int view, const QPointF& at) { return gridClick(view, at); });
+  m_sheetView->setPickRefused(
+      [this](const ToolPicks& picks, const QPointF& next) { return pickRefused(picks, next); });
   // A press held still lists the references under it (mitcad#3190).
   m_sheetView->setPickHold(
       [this](int view, const QPointF& at, const QPoint& pointer) { return openPickList(view, at, pointer); });
@@ -1416,6 +1614,15 @@ DrawingWorkspace::DrawingWorkspace(OcctViewer* viewer, DocumentHost& host, std::
   connect(m_sheetView, &DrawingSheetView::placingMoved, this,
           [this](QPointF at, bool freely) { snapRequested(0, at, freely); });
   connect(m_sheetView, &DrawingSheetView::annotationDragged, this, &DrawingWorkspace::snapRequested);
+  // A drag Esc ended (mitcad#4659): its snaps are not asked any more.
+  connect(m_sheetView, &DrawingSheetView::dragCancelled, this, [this] {
+    m_snapTimer->stop();
+    m_snapPending = false;
+    m_loggedSnap.clear();
+    m_snapAnnotation = 0;
+    m_snapView = 0;
+    m_snapSelection = false;
+  });
   // A view dragged alone while Snap to Grid is on (mitcad#4137).
   connect(m_sheetView, &DrawingSheetView::viewDragged, this, &DrawingWorkspace::viewSnapRequested);
   connect(m_sheetView, &DrawingSheetView::selectionDragged, this, &DrawingWorkspace::selectionSnapRequested);
@@ -1791,6 +1998,8 @@ void DrawingWorkspace::showSheet(const QJsonObject& answer) {
   m_drawnSheet = drawn ? QStringLiteral("%1/%2").arg(m_drawing).arg(m_sheet) : QString();
   if (drawn) {
     showCornerDots();
+    // A balloon just re-attached says its number (mitcad#4574).
+    sayReattachedBalloon();
   } else {
     m_sheetView->setCornerDots(QVector<QPointF>(), 0.0);
   }
@@ -2006,6 +2215,8 @@ void DrawingWorkspace::setTool(const DrawingToolDef* tool) {
   m_reattachIndex = -1;
   m_reattachView = 0;
   m_reattachType.clear();
+  m_reattachPicks = QJsonArray();
+  m_reattachChanged = false;
   // And a local section's depth or boundary still to be clicked
   // (mitcad#3854).
   m_localBoundary = ToolPicks();
@@ -2051,6 +2262,45 @@ void DrawingWorkspace::setTool(const DrawingToolDef* tool) {
   qDebug().noquote() << QStringLiteral("Drawing tool: %1").arg(tool != nullptr ? tool->name : QStringLiteral("selection"));
   showHint();
   fillPanel();
+  // What an annotation tool's hover and clicks pick on the views, worked
+  // out ahead in a job (mitcad#4888): a large assembly's view took seconds
+  // on its first pick. Not for a tool that snaps (Line, Section View): its
+  // clicks do not snap while a job runs.
+  const int generation = ++m_prepareGeneration;
+  if (tool != nullptr && tool->pick == SheetPick::Picks) {
+    QTimer::singleShot(0, this, [this, generation] { preparePicks(generation); });
+  }
+}
+
+void DrawingWorkspace::preparePicks(int generation) {
+  if (generation != m_prepareGeneration || !isOpen() || m_cutSheet || m_tool == nullptr) {
+    return; // another tool, or none
+  }
+  if (m_host.modelBusy()) {
+    m_host.whenIdle(this, [this, generation] { preparePicks(generation); });
+    return;
+  }
+  const QJsonObject query{{QStringLiteral("query"), QStringLiteral("drawing_pick")},
+                          {QStringLiteral("drawing"), m_drawing},
+                          {QStringLiteral("sheet"), m_sheet},
+                          {QStringLiteral("prepare"), true}};
+  auto clock = std::make_shared<QElapsedTimer>();
+  clock->start();
+  // A host without jobs prepares nothing: the first pick works it out.
+  m_host.queryInJob(QStringLiteral("drawing picks"), query, this,
+                    [clock](const QJsonObject& answer, bool cancelled, const QString& error) {
+                      if (cancelled || !error.isEmpty()) {
+                        // It gave way to a click, which works out what it
+                        // needs itself, or the sheet is gone.
+                        qDebug().noquote() << QStringLiteral("Drawing picks not prepared after %1 ms%2")
+                                                  .arg(clock->elapsed())
+                                                  .arg(error.isEmpty() ? QString() : QStringLiteral(": ") + error);
+                        return;
+                      }
+                      qDebug().noquote() << QStringLiteral("Drawing picks prepared: %1 views in %2 ms")
+                                                .arg(answer.value(QStringLiteral("prepared")).toInt())
+                                                .arg(clock->elapsed());
+                    });
 }
 
 void DrawingWorkspace::showHint() {
@@ -2292,6 +2542,25 @@ void DrawingWorkspace::fillPanel() {
     setRoleStyleSheet(settingsHeading, ColorRole::TextSecondary,
                       QStringLiteral("QToolButton { color: %1; border: none; background: transparent; padding: 2px 0px; }"));
     m_form->addRow(settingsHeading);
+    // Paper Units (mitcad#4580): the unit the paper lengths below are shown
+    // and typed in on every sheet of the drawing; The Sheet's follows this
+    // sheet's Units (the design's when it has none). Kept in paper mm.
+    const QString ownPaper = m_answer.value(QStringLiteral("paper_units")).toString();
+    const QString inheritedPaper = paperUnit(QString(), sheetUnits, m_host.model().lengthUnit());
+    QComboBox* paperUnits = comboOf(lengthUnitChoices(tr("The Sheet's (%1)").arg(inheritedPaper)), ownPaper);
+    paperUnits->setObjectName(QStringLiteral("drawingDefaultPaperUnits"));
+    paperUnits->setToolTip(tr("The unit of the lengths below on every sheet; The Sheet's follows the sheet's Units"));
+    connect(paperUnits, &QComboBox::currentIndexChanged, this, [this, paperUnits, ownPaper] {
+      const QString chosen = paperUnits->currentData().toString();
+      if (chosen == ownPaper) {
+        return;
+      }
+      const QJsonObject command = drawingDefaultsEdit(m_drawing, QStringLiteral("paper_units"), chosen);
+      if (!command.isEmpty()) {
+        QTimer::singleShot(0, this, [this, command] { run(command); });
+      }
+    });
+    m_form->addRow(tr("Paper Units"), paperUnits);
     // The drawing's decimals and letters' height (mitcad#729): every
     // dimension's and annotation's of its sheets without their own.
     const QJsonValue ownDecimals = m_answer.value(QStringLiteral("decimals"));
@@ -2310,32 +2579,39 @@ void DrawingWorkspace::fillPanel() {
       }
     });
     m_form->addRow(tr("Decimals"), decimals);
+    // In the drawing's Paper Units (mitcad#4580), kept in paper mm.
+    const QString paper = shownPaperUnit();
     const QJsonValue ownHeight = m_answer.value(QStringLiteral("text_height"));
-    const QString shownHeight = ownHeight.isDouble() ? QString::number(ownHeight.toDouble(), 'g', 6) : QString();
+    const QString shownHeight = ownHeight.isDouble() ? paperLengthText(ownHeight.toDouble(), paper) : QString();
     auto* textHeight = new QLineEdit(shownHeight);
     textHeight->setObjectName(QStringLiteral("drawingDefaultTextHeight"));
-    textHeight->setPlaceholderText(QStringLiteral("3.5"));
-    textHeight->setToolTip(tr("The letters' height of the drawing's dimensions and annotations without their own, mm"));
-    connect(textHeight, &QLineEdit::editingFinished, this, [this, textHeight, shownHeight] {
+    textHeight->setPlaceholderText(paperLengthText(3.5, paper));
+    textHeight->setToolTip(
+        tr("The letters' height of the drawing's dimensions and annotations without their own, %1").arg(paper));
+    connect(textHeight, &QLineEdit::editingFinished, this, [this, textHeight, shownHeight, paper] {
       const QString text = textHeight->text().trimmed();
       if (text == shownHeight) {
         return;
       }
       QString number;
-      if (!text.isEmpty() && !parsePlainNumber(text, &number)) {
-        setStatus(tr("A text height is a size in millimeters, not %1.").arg(text), true);
-        textHeight->setText(shownHeight);
-        return;
+      if (!text.isEmpty()) {
+        const std::optional<double> millimetres = paperLengthMillimetres(text, paper);
+        if (!millimetres) {
+          setStatus(tr("A text height is a length (%1), not %2.").arg(paper, text), true);
+          textHeight->setText(shownHeight);
+          return;
+        }
+        number = paperMillimetreValue(paperLengthWithin(*millimetres, 0.0, 100.0, paper));
       }
       const QJsonObject command = drawingDefaultsEdit(m_drawing, QStringLiteral("text_height"), number);
       if (command.isEmpty()) {
-        setStatus(tr("A text height is more than 0 and at most 100 mm."), true);
+        setStatus(tr("A text height is more than 0 and at most %1.").arg(paperLengthCaption(100.0, paper)), true);
         textHeight->setText(shownHeight);
         return;
       }
       QTimer::singleShot(0, this, [this, command] { run(command); });
     });
-    m_form->addRow(tr("Text Height (mm)"), textHeight);
+    m_form->addRow(tr("Text Height (%1)").arg(paper), textHeight);
     // The standard its dimensions are written to (mitcad#2047): every
     // dimension of the drawing follows, in one undo step.
     const QString ownStandard = m_answer.value(QStringLiteral("standard")).toString(QStringLiteral("iso"));
@@ -2373,6 +2649,42 @@ void DrawingWorkspace::fillPanel() {
     fillDrawingSettings();
     // The section's rows shown or hidden with its heading (mitcad#3466).
     const int settingsTo = m_form->rowCount();
+    // Its paper lengths as the rows show them (mitcad#4580), when they
+    // change: each row's label and its text, [the placeholder] when empty.
+    {
+      static const QStringList paperRows{
+          QStringLiteral("drawingDefaultPaperUnits"),   QStringLiteral("drawingDefaultTextHeight"),
+          QStringLiteral("drawingDefaultCenterReach"),  QStringLiteral("drawingDefaultExtensionGap"),
+          QStringLiteral("drawingDefaultLetterGap"),    QStringLiteral("drawingDefaultLabelHeight"),
+          QStringLiteral("drawingDefaultGrid"),
+          // Custom Line Widths (mitcad#4683), shown with Custom alone.
+          QStringLiteral("drawingDefaultThinWidth"),    QStringLiteral("drawingDefaultThickWidth"),
+          QStringLiteral("drawingDefaultExtraThickWidth")};
+      QStringList shown;
+      for (int row = settingsFrom; row < settingsTo; ++row) {
+        const QLayoutItem* labelItem = m_form->itemAt(row, QFormLayout::LabelRole);
+        const QLayoutItem* fieldItem = m_form->itemAt(row, QFormLayout::FieldRole);
+        const auto* label = labelItem != nullptr ? qobject_cast<QLabel*>(labelItem->widget()) : nullptr;
+        QWidget* field = fieldItem != nullptr ? fieldItem->widget() : nullptr;
+        if (label == nullptr || field == nullptr || !paperRows.contains(field->objectName())) {
+          continue;
+        }
+        QString value;
+        if (const auto* edit = qobject_cast<QLineEdit*>(field)) {
+          value = edit->text().isEmpty() ? QStringLiteral("[%1]").arg(edit->placeholderText()) : edit->text();
+        } else if (const auto* combo = qobject_cast<QComboBox*>(field)) {
+          value = combo->currentText();
+        }
+        shown << QStringLiteral("%1=%2").arg(label->text(), value);
+      }
+      const QString line = QStringLiteral("Drawing paper lengths: %1").arg(shown.join(QStringLiteral("; ")));
+      // The sheet is part of the key, so another sheet logs its lengths even when they read the same.
+      const QString key = QStringLiteral("%1 %2").arg(m_sheet).arg(line);
+      if (key != m_loggedPaperLengths) {
+        m_loggedPaperLengths = key;
+        qDebug().noquote() << line;
+      }
+    }
     const auto foldSettings = [this, settingsHeading, settingsFrom, settingsTo](bool open) {
       settingsHeading->setArrowType(open ? Qt::DownArrow : Qt::RightArrow);
       for (int row = settingsFrom; row < settingsTo; ++row) {
@@ -2419,6 +2731,9 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
   // Revolved's label.
   QPointer<QComboBox> placementBox;
   QString revolvedLabel;
+  // Base View's Shaded and its Edges (mitcad#4621), which follows it.
+  QCheckBox* shadedBox = nullptr;
+  QCheckBox* edgesBox = nullptr;
   for (const ToolOption& option : tool.options) {
     const QString id = option.id;
     const QString value = optionValue(tool, m_options.value(toolId), id);
@@ -2576,6 +2891,13 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
     case ToolOption::Kind::Check: {
       auto* check = new QCheckBox;
       check->setChecked(value == QStringLiteral("true"));
+      if (toolId == QStringLiteral("drawing.base_view")) {
+        if (id == QStringLiteral("shaded")) {
+          shadedBox = check;
+        } else if (id == QStringLiteral("edges")) {
+          edgesBox = check;
+        }
+      }
       connect(check, &QCheckBox::toggled, this, [this, toolId, id](bool on) {
         m_options[toolId].insert(id, on ? QStringLiteral("true") : QStringLiteral("false"));
         qDebug().noquote() << QStringLiteral("Drawing option %1: %2").arg(id, on ? QStringLiteral("on")
@@ -2653,6 +2975,16 @@ void DrawingWorkspace::fillToolPanel(const DrawingToolDef& tool) {
     if (showsBox != nullptr) {
       connect(showsBox, &QComboBox::currentIndexChanged, orientInBox, follow);
     }
+  }
+  // Edges (mitcad#4621) applies to a shaded view: without Shaded it waits,
+  // grayed, with the reason.
+  if (shadedBox != nullptr && edgesBox != nullptr) {
+    const auto follow = [edgesBox](bool shaded) {
+      edgesBox->setEnabled(shaded);
+      edgesBox->setToolTip(shaded ? edgesTip() : edgesUnshadedReason());
+    };
+    follow(shadedBox->isChecked());
+    connect(shadedBox, &QCheckBox::toggled, edgesBox, follow);
   }
   // A tool without picks (Model Items, mitcad#1406): the views it works on
   // and its Apply.
@@ -2792,6 +3124,12 @@ void DrawingWorkspace::watchScale(QComboBox* combo, const std::function<void(con
   connect(line, &QLineEdit::textEdited, this, [showError] { showError(false); });
 }
 
+QString DrawingWorkspace::shownPaperUnit() const {
+  const QJsonObject sheet = m_answer.value(QStringLiteral("sheets")).toArray().at(m_sheet).toObject();
+  return paperUnit(m_answer.value(QStringLiteral("paper_units")).toString(),
+                   sheet.value(QStringLiteral("units")).toString(), m_host.model().lengthUnit());
+}
+
 void DrawingWorkspace::fillDrawingSettings() {
   const auto send = [this](const QString& field, const QString& value) {
     const QJsonObject command = drawingDefaultsEdit(m_drawing, field, value);
@@ -2816,47 +3154,63 @@ void DrawingWorkspace::fillDrawingSettings() {
     }
   });
   m_form->addRow(tr("Center Line Pattern"), pattern);
-  // A length field of the drawing's (mm): empty for its default.
-  const auto length = [this, send](const QString& field, const QString& placeholder, const QString& tip,
-                                   const QString& refusal, const QString& label, const char* object) {
+  // A length field of the drawing's: kept in paper mm, shown and typed in
+  // its Paper Units (mitcad#4580); empty for its default (`fallback` mm).
+  // `tip` and `refusal` take the unit and the limits in it.
+  const QString paper = shownPaperUnit();
+  const auto length = [this, send, paper](const QString& field, double fallback, double minimum, double maximum,
+                                          const QString& tip, const QString& refusal, const QString& label,
+                                          const char* object) {
     const QJsonValue own = m_answer.value(field);
-    const QString shownValue = own.isDouble() ? QString::number(own.toDouble(), 'g', 6) : QString();
+    const QString shownValue = own.isDouble() ? paperLengthText(own.toDouble(), paper) : QString();
     auto* edit = new QLineEdit(shownValue);
     edit->setObjectName(QString::fromLatin1(object));
-    edit->setPlaceholderText(placeholder);
+    edit->setPlaceholderText(paperLengthText(fallback, paper));
     edit->setToolTip(tip);
-    connect(edit, &QLineEdit::editingFinished, this, [this, send, edit, field, shownValue, refusal] {
+    connect(edit, &QLineEdit::editingFinished, this,
+            [this, send, edit, field, shownValue, refusal, paper, minimum, maximum] {
       const QString text = edit->text().trimmed();
+      // Left as shown (a rounded value only focused and left): the stored
+      // length stays.
       if (text == shownValue) {
         return;
       }
       QString number;
-      if ((!text.isEmpty() && !parsePlainNumber(text, &number)) || !send(field, number)) {
-        setStatus(refusal, true);
-        edit->setText(shownValue);
+      if (!text.isEmpty()) {
+        const std::optional<double> millimetres = paperLengthMillimetres(text, paper);
+        if (millimetres) {
+          number = paperMillimetreValue(paperLengthWithin(*millimetres, minimum, maximum, paper));
+        }
+        if (!millimetres || !send(field, number)) {
+          setStatus(refusal, true);
+          edit->setText(shownValue);
+        }
+        return;
       }
+      send(field, number);
     });
     m_form->addRow(label, edit);
   };
-  length(QStringLiteral("center_reach"), QStringLiteral("0"),
-         tr("How much further every end of the center marks and centerlines added by hand reaches, mm"),
-         tr("A center line's extra reach is from -100 to 100 mm."), tr("Center Line Reach (mm)"),
-         "drawingDefaultCenterReach");
+  const auto in = [paper](double millimetres) { return paperLengthCaption(millimetres, paper); };
+  length(QStringLiteral("center_reach"), 0.0, -100.0, 100.0,
+         tr("How much further every end of the center marks and centerlines added by hand reaches, %1").arg(paper),
+         tr("A center line's extra reach is from %1 to %2.").arg(in(-100.0), in(100.0)),
+         tr("Center Line Reach (%1)").arg(paper), "drawingDefaultCenterReach");
   // Extension Line Gap (mitcad#4359): every extension line of the drawing.
-  length(QStringLiteral("extension_gap"), QStringLiteral("1"),
-         tr("How far every extension line stands off the edge, corner or center mark it starts from, mm"),
-         tr("An extension line's gap is from 0 to 10 mm."), tr("Extension Line Gap (mm)"),
-         "drawingDefaultExtensionGap");
-  length(QStringLiteral("letter_gap"), QStringLiteral("1.5"),
-         tr("How far a section's letter stands behind its arrow on the cutting line, mm"),
-         tr("A section letter's gap is from 0 to 100 mm."), tr("Section Letter Gap (mm)"),
-         "drawingDefaultLetterGap");
+  length(QStringLiteral("extension_gap"), 1.0, 0.0, 10.0,
+         tr("How far every extension line stands off the edge, corner or center mark it starts from, %1").arg(paper),
+         tr("An extension line's gap is from %1 to %2.").arg(in(0.0), in(10.0)),
+         tr("Extension Line Gap (%1)").arg(paper), "drawingDefaultExtensionGap");
+  length(QStringLiteral("letter_gap"), 1.5, 0.0, 100.0,
+         tr("How far a section's letter stands behind its arrow on the cutting line, %1").arg(paper),
+         tr("A section letter's gap is from %1 to %2.").arg(in(0.0), in(100.0)),
+         tr("Section Letter Gap (%1)").arg(paper), "drawingDefaultLetterGap");
   // The letters' height of every view's label and of its section and
   // detail letters (mitcad#4360).
-  length(QStringLiteral("label_height"), QStringLiteral("5"),
-         tr("The letters' height of the views' labels and of the section and detail letters, mm"),
-         tr("A view label's height is from 1.8 to 20 mm."), tr("View Label Height (mm)"),
-         "drawingDefaultLabelHeight");
+  length(QStringLiteral("label_height"), 5.0, 1.8, 20.0,
+         tr("The letters' height of the views' labels and of the section and detail letters, %1").arg(paper),
+         tr("A view label's height is from %1 to %2.").arg(in(1.8), in(20.0)),
+         tr("View Label Height (%1)").arg(paper), "drawingDefaultLabelHeight");
   // Two switches: new sections cut only along their line; a dimension
   // dragged shows its whole box.
   const auto check = [this, send](const QString& field, const QString& tip, const QString& label, const char* object) {
@@ -2875,29 +3229,101 @@ void DrawingWorkspace::fillDrawingSettings() {
         tr("Show Dimension Drag Box"), "drawingDefaultDragBox");
   // Snap to Grid and its step (mitcad#4137): views on the sheet's grid,
   // annotations on their view's.
+  // The steps keep their sizes in paper mm (the choices' data); only their
+  // captions are in the Paper Units (mitcad#4580).
   const double ownStep = m_answer.value(QStringLiteral("grid")).toDouble(5.0);
   QList<QPair<QString, QString>> steps;
   for (const double step : {1.0, 2.0, 5.0, 10.0}) {
-    steps.append({QString::number(step), tr("%1 mm").arg(QString::number(step))});
+    steps.append({QString::number(step), in(step)});
   }
   // A step set otherwise (a script's) is shown as it is.
   if (std::none_of(steps.cbegin(), steps.cend(),
                    [ownStep](const QPair<QString, QString>& s) { return s.first.toDouble() == ownStep; })) {
-    steps.append({QString::number(ownStep, 'g', 6), tr("%1 mm").arg(QString::number(ownStep, 'g', 6))});
+    steps.append({paperMillimetreValue(ownStep), in(ownStep)});
   }
-  QComboBox* grid = comboOf(steps, QString::number(ownStep, 'g', 6));
+  QComboBox* grid = comboOf(steps, paperMillimetreValue(ownStep));
   grid->setObjectName(QStringLiteral("drawingDefaultGrid"));
-  grid->setToolTip(tr("The step of the grid that views and annotations snap to"));
-  connect(grid, &QComboBox::currentIndexChanged, this, [send, grid, ownStep] {
-    const QString chosen = grid->currentData().toString();
-    if (chosen.toDouble() != ownStep) {
-      send(QStringLiteral("grid"), chosen);
+  grid->setToolTip(tr("The step of the grid that views and annotations snap to: one of the list or any typed"));
+  // Any step typed (mitcad#4703), as a scale field takes any ratio
+  // (watchScale): editable, nothing added to the list, no completion (a
+  // typed "1" stays 1, not the list's 10), the error border on a bad entry.
+  grid->setEditable(true);
+  grid->setInsertPolicy(QComboBox::NoInsert);
+  grid->setCompleter(nullptr);
+  QLineEdit* gridLine = grid->lineEdit();
+  const auto gridError = [gridLine](bool error) {
+    gridLine->setProperty("invalid", error);
+    setErrorStyleSheet(gridLine, error ? QStringLiteral("border: 1px solid %1;") : QString());
+  };
+  // A step picked in the list and its caption sent with Enter come both:
+  // the edit is sent once.
+  const auto sentStep = std::make_shared<double>(ownStep);
+  const auto takeStep = [send, sentStep](double step) {
+    if (step != *sentStep) {
+      *sentStep = step;
+      send(QStringLiteral("grid"), paperMillimetreValue(step));
+    }
+  };
+  connect(grid, &QComboBox::activated, this, [grid, gridError, takeStep](int index) {
+    bool number = false;
+    const double step = grid->itemData(index).toString().toDouble(&number);
+    if (number) {
+      gridError(false);
+      takeStep(step);
     }
   });
+  connect(gridLine, &QLineEdit::editingFinished, this, [this, grid, gridLine, gridError, takeStep, paper, in] {
+    QList<QPair<QString, QString>> choices;
+    for (int i = 0; i < grid->count(); ++i) {
+      choices.append({grid->itemData(i).toString(), grid->itemText(i)});
+    }
+    const QString text = gridLine->text().trimmed();
+    const std::optional<double> step = paperGridStep(text, choices, paper);
+    if (!step) {
+      gridError(true);
+      qDebug().noquote() << QStringLiteral("Drawing grid step refused: %1, error border %2")
+                                .arg(text, gridLine->property("invalid").toBool() ? QStringLiteral("shown")
+                                                                                   : QStringLiteral("not shown"));
+      setStatus(tr("A drawing's grid step is from %1 to %2.").arg(in(kPaperGridStepMin), in(kPaperGridStepMax)),
+                true);
+      return;
+    }
+    gridError(false);
+    takeStep(*step);
+  });
+  connect(gridLine, &QLineEdit::textEdited, this, [gridError] { gridError(false); });
   m_form->addRow(tr("Grid"), grid);
   check(QStringLiteral("snap_grid"),
         tr("Views snap to the sheet's grid, annotations to their view's grid; Alt places freely"),
         tr("Snap to Grid"), "drawingDefaultSnapGrid");
+  // Line Widths (mitcad#4683): the widths of every thin, thick and extra
+  // thick line of the drawing, on the sheet, in print and in its files;
+  // Custom's own three widths under it. Standard leaves them alone.
+  const QString ownWidths = m_answer.value(QStringLiteral("line_widths")).toString(QStringLiteral("iso_128"));
+  QComboBox* widths = comboOf({{QStringLiteral("iso_128"), tr("ISO 128")},
+                               {QStringLiteral("asme_y14_2"), tr("ASME Y14.2")},
+                               {QStringLiteral("custom"), tr("Custom")}},
+                              ownWidths);
+  widths->setObjectName(QStringLiteral("drawingDefaultLineWidths"));
+  widths->setToolTip(tr("The widths of the drawing's thin, thick and extra thick lines"));
+  connect(widths, &QComboBox::currentIndexChanged, this, [send, widths, ownWidths] {
+    const QString chosen = widths->currentData().toString();
+    if (chosen != ownWidths) {
+      send(QStringLiteral("line_widths"), chosen);
+    }
+  });
+  m_form->addRow(tr("Line Widths"), widths);
+  if (ownWidths == QStringLiteral("custom")) {
+    const QString refused = tr("A line's width is from %1 to %2.").arg(in(0.05), in(2.0));
+    length(QStringLiteral("thin_width"), 0.18, 0.05, 2.0,
+           tr("The width of thin lines: dimensions, hidden edges, center lines, %1").arg(paper), refused,
+           tr("Thin Line Width (%1)").arg(paper), "drawingDefaultThinWidth");
+    length(QStringLiteral("thick_width"), 0.35, 0.05, 2.0, tr("The width of thick lines: visible edges, %1").arg(paper),
+           refused, tr("Thick Line Width (%1)").arg(paper), "drawingDefaultThickWidth");
+    length(QStringLiteral("extra_thick_width"), 0.7, 0.05, 2.0,
+           tr("The width of extra thick lines chosen with Edit Line, %1").arg(paper), refused,
+           tr("Extra Thick Line Width (%1)").arg(paper), "drawingDefaultExtraThickWidth");
+  }
 }
 
 void DrawingWorkspace::fillLinkedViewPanel(int id, const QJsonObject& json) {
@@ -3111,6 +3537,15 @@ void DrawingWorkspace::fillViewPanel(int id) {
     connect(notes, &QCheckBox::toggled, this,
             [edit](bool on) { edit(QStringLiteral("bend_notes"), on ? QStringLiteral("true") : QStringLiteral("false")); });
     m_form->addRow(tr("Bend Notes"), named(notes, "drawingViewBendNotes"));
+    // Flip (mitcad#4696): the blank seen from the other side of the
+    // body's Seen From, for this view alone; its bend lines, notes and
+    // bend tables follow.
+    auto* flip = new QCheckBox;
+    flip->setChecked(subject.value(QStringLiteral("flipped")).toBool(false));
+    flip->setToolTip(tr("Show the blank from the other side of the body's Seen From"));
+    connect(flip, &QCheckBox::toggled, this,
+            [edit](bool on) { edit(QStringLiteral("flipped"), on ? QStringLiteral("true") : QStringLiteral("false")); });
+    m_form->addRow(tr("Flip"), named(flip, "drawingViewFlatFlip"));
   } else if (type == QStringLiteral("base")) {
     const DrawingToolDef& base = *drawingTool(QStringLiteral("drawing.base_view"));
     const QJsonValue direction = json.value(QStringLiteral("direction"));
@@ -3366,11 +3801,22 @@ void DrawingWorkspace::fillViewPanel(int id) {
   }
   for (const auto& [field, label] : {std::pair{"hidden_lines", QT_TR_NOOP("Hidden Edges")},
                                      std::pair{"tangent_edges", QT_TR_NOOP("Tangent Edges")},
-                                     std::pair{"shaded", QT_TR_NOOP("Shaded")}}) {
+                                     std::pair{"shaded", QT_TR_NOOP("Shaded")},
+                                     std::pair{"edges", QT_TR_NOOP("Edges")}}) {
     const QString name = QString::fromLatin1(field);
+    // Edges applies where the view is shaded (mitcad#4621): offered only
+    // there, the panel of an unshaded view as before.
+    const bool edges = name == QStringLiteral("edges");
+    if (edges && !viewStyle.value(QStringLiteral("shaded")).toBool()) {
+      continue;
+    }
     auto* check = new QCheckBox;
     check->setObjectName(QStringLiteral("drawingViewStyle_") + name);
-    check->setChecked(viewStyle.value(name).toBool());
+    // Edges is on unless the style says otherwise.
+    check->setChecked(viewStyle.value(name).toBool(edges));
+    if (edges) {
+      check->setToolTip(edgesTip());
+    }
     // A section draws no hidden edges whatever its style (mitcad#2447):
     // the switch is off and says why. An isometric view's is its own
     // (mitcad#4116).
@@ -3383,6 +3829,20 @@ void DrawingWorkspace::fillViewPanel(int id) {
     connect(check, &QCheckBox::toggled, this,
             [edit, name](bool on) { edit(name, on ? QStringLiteral("true") : QStringLiteral("false")); });
     m_form->addRow(tr(label), check);
+  }
+  // Thread Symbols (mitcad#4690), beside Shaded: the view's own
+  // choice, off from the start in an isometric or shaded view. Only a
+  // view that sees a thread has the row (a Flat Pattern's blank and a
+  // cross-section draw none), so a design without threads keeps its
+  // panel as it was.
+  if (!flat && json.value(QStringLiteral("threaded")).toBool()) {
+    auto* symbols = new QCheckBox;
+    symbols->setChecked(json.value(QStringLiteral("thread_symbols")).toBool(true));
+    symbols->setToolTip(tr("Draws the view's threads by the drawing convention; off, as their edges show them"));
+    connect(symbols, &QCheckBox::toggled, this, [edit](bool on) {
+      edit(QStringLiteral("thread_symbols"), on ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    m_form->addRow(tr("Thread Symbols"), named(symbols, "drawingViewThreadSymbols"));
   }
   auto* label = new QLineEdit(json.value(QStringLiteral("label")).toString());
   connect(label, &QLineEdit::editingFinished, this, [edit, label, json] {
@@ -3440,6 +3900,54 @@ void DrawingWorkspace::fillViewPanel(int id) {
     connect(aligned, &QCheckBox::toggled, this,
             [edit](bool on) { edit(QStringLiteral("aligned"), on ? QStringLiteral("true") : QStringLiteral("false")); });
     m_form->addRow(tr("In Line with Its Parent"), named(aligned, "drawingViewAligned"));
+  }
+  // Inherit Break (mitcad#4712): a projected view in line with its parent
+  // takes the parent's breaks across the axis both share.
+  if (json.value(QStringLiteral("can_inherit_breaks")).toBool()) {
+    auto* inherit = new QCheckBox;
+    inherit->setChecked(json.value(QStringLiteral("inherit_breaks")).toBool());
+    inherit->setToolTip(tr("Takes its parent's breaks across the axis both views share, so that they stay in line"));
+    connect(inherit, &QCheckBox::toggled, this, [edit](bool on) {
+      edit(QStringLiteral("inherit_breaks"), on ? QStringLiteral("true") : QStringLiteral("false"));
+    });
+    m_form->addRow(tr("Inherit Break"), named(inherit, "drawingViewInheritBreak"));
+  }
+  // Its own breaks' sides as numbers (mitcad#4712): model millimeters
+  // along the break's direction from the view's origin, which a view in
+  // line with it shares.
+  const QJsonArray ownBreaks = json.value(QStringLiteral("breaks")).toArray();
+  for (qsizetype k = 0; k < ownBreaks.size(); ++k) {
+    const QJsonObject band = ownBreaks.at(k).toObject();
+    const int index = static_cast<int>(k);
+    for (const bool start : {true, false}) {
+      const QString key = start ? QStringLiteral("from") : QStringLiteral("to");
+      const QString shownSide = QString::number(band.value(key).toDouble(), 'g', 6);
+      auto* side = new QLineEdit(shownSide);
+      side->setToolTip(start ? tr("Where the band taken out starts, model millimeters from the view's origin")
+                             : tr("Where the band taken out ends, model millimeters from the view's origin"));
+      connect(side, &QLineEdit::editingFinished, this, [this, id, index, key, side, shownSide] {
+        const QString text = side->text().trimmed();
+        if (text == shownSide) {
+          return;
+        }
+        const std::optional<double> value = parsePlainNumber(text);
+        if (!value) {
+          setStatus(tr("A break's side is a place in millimeters, not %1.").arg(text), true);
+          side->setText(shownSide);
+          return;
+        }
+        const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
+                                  {QStringLiteral("drawing"), m_drawing},
+                                  {QStringLiteral("view"), id},
+                                  {QStringLiteral("edit_break"),
+                                   QJsonObject{{QStringLiteral("index"), index}, {key, *value}}}};
+        QTimer::singleShot(0, this, [this, command] { run(command); });
+      });
+      const QString label = ownBreaks.size() == 1 ? (start ? tr("Break Start (mm)") : tr("Break End (mm)"))
+                                                  : (start ? tr("Break %1 Start (mm)").arg(index + 1)
+                                                           : tr("Break %1 End (mm)").arg(index + 1));
+      m_form->addRow(label, named(side, start ? "drawingViewBreakStart" : "drawingViewBreakEnd"));
+    }
   }
   if (!json.value(QStringLiteral("breaks")).toArray().isEmpty()) {
     auto* unbreak = new QPushButton(tr("Remove Breaks"));
@@ -3927,11 +4435,11 @@ void DrawingWorkspace::picked(ToolPicks picks) {
     }
   }
   // An annotation's tool: the model's picks the workspace found, on their
-  // view; a dialog for what its options leave out. A line or an arc drawn
-  // outside the model (mitcad#729) keeps its tool for the next one too.
-  const bool annotating = m_tool->pick == SheetPick::Picks || m_tool->pick == SheetPick::Segment ||
-                          m_tool->pick == SheetPick::ArcPoints || m_tool->id == QStringLiteral("drawing.text") ||
-                          m_tool->id == QStringLiteral("drawing.hatch");
+  // view; a dialog for what its options leave out. A line, an arc, a
+  // circle or a rectangle drawn outside the model (mitcad#729, mitcad#4685)
+  // keeps its tool for the next one too.
+  const bool annotating = m_tool->pick == SheetPick::Picks || drawsOutside(m_tool->pick) ||
+                          m_tool->id == QStringLiteral("drawing.text") || m_tool->id == QStringLiteral("drawing.hatch");
   // One pick of the Dimension tool's Auto placed (mitcad#1272): a click on
   // another edge, circle or corner is its second pick, not its place.
   if (m_tool->pick == SheetPick::Picks && !picks.points.isEmpty() && secondPick(picks.points.last())) {
@@ -3987,10 +4495,10 @@ void DrawingWorkspace::picked(ToolPicks picks) {
     }
   }
   QJsonObject command = m_tool->command(m_drawing, m_sheet, picks, options);
-  // A Line's or an Arc's points in a view refer to the points of the model
-  // they snapped to (mitcad#3323).
+  // A Line's, an Arc's, a Circle's or a Rectangle's points in a view refer
+  // to the points of the model they snapped to (mitcad#3323, mitcad#4685).
   command = withPointRefs(command, picks, m_snapped);
-  if (m_tool->pick == SheetPick::Segment || m_tool->pick == SheetPick::ArcPoints) {
+  if (drawsOutside(m_tool->pick)) {
     m_snapped.clear();
   }
   // A dimension goes where it snaps to the spacing of the one before, or
@@ -4501,6 +5009,18 @@ void DrawingWorkspace::addWanted(QJsonObject& query, const QHash<QString, QStrin
   // with no tool active (mitcad#3954, mitcad#4103).
   if (snapsToPoints(m_tool) || m_sheetView->draggingCutLine()) {
     query.insert(QStringLiteral("want"), QStringLiteral("snap"));
+    // A Break's sides (mitcad#4712): the sides of the bands its parent
+    // takes out first, then the view's points, then the grid while Snap
+    // to Grid is on.
+    if (m_tool != nullptr && m_tool->id == QStringLiteral("drawing.break")) {
+      const QString direction = options.value(QStringLiteral("direction"));
+      query.insert(QStringLiteral("break"), direction.isEmpty() ? QStringLiteral("horizontal") : direction);
+    }
+    // Line's, Arc's, Circle's and Rectangle's clicks snap to circles' and
+    // arcs' quadrants too (mitcad#4685); Section View's and Break's as before.
+    if (m_tool != nullptr && drawsOutside(m_tool->pick) && !m_sheetView->draggingCutLine()) {
+      query.insert(QStringLiteral("quadrants"), true);
+    }
     return;
   }
   if (m_tool == nullptr || m_tool->annotationType == nullptr) {
@@ -4663,6 +5183,131 @@ std::optional<QPointF> DrawingWorkspace::snapPoint(int view, const QPointF& at) 
   return snapped;
 }
 
+std::optional<QPointF> DrawingWorkspace::gridPoint(int view, QPointF at, const QString& along) {
+  // Not while a job computes the model (mitcad#753): as clicked.
+  if (!m_snapGrid || !isOpen() || m_host.modelBusy()) {
+    return std::nullopt;
+  }
+  QJsonObject point{{QStringLiteral("drawing"), m_drawing}, {QStringLiteral("at"), QJsonArray{at.x(), at.y()}}};
+  if (view > 0) {
+    point.insert(QStringLiteral("view"), view);
+  }
+  if (!along.isEmpty()) {
+    point.insert(QStringLiteral("along"), along);
+  }
+  QJsonObject answer;
+  try {
+    answer = m_host.model().queryObject(
+        {{QStringLiteral("query"), QStringLiteral("drawing_snap")}, {QStringLiteral("point"), point}});
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+  const QJsonArray to = answer.value(QStringLiteral("at")).toArray();
+  if (!answer.value(QStringLiteral("snapped")).toBool() || to.size() != 2) {
+    return std::nullopt;
+  }
+  return QPointF(to.at(0).toDouble(), to.at(1).toDouble());
+}
+
+std::optional<QPointF> DrawingWorkspace::gridClick(int view, const QPointF& at) {
+  if (!m_snapGrid || m_tool == nullptr) {
+    return std::nullopt;
+  }
+  const QString& id = m_tool->id;
+  if (id == QStringLiteral("drawing.line") || id == QStringLiteral("drawing.arc")) {
+    // Drawn In the View Clicked: on that view's grid, so that it keeps its
+    // place on it as the view moves; On the Sheet: on the sheet's.
+    const bool inView = optionValue(*m_tool, m_options.value(id), QStringLiteral("attach")) == QStringLiteral("view");
+    return gridPoint(inView && view > 0 ? view : 0, at, QString());
+  }
+  if (id == QStringLiteral("drawing.break")) {
+    if (view <= 0) {
+      return std::nullopt;
+    }
+    // A side of a band the view's parent takes out snaps before the grid
+    // (mitcad#4712), so that a view in line with it is broken at the same
+    // place of the model.
+    if (isOpen() && !m_host.modelBusy()) {
+      if (const std::optional<QJsonObject> answer = askPick(view, at);
+          answer && answer->value(QStringLiteral("seen")).toString() == QStringLiteral("break_side")) {
+        const QJsonArray side = answer->value(QStringLiteral("at")).toArray();
+        if (side.size() == 2) {
+          return QPointF(side.at(0).toDouble(), side.at(1).toDouble());
+        }
+      }
+    }
+    return gridPoint(0, at, breakAxis());
+  }
+  if (id == QStringLiteral("drawing.detail_view")) {
+    return gridPoint(0, at, QString());
+  }
+  return std::nullopt;
+}
+
+QString DrawingWorkspace::breakAxis() const {
+  // A view turned a quarter has its breaks carried into its turned frame:
+  // Horizontal is the sheet's x on every view.
+  const QString direction = m_tool != nullptr && m_tool->id == QStringLiteral("drawing.break")
+                                ? optionValue(*m_tool, m_options.value(m_tool->id), QStringLiteral("direction"))
+                                : QStringLiteral("horizontal");
+  return direction == QStringLiteral("vertical") ? QStringLiteral("y") : QStringLiteral("x");
+}
+
+bool DrawingWorkspace::pickRefused(const ToolPicks& picks, const QPointF& next) {
+  if (m_tool == nullptr || picks.points.isEmpty()) {
+    return false;
+  }
+  const QPointF first = picks.points.first();
+  if (m_tool->id == QStringLiteral("drawing.break")) {
+    const bool alongX = breakAxis() == QStringLiteral("x");
+    if (std::abs(alongX ? next.x() - first.x() : next.y() - first.y()) > 1e-6) {
+      return false;
+    }
+    m_host.showStatus(tr("Both sides of the band are at the same place: click the other side elsewhere."),
+                      NoticeLevel::Hint);
+    return true;
+  }
+  if (m_tool->id == QStringLiteral("drawing.detail_view")) {
+    if (std::hypot(next.x() - first.x(), next.y() - first.y()) > 1e-6) {
+      return false;
+    }
+    m_host.showStatus(tr("The edge is on the middle of the detail: click the edge elsewhere."), NoticeLevel::Hint);
+    return true;
+  }
+  return false;
+}
+
+std::optional<QPointF> DrawingWorkspace::labelAnchor(int view, int letter) const {
+  const SheetView* shown = m_sheetView->view(view);
+  if (shown == nullptr) {
+    return std::nullopt;
+  }
+  // As the model draws it: a label's middle of its baseline, a letter's
+  // place.
+  const QJsonArray anchor = letter < 0
+                                ? shown->json.value(QStringLiteral("label_at")).toArray()
+                                : shown->json.value(QStringLiteral("letter_at")).toArray().at(letter).toArray();
+  if (anchor.size() != 2) {
+    return std::nullopt;
+  }
+  return QPointF(anchor.at(0).toDouble(), anchor.at(1).toDouble());
+}
+
+std::optional<QPointF> DrawingWorkspace::labelSnap(int view, int letter, QPointF delta, bool freely) {
+  if (!m_snapGrid || freely) {
+    return std::nullopt;
+  }
+  const std::optional<QPointF> from = labelAnchor(view, letter);
+  if (!from) {
+    return std::nullopt;
+  }
+  const std::optional<QPointF> to = gridPoint(0, *from + delta, QString());
+  if (!to) {
+    return std::nullopt;
+  }
+  return *to - *from;
+}
+
 void DrawingWorkspace::pickRequested(int view, QPointF at) {
   // Re-attach's click (mitcad#3643).
   if (reattachPick(view, at)) {
@@ -4815,6 +5460,9 @@ void DrawingWorkspace::annotationMoved(int annotation, QPointF delta) {
   m_snapPending = false;
   m_loggedSnap.clear();
   const SheetAnnotation* dragged = m_sheetView->annotation(annotation);
+  // The drop's time to the screen (mitcad#4659): "Drawing balloon drop
+  // shown in <ms> ms".
+  m_sheetView->markEdit(QStringLiteral("%1 drop").arg(dragged != nullptr ? dragged->type : QStringLiteral("annotation")));
   if (dragged != nullptr && spacedType(dragged->type)) {
     const bool freely = DrawingSheetView::dragsFreely(m_sheetView->releaseModifiers());
     QJsonObject placed;
@@ -4852,6 +5500,18 @@ void DrawingWorkspace::annotationMoved(int annotation, QPointF delta) {
     if (askSnap(command, freely, &placed)) {
       command.insert(QStringLiteral("move"), placed.value(QStringLiteral("move")));
       qDebug().noquote() << QStringLiteral("Drawing annotation moved: %1 %2").arg(dragged->type, placedText(placed, freely));
+      // A balloon shows where it is dropped until the sheet comes
+      // (mitcad#4659), not where the last snap of the drag saw it.
+      if (previewedType(dragged->type)) {
+        m_sheetView->setDraggedCallout(placed.value(QStringLiteral("preview")).toObject());
+      }
+    }
+  } else if (dragged != nullptr && previewedType(dragged->type)) {
+    // A balloon off the grid goes where it is dropped (mitcad#4558); its
+    // preview there until the sheet comes (mitcad#4659).
+    QJsonObject placed;
+    if (askSnap(command, true, &placed)) {
+      m_sheetView->setDraggedCallout(placed.value(QStringLiteral("preview")).toObject());
     }
   }
   if (!run(command)) {
@@ -4878,6 +5538,17 @@ void DrawingWorkspace::annotationTipMoved(int annotation, QPointF delta) {
     qDebug().noquote() << QStringLiteral("Drawing annotation %1 tip not moved: %2").arg(annotation).arg(warning);
     m_sheetView->setHint(mitcad::modelMessage(userText(warning)));
   }
+}
+
+void DrawingWorkspace::tableColumnResized(int annotation, const QString& column, double width) {
+  // To a tenth of a millimetre, as Column Width (mm) shows it.
+  const double rounded = std::round(width * 10.0) / 10.0;
+  run({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
+       {QStringLiteral("drawing"), m_drawing},
+       {QStringLiteral("annotation"), annotation},
+       {QStringLiteral("table"),
+        QJsonObject{{QStringLiteral("column_formats"),
+                     QJsonObject{{column, QJsonObject{{QStringLiteral("width"), rounded}}}}}}}});
 }
 
 void DrawingWorkspace::deleteAnnotation(int annotation) {
@@ -4961,33 +5632,184 @@ void DrawingWorkspace::editAnnotation(const QJsonObject& command) {
   QTimer::singleShot(0, this, [this, command] { run(command); });
 }
 
+bool DrawingWorkspace::canReattach(const SheetAnnotation* shown) {
+  // On a view and drawn from its picks (mitcad#4574): not a table, nor a
+  // line, an arc, a text or a hatch drawn on the sheet.
+  if (shown == nullptr || shown->view == 0) {
+    return false;
+  }
+  static const QStringList kNot{QStringLiteral("parts_list"), QStringLiteral("hole_table"),
+                                QStringLiteral("bend_table"), QStringLiteral("line"),
+                                QStringLiteral("arc"),        QStringLiteral("text"),
+                                QStringLiteral("hatch")};
+  return !kNot.contains(shown->type) && !shown->json.value(QStringLiteral("picks")).toArray().isEmpty();
+}
+
 void DrawingWorkspace::startReattach(int id) {
   const SheetAnnotation* shown = m_sheetView->annotation(id);
-  if (shown == nullptr || shown->view == 0) {
+  if (!canReattach(shown)) {
     return;
   }
   const QJsonArray picks = shown->json.value(QStringLiteral("picks")).toArray();
-  int gone = -1;
-  for (int i = 0; i < picks.size() && gone < 0; ++i) {
-    if (compact(picks.at(i).toObject()).contains(QStringLiteral(":replaced("))) {
-      gone = i;
-    }
-  }
-  if (gone < 0) {
-    return;
-  }
   const QString type = shown->type;
   const int view = shown->view;
+  // A pick that names geometry a linked design no longer has first
+  // (mitcad#3643); of one broken otherwise, the first its view no longer
+  // finds (mitcad#4574: its design changed); else the first.
+  int first = gonePick(picks);
+  for (qsizetype i = 0; first < 0 && shown->broken && i < picks.size(); ++i) {
+    if (pickMarks(view, picks.at(i)).isEmpty()) {
+      first = static_cast<int>(i);
+    }
+  }
+  first = std::max(first, 0);
   setTool(nullptr);
   m_reattach = id;
-  m_reattachIndex = gone;
+  m_reattachFirst = first;
+  m_reattachIndex = first;
   m_reattachView = view;
   m_reattachType = type;
+  m_reattachPicks = picks;
+  m_reattachChanged = false;
   m_sheetView->setPick(SheetPick::Picks, false);
-  m_sheetView->setHint(tr("Re-attach %1 %2: click the edge, circle or corner it should use (Esc: cancel)")
-                           .arg(annotationName(type))
-                           .arg(id));
-  qDebug().noquote() << QStringLiteral("Drawing Re-attach: annotation %1, pick %2 on view %3").arg(id).arg(gone).arg(view);
+  // Its Enter and Esc go to the sheet, not to the panel's button.
+  m_sheetView->setFocus(Qt::OtherFocusReason);
+  qDebug().noquote() << QStringLiteral("Drawing Re-attach: annotation %1 from pick %2 of %3 on view %4")
+                            .arg(id)
+                            .arg(first + 1)
+                            .arg(picks.size())
+                            .arg(view);
+  askReattachPick();
+}
+
+void DrawingWorkspace::askReattachPick() {
+  if (m_reattach == 0) {
+    return;
+  }
+  const int count = static_cast<int>(m_reattachPicks.size());
+  const QString name = annotationName(m_reattachType);
+  if (count > 1) {
+    m_sheetView->setHint(tr("Re-attach %1 %2: click the edge, circle or corner for pick %3 of %4 "
+                            "(Enter: keep it, Esc: cancel)")
+                             .arg(name)
+                             .arg(m_reattach)
+                             .arg(m_reattachIndex + 1)
+                             .arg(count));
+  } else {
+    m_sheetView->setHint(tr("Re-attach %1 %2: click the edge, circle or corner it should use (Esc: cancel)")
+                             .arg(name)
+                             .arg(m_reattach));
+  }
+  // The pick asked for, marked where its view shows it now; a broken one
+  // has no place to mark.
+  const QJsonArray items = pickMarks(m_reattachView, m_reattachPicks.at(m_reattachIndex));
+  m_sheetView->setPickMarks(items);
+  qDebug().noquote() << QStringLiteral("Drawing Re-attach asks pick %1 of %2 of annotation %3: %4")
+                            .arg(m_reattachIndex + 1)
+                            .arg(count)
+                            .arg(m_reattach)
+                            .arg(items.isEmpty() ? QStringLiteral("not shown") : QStringLiteral("marked"));
+}
+
+QJsonArray DrawingWorkspace::pickMarks(int view, const QJsonValue& pick) {
+  if (!pick.isObject()) {
+    return {};
+  }
+  try {
+    const QJsonObject answer =
+        m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("drawing_pick")},
+                                    {QStringLiteral("drawing"), m_drawing},
+                                    {QStringLiteral("sheet"), m_sheet},
+                                    {QStringLiteral("view"), view},
+                                    {QStringLiteral("pick"), pick}});
+    return answer.value(QStringLiteral("items")).toArray();
+  } catch (const std::exception& e) {
+    qDebug().noquote() << QStringLiteral("Drawing pick not shown: %1").arg(QString::fromUtf8(e.what()));
+  }
+  return {};
+}
+
+void DrawingWorkspace::keepReattachPick() {
+  if (m_reattach == 0) {
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Drawing Re-attach keeps pick %1 of annotation %2")
+                            .arg(m_reattachIndex + 1)
+                            .arg(m_reattach);
+  nextReattachPick();
+}
+
+void DrawingWorkspace::nextReattachPick() {
+  if (m_reattach == 0) {
+    return;
+  }
+  // In turn from the one asked first, around to the one before it.
+  const int count = static_cast<int>(m_reattachPicks.size());
+  const int next = (m_reattachIndex + 1) % std::max(count, 1);
+  if (next == m_reattachFirst) {
+    finishReattach();
+    return;
+  }
+  m_reattachIndex = next;
+  askReattachPick();
+}
+
+void DrawingWorkspace::finishReattach() {
+  const int id = m_reattach;
+  const QJsonArray picks = m_reattachPicks;
+  const bool changed = m_reattachChanged;
+  const bool balloon = m_reattachType == QStringLiteral("balloon");
+  const int last = m_reattachIndex;
+  if (!changed) {
+    // Every pick kept: nothing to write, no undo step.
+    qDebug().noquote() << QStringLiteral("Drawing Re-attach: annotation %1 unchanged").arg(id);
+    endReattach();
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Drawing Re-attach: annotation %1 picks %2").arg(id).arg(compact(picks));
+  // Its picks alone, one undo step: its format, tolerance, place and texts
+  // stay.
+  const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
+                            {QStringLiteral("drawing"), m_drawing},
+                            {QStringLiteral("annotation"), id},
+                            {QStringLiteral("picks"), picks}};
+  // Set before: the sheet may be drawn again within the command.
+  m_reattachBalloon = balloon ? id : 0;
+  if (run(command)) {
+    endReattach();
+    return;
+  }
+  m_reattachBalloon = 0;
+  // Refused (mitcad#4574): the status bar says why (run); the last pick
+  // is asked again, the others as clicked.
+  if (m_reattach == id && last >= 0) {
+    m_reattachIndex = last;
+    askReattachPick();
+  }
+}
+
+void DrawingWorkspace::sayReattachedBalloon() {
+  const int id = m_reattachBalloon;
+  if (id == 0) {
+    return;
+  }
+  const SheetAnnotation* shown = m_sheetView->annotation(id);
+  if (shown == nullptr) {
+    return;
+  }
+  m_reattachBalloon = 0;
+  const QString number = shown->label.trimmed();
+  const bool unknown = number.isEmpty() || number == QStringLiteral("?");
+  qDebug().noquote() << QStringLiteral("Drawing Re-attach: balloon %1 shows item %2")
+                            .arg(id)
+                            .arg(unknown ? QStringLiteral("none") : number);
+  if (unknown) {
+    m_host.showStatus(tr("Balloon %1 is re-attached; no Bill of Materials lists what it points at.").arg(id),
+                      NoticeLevel::Warning);
+  } else {
+    m_host.showStatus(tr("Balloon %1 is re-attached and now shows item %2.").arg(id).arg(number),
+                      NoticeLevel::Success);
+  }
 }
 
 void DrawingWorkspace::endReattach() {
@@ -4999,6 +5821,9 @@ void DrawingWorkspace::endReattach() {
   m_reattachIndex = -1;
   m_reattachView = 0;
   m_reattachType.clear();
+  m_reattachPicks = QJsonArray();
+  m_reattachChanged = false;
+  m_sheetView->setPickMarks(QJsonArray());
   m_sheetView->setPick(SheetPick::None, false);
   showHint();
 }
@@ -5028,14 +5853,33 @@ bool DrawingWorkspace::reattachPick(int view, QPointF at) {
   }
   const QJsonValue pick = answer.value(QStringLiteral("pick"));
   if (!pick.isObject()) {
-    m_host.showStatus(tr("Nothing to pick there: click an edge, a circle or a corner of the view."),
-                      NoticeLevel::Hint);
+    // Nothing its type takes there (mitcad#4574): what it takes, in words;
+    // the same pick is asked again.
+    const QString& type = m_reattachType;
+    const QString why =
+        type == QStringLiteral("angle")
+            ? tr("An angle takes a straight edge or line there: click one of the view.")
+        : type == QStringLiteral("radius") || type == QStringLiteral("diameter")
+            ? tr("It takes a circle, an arc or a rounded face: click one of the view.")
+            : tr("Nothing to pick there: click an edge, a circle or a corner of the view.");
+    qDebug().noquote() << QStringLiteral("Drawing Re-attach: nothing for pick %1 of annotation %2 there")
+                              .arg(m_reattachIndex + 1)
+                              .arg(m_reattach);
+    m_host.showStatus(why, NoticeLevel::Hint);
     return true;
   }
-  const int id = m_reattach;
-  const int index = m_reattachIndex;
-  endReattach();
-  reattachTo(id, index, pick.toObject());
+  // The asked pick replaced (mitcad#4574); the next one asked, or all
+  // written after the last.
+  if (m_reattachIndex >= 0 && m_reattachIndex < m_reattachPicks.size()) {
+    m_reattachPicks.replace(m_reattachIndex, pick);
+    m_reattachChanged = true;
+    qDebug().noquote() << QStringLiteral("Drawing Re-attach pick %1 of annotation %2: %3")
+                              .arg(m_reattachIndex + 1)
+                              .arg(m_reattach)
+                              .arg(compact(pick.toObject()));
+  }
+  // After the click's own events: the edit refreshes the sheet.
+  QTimer::singleShot(0, this, [this] { nextReattachPick(); });
   return true;
 }
 
@@ -5064,7 +5908,7 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
   }
   const QJsonObject json = shown->json;
   const QString type = shown->type;
-  m_panelTitle->setText(tr("%1 %2").arg(annotationName(type)).arg(id));
+  m_panelTitle->setText(tr("%1 %2").arg(annotationName(type, json)).arg(id));
   const auto named = [](QWidget* widget, const char* name) {
     widget->setObjectName(QString::fromLatin1(name));
     return widget;
@@ -5077,24 +5921,26 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
     why->setWordWrap(true);
     setWarningStyleSheet(why); // a broken annotation is a warning (mitcad#852 S1)
     m_form->addRow(why);
-    // Re-attach (mitcad#3643): a pick that names geometry a linked design
-    // no longer has takes another, the annotation's settings kept; the
-    // geometry at its place among the linked part's faces is offered when
-    // the update proposed it.
+  } else if (!shown->label.isEmpty()) {
+    auto* value = new QLabel(shown->label);
+    value->setWordWrap(true);
+    m_form->addRow(tr("Shows"), named(value, "drawingAnnotationValue"));
+  }
+  // Re-attach (mitcad#3643, mitcad#4574): every annotation on a view drawn
+  // from its picks, healthy or broken, takes other picks, its settings
+  // kept; for a pick that names geometry a linked design no longer has,
+  // the geometry at its place among the linked part's faces is offered
+  // when the update proposed it.
+  if (canReattach(shown)) {
+    auto* reattach = new QPushButton(tr("Re-attach…"));
+    reattach->setToolTip(tr("Click the geometry it should use instead; its settings stay"));
+    // After the click: starting it fills the panel again.
+    connect(reattach, &QPushButton::clicked, this,
+            [this, id] { QTimer::singleShot(0, this, [this, id] { startReattach(id); }); });
+    m_form->addRow(named(reattach, "drawingAnnotationReattach"));
     const QJsonArray picks = json.value(QStringLiteral("picks")).toArray();
-    int gone = -1;
-    for (int i = 0; i < picks.size() && gone < 0; ++i) {
-      if (compact(picks.at(i).toObject()).contains(QStringLiteral(":replaced("))) {
-        gone = i;
-      }
-    }
+    const int gone = shown->broken ? gonePick(picks) : -1;
     if (gone >= 0) {
-      auto* reattach = new QPushButton(tr("Re-attach…"));
-      reattach->setToolTip(tr("Click the geometry it should use instead; its settings stay"));
-      // After the click: starting it fills the panel again.
-      connect(reattach, &QPushButton::clicked, this,
-              [this, id] { QTimer::singleShot(0, this, [this, id] { startReattach(id); }); });
-      m_form->addRow(named(reattach, "drawingAnnotationReattach"));
       QJsonValue proposed;
       try {
         proposed = m_host.model()
@@ -5116,10 +5962,6 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
                                 .arg(proposed.isObject() ? QStringLiteral("proposed %1").arg(compact(proposed.toObject()))
                                                          : QStringLiteral("nothing proposed"));
     }
-  } else if (!shown->label.isEmpty()) {
-    auto* value = new QLabel(shown->label);
-    value->setWordWrap(true);
-    m_form->addRow(tr("Shows"), named(value, "drawingAnnotationValue"));
   }
   // Hidden, or on a hidden view (mitcad#2620): chosen in the Drawings
   // card, it is not on the sheet; Show on Sheet draws it (its view) again.
@@ -5128,7 +5970,7 @@ void DrawingWorkspace::fillAnnotationPanel(int id) {
     addHiddenRow(own ? tr("Hidden: it is not on the sheet.") : tr("Its view is hidden: it is not on the sheet."),
                  own ? 0 : shown->view, own ? id : 0);
   }
-  const QString what = tr("%1 %2").arg(annotationName(type)).arg(id);
+  const QString what = tr("%1 %2").arg(annotationName(type, json)).arg(id);
   const bool dimension = type == QStringLiteral("linear") || type == QStringLiteral("angle") ||
                          type == QStringLiteral("radius") || type == QStringLiteral("diameter") ||
                          type == QStringLiteral("ordinate");
@@ -5721,12 +6563,13 @@ void DrawingWorkspace::fillTablePanel(int id, const QJsonObject& json) {
       box->setToolTip(identityHint);
     }
     const QString key = entry.first;
-    connect(box, &QCheckBox::toggled, this, [this, field, shown, available, key, box](bool on) {
-      QStringList next;
-      for (const QPair<QString, QString>& other : available) {
-        if (other.first == key ? on : shown.contains(other.first)) {
-          next << other.first;
-        }
+    connect(box, &QCheckBox::toggled, this, [this, field, shown, key, box](bool on) {
+      // The shown columns keep their order; one shown again goes last
+      // (mitcad#4704).
+      QStringList next = shown;
+      next.removeAll(key);
+      if (on) {
+        next << key;
       }
       if (next.isEmpty()) {
         const QSignalBlocker block(box);
@@ -5764,29 +6607,45 @@ void DrawingWorkspace::fillTablePanel(int id, const QJsonObject& json) {
     const QStringList listOwn = {QStringLiteral("item"),        QStringLiteral("quantity"),
                                  QStringLiteral("name"),        QStringLiteral("part_number"),
                                  QStringLiteral("description"), QStringLiteral("material")};
-    QStringList own;
     QStringList properties;
     for (const QString& column : std::as_const(shown)) {
-      (listOwn.contains(column) ? own : properties) << column;
+      if (!listOwn.contains(column)) {
+        properties << column;
+      }
     }
     auto* more = new QLineEdit(properties.join(QStringLiteral(", ")));
     more->setObjectName(QStringLiteral("drawingTableMoreColumns"));
     more->setPlaceholderText(tr("Property names"));
     const QString before = more->text();
-    connect(more, &QLineEdit::editingFinished, this, [field, more, own, before] {
+    connect(more, &QLineEdit::editingFinished, this, [field, more, shown, listOwn, before] {
       if (more->text() == before) {
         return;
       }
-      QStringList next = own;
+      QStringList typed;
       for (const QString& key : more->text().split(QLatin1Char(','), Qt::SkipEmptyParts)) {
-        if (!key.trimmed().isEmpty() && !next.contains(key.trimmed())) {
-          next << key.trimmed();
+        if (!key.trimmed().isEmpty() && !typed.contains(key.trimmed())) {
+          typed << key.trimmed();
+        }
+      }
+      // The columns that stay keep their order (mitcad#4704: the list's
+      // own and the property columns mixed as Column Order left them); a
+      // property column typed anew goes last.
+      QStringList next;
+      for (const QString& column : shown) {
+        if (listOwn.contains(column) || typed.contains(column)) {
+          next << column;
+        }
+      }
+      for (const QString& key : std::as_const(typed)) {
+        if (!next.contains(key)) {
+          next << key;
         }
       }
       field(QStringLiteral("columns"), next.join(QLatin1Char(',')));
     });
     m_form->addRow(tr("More Columns"), more);
   }
+  fillTableColumnsPanel(id, json, shown);
   // The sort: by a column, either way.
   QComboBox* sort = comboOf(available, json.value(QStringLiteral("sort")).toString());
   sort->setObjectName(QStringLiteral("drawingTableSort"));
@@ -5857,6 +6716,216 @@ void DrawingWorkspace::fillTablePanel(int id, const QJsonObject& json) {
     }
   });
   m_form->addRow(tr("Title"), heading);
+}
+
+void DrawingWorkspace::fillTableColumnsPanel(int id, const QJsonObject& json, const QStringList& shown) {
+  const QJsonObject table = json.value(QStringLiteral("table")).toObject();
+  const QJsonObject formats = table.value(QStringLiteral("column_formats")).toObject();
+  // Each column's header as the sheet shows it and its own.
+  QHash<QString, QString> headers;
+  QHash<QString, QString> ownHeaders;
+  for (const QJsonValue& value : json.value(QStringLiteral("available")).toArray()) {
+    const QJsonObject column = value.toObject();
+    const QString key = column.value(QStringLiteral("column")).toString();
+    headers.insert(key, column.value(QStringLiteral("header")).toString());
+    ownHeaders.insert(key, column.value(QStringLiteral("default_header")).toString(headers.value(key)));
+  }
+  // The column selected stays selected while the panel is filled again
+  // after an edit; the first one for another table.
+  if (m_tableColumnAnnotation != id || !shown.contains(m_tableColumn)) {
+    m_tableColumnAnnotation = id;
+    m_tableColumn = shown.isEmpty() ? QString() : shown.first();
+  }
+  m_sheetView->setTableColumn(id, m_tableColumn);
+
+  // Column Order: the shown columns, Move Up and Move Down stacked beside
+  // them (docs/ui-conventions.md "A parameter form": an order list).
+  auto* order = new RowsList(static_cast<int>(std::min<qsizetype>(std::max<qsizetype>(shown.size(), 1), 6)));
+  order->setObjectName(QStringLiteral("drawingTableColumnOrder"));
+  order->setToolTip(tr("The shown columns in their order on the sheet"));
+  for (const QString& key : shown) {
+    auto* item = new QListWidgetItem(headers.value(key, key), order);
+    item->setData(Qt::UserRole, key);
+    item->setToolTip(ownHeaders.value(key, key));
+  }
+  auto* up = new QPushButton(tr("Move Up"));
+  up->setObjectName(QStringLiteral("drawingTableColumnUp"));
+  auto* down = new QPushButton(tr("Move Down"));
+  down->setObjectName(QStringLiteral("drawingTableColumnDown"));
+  auto* orderRow = new QWidget;
+  // Named, so that the panel logs the places of its rows and buttons
+  // (mitcad#4758).
+  orderRow->setObjectName(QStringLiteral("drawingTableColumnOrderRow"));
+  // As high as its list and never higher: the stretch under Move Down made
+  // the row grow with the room the panel's page has (291 px high, its list
+  // in its middle and its buttons at its top, mitcad#4758).
+  orderRow->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+  auto* orderLayout = new QHBoxLayout(orderRow);
+  orderLayout->setContentsMargins(0, 0, 0, 0);
+  orderLayout->setSpacing(8);
+  // The row never lower than the list and its buttons need (its least size
+  // set on the row itself, which the panel's form keeps).
+  orderLayout->setSizeConstraint(QLayout::SetMinimumSize);
+  orderLayout->addWidget(order, 1, Qt::AlignTop);
+  auto* moves = new QVBoxLayout;
+  moves->setContentsMargins(0, 0, 0, 0);
+  moves->setSpacing(4);
+  for (QPushButton* button : {up, down}) {
+    // A click leaves the keyboard in the list whose row it moves.
+    button->setFocusPolicy(Qt::TabFocus);
+    button->setAutoDefault(false);
+    moves->addWidget(button);
+  }
+  orderLayout->addLayout(moves);
+  orderLayout->setAlignment(moves, Qt::AlignTop);
+  // Its label above it and the list with its buttons across the panel: in
+  // the narrow panel the list beside a label and the buttons was narrower
+  // than its rows' text (mitcad#4758).
+  m_form->addRow(new QLabel(tr("Column Order")));
+  m_form->addRow(orderRow);
+  const auto move = [this, id, shown](int by) {
+    const qsizetype at = shown.indexOf(m_tableColumn);
+    const qsizetype to = at + by;
+    if (at < 0 || to < 0 || to >= shown.size()) {
+      return;
+    }
+    QStringList next = shown;
+    next.swapItemsAt(at, to);
+    qDebug().noquote() << QStringLiteral("Drawing table %1 column %2 moved to %3").arg(id).arg(m_tableColumn).arg(to + 1);
+    editAnnotation(annotationEdit(m_drawing, id, QStringLiteral("columns"), next.join(QLatin1Char(','))));
+  };
+  connect(up, &QPushButton::clicked, this, [move] { move(-1); });
+  connect(down, &QPushButton::clicked, this, [move] { move(1); });
+
+  // The selected column's own fields, under the list so that they fit a
+  // narrow panel.
+  auto* columnHeader = new QLineEdit;
+  columnHeader->setObjectName(QStringLiteral("drawingTableColumnHeader"));
+  columnHeader->setToolTip(tr("Empty: the column's own header"));
+  m_form->addRow(tr("Column Header"), columnHeader);
+  auto* columnWidth = new QLineEdit;
+  columnWidth->setObjectName(QStringLiteral("drawingTableColumnWidth"));
+  columnWidth->setPlaceholderText(tr("Auto"));
+  columnWidth->setToolTip(tr("Auto: as wide as its widest text; with a width its texts wrap"));
+  m_form->addRow(tr("Column Width (mm)"), columnWidth);
+  QComboBox* align = comboOf({{QStringLiteral("left"), tr("Left")},
+                              {QStringLiteral("center"), tr("Center")},
+                              {QStringLiteral("right"), tr("Right")}},
+                             QStringLiteral("left"));
+  align->setObjectName(QStringLiteral("drawingTableColumnAlignment"));
+  align->setToolTip(tr("Where the column's header and cells sit in their cells"));
+  m_form->addRow(tr("Alignment"), align);
+  const auto showColumn = [formats, ownHeaders, columnHeader, columnWidth, align, up, down, shown](const QString& key) {
+    const QJsonObject own = formats.value(key).toObject();
+    const QSignalBlocker blockHeader(columnHeader);
+    const QSignalBlocker blockWidth(columnWidth);
+    const QSignalBlocker blockAlign(align);
+    columnHeader->setText(own.value(QStringLiteral("header")).toString());
+    columnHeader->setPlaceholderText(ownHeaders.value(key, key));
+    const QJsonValue width = own.value(QStringLiteral("width"));
+    columnWidth->setText(width.isDouble() ? QString::number(width.toDouble(), 'g', 6) : QString());
+    align->setCurrentIndex(std::max(0, align->findData(own.value(QStringLiteral("align")).toString(QStringLiteral("left")))));
+    const qsizetype at = shown.indexOf(key);
+    for (QWidget* field : {static_cast<QWidget*>(columnHeader), static_cast<QWidget*>(columnWidth),
+                           static_cast<QWidget*>(align)}) {
+      field->setEnabled(at >= 0);
+    }
+    up->setEnabled(at > 0);
+    down->setEnabled(at >= 0 && at + 1 < shown.size());
+  };
+  showColumn(m_tableColumn);
+  {
+    const QSignalBlocker block(order);
+    order->setCurrentRow(static_cast<int>(shown.indexOf(m_tableColumn)));
+  }
+  connect(order, &QListWidget::currentRowChanged, this, [this, id, order, showColumn](int row) {
+    const QListWidgetItem* item = order->item(row);
+    if (item == nullptr) {
+      return;
+    }
+    m_tableColumn = item->data(Qt::UserRole).toString();
+    m_sheetView->setTableColumn(id, m_tableColumn);
+    qDebug().noquote() << QStringLiteral("Drawing table %1 column %2 selected").arg(id).arg(m_tableColumn);
+    showColumn(m_tableColumn);
+  });
+  // An edit of the selected column's formatting, by its key.
+  const auto formatEdit = [this, id](const QString& name, const QJsonValue& value) {
+    if (m_tableColumn.isEmpty()) {
+      return;
+    }
+    editAnnotation({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
+                    {QStringLiteral("drawing"), m_drawing},
+                    {QStringLiteral("annotation"), id},
+                    {QStringLiteral("table"),
+                     QJsonObject{{QStringLiteral("column_formats"),
+                                  QJsonObject{{m_tableColumn, QJsonObject{{name, value}}}}}}}});
+  };
+  connect(columnHeader, &QLineEdit::editingFinished, this, [this, formats, columnHeader, formatEdit] {
+    const QString before =
+        formats.value(m_tableColumn).toObject().value(QStringLiteral("header")).toString();
+    // As typed, its case and accents kept; empty: the column's own.
+    const QString text = columnHeader->text().trimmed();
+    if (text == before) {
+      return;
+    }
+    formatEdit(QStringLiteral("header"), text.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(text));
+  });
+  connect(columnWidth, &QLineEdit::editingFinished, this, [this, formats, columnWidth, formatEdit] {
+    const QJsonValue own = formats.value(m_tableColumn).toObject().value(QStringLiteral("width"));
+    const QString before = own.isDouble() ? QString::number(own.toDouble(), 'g', 6) : QString();
+    const QString text = columnWidth->text().trimmed();
+    if (text == before) {
+      return;
+    }
+    if (text.isEmpty()) {
+      formatEdit(QStringLiteral("width"), QJsonValue(QJsonValue::Null));
+      return;
+    }
+    const std::optional<double> width = parsePlainNumber(text);
+    if (!width || !(*width > 0.0)) {
+      setStatus(tr("A column width is a size in millimeters, not %1.").arg(text), true);
+      columnWidth->setText(before);
+      return;
+    }
+    formatEdit(QStringLiteral("width"), *width);
+  });
+  connect(align, &QComboBox::currentIndexChanged, this, [this, formats, align, formatEdit] {
+    const QString before =
+        formats.value(m_tableColumn).toObject().value(QStringLiteral("align")).toString(QStringLiteral("left"));
+    const QString chosen = align->currentData().toString();
+    if (chosen != before) {
+      formatEdit(QStringLiteral("align"), chosen);
+    }
+  });
+
+  // The body rows' least height, the table's (blank: Auto).
+  const QJsonValue ownRow = table.value(QStringLiteral("row_height"));
+  const QString shownRow = ownRow.isDouble() ? QString::number(ownRow.toDouble(), 'g', 6) : QString();
+  auto* rowHeight = new QLineEdit(shownRow);
+  rowHeight->setObjectName(QStringLiteral("drawingTableRowHeight"));
+  rowHeight->setPlaceholderText(tr("Auto"));
+  rowHeight->setToolTip(tr("Auto: as high as its texts; a row of more lines is taller"));
+  connect(rowHeight, &QLineEdit::editingFinished, this, [this, id, rowHeight, shownRow] {
+    const QString text = rowHeight->text().trimmed();
+    if (text == shownRow) {
+      return;
+    }
+    QJsonValue value(QJsonValue::Null);
+    if (!text.isEmpty()) {
+      const std::optional<double> height = parsePlainNumber(text);
+      if (!height || !(*height > 0.0)) {
+        setStatus(tr("A row height is a size in millimeters, not %1.").arg(text), true);
+        rowHeight->setText(shownRow);
+        return;
+      }
+      value = *height;
+    }
+    editAnnotation({{QStringLiteral("cmd"), QStringLiteral("edit_drawing_annotation")},
+                    {QStringLiteral("drawing"), m_drawing},
+                    {QStringLiteral("annotation"), id},
+                    {QStringLiteral("table"), QJsonObject{{QStringLiteral("row_height"), value}}}});
+  });
+  m_form->addRow(tr("Row Height (mm)"), rowHeight);
 }
 
 void DrawingWorkspace::viewMoved(int view, QPointF delta) {
@@ -6217,6 +7286,11 @@ void DrawingWorkspace::contextMenu(QPointF at, const QPoint& global) {
             }
           }));
     }
+    // Other picks for it, its settings kept (mitcad#4574): the panel's
+    // Re-attach… button.
+    if (canReattach(shown)) {
+      add(tr("Re-attach…"), later([this, note] { startReattach(note); }));
+    }
     // An angle measures the corner beside it, 180° less (mitcad#4500): one
     // ray reversed, the one whose sector lies nearer its value; one undo
     // step, again to flip back.
@@ -6338,6 +7412,17 @@ void DrawingWorkspace::contextMenu(QPointF at, const QPoint& global) {
     }
     toggle(tr("Tangent Edges"), QStringLiteral("tangent_edges"), style.value(QStringLiteral("tangent_edges")).toBool());
     toggle(tr("Shaded"), QStringLiteral("shaded"), style.value(QStringLiteral("shaded")).toBool());
+    // Edges (mitcad#4621), as in the panel: offered where the view is
+    // shaded.
+    if (style.value(QStringLiteral("shaded")).toBool()) {
+      toggle(tr("Edges"), QStringLiteral("edges"), style.value(QStringLiteral("edges")).toBool(true));
+    }
+    // Thread Symbols (mitcad#4690), as in the panel: only of a view that
+    // sees a thread.
+    if (json.value(QStringLiteral("threaded")).toBool()) {
+      toggle(tr("Thread Symbols"), QStringLiteral("thread_symbols"),
+             json.value(QStringLiteral("thread_symbols")).toBool(true));
+    }
     toggle(tr("Center Marks"), QStringLiteral("center_marks"), json.value(QStringLiteral("center_marks")).toBool());
     if (shown != nullptr && shown->type == QStringLiteral("section")) {
       toggle(tr("Hatching"), QStringLiteral("hatch"), json.value(QStringLiteral("hatch")).toBool(true));
@@ -6620,6 +7705,22 @@ void DrawingWorkspace::logLines(const QJsonObject& sheet) {
     m_loggedPens = used;
     qDebug().noquote() << used;
   }
+  // The widths the sheet draws its thin, thick and extra thick lines with,
+  // paper mm, from the pens the drawing query gives (mitcad#4870: the
+  // drawing's Line Widths), once when they change.
+  const QJsonObject penTable = sheet.value(QStringLiteral("pens")).toObject();
+  if (!penTable.isEmpty()) {
+    QStringList widths;
+    for (const QString& name : {QStringLiteral("thin"), QStringLiteral("thick"), QStringLiteral("extra_thick")}) {
+      const double width = penTable.value(name).toObject().value(QStringLiteral("width")).toDouble();
+      widths << QStringLiteral("%1 %2").arg(name, QString::number(width, 'g', 6));
+    }
+    const QString penWidths = QStringLiteral("Drawing pen widths: %1").arg(widths.join(QStringLiteral(", ")));
+    if (penWidths != m_loggedPenWidths) {
+      m_loggedPenWidths = penWidths;
+      qDebug().noquote() << penWidths;
+    }
+  }
   // The dimensions' values and the angles they are written at, with the
   // drawing's standard (mitcad#2047: horizontal under ASME).
   QStringList dimensions;
@@ -6714,9 +7815,23 @@ bool DrawingWorkspace::run(const QJsonObject& command, QJsonObject* result) {
       qDebug().noquote() << QStringLiteral("Drawing command refused: %1").arg(m_host.lastError());
       setStatus(mitcad::modelMessage(m_host.lastError()), true);
     }
+    // Nothing to time to the screen (mitcad#4659).
+    m_sheetView->clearEdit();
     return false;
   }
   return true;
+}
+
+void DrawingWorkspace::modelJobStarted(const QString& label) {
+  // A drawing command (mitcad#4659): from the UI, a script or a test's
+  // model command alike, timed to the sheet's paint.
+  if (!isOpen()) {
+    return;
+  }
+  if (label.startsWith(QStringLiteral("edit_drawing")) || label.startsWith(QStringLiteral("add_drawing")) ||
+      label.startsWith(QStringLiteral("delete_drawing"))) {
+    m_sheetView->markEdit(label);
+  }
 }
 
 void DrawingWorkspace::editSheet() {
@@ -6780,15 +7895,7 @@ void DrawingWorkspace::editSheet() {
   // The units of its dimensions and tables (mitcad#725): the design's, or
   // a length unit of its own.
   const QString sheetUnits = sheet.value(QStringLiteral("units")).toString();
-  QComboBox* units = comboOf({{QString(), tr("The Design's")},
-                              {QStringLiteral("mm"), tr("Millimeters (mm)")},
-                              {QStringLiteral("cm"), tr("Centimeters (cm)")},
-                              {QStringLiteral("m"), tr("Meters (m)")},
-                              {QStringLiteral("in"), tr("Inches (in)")},
-                              {QStringLiteral("ft"), tr("Feet (ft)")},
-                              {QStringLiteral("um"), tr("Micrometres (um)")},
-                              {QStringLiteral("mil"), tr("Mils (mil)")}},
-                             sheetUnits);
+  QComboBox* units = comboOf(lengthUnitChoices(tr("The Design's")), sheetUnits);
   units->setObjectName(QStringLiteral("drawingSheetUnits"));
   form->addRow(tr("&Units"), units);
   const auto field = [&form, &block](const QString& key, const QString& label, const QString& placeholder) {
@@ -8467,6 +9574,11 @@ bool DrawingWorkspace::event(QEvent* event) {
       event->accept();
       return true;
     }
+    // Re-attach's Enter keeps the pick it asks for (mitcad#4574).
+    if (m_reattach != 0 && unmodified(pressed) && (key == Qt::Key_Return || key == Qt::Key_Enter)) {
+      event->accept();
+      return true;
+    }
     // A model command's shortcut (Extrude's E, …) would close the drawing
     // and start the command (MainWindow::trigger): taken here, it does
     // nothing (mitcad#725; keyPressEvent says so).
@@ -8512,6 +9624,12 @@ void DrawingWorkspace::keyPressEvent(QKeyEvent* event) {
     escape();
     return;
   }
+  // Re-attach (mitcad#4574): Enter keeps the pick asked for, the next one
+  // is asked.
+  if (isOpen() && m_reattach != 0 && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+    keepReattachPick();
+    return;
+  }
   QWidget::keyPressEvent(event);
 }
 
@@ -8523,10 +9641,7 @@ void DrawingWorkspace::setSpaceMouseRates(const SpaceMouseRates& rates, SpaceMou
 
 void DrawingWorkspace::spaceMouseInput(bool deflected) { m_sheetView->spaceMouseInput(deflected); }
 
-void DrawingWorkspace::fitSheet() {
-  m_sheetView->fit();
-  qDebug().noquote() << QStringLiteral("Drawing sheet fitted by the 3D mouse");
-}
+void DrawingWorkspace::fitSheet() { m_sheetView->fit(); }
 
 bool DrawingWorkspace::eventFilter(QObject* watched, QEvent* event) {
   if (watched == m_bar && event->type() == QEvent::Resize) {
@@ -8797,6 +9912,17 @@ void DrawingWorkspace::logButtons() {
                .arg(page->height())
                .arg(pageView->height())
                .arg(m_panelScroll->verticalScrollBar()->value());
+  // Its form's height against what its rows need at its width
+  // (PanelForm, mitcad#4758): "short" when its rows were cut.
+  {
+    const QRect formRect = m_form->geometry();
+    const int need = formNeed(m_form);
+    lines << QStringLiteral("Drawing panel form %1 px high at its width %2, its rows need %3%4")
+                 .arg(formRect.height())
+                 .arg(formRect.width())
+                 .arg(need)
+                 .arg(formRect.height() < need ? QStringLiteral(", short") : QString());
+  }
   // Its scroll bar while it has one: the wheel over it scrolls the page.
   if (const QScrollBar* bar = m_panelScroll->verticalScrollBar(); bar->isVisible()) {
     lines << QStringLiteral("Drawing panel page bar at %1").arg(at(bar));
@@ -8869,10 +9995,30 @@ void DrawingWorkspace::logButtons() {
     }
     if (item != nullptr && item->widget() != nullptr && !item->widget()->objectName().isEmpty()) {
       const QWidget* field = item->widget();
+      // A word-wrapped text's height against what its text needs at its
+      // width, and where the row under it starts in the page, also out of
+      // sight (mitcad#4968: the panel's first fill laid a table's value and
+      // identity hint out one or two lines high, and the next fill moved
+      // the rows under them down).
+      if (const auto* text = qobject_cast<const QLabel*>(field); text != nullptr && text->wordWrap() && !text->isHidden()) {
+        lines << QStringLiteral("Drawing panel %1 text height %2, needs %3 at its width %4; the row under it from %5")
+                     .arg(field->objectName())
+                     .arg(text->height())
+                     .arg(text->heightForWidth(text->width()))
+                     .arg(text->width())
+                     .arg(formRowTopAfter(m_form, row));
+      }
       // A folded Shows list (mitcad#2498), or a field the page is scrolled
       // away from: no place to click.
       if (field->isHidden() || !inPage(field, field->rect().center())) {
         lines << QStringLiteral("Drawing panel %1 out of sight").arg(field->objectName());
+        // Its own named buttons too (a table's Move Up and Move Down,
+        // mitcad#4758): a place logged before is not theirs any more.
+        for (const QPushButton* button : field->findChildren<QPushButton*>(QString(), Qt::FindDirectChildrenOnly)) {
+          if (!button->objectName().isEmpty()) {
+            lines << QStringLiteral("Drawing panel %1 out of sight").arg(button->objectName());
+          }
+        }
         continue;
       }
       // A check box takes a click on its box and label only, not
@@ -8883,6 +10029,13 @@ void DrawingWorkspace::logButtons() {
         place = QStringLiteral("%1,%2").arg(box.x()).arg(box.y());
       }
       lines << QStringLiteral("Drawing panel %1 at %2").arg(field->objectName(), place);
+      // An editable combo's text (the Grid's, mitcad#4703): in a narrow
+      // panel the combo's middle can be its arrow, which opens the list
+      // instead of taking what is typed.
+      if (const auto* combo = qobject_cast<const QComboBox*>(field);
+          combo != nullptr && combo->isEditable() && combo->lineEdit() != nullptr) {
+        lines << QStringLiteral("Drawing panel %1 text at %2").arg(field->objectName(), at(combo->lineEdit()));
+      }
       // A list's and a button's width, and the width the button's text
       // needs (mitcad#1692).
       if (qobject_cast<const QTreeWidget*>(field) != nullptr) {
@@ -8918,6 +10071,53 @@ void DrawingWorkspace::logButtons() {
                          .arg(p.y());
           }
         }
+      }
+      // An order list with its buttons beside it (a table's Column Order
+      // with Move Up and Move Down, mitcad#4758): each row in sight by its
+      // text, a click selects it, and each named button in sight.
+      for (const QListWidget* list : field->findChildren<QListWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+        if (list->objectName().isEmpty() || list->isHidden()) {
+          continue;
+        }
+        // Its width in sight and the width its widest row's text needs, and
+        // whether it lies inside its row (a list taller than its row is cut
+        // off there, and the next row takes the clicks below that edge).
+        lines << QStringLiteral("Drawing panel %1 width %2, its rows need %3, %4")
+                     .arg(list->objectName())
+                     .arg(list->viewport()->width())
+                     .arg(list->sizeHintForColumn(0))
+                     .arg(field->rect().contains(list->geometry()) ? QStringLiteral("inside its row")
+                                                                   : QStringLiteral("over its row's edge"));
+        lines << QStringLiteral("Drawing panel %1 height %2, from %3 in its row of %4 (its rows %5 px)")
+                     .arg(list->objectName())
+                     .arg(list->height())
+                     .arg(list->y())
+                     .arg(field->height())
+                     .arg(list->count() > 0 ? list->sizeHintForRow(0) : 0);
+        // A row's place only where it shows: not cut off by its row.
+        const QRect shows = list->viewport()->visibleRegion().boundingRect();
+        for (int i = 0; i < list->count(); ++i) {
+          // The middle of the row's part in sight: a row wider than the
+          // list ends out of sight.
+          const QRect box = list->visualItemRect(list->item(i)).intersected(list->viewport()->rect()).intersected(shows);
+          if (box.isValid() && inPage(list->viewport(), box.center())) {
+            const QPoint p = list->viewport()->mapTo(window(), box.center());
+            lines << QStringLiteral("Drawing panel %1 row %2 at %3,%4")
+                         .arg(list->objectName(), list->item(i)->text())
+                         .arg(p.x())
+                         .arg(p.y());
+          }
+        }
+      }
+      for (const QPushButton* button : field->findChildren<QPushButton*>(QString(), Qt::FindDirectChildrenOnly)) {
+        if (button->objectName().isEmpty()) {
+          continue;
+        }
+        if (button->isHidden() || !inPage(button, button->rect().center())) {
+          lines << QStringLiteral("Drawing panel %1 out of sight").arg(button->objectName());
+          continue;
+        }
+        lines << QStringLiteral("Drawing panel %1 at %2").arg(button->objectName(), at(button));
       }
     }
   }

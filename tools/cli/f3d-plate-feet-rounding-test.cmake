@@ -24,11 +24,14 @@
 # file's offset moves the faces joined smoothly to the chosen ones and keeps
 # the roundings beside them at their radius; Offset Face's carry_tangent does
 # that (mitcad#4531), but the kernel's face removal refuses one rim rounding
-# beside the moved faces (mitcad#4600). Thread1 (item 37), suppressed in the file, is not asked for
-# either: its definition does not come in (mitcad#4532). Each design is
-# skipped when it is not there.
+# beside the moved faces (mitcad#4600). Thread1 (item 37), suppressed in the
+# file through the cut that made its three tapped holes (suppressed too),
+# comes in suppressed with its definition: no state of the file holds the
+# holes, so its faces are found by their names, the cut's side faces, with
+# the cut built again (mitcad#4532). Each design is skipped when it is not
+# there.
 #
-# cmake -DCLI=<mitcad-cli> -P f3d-plate-feet-rounding-test.cmake
+# cmake -DCLI=<mitcad-cli> [-DDESIGN=<content id>] -P f3d-plate-feet-rounding-test.cmake
 
 if(NOT DEFINED CLI)
   message(FATAL_ERROR "f3d-plate-feet-rounding-test.cmake needs -DCLI=...")
@@ -37,6 +40,21 @@ endif()
 set(label "f3d plate feet rounding")
 # Each design: its content id and its size in bytes.
 set(designs "98a29231:1917851" "24523ade:1907940")
+# With DESIGN only that one (mitcad#4838): each design is a test of its own,
+# cli.f3d_plate_feet_rounding.<id>, as the two imports one after the other
+# took 520 to 620 s in one test.
+if(DEFINED DESIGN)
+  set(chosen "")
+  foreach(entry IN LISTS designs)
+    if(entry MATCHES "^${DESIGN}:")
+      list(APPEND chosen "${entry}")
+    endif()
+  endforeach()
+  if(chosen STREQUAL "")
+    message(FATAL_ERROR "${label}: no design ${DESIGN} in this test")
+  endif()
+  set(designs "${chosen}")
+endif()
 
 string(REPLACE ";" ":" folders "$ENV{MITCAD_F3D_BACKUP}:$ENV{MITCAD_F3D_CORPUS}")
 string(REPLACE ":" ";" folders "${folders}")
@@ -98,6 +116,16 @@ foreach(entry IN LISTS designs)
       string(APPEND failed "\n  ${design_id} ${name}: ${row}")
     endif()
   endforeach()
+  # Thread1 (item 37), suppressed in the file through the cut that made its
+  # holes, with its definition: its faces found by their names (mitcad#4532).
+  # (Its note's ';' is a ',' here, replaced above.)
+  string(REGEX MATCH "\n +37 [^\n]*" row "${out}")
+  string(STRIP "${row}" row)
+  if(NOT row MATCHES "^37 Thread1 "
+     OR NOT row MATCHES " parametric +-> F[0-9]+[^\n]*suppressed in the file, not checked")
+    string(SUBSTRING "${row}" 0 400 row)
+    string(APPEND failed "\n  ${design_id} Thread1: ${row}")
+  endif()
   # The rows that fall back or come in partly, but OffsetFaces1's.
   string(REGEX MATCHALL "\n +[0-9]+ [^\n]*(fallback|partial) [^\n]*" odd "${out}")
   foreach(r IN LISTS odd)

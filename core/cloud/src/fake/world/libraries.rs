@@ -17,6 +17,9 @@
 //! or rejects with a reason, also per component, and puts a
 //! `library_review` entry in the publisher's activity. `/fake/libraries`:
 //! every library's versions with their states, and the tree's paths.
+//! A preview's ETag is its picture's hash; `If-None-Match` with it gets
+//! 304, and `/fake/library-previews` renders a library's current pictures
+//! again without a new version, as the service may (mitcad#4684).
 
 use mitcad_model::file::{empty_design, utc_text};
 use mitcad_vcs::library::edit::{place_text, same_place, valid_library_version};
@@ -86,6 +89,8 @@ pub struct LibraryRow {
 pub struct LibraryWorld {
     pub groups: Vec<GroupRow>,
     pub libraries: Vec<LibraryRow>,
+    /// How often `/fake/library-previews` rendered pictures again.
+    pub renders: u32,
 }
 
 impl LibraryRow {
@@ -552,13 +557,33 @@ impl World {
                 let picture = manifest_of(current)
                     .component(component)
                     .and_then(|c| file_blob(current, &c.preview))
-                    .and_then(|sha| self.blobs.get(&(library.space.clone(), sha.to_owned())));
+                    .and_then(|sha| {
+                        self.blobs
+                            .get(&(library.space.clone(), sha.to_owned()))
+                            .map(|data| (sha, data))
+                    });
                 match picture {
-                    Some(data) => Response {
-                        status: 200,
-                        headers: vec![("Content-Type".to_owned(), "image/png".to_owned())],
-                        body: data.clone(),
-                    },
+                    // Its ETag the picture's hash, and a request naming
+                    // it answered 304, as the service's (mitcad#4684).
+                    Some((sha, data)) => {
+                        let etag = format!("\"{sha}\"");
+                        if request.header("if-none-match") == Some(etag.as_str()) {
+                            Response {
+                                status: 304,
+                                headers: vec![("ETag".to_owned(), etag)],
+                                body: Vec::new(),
+                            }
+                        } else {
+                            Response {
+                                status: 200,
+                                headers: vec![
+                                    ("Content-Type".to_owned(), "image/png".to_owned()),
+                                    ("ETag".to_owned(), etag),
+                                ],
+                                body: data.clone(),
+                            }
+                        }
+                    }
                     None => not_found(),
                 }
             }
@@ -873,6 +898,47 @@ impl World {
         Response::json(
             200,
             &json!({"library": key, "version": version, "state": state}),
+        )
+    }
+
+    /// `/fake/library-previews` (mitcad#4684): the service renders the
+    /// pictures of `library`'s current version again, without a new
+    /// version: each component's preview a new picture (160 x 120, another
+    /// colour) at the same address, with a new ETag.
+    pub(super) fn library_previews_control(&mut self, body: &Value) -> Response {
+        // A library without an approved version is none of the catalogue's.
+        let key = body["library"].as_str().unwrap_or("");
+        let Some((index, at)) = self.library_index(key).and_then(|index| {
+            self.libraries.libraries[index]
+                .versions
+                .iter()
+                .rposition(|v| v.state == "approved")
+                .map(|at| (index, at))
+        }) else {
+            return Response::error(404, "not_found", "no such library", None);
+        };
+        self.libraries.renders += 1;
+        let renders = self.libraries.renders;
+        let library = &mut self.libraries.libraries[index];
+        let space = library.space.clone();
+        let row = &mut library.versions[at];
+        let previews: Vec<String> = manifest_of(row)
+            .components
+            .iter()
+            .map(|c| c.preview.clone())
+            .filter(|p| !p.is_empty())
+            .collect();
+        let mut rendered = 0u32;
+        for file in row.files.iter_mut().filter(|f| previews.contains(&f.path)) {
+            let data = super::community::picture(160, 120, renders + rendered);
+            let sha = crate::workcopy::sha256_hex(&data);
+            file.content = (sha.clone(), data.len() as u64);
+            self.blobs.insert((space.clone(), sha), data);
+            rendered += 1;
+        }
+        Response::json(
+            200,
+            &json!({"library": key, "version": row.version, "previews": rendered}),
         )
     }
 

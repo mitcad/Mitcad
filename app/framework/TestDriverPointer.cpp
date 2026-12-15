@@ -252,12 +252,25 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
       fail(line, QStringLiteral("no list named '%1'").arg(a.at(0)));
       return;
     }
-    bool ok = false;
-    const int index = a.at(1).toInt(&ok);
-    const QModelIndex item = ok ? list->model()->index(index, 0) : QModelIndex();
+    // A row from 0, or a tree's row by its path `0/1/2` (mitcad#4647): the
+    // row of its parent's children at each level, the tree's own rows first.
+    QModelIndex item;
+    bool ok = true;
+    const QStringList path = a.at(1).split(QLatin1Char('/'));
+    for (const QString& part : path) {
+      bool number = false;
+      const int index = part.toInt(&number);
+      item = ok && number ? list->model()->index(index, 0, item) : QModelIndex();
+      ok = item.isValid();
+    }
     if (!item.isValid()) { fail(line, QStringLiteral("list '%1' has no row %2").arg(a.at(0), a.at(1))); return; }
     // The rows laid out now: a list just shown lays them out later by itself.
     list->doItemsLayout();
+    // A tree's row brought into view, its parents open.
+    if (path.size() > 1) {
+      list->scrollTo(item);
+      list->doItemsLayout();
+    }
     QWidget* viewport = list->viewport();
     const QPoint local = list->visualRect(item).center();
     const QPoint global = viewport->mapToGlobal(local);

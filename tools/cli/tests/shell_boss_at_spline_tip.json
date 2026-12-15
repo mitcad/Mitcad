@@ -1,0 +1,13 @@
+[
+{"comment": "SPDX-License-Identifier: MIT"},
+{"comment": "mitcad#4820 (the stress corpus' item S4140 on its own script): a closed periodic spline outline 2400 mm across extruded 1000 mm, a boss 150 mm across and 150 mm tall on its top whose side passes 0.00001 mm inside the top's edge near the outline's +X point and runs past it beside that point, and a square boss 130 mm wide and 400 mm tall 195 mm from the top's centre, mirrored. Shelled 77 mm inside, Sharp, no face removed."},
+{"comment": "The cavity takes the bosses away as parts no thicker than the wall and leaves them solid; the rest of the body is hollowed, with the warning that the wall does not fit under the faces left solid."},
+{"cmd": "add_feature", "uid": "F1", "def": {"type": "sketch", "plane": "xy", "entities": [{"type": "point", "at": [1200.0, 0.0], "fixed": true, "id": "p1"}, {"type": "point", "at": [909.0, 606.0], "fixed": true, "id": "p2"}, {"type": "point", "at": [0.0, 720.0], "fixed": true, "id": "p3"}, {"type": "point", "at": [-909.0, 606.0], "fixed": true, "id": "p4"}, {"type": "point", "at": [-1200.0, 0.0], "fixed": true, "id": "p5"}, {"type": "point", "at": [-789.0, -526.0], "fixed": true, "id": "p6"}, {"type": "point", "at": [-0.0, -880.0], "fixed": true, "id": "p7"}, {"type": "point", "at": [789.0, -526.0], "fixed": true, "id": "p8"}, {"type": "fitted_spline", "points": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "closed": true, "id": "c9"}]}},
+{"cmd": "add_feature", "uid": "F2", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c9}"}], "extent": {"type": "distance", "distance": 1000.0}, "operation": "new_body"}},
+{"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 1000.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [1124.99999, 0.0], "diameter": 150.0, "height": 150.0, "operation": "join", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "uid": "F4", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 1000.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-65.0, 130.0], "length": 130.0, "width": 130.0, "height": 400.0, "operation": "join", "participants": ["F2.b0"]}},
+{"cmd": "add_feature", "uid": "F5", "def": {"type": "mirror", "objects": {"type": "features", "features": ["F4"]}, "plane": "xz"}},
+{"cmd": "add_feature", "uid": "F6", "def": {"type": "shell", "body": "F2.b0", "faces": [], "inside": 77.0, "outside": 0}},
+{"expect": {"bodies": 1}},
+{"expect": {"feature": "F6", "status": "warning", "error_contains": "the wall does not fit under"}}
+]

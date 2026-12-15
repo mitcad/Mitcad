@@ -54,6 +54,13 @@ mitcad#2930).
   algorithm as zlib's `contrib/blast` describes it). The reader explodes
   it and reads the transmit (mitcad#2929). One part of the test set has
   such a stream.
+- A transmit that does not read gives the import one warning, "the
+  stored body could not be read:" and why: the modeller version, when it
+  is not one whose transmits have been checked to read (13 and 24 to 35,
+  `core/xt/README.md#Schemas`), else the reader's reason. The import says
+  that the part (or the configuration taken) keeps no bodies only when
+  none came in and none failed to read (`PartBodies::warnings`): before,
+  a part whose body did not read got both warnings (mitcad#4887).
 
 ## Assemblies
 
@@ -83,6 +90,17 @@ every stored body agrees within the import's tolerance. A replay the
 stored bodies replace (`replaced`: an item fell back, or the last step
 brought a stored body in for a replayed one that differed) is undone and
 the stored bodies come in, though every body then matches the file's.
+A part that keeps no body has its history replayed only where the
+history holds sketches and no feature that makes or changes a body, its
+other features (construction planes) all translated, every sketch read
+whole (no entity unread, no curve left out) with a curve at least, and
+no picture placed in a sketch, which the history leaves out
+(`sketches_only`, a layout part: a drawn outline): nothing else checks
+its sketches, which are the whole design. Its full replay is kept
+where it makes no body either (its "bodies stored" check passes then).
+Any other part without bodies is not replayed: there is nothing to
+compare its bodies with (`the part keeps no body to compare its history
+with`).
 
 - **The tree's nodes** (`history::archive`): the stream is an object
   archive whose objects carry no length, so it is not walked object by
@@ -94,7 +112,26 @@ the stored bodies come in, though every body then matches the file's.
   declaration order, which ties each reference to its declaration, the
   default name (`Sketch`, `Fillet`, `Imported`, the planes also by older
   and by Spanish and French names: `Top`, `Planta`, `Dessus`, …) choosing
-  where the order leaves a choice. A node whose class stays unresolved
+  where the order leaves a choice. The references are tied all at once
+  (`archive::resolve`): by their indices they take declared classes in
+  declaration order, each class one index, none declared after the
+  reference's first node, no name contradicting its class; of those
+  assignments the ones fitting the most names count, a reference with a
+  suggesting name taking its class in the one that ties the latest classes
+  to the latest references, one without only where all agree (one at a
+  time, a circular pattern's angle took the integer class declared last,
+  which left a later fillet, whose class lies between, of an unknown type,
+  mitcad#2929). Russian parts' default names are
+  known too (`Сверху`, `Эскиз`, `Скругление`, `Листовой металл`, a
+  hole's parameters `Диаметр …`, `Глубина …`), and a name no default
+  name matches suggests the class of an earlier node named alike but for
+  its numbers (`Основание1`, `Основание2`; `Диаметр отверстия Ø6.1
+  (6.1)1`, `Диаметр отверстия Ø3.0 (3)1`): a sheet metal part of the
+  record container with Russian names had 84 nodes of an unknown type,
+  its two default planes and three of its base flange's four bends among
+  them, and its history was never replayable (mitcad#4551, GitHub #1529;
+  `tests/read/history_reported.rs` on the reporter's part, under
+  `MITCAD_MITCAD_REPORTED`). A node whose class stays unresolved
   changes no body when its default name says so (a plane, a folder's end,
   an attribute, a parameter, a coordinate system, a reference dimension
   `RD2`, an equation's `Value`). A name of digits alone is a parameter's
@@ -259,7 +296,23 @@ the stored bodies come in, though every body then matches the file's.
   need not be the file's: the item asks the replay to keep the ones the
   stored bodies fill on the extrusion's side
   (`_profile_by_stored_bodies`, `filled_set` in
-  `core/import-replay`); the file's own chosen contours
+  `core/import-replay`; its points over each region at every depth are
+  read along one line through each point and the bodies, their
+  crossings found at once, `inside_both_ways`, and classified where the
+  lines leave them in doubt, a line along a wall's face told by
+  four beside it: classifying each point cost
+  about a millisecond a point, most of the replay's time on parts with
+  many regions or many faces, mitcad#2929. One line tells both sides of
+  the sketch, and the second set of bodies is crossed only at the points
+  the first gives material at: the bodies before a cut where it emptied
+  material, the stored bodies where an addition's is new. A stored face
+  holding every outline of a sketch of a thousand curves is a
+  classification against all of them at each crossing; a segment each way
+  crossed it twice at every point, and a cut's choice over a stored body of
+  1044 faces took 12 to 35 s, mitcad#4970. A face is crossed only where the
+  line passes through its box: an oblique line's own box is the body's,
+  and every face of a body of large spline faces was intersected with
+  it); the file's own chosen contours
   (`moContourChooser_c`) are not decoded yet. 12 of 22 such sprocket
   parts replay whole with it. So does an extrusion whose sketch another
   feature uses too (an instance node `Sketch2<3>` names it), each taking
@@ -501,7 +554,11 @@ the stored bodies come in, though every body then matches the file's.
   `Hole Dia.`/`Hole Depth`, `Tap Drill Dia.`/`Tap Drill Depth` (a tapped
   hole: its drilled hole), `C'Bore Dia.`/`C'Bore Depth` or `Near C'Sink
   Dia.`/`Near C'Sink Angle` with `Thru Hole Dia.`/`Thru Hole Depth`, and
-  `Drill Angle`. A hole whose centres lie on no stored planar face (drilled
+  `Drill Angle`; a Russian part's `Диаметр сквозного отверстия` and
+  `Глубина сквозного отверстия` are read as `Thru Hole Dia.` and `Thru
+  Hole Depth`, and close the hole's sketches as those do (mitcad#4797: a
+  Russian sheet metal part's three holes had no diameter read, and its
+  second hole took the next cut's sketch). A hole whose centres lie on no stored planar face (drilled
   into a cylinder from a tangent plane) starts on its sketch's plane, as a
   construction plane; its direction there is not read, so the replay tries
   the other way where the first cuts nothing (mitcad#2930). The plane is
@@ -823,7 +880,11 @@ the stored bodies come in, though every body then matches the file's.
   bodies the part's imported feature keeps (`Config-<id>-FeatureBodies`,
   `PartFile::imported_bodies`), as the file's base feature: the replay
   takes them as they are (`core/ffi/src/sldprt_history.rs`, a state of
-  their own). That state is the history's only one: the features after it
+  their own). Where no partition keeps the part's bodies, its final
+  bodies were read from those same streams
+  (`PartBodies::are_imported_features_of`): the bodies already built are
+  that state, not read and built a second time (mitcad#4882: the trace
+  showed the stream parsed twice, the body built twice). That state is the history's only one: the features after it
   replay as in a part without an imported body (the replay's
   `Options::states_may_end`; before, each was checked against a next
   state that is not there, and every cut after an imported body was left
@@ -832,7 +893,23 @@ the stored bodies come in, though every body then matches the file's.
   final stored bodies show it emptied, its walls telling which (the
   replay's `Importer::past_states`; before, every such cut took all the
   sketch's regions: bars whose slots are pocketed to a depth each by its
-  own cut came in with every slot at the deepest, mitcad#2930). The imported bodies first in the history, one or several
+  own cut came in with every slot at the deepest, mitcad#2930). Once one
+  of those features falls back, the ones after it have no state left to
+  check a definition against: none is tried, each falls back at once
+  ("not tried: an item before it fell back, and the file's history
+  keeps no later state to check its result against"), and the stored
+  bodies come in as before (mitcad#4919: each such feature evaluated
+  definitions for its whole minute, and parts with three to six of them
+  took 200 to 360 s, over the corpus's time limit under a check's
+  load). A feature after the fallback to the stored bodies of a part with
+  no step-by-step history continues on them where a definition leaves them
+  as they are; a plain cut (sketch regions, a distance to one side) whose
+  tool clearly takes material from them (points over its regions at two
+  depths: at least a quarter of its volume, and far more than leaves a
+  body the same) cannot, and is settled without its boolean
+  (`Importer::cut_takes_material`, mitcad#4970: a cut's definitions on a
+  stored body of 1044 faces took 10 to 25 s each, its whole minute,
+  before it was skipped). The imported bodies first in the history, one or several
   with nothing modelled between them (the base feature keeps every
   imported feature's bodies: 12 parts with a second or a fourth replayed
   whole, mitcad#2929); one after other bodies is not translated.
@@ -849,6 +926,13 @@ the stored bodies come in, though every body then matches the file's.
   direction), then the id of the face it copies (`kind, feature id,
   stamp, 0, place`); older saves keep the pattern's face ids in the
   stream only with the later nodes that use its faces, searched last.
+  Where none of these names a feature (a pattern suppressed in the file
+  made no face), its span's list of object references, as a mirror's
+  (a class tag, a u16 count, the features' object indices, the tag with a
+  count of 0), names them by their own indices (`listed_features`; a
+  turned handle's two suppressed circular patterns and another part's four
+  suppressed linear patterns of holes come in suppressed with their
+  definitions, mitcad#2929).
   The counts are integer parameters (`D1`, `D2`, a u32 where a length
   keeps its double), the spacings `D3`, `D4`; a circular pattern's count
   is `D1` and its spacing the angle `D2` (`D3` is count × spacing, 2π
@@ -1212,6 +1296,8 @@ The census and the study scripts are in the private notes.
 left out, blocks of many pieces with two transmits, a part's
 configurations and active one, an imported part's bodies, an old save's
 imploded body stream (and the data of the format's reference example),
+a version-17 partition whose BODY is the base schema's, the one warning
+of a stored body that does not read (mitcad#4887),
 configurations without their list, the instance tree (placements, hidden, suppressed,
 nested), an assembly without its tree; the corpus test (skipped without
 `MITCAD_SLDPRT_CORPUS`): every file opens and every XT transmit reads.
@@ -1234,10 +1320,23 @@ whose ends the stored bodies lack, a slot as a cut of its outline
 `read::history_nist` reads NIST FTC 9's LPattern1, LPattern2 and CirPattern1
 with the holes they copy (from `MITCAD_SLDPRT_NIST`, else the folder
 `sldprt-nist` beside each `MITCAD_SLDPRT_CORPUS` folder; skipped
-without). `read::reading_time` reads the bodies of a corpus part of many
+without). `read::reading_time` reads the bodies of each of three corpus parts of many
 blends, whose exact intersections took minutes to read (mitcad#4516),
-within its time limit and prints the time (found by content id; skipped
-without `MITCAD_SLDPRT_CORPUS`).
+within its own limit on the reading thread's processor time, one test
+each (mitcad#4610; processor time since mitcad#4671: the wall time of a
+loaded check slot counts its waits for a processor too), and prints both
+times and the speed-up against the time before (found by content id; skipped
+without `MITCAD_SLDPRT_CORPUS`). Each of the three runs as a ctest of its
+own, `core.sldprt.reading_time_1` to `_3` (the rest of the crate's tests in
+`core.sldprt.rest`), so that every check's log shows each part's time on
+its own line, where the crate's single ctest showed only their sum with
+everything else (mitcad#4693).
+The limits, 225 s, 225 s and 25 s of processor time, leave room for a
+fully loaded check, where the read itself runs about 2.3 times slower
+than in a lighter one (two threads on every core, a lower clock;
+mitcad#4671): 1.7 to 2.8 times the worst wall times of twelve bundle checks
+after it, 112 s, 81 s and 14.2 s (most of them 55-65 s, 51-60 s and
+4-5 s; mitcad#4693).
 
 The feature history (`history::tests`, `history::edges`,
 `history::mirror`): fillets and chamfers on circular edges of a shaft's

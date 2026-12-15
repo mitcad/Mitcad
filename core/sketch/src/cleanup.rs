@@ -420,19 +420,28 @@ pub(super) fn remap_dimension(kind: &mut DimensionKind, map: &BTreeMap<EntityUid
             *u = *c;
         }
     };
+    // A midpoint is its curve's (mitcad#4587).
+    let mr = |r: &mut Ref| match r {
+        Ref::Point(u) | Ref::Curve(u) | Ref::Mid(u) => {
+            if let Some(c) = map.get(u) {
+                *u = *c;
+            }
+        }
+    };
     use DimensionKind as D;
     match kind {
         D::Distance { a, b }
         | D::HorizontalDistance { a, b, .. }
-        | D::VerticalDistance { a, b, .. }
-        | D::LineDistance { a, b }
-        | D::ConcentricDistance { a, b }
-        | D::Angle { a, b, .. } => {
+        | D::VerticalDistance { a, b, .. } => {
+            mr(a);
+            mr(b);
+        }
+        D::LineDistance { a, b } | D::ConcentricDistance { a, b } | D::Angle { a, b, .. } => {
             m(a);
             m(b);
         }
         D::PointLineDistance { point, line } => {
-            m(point);
+            mr(point);
             m(line);
         }
         D::TangentDistance { circle, line, .. } => {
@@ -464,6 +473,15 @@ pub(super) fn remap_dimension(kind: &mut DimensionKind, map: &BTreeMap<EntityUid
         }
         D::HandleAngle { handle, to, .. } => {
             *handle = handle.remapped(|u| map.get(&u).copied().unwrap_or(u));
+            *to = to.remapped(|u| map.get(&u).copied().unwrap_or(u));
+        }
+        // Control polygon segments: their spline's and points
+        // (mitcad#4706).
+        D::SegmentLength { segment } => {
+            *segment = segment.remapped(|u| map.get(&u).copied().unwrap_or(u));
+        }
+        D::SegmentAngle { segment, to, .. } => {
+            *segment = segment.remapped(|u| map.get(&u).copied().unwrap_or(u));
             *to = to.remapped(|u| map.get(&u).copied().unwrap_or(u));
         }
     }

@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: MIT
+# Each body its own part of a wood's grain (mitcad#2605, mitcad#2624,
+# GitHub mitcad/Mitcad#663; mitcad#3775) on the reported design, opened
+# from ${MITCAD_TEST_WORK}/plates.mitcad: two 3 mm plates of the built-in
+# Pine side by side in a component (Body1 F3.b0 and Body2 F4.b0 in O1), 40
+# and 30 mm wide and 200 mm long, joined along their long sides, whose grain
+# read as one board. The steps of tools/ui-wood-grain-reported-test.sh
+# (Linux, xdotool and screen dumps) through the in-process driver; run by
+# tools/ui-macos-wood-grain-reported-test.sh, which measures the pictures
+# with tools/ui-wood-grain-joint.py and checks the grain offsets in the log.
+# The run opens the design again with wood-grain-reported-reopen.mitcad-ui.
+#   1. The shaded view draws both with the texture (`View textured body
+#      <uid>: 1 textured looks, grain offset <u> <v>`).
+#   2. Seen from below (Bottom View, orthographic, the layout grid hidden):
+#      the 3D view's picture ${MITCAD_TEST_PICTURES}/bottom-shaded.png.
+#   3. A redraw (Wireframe, then Shaded with Visible Edges Only again):
+#      bottom-redrawn.png.
+#   4. The rendered view (Cycles, ${MITCAD_RENDER_SAMPLES} samples) of the
+#      same faces from below, once its last frame shows: bottom-rendered.png.
+#   5. Body2 moved 15 mm along X with Move/Copy from its Browser row's
+#      context menu, and the design saved.
+expect-ever 'View area' 60
+wait-idle 600
+expect-ever '^View textured body F3\.b0: 1 textured looks, grain offset ' 60
+expect-ever '^View textured body F4\.b0: 1 textured looks, grain offset ' 60
+
+# 2. From below, orthographic, no grid in the picture.
+command view.grid
+expect-command-checked view.grid false
+command view.orthographic
+wait-idle
+mark
+command view.bottom
+wait-log '^Camera direction 0 0 1 up .*\(orthographic' 30
+wait-log '^Body F3\.b0 in O1 at ' 30
+wait-log '^Body F4\.b0 in O1 at ' 30
+wait-idle
+sleep 500
+screenshot-view '${MITCAD_TEST_PICTURES}/bottom-shaded.png'
+
+# 3. A redraw.
+mark
+command view.style.wireframe
+wait-log '^Visual style Wireframe$' 10
+wait-idle
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 10
+wait-idle
+sleep 500
+screenshot-view '${MITCAD_TEST_PICTURES}/bottom-redrawn.png'
+
+# 4. Rendered: every sample, the last frame shown (no new one for 1.5 s).
+mark
+command view.rendered
+wait-log '^Render worker ready: Cycles' 60
+wait-log '^Render body F3\.b0@O1: appearance wood_pine' 60
+wait-log '^Render body F4\.b0@O1: appearance wood_pine' 60
+wait-log '^Render view [0-9]+: ${MITCAD_RENDER_SAMPLES} samples in ' 600
+sleep 3000
+mark
+sleep 1500
+expect-no-log '^Render frame view '
+screenshot-view '${MITCAD_TEST_PICTURES}/bottom-rendered.png'
+mark
+command view.rendered
+wait-log '^Rendered view off' 10
+wait-idle
+
+# 5. A move of Body2 and a save.
+expect-ever '^Browser Root/Component1:1/Bodies/Body2 at ' 30
+mark
+context-menu-logged '^Browser Root/Component1:1/Bodies/Body2 at ' 'Move/Copy'
+wait-log '^Move/Copy Objects: 1 body \[body F4\.b0' 30
+wait-log '^Panel Move/Copy input tx at ' 30
+type-in '^Panel Move/Copy input tx at ' '15'
+wait-log '^Preview Move/Copy: ok' 30
+key Return
+wait-log '^Moved 1 bodies \(' 30
+wait-idle
+mark
+key ctrl+s
+wait-log 'Saved .*plates[.]mitcad' 30
+expect-never 'Recompute failed|texture image is not drawn'

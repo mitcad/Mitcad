@@ -180,17 +180,29 @@ pub struct BlendSpec<'a, S> {
     pub reverse_pairing: bool,
 }
 
+/// The face an outer curve of a network meets with its continuity
+/// (mitcad#4571): a face of a solid or a surface body that runs along the
+/// curve.
+#[derive(Debug, Clone, Copy)]
+pub struct CurveFace<'a, S> {
+    pub body: &'a S,
+    pub face: &'a FaceName,
+}
+
 /// A boundary of a boundary surface ([`BoundarySpec`]).
 #[derive(Debug, Clone, Copy)]
 pub enum BoundaryCurve<'a, S> {
     /// A chain of sketch curves, in order end to end, on the sketch's
-    /// plane (`origin`, `normal`): G1 and G2 make the surface tangent to
-    /// that plane along the curves.
+    /// plane (`origin`, `normal`): in a loop, G1 and G2 make the surface
+    /// tangent to that plane along the curves. In a network (mitcad#4571)
+    /// G1 and G2 are to `face` instead, which an outer curve of a network
+    /// with a continuity has (a sketch curve or the curve of a feature).
     Curves {
         chain: &'a [crate::sweeps::PathCurve],
         origin: Vec3,
         normal: Vec3,
         continuity: crate::surfaces::PatchContinuity,
+        face: Option<CurveFace<'a, S>>,
     },
     /// A chain of a body's edges, met with `continuity` by the face beside
     /// them.
@@ -215,7 +227,10 @@ pub enum BoundaryCurves<'a, S> {
     },
     /// Curves one way (`u`, two or more, lofted through in order) and
     /// curves crossing them (`v`, none or two or more): a Coons patch of
-    /// two each way, a Gordon surface through more.
+    /// two each way, a Gordon surface through more. The outer curves (the
+    /// first and the last of each) may meet a face with G1 or G2
+    /// (mitcad#4571): a chain of edges the face beside it, sketch curves or
+    /// a feature's curve their [`CurveFace`]; the inner ones are G0.
     Network {
         u: &'a [BoundaryCurve<'a, S>],
         v: &'a [BoundaryCurve<'a, S>],

@@ -8,7 +8,7 @@
 # declares this file in its "check-all sources" lines, and
 # tools/ui-language-test.sh fails while a language has none). Sourced after
 # ui-test-lib.sh. The commands are walked once, in English
-# (tools/ui-command-walk-test.sh); the languages' texts are checked without
+# (tools/ui-command-walk.sh); the languages' texts are checked without
 # a run by the lookup check (mitcad#2755; docs/translations.md, "The lookup
 # check").
 #
@@ -24,8 +24,12 @@
 #       loaded, and on the labels of Qt's file dialog in English
 #       (mitcad#1674; tools/ui-language-start-log.sh). Qt's own texts that
 #       Qt's catalogue lacks (its key names) are not MitCad's and are left
-#       out. A test stopped by its time limit (check-all's UI_TIMEOUT) keeps
-#       the application's log (ui-language-start-<code>.app.log).
+#       out. With MITCAD_UNTRANSLATED_ALLOWED=1 (a bundle of an integration
+#       branch, one other than dev and main, which carries untranslated texts
+#       until its merge into dev; mitcad#1335) MitCad's "Untranslated:" and
+#       "Fallback:" lines are notes, not failures; Qt's texts fail as
+#       before. A test stopped by its time limit (check-all's UI_TIMEOUT)
+#       keeps the application's log (ui-language-start-<code>.app.log).
 
 ui_language_start() {
   local code=$1 dir

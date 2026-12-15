@@ -12,6 +12,7 @@
 //! older file) stays as written where it closes the circle. A parameter
 //! renamed takes its references in properties along, as in drawings.
 
+use super::physical_decimals::ValueStyle;
 use super::{DocState, Document, ModelError, invalid};
 use crate::drawing::DecimalSeparator;
 use crate::drawing::parameter_text;
@@ -20,7 +21,7 @@ use crate::expr::{DEFAULT_DECIMALS, Dims};
 use crate::kernel::Kernel;
 use crate::properties::{
     BaseType, COMPUTED_SET, DisplayUnit, Property, PropertyOwner, PropertyValue, fixed_decimals,
-    format_value_with_decimals, same_name,
+    same_name,
 };
 
 /// A referring value filled in: its text and the names in its braces
@@ -112,14 +113,11 @@ impl DocState {
         })
     }
 
-    /// A stored value's text as a reference fills it in: a mass, area or
-    /// volume with the design's decimals of physical quantities, a number
-    /// with `separator`, a text as written.
-    pub(super) fn reference_value_text(
-        &self,
-        property: &Property,
-        separator: DecimalSeparator,
-    ) -> String {
+    /// A stored value's text as a reference fills it in: a number or
+    /// quantity with its own decimals (mitcad#4791), else a mass, area or
+    /// volume with the design's decimals of physical quantities; a number
+    /// with `style`'s separator and grouping, a text as written.
+    pub(super) fn reference_value_text(&self, property: &Property, style: ValueStyle) -> String {
         let store = &self.properties;
         let base = store.base_of(&property.ty).unwrap_or(BaseType::Text);
         let own = store.own_type(&property.ty).and_then(|t| t.unit.as_deref());
@@ -127,12 +125,7 @@ impl DocState {
             .ok()
             .flatten();
         let label = property.unit.as_deref().or(own);
-        let text =
-            format_value_with_decimals(base, &property.value, unit, label, self.physical_decimals);
-        match property.value {
-            PropertyValue::Number(_) => separator.write(&text),
-            _ => text,
-        }
+        self.value_text(base, &property.value, property.decimals, unit, label, style)
     }
 
     /// A parameter's value as a property's reference fills it in, as a
@@ -175,14 +168,14 @@ impl DocState {
         &self,
         owner: PropertyOwner,
         text: &str,
-        separator: DecimalSeparator,
+        style: ValueStyle,
         computed: &mut dyn FnMut(PropertyOwner, &str) -> Option<String>,
         visiting: &mut Vec<Found>,
     ) -> FilledText {
         let owners = reading_owners(self, owner);
         fill_with(text, &mut |key| {
             if let Some(name) = parameter_text::referenced(key) {
-                return self.parameter_value_text(name, separator);
+                return self.parameter_value_text(name, style.separator);
             }
             let (set, name) = set_and_key(key);
             if name.is_empty() {
@@ -195,12 +188,11 @@ impl DocState {
                             return None;
                         }
                         visiting.push(found.clone());
-                        let filled =
-                            self.fill_stored(found.0, inner, separator, computed, visiting);
+                        let filled = self.fill_stored(found.0, inner, style, computed, visiting);
                         visiting.pop();
                         Some(filled.text)
                     }
-                    _ => Some(self.reference_value_text(property, separator)),
+                    _ => Some(self.reference_value_text(property, style)),
                 };
             }
             if set.is_none_or(|s| same_name(s, COMPUTED_SET)) {
@@ -218,7 +210,7 @@ impl DocState {
         self.fill_stored(
             owner,
             text,
-            DecimalSeparator::Point,
+            ValueStyle::SHOWN,
             &mut |_, _| None,
             &mut Vec::new(),
         )
@@ -321,12 +313,24 @@ impl<K: Kernel> Document<K> {
     /// A referring text of `owner` filled in: its parameters, its other
     /// stored values and the values the document works out for it (an
     /// occurrence: its component's), each with `separator` where it is a
-    /// number.
+    /// number, grouped by three when the design's Thousands separator is
+    /// on (mitcad#4791).
     pub(crate) fn fill_property_text(
         &self,
         owner: PropertyOwner,
         text: &str,
         separator: DecimalSeparator,
+    ) -> FilledText {
+        self.fill_property_text_styled(owner, text, ValueStyle::shown(separator))
+    }
+
+    /// [`Document::fill_property_text`] with its numbers in `style`
+    /// (mitcad#4791: never grouped in a CSV export).
+    pub(crate) fn fill_property_text_styled(
+        &self,
+        owner: PropertyOwner,
+        text: &str,
+        style: ValueStyle,
     ) -> FilledText {
         let mut computed = |at: PropertyOwner, key: &str| {
             let at = match at {
@@ -338,10 +342,10 @@ impl<K: Kernel> Document<K> {
             self.computed_values(at)
                 .into_iter()
                 .find(|p| same_name(&p.key, key))
-                .map(|p| self.state.reference_value_text(&p, separator))
+                .map(|p| self.state.reference_value_text(&p, style))
         };
         self.state
-            .fill_stored(owner, text, separator, &mut computed, &mut Vec::new())
+            .fill_stored(owner, text, style, &mut computed, &mut Vec::new())
     }
 
     /// Refuses a value that would refer back to itself (mitcad#4504).

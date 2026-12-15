@@ -78,7 +78,7 @@ on the curve would slide along it (mitcad#396).
 | `PointOnCurve(p, e)` | line: signed distance; circle/arc: `|p-c| - r`; ellipse, elliptical arc, spline: `p - C(t)` with internal `t` (2) |
 | `Horizontal(l)`, `Vertical(l)`, `HorizontalPoints`, `VerticalPoints` | `dy`, `dx` |
 | `Parallel(a, b)`, `Perpendicular(a, b)` | `unit(a) x b`, `unit(a) . b`; `Perpendicular` of a line and a circle/arc (mitcad#2114): the center's signed distance from the line `= 0`; of two circles/arcs: `|c1-c2| - sqrt(r1^2 + r2^2)` (they cross at right angles); of a line and a spline (mitcad#3902): `unit(l) . unit(C'(t))` (1) at a place the line meets already (a clamped spline end or a fit point the line meets: `t` a constant; a point of the line held on the spline by `PointOnCurve`: that constraint's `t`), else `C(t)` on the line and `unit(l) . unit(C'(t))` (2, an internal `t` started where the spline is nearest to crossing the line at right angles, or by `System::seat_perpendicular_contact` at the crossing nearest a picked parameter, mitcad#3946, that `t` then weighted 100 times a point's coordinate for the same distance along the spline) |
-| `Tangent(a, b)` | line-circle/arc: signed centre distance `= side * r`; circle/arc-circle/arc: `|c1-c2| = r1 + r2` or `side (r1 - r2)`; at a shared/coincident/point-on-curve/midpoint/collinear-end contact point (mitcad#2006): line perpendicular to the radius, or centres collinear with the point (G1 join); line, arc or spline at a spline end: end leg parallel/perpendicular; line or circular arc at an end of an elliptical arc (mitcad#3233, a Sketch Fillet's join): the line along `E'(t)`, the arc's radius to the join perpendicular to it, `t` the end's parameter; a spline at an end of an elliptical arc: its end leg along `E'(t)` (mitcad#2107); line or circle/arc inside a spline: contact point `C(t)` on the curve and `C'(t)` tangent (2, internal `t`); ellipse or elliptical arc and circle/arc (mitcad#3235): at a point on both, the ellipse's normal there (the gradient of its implicit equation) through the centre (1), elsewhere `|E(t) - c| = r` and `E'(t) . (E(t) - c) = 0` (2, internal `t` on the ellipse, started where the curves come nearest to touching); a circular arc sharing an end with an elliptical arc is held as the end join above |
+| `Tangent(a, b)` | line-circle/arc: signed centre distance `= side * r`; circle/arc-circle/arc: `|c1-c2| = r1 + r2` or `side (r1 - r2)`; at a shared/coincident/point-on-curve/midpoint/collinear-end contact point (mitcad#2006): line perpendicular to the radius, or centres collinear with the point (G1 join); line, arc or spline at a spline end: end leg parallel/perpendicular; line or circular arc at an end of an elliptical arc (mitcad#3233, a Sketch Fillet's join): the line along `E'(t)`, the arc's radius to the join perpendicular to it, `t` the end's parameter; a spline at an end of an elliptical arc: its end leg along `E'(t)` (mitcad#2107); line or circle/arc inside a spline: contact point `C(t)` on the curve and `C'(t)` tangent (2, internal `t`); ellipse or elliptical arc and circle/arc (mitcad#3235): at a point on both, the ellipse's normal there (the gradient of its implicit equation) through the centre (1), elsewhere `|E(t) - c| = r` and `E'(t) . (E(t) - c) = 0` (2, internal `t` on the ellipse, started where the curves come nearest to touching); a circular arc sharing an end with an elliptical arc is held as the end join above; line and full ellipse (mitcad#4623): at a point on both, the line along the tangent there, `unit(n) . unit(l)` with `n` the gradient (1), elsewhere `E(t)` on the line and `unit(E'(t)) x unit(l)` (2, internal `t` started at the nearer of the two points where `E'(t)` is along the line, the line's side of the ellipse) |
 | `Smooth(a, b)` (G2) | spline end joined to a line, arc or spline: G1 plus equal signed curvature |
 | `TangentAt { a, b, at }`, `SmoothAt { a, b, at }` (mitcad#783) | as `Tangent` and `Smooth`, at the end of each curve at the point `at` (joined to it, else the nearer end): a curve can be tangent at both ends; `a == b`: an open spline whose ends meet at `at`, its two end legs joined (G1, G2) |
 | `Equal(a, b)` | lines: equal length; circles/arcs: equal radius; ellipses and elliptical arcs: equal minor radius |
@@ -593,6 +593,21 @@ points in space with the fitted splines' interpolation: chord length
 parameters, a knot at each inner point, C2 throughout, each end natural or
 leaving along a given direction. The model's Curve Through Points makes
 its spline with it, so that it runs as the same points sketched would.
+
+### Images under rigid maps (3D sketch Mirror and patterns)
+
+A 3D sketch's mirror and pattern copies (mitcad#4707,
+`core/sketch/src/spatial_pattern.rs`) are bound to their originals by
+`SpatialMap` (`src/spatial/map.rs`: `x' = L x + t`, a translation, a
+reflection across a plane or a turn about an axis, composed with
+`after`). `Image { a, b, map, across }` holds a copy point at its
+original's image, three linear rows `n.b - (Lᵀn).a = n.t` (two, across a
+radius, for an arc copy's end, which the arc's own rows already hold
+along it); `ImageNormal` holds a round copy's free normal at the image of
+its original's (the `TanAxis` rows with `Tan::Mapped`); `ImageTangent`
+holds a fitted spline copy's free end tangent at the image of its
+original's (`RowKind::DerivImage`). The maps are fixed during a solve, so
+the rows add no unknowns and a copy adds no degrees of freedom.
 
 ## Performance
 

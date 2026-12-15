@@ -98,7 +98,7 @@ void MainWindow::openMotionStudy(const QString& name) {
   // (mitcad#1121): a slider move is not refused while it computes
   // (mitcad#3728).
   host.ready = [this] {
-    return m_mode == Mode::Idle && !m_session && (!modelBusy() || m_documentSession->yieldBackgroundJob());
+    return m_mode == Mode::Idle && !m_session && modelReadableNow();
   };
   host.status = [this](const QString& message, bool error) {
     showStatus(message, error ? NoticeLevel::Error : NoticeLevel::Information);

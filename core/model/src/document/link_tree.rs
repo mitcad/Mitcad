@@ -2095,6 +2095,12 @@ impl DocState {
                     changed |= deepen(&mut b.from.occurrence, &b.from.geometry);
                     changed |= deepen(&mut b.to.occurrence, &b.to.geometry);
                 }
+                // A Measured Parameter's picks (mitcad#4708).
+                FeatureDef::MeasuredParameter(m) => {
+                    for p in m.all_picks_mut() {
+                        changed |= deepen(&mut p.occurrence, &p.geometry);
+                    }
+                }
                 FeatureDef::MotionLink(l) => {
                     for o in l.coupling.origins_mut() {
                         changed |= origin(o);

@@ -677,6 +677,15 @@ public:
     // is a feature Mount Component edits (CommandDef::editsMade). Shift and
     // Ctrl select as on any cell. The cell stays selected, so that Delete
     // then removes the mount.
+    // A command whose input takes the mounted component (mitcad#4606: a
+    // pattern of components) gets it instead.
+    if (isMountHead(i) && !shift && !toggle && m_owner.m_mountCellPicks && m_owner.m_mountCellPicks(uid)) {
+      qDebug().noquote() << QStringLiteral("Timeline mount %1 clicked: picked for the command")
+                                .arg(m_mounts[m_items[i].mount].name);
+      select(uid);
+      emit m_owner.featuresClicked(QStringList{uid});
+      return;
+    }
     if (isMountHead(i) && !shift && !toggle) {
       qDebug().noquote() << QStringLiteral("Timeline mount %1 clicked: edit the mount")
                                 .arg(m_mounts[m_items[i].mount].name);
@@ -959,6 +968,10 @@ protected:
   }
 
   void mousePressEvent(QMouseEvent* event) override {
+    // Another press, anywhere: no slow second click waits (mitcad#4576; a
+    // quick second click is a double-click, mouseDoubleClickEvent).
+    m_owner.cancelSlowRename();
+    m_renamePress = false;
     if (event->button() != Qt::LeftButton) {
       QWidget::mousePressEvent(event);
       return;
@@ -998,6 +1011,11 @@ protected:
     m_dragItem = false;
     m_shift = event->modifiers().testFlag(Qt::ShiftModifier);
     m_toggle = event->modifiers().testFlag(Qt::ControlModifier);
+    // A plain press on the cell of the feature that is already the only
+    // one selected: perhaps the slow second click that renames it
+    // (mitcad#4576), decided at the release.
+    m_renamePress = m_press >= 0 && (event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier &&
+                    m_owner.slowRenameTarget(m_items[m_press].feature.uid);
   }
 
   void mouseMoveEvent(QMouseEvent* event) override {
@@ -1017,6 +1035,7 @@ protected:
       }
       if (!m_dragItem && (at - m_pressAt).manhattanLength() > kDragPixels) {
         m_dragItem = true;
+        m_renamePress = false; // a drag, no slow second click (mitcad#4576)
         setCursor(Qt::ClosedHandCursor);
       }
       if (m_dragItem) {
@@ -1068,6 +1087,8 @@ protected:
     const bool dragged = m_dragItem;
     const int index = dragged ? dropIndex(event->position().x()) : -1;
     const int pressedGroup = m_pressGroup;
+    const bool renamePress = m_renamePress;
+    m_renamePress = false;
     m_press = -1;
     m_pressGroup = -1;
     m_dragItem = false;
@@ -1093,10 +1114,20 @@ protected:
     }
     if (itemAt(event->position().toPoint()) == pressed) {
       clickItem(pressed, m_shift, m_toggle);
+      // The slow second click (mitcad#4576): renamed once the time for a
+      // double-click has passed, when the feature is still the one
+      // selected.
+      if (renamePress) {
+        m_owner.armSlowRename(uid);
+      }
     }
   }
 
   void mouseDoubleClickEvent(QMouseEvent* event) override {
+    // A double-click keeps its own action: no slow second click
+    // (mitcad#4576).
+    m_owner.cancelSlowRename();
+    m_renamePress = false;
     const QPoint at = event->position().toPoint();
     const int i = itemAt(at);
     if (event->button() != Qt::LeftButton) {
@@ -1125,6 +1156,7 @@ protected:
   }
 
   void contextMenuEvent(QContextMenuEvent* event) override {
+    m_owner.cancelSlowRename();
     const int i = itemAt(event->pos());
     const int group = i >= 0 && isHead(i) ? m_items[i].group : (i < 0 ? groupAt(event->pos()) : -1);
     if (group >= 0) {
@@ -1138,6 +1170,7 @@ protected:
   }
 
   void keyPressEvent(QKeyEvent* event) override {
+    m_owner.cancelSlowRename(); // a key before it: no slow second click
     if (event->matches(QKeySequence::Find)) {
       m_owner.openSearch(); // Ctrl+F, Cmd+F on macOS (mitcad#179)
       return;
@@ -1163,8 +1196,20 @@ protected:
     if (event->type() == QEvent::Hide || event->type() == QEvent::WindowDeactivate) {
       setHover(-1);
       QToolTip::hideText();
+      // Hidden or its window left: no slow second click (mitcad#4576).
+      m_owner.cancelSlowRename();
+      m_renamePress = false;
+    }
+    // The keyboard taken by another control, a click or Tab elsewhere
+    // (mitcad#4576); not when a command or the selection's own code moves
+    // it.
+    if (event->type() == QEvent::FocusOut &&
+        TimelineWidget::focusTakenAway(static_cast<QFocusEvent*>(event)->reason())) {
+      m_owner.cancelSlowRename();
     }
     if (event->type() == QEvent::WindowBlocked) {
+      m_owner.cancelSlowRename();
+      m_renamePress = false;
       // A modal dialog took the input (a long computation's progress, P7),
       // and with it the release: the marker stays where it was dragged to,
       // a feature being dragged where it was.
@@ -1268,6 +1313,8 @@ private:
   int m_press = -1;
   QPoint m_pressAt;
   bool m_dragItem = false;
+  // The press may be the slow second click that renames (mitcad#4576).
+  bool m_renamePress = false;
   int m_dropIndex = -1;
   bool m_dropAllowed = true;
   QHash<qint64, QString> m_reorder; // item and index (canMove): why not (empty: allowed)
@@ -1478,7 +1525,71 @@ TimelineWidget::TimelineWidget(const CommandContext& model, QWidget* parent)
   m_list = new TimelineHistoryList(*this);
   m_list->hide();
   m_outer->addWidget(m_list, 1);
+  // The slow second click that renames (mitcad#4576): asked once the
+  // double-click interval has passed, when the feature is still the only
+  // one selected and the timeline shown.
+  m_slowRenameTimer = new QTimer(this);
+  m_slowRenameTimer->setSingleShot(true);
+  connect(m_slowRenameTimer, &QTimer::timeout, this, [this] {
+    const QString uid = std::exchange(m_slowRename, QString());
+    const int i = m_strip->indexOf(uid);
+    if (i < 0 || !isVisible() || !slowRenameTarget(uid)) {
+      if (i >= 0) {
+        qDebug().noquote() << QStringLiteral("Timeline slow click on %1 cancelled").arg(m_strip->item(i)->feature.name);
+      }
+      return;
+    }
+    qDebug().noquote() << QStringLiteral("Timeline slow click renames %1").arg(m_strip->item(i)->feature.name);
+    emit renameClicked(uid);
+  });
+  TestSync::watch(m_slowRenameTimer); // UI tests wait for the rename to start
   applyPalette();
+}
+
+bool TimelineWidget::slowRenameTarget(const QString& uid) const {
+  const int i = m_strip->indexOf(uid);
+  // Not a folded group's cell, nor a Build mount's (mitcad#4578: a click
+  // edits the mount, whose name is its component's).
+  if (i < 0 || m_strip->hidden(i) || m_strip->isHead(i) || m_strip->isMountHead(i)) {
+    return false;
+  }
+  // No rename editor open: the strip's, or the History list's.
+  if (!m_editing.isEmpty() || m_list->editing()) {
+    return false;
+  }
+  return m_strip->selectedRun() == QStringList{uid};
+}
+
+void TimelineWidget::armSlowRename(const QString& uid) {
+  const int i = m_strip->indexOf(uid);
+  if (i < 0 || !slowRenameTarget(uid)) {
+    return;
+  }
+  m_slowRename = uid;
+  qDebug().noquote() << QStringLiteral("Timeline slow click on %1").arg(m_strip->item(i)->feature.name);
+  m_slowRenameTimer->start(QApplication::doubleClickInterval());
+}
+
+void TimelineWidget::cancelSlowRename() {
+  if (m_slowRename.isEmpty()) {
+    return;
+  }
+  const QString uid = std::exchange(m_slowRename, QString());
+  m_slowRenameTimer->stop();
+  const int i = m_strip->indexOf(uid);
+  qDebug().noquote() << QStringLiteral("Timeline slow click on %1 cancelled")
+                            .arg(i >= 0 ? m_strip->item(i)->feature.name : uid);
+}
+
+void TimelineWidget::followSlowRename() {
+  if (!m_slowRename.isEmpty() && !slowRenameTarget(m_slowRename)) {
+    cancelSlowRename();
+  }
+}
+
+bool TimelineWidget::focusTakenAway(Qt::FocusReason reason) {
+  return reason == Qt::MouseFocusReason || reason == Qt::TabFocusReason || reason == Qt::BacktabFocusReason ||
+         reason == Qt::ActiveWindowFocusReason || reason == Qt::ShortcutFocusReason;
 }
 
 // ---------------------------------------------------------------------------
@@ -1490,6 +1601,7 @@ void TimelineWidget::setPresentation(Presentation presentation) {
   }
   m_presentation = presentation;
   const bool list = presentation == Presentation::List;
+  cancelSlowRename();
   cancelEditing();
   m_list->cancelRename();
   // The search's field: in the bar's row beside its button (Strip), on a
@@ -1518,6 +1630,10 @@ void TimelineWidget::setPresentation(Presentation presentation) {
 }
 
 bool TimelineWidget::listMarkerDragging() const { return m_list != nullptr && m_list->markerDragging(); }
+
+bool TimelineWidget::markerDragging() const {
+  return (m_strip != nullptr && m_strip->draggingMarker()) || listMarkerDragging();
+}
 
 int TimelineWidget::listContentHeight() const {
   if (m_presentation != Presentation::List) {
@@ -1899,6 +2015,9 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
       (!m_strip->selected().isEmpty() && m_strip->filtered(m_strip->indexOf(m_strip->selected())))) {
     m_strip->select(QString());
   }
+  // A slow second click whose feature is gone, hidden or no longer the
+  // only one selected renames nothing (mitcad#4576).
+  followSlowRename();
   if (m_searching) {
     updateMatches(); // the features, their names and states may have changed
   }
@@ -2215,6 +2334,9 @@ void TimelineWidget::setSelectedFeatures(const QStringList& uids) {
       m_scroll->ensureVisible(cell.center().x(), cell.center().y(), itemSide() * 2, 0);
     }
   }
+  // Another selection (the Browser's rows, the view): no slow second click
+  // renames (mitcad#4576).
+  followSlowRename();
   followList();
   if (after != before && !after.isEmpty() && m_presentation == Presentation::List) {
     m_list->scrollToFeature(after.first());
@@ -2290,6 +2412,7 @@ void TimelineWidget::selectFeature(const QString& uid) {
     const QRect cell = m_strip->cell(shown >= 0 ? shown : i);
     m_scroll->ensureVisible(cell.center().x(), cell.center().y(), itemSide() * 2, 0);
   }
+  followSlowRename();
   followList();
   if (i >= 0 && m_presentation == Presentation::List) {
     m_list->scrollToFeature(uid);
@@ -2299,6 +2422,9 @@ void TimelineWidget::selectFeature(const QString& uid) {
 QString TimelineWidget::selectedFeature() const { return m_strip->selected(); }
 
 void TimelineWidget::startRename(const QString& uid) {
+  // F2 or the menu's Rename before a slow second click's wait ended
+  // (mitcad#4576): one editor.
+  cancelSlowRename();
   if (m_presentationRenamer) {
     m_presentationRenamer(uid);
     return;

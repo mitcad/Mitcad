@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# Sketch Dimension's place step keeps a second pick in sight (mitcad#4792,
+# GitHub #1644), on sketch-dimension-second-pick.json (Sketch1: a profile
+# 30 mm tall rounded on the left by an arc about (0, 15) of radius 15, a
+# line across it at x = 12, a hole):
+#   1. The line across the profile picked: the place step, its length
+#      previewed at the pointer.
+#   2. The pointer on the arc beside it: the arc is the hover, the value
+#      moves off it (mitcad#4689) and the arc's highlight is drawn over the
+#      preview; a click there takes it as the second pick, a
+#      point_line_distance from the arc's centre to the line (12).
+#   3. The pointer moved into empty space above the profile, a click there:
+#      the value editor opens, 14 typed adds the dimension, and its value
+#      lands where the preview showed it.
+# Run by tools/ui-sketch-dimension-second-pick-test.sh.
+expect-ever 'View area'
+wait-idle
+
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+# Keep the picks and the value clear of the view cube.
+wheel 50 50 -3
+wait-idle
+
+# 1. The line across the profile.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 12 10
+wait-log '^Sketch Dimension prompt: click where the value goes '
+
+# 2. Over the arc beside it, away from its middle: the value off it, the
+# arc highlighted over the preview, and a click takes it.
+mark
+sketch-move -10.607 25.607
+capture arc '^Sketch overlay hover over the preview: (c[0-9]+)$'
+wait-log "^Sketch overlay hover: ${arc} in #"
+wait-log "^Sketch Dimension preview moved off the pointer: ${arc} "
+wait-idle
+mark
+sketch-click -10.607 25.607
+wait-log "^Sketch Dimension second pick ${arc}: point_line_distance$"
+wait-log '^Sketch Dimension prompt: click where the value goes '
+expect-no-log '^Sketch value editor at '
+
+# 3. Placed in empty space above the profile: where the preview showed it.
+mark
+sketch-move 6 42
+wait-idle
+sleep 300
+sketch-click 6 42
+wait-log '^Sketch value editor at .* with 12[.]0+'
+key ctrl+a
+type 14
+key Return
+wait-log '^Added dimension k[0-9]+ point_line_distance d[0-9]+ = 14 mm$'
+wait-log '^Sketch Dimension placed k[0-9]+ \(point_line_distance\): its value where the preview showed it, at -?[0-9]+,-?[0-9]+$'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Dimension not added|TestDriver: FAIL'
+expect-never '^Sketch Dimension placed .*: the preview showed its value '

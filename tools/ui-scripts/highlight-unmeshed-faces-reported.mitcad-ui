@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# The reported design of GitHub mitcad/Mitcad#1592 (mitcad#4652, the case
+# of mitcad#4562): the window stopped answering and its memory ran out
+# while the timeline's hover drew Shell1's faces, after an edit of
+# BoundarySurface2 whose display meshing had left faces of the body without
+# a mesh. The reporter's steps, as their log has them:
+#   1. BoundarySurface2 (F24) edited with Boundary Surface, its preview
+#      awaited, OK: the features after it are computed again and the body
+#      (F2.b0, which Shell1 and Chamfer1 change) meshed for display.
+#   2. The view orbited.
+#   3. BoundarySurface2 edited again, the rows of its continuity list
+#      removed one by one (each a new preview), then Cancel.
+#   4. Shell1 (F30) hovered on the timeline: its 15 faces highlighted;
+#      selected on the timeline; the body hovered in the view.
+# The window answers all along (no line of the hang watchdog, the driver
+# done); run by tools/ui-highlight-unmeshed-faces-reported-test.sh, which
+# also watches the memory and says whether the edit's display meshing
+# left faces without a mesh and whether a highlight left them unfilled.
+# The open computes the design (about 7 s on a fast machine) before the
+# view is laid out.
+expect-ever 'View area' 300
+wait-idle 120
+expect-viewport
+command view.fit
+wait-idle 60
+expect-ever '^Timeline BoundarySurface2 at ' 60
+expect-ever '^Timeline Shell1 at ' 60
+expect-selection 0 0
+
+# 1. BoundarySurface2 edited, its preview awaited, OK.
+mark
+dblclick-logged '^Timeline BoundarySurface2 at '
+wait-log '^Editing F24 with Boundary Surface' 30
+wait-log '^Preview Boundary Surface: ok' 120
+wait-idle 60
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F24$' 300
+wait-idle 120
+
+# 2. The view orbited (Shift and the middle button in the middle-pan
+# scheme), twice.
+mark
+view-navigation middle-pan
+expect-log '^View navigation: middle-pan$' 20
+drag 40 50 60 55 middle shift
+wait-idle 30
+drag 60 55 45 40 middle shift
+wait-idle 30
+
+# 3. Edited again, the continuity rows removed, Cancel.
+mark
+dblclick-logged '^Timeline BoundarySurface2 at '
+wait-log '^Editing F24 with Boundary Surface' 30
+wait-log '^Preview Boundary Surface: ok' 120
+wait-idle 60
+mark
+click-logged '^Panel Boundary Surface remove own_continuity\.0 at '
+wait-log '^Boundary Surface: removed own_continuity row 1$' 20
+wait-idle 60
+mark
+click-logged '^Panel Boundary Surface remove own_continuity\.0 at '
+wait-log '^Boundary Surface: removed own_continuity row 1$' 20
+wait-idle 60
+mark
+click-logged '^Panel Boundary Surface remove own_continuity\.0 at '
+wait-log '^Boundary Surface: removed own_continuity row 1$' 20
+wait-log '^Preview Boundary Surface: ' 120
+wait-idle 60
+focus-main
+mark
+button '^Cancel$'
+wait-log '^Command Boundary Surface cancelled' 60
+wait-idle 60
+expect-selection 0 0
+
+# 4. Shell1 hovered on the timeline, then selected; the body hovered in
+# the view.
+mark
+hover-logged '^Timeline Shell1 at '
+expect-timeline-hover F30
+wait-log '^Timeline hover highlighted: F30 15$' 30
+wait-idle 60
+timeline-leave
+expect-timeline-hover none
+wait-log '^Timeline hover highlighted: none$' 30
+mark
+click-logged '^Timeline Shell1 at '
+timeline-leave
+expect-selection 1 0
+wait-log '^(Feature faces highlighted: F30 15|View body highlights: F2\.b0)' 30
+wait-idle 60
+mark
+hover-logged '^Body F2\.b0 in O1 at '
+wait-idle 60
+key Escape
+expect-selection 0 0
+wait-idle 30
+expect-never '\[hang watchdog\]|Recompute failed|TestDriver: FAIL'

@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# A Community component's picture changed by the service since it was kept
+# (mitcad#4684), the second run's steps (tools/ui-community-library-pictures-test.sh;
+# the stand-in has rendered the Hex bolt's picture again, 160 x 120, with a
+# new ETag):
+#   1. No library source (Update fetches nothing else), Sign In to MitCad
+#      Cloud.
+#   2. Community Library opens Insert from Library: the kept picture shown,
+#      not asked for again.
+#   3. Update asks the picture again with its ETag: the changed one is
+#      fetched and the tile shows it (160 x 120).
+#   4. Update again: the service answers 304, nothing is downloaded.
+expect-ever 'View area'
+wait-idle
+set-setting libraries/sources []
+
+# 1. Sign in.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-main
+wait-log '^Cloud: signed in as '
+wait-idle
+
+# 2. Opened again: the kept picture, no request.
+mark
+command tools.community_library
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser: 1 Community components$' 30
+wait-log '^Part picker picture of example-bolts/hex-bolt: 128x96 from the kept file$' 30
+wait-idle
+expect-no-log '^Library preview '
+
+# 3. Update: the changed picture fetched and shown in the tile.
+mark
+button '^Update$' libraryUpdate
+wait-log '^Library browser update: 1 Community picture[(]s[)] asked again$' 10
+wait-log '^Library preview fetched: example-bolts/hex-bolt$' 30
+wait-log '^Part picker picture of example-bolts/hex-bolt: 160x120 from the kept file$' 30
+expect-no-log '^Library preview unchanged: '
+focus-dialog '^Update$'
+key Return
+focus-dialog '^Insert from Library$'
+wait-idle
+
+# 4. Update again: unchanged (304), nothing downloaded.
+mark
+button '^Update$' libraryUpdate
+wait-log '^Library browser update: 1 Community picture[(]s[)] asked again$' 10
+wait-log '^Library preview unchanged: example-bolts/hex-bolt$' 30
+expect-no-log '^Library preview fetched: '
+focus-dialog '^Update$'
+key Return
+focus-dialog '^Insert from Library$'
+wait-idle
+key Escape
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

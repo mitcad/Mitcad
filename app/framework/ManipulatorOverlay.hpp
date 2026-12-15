@@ -64,6 +64,13 @@ public:
     // The field's label as the panel shows it now (InputDef::labelIn): an
     // arrow's tooltip (mitcad#3833); `label` when empty.
     QString field = QString();
+    // An arrow or a ring without a value box of its own
+    // (Manipulator::valueBox) whose value's panel field may take the
+    // keyboard: while it is dragged, a box at its knob shows `text`, the
+    // value as it changes, where the value editor would open
+    // (editorPlace; mitcad#4638). Not while the value editor of its input
+    // is open (setEditorKey): that one box follows the drag instead.
+    bool dragBox = false;
   };
 
   ManipulatorOverlay(OcctViewer& viewer, const QString& command);
@@ -106,7 +113,9 @@ public:
   bool isDragging() const { return m_drag >= 0; }
   // Whether a press at the position (the view's coordinates) goes to a
   // handle or a value box (a drag or a click of the overlay's own).
-  bool takesPress(const QPointF& position) const { return handleAt(position) >= 0 || boxAt(position) >= 0; }
+  bool takesPress(const QPointF& position) const {
+    return !m_held && (handleAt(position) >= 0 || boxAt(position) >= 0);
+  }
   // Where a value editor of `size` goes for a handle clicked at `knob`
   // (mitcad#3828): above the knob, so that the handle stays in sight and
   // can still be dragged, else below it; pushed out of the panels floating
@@ -120,10 +129,26 @@ public:
   // the 3D View", "over a panel", "over a value box") where it is not so;
   // the value boxes of input `key`, which the editor replaces, left out.
   QString editorPlaceNote(const QRect& placed, const QString& key) const;
+  // The value input whose value editor is open over the view (empty:
+  // none, mitcad#4638): a drag of its handle draws no box of its own
+  // (Handle::dragBox), the editor follows the handle instead.
+  void setEditorKey(const QString& key);
+  // The value input whose arrow or ring a left press at the position
+  // (the view's coordinates) would drag or click; empty on a value box, a
+  // toggle or nothing (mitcad#4638: a press on the open editor's own
+  // handle keeps the editor).
+  QString pressedValueKey(const QPointF& position) const;
   // Hidden with the command's preview while Ctrl is held (mitcad#1421):
   // neither drawn nor taking the mouse, and the view picks where its value
   // boxes were; shown again as they were.
   void setHandlesShown(bool shown);
+  // Held with the command's preview while Ctrl is held (mitcad#1421,
+  // mitcad#4873): the handles, the value boxes, the command's lines and
+  // the hint neither drawn nor taking the mouse, as setHandlesShown(false)
+  // leaves them; the picks' markers (Handle::tint) stay drawn and logged,
+  // for what a Ctrl + click there would do (Hole's "Next hole", or in the
+  // error colour where it gives nothing). Released: all shown as they were.
+  void setHandlesHeld(bool held);
   // The arrow of value input `key` as it is drawn, if it has one (a drag
   // proxy's direction, mitcad#636).
   std::optional<Manipulator> arrowOf(const QString& key) const {
@@ -160,6 +185,10 @@ signals:
   void dragStarted(const QString& key, int element);
   void dragged(const QString& key, double value);
   void dragFinished(const QString& key);
+  // The dragged handle moved on the screen (its knob follows the pointer,
+  // also between the values given by `dragged`): a value editor kept open
+  // through the drag follows it (mitcad#4638).
+  void dragMoved(const QString& key);
   // The drag ended by the mouse button's release (after dragFinished; not
   // when a dialog took the input): the command panel's field of the value
   // takes the keyboard (mitcad#3828).
@@ -185,6 +214,9 @@ signals:
 protected:
   void paintEvent(QPaintEvent* event) override;
   void hideEvent(QHideEvent* event) override;
+  // Hidden, or held with the preview (setHandlesHeld): no handle, value
+  // box, line or hint drawn or taking the mouse.
+  bool handlesHidden() const { return isHidden() || m_held; }
   bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
@@ -243,6 +275,15 @@ private:
   bool seenEdgeOn(const Manipulator& m) const;
   void logPlaces();
   void logDragFeedback() const;
+  // The live value's box of the handle dragged (Handle::dragBox,
+  // mitcad#4638) in the view's coordinates: where editorPlace puts a value
+  // editor of its text's size at the knob as it is drawn now; empty while
+  // none shows (no drag, a handle with a value box of its own, its value
+  // editor open, no text).
+  QRectF dragBoxRect() const;
+  // Logged for UI tests when its text changes, "Drag value box <command>
+  // <key>: <text> at x,y" (its centre in the window).
+  void logDragBox();
   // The hint's pill in the view's coordinates (viewHintRect; empty without
   // a hint) and its text elided to fit it.
   QRectF hintRect() const;
@@ -300,6 +341,11 @@ private:
   QString m_tipText;  // and its text
   QPointF m_pointer;
   bool m_pointerIn = false;
+  QString m_editorKey;     // setEditorKey (mitcad#4638)
+  QString m_dragBoxLogged; // logDragBox's last text; empty: none logged this drag
+  // Held with the preview while Ctrl is held (setHandlesHeld, mitcad#4873):
+  // only the picks' markers drawn and logged.
+  bool m_held = false;
 };
 
 } // namespace mitcad

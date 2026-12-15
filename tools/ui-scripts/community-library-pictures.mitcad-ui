@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+# A Community component's picture kept and then changed by the service
+# (mitcad#4684), the first run's steps against the stand-in service
+# (mitcad-cli cloud test-server --scenario libraries: Ben Example's library
+# example-bolts 1.0.0 with the Hex bolt and its 128 x 96 picture; set up by
+# the wrapper, tools/ui-community-library-pictures-test.sh):
+#   1. Sign In to MitCad Cloud.
+#   2. Community Library opens Insert from Library: the Hex bolt's picture
+#      fetched, kept and shown in its tile.
+# The wrapper then has the service render the picture again (160 x 120)
+# and runs community-library-pictures-update.mitcad-ui.
+expect-ever 'View area'
+wait-idle
+
+# 1. Sign in.
+mark
+command cloud.sign_in
+focus-dialog '^Sign In to MitCad Cloud$'
+wait-log '^Cloud sign-in: shown$'
+key Return
+wait-log '^Cloud sign-in: signed in as ' 60
+focus-main
+wait-log '^Cloud: signed in as '
+wait-idle
+
+# 2. The picture fetched and shown in the tile.
+mark
+command tools.community_library
+focus-dialog '^Insert from Library$'
+wait-log '^Library browser: 1 Community components$' 30
+wait-log '^Library preview fetched: example-bolts/hex-bolt$' 30
+wait-log '^Part picker picture of example-bolts/hex-bolt: 128x96 from the kept file$' 30
+wait-idle
+key Escape
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

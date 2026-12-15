@@ -16,9 +16,13 @@
 #      with the message below the row and no sheet, and a free name then
 #      makes the design; with the Projects card collapsed, New Design
 #      expands it, the editor has the focus, a name and Enter make that
-#      design, and the card collapses again.
+#      design, and the card collapses again. From the Start page
+#      (mitcad#4613): a canceled preset keeps the page; New Design leaves
+#      it before the name is asked, the editor is in sight, Esc collapses
+#      the card again, and a typed name makes Bracket.
 #   2. Docked: the hidden dock is shown for New Design, the proposed name
-#      is taken with Enter, and the dock is hidden again.
+#      is taken with Enter, and the dock is hidden again; from the Start
+#      page the dock comes back as it was (hidden or shown) around the name.
 #
 # git's configuration and HOME are the test's own. Runs headless on Xvfb
 # (see ui-test-lib.sh).
@@ -113,10 +117,10 @@ run_script() {
 echo "--- 1. Floating: the proposals, a refused name, the collapsed card"
 run_script "floating" projects-naming.mitcad-ui floating
 [ "$written" = 1 ] || ui_fail "Design4.mitcad was not written"
-for name in Plate Gear; do
+for name in Plate Gear Bracket; do
   [ -f "$shop/$name.mitcad" ] || ui_fail "$name.mitcad is not in the project"
 done
-echo "ok   Plate and Gear made"
+echo "ok   Plate, Gear and Bracket made"
 
 echo "--- 2. Docked: the hidden dock shown for the name and hidden again"
 run_script "docked" projects-naming-docked.mitcad-ui docked

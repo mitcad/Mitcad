@@ -41,8 +41,10 @@ whose fillet the other program built on it, its result stored in the file.
 
 The `.f3d` import runs with its trace on (f3d-import.trace in the work
 folder); where the fillet falls back for another reason, the failure shows
-the trace's lines of the fillet (its definitions, what each built or why
-it failed).
+the replay's reason first (whether a definition gave way at its share or
+was cut short, how long each took, when the item fell back: the item's time
+or a definition's own error, mitcad#4880), then the trace's lines of the
+fillet (its definitions, what each built or why it failed).
 
 Skipped when the folder or a file is not there.
 
@@ -126,6 +128,31 @@ def trace_of(trace, name, most=80):
     return f"\n  the import's trace of {name} ({trace}):\n    " + "\n    ".join(lines) if lines else ""
 
 
+# The trace's words for how an item's definitions ended in time
+# (core/import-replay): one gave way at its share, was cut short at the end
+# of a time, did not stop, or the item fell back after how long.
+REASON_WORDS = ("gives way", "cut short", "time was over", "did not stop", ": fallback in ",
+                "evaluated ahead in ")
+
+
+def replay_reason(trace, name):
+    """The replay's reason for item `name` in the trace (mitcad#4880): the
+    lines that say whether a definition gave way at its share or was cut
+    short, how long each took and when the item fell back, before the item's
+    note (the last error of a definition), so that a failure says whether
+    the item's time decided it (definitions longer than their share beside a
+    load) or a definition's own error."""
+    if not os.path.exists(trace):
+        return ""
+    with open(trace, encoding="utf-8", errors="replace") as f:
+        lines = [line.rstrip()[:240] for line in f
+                 if f"{name}:" in line and any(word in line for word in REASON_WORDS)]
+    timed = any("gives way" in line or "cut short" in line or "time was over" in line for line in lines)
+    head = ("a definition gave way at its share or was cut short (the item's time)" if timed
+            else "no definition was cut short (a definition's own error)")
+    return f"\n  the replay's reason: {head}:\n    " + "\n    ".join(lines[-12:]) if lines else ""
+
+
 def step_model(cli, work, step):
     design = os.path.join(work, "model.mitcad")
     cli_run(cli, ["import", step, "--save", design], "the STEP import")
@@ -204,7 +231,8 @@ def other_program(cli, work, f3d):
         note = item.get("note_message") or item.get("note") or ""
         deviation = item.get("deviation") or {}
         if item.get("outcome") != "fallback" or not note.startswith(NOT_IN_HISTORY) or not deviation:
-            fail(f"the .f3d's {name} (radius {radius}) came in as {item.get('outcome')}: {note}" + trace_of(trace, name))
+            fail(f"the .f3d's {name} (radius {radius}) came in as {item.get('outcome')}: {note}"
+                 + replay_reason(trace, name) + trace_of(trace, name))
         # Built, not within the import's tolerance of the file's: held to
         # the difference named.
         stored = deviation.get("stored_body_volume") or 0.0

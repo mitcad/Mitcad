@@ -157,11 +157,11 @@ fn two_checks_place_their_tests_through_one_queue() {
     let older = older.wait_with_output().unwrap();
     let newer = newer.wait_with_output().unwrap();
     let expected = [
-        "name result 10",
-        "fake.1 passed 10",
-        "fake.2 passed 10",
-        "fake.3 passed 10",
-        "fake.4 passed 10",
+        "name result 11",
+        "fake.1 passed 11",
+        "fake.2 passed 11",
+        "fake.3 passed 11",
+        "fake.4 passed 11",
     ];
     for (name, output, check) in [("older", &older, "check-a"), ("newer", &newer, "check-b")] {
         assert_eq!(output.status.code(), Some(0), "{}", said(output));

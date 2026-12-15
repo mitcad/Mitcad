@@ -524,9 +524,17 @@ int modelMessageTests() {
       }
     }
     if (missing > 0) {
-      std::fprintf(stderr, "model_messages.cpp: %s: %d of %d model message templates untranslated\n", language.file,
-                   missing, static_cast<int>(sources.size()));
-      ++failures;
+      // An integration line's check (MITCAD_UNTRANSLATED_ALLOWED=1, set by the
+      // check for simulation and features) carries untranslated texts until its
+      // merge into dev, where they are translated: there they are notes. The
+      // generated pseudo-language still has to be complete.
+      const bool allowed =
+          !language.marked && qEnvironmentVariable("MITCAD_UNTRANSLATED_ALLOWED") == QLatin1String("1");
+      std::fprintf(stderr, "model_messages.cpp: %s: %d of %d model message templates untranslated%s\n", language.file,
+                   missing, static_cast<int>(sources.size()), allowed ? " (allowed on an integration line)" : "");
+      if (!allowed) {
+        ++failures;
+      }
     }
     // A model message in the catalogue's language, through the matching:
     // translated, its value kept.

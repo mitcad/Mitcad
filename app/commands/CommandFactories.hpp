@@ -283,4 +283,8 @@ CommandDef cloneBodyCommand(const CommandContext& context);
 // with corner radii through points picked in order, without a sketch.
 CommandDef curveThroughPointsCommand(const CommandContext& context);
 
+// KnurlCommands.cpp (mitcad#4614): Knurl in the Solid tab's Modify group
+// after Shell, a knurled band of DIN 82 / ISO 13444 on cylindrical faces.
+CommandDef knurlCommand(const CommandContext& context);
+
 } // namespace mitcad::cmd

@@ -131,6 +131,17 @@ pub struct ItemReport {
     /// choice (mitcad#379).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accepted_deviation: Option<crate::DeviationReport>,
+    /// How long the replay spent on it, s, to the hundredth, on the
+    /// import's clock, which leaves the machine's load out (mitcad#874):
+    /// a design that slows down shows which items did (mitcad#4796). None
+    /// for an item not replayed one by one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<f64>,
+    /// It ran on the bodies of a history state the file stores, with this
+    /// many faces narrower than the geometric tolerance taken out
+    /// (mitcad#4822); its note says so too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cleaned_faces: Option<usize>,
 }
 
 /// An item's retry on the file's state before it exactly (mitcad#283,
@@ -276,6 +287,16 @@ pub struct BodyReport {
     pub file_faces: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mitcad_faces: Option<usize>,
+    /// Of the file's faces, how many are its splits and slivers that the
+    /// replay need not make (mitcad#4832, `file_splits.rs`): faces narrower
+    /// than the geometric tolerance, and all but one of the pieces of a face
+    /// the replay has whole (on its surface, their areas adding up to its
+    /// area within the tolerance). Counted where the replay's body has fewer
+    /// faces than the file's; a body with at least `file_faces` less these
+    /// and at most `file_faces` has the file's faces
+    /// ([`BodyReport::face_difference`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_split_faces: Option<usize>,
     /// Where the Mitcad body lies against the file's, both in their
     /// component's coordinates (mitcad#1802): the distance between their
     /// centres of mass and the largest difference between their bounding
@@ -786,6 +807,16 @@ impl BodyReport {
                 .volume_difference
                 .is_some_and(|d| d.abs() < Self::VOLUME_LINE_TOLERANCE)
     }
+
+    /// The face counts (the replay's body's, the file's) where they differ
+    /// beyond the file's splits and slivers (mitcad#4832): the replay's
+    /// count between the file's less [`BodyReport::file_split_faces`] and
+    /// the file's is the file's. None where they agree or one is unknown.
+    pub fn face_difference(&self) -> Option<(usize, usize)> {
+        let (mine, file) = (self.mitcad_faces?, self.file_faces?);
+        let splits = self.file_split_faces.unwrap_or(0);
+        (mine > file || mine < file.saturating_sub(splits)).then_some((mine, file))
+    }
 }
 
 impl ReferenceReport {
@@ -1171,10 +1202,8 @@ impl DesignReport {
             let volume = body
                 .volume_difference
                 .filter(|d| d.abs() > BODY_VOLUME_TOLERANCE);
-            let faces = match (body.mitcad_faces, body.file_faces) {
-                (Some(m), Some(f)) if m != f => Some((m, f)),
-                _ => None,
-            };
+            // (The file's splits and slivers are its faces, mitcad#4832.)
+            let faces = body.face_difference();
             if volume.is_none() && faces.is_none() {
                 continue;
             }
@@ -1636,6 +1665,42 @@ mod notice_tests {
         );
     }
 
+    /// (mitcad#4832) The file's splits and slivers are its faces: a body
+    /// with the file's 97 faces less up to its 17 splits and slivers has
+    /// the file's faces, and is no difference; one with fewer still, or
+    /// with more than the file's, is.
+    #[test]
+    fn the_files_splits_and_slivers_are_its_faces() {
+        let body = |mine: usize, splits: Option<usize>| BodyReport {
+            file: "Body1".to_owned(),
+            file_volume: 1000.0,
+            mitcad: Some("F2.b0 Body1".to_owned()),
+            mitcad_volume: Some(1000.0),
+            volume_difference: Some(-5e-7),
+            file_faces: Some(97),
+            mitcad_faces: Some(mine),
+            file_split_faces: splits,
+            ..BodyReport::default()
+        };
+        assert_eq!(body(80, Some(17)).face_difference(), None);
+        assert_eq!(body(90, Some(17)).face_difference(), None);
+        assert_eq!(body(97, None).face_difference(), None);
+        assert_eq!(body(79, Some(17)).face_difference(), Some((79, 97)));
+        assert_eq!(body(80, None).face_difference(), Some((80, 97)));
+        assert_eq!(body(98, Some(17)).face_difference(), Some((98, 97)));
+        let report = |mine: usize| DesignReport {
+            bodies: vec![body(mine, Some(17))],
+            ..DesignReport::default()
+        };
+        assert_eq!(report(80).body_differences(), None);
+        assert_eq!(
+            report(79).body_differences().as_deref(),
+            Some(
+                "the final bodies differ from those stored in the file: Body1: 79 faces against the file's 97"
+            )
+        );
+    }
+
     /// (mitcad#2966) A package's top design stores no solids of its own:
     /// each linked document carries the solids its file stores and those
     /// its import's bodies match by volume (within 0.1 %, as the Import
@@ -1713,6 +1778,8 @@ mod notice_tests {
                     exact_retry: None,
                     deviation: None,
                     accepted_deviation: None,
+                    seconds: None,
+                    cleaned_faces: None,
                 }
             };
         let partial_note = "sketch without 2 of its constraints: their entities are not in it";
@@ -1859,6 +1926,8 @@ mod notice_tests {
                 exact_retry: None,
                 deviation: None,
                 accepted_deviation: None,
+                seconds: None,
+                cleaned_faces: None,
             };
         let body = |file: &str| BodyReport {
             file: file.to_owned(),

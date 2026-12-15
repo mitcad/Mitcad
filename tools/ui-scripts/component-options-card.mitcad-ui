@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Options on tool cards (mitcad#2778), on component-options-card.json
-# (Baseplate:1, a grid of 2 x 1 cells of 42 mm, 17640 mm3) with the bin of
+# (Baseplate:1, a grid of 2 x 1 cells of 42 mm, 17640 mm3; and plate:1, a
+# linked design without options, 100 mm3, mitcad#2865) with the bin of
 # component-options-card-bin.json in the test's library: Size One cell (a
 # bin 42 x 42 x 21, 37044 mm3) or Two cells (84 x 42 x 21, 74088 mm3),
 # published in the group Size, its foot frame's footprint the cells.
@@ -19,12 +20,15 @@
 #      tool card; One cell previewed live (37044 mm3); Cancel (Esc) puts the
 #      bin back as it was, no undo step.
 #   6. The gear again, One cell, OK: one undo step; Undo takes it back.
+#   7. The linked plate without options (mitcad#2865): its row never had a
+#      gear nor room kept for one (the Browser logs a gear's place whether
+#      or not it is painted), while the bin's row has one.
 # Run by tools/ui-component-options-card-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 key F6
 wait-idle
-expect-model-bodies 2 17640
+expect-model-bodies 3 17740
 capture-undo-depth start
 
 # 1. Insert from Library: the form; Insert starts Place Component with it.
@@ -81,7 +85,7 @@ wait-log '^Placed part Bin [(]linked[)] from test-cards ' 30
 wait-log "^Placed component .* with options Size = 'double' \(row Double\)$"
 capture bin "^Placed component (.*) with options Size = 'double'"
 wait-idle
-expect-model-bodies 3 91728
+expect-model-bodies 4 91828
 expect-undo-depth ${start} 1
 key Escape
 wait-idle
@@ -103,13 +107,13 @@ key Up
 wait-log "^Edit Options tried: Size = 'single'"
 wait-log '^Preview Edit Options: ok'
 wait-idle
-expect-model-bodies 3 54684
+expect-model-bodies 4 54784
 mark
 focus-main
 key Escape
 wait-log '^Edit Options closed without a change$'
 wait-idle
-expect-model-bodies 3 91728
+expect-model-bodies 4 91828
 expect-undo-depth ${placed} 0
 
 # 6. The gear again, One cell, OK: one undo step; Undo takes it back.
@@ -130,9 +134,15 @@ click-logged '^Panel Edit Options OK at '
 wait-log "^Edit Options accepted: Size = 'single'"
 wait-log "^Edit Options of .*: Size = 'single'"
 wait-idle
-expect-model-bodies 3 54684
+expect-model-bodies 4 54784
 expect-undo-depth ${placed} 1
 command edit.undo
 wait-idle
-expect-model-bodies 3 91728
+expect-model-bodies 4 91828
 expect-undo-depth ${placed} 0
+
+# 7. The linked plate without options (mitcad#2865): its row, never a gear
+#    on it (nor room kept for one); the bin's row has one.
+expect-ever '^Browser Root/plate:1 at '
+expect-never '^Browser gear Root/plate:1 at '
+expect-ever '^Browser gear Root/${bin}:1 at '

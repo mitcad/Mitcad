@@ -14,9 +14,12 @@
 #
 # Imported with mitcad-cli import-f3d: DeleteFace1 and DeleteFace2 come in
 # parametric and verified against the file's history. Each design found is
-# checked; skipped when neither is there.
+# checked; skipped when neither is there. With DESIGN only that one
+# (mitcad#4897): each design is a test of its own,
+# cli.f3d_channel_wall_delete.<id>, as the two imports one after the other
+# took 150 to 270 s in one test, and over 300 s on a loaded check machine.
 #
-# cmake -DCLI=<mitcad-cli> -P f3d-channel-wall-delete-test.cmake
+# cmake -DCLI=<mitcad-cli> [-DDESIGN=<content id>] -P f3d-channel-wall-delete-test.cmake
 
 if(NOT DEFINED CLI)
   message(FATAL_ERROR "f3d-channel-wall-delete-test.cmake needs -DCLI=...")
@@ -25,6 +28,18 @@ endif()
 # Content id and size of each version.
 set(designs "ebd77010:553380" "a33cb893:471274")
 set(label "f3d channel wall delete")
+if(DEFINED DESIGN)
+  set(chosen "")
+  foreach(entry IN LISTS designs)
+    if(entry MATCHES "^${DESIGN}:")
+      list(APPEND chosen "${entry}")
+    endif()
+  endforeach()
+  if(chosen STREQUAL "")
+    message(FATAL_ERROR "${label}: no design ${DESIGN} in this test")
+  endif()
+  set(designs "${chosen}")
+endif()
 
 string(REPLACE ";" ":" folders "$ENV{MITCAD_F3D_BACKUP}:$ENV{MITCAD_F3D_CORPUS}")
 string(REPLACE ":" ";" folders "${folders}")
@@ -59,7 +74,13 @@ foreach(folder IN LISTS folders)
   endforeach()
 endforeach()
 if(found STREQUAL "")
-  message("${label}: skipped (no design ebd77010 or a33cb893 in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS)")
+  set(wanted "")
+  foreach(entry IN LISTS designs)
+    string(REGEX REPLACE ":.*" "" design_id "${entry}")
+    list(APPEND wanted "${design_id}")
+  endforeach()
+  string(REPLACE ";" " or " wanted "${wanted}")
+  message("${label}: skipped (no design ${wanted} in MITCAD_F3D_BACKUP or MITCAD_F3D_CORPUS)")
   return()
 endif()
 

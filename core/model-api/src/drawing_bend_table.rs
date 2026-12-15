@@ -16,7 +16,7 @@ use mitcad_model::Document;
 use mitcad_model::kernel::Kernel;
 use mitcad_model_drawing::Units;
 use mitcad_model_drawing::annotate::ViewAnnotation;
-use mitcad_model_drawing::tables::{BEND_COLUMNS, TableData, header};
+use mitcad_model_drawing::tables::{BEND_COLUMNS, TableData};
 
 /// The document's methods of this module used across the api, as an
 /// extension trait (mitcad#777): the api can then live in a crate above
@@ -60,7 +60,7 @@ impl<K: Kernel> DrawingBendTableOps<K> for Document<K> {
         }
         let mut rows: Vec<(usize, Vec<String>)> = Vec::new();
         for s in flat {
-            let pattern = self.flat_pattern_of(s.body)?;
+            let pattern = self.flat_pattern_of(s.body, s.flipped)?;
             let Ok(pattern) = &*pattern else {
                 continue;
             };
@@ -99,10 +99,10 @@ impl<K: Kernel> DrawingBendTableOps<K> for Document<K> {
             title: settings
                 .and_then(|t| t.title.clone())
                 .unwrap_or_else(|| format!("BENDS ({})", units.symbol)),
-            header: columns.iter().map(|c| header(c.as_str())).collect(),
             rows: rows.into_iter().map(|(_, cells)| cells).collect(),
-            tags: Vec::new(),
-            origin: None,
-        })
+            ..TableData::default()
+        }
+        // Its columns' own widths, alignment and headers (mitcad#4704).
+        .formatted(settings, &columns))
     }
 }

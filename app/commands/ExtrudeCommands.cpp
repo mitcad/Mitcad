@@ -26,6 +26,7 @@
 #include <gp_Vec.hxx>
 
 #include <QCoreApplication>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QKeySequence>
@@ -86,6 +87,20 @@ const Choices kExtents = {{QStringLiteral("distance"), QStringLiteral("Distance"
 const Choices kStarts = {{QStringLiteral("profile_plane"), QStringLiteral("Profile Plane")},
                          {QStringLiteral("offset"), QStringLiteral("Offset")},
                          {QStringLiteral("object"), QStringLiteral("Object")}};
+// Extent, Direction and Start as rows of icon buttons (mitcad#4784): ways
+// of working of up to four options, each drawn by its own icon in
+// app/icons; the buttons' tooltips are the options' labels.
+const QHash<QString, QString> kExtentIcons = {{kDistance, QStringLiteral("extrude-extent-distance")},
+                                              {kToObject, QStringLiteral("extrude-extent-to-object")},
+                                              {kThroughAll, QStringLiteral("extrude-extent-all")},
+                                              {kToNext, QStringLiteral("extrude-extent-to-next")}};
+const QHash<QString, QString> kDirectionIcons = {{kOneSide, QStringLiteral("extrude-direction-one-side")},
+                                                 {kTwoSides, QStringLiteral("extrude-direction-two-sides")},
+                                                 {kSymmetric, QStringLiteral("extrude-direction-symmetric")}};
+const QHash<QString, QString> kStartIcons = {
+    {QStringLiteral("profile_plane"), QStringLiteral("extrude-start-profile-plane")},
+    {QStringLiteral("offset"), QStringLiteral("extrude-start-offset")},
+    {QStringLiteral("object"), QStringLiteral("extrude-start-object")}};
 const Choices kWalls = {{QStringLiteral("side1"), QStringLiteral("Side 1")},
                         {QStringLiteral("center"), QStringLiteral("Center")},
                         {QStringLiteral("side2"), QStringLiteral("Side 2")}};
@@ -373,6 +388,21 @@ Choices startChoices(const CommandState& state) {
     }
   }
   return offered;
+}
+
+// A Start the profiles do not take (Object, once they are a body face or
+// body edges) set back to the first one they take, Profile Plane, as the
+// profiles change (mitcad#4784): the Start row shows only the options
+// offered, one of them pressed.
+void keepOfferedStart(CommandState& state) {
+  const QString start = state.choice(QStringLiteral("start"));
+  const Choices offered = startChoices(state);
+  if (offered.isEmpty() || std::any_of(offered.cbegin(), offered.cend(),
+                                       [&start](const auto& option) { return option.first == start; })) {
+    return;
+  }
+  state.setChoice(QStringLiteral("start"), offered.first().first);
+  qDebug().noquote() << QStringLiteral("Extrude: Start set back to %1").arg(kStarts.first().second);
 }
 
 // Open sketch curves while Type is Extrude (mitcad#2594): a line, an arc,
@@ -919,6 +949,7 @@ QVector<InputDef> sideInputs(const QString& suffix, std::function<bool(const Com
   QVector<InputDef> inputs = {
       choiceInput(extent, name.isEmpty() ? QObject::tr("Extent") : QObject::tr("Extent %1").arg(name),
                   kExtents, kDistance)
+          .withChoiceIcons(kExtentIcons)
           .withTooltip(QObject::tr("How far it goes; To Next stops at the first face ahead, without a pick"))
           .withVisible(extentShown)
           // The first side's negative Distance kept as Flip (mitcad#4566).
@@ -1003,7 +1034,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
         !state.checked(QStringLiteral("cut_scope_chosen"))) {
       // Automatic transitions use the same conversion-time visibility as a
       // first deliberate Cut, without freezing a transient choice as saved.
-      initializeCutScope(state, model);
+      initializeCutScope(state, model, true);
     }
   };
   // One side's direction (mitcad#2216): Flip, and a negative distance (the
@@ -1049,6 +1080,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
           .withOnChange([](CommandState& state, const CommandContext& model) {
             sketchChosen(state, model);
             followCurvedProfile(state, model, true);
+            keepOfferedStart(state);
           }),
       // Off: a sketch chosen gives Profiles its outline set; on, its areas
       // wait for clicks. Kept from the last new extrusion's OK.
@@ -1098,6 +1130,8 @@ CommandDef extrudeCommand(const CommandContext& context) {
           // alone (mitcad#3593): the rows follow every change of them.
           .withOnChange([](CommandState& state, const CommandContext& model) {
             followCurvedProfile(state, model, true);
+            // Start drops Object for a body face or edges (mitcad#4784).
+            keepOfferedStart(state);
           })
           .withMissingText([](const CommandState& state, const CommandContext& model) {
             const QString manual = manualProfilesNote(state);
@@ -1173,6 +1207,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
           }),
       choiceInput(QStringLiteral("start"), QObject::tr("Start"), kStarts, QStringLiteral("profile_plane"))
           .withChoices(startChoices)
+          .withChoiceIcons(kStartIcons)
           .withTooltip(QObject::tr(
               "Start away from the sketch plane, for example a solid on one side that does not touch the sketch"))
           .withVisible(unlessCurvedAt(QStringLiteral("start"), QStringLiteral("profile_plane")))
@@ -1231,6 +1266,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
           .withPlanesByDepth() // another component's face before an origin plane behind it (mitcad#762)
           .withVisible(choiceIs(QStringLiteral("start"), QStringLiteral("object"))),
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide)
+          .withChoiceIcons(kDirectionIcons)
           .withVisible(unlessCurvedAt(QStringLiteral("direction"), kOneSide)),
       // Wrapped onto a cylinder or a cone (mitcad#473), as an emboss.
       selectionInput(QStringLiteral("wrap"), QObject::tr("Wrap Onto"), SelectKind::Face, 0, 1)
@@ -1293,7 +1329,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
           state.object(QStringLiteral("cut_scope")).value(QStringLiteral("initialize_on_cut")).toBool()) {
         // Conversion is a new cutting operation: sample visibility now,
         // never just because the feature's editor was opened.
-        initializeCutScope(state, model);
+        initializeCutScope(state, model, true);
       }
       state.setChecked(QStringLiteral("cut_scope_chosen"), true);
     }
@@ -1371,7 +1407,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
     // unchecked when the previews find them. Editing a cut keeps its stored
     // scope (no snapshot there), and the model's discovery never depends on
     // the light bulbs.
-    initializeCutScope(state, model);
+    initializeCutScope(state, model, true);
   };
   def.previewReported = [](QJsonObject& report, CommandState& state) {
     return cutTargetsReported(report, state, state.choice(QStringLiteral("operation")) == QStringLiteral("cut"),
@@ -1721,6 +1757,8 @@ CommandDef extrudeCommand(const CommandContext& context) {
         QJsonObject context = scope.value(QStringLiteral("context")).toObject();
         context.insert(QStringLiteral("occurrence"), picked.first().occurrence);
         scope.insert(QStringLiteral("context"), context);
+        // A new cut of its own component alone names it there (mitcad#4588).
+        ownTargetAtContext(scope);
       }
       if (cutting) {
         scope.remove(QStringLiteral("initialize_on_cut"));
@@ -2112,7 +2150,7 @@ CommandDef revolveCommand(const CommandContext& context) {
           state.object(QStringLiteral("cut_scope")).value(QStringLiteral("initialize_on_cut")).toBool()) {
         // Choosing Cut is a new cutting operation: what the view hides is
         // sampled now (mitcad#475).
-        initializeCutScope(state, model);
+        initializeCutScope(state, model, true);
       }
       state.setChecked(QStringLiteral("cut_scope_chosen"), true);
     }
@@ -2152,7 +2190,7 @@ CommandDef revolveCommand(const CommandContext& context) {
     state.setChecked(QStringLiteral("design_has_sheets"), designHasSheets(model));
     // What the view hides now (mitcad#475), for a Cut chosen later; an
     // edited revolution keeps its stored scope.
-    initializeCutScope(state, model);
+    initializeCutScope(state, model, true);
   };
   def.previewReported = [](QJsonObject& report, CommandState& state) {
     return cutTargetsReported(report, state, state.choice(QStringLiteral("operation")) == QStringLiteral("cut"),
@@ -2288,6 +2326,8 @@ CommandDef revolveCommand(const CommandContext& context) {
         QJsonObject where = scope.value(QStringLiteral("context")).toObject();
         where.insert(QStringLiteral("occurrence"), profiles.first().occurrence);
         scope.insert(QStringLiteral("context"), where);
+        // A new cut of its own component alone names it there (mitcad#4588).
+        ownTargetAtContext(scope);
       }
       if (cutting) {
         scope.remove(QStringLiteral("initialize_on_cut"));

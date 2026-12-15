@@ -94,6 +94,8 @@ named_enum! {
         "build_mount_remove" => BuildMountRemove {
             component: String,
         },
+        // A shaft mounted into a hole (mitcad#4605).
+        "build_mount_shaft" => BuildMountShaft(Box<mitcad_model_build::BuildMountShaftInput>),
     }
 }
 
@@ -356,6 +358,39 @@ pub(crate) fn mount_preview_json<K: Kernel>(
     // The move from where the component is to where it goes, and its
     // occurrence (mitcad#4533): the application draws it there.
     if let Some((moved, path)) = mitcad_model_build::mount_plan_move(doc, &plan) {
+        value["moved"] = json!(mitcad_model::assembly::matrix_rows(&moved));
+        value["occurrence"] = json!(path);
+    }
+    // With `repeat` (mitcad#4606), where each copy goes: its offset and
+    // the move from where the component is now, the first's not repeated.
+    let copies = mitcad_model_build::mount_repeat_plans(doc, input, &plan)?;
+    if !copies.is_empty() {
+        let listed: Vec<Value> = copies
+            .iter()
+            .map(|copy| {
+                let mut entry = json!({"offset": copy.offset, "side": copy.side});
+                if let Some((moved, _)) = mitcad_model_build::mount_plan_move(doc, copy) {
+                    entry["moved"] = json!(mitcad_model::assembly::matrix_rows(&moved));
+                }
+                entry
+            })
+            .collect();
+        value["copies"] = json!(listed);
+    }
+    Ok(value)
+}
+
+/// The `build_mount_shaft_preview` query (mitcad#4605): what
+/// `build_mount_shaft` would do, in the design's coordinates; with `point`
+/// and no hole, the shaft's ghost with its tip at the pointer.
+pub(crate) fn mount_shaft_preview_json<K: Kernel>(
+    doc: &Document<K>,
+    input: &mitcad_model_build::BuildMountShaftInput,
+) -> Result<Value, ApiError> {
+    use mitcad_model_build::MountShaftBuild;
+    let plan = doc.plan_mount_shaft(input)?;
+    let mut value = mitcad_model_build::shaft_plan_json(&plan, &doc.host_placement());
+    if let Some((moved, path)) = mitcad_model_build::shaft_plan_move(doc, &plan) {
         value["moved"] = json!(mitcad_model::assembly::matrix_rows(&moved));
         value["occurrence"] = json!(path);
     }
@@ -846,6 +881,11 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                         "components": removed.hardware,
                     },
                 })
+            }
+            // A shaft mounted into a hole (mitcad#4605).
+            BuildCommand::BuildMountShaft(input) => {
+                use mitcad_model_build::MountShaftBuild;
+                mounted_json(&self.build_mount_shaft(&input)?)
             }
             // Panel joints (mitcad#2604).
             BuildCommand::BuildPanelJoint(input) => {

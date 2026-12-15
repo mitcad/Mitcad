@@ -51,10 +51,12 @@ Ui-ExpectLog 'explode-frames: 24 frames, 320 x 240' 'the exploded view: 24 frame
 Ui-ExpectLog 'explode-rendered-frames: 6 frames, 160 x 120' 'the rendered exploded view: 6 frames'
 Ui-ExpectLog 'study-frames: 21 frames, 320 x 240' 'the motion study: 21 frames'
 Ui-ExpectLog 'study-rendered-frames: 5 frames, 160 x 120' 'the rendered motion study: 5 frames'
+Ui-ExpectLog 'explode-back-frames: 16 frames, 120 x 160' 'the out-and-back exploded view following the parts: 16 frames'
+Ui-ExpectLog 'study-back-rendered-frames: 11 frames, 160 x 120' 'the out-and-back motion study following the parts: 11 frames'
 if ($ffmpeg) {
   $probe = Get-Command ffprobe -ErrorAction SilentlyContinue
   $videos = @(@('explode', 24, 320, 240), @('explode-rendered', 6, 160, 120), @('study', 21, 320, 240),
-              @('study-rendered', 5, 160, 120))
+              @('study-rendered', 5, 160, 120), @('explode-back', 16, 120, 160), @('study-back-rendered', 11, 160, 120))
   foreach ($video in $videos) {
     $name = $video[0]; $frames = $video[1]; $width = $video[2]; $height = $video[3]
     Ui-ExpectLog "$name.mp4: $frames frames, $width x $height" "the video $name.mp4: $frames frames of $width x $height"

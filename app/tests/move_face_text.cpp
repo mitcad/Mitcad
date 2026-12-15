@@ -88,6 +88,32 @@ void otherMotionTests() {
         QStringLiteral("turn 90 deg, translate (1, 2, 3) mm"));
 }
 
+// A free move by values (mitcad#4583): its turns that are not 0, then its
+// distances, a parameter by its value or else by its name.
+void freeValuesTests() {
+  const double pi = 3.14159265358979323846;
+  const QJsonObject moved{{QStringLiteral("type"), QStringLiteral("free_values")},
+                          {QStringLiteral("x"), QStringLiteral("shift")},
+                          {QStringLiteral("y"), 0.0},
+                          {QStringLiteral("z"), -2.0},
+                          {QStringLiteral("x_angle"), 0.0},
+                          {QStringLiteral("y_angle"), 0.0},
+                          {QStringLiteral("z_angle"), 0.0},
+                          {QStringLiteral("pivot"), QJsonArray{5.0, 5.0, 5.0}}};
+  const SlotValue value = [](const QJsonValue& slot) -> std::optional<double> {
+    if (slot.toString() == QStringLiteral("shift")) {
+      return 50.0;
+    }
+    return std::nullopt;
+  };
+  CHECK(motionText(moved, value) == QStringLiteral("translate (50, 0, -2) mm"));
+  CHECK(motionText(moved) == QStringLiteral("translate (shift, 0, -2) mm"));
+  QJsonObject turned = moved;
+  turned.insert(QStringLiteral("z_angle"), pi / 2.0);
+  turned.insert(QStringLiteral("x_angle"), QStringLiteral("30 deg"));
+  CHECK(motionText(turned, value) == QStringLiteral("turn 30 deg about X, turn 90 deg about Z, translate (50, 0, -2) mm"));
+}
+
 // Up to an object (mitcad#2548): a definition's `to_object` read as its
 // motion, said by the object's kind.
 void toObjectTests() {
@@ -127,6 +153,7 @@ int moveFaceTextTests() {
   failures = 0;
   translateTests();
   otherMotionTests();
+  freeValuesTests();
   toObjectTests();
   return failures;
 }

@@ -1,0 +1,14 @@
+[
+{"comment": "SPDX-License-Identifier: MIT"},
+{"comment": "mitcad#4820 (the stress corpus' item S5669 on its own script, unrotated): a cylinder 1200 mm across and 2400 mm tall, two cylinders 140 mm across and 140 mm tall on its top 0.00002 mm apart, and a hole 120 mm across and 480 mm deep at the top's centre repeated 4 times 180 mm apart along an arc of 720 mm radius, the last hole running under one of the small cylinders and passing 12.5 mm from the side. Shelled 72 mm inside, Sharp, no face removed."},
+{"comment": "The small cylinders are no thicker than the wall: the cavity leaves them solid. The last hole met them only along the piece of their foot over it, a floor of its own cut; it is now filled with the other holes once they are taken away, and the cavity of the body without the holes less the holes grown by the wall builds. Before, it was left unfilled as a cut beside a thin part, and the inward offset of the body with only the other holes filled was not valid."},
+{"cmd": "add_feature", "uid": "F1", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 1200.0, "height": 2400.0, "operation": "new_body"}},
+{"cmd": "add_feature", "uid": "F2", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 2400.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [480.0, -70.00001], "diameter": 140.0, "height": 140.0, "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 2400.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [480.0, 70.00001], "diameter": 140.0, "height": 140.0, "operation": "join", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "uid": "F4", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 1920.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 120.0, "height": 480.0, "operation": "cut", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "uid": "F5", "def": {"type": "sketch", "plane": "xy", "entities": [{"type": "point", "at": [0.0, 720.0], "fixed": true, "id": "p1"}, {"type": "point", "at": [0.0, 0.0], "fixed": true, "id": "p2"}, {"type": "point", "at": [720.0, 720.0], "fixed": true, "id": "p3"}, {"type": "arc", "center": "p1", "start": "p2", "end": "p3", "id": "c4"}], "frame": {"origin": [0.0, 0.0, 2400.0], "x_axis": [1.0, 0.0, 0.0], "y_axis": [0.0, 1.0, 0.0]}}},
+{"cmd": "add_feature", "uid": "F6", "def": {"type": "path_pattern", "objects": {"type": "features", "features": ["F4"]}, "path": {"sketch": "F5", "curve": "c4"}, "quantity": 4, "distance": 540.0, "distance_type": "extent"}},
+{"cmd": "add_feature", "uid": "F7", "def": {"type": "shell", "body": "F1.b0", "faces": [], "inside": 72.0, "outside": 0}},
+{"expect": {"bodies": 1}},
+{"expect": {"feature": "F7", "status": "warning", "error_contains": "the wall"}}
+]

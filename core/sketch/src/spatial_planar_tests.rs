@@ -64,6 +64,7 @@ fn output_with(
         targets: inputs.targets,
         references: inputs.curves,
         surfaces: inputs.surfaces,
+        patterns: inputs.patterns,
         solved: Some(solved),
         failure: None,
     }

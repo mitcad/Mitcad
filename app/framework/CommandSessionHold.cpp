@@ -125,7 +125,10 @@ void CommandSession::hidePreviewHeld() {
   }
   m_previewHidden = true;
   if (m_manipulators) {
-    m_manipulators->setHandlesShown(false);
+    // The handles go; the picks' markers stay, for what a Ctrl + click
+    // would do there (mitcad#4873: Hole's "Next hole", or in the error
+    // colour where it gives nothing).
+    m_manipulators->setHandlesHeld(true);
   }
   drawHiddenPreview();
 }
@@ -172,8 +175,8 @@ void CommandSession::showPreviewHeld(const QString& why) {
   if (m_done) {
     return;
   }
-  if (m_manipulators && !m_suspended) { // set aside: resume() shows them (mitcad#1844)
-    m_manipulators->setHandlesShown(true);
+  if (m_manipulators) { // set aside, they stay hidden: resume() shows them (mitcad#1844)
+    m_manipulators->setHandlesHeld(false);
   }
   qDebug().noquote() << QStringLiteral("Preview shown (%1)").arg(why);
   m_loggedPreviewBodies.clear();

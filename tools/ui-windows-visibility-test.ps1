@@ -291,8 +291,8 @@ Ui-Mark
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
 Ui-ExpectNew 'Command Offset Plane cancelled' 'Offset Plane cancelled'
 Extrude-Square
-Ui-Step 'Start: Offset (wheel)'          { Ui-WheelLogged 'Panel Extrude input start' -1 }
-Ui-Step 'Start: Object (wheel)'          { Ui-WheelLogged 'Panel Extrude input start' -1 }
+Ui-Step 'Start: Offset (click)'          { Ui-ClickLogged 'Panel Extrude input start=offset' }
+Ui-Step 'Start: Object (click)'          { Ui-ClickLogged 'Panel Extrude input start=object' }
 Ui-ExpectNew 'Extrude: Start = Object' 'the start is an object' 30
 Ui-ExpectNone $originShown 'the hidden origin stays hidden for Start Object'
 Ui-ExpectNone 'Datum xy at' 'no origin plane in the view'

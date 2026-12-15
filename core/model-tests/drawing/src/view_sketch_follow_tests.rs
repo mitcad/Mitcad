@@ -13,6 +13,16 @@
 //! edges. A hatch fills the plate's outline without its hole, an area two
 //! view edges and two drawn lines close, and is broken where no area
 //! closes; its lines are in the SVG and DXF files on the hatch pen.
+//!
+//! Circle, Rectangle and the quadrant snap (mitcad#4685): a snap of a
+//! drawn item takes a circle's quadrants (not a snap without
+//! `quadrants`, Section View's and Break's); a line from a quadrant and a
+//! circle (a whole arc) about the hole's centre through a corner follow
+//! the hole; a circle stays whole when edited; a rectangle is four lines
+//! in one undo step, a snapped corner's reference kept by its two lines;
+//! circle and rectangle are in the SVG, DXF, PDF and DWG files.
+
+use std::f64::consts::TAU;
 
 use serde_json::{Value, json};
 
@@ -693,4 +703,305 @@ fn own_folder(name: &str) -> std::path::PathBuf {
     std::fs::remove_dir_all(&dir).ok();
     std::fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+/// What a click of Line, Arc, Circle or Rectangle at a sheet point snaps
+/// to (mitcad#4685): circles' and arcs' quadrants too.
+fn sketch_snap(doc: &Document<MockKernel>, at: [f64; 2]) -> Value {
+    query(
+        doc,
+        json!({"query": "drawing_pick", "drawing": "D1", "view": 1, "at": at, "want": "snap",
+               "quadrants": true}),
+    )
+}
+
+/// The arc `id` draws, on the sheet: its centre, radius and turn.
+fn drawn_arc(doc: &Document<MockKernel>, id: u64) -> ([f64; 2], f64, f64) {
+    let arc = items(doc, id)[0]["arc"].clone();
+    let turn = arc["end"].as_f64().unwrap() - arc["start"].as_f64().unwrap();
+    (point(&arc["center"]), arc["radius"].as_f64().unwrap(), turn)
+}
+
+fn listed(doc: &Document<MockKernel>, id: u64) -> bool {
+    sheet(doc)["annotations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|a| a["id"] == id)
+}
+
+#[test]
+fn a_drawn_items_snap_takes_circles_quadrants_which_it_follows() {
+    let mut doc = plate(false);
+    let o = origin(&doc);
+    // Near the hole's top: a quadrant for a drawn item, not for a snap
+    // without `quadrants` (Section View's, Break's).
+    let near_top = on(o, [20.3, 18.2]);
+    let plain = snap(&doc, near_top);
+    assert!(plain["pick"]["extreme"].is_null(), "{plain}");
+    let top = sketch_snap(&doc, near_top);
+    assert!(top["pick"]["extreme"].is_array(), "{top}");
+    assert!(
+        top["pick"]["edge"].as_str().unwrap().contains("F3:"),
+        "{top}"
+    );
+    assert!(at(point(&top["at"]), on(o, [20.0, 18.0])), "{top}");
+    let left = sketch_snap(&doc, on(o, [16.8, 15.2]));
+    assert!(left["pick"]["extreme"].is_array(), "{left}");
+    assert!(at(point(&left["at"]), on(o, [17.0, 15.0])), "{left}");
+    // The centre and a corner as before.
+    let centre = sketch_snap(&doc, on(o, [20.2, 15.1]));
+    assert_eq!(centre["pick"]["point"], "center", "{centre}");
+    let corner = sketch_snap(&doc, on(o, [0.4, 0.4]));
+    assert!(at(point(&corner["at"]), o), "{corner}");
+    assert!(corner["pick"]["extreme"].is_null(), "{corner}");
+
+    // A line from the top quadrant; a circle about the hole's centre
+    // through the corner, as the Circle tool sends it: a whole arc whose
+    // point on it is its start and its end.
+    let line = added(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "line",
+               "points": [top["at"], on(o, [20.0, 28.0])], "refs": [top["pick"], null]}),
+    );
+    let circle = added(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "arc",
+               "points": [centre["at"], corner["at"], corner["at"]], "width": "thick",
+               "pattern": "chain",
+               "refs": [centre["pick"], corner["pick"], corner["pick"]]}),
+    );
+    let entry = annotation(&doc, circle);
+    assert_eq!(entry["circle"], true, "{entry}");
+    assert_eq!(entry["type"], "arc", "{entry}");
+    assert_eq!(entry["center_ref"], centre["pick"], "{entry}");
+    assert_eq!(entry["start_ref"], corner["pick"], "{entry}");
+    assert_eq!(entry["width"], "thick", "{entry}");
+    assert_eq!(entry["pattern"], "chain", "{entry}");
+    assert!(annotation(&doc, line).get("circle").is_none());
+    let (c, r, turn) = drawn_arc(&doc, circle);
+    assert!(at(c, on(o, [20.0, 15.0])), "{c:?}");
+    assert!((r - 25.0).abs() < 1e-6, "{r}");
+    assert!((turn - TAU).abs() < 1e-9, "{turn}");
+    let saved = doc.to_json();
+    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
+    assert_eq!(loaded.to_json(), saved);
+
+    // The hole moved to (30, 20): the line's end on the new top, the
+    // circle about the new centre through the corner, still whole.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": "F3", "def": hole_def([30.0, 20.0])}),
+    );
+    set_geometry(&doc, 40.0, [30.0, 20.0]);
+    let (from, _) = drawn_line(&doc, line);
+    assert!(at(from, on(o, [30.0, 23.0])), "{from:?}");
+    assert_eq!(annotation(&doc, line)["broken"], false);
+    let (c, r, turn) = drawn_arc(&doc, circle);
+    assert!(at(c, on(o, [30.0, 20.0])), "{c:?}");
+    assert!((r - 30.0f64.hypot(20.0)).abs() < 1e-6, "{r}");
+    assert!((turn - TAU).abs() < 1e-9, "{turn}");
+    assert_eq!(annotation(&doc, circle)["broken"], false);
+
+    // Its point given a new place, its end left: still a circle.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": circle,
+               "points": [on(o, [30.0, 20.0]), on(o, [40.0, 20.0]), corner["at"]]}),
+    );
+    let entry = annotation(&doc, circle);
+    assert_eq!(entry["circle"], true, "{entry}");
+    let (_, r, turn) = drawn_arc(&doc, circle);
+    assert!(
+        (r - 10.0).abs() < 1e-6 && (turn - TAU).abs() < 1e-9,
+        "{r} {turn}"
+    );
+    // An arc drawn by Arc stays an arc.
+    let arc = added(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "arc",
+               "points": [on(o, [5.0, 5.0]), on(o, [8.0, 5.0]), on(o, [5.0, 8.0])]}),
+    );
+    assert!(annotation(&doc, arc).get("circle").is_none());
+    let (_, _, turn) = drawn_arc(&doc, arc);
+    assert!((turn - TAU / 4.0).abs() < 1e-9, "{turn}");
+}
+
+#[test]
+fn a_rectangle_is_four_lines_in_one_undo_step() {
+    let mut doc = plate(false);
+    let o = origin(&doc);
+    // On the sheet: four lines around from the first corner, the sheet's
+    // axes along their sides, each with the pen given.
+    let result = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
+               "type": "rectangle", "points": [[20, 30], [60, 50]], "width": "thick",
+               "pattern": "dashed"}),
+    );
+    let ids: Vec<u64> = result["annotations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_u64().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 4, "{result}");
+    assert_eq!(result["annotation"], ids[0]);
+    assert!(ids.windows(2).all(|w| w[1] == w[0] + 1), "{ids:?}");
+    let sides = [
+        ([20.0, 30.0], [60.0, 30.0]),
+        ([60.0, 30.0], [60.0, 50.0]),
+        ([60.0, 50.0], [20.0, 50.0]),
+        ([20.0, 50.0], [20.0, 30.0]),
+    ];
+    for (id, (a, b)) in ids.iter().zip(sides) {
+        let entry = annotation(&doc, *id);
+        assert_eq!(entry["type"], "line", "{entry}");
+        assert!(entry["view"].is_null(), "{entry}");
+        assert_eq!(entry["width"], "thick", "{entry}");
+        assert_eq!(entry["pattern"], "dashed", "{entry}");
+        let (from, to) = drawn_line(&doc, *id);
+        assert!(at(from, a) && at(to, b), "{id}: {from:?} {to:?}");
+    }
+    let label = query(&doc, json!({"query": "document"}))["undo"].clone();
+    assert!(
+        label.as_str().unwrap().starts_with("Add rectangle"),
+        "{label}"
+    );
+    // One undo takes all four away.
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert!(ids.iter().all(|id| !listed(&doc, *id)));
+    command(&mut doc, json!({"cmd": "redo"}));
+    assert!(ids.iter().all(|id| listed(&doc, *id)));
+
+    // In the top view, from the plate's corner (snapped) to a free point:
+    // the corner's two lines keep its reference and follow it.
+    let corner = sketch_snap(&doc, on(o, [0.4, 0.4]));
+    let free = on(o, [10.0, 8.0]);
+    let result = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
+               "type": "rectangle", "points": [corner["at"], free],
+               "refs": [corner["pick"], null]}),
+    );
+    let ids: Vec<u64> = result["annotations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_u64().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 4, "{result}");
+    let refs: Vec<(Value, Value)> = ids
+        .iter()
+        .map(|id| {
+            let entry = annotation(&doc, *id);
+            assert_eq!(entry["view"], 1, "{entry}");
+            (entry["from_ref"].clone(), entry["to_ref"].clone())
+        })
+        .collect();
+    assert_eq!(refs[0], (corner["pick"].clone(), Value::Null));
+    assert_eq!(refs[1], (Value::Null, Value::Null));
+    assert_eq!(refs[2], (Value::Null, Value::Null));
+    assert_eq!(refs[3], (Value::Null, corner["pick"].clone()));
+    let (from, to) = drawn_line(&doc, ids[0]);
+    assert!(at(from, o) && at(to, on(o, [10.0, 0.0])), "{from:?} {to:?}");
+
+    // Refused, in words: no height, three references, a text's fields.
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
+               "type": "rectangle", "points": [[20, 30], [60, 30]]}),
+    );
+    assert!(error.contains("a width and a height"), "{error}");
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1,
+               "type": "rectangle", "points": [corner["at"], free],
+               "refs": [corner["pick"], null, null]}),
+    );
+    assert!(error.contains("two corners"), "{error}");
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
+               "type": "rectangle", "points": [[20, 30]]}),
+    );
+    assert!(error.contains("opposite corners"), "{error}");
+    let error = refused(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
+               "type": "rectangle", "points": [[20, 30], [60, 50]], "text": "A"}),
+    );
+    assert!(error.contains("opposite corners"), "{error}");
+}
+
+#[test]
+fn circles_and_rectangles_are_in_the_exported_files() {
+    let mut doc = plate(false);
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0, "type": "arc",
+               "points": [[60, 60], [70, 60], [70, 60]]}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "sheet": 0,
+               "type": "rectangle", "points": [[20, 30], [50, 45]]}),
+    );
+    let dir = own_folder("drawn-circle");
+    let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    for name in ["sheet.svg", "sheet.dxf", "sheet.pdf", "sheet.dwg"] {
+        command(
+            &mut doc,
+            json!({"cmd": "export_drawing", "drawing": "D1", "path": path(name)}),
+        );
+        let size = std::fs::metadata(path(name)).map(|m| m.len()).unwrap_or(0);
+        assert!(size > 0, "{name} was not written");
+    }
+    let svg = std::fs::read_to_string(path("sheet.svg")).unwrap();
+    assert!(
+        svg.contains(r#"<circle cx="60" cy="237" r="10""#),
+        "no circle in the SVG"
+    );
+    for (a, b) in [([20, 30], [50, 30]), ([50, 30], [50, 45])] {
+        let in_svg = format!(
+            r#"x1="{}" y1="{}" x2="{}" y2="{}""#,
+            a[0],
+            297 - a[1],
+            b[0],
+            297 - b[1]
+        );
+        assert!(svg.contains(&in_svg), "{in_svg}");
+    }
+    let dxf = mitcad_dxf::read_file(path("sheet.dxf")).unwrap();
+    assert!(
+        dxf.entities.iter().any(|e| matches!(&e.geometry,
+            Geometry::Circle { center, radius }
+                if (center.x - 60.0).abs() < 1e-6 && (center.y - 60.0).abs() < 1e-6
+                    && (radius - 10.0).abs() < 1e-6)),
+        "no circle in the DXF"
+    );
+    let corners: Vec<Line> = dxf
+        .entities
+        .iter()
+        .filter_map(|e| match &e.geometry {
+            Geometry::Line { start, end } => Some(([start.x, start.y], [end.x, end.y])),
+            _ => None,
+        })
+        .collect();
+    for (a, b) in [
+        ([20.0, 30.0], [50.0, 30.0]),
+        ([50.0, 30.0], [50.0, 45.0]),
+        ([50.0, 45.0], [20.0, 45.0]),
+        ([20.0, 45.0], [20.0, 30.0]),
+    ] {
+        assert!(
+            corners.iter().any(|(c, d)| at(a, *c) && at(b, *d)),
+            "{a:?} {b:?}"
+        );
+    }
+    // The DWG (the DXF's drawing) reads back whole.
+    let bytes = std::fs::read(path("sheet.dwg")).unwrap();
+    let file = mitcad_dwg::read(&bytes).unwrap();
+    assert!(file.failed.is_empty(), "{:?}", file.failed);
+    std::fs::remove_dir_all(&dir).ok();
 }

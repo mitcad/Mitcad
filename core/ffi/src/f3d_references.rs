@@ -349,6 +349,12 @@ fn plan_references(
             accept_deviations: None,
             // Its items' traces name it (mitcad#2635).
             document_name: entry.name.clone(),
+            // Its final bodies by their volumes only (mitcad#4857): the
+            // design's import takes from a document's report its counts,
+            // its bodies paired with the file's and which match by volume,
+            // never the deviations of their surfaces, whose sampling took
+            // up to a minute a document.
+            no_compare: true,
             ..options.clone()
         };
         planned.push(Planned::Import(Box::new(ToImport {

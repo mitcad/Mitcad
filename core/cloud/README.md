@@ -136,7 +136,11 @@ and the version fetched as the commit a design pins); the stand-in's
 scenario `libraries` and its controls `/fake/library-review` and
 `/fake/libraries`; the scenario `library-versions` (mitcad#4192) has the
 library approved at two versions, for a newer version of a library got
-once. The client follows the library endpoints of the
+once. A component's preview carries its picture's hash as its `ETag` and
+answers `If-None-Match` with it by `304`, as the service does; the control
+`/fake/library-previews` (`library`) renders the current version's pictures
+again without a new version (160 x 120, a new `ETag`), for Update in Insert
+from Library fetching a changed picture (mitcad#4684). The client follows the library endpoints of the
 service's mitcad-cloud#89 (the review states, `/community-groups`,
 `/libraries/{ref}/placement`), which `api/openapi.yaml` gets when it is
 next updated from the service.

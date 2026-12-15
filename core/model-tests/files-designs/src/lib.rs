@@ -53,3 +53,10 @@ mod sketch_coincident_round_reported_4497_tests;
 // The reporter's design of cloud report #1790: the second Extrude stays on
 // its cap when the first changes between one side and two (mitcad#4560).
 mod extrude_sides_reported_4560_tests;
+// The reporter's design of cloud report #1819: Tangent of a line and an
+// ellipse in place of helper lines (mitcad#4623).
+mod sketch_ellipse_line_tangent_reported_4623_tests;
+// The reporter's designs of GitHub mitcad/Mitcad#1603: dragging keeps the
+// cuts of their own components only cached, explicit or Local Bodies
+// (mitcad#4588).
+mod explicit_cut_drag_reported_4588_tests;

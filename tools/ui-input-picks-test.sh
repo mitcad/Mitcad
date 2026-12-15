@@ -37,5 +37,7 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'input picks driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Panel Pattern on Path pick bodies hovered: 2. Body2' 'a row under the pointer names its pick'
+ui_expect_log 'Rectangular Pattern field direction1 highlighted in #' \
+  'a field of one pick under the pointer draws its pick in its colour (mitcad#4636)'
 ui_expect_log 'TestDriver: done' 'the picks are listed by name on demand and highlighted on hover'
 ui_finish 'UI a selection input lists its picks by name'

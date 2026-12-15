@@ -232,6 +232,8 @@ pub use surface_modelling::{
     BlendEnd, BlendSpec, BodyEdges, BoundaryCurve, BoundaryCurves, BoundarySpec, ExtendMode,
     Fairing, OpeningEdges, RuledCorners, RuledMode, RuledSpec, TrimSpec, TrimTool,
 };
+// A network's outer curve meets a face (mitcad#4571).
+pub use surface_modelling::CurveFace;
 // Plastic part features and plastic rules (mitcad#459).
 pub use features::plastic::PlasticValues;
 pub use kernel::RimBandSpec;
@@ -647,6 +649,8 @@ pub use document::{
 };
 // A slot's centre among a body's edges (mitcad#4533).
 pub use document::slot_centre;
+// A shaft mounted into a hole (mitcad#4605).
+pub use document::{MountShaft, SHAFT_FACE, ShaftHole};
 // A mount frame at the marker below a component, as `frames_under` lists
 // them (Build's Mount Component reads them, mitcad#4345).
 pub use document::FrameAt;
@@ -656,3 +660,11 @@ pub mod thread_library;
 pub use document::{
     DuplicateSource, SizeFields, ThreadCopy, ThreadLibraryWrite, ThreadUpdate, export_thread_list,
 };
+// Project Sketch Again: what it did with a whole sketch's projection
+// (mitcad#4678).
+pub use document::SketchAgain;
+// Move to User Parameters of any model parameter (mitcad#4788).
+pub use document::MovedParameter;
+// Why a copy that shares the components below it copies one of them
+// (mitcad#4979).
+pub use document::SharingBlocker;

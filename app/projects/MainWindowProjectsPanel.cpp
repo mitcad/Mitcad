@@ -611,6 +611,13 @@ void MainWindow::newDesign(const QString& preset) {
   qInfo().noquote() << QStringLiteral("New Design: in %1%2")
                            .arg(root, folder.isEmpty() ? QString() : QStringLiteral(", folder %1").arg(folder));
   if (m_projectsPanel != nullptr) {
+    // From the Start page (mitcad#4613): the page hides the panel, so the
+    // name would be typed out of sight. The design view comes back first,
+    // as a click on the design's tab brings it, and with it the panel as it
+    // was (and, after the last design closed to the page, the project in
+    // the panel's list again); the naming then shows and restores that
+    // state. The project, folder and preset are taken above, before it.
+    leaveStartPageForDesign(QStringLiteral("New Design in a project"));
     // Named in place in the panel, which is shown for it and put back
     // afterwards (showProjectsForNaming, mitcad#1268).
     m_projectsPanel->startNewDesign(root, folder, preset);

@@ -144,7 +144,7 @@ fn a_centre_is_a_point_apart_from_the_two_and_not_another_curve() {
     };
     assert!(with(symmetric(Ref::Point(p), Ref::Point(q), Ref::Point(centre))).is_ok());
     let error = with(symmetric(Ref::Point(p), Ref::Point(q), Ref::Curve(circle))).unwrap_err();
-    assert!(error.contains("expected line"), "{error}");
+    assert!(error.contains("is not a line"), "{error}");
     let error = with(symmetric(Ref::Point(p), Ref::Point(q), Ref::Point(q))).unwrap_err();
     assert!(error.contains("constrained to itself"), "{error}");
 }

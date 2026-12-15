@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+# Boundary Surface's Fill a Loop through curve features reopened
+# (mitcad#4714, GitHub mitcad/Mitcad#1623), on the design that
+# boundary-loop-feature-curves.mitcad-ui saved:
+#   1. BoundarySurface1 (F9) opened from the timeline: the blends back in
+#      Boundary Curves, the surfaces' edges in Boundary Edges at Edge
+#      Continuity G1; the preview builds, OK keeps every entry as it was.
+#   2. BoundarySurface2 (F10) opened: CompositeCurve1 back in Guide Curves;
+#      OK keeps it.
+# Run by tools/ui-boundary-loop-feature-curves-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The bridge's sources and continuity restored.
+mark
+dblclick-logged '^Timeline BoundarySurface1 at '
+wait-log '^Editing F9 with Boundary Surface' 30
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F9' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F9"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.boundary.0.feature' '^F5$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.boundary.1.feature' '^F6$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.boundary.2.body' '^F3[.]b0$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.boundary.2.continuity' '^g1$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.boundary.3.body' '^F4[.]b0$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.boundary.3.continuity' '^g1$'
+
+# 2. The guide restored.
+mark
+dblclick-logged '^Timeline BoundarySurface2 at '
+wait-log '^Editing F10 with Boundary Surface' 30
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F10' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F10"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.boundary.0.sketch' '^F7$'
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.boundary.0.chain' '^true$'
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.guides.0.feature' '^F8$'
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

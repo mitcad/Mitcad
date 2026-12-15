@@ -18,6 +18,8 @@
 #include <QTimer>
 #include <QtLogging>
 
+#include "browser/BrowserController.hpp"
+#include "browser/TimelineWidget.hpp"
 #include "framework/Command.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/ComputeProgress.hpp"
@@ -69,6 +71,32 @@ void MainWindow::waitForJob(const QString& label, ModelJob& job, const QElapsedT
   if (!logged) {
     logged = true;
     qDebug().noquote() << QStringLiteral("Computing %1 started").arg(label);
+  }
+  // A held sketch drag's step (mitcad#4603): its short job is waited for
+  // without the event loop below, which draws frames meanwhile. The loop
+  // sees the job's end only when it returns, so a step whose job took a few
+  // ms ended when a frame's swap returned (93 ms with a software renderer on
+  // xcb), and the frames' rendering took the processor from the worker.
+  // Without the wait cursor (the pointer drags) and until the progress
+  // dialog is due; a longer job goes on below as any other.
+  // The same for a step of the timeline's marker dragged with the button
+  // held, on the strip or in the History list (mitcad#4934): a step's
+  // set_marker job of a few ms took 0.5 to 2 s in the loop's wait while
+  // frames were drawn with a software renderer under load, the progress
+  // dialog came, and its modal block ended the drag at the first boundary.
+  const bool sketchDrag = m_sketch != nullptr && m_sketch->draggingGeometry();
+  const bool markerDrag = !sketchDrag && m_controller != nullptr && m_controller->timeline() != nullptr &&
+                          m_controller->timeline()->markerDragging();
+  if (sketchDrag || markerDrag) {
+    const qint64 left = kDialogAfterMs - clock.elapsed();
+    if (left > 0 && m_worker->waitFor(milliseconds(left))) {
+      qDebug().noquote() << QStringLiteral("Computing %1: waited for without drawing (%2), %3 ms")
+                                .arg(label,
+                                     sketchDrag ? QStringLiteral("a sketch drag's step")
+                                                : QStringLiteral("a timeline marker drag's step"))
+                                .arg(clock.elapsed());
+      return;
+    }
   }
   // Scoped (mitcad#268): restored once, by the progress dialog or at the
   // end, also when the wait ends early or waits nest; logged.

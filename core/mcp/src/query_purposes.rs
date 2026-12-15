@@ -537,7 +537,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "drawing_snap",
-        "Tells where a drawing annotation being placed or dragged, or a view being dragged, would snap (to the spacing of the dimensions beside it, or to the drawing's grid while its Snap to Grid is on), without changing anything.",
+        "Tells where a drawing annotation being placed or dragged, a view being dragged, or a point clicked or dragged on the sheet would snap (to the spacing of the dimensions beside it, or to the drawing's grid while its Snap to Grid is on), without changing anything.",
     ),
     (
         "print_plates",
@@ -1060,6 +1060,11 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "build_mounts",
         "Lists the mounted components with how each is mounted and whether its holes are out of date because a later step moved it.",
+    ),
+    // A shaft mounted into a hole (mitcad#4605).
+    (
+        "build_mount_shaft_preview",
+        "Previews mounting a component as a shaft into a hole: where it goes, the shaft's and the hole's diameters, the depth and the fit warnings, without changing the design.",
     ),
 ];
 

@@ -1,0 +1,8 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. Extrude's Extent To Object: the extrusion runs up to a picked face, its top following that face. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M2 20.5 L4.5 18 H15 L12.5 20.5 Z" fill="#dbe7f7"/>
+  <path d="M2.5 6.5 L21.5 2 V5 L2.5 9.5 Z" fill="#7aa6dc"/>
+  <path d="M5 19.25 V8.9 L11.5 7.35 V19.25 Z" fill="#9cc0ec"/>
+  <path d="M18 17.5 V7.4 M16.2 9.2 L18 7.4 L19.8 9.2" stroke="#e07b1a" stroke-width="1.6"/>
+</svg>

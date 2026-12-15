@@ -16,10 +16,20 @@
 #   6. Finished, a new sketch (Sketch2, Create Sketch on XY) opens with
 #      Show axes unchecked and its lines hidden, the session's choice;
 #      checked again, its lines are drawn.
-# The next start shows the axes again (sketch-show-axes-restart.mitcad-ui).
+# mitcad#4630 (GitHub mitcad/Mitcad#1610), the choice kept everywhere:
+#   7. Bracket made active, a new sketch on its XY opens with Show axes
+#      unchecked and its lines hidden.
+#   8. Another design (other.mitcad, made from the same JSON) opens in a
+#      window of its own; its Sketch1 opens with Show axes unchecked.
+#   9. With Sketch1 open in both windows: checked in the first, the other
+#      window's box is checked too; unchecked in the other, the first's is
+#      unchecked too. Each window's overlay logs its lines drawn or hidden.
+# Left unchecked, which the next start reads
+# (sketch-show-axes-restart.mitcad-ui).
 # Run by tools/ui-sketch-show-axes-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
+capture-document-window first
 
 # 1. Sketch1 with its axes drawn.
 mark
@@ -115,7 +125,90 @@ mark
 button '^Show axes$' paletteAxes
 wait-log '^Show axes off$'
 wait-idle
+expect-setting sketch/showAxes false
 mark
 command sketch.finish
+wait-log '^Sketch finished'
 wait-idle
+
+# 7. A new sketch in another component follows the choice.
+mark
+model-command '{"cmd":"activate_component","component":"Bracket"}'
+wait-idle
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+mark
+click-logged '^Datum xy (in O[0-9]+ )?at '
+wait-log '^Sketch started on xy'
+wait-log '^Sketch Sketch[0-9]+ opens with Show axes off$'
+wait-log '^Sketch Sketch[0-9]+ is in Bracket$'
+wait-log '^Sketch axes drawn: origin at -?[0-9]+,-?[0-9]+ (in|outside) the view; x axis hidden; y axis hidden$'
+wait-idle
+expect-widget-property paletteAxes checked false
+screenshot '${MITCAD_TEST_WORK}/sketch-show-axes-component.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+model-command '{"cmd":"activate_component","component":"Root"}'
+wait-idle
+
+# 8. Another design in a window of its own follows the choice.
+mark
+open-file '${MITCAD_TEST_WORK}/other.mitcad'
+wait-idle 30
+expect-document-windows 2
+focus-document-path "${MITCAD_TEST_WORK}/other.mitcad"
+wait-idle
+capture-document-window other
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch Sketch1 opens with Show axes off$'
+wait-log '^Sketch axes drawn: origin at -?[0-9]+,-?[0-9]+ (in|outside) the view; x axis hidden; y axis hidden$'
+wait-idle
+expect-widget-property paletteAxes checked false
+
+# 9. Sketch1 open in both windows: a toggle in either is followed at once
+#    by the other.
+focus-document-window first
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch Sketch1 opens with Show axes off$'
+wait-idle
+expect-widget-property paletteAxes checked false
+mark
+button '^Show axes$' paletteAxes
+wait-log '^Show axes on$'
+wait-log '^Sketch axes drawn: origin at -?[0-9]+,-?[0-9]+ (in|outside) the view; x axis -?[0-9]+,-?[0-9]+ to '
+wait-idle
+expect-widget-property paletteAxes checked true
+expect-setting sketch/showAxes true
+focus-document-window other
+wait-idle
+expect-widget-property paletteAxes checked true
+expect-log '^Sketch axes drawn: origin at -?[0-9]+,-?[0-9]+ (in|outside) the view; x axis -?[0-9]+,-?[0-9]+ to '
+mark
+button '^Show axes$' paletteAxes
+wait-log '^Show axes off$'
+wait-log '^Sketch axes drawn: origin at -?[0-9]+,-?[0-9]+ (in|outside) the view; x axis hidden; y axis hidden$'
+wait-idle
+expect-widget-property paletteAxes checked false
+expect-setting sketch/showAxes false
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+focus-document-window first
+wait-idle
+expect-widget-property paletteAxes checked false
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-setting sketch/showAxes false
 expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

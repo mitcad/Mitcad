@@ -127,3 +127,40 @@ mod thread_dimension_tests;
 // A shaded sheet's view content reused by its key and a dragged balloon's
 // preview (mitcad#4558).
 mod shaded_reuse_4558_tests;
+// Where two edges a view draws cross, as a dimension's point
+// (mitcad#4626).
+mod edge_crossing_tests;
+// Breaks in line with the parent: Inherit Break, a break's sides by
+// number and the Break's snaps (mitcad#4712).
+mod inherit_break_4712_tests;
+// A Flat Pattern view's Flip: each side of the same blank in its own view
+// (mitcad#4696).
+mod flat_pattern_flip_4696_tests;
+// An angle on an Edge Extension's line or a drawn Line follows the part
+// and the view (mitcad#4612).
+mod angle_follow_4612_tests;
+// Thread Symbols, each view's own: thread conventions off in new
+// isometric and shaded views (mitcad#4690).
+mod thread_symbols_4690_tests;
+// Snap to Grid for view labels, section and detail letters and the clicks
+// of Line, Arc, Break and Detail View (mitcad#4635).
+mod grid_picks_tests;
+// A balloon dragged among a dozen others: its preview at each place, the
+// drop as the last one with the grid off, on and bypassed, one Undo step
+// (mitcad#4620).
+mod balloon_drag_4620_tests;
+// A Flat Pattern view turned to its other side (Flip, or the body's Seen
+// From changed) carries its details along (mitcad#4781).
+mod flat_pattern_flip_follow_4781_tests;
+// A drawing's Line Widths: ISO 128, ASME Y14.2 or its own, on the sheet
+// and in every export (mitcad#4683).
+mod line_widths_4683_tests;
+// Re-attach for every annotation on a view: its settings and place kept,
+// its own pick answered by drawing_pick (mitcad#4574).
+mod reattach_4574_tests;
+// What is drawn in a Flat Pattern view and its local sections mirrored
+// with it when it turns to its other side (mitcad#4827).
+mod flat_pattern_flip_drawn_4827_tests;
+// A view's picks kept between picks, the hidden lines of the bodies near a
+// pick, failed projections not asked again (mitcad#4888).
+mod pick_reuse_4888_tests;

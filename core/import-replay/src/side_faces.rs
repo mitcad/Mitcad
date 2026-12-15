@@ -17,6 +17,11 @@
 //! faces the replay's feature of each item swept from those curves (in the
 //! sketch's MitCad ids); none or several stay unresolved, and the stored
 //! curve is tried as before.
+//!
+//! A face input the decoder found in no state is found the same way by the
+//! first name it gives (mitcad#4532): a thread suppressed in the file
+//! through the cut it depends on names the cut's side faces, which no
+//! state of the file holds; built with the cut, the replay has them.
 
 use mitcad_dump::{EntityName, Fingerprint, TimelineItem, Vec3};
 use mitcad_model::topo::RoleKey;
@@ -62,6 +67,25 @@ pub(crate) fn side_face_names(fp: &Fingerprint) -> Option<[&EntityName; 2]> {
         _ => None,
     });
     Some([a?, b?])
+}
+
+/// The name a face input gives its face first (a `face` or `bounded_face`
+/// recipe), by one tag of one operation (`tag 4, ops [314]`), where the
+/// decoder found the face in no state of the file (no point on it):
+/// mitcad#4532, a thread suppressed in the file through the cut it
+/// depends on, which no state holds, names the cut's side faces so.
+/// `None` for any other input.
+pub(crate) fn unplaced_face_name(fp: &Fingerprint) -> Option<&EntityName> {
+    if fp.point_on_face.is_some() {
+        return None;
+    }
+    let names = fp.f3d.as_ref()?.entities.as_deref()?.first()?;
+    match names.as_slice() {
+        [name] if name.kind == 0 && name.ops.len() == 1 && name.tag.parse::<u64>().is_ok() => {
+            Some(name)
+        }
+        _ => None,
+    }
 }
 
 impl<K: Kernel> Importer<'_, K> {
@@ -196,6 +220,48 @@ impl<K: Kernel> Importer<'_, K> {
                 })
                 .collect(),
         )
+    }
+
+    /// A face input the decoder found in no state, by the side face its
+    /// first name gives ([`unplaced_face_name`]): the replay's face that the
+    /// feature of the item of the name's operation (among the items of the
+    /// file's component `component`) swept from the profile curve of the
+    /// name's tag, on a body of the item's component; of its pieces the
+    /// largest. `None` when the name leads to no side face of the replay
+    /// (the feature is suppressed, or made no such face).
+    pub(crate) fn face_by_side_name(
+        &self,
+        fp: &Fingerprint,
+        component: Option<u64>,
+    ) -> Option<(BodyUid, FaceName)> {
+        let name = unplaced_face_name(fp)?;
+        let item = self.item_of_operation(name.ops[0], component)?;
+        let side = self.side_face(item, &name.tag)?;
+        let kernel = self.doc.kernel();
+        let mut best: Option<(f64, BodyUid, FaceName)> = None;
+        for body in crate::body_scope::bodies(self.doc)
+            .iter()
+            .filter(|b| self.doc.body_component(b.uid) == Some(self.component))
+        {
+            for face in kernel.faces(body.shape).unwrap_or_default() {
+                let Some(found) = face.names.first().and_then(|n| n.parse::<FaceName>().ok())
+                else {
+                    continue;
+                };
+                if side.is(&found) && best.as_ref().is_none_or(|(area, _, _)| face.area > *area) {
+                    best = Some((face.area, body.uid, found));
+                }
+            }
+        }
+        if crate::tracing() {
+            eprintln!(
+                "import: face by its side face name {} {:?} ({side:?}): {:?}",
+                name.tag,
+                name.ops,
+                best.as_ref().map(|(_, b, f)| format!("{b} {f}"))
+            );
+        }
+        best.map(|(_, body, face)| (body, face))
     }
 }
 

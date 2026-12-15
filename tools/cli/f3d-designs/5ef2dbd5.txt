@@ -58,5 +58,23 @@
 # direction the rounding runs (it came out flat one way on a body 1e-5 mm
 # from this one, and #95 by its names then went 0.37 mm wrong); #95 finds
 # its edges by their names.
+# The plate's rim rounding with 1 (#88, a tangent chain of nine edges
+# between cones and tori about two axes) builds its four pieces between a
+# cone and a coaxial torus as exact tori, as the file stores them (port
+# patch 4679); its three short pieces stay walked. The rounding with 0.86
+# after it (#90) then also rounds the chain of seven short edges where
+# the extruded side wall meets the rim's roundings, against those tori
+# (on the walked pieces it left the body open and came in without them,
+# 149 faces): 152 faces as the file's state, and the plate 229 as the
+# file's (mitcad#4823).
+# Final bodies against the stored ones (mitcad#4794, the checks of
+# 14.12.2026): a body 51 faces against 50, revolved faces left in halves
+# on the way as in 99ef321f (mitcad#4831), the one face of the face
+# difference, so the plate's 229 faces are checked exactly; and the plate
+# up to 0.026 mm off from the rounding #38 on, whose corner faces differ
+# (mitcad#4830).
+face difference: 1
+surface deviation: 0.026
 parametric: #17,#30,#51,#87,#89,#91,#92,#95,#97
 inferred: #5,#11,#24,#30,#31,#39,#85,#86,#90
+check time: 64

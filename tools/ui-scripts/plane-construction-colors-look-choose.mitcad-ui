@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: MIT
+# The colours of the second half of the pictures of
+# tools/ui-macos-plane-construction-colors-look-test.sh (mitcad#4770):
+# Plane color #2b323c (a dark one, under which the plane pick's hover cue
+# must stay legible) on the Display page and Construction curve color
+# #20a0a0 on the Sketch page, each typed into the color dialog's HTML
+# field. Each page is pictured before and after its choice
+# (${MITCAD_TEST_WORK}/settings-display-default.png, -display-chosen,
+# -sketch-default, -sketch-chosen; the picture step logs the window's
+# frame: "TestDriver: screenshot-dialog of <class> '<title>', <w> x <h> at
+# <x>,<y>, ..."). Whether the pages fit is checked last
+# (plane-construction-colors-look-fit.mitcad-ui), so that a page too large
+# loses no picture. MITCAD_TEST_PREFERENCES_DONE is the key that closes
+# Preferences keeping the changes (Return for OK, ctrl+w for the Settings
+# window).
+
+# Display: Plane color.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+reveal-widget planeColor
+screenshot-dialog '${MITCAD_TEST_WORK}/settings-display-default.png'
+focus-widget planeColor
+key space
+focus-dialog '^Plane Color$'
+key alt+h
+type '#2b323c'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences plane color chosen: #2b323c$'
+wait-idle
+expect-widget-property planeColor text '#2b323c'
+reveal-widget planeColor
+screenshot-dialog '${MITCAD_TEST_WORK}/settings-display-chosen.png'
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: plane color #2b323c$'
+expect-setting view/planeColor '#2b323c'
+wait-log '^View plane color: #2b323c, [1-9][0-9]* planes in #2b323c outlined #[0-9a-f]{6}$'
+wait-idle
+
+# Sketch: Construction curve color.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+reveal-widget constructionColor
+screenshot-dialog '${MITCAD_TEST_WORK}/settings-sketch-default.png'
+focus-widget constructionColor
+key space
+focus-dialog '^Construction Curve Color$'
+key alt+h
+type '#20a0a0'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences construction curve color chosen: #20a0a0$'
+wait-idle
+expect-widget-property constructionColor text '#20a0a0'
+reveal-widget constructionColor
+screenshot-dialog '${MITCAD_TEST_WORK}/settings-sketch-chosen.png'
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: construction curve color #20a0a0$'
+expect-setting sketch/constructionColor '#20a0a0'
+wait-log '^Sketch constrained curves: .*; free construction [0-9.]+ px in #20a0a0, dashed$'
+wait-idle

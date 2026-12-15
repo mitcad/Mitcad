@@ -21,6 +21,7 @@
 #include <gp_Vec2d.hxx>
 
 #include "../src/history.hpp"
+#include "../src/util.hpp"
 #include "check.hpp"
 #include "mitcad/analysis/compare.hpp"
 #include "mitcad/analysis/interference.hpp"
@@ -210,6 +211,61 @@ void test_own_pcurves() {
     CHECK(after[i].Distance(before[i]) < 1e-12);
     CHECK(std::abs(moved[i].X() - before[i].X() - 2.0 * kPi) < 1e-9);
   }
+}
+
+// (mitcad#4925) A face whose seam's two curves were swapped in place, as
+// OCCT's face merge swaps them on a face it then leaves as it was, is no
+// longer among the faces a check where changed may skip
+// (detail::FaceCurves): before, the check passed it as kept, and a Join on
+// a tube left the tube's side not closed on its surface and unmeshed.
+void test_rewritten_curves_checked() {
+  const ShapePtr rod = extrude("F2", {circle(1, 0, 0, 10)}, 0, 20);
+  const ShapePtr copy = detail::working_copy(*rod);
+  detail::own_pcurves(copy->occt());
+  const detail::FaceCurves curves(copy->occt());
+  ShapeMap unchanged;
+  CHECK(curves.add_kept(unchanged) == 0);
+  CHECK(unchanged.Extent() == copy->face_count());
+  // The side's seam, its curves swapped as the merge swaps them.
+  TopoDS_Face side;
+  TopoDS_Edge seam;
+  for (int i = 0; i < copy->face_count() && seam.IsNull(); ++i) {
+    for (TopExp_Explorer e(copy->face(i), TopAbs_EDGE); e.More(); e.Next()) {
+      if (BRep_Tool::IsClosed(TopoDS::Edge(e.Current()), copy->face(i))) {
+        side = copy->face(i);
+        seam = TopoDS::Edge(e.Current());
+        break;
+      }
+    }
+  }
+  CHECK(!seam.IsNull());
+  if (seam.IsNull()) {
+    return;
+  }
+  const TopoDS_Edge forward = TopoDS::Edge(seam.Oriented(TopAbs_FORWARD));
+  const TopoDS_Edge reversed = TopoDS::Edge(seam.Oriented(TopAbs_REVERSED));
+  // The curves are taken from the surface, not the face: the face's own
+  // orientation would swap which of the two its forward edge reads, and
+  // the update below would then store them as they were.
+  TopLoc_Location location;
+  const occ::handle<Geom_Surface>& surface = BRep_Tool::Surface(side, location);
+  double f = 0.0, l = 0.0;
+  const occ::handle<Geom2d_Curve> first = BRep_Tool::CurveOnSurface(forward, surface, location, f, l);
+  const occ::handle<Geom2d_Curve> second = BRep_Tool::CurveOnSurface(reversed, surface, location, f, l);
+  CHECK(!first.IsNull() && !second.IsNull() && first != second);
+  BRep_Builder().UpdateEdge(forward, second, first, surface, location, BRep_Tool::Tolerance(seam));
+  ShapeMap kept;
+  CHECK(curves.add_kept(kept) == 1);
+  CHECK(!kept.Contains(side));
+  CHECK(kept.Extent() == copy->face_count() - 1);
+  // The check where changed now looks at the side (and its neighbours);
+  // with every face taken as kept it looked at none.
+  detail::WhereChanged before;
+  (void)detail::is_valid_where_changed(copy->occt(), unchanged, &before);
+  CHECK(before.whole == nullptr && before.faces == 0);
+  detail::WhereChanged after;
+  (void)detail::is_valid_where_changed(copy->occt(), kept, &after);
+  CHECK(after.whole == nullptr && after.faces >= 1);
 }
 
 // The check mode: test_main turns it on for the whole run and wants no
@@ -499,6 +555,8 @@ void input_check_tests() {
   guarded("test_face_offsets_leave_tolerant_inputs", test_face_offsets_leave_tolerant_inputs);
   guarded("test_failed_face_offsets_leave_spline_inputs", test_failed_face_offsets_leave_spline_inputs);
   guarded("test_join_same_after_other_operations", test_join_same_after_other_operations);
+  // Faces whose edges' curves a merge rewrote in place are checked (mitcad#4925).
+  guarded("test_rewritten_curves_checked", test_rewritten_curves_checked);
 }
 
 } // namespace test

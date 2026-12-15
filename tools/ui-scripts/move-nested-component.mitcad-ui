@@ -128,8 +128,9 @@ expect-shown-body F1.b0 O1/O2/O3 576 145 50 0 153 62 6
 mark
 dblclick-logged '^Timeline Move[0-9]* at '
 wait-log '^Editing F[0-9]+ with Move/Copy$'
-# Split about Led:1's middle where the feature finds it, (109, 56, 3).
-wait-log '^Free move pivot where the feature finds what moves: 109\.000000,56\.000000,3\.000000$'
+# About the pivot the move keeps (mitcad#4583): Led:1's middle when the
+# move was made, (109, 56, 3), placed where the feature finds Common.
+wait-log '^Free move pivot as the feature keeps it, where the feature finds it: 109\.000000,56\.000000,3\.000000$'
 expect-input-text tx '^40 mm$'
 wait-log '^Handle world Move/Copy tx: origin '
 wait-idle

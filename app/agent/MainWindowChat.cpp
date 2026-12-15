@@ -570,7 +570,7 @@ bool MainWindow::saveConversationToModel(const QJsonObject& snapshot, QString* w
     *error = tr("Save the design first, then save its conversation with it.");
     return false;
   }
-  if (modelBusy()) {
+  if (!documentFreeNow()) {
     *error = tr("The design is still being computed. Save the conversation again when it is done.");
     return false;
   }
@@ -624,6 +624,10 @@ bool MainWindow::saveConversationToModel(const QJsonObject& snapshot, QString* w
     sheetWarning(this, tr("Save Conversation to Model"),
                  tr("Choose a place outside projects: a design in a project never holds its conversation, so that "
                     "no project version and nothing sent from the project holds it."));
+  }
+  if (!documentFreeNow()) { // a job began while the dialog was open
+    *error = tr("The design is still being computed. Save the conversation again when it is done.");
+    return false;
   }
   try {
     m_document->save_design_copy_with_conversation(rustStr(m_filePath.toUtf8()), rustStr(path.toUtf8()),

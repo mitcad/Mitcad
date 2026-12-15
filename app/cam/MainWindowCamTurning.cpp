@@ -1148,6 +1148,11 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
   CommandDef def;
   def.id = QStringLiteral("make.cam_") + type;
   def.name = turningName(type);
+  // Turning's button (mitcad#4842): whole in English, the operation's word
+  // alone where the name is longer than the room under an icon.
+  if (type == QStringLiteral("turn_rough")) {
+    def.shortLabel = QCoreApplication::translate("RibbonLabel", "Turn Roughing");
+  }
   for (const TurningKind& kind : kTurningKinds) {
     if (type == QLatin1String(kind.type)) {
       def.icon = QString::fromLatin1(kind.icon);

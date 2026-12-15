@@ -1,6 +1,5 @@
 [
-  {"comment": "SPDX-License-Identifier: MIT. GitHub #995's design with one more letter's end face rounded and saved by fillet_wrapped_text_reported_w.json, _t1.json or _t2.json (mitcad#2992; tools/cli/fillet-wrapped-text-reported-test.cmake), opened again: every feature recomputed, one body, the new Fillet11 (F15) and the ten saved fillets without a note."},
-  {"cmd": "recompute", "all": true},
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #995's design with one more letter's end face rounded and saved by fillet_wrapped_text_reported_w.json, _t1.json or _t2.json (mitcad#2992; tools/cli/fillet-wrapped-text-reported-test.cmake), opened again: every feature recomputed, one body, the new Fillet11 (F15) and the ten saved fillets without a note. The open itself evaluates every feature (run --open recomputes the loaded design, with no stored results), so the script asks for no second recompute, which doubled the run's time (mitcad#4854)."},
   {"expect": {"bodies": 1}},
   {"expect": {"feature": "F15", "status": "ok"}},
   {"expect": {"query": {"query": "feature", "uid": "F15"}, "result": {"status": "ok", "level": null}}},

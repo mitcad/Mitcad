@@ -105,6 +105,9 @@ struct PickerPart {
   // Its picture as a file on this computer, read in place of the library's
   // (a Community component before its library is fetched, mitcad#4070).
   QString previewFile;
+  // Counts the times that file was written again while it is shown (Update
+  // fetched a changed picture, mitcad#4684): the tile reads it anew.
+  int previewGeneration = 0;
   bool rowPreview = false; // `config` has a picture of its own (library_preview with it, mitcad#484)
   bool defaultRow = false; // `config` is its component's default row (an old star marks it, mitcad#491)
   // Its configuration table as the library gives it: an open one is chosen

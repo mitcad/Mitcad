@@ -21,7 +21,11 @@ cmake_minimum_required(VERSION 3.24)
 # body's tower height follows the edit. After the support's height edit
 # (d49 = 6 mm) Fillet1 builds too, its legs' feet rounded on the result of
 # their tops' rounding (OCCT port patch 1780, mitcad#1987), and Chamfer3
-# after it. Skipped when the folder or the archive is not there.
+# after it. The import runs with its trace (import.trace in WORK): where an
+# item does not come in as expected, the failure names the replay's reason
+# (its definitions' times, whether they gave way at their share or were cut
+# short, or a definition's own error, mitcad#4880). Skipped when the folder
+# or the archive is not there.
 #
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P f3d-edit-reported-test.cmake
 
@@ -72,11 +76,46 @@ if(design STREQUAL "")
   message(FATAL_ERROR "the archive ${archive_id} holds no design ${design_id}")
 endif()
 
-execute_process(COMMAND "${CLI}" import-f3d "${design}" --save "${WORK}/imported.mitcad"
-                RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+# With the import's trace (MITCAD_IMPORT_TRACE) in a file beside the design,
+# so that a failure of an item names the replay's reason (mitcad#4880):
+# whether its definitions gave way at their share or were cut short, how long
+# each took and when the item fell back (the item's time), or a definition's
+# own error.
+set(trace_file "${WORK}/import.trace")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_IMPORT_TRACE=1
+                        "${CLI}" import-f3d "${design}" --save "${WORK}/imported.mitcad"
+                RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_FILE "${trace_file}")
 if(NOT status EQUAL 0)
+  # (The end of its standard error: the trace before it is long.)
+  file(SIZE "${trace_file}" size)
+  math(EXPR offset "${size} - 4000")
+  if(offset LESS 0)
+    set(offset 0)
+  endif()
+  file(READ "${trace_file}" err OFFSET ${offset})
   message(FATAL_ERROR "mitcad-cli import-f3d failed (${status}):\n${out}${err}")
 endif()
+# The replay's reason for an item (`name`) from the trace: its lines that say
+# a definition gave way or was cut short, how long it took, or that the item
+# fell back, each cut to 240 characters, the last 16.
+function(replay_reason name result)
+  file(STRINGS "${trace_file}" lines
+       REGEX "import: .*${name}: .*(gives way|cut short|time was over|did not stop|: fallback in |evaluated ahead in |evaluated in )")
+  list(LENGTH lines count)
+  if(count GREATER 16)
+    math(EXPR first "${count} - 16")
+    list(SUBLIST lines ${first} 16 lines)
+  endif()
+  set(text "")
+  foreach(line IN LISTS lines)
+    string(SUBSTRING "${line}" 0 240 line)
+    string(APPEND text "\n  ${line}")
+  endforeach()
+  if(text STREQUAL "")
+    set(text "\n  (no line of the trace names it)")
+  endif()
+  set(${result} "the replay's reason (${trace_file}):${text}" PARENT_SCOPE)
+endfunction()
 string(REGEX MATCH "\n +35 [^\n]*" row "${out}")
 string(STRIP "${row}" row)
 if(NOT row MATCHES " parametric +-> F33 [^\n]*\\(verified\\)")
@@ -88,11 +127,10 @@ message(STATUS "ok   ${row}")
 string(REGEX MATCH "\n +37 [^\n]*" row "${out}")
 string(STRIP "${row}" row)
 if(NOT row MATCHES " parametric +-> F35 [^\n]*\\(verified\\)")
-  # (With MITCAD_IMPORT_TRACE set: the replay's lines about Fillet1, its
-  # definitions and their times, mitcad#3818.)
-  string(REGEX MATCHALL "import: [^\n]*Fillet1[^\n]*" traced "${err}")
-  list(JOIN traced "\n" traced)
-  message(FATAL_ERROR "Fillet1 did not come in parametric and verified: ${row}\n${traced}")
+  # The replay's lines about Fillet1: its definitions' times, whether they
+  # gave way or were cut short (mitcad#3818, mitcad#4880).
+  replay_reason("Fillet1" reason)
+  message(FATAL_ERROR "Fillet1 did not come in parametric and verified: ${row}\n${reason}")
 endif()
 message(STATUS "ok   ${row}")
 # Chamfer3 builds on the kernel's Fillet1 result (OCCT port patch 1730).

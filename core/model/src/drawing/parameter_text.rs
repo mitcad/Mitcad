@@ -99,16 +99,17 @@ pub fn rename_references(text: &str, old: &str, new: &str) -> Option<String> {
 impl Drawing {
     /// Its references to the parameter `old` made references to `new`, in
     /// its notes, its texts and its sheets' title block fields; whether
-    /// any changed.
+    /// any changed. A sheet without such a reference stays shared
+    /// (mitcad#4828, [`Drawing::change_sheets`]).
     pub fn rename_parameter(&mut self, old: &str, new: &str) -> bool {
-        let mut changed = false;
-        let mut follow = |text: &mut String| {
-            if let Some(renamed) = rename_references(text, old, new) {
-                *text = renamed;
-                changed = true;
-            }
-        };
-        for sheet in &mut self.sheets {
+        self.change_sheets(|sheet| {
+            let mut changed = false;
+            let mut follow = |text: &mut String| {
+                if let Some(renamed) = rename_references(text, old, new) {
+                    *text = renamed;
+                    changed = true;
+                }
+            };
             for note in &mut sheet.notes {
                 follow(&mut note.text);
             }
@@ -134,8 +135,8 @@ impl Drawing {
                     follow(&mut field.text);
                 }
             }
-        }
-        changed
+            changed
+        })
     }
 }
 

@@ -189,6 +189,7 @@ void cancelWhileEnding() {
     CHECK(!render.hasProcess());
     // Ended, not by its own exit, within the stop time and a margin.
     CHECK(notes(folder).contains(QStringLiteral("stdin ended")) && !notes(folder).contains(QStringLiteral("exiting")));
+    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the stand-in's own 30 s.
     CHECK(sinceCancel.isValid() && sinceCancel.elapsed() < 15000);
   }
   // A second export after the cancel, in the same folder.

@@ -72,11 +72,15 @@
 #include "PointerPreference.hpp"
 #include "../framework/PointerNotice.hpp"
 #include "HiddenEdgeStylePreference.hpp"
+#include "ViewportAntialiasingPreference.hpp"
 #include "BodyEdgeLook.hpp"
+#include "PlaneAndConstructionColors.hpp"
 #include "ClickSelection.hpp"
 #include "ShadedBrightnessPreference.hpp"
+#include "ViewLighting.hpp"
 #include "VersionWatermark.hpp"
 #include "../framework/MessageBandHints.hpp"
+#include "../framework/SelectionCardFields.hpp"
 
 namespace mitcad {
 
@@ -170,7 +174,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
                 ViewSettings::KeyCubeLabelHeight | ViewSettings::KeyFocalLengths | ViewSettings::KeyStereo |
                 ViewSettings::KeyBackground | ViewSettings::KeyGhostInactive | ViewSettings::KeyActivePickPriority |
                 ViewSettings::KeyNavigationBar | ViewSettings::KeySketchesThroughBodies |
-                ViewSettings::KeySelectionThroughBodies;
+                ViewSettings::KeySelectionThroughBodies | ViewSettings::KeyCubeStyle;
     if (m_settings.anaglyph && m_settings.perspective && !fresh.perspective) {
       // Orthographic ends Anaglyph 3D, as View › Camera does (mitcad#1449).
       m_settings.anaglyph = false;
@@ -181,6 +185,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     m_settings.cubeProjection = fresh.cubeProjection;
     m_settings.cubeSize = fresh.cubeSize; // mitcad#2071
     m_settings.cubeLabelHeight = fresh.cubeLabelHeight; // mitcad#3131
+    m_settings.cubeStyle = fresh.cubeStyle; // mitcad#4774
     m_settings.focalLength = fresh.focalLength;
     m_settings.anaglyphFocalLength = fresh.anaglyphFocalLength;
     m_settings.stereoDepth = fresh.stereoDepth;
@@ -236,6 +241,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     clearLayoutPreference();
     QuickAccessSettings::saveVisible(true);
     saveMessageBandHints(true); // mitcad#4535: every window's band follows
+    saveSelectionCardFields(SelectionCardFields()); // mitcad#4624: every window's selection card follows
     BoostSettings::saveVisible(true);
     DiscordSettings::saveVisible(true);
     if (MenuBarSettings::offered()) {
@@ -286,11 +292,19 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     saveSketchPrecisionCross(false);
     // Normal Dashes in every window's hidden-edge styles (mitcad#3313).
     saveHiddenEdgeStyle(HiddenEdgeStyle::NormalDashes);
+    // Auto anti-aliasing in every window's view (mitcad#5002).
+    saveViewportAntialiasing(ViewportAntialiasing::Auto);
     // The Edge role's colour and Thin for every window's bodies' edges
     // (mitcad#3839).
     saveBodyEdgeLook(BodyEdgeLook());
+    // The DatumPlane fill and the DatumAxis outline for every window's
+    // planes (mitcad#4680).
+    savePlaneColor(std::nullopt);
     // 75 % in the dark theme, every window's view lit with it (mitcad#3285).
     saveDarkShadedBrightness(kDefaultDarkShadedBrightness);
+    // The balanced Light sources, every window's view lit with them
+    // (mitcad#4698).
+    saveViewLighting(ViewLighting::defaults());
   }
 
   if (resets("cache")) {
@@ -372,11 +386,14 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     sketch::saveShowViewportSize(false); // mitcad#3234
     sketch::resetHidePlanesWhileSketching(); // mitcad#3315
     sketch::saveShowSketchPoints(false);     // mitcad#3625
+    sketch::saveShowCenterPoints(true);      // mitcad#4705
     sketch::saveShowAutoselectAfterSketching(true); // mitcad#3797
     sketch::saveLinkProjectionsByDefault(true);     // mitcad#3836
     sketch::resetAddConstraintsWhileDrawing();      // mitcad#4341
     saveProfileFillLook(ProfileFillLook());         // the role's colour at 40 % (mitcad#4496)
     sketch::saveKeepSelectionAfterConstraint(true); // mitcad#4537
+    saveConstructionCurveColor(std::nullopt);       // the SketchConstruction orange (mitcad#4680)
+    sketch::saveHintPauseKey(sketch::HintPauseKey::AltOrShift); // mitcad#4771
   }
 
   if (resets("suppliers")) {

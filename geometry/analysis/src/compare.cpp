@@ -15,8 +15,8 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepClass_FaceClassifier.hxx>
 #include <BRepExtrema_ExtPC.hxx>
-#include <BRepExtrema_ExtPF.hxx>
 #include <BRepTools.hxx>
 #include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
@@ -24,14 +24,19 @@
 #include <Bnd_Box.hxx>
 #include <Extrema_ExtAlgo.hxx>
 #include <Extrema_ExtFlag.hxx>
+#include <Extrema_ExtPS.hxx>
+#include <Extrema_POnSurf.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAbs_SurfaceType.hxx>
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressScope.hxx>
+#include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Precision.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
@@ -39,6 +44,7 @@
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Vec.hxx>
 
 #include "convert.hpp"
 
@@ -123,10 +129,62 @@ TopoDS_Shape surface_of(const TopoDS_Shape& shape) {
   return faces;
 }
 
+using ShapeSet = NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>;
+using Ancestors =
+    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
+
+// Whether a face of `area` (mm²) is narrower than `width` (mm): its area at
+// most `width` times the diagonal of its box, which is no more than its
+// mean width for a strip and about its size for a compact face, as the
+// .f3d import counts a stored body's slivers (mitcad#4832). Never when
+// `width` is 0.
+bool narrower_than(const TopoDS_Face& face, double area, double width) {
+  if (!(width > 0.0)) {
+    return false;
+  }
+  Bnd_Box box;
+  BRepBndLib::Add(face, box, false);
+  if (box.IsVoid() || box.IsOpen()) {
+    return false;
+  }
+  double x0 = 0.0;
+  double y0 = 0.0;
+  double z0 = 0.0;
+  double x1 = 0.0;
+  double y1 = 0.0;
+  double z1 = 0.0;
+  box.Get(x0, y0, z0, x1, y1, z1);
+  const double diagonal = std::sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
+  return area <= width * diagonal;
+}
+
+// Whether every face `owners` names is one of `slivers` (false for a
+// vertex or an edge of no face).
+bool only_on(const NCollection_List<TopoDS_Shape>& owners, const ShapeSet& slivers) {
+  if (owners.IsEmpty()) {
+    return false;
+  }
+  for (const TopoDS_Shape& face : owners) {
+    if (!slivers.Contains(face)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Points on the faces of a shape: a grid in each face's parameter range
 // with about `target` points over the whole area, plus the vertices and the
 // midpoints of the edges.
-std::vector<gp_Pnt> sample(const TopoDS_Shape& shape, std::size_t target, double* area = nullptr) {
+//
+// Faces narrower than `sliver_width` (narrower_than; 0: none) give no
+// points, nor do the vertices and edges that lie on such faces only: the
+// points of a sliver measure its length, not its width. A body stored in
+// an .f3d file kept a needle of four planes under a micrometre wide, 2.5 mm
+// long, standing on a rounded tooth's tip where the file's rounding ended
+// on the tip's edges, and its top vertex measured 2.1 mm from the replay's
+// body, whose volume was the file's within 5e-7 (mitcad#5063).
+std::vector<gp_Pnt> sample(const TopoDS_Shape& shape, std::size_t target, double* area = nullptr,
+                           double sliver_width = 0.0) {
   std::vector<std::pair<TopoDS_Face, double>> faces;
   double total = 0.0;
   for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
@@ -137,10 +195,16 @@ std::vector<gp_Pnt> sample(const TopoDS_Shape& shape, std::size_t target, double
   if (area != nullptr) {
     *area = total;
   }
+  ShapeSet slivers;
+  for (const auto& [face, face_area] : faces) {
+    if (narrower_than(face, face_area, sliver_width)) {
+      slivers.Add(face);
+    }
+  }
   std::vector<gp_Pnt> points;
   for (const auto& [face, face_area] : faces) {
     TopLoc_Location location;
-    if (BRep_Tool::Surface(face, location).IsNull()) {
+    if (BRep_Tool::Surface(face, location).IsNull() || slivers.Contains(face)) {
       continue;
     }
     const double share = total > 0.0 ? static_cast<double>(target) * face_area / total : 0.0;
@@ -165,16 +229,30 @@ std::vector<gp_Pnt> sample(const TopoDS_Shape& shape, std::size_t target, double
       }
     }
   }
+  // (The faces of each vertex and edge only where there are slivers.)
+  Ancestors vertex_faces;
+  Ancestors edge_faces;
+  if (!slivers.IsEmpty()) {
+    TopExp::MapShapesAndAncestors(shape, TopAbs_VERTEX, TopAbs_FACE, vertex_faces);
+    TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, edge_faces);
+  }
+  const auto on_slivers_only = [&slivers](const Ancestors& owners, const TopoDS_Shape& item) {
+    const NCollection_List<TopoDS_Shape>* found = owners.Seek(item);
+    return found != nullptr && only_on(*found, slivers);
+  };
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
   TopExp::MapShapes(shape, TopAbs_VERTEX, vertices);
   for (int i = 1; i <= vertices.Extent(); ++i) {
+    if (on_slivers_only(vertex_faces, vertices(i))) {
+      continue;
+    }
     points.push_back(BRep_Tool::Pnt(TopoDS::Vertex(vertices(i))));
   }
   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
   TopExp::MapShapes(shape, TopAbs_EDGE, edges);
   for (int i = 1; i <= edges.Extent(); ++i) {
     const TopoDS_Edge& edge = TopoDS::Edge(edges(i));
-    if (BRep_Tool::Degenerated(edge) || !BRep_Tool::IsGeometric(edge)) {
+    if (BRep_Tool::Degenerated(edge) || !BRep_Tool::IsGeometric(edge) || on_slivers_only(edge_faces, edge)) {
       continue;
     }
     const BRepAdaptor_Curve curve(edge);
@@ -202,6 +280,276 @@ double square_distance(const Bnd_Box& box, const gp_Pnt& p) {
   return dx * dx + dy * dy + dz * dz;
 }
 
+// The values of a parameter that name the same point as `value` on a
+// surface periodic in it with `period` (whole periods apart) and lie in
+// [low, high] within `tolerance`: `value` itself first. Only `value` when
+// the surface is not periodic in it.
+std::vector<double> period_shifts(double value, bool periodic, double period, double low, double high,
+                                  double tolerance) {
+  std::vector<double> values{value};
+  if (!periodic || !(period > 0.0) || !(high >= low)) {
+    return values;
+  }
+  // A face's box spans a few turns at most; more than this is no face.
+  constexpr double most = 64.0;
+  const double below = std::ceil((low - tolerance - value) / period);
+  const double above = std::floor((high + tolerance - value) / period);
+  if (!(below <= above)) {
+    return values;
+  }
+  const int first = static_cast<int>(std::max(below, -most));
+  const int last = static_cast<int>(std::min(above, most));
+  for (int k = first; k <= last; ++k) {
+    if (k != 0) {
+      values.push_back(value + k * period);
+    }
+  }
+  return values;
+}
+
+// A point's projection onto a face: the minima of its distance to the
+// face's surface whose parameters lie in the face. Set up as
+// BRepExtrema_ExtPF does, but that one classifies each minimum in the
+// face's parameters only at the one value its surface projection gives,
+// moved into the period that starts at the low end of the face's
+// parameter box. A face of a periodic surface whose curves run over more
+// than one period (a wall winding round a cylinder several times, its
+// curves starting whole turns off the surface's range; the hook design of
+// mitcad#4542, mitcad#4604) lies at that value in one turn only: on the
+// other turns the face was taken as absent and the distance fell to its
+// edges. Here each minimum is classified at every value whole periods
+// apart that lies in the face's parameter box, and lies in the face when
+// any of them does.
+//
+// On a free-form face (a B-spline, a Bezier, an offset or a swept surface)
+// that projection is a gradient search started from the minima of a grid
+// of the surface's points, and it keeps only the searches that end within
+// the parameter tolerance in OCCT's iteration limit: one that does not
+// (a doubly curved spline, its derivatives changing at the knots) gives no
+// minimum, and the point's distance fell to the face's edges or another
+// face. A torus a rounding made as a spline, of the file's torus's area,
+// measured 0.95 mm from a point lying on that torus (mitcad#4866). So a
+// free-form face also keeps points inside it on a grid of its parameters:
+// the nearest of them bounds the distance (it is a point of the face), and
+// a descent on the surface from it to the foot of the point, inside the
+// face, gives the distance there. Both are distances to points of the
+// face, so the measure never reads less than the face's true distance.
+class FaceProjection {
+public:
+  explicit FaceProjection(const TopoDS_Face& face) : m_face(face) {
+    m_surface.Initialize(face, false);
+    const GeomAbs_SurfaceType type = m_surface.GetType();
+    if (type == GeomAbs_OtherSurface) {
+      return;
+    }
+    m_free_form = type != GeomAbs_Plane && type != GeomAbs_Cylinder && type != GeomAbs_Cone &&
+                  type != GeomAbs_Sphere && type != GeomAbs_Torus;
+    m_tolerance = BRep_Tool::Tolerance(face);
+    const double tolerance = std::min(m_tolerance, Precision::Confusion());
+    m_tolerance_u = std::max(m_surface.UResolution(tolerance), Precision::PConfusion());
+    m_tolerance_v = std::max(m_surface.VResolution(tolerance), Precision::PConfusion());
+    BRepTools::UVBounds(face, m_u0, m_u1, m_v0, m_v1);
+    m_periodic_u = m_surface.IsUPeriodic();
+    m_periodic_v = m_surface.IsVPeriodic();
+    m_period_u = m_periodic_u ? m_surface.UPeriod() : 0.0;
+    m_period_v = m_periodic_v ? m_surface.VPeriod() : 0.0;
+    // The nearest point inside a face is a minimum of the distance (or on
+    // its boundary, which the edges give): the maxima are left out.
+    m_extrema.SetFlag(Extrema_ExtFlag_MIN);
+    m_extrema.SetAlgo(Extrema_ExtAlgo_Grad);
+    m_extrema.Initialize(m_surface, m_u0, m_u1, m_v0, m_v1, m_tolerance_u, m_tolerance_v);
+    m_ready = true;
+  }
+
+  FaceProjection(const FaceProjection&) = delete;
+  FaceProjection& operator=(const FaceProjection&) = delete;
+
+  // Lowers `best` to the squared distance of `p` from a point inside the
+  // face where the distance has a minimum, when one is nearer.
+  void nearer(const gp_Pnt& p, double& best) {
+    if (!m_ready) {
+      return;
+    }
+    m_extrema.Perform(p);
+    if (m_extrema.IsDone()) {
+      for (int i = 1; i <= m_extrema.NbExt(); ++i) {
+        const double d = m_extrema.SquareDistance(i);
+        if (d >= best) {
+          continue;
+        }
+        double u = 0.0;
+        double v = 0.0;
+        m_extrema.Point(i).Parameter(u, v);
+        if (inside(u, v)) {
+          best = d;
+        }
+      }
+    }
+    // A point found on the face needs nothing more.
+    if (m_free_form && best > Precision::SquareConfusion()) {
+      nearer_from_seeds(p, best);
+    }
+  }
+
+private:
+  // A point inside the face, at parameters (u, v).
+  struct Seed {
+    double u;
+    double v;
+    gp_Pnt point;
+  };
+
+  // The seeds of a free-form face: the points of a grid in the face's
+  // parameter box that lie inside it (as `sample` takes them), set up at
+  // the first point measured and kept for the others.
+  void seed() {
+    m_seeded = true;
+    // An odd side samples the middle of the parameter box; 625 points are
+    // as many surface evaluations and classifications once per face, and a
+    // scan of them per point is cheaper than one gradient search.
+    constexpr int side = 25;
+    const BRepTopAdaptor_FClass2d classifier(m_face, Precision::PConfusion());
+    m_seeds.reserve(static_cast<std::size_t>(side * side));
+    for (int i = 0; i < side; ++i) {
+      for (int j = 0; j < side; ++j) {
+        const double u = m_u0 + (m_u1 - m_u0) * (i + 0.5) / side;
+        const double v = m_v0 + (m_v1 - m_v0) * (j + 0.5) / side;
+        const TopAbs_State state = classifier.Perform(gp_Pnt2d(u, v));
+        if (state == TopAbs_IN || state == TopAbs_ON) {
+          m_seeds.push_back(Seed{u, v, m_surface.Value(u, v)});
+        }
+      }
+    }
+  }
+
+  // Lowers `best` to the squared distance of `p` from the face's nearest
+  // seed, and from the point a descent on the surface from that seed ends
+  // at, when it lies inside the face and is nearer.
+  void nearer_from_seeds(const gp_Pnt& p, double& best) {
+    if (!m_seeded) {
+      seed();
+    }
+    const Seed* nearest = nullptr;
+    double from_seed = std::numeric_limits<double>::infinity();
+    for (const Seed& item : m_seeds) {
+      const double d = p.SquareDistance(item.point);
+      if (d < from_seed) {
+        from_seed = d;
+        nearest = &item;
+      }
+    }
+    if (nearest == nullptr) {
+      return;
+    }
+    best = std::min(best, from_seed);
+    double u = nearest->u;
+    double v = nearest->v;
+    const double d = descend(p, u, v);
+    if (d < best && inside(u, v)) {
+      best = d;
+    }
+  }
+
+  // Moves (u, v) on the face's surface, within the face's parameter box, to
+  // where the distance of `p` has a minimum: Gauss-Newton steps on the
+  // squared distance, each halved until it brings the surface's point
+  // nearer, until a step falls within the parameter tolerance or brings it
+  // no nearer. Every point it passes is a point of the surface, so the
+  // squared distance it returns is one of the surface's at (u, v).
+  double descend(const gp_Pnt& p, double& u, double& v) const {
+    gp_Pnt s;
+    gp_Vec du;
+    gp_Vec dv;
+    m_surface.D1(u, v, s, du, dv);
+    double d = s.SquareDistance(p);
+    constexpr int most_steps = 64;
+    constexpr int most_halvings = 16;
+    for (int step = 0; step < most_steps && d > 0.0; ++step) {
+      const gp_Vec r(s, p);
+      const double a = du.Dot(du);
+      const double b = du.Dot(dv);
+      const double c = dv.Dot(dv);
+      const double ru = r.Dot(du);
+      const double rv = r.Dot(dv);
+      const double det = a * c - b * b;
+      double su = 0.0;
+      double sv = 0.0;
+      if (det > 1e-12 * a * c && det > 0.0) {
+        su = (c * ru - b * rv) / det;
+        sv = (a * rv - b * ru) / det;
+      } else {
+        // Where the derivatives are parallel or one vanishes (a pole of the
+        // surface), each parameter alone.
+        su = a > 0.0 ? ru / a : 0.0;
+        sv = c > 0.0 ? rv / c : 0.0;
+      }
+      // At the minimum the step vanishes.
+      const bool last = std::abs(su) <= m_tolerance_u && std::abs(sv) <= m_tolerance_v;
+      bool nearer = false;
+      double t = 1.0;
+      for (int halving = 0; halving < most_halvings && !nearer; ++halving) {
+        const double nu = std::clamp(u + t * su, m_u0, m_u1);
+        const double nv = std::clamp(v + t * sv, m_v0, m_v1);
+        gp_Pnt ns;
+        gp_Vec ndu;
+        gp_Vec ndv;
+        m_surface.D1(nu, nv, ns, ndu, ndv);
+        const double nd = ns.SquareDistance(p);
+        if (nd < d) {
+          nearer = true;
+          u = nu;
+          v = nv;
+          s = ns;
+          du = ndu;
+          dv = ndv;
+          d = nd;
+        }
+        t *= 0.5;
+      }
+      if (last || !nearer) {
+        break;
+      }
+    }
+    return d;
+  }
+
+  bool inside(double u, double v) {
+    const std::vector<double> us = period_shifts(u, m_periodic_u, m_period_u, m_u0, m_u1, m_tolerance_u);
+    const std::vector<double> vs = period_shifts(v, m_periodic_v, m_period_v, m_v0, m_v1, m_tolerance_v);
+    for (const double at_u : us) {
+      for (const double at_v : vs) {
+        m_classifier.Perform(m_face, gp_Pnt2d(at_u, at_v), m_tolerance);
+        const TopAbs_State state = m_classifier.State();
+        if (state == TopAbs_IN || state == TopAbs_ON) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  TopoDS_Face m_face;
+  // The projection points to this adaptor, so the object stays put.
+  BRepAdaptor_Surface m_surface;
+  Extrema_ExtPS m_extrema;
+  BRepClass_FaceClassifier m_classifier;
+  std::vector<Seed> m_seeds;
+  bool m_seeded = false;
+  bool m_free_form = false;
+  bool m_ready = false;
+  double m_tolerance = 0.0;
+  double m_tolerance_u = 0.0;
+  double m_tolerance_v = 0.0;
+  double m_u0 = 0.0;
+  double m_u1 = 0.0;
+  double m_v0 = 0.0;
+  double m_v1 = 0.0;
+  bool m_periodic_u = false;
+  bool m_periodic_v = false;
+  double m_period_u = 0.0;
+  double m_period_v = 0.0;
+};
+
 // Distances of points from the faces of a shape, their edges and their
 // vertices: the nearest of the points on a face where the distance has a
 // minimum inside it, the nearest points on the edges and the vertices, as
@@ -214,7 +562,9 @@ double square_distance(const Bnd_Box& box, const gp_Pnt& p) {
 // these grids (mitcad#2595). Here each face's and edge's projection is
 // set up once, its grid built at its first point and kept for the others,
 // and as BRepExtrema_DistShapeShape does, a face or edge whose bounding box
-// lies farther than the nearest distance found so far is left out.
+// lies farther than the nearest distance found so far is left out. A face
+// is measured with FaceProjection, which finds it also on the turns of a
+// periodic surface past the first (mitcad#4604).
 class SurfaceDistance {
 public:
   explicit SurfaceDistance(const TopoDS_Shape& shape) {
@@ -241,13 +591,9 @@ public:
     TopExp::MapShapes(shape, TopAbs_FACE, faces);
     for (int i = 1; i <= faces.Extent(); ++i) {
       Face item;
-      item.face = TopoDS::Face(faces(i));
-      BRepBndLib::Add(item.face, item.box, false);
-      // The nearest point inside a face is a minimum of the distance (or on
-      // its boundary, which the edges give): the maxima are left out. The
-      // projection points to its own surface adaptor, so it stays put.
-      item.projection = std::make_unique<BRepExtrema_ExtPF>();
-      item.projection->Initialize(item.face, Extrema_ExtFlag_MIN, Extrema_ExtAlgo_Grad);
+      const TopoDS_Face& face = TopoDS::Face(faces(i));
+      BRepBndLib::Add(face, item.box, false);
+      item.projection = std::make_unique<FaceProjection>(face);
       m_faces.push_back(std::move(item));
     }
   }
@@ -267,14 +613,7 @@ public:
       if (square_distance(item.box, p) > best) {
         break;
       }
-      item.projection->Perform(at, item.face);
-      if (!item.projection->IsDone()) {
-        continue;
-      }
-      // The extrema the projection keeps are inside the face or on it.
-      for (int i = 1; i <= item.projection->NbExt(); ++i) {
-        best = std::min(best, item.projection->SquareDistance(i));
-      }
+      item.projection->nearer(p, best);
     }
     for (const std::size_t k : nearest_first(m_edges, p)) {
       Edge& item = m_edges[k];
@@ -297,9 +636,8 @@ public:
 
 private:
   struct Face {
-    TopoDS_Face face;
     Bnd_Box box;
-    std::unique_ptr<BRepExtrema_ExtPF> projection;
+    std::unique_ptr<FaceProjection> projection;
   };
   struct Edge {
     Bnd_Box box;
@@ -394,7 +732,7 @@ Comparison compare(const TopoDS_Shape& a, const TopoDS_Shape& b, const CompareOp
   // Whether every point was measured both ways.
   bool sampled = !points_a.empty() && result.a_to_b.samples == points_a.size();
   if (options.symmetric) {
-    const std::vector<gp_Pnt> points_b = sample(b, options.samples, &area_b);
+    const std::vector<gp_Pnt> points_b = sample(b, options.samples, &area_b, options.b_sliver_width);
     result.b_to_a = deviation(points_b, surface_of(a), deadline);
     sampled = sampled && !points_b.empty() && result.b_to_a.samples == points_b.size();
   } else {

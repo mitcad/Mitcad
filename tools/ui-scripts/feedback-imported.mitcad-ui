@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: MIT
+# Send Feedback with the imported file (mitcad#4670), an import without
+# errors: the application started with --open of test_exchange's part with
+# a design (--write-ipt-design, everything came in):
+#   1. The Import Report closed; the window noted the file it came from,
+#      without errors.
+#   2. Send Feedback: Attach has The imported file beside The design, both
+#      off; both turned on.
+#   3. The preview shows the design's zip and the imported file; Send puts
+#      the file into the zip (the wrapper compares it byte for byte) and
+#      says how to attach it.
+# Run by tools/ui-feedback-imported-test.sh (Linux) and
+# tools/ui-windows-feedback-imported-test.ps1 (Windows).
+wait-log '^Import report verdict: designed\.ipt: ok: ' 180
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 30
+focus-main
+expect-ever '^Imported from a \.ipt file, errors no$'
+
+# 2. The form: both off, both turned on.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback$'
+wait-log '^Send Feedback: the form shows$'
+expect-ever '^Feedback imported file: \.ipt file, off, design off$'
+expect-widget-property feedbackImported visible true
+expect-widget-property feedbackImported enabled true
+expect-widget-property feedbackImported checked false
+expect-widget-property feedbackDesign checked false
+focus-widget feedbackSummary
+type Imported part
+button '^The design$' feedbackDesign
+wait-log '^Feedback design on$'
+button '^The imported file$' feedbackImported
+wait-log '^Feedback imported file on$'
+
+# 3. The preview and Send.
+mark
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+wait-log "^Feedback form: kind bug, summary 'Imported part', .*design on"
+wait-log '^Report section design: Bug-Imported-part-'
+wait-log '^Report section imported: [0-9]+ bytes$'
+mark
+button '^Send$'
+wait-log "^Report sent: 'Bug: Imported part'" 60
+wait-log '^Report imported file: in the design zip, \.ipt file, [0-9]+ bytes$'
+wait-log '^Report design zip shown: ' 60
+focus-dialog '^Report$' 30
+key Return
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

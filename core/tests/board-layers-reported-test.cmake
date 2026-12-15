@@ -58,9 +58,33 @@ if(board STREQUAL "")
   message(FATAL_ERROR "the archive ${archive_id} holds no board ${board_id}")
 endif()
 
-execute_process(COMMAND "${TEST}" board_layers reported "${board}"
+# With the model's timing lines on (MITCAD_LOG_TIMING, which changes no
+# result; mitcad#4915): the insert's steps (`Timing board <step>: <ms> ms`)
+# and the features evaluated in a second or more are printed, the whole
+# standard error kept in steps.log in WORK, so that every run, the bundle
+# checks' included, says which step of the insert took the time.
+execute_process(COMMAND "${CMAKE_COMMAND}" -E env MITCAD_LOG_TIMING=1 "${TEST}" board_layers reported "${board}"
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
-message(STATUS "${out}${err}")
+file(WRITE "${WORK}/steps.log" "${err}")
+set(shown "")
+set(timed "")
+string(REPLACE "\r" "" lines "${err}")
+string(REPLACE ";" "," lines "${lines}")
+string(REPLACE "[" "(" lines "${lines}")
+string(REPLACE "]" ")" lines "${lines}")
+string(REPLACE "\n" ";" lines "${lines}")
+foreach(line IN LISTS lines)
+  if(line MATCHES "^Timing board ")
+    string(APPEND timed "${line}\n")
+  elseif(line MATCHES "^Timing evaluate .*: ([0-9]+)\\.[0-9]+ ms$")
+    if(CMAKE_MATCH_1 GREATER_EQUAL 1000)
+      string(APPEND timed "${line}\n")
+    endif()
+  elseif(NOT line MATCHES "^Timing ")
+    string(APPEND shown "${line}\n")
+  endif()
+endforeach()
+message(STATUS "${out}${shown}${timed}the steps' times in ${WORK}/steps.log")
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "board_layers reported failed (${status})")
 endif()

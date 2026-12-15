@@ -1,0 +1,15 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the 3D sketch control polygon segments UI test (mitcad#4836; tools/ui-sketch3d-polygon-segments-test.sh, tools/ui-scripts/sketch3d-polygon-segments.mitcad-ui): 3DSketch1 (F1) on the XY plane with the cubic Control Point Spline c5 by p1 (0, 0, 0), p2 (10, 10, 0), p3 (30, 10, 0) and p4 (40, 0, 0), its polygon symmetric about x = 20, its middle segment 20 long; the Degree 1 spline c9 by p6 (0, 30, 0), p7 (15, 40, 10) and p8 (30, 30, 0), which lies on its segments; the line c12 in space from p10 (0, -20, 0) to p11 (10, -12, 6). The ends of the splines and the line are fixed: p2, p3 and p7 are free."},
+  {"cmd": "sketch3d.create"},
+  {"cmd": "sketch3d.add_spline", "sketch": "F1", "degree": 3,
+    "points": [[0, 0, 0], [10, 10, 0], [30, 10, 0], [40, 0, 0]]},
+  {"cmd": "sketch3d.add_spline", "sketch": "F1", "degree": 1, "points": [[0, 30, 0], [15, 40, 10], [30, 30, 0]]},
+  {"cmd": "sketch3d.add_line", "sketch": "F1", "start": [0, -20, 0], "end": [10, -12, 6]},
+  {"expect": {"query": {"query": "sketch3d", "uid": "F1"}, "result": {
+    "curves": [{"id": "c5", "type": "spline", "control": ["p1", "p2", "p3", "p4"]},
+               {"id": "c9", "type": "spline", "control": ["p6", "p7", "p8"]},
+               {"id": "c12", "type": "line", "start": "p10", "end": "p11"}]}}},
+  {"cmd": "sketch3d.fix", "sketch": "F1", "points": ["p1", "p4", "p6", "p8", "p10", "p11"]},
+  {"expect": {"feature": "3DSketch1", "status": "ok"}}
+]

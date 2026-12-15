@@ -85,6 +85,10 @@ pub struct SketchConversion {
     pub status: SpatialSketchStatus,
     /// What the 3D sketch keeps in its planar records (mitcad#1550).
     pub kept: Vec<String>,
+    /// Points made at the midpoints of lines and arcs that dimensions
+    /// measure from, with their curves and Midpoint relations
+    /// (mitcad#4724).
+    pub midpoints: Vec<(EntityUid, EntityUid, ConstraintUid)>,
 }
 
 /// What turning a 3D sketch back into a planar one made (mitcad#1550).
@@ -491,6 +495,7 @@ impl<K: Kernel> Document<K> {
             rewritten,
             status: solved.status,
             kept: converted.kept,
+            midpoints: converted.midpoints,
         };
         let label = format!("Convert {name} to 3D Sketch");
         let sketch_name = name.clone();

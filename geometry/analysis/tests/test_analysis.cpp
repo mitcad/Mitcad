@@ -19,6 +19,8 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepTools.hxx>
 #include <BRepBuilderAPI_GTransform.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -29,6 +31,7 @@
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
+#include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCone.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
@@ -51,34 +54,49 @@
 #include <GProp_GProps.hxx>
 #include <Geom2dConvert.hxx>
 #include <Geom2d_BSplineCurve.hxx>
+#include <Geom2d_Circle.hxx>
 #include <Geom2d_Line.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
 #include <GeomAPI_Interpolate.hxx>
+#include <GeomAbs_SurfaceType.hxx>
+#include <Geom_Circle.hxx>
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_Line.hxx>
 #include <Geom_Plane.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Shell.hxx>
+#include <TopoDS_Solid.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Pln.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_OffsetCurve.hxx>
 #include <Geom_OffsetSurface.hxx>
 #include <Geom_SurfaceOfLinearExtrusion.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <GeomConvert.hxx>
+#include <Extrema_ExtAlgo.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <Geom_ToroidalSurface.hxx>
+#include <Precision.hxx>
 #include <NCollection_Array1.hxx>
 #include <NCollection_HArray1.hxx>
 #include <gp_GTrsf.hxx>
 #include <math.hxx>
 #include <math_Vector.hxx>
 #include <gp_Ax1.hxx>
+#include <gp.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Ax2d.hxx>
+#include <gp_Ax3.hxx>
 #include <gp_Circ.hxx>
 #include <gp_Dir2d.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec2d.hxx>
 #include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressRange.hxx>
 #include <Message_ProgressScope.hxx>
@@ -735,6 +753,84 @@ void test_face_past_its_trimmed_surface() {
   CHECK(near(mitcad::analysis::volume_properties(solid).Mass(), 8.0 * M_PI, 1e-9));
 }
 
+// Whether two integrals are the same to the last bit: mass, centre and
+// matrix of inertia.
+bool same_props(const GProp_GProps& a, const GProp_GProps& b) {
+  if (a.Mass() != b.Mass()) {
+    return false;
+  }
+  const gp_Pnt ca = a.CentreOfMass();
+  const gp_Pnt cb = b.CentreOfMass();
+  if (ca.X() != cb.X() || ca.Y() != cb.Y() || ca.Z() != cb.Z()) {
+    return false;
+  }
+  const gp_Mat ma = a.MatrixOfInertia();
+  const gp_Mat mb = b.MatrixOfInertia();
+  for (int i = 1; i <= 3; ++i) {
+    for (int j = 1; j <= 3; ++j) {
+      if (ma.Value(i, j) != mb.Value(i, j)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+void test_measures_in_one_pass() {
+  // mitcad#4882: a built body's volume before and after its solids are
+  // oriented, and its area, from one pass over its faces, the same to the
+  // last bit as each integral on its own; and the bodies query's volume and
+  // area from one pass.
+  using mitcad::analysis::body_measures;
+  using mitcad::analysis::surface_properties;
+  using mitcad::analysis::volume_and_surface_properties;
+  using mitcad::analysis::volume_properties;
+  // A block with a rounded edge as B-spline faces (spans to integrate
+  // across), and a cylinder beside it.
+  const TopoDS_Shape block = box(0.0, 0.0, 0.0, 30.0, 20.0, 10.0);
+  BRepFilletAPI_MakeFillet fillet(block);
+  for (TopExp_Explorer it(block, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    const gp_Pnt p0 = BRep_Tool::Pnt(TopExp::FirstVertex(edge));
+    const gp_Pnt p1 = BRep_Tool::Pnt(TopExp::LastVertex(edge));
+    if (p0.X() == 0.0 && p1.X() == 0.0 && p0.Y() == 0.0 && p1.Y() == 0.0) {
+      fillet.Add(4.0, edge);
+    }
+  }
+  const TopoDS_Shape splines = BRepBuilderAPI_NurbsConvert(fillet.Shape()).Shape();
+  CHECK(face_of_type(splines, GeomAbs_BSplineSurface).IsNull() == false);
+  gp_Trsf aside;
+  aside.SetTranslation(gp_Vec(50.0, 0.0, 0.0));
+  const TopoDS_Shape cylinder = moved(BRepPrimAPI_MakeCylinder(6.0, 15.0).Shape(), aside);
+  // As built, the cylinder inside out; oriented, the right way round.
+  const TopoDS_Shape raw = compound_of({splines, cylinder.Reversed()});
+  const TopoDS_Shape oriented = compound_of({splines, cylinder});
+  const mitcad::analysis::BodyMeasures m = body_measures(raw, oriented);
+  CHECK(same_props(m.raw_volume, volume_properties(raw)));
+  CHECK(same_props(m.volume, volume_properties(oriented)));
+  CHECK(same_props(m.surface, surface_properties(oriented)));
+  CHECK(m.raw_volume.Mass() < m.volume.Mass());
+  CHECK(near(m.volume.Mass(), 30.0 * 20.0 * 10.0 - (16.0 - 4.0 * kPi) * 10.0 + kPi * 36.0 * 15.0, 1e-7));
+  // Shapes that share no faces: each measured on its own, the same.
+  const TopoDS_Shape other = box(0.0, 0.0, 0.0, 5.0, 5.0, 5.0);
+  const mitcad::analysis::BodyMeasures apart = body_measures(other, oriented);
+  CHECK(same_props(apart.raw_volume, volume_properties(other)));
+  CHECK(same_props(apart.volume, volume_properties(oriented)));
+
+  const mitcad::analysis::Measures both = volume_and_surface_properties(oriented);
+  CHECK(same_props(both.volume, volume_properties(oriented)));
+  CHECK(same_props(both.surface, surface_properties(oriented)));
+  // Closed shells only: a sheet beside the solids is counted in the area
+  // and left out of the volume.
+  const TopoDS_Shape sheet =
+      BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(0.0, 0.0, 40.0), gp::DZ()), 0.0, 10.0, 0.0, 10.0).Face();
+  const TopoDS_Shape with_sheet = compound_of({oriented, sheet});
+  const mitcad::analysis::Measures closed = volume_and_surface_properties(with_sheet, true);
+  CHECK(same_props(closed.volume, volume_properties(with_sheet, true)));
+  CHECK(same_props(closed.surface, surface_properties(with_sheet)));
+  CHECK(near(closed.surface.Mass(), surface_properties(oriented).Mass() + 100.0, 1e-9));
+}
+
 void test_products_and_several_bodies() {
   // Two 2 mm cubes centred at (5, 5, 0) and (-5, -5, 0): Ixy = -sum x y m.
   const TopoDS_Shape c1 = box(4, 4, -1, 2, 2, 2);
@@ -1033,9 +1129,156 @@ void test_boundary_split() {
   }
   // No holes: the total alone.
   CHECK(!boundary_split(face_with_normal(plain, 0, 0, 1)));
-  // A cylinder's wall has two boundaries but is not planar.
+  // A cylinder's wall has two boundaries but no hole (mitcad#4688).
   CHECK(!boundary_split(face_of_type(BRepPrimAPI_MakeCylinder(5.0, 20.0).Shape(), GeomAbs_Cylinder)));
   CHECK(throws([&] { boundary_split(circular_edge(small)); }));
+}
+
+// The face of a type with the largest area (a drilled body's wall, not its
+// holes' walls).
+TopoDS_Face largest_face_of_type(const TopoDS_Shape& shape, GeomAbs_SurfaceType type) {
+  TopoDS_Face largest;
+  double most = 0.0;
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(it.Current());
+    if (BRepAdaptor_Surface(face).GetType() != type) {
+      continue;
+    }
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(face, props);
+    if (props.Mass() > most) {
+      most = props.Mass();
+      largest = face;
+    }
+  }
+  return largest;
+}
+
+// The length of the rim a round drill of radius r leaves in a cylinder of
+// radius big when its axis crosses the cylinder's at right angles, d from
+// it: the drill's circle x = d + r cos t lifted onto the cylinder,
+// integrated over t by the trapezoid rule (smooth and periodic, so exact
+// to rounding with a few thousand steps), independent of the kernel.
+double drilled_rim_length(double big, double d, double r) {
+  constexpr int kSteps = 4096;
+  double total = 0.0;
+  for (int i = 0; i < kSteps; ++i) {
+    const double t = 2.0 * kPi * i / kSteps;
+    const double x = d + r * std::cos(t);
+    const double dx = -r * std::sin(t);
+    const double dz = r * std::cos(t);
+    const double dy = -x * dx / std::sqrt(big * big - x * x);
+    total += std::sqrt(dx * dx + dy * dy + dz * dz);
+  }
+  return total * 2.0 * kPi / kSteps;
+}
+
+// A curved face's boundary split into its outline and its holes
+// (mitcad#4688, GitHub #1544, Measure's Outer and Inner on curved faces):
+// through-going rims and a trimmed patch's outline are outer, the rims of
+// cutouts inner, also where a cutout crosses the surface's seam; a closed
+// surface with cutouts alone has outer 0; a band without holes has none;
+// outer + inner is always the total.
+void test_curved_boundary_split() {
+  using mitcad::analysis::boundary_length;
+  using mitcad::analysis::boundary_split;
+  const auto sums = [](const TopoDS_Face& face, const std::optional<mitcad::analysis::BoundarySplit>& split) {
+    return split && near(split->outer + split->inner, boundary_length(face), 1e-9);
+  };
+
+  // The reported kind of face: a trimmed cylindrical wall (half a
+  // cylinder of radius 10, 40 high) with two round holes drilled into it,
+  // one radially along y, one along x 3 off the axis. Its outline is the
+  // two half circles and the two straight sides, its holes the drilled
+  // rims.
+  const TopoDS_Shape half = BRepPrimAPI_MakeCylinder(gp_Ax2(gp::Origin(), gp::DZ()), 10.0, 40.0, kPi).Shape();
+  const TopoDS_Shape radial = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 5, 20), gp::DY()), 2.0, 10.0).Shape();
+  const TopoDS_Shape aside = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(5, 3, 10), gp::DX()), 2.0, 10.0).Shape();
+  const TopoDS_Shape perforated = BRepAlgoAPI_Cut(BRepAlgoAPI_Cut(half, radial).Shape(), aside).Shape();
+  const TopoDS_Face wall = largest_face_of_type(perforated, GeomAbs_Cylinder);
+  CHECK(!wall.IsNull());
+  const double holes = drilled_rim_length(10.0, 0.0, 2.0) + drilled_rim_length(10.0, 3.0, 2.0);
+  const auto wall_split = boundary_split(wall);
+  CHECK(wall_split && near(wall_split->outer, 20.0 * kPi + 80.0, 1e-6));
+  CHECK(wall_split && near(wall_split->inner, holes, 1e-5));
+  CHECK(sums(wall, wall_split));
+
+  // The same wall as a free-form (spline) face: the same split.
+  const TopoDS_Shape converted = BRepBuilderAPI_NurbsConvert(perforated).Shape();
+  const TopoDS_Face free_form = largest_face_of_type(converted, GeomAbs_BSplineSurface);
+  CHECK(!free_form.IsNull());
+  const auto free_split = boundary_split(free_form);
+  CHECK(free_split && near(free_split->outer, 20.0 * kPi + 80.0, 1e-5));
+  CHECK(free_split && near(free_split->inner, holes, 1e-5));
+  CHECK(sums(free_form, free_split));
+
+  // A full cylindrical band (radius 10, 40 high) drilled through across
+  // its axis: both rims go through and are outer, the two holes inner.
+  // Drilled along y the holes keep off the seam (at +x); drilled along x
+  // one hole crosses it, its halves joined into one hole: the same split.
+  const TopoDS_Shape band = BRepPrimAPI_MakeCylinder(10.0, 40.0).Shape();
+  for (const gp_Dir& across : {gp::DY(), gp::DX()}) {
+    const gp_Pnt start = gp_Pnt(0, 0, 20).Translated(gp_Vec(across) * -15.0);
+    const TopoDS_Shape drilled =
+        BRepAlgoAPI_Cut(band, BRepPrimAPI_MakeCylinder(gp_Ax2(start, across), 2.0, 30.0).Shape()).Shape();
+    const TopoDS_Face face = largest_face_of_type(drilled, GeomAbs_Cylinder);
+    CHECK(!face.IsNull());
+    const auto split = boundary_split(face);
+    CHECK(split && near(split->outer, 40.0 * kPi, 1e-6));
+    CHECK(split && near(split->inner, 2.0 * drilled_rim_length(10.0, 0.0, 2.0), 1e-5));
+    CHECK(sums(face, split));
+  }
+
+  // A conical frustum (radii 10 and 5, 20 high) drilled through: both
+  // rims outer, the holes inner.
+  const TopoDS_Shape cone = BRepPrimAPI_MakeCone(10.0, 5.0, 20.0).Shape();
+  const TopoDS_Shape drilled_cone =
+      BRepAlgoAPI_Cut(cone, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, -15, 10), gp::DY()), 1.5, 30.0).Shape())
+          .Shape();
+  const TopoDS_Face cone_face = largest_face_of_type(drilled_cone, GeomAbs_Cone);
+  CHECK(!cone_face.IsNull());
+  const auto cone_split = boundary_split(cone_face);
+  CHECK(cone_split && near(cone_split->outer, 30.0 * kPi, 1e-6));
+  CHECK(cone_split && cone_split->inner > 2.0 * 2.0 * kPi * 1.5);
+  CHECK(sums(cone_face, cone_split));
+
+  // A punctured closed surface: a ball of radius 20 drilled through its
+  // centre with radius 3 has two circles of radius 3 for holes and no
+  // outline, outer 0.
+  const TopoDS_Shape ball = BRepPrimAPI_MakeSphere(20.0).Shape();
+  const TopoDS_Shape drilled_ball =
+      BRepAlgoAPI_Cut(ball, BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, -25, 0), gp::DY()), 3.0, 50.0).Shape())
+          .Shape();
+  const TopoDS_Face sphere = largest_face_of_type(drilled_ball, GeomAbs_Sphere);
+  CHECK(!sphere.IsNull());
+  const auto sphere_split = boundary_split(sphere);
+  CHECK(sphere_split && near(sphere_split->outer, 0.0, 1e-9));
+  CHECK(sphere_split && near(sphere_split->inner, 12.0 * kPi, 1e-6));
+  CHECK(sums(sphere, sphere_split));
+  // A whole ball has no boundary and no split.
+  CHECK(!boundary_split(face_of_type(ball, GeomAbs_Sphere)));
+
+  // A ring (torus 20 / 5) drilled along its axis's direction through the
+  // tube's middle: holes alone, outer 0; at (0, 20) the holes keep off the
+  // seams, at (20, 0) they cross the seam where the ring meets itself
+  // round its axis: the same split.
+  const TopoDS_Shape ring = BRepPrimAPI_MakeTorus(20.0, 5.0).Shape();
+  double ring_holes = 0.0;
+  for (const gp_Pnt& at : {gp_Pnt(0, 20, -10), gp_Pnt(20, 0, -10)}) {
+    const TopoDS_Shape drilled =
+        BRepAlgoAPI_Cut(ring, BRepPrimAPI_MakeCylinder(gp_Ax2(at, gp::DZ()), 2.0, 20.0).Shape()).Shape();
+    const TopoDS_Face face = largest_face_of_type(drilled, GeomAbs_Torus);
+    CHECK(!face.IsNull());
+    const auto split = boundary_split(face);
+    CHECK(split && near(split->outer, 0.0, 1e-9));
+    CHECK(split && split->inner > 2.0 * 2.0 * 2.0 * kPi);
+    CHECK(sums(face, split));
+    if (split && ring_holes == 0.0) {
+      ring_holes = split->inner;
+    } else if (split) {
+      CHECK(near(split->inner, ring_holes, 1e-5));
+    }
+  }
 }
 
 void test_interference() {
@@ -1506,6 +1749,281 @@ void test_surface_distances() {
   CHECK(converted.max_deviation < 1e-7 && converted.a_to_b.samples > 1000 && converted.b_to_a.samples > 1000);
 }
 
+// A cylinder of radius `r` and height `h` whose side face's curves start
+// two whole turns below the surface's range and wind round it: its seam is
+// a helix of two turns, so its curves span three turns (from -4 pi to
+// 2 pi) where each height has one. The same solid as
+// BRepPrimAPI_MakeCylinder's, its side face set up as a stored body's
+// winding wall may be (mitcad#4604).
+TopoDS_Shape winding_cylinder(double r, double h) {
+  const double start = -4.0 * kPi;
+  const double turns = 4.0 * kPi;
+  const double tolerance = 1e-7;
+  BRep_Builder builder;
+  const occ::handle<Geom_CylindricalSurface> side = new Geom_CylindricalSurface(gp_Ax3(gp::XOY()), r);
+  const gp_Dir up(0, 0, 1);
+  const gp_Dir along(1, 0, 0);
+  const occ::handle<Geom_Plane> bottom = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, 0), up, along));
+  const occ::handle<Geom_Plane> top = new Geom_Plane(gp_Ax3(gp_Pnt(0, 0, h), up, along));
+  TopoDS_Vertex low;
+  TopoDS_Vertex high;
+  builder.MakeVertex(low, gp_Pnt(r, 0, 0), tolerance);
+  builder.MakeVertex(high, gp_Pnt(r, 0, h), tolerance);
+  TopoDS_Face side_face;
+  TopoDS_Face bottom_face;
+  TopoDS_Face top_face;
+  builder.MakeFace(side_face, side, tolerance);
+  builder.MakeFace(bottom_face, bottom, tolerance);
+  builder.MakeFace(top_face, top, tolerance);
+
+  // The rims: circles from the seam's ends, on the side face whole turns
+  // off the surface's range.
+  const auto rim = [&](double z, const TopoDS_Vertex& vertex, double u, const TopoDS_Face& cap) {
+    TopoDS_Edge edge;
+    builder.MakeEdge(edge, new Geom_Circle(gp_Ax2(gp_Pnt(0, 0, z), up, along), r), tolerance);
+    builder.UpdateEdge(edge, new Geom2d_Line(gp_Pnt2d(u, z), gp_Dir2d(1, 0)), side_face, tolerance);
+    builder.UpdateEdge(edge, new Geom2d_Circle(gp_Ax2d(gp_Pnt2d(0, 0), gp_Dir2d(1, 0)), r), cap, tolerance);
+    builder.Add(edge, vertex.Oriented(TopAbs_FORWARD));
+    builder.Add(edge, vertex.Oriented(TopAbs_REVERSED));
+    builder.Range(edge, 0.0, 2.0 * kPi);
+    return edge;
+  };
+  const TopoDS_Edge lower = rim(0.0, low, start, bottom_face);
+  const TopoDS_Edge upper = rim(h, high, start + turns, top_face);
+
+  // The seam: a helix of two turns, a slanted line on the side face, its
+  // forward curve on the right of the face's parameters, its reversed one
+  // a turn to the left.
+  const double length = std::hypot(turns, h);
+  const gp_Dir2d slant(turns, h);
+  TopoDS_Edge seam;
+  builder.MakeEdge(seam);
+  builder.UpdateEdge(seam, new Geom2d_Line(gp_Pnt2d(start + 2.0 * kPi, 0), slant),
+                     new Geom2d_Line(gp_Pnt2d(start, 0), slant), side_face, tolerance);
+  builder.Add(seam, low.Oriented(TopAbs_FORWARD));
+  builder.Add(seam, high.Oriented(TopAbs_REVERSED));
+  builder.Range(seam, 0.0, length);
+  CHECK(BRepLib::BuildCurve3d(seam, 1e-6));
+
+  // The side face's parameters: a parallelogram from (start, 0) over
+  // (start + 2 pi, 0) and (start + 2 pi + turns, h) to (start + turns, h).
+  TopoDS_Wire around;
+  builder.MakeWire(around);
+  builder.Add(around, lower.Oriented(TopAbs_FORWARD));
+  builder.Add(around, seam.Oriented(TopAbs_FORWARD));
+  builder.Add(around, upper.Oriented(TopAbs_REVERSED));
+  builder.Add(around, seam.Oriented(TopAbs_REVERSED));
+  around.Closed(true);
+  builder.Add(side_face, around);
+  // The caps, facing down and up.
+  TopoDS_Wire lower_rim;
+  builder.MakeWire(lower_rim);
+  builder.Add(lower_rim, lower.Oriented(TopAbs_FORWARD));
+  lower_rim.Closed(true);
+  builder.Add(bottom_face, lower_rim);
+  TopoDS_Wire upper_rim;
+  builder.MakeWire(upper_rim);
+  builder.Add(upper_rim, upper.Oriented(TopAbs_FORWARD));
+  upper_rim.Closed(true);
+  builder.Add(top_face, upper_rim);
+
+  TopoDS_Shell shell;
+  builder.MakeShell(shell);
+  builder.Add(shell, side_face);
+  builder.Add(shell, bottom_face.Reversed());
+  builder.Add(shell, top_face);
+  shell.Closed(true);
+  TopoDS_Solid solid;
+  builder.MakeSolid(solid);
+  builder.Add(solid, shell);
+  // The vertices cover the helix's approximation.
+  BRepLib::UpdateTolerances(solid, false);
+  return solid;
+}
+
+// The comparison finds a face of a periodic surface on each turn its curves
+// run over, not only on the turn its projection starts from (mitcad#4604:
+// a stored winding wall measured as absent, its distance taken to its
+// edges, 1.67 mm).
+void test_compare_winding_face() {
+  const double r = 5.0;
+  const double h = 10.0;
+  const TopoDS_Shape winding = winding_cylinder(r, h);
+  CHECK(BRepCheck_Analyzer(winding).IsValid());
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  for (TopExp_Explorer it(winding, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(it.Current());
+    if (BRepAdaptor_Surface(face).GetType() == GeomAbs_Cylinder) {
+      BRepTools::UVBounds(face, u0, u1, v0, v1);
+    }
+  }
+  CHECK(near(u0, -4.0 * kPi, 1e-6) && near(u1, 2.0 * kPi, 1e-6));
+  const double volume = kPi * r * r * h;
+  CHECK(near(mitcad::analysis::volume_properties(winding, true).Mass(), volume, 1e-6 * volume));
+
+  // Points on the wall at every height and angle lie on it; points a
+  // millimetre outside it lie a millimetre off.
+  std::vector<gp_Pnt> points;
+  for (int i = 0; i < 12; ++i) {
+    const double angle = 2.0 * kPi * (i + 0.25) / 12.0;
+    for (int j = 1; j < 10; ++j) {
+      const double z = h * j / 10.0;
+      points.emplace_back(r * std::cos(angle), r * std::sin(angle), z);
+      points.emplace_back((r + 1.0) * std::cos(angle), (r + 1.0) * std::sin(angle), z);
+    }
+  }
+  const std::vector<std::optional<double>> found = mitcad::analysis::surface_distances(points, winding);
+  CHECK(found.size() == points.size());
+  for (std::size_t n = 0; n < points.size() && n < found.size(); ++n) {
+    CHECK(found[n].has_value() && near(*found[n], n % 2 == 0 ? 0.0 : 1.0, 1e-6));
+  }
+
+  // Against the same cylinder with its curves in the surface's range.
+  mitcad::analysis::CompareOptions close;
+  close.booleans_above = 1e-3;
+  const auto same = mitcad::analysis::compare(BRepPrimAPI_MakeCylinder(r, h).Shape(), winding, close);
+  CHECK(same.max_deviation < 1e-5 && same.a_to_b.samples > 1000 && same.b_to_a.samples > 1000);
+  CHECK(near(same.volume_a, same.volume_b, 1e-6 * same.volume_a));
+}
+
+// A rounding's torus made as a spline measures as the torus: every point
+// of the torus lies on the spline face, wherever on it (its far side from
+// the parameters' start too), and a point a millimetre off the torus lies
+// a millimetre off the spline (mitcad#4866: a point lying on a torus read
+// 0.95 mm from the spline that replaced it, of the same area, as the
+// spline's projection was not found and the distance fell to its edges).
+void test_compare_torus_as_spline() {
+  // A boss's foot rounded with 2 round an axis 9.5 from the tube's middle:
+  // the quarter of the tube from its top to its inside, over most of a
+  // turn, as the spline of that piece of the torus. (A cubic spline
+  // through a grid of the torus's points lies up to 0.05 mm off the torus
+  // at its first spans, where its end conditions bend it: every measure
+  // agrees there, so it is no test of the measure.)
+  const double major = 9.5;
+  const double minor = 2.0;
+  const gp_Pnt centre(14.0, 25.0, -0.8775);
+  const double u0 = 0.0;
+  const double u1 = 1.8 * kPi;
+  const double v0 = 0.5 * kPi;
+  const double v1 = kPi;
+  const auto on_torus = [&](double u, double v, double r) {
+    const double radial = major + r * std::cos(v);
+    return gp_Pnt(centre.X() + radial * std::cos(u), centre.Y() + radial * std::sin(u),
+                  centre.Z() + r * std::sin(v));
+  };
+  const occ::handle<Geom_ToroidalSurface> torus =
+      new Geom_ToroidalSurface(gp_Ax3(centre, gp::DZ(), gp::DX()), major, minor);
+  const occ::handle<Geom_BSplineSurface> spline =
+      GeomConvert::SurfaceToBSplineSurface(new Geom_RectangularTrimmedSurface(torus, u0, u1, v0, v1));
+  CHECK(!spline.IsNull());
+  if (spline.IsNull()) {
+    return;
+  }
+  BRepBuilderAPI_MakeFace spline_face(spline, Precision::Confusion());
+  CHECK(spline_face.IsDone());
+  BRepBuilderAPI_MakeFace torus_face(torus, u0, u1, v0, v1, Precision::Confusion());
+  CHECK(torus_face.IsDone());
+  if (!spline_face.IsDone() || !torus_face.IsDone()) {
+    return;
+  }
+  CHECK(BRepAdaptor_Surface(spline_face.Face()).GetType() == GeomAbs_BSplineSurface);
+  // The same surface: the areas agree.
+  const double area = mitcad::analysis::surface_properties(torus_face.Face()).Mass();
+  CHECK(near(mitcad::analysis::surface_properties(spline_face.Face()).Mass(), area, 1e-4 * area));
+
+  // Points on the torus over the whole face, between the spline's knots,
+  // and points a millimetre outside them.
+  std::vector<gp_Pnt> points;
+  for (int i = 0; i < 40; ++i) {
+    const double u = u0 + (u1 - u0) * (i + 0.37) / 40.0;
+    for (int j = 0; j < 6; ++j) {
+      const double v = v0 + (v1 - v0) * (j + 0.41) / 6.0;
+      points.push_back(on_torus(u, v, minor));
+      points.push_back(on_torus(u, v, minor + 1.0));
+    }
+  }
+  const std::vector<std::optional<double>> found =
+      mitcad::analysis::surface_distances(points, spline_face.Face());
+  CHECK(found.size() == points.size());
+  BRepExtrema_DistShapeShape reference;
+  reference.LoadS2(spline_face.Face());
+  for (std::size_t n = 0; n < points.size() && n < found.size(); ++n) {
+    const bool right = found[n].has_value() && near(*found[n], n % 2 == 0 ? 0.0 : 1.0, 1e-4);
+    CHECK(right);
+    if (!right) {
+      // What the point measures otherwise: from a vertex, and its
+      // projection onto the whole spline surface.
+      reference.LoadS1(BRepBuilderAPI_MakeVertex(points[n]).Vertex());
+      const bool measured = reference.Perform() && reference.IsDone();
+      GeomAPI_ProjectPointOnSurf projection(points[n], spline, Extrema_ExtAlgo_Tree);
+      std::fprintf(stderr,
+                   "  point %zu (u step %zu, v step %zu, %s): measured %.9g, from a vertex %.9g, "
+                   "projected onto the surface %.9g\n",
+                   n, n / 12, (n % 12) / 2, n % 2 == 0 ? "on the torus" : "1 mm off",
+                   found[n].value_or(-1.0), measured ? reference.Value() : -1.0,
+                   projection.NbPoints() > 0 ? projection.LowerDistance() : -1.0);
+    }
+  }
+
+  // The torus against its spline, both ways.
+  mitcad::analysis::CompareOptions options;
+  options.booleans_above = 1e-3;
+  const auto both = mitcad::analysis::compare(torus_face.Face(), spline_face.Face(), options);
+  CHECK(both.max_deviation < 1e-4 && both.a_to_b.samples > 1000 && both.b_to_a.samples > 1000);
+  if (!(both.max_deviation < 1e-4)) {
+    std::fprintf(stderr,
+                 "  the torus's samples up to %.9g from the spline (at %.6f %.6f %.6f), the spline's up to "
+                 "%.9g from the torus (at %.6f %.6f %.6f)\n",
+                 both.a_to_b.max, both.a_to_b.at.x, both.a_to_b.at.y, both.a_to_b.at.z, both.b_to_a.max,
+                 both.b_to_a.at.x, both.b_to_a.at.y, both.b_to_a.at.z);
+  }
+}
+
+// A box against itself with a plane strip 2.5 mm tall standing on its top
+// (mitcad#5063: a stored body kept such a needle, under a micrometre wide,
+// on a rounded tooth's tip). B's faces narrower than `b_sliver_width` give
+// no points, nor their vertices and edges: the needle's top no longer
+// measures 2.5 mm; a strip wider than that still does, and A's needle is
+// measured as before.
+void test_compare_leaves_out_slivers() {
+  using mitcad::analysis::compare;
+  const TopoDS_Shape a = box(0, 0, 0, 10, 10, 10);
+  const auto with_strip = [&a](double width) {
+    BRepBuilderAPI_MakePolygon outline(gp_Pnt(5, 5, 10), gp_Pnt(5, 5 + width, 10), gp_Pnt(5, 5 + width, 12.5),
+                                       gp_Pnt(5, 5, 12.5), true);
+    const TopoDS_Face strip = BRepBuilderAPI_MakeFace(outline.Wire(), true).Face();
+    TopoDS_Compound both;
+    BRep_Builder builder;
+    builder.MakeCompound(both);
+    builder.Add(both, BRepBuilderAPI_Copy(a).Shape());
+    builder.Add(both, strip);
+    return TopoDS_Shape(both);
+  };
+  const TopoDS_Shape needle = with_strip(1e-4);
+  const TopoDS_Shape wide = with_strip(0.5);
+
+  mitcad::analysis::CompareOptions every;
+  every.booleans_above = 1e-3;
+  const auto measured = compare(a, needle, every);
+  CHECK(near(measured.b_to_a.max, 2.5, 1e-6) && near(measured.b_to_a.at.z, 12.5, 1e-6));
+
+  mitcad::analysis::CompareOptions slivers_out = every;
+  slivers_out.b_sliver_width = 0.01;
+  const auto left_out = compare(a, needle, slivers_out);
+  CHECK(left_out.max_deviation < 1e-7 && left_out.b_to_a.samples > 1000);
+  if (!(left_out.max_deviation < 1e-7)) {
+    std::fprintf(stderr, "  the needle's samples up to %.9g from the box (at %.6f %.6f %.6f)\n",
+                 left_out.b_to_a.max, left_out.b_to_a.at.x, left_out.b_to_a.at.y, left_out.b_to_a.at.z);
+  }
+  const auto wider = compare(a, wide, slivers_out);
+  CHECK(near(wider.b_to_a.max, 2.5, 1e-6));
+  const auto other_side = compare(needle, a, slivers_out);
+  CHECK(near(other_side.a_to_b.max, 2.5, 1e-6));
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(geometry_analysis) {
@@ -1516,6 +2034,7 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_span_by_span_properties();
     test_boundary_gap_bridged_by_a_vertex();
     test_face_past_its_trimmed_surface();
+    test_measures_in_one_pass();
     test_products_and_several_bodies();
     test_distances();
     test_distance_cancelled();
@@ -1530,8 +2049,12 @@ MITCAD_BUNDLED_TEST(geometry_analysis) {
     test_mesh_sections();
     test_compare();
     test_surface_distances();
+    test_compare_winding_face();
+    test_compare_torus_as_spline();
     test_boundary_lengths();
     test_boundary_split();
+    test_curved_boundary_split();
+    test_compare_leaves_out_slivers();
   } catch (const std::exception& error) {
     std::fprintf(stderr, "unexpected exception: %s\n", error.what());
     return 1;

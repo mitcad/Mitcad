@@ -1,0 +1,71 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A Flat Pattern view's Flip (mitcad#4696) through OCCT: the plate of drawing_flat_pattern_view.json (t = 2, r = 3, K = 0.3, a 35 x 20 Face at x = -30..5 with a 4 mm hole off its middle at (-15, 10), a 90 degree Flange F4 on its edge at x = 5, tangent length 15, inside: a down bend seen from the front) with a second Flange F5 on its edge at x = -30 bent the other way (-90 degrees, tangent length 25, radius 5: an up bend seen from the front). F4's bend line lies farther from the blank's middle, so it is bend 1 and F5 bend 2 from either side. Two Flat Pattern views of the same body, the second flipped when it is placed, each with a Bend Table, and a dimension on F4's bend line in the first: each view shows its own side at the same time, the bend lines' pens, notes and the tables' directions swapped between them, the numbers and radii with the same bends. Flipping the first view and changing the body's Seen From swap them again; the bend notes off hide only the notes; the dimension on the bend line follows. drawing-flat-pattern-flip-test.cmake exports the drawing as SVG and finds each view's notes in it."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.3}, "reference_side": "back", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [-30, 0], "width": 35, "height": 20},
+  {"cmd": "sketch.add_circle", "sketch": "F2", "center": [-15, 10], "diameter": 4},
+  {"cmd": "add_feature", "def": {"type": "sheet_face", "rules": "F1", "profiles": [{"sketch": "F2", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c2[c1,c3]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 0, "end": 0}}},
+  {"expect": {"feature": "F4", "status": "ok", "bodies": 1}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c4[c3,c1]"}}, "angle": -1.5707963267948966, "length": {"mode": "tangent", "value": 25}, "position": "inside", "offsets": {"start": 0, "end": 0}, "radius": 5}},
+  {"expect": {"feature": "F5", "status": "ok", "bodies": 1}},
+  {"expect": {"query": {"query": "sheet_state", "body": "F3.b0"}, "result": {"status": "valid"}}},
+  {"comment": "The body's Flat Pattern seen from the front; view 1 follows it, view 2 is flipped when it is placed."},
+  {"cmd": "set_flat_pattern", "body": "F3.b0", "reference_side": "front"},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "subject": {"type": "flat_pattern", "body": "F3.b0"}, "at": [120, 170], "scale": "1:1"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "subject": {"type": "flat_pattern", "body": "F3.b0", "flipped": true}, "at": [300, 170], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "bend_table", "at": [120, 80]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "bend_table", "at": [300, 80]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "dimension", "picks": [{"body": "F3.b0", "bend": {"bend": {"feature": "F4", "slot": 0}}}], "at": [150, 200]},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
+    "views": [
+      {"id": 1, "subject": {"type": "flat_pattern", "body": "F3.b0"}, "direction": {"toward_eye": [0, 0, 1], "x_axis": [1, 0, 0]},
+       "flat_pattern": {"flipped": false, "seen_from": "front", "bends": 2, "up": 1, "down": 1, "bend_notes": true, "bend_lines": [
+         {"bend": {"feature": "F4", "slot": 0}, "number": 1, "up": false, "pen": "phantom", "angle": 90, "radius": 3, "note": "1: DOWN 90° R3"},
+         {"bend": {"feature": "F5", "slot": 0}, "number": 2, "up": true, "pen": "chain", "angle": 90, "radius": 5, "note": "2: UP 90° R5"}]}},
+      {"id": 2, "subject": {"type": "flat_pattern", "body": "F3.b0", "flipped": true}, "direction": {"toward_eye": [0, 0, -1], "x_axis": [-1, 0, 0]},
+       "flat_pattern": {"flipped": true, "seen_from": "back", "bends": 2, "up": 1, "down": 1, "bend_notes": true, "bend_lines": [
+         {"bend": {"feature": "F4", "slot": 0}, "number": 1, "up": true, "pen": "chain", "angle": 90, "radius": 3, "note": "1: UP 90° R3"},
+         {"bend": {"feature": "F5", "slot": 0}, "number": 2, "up": false, "pen": "phantom", "angle": 90, "radius": 5, "note": "2: DOWN 90° R5"}]}}],
+    "annotations": [
+      {"id": 1, "type": "bend_table", "broken": false, "rows": 2, "cells": [["1", "DOWN", "90°", "3"], ["2", "UP", "90°", "5"]]},
+      {"id": 3, "type": "linear", "broken": false, "value": 20},
+      {"id": 2, "type": "bend_table", "broken": false, "rows": 2, "cells": [["1", "UP", "90°", "3"], ["2", "DOWN", "90°", "5"]]}]}]}}},
+  {"comment": "View 1 flipped too: both show the back; its bend table and its dimension on the bend line follow. The body's settings are not changed."},
+  {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "flipped": true},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
+    "views": [
+      {"id": 1, "subject": {"type": "flat_pattern", "body": "F3.b0", "flipped": true}, "direction": {"toward_eye": [0, 0, -1], "x_axis": [-1, 0, 0]},
+       "flat_pattern": {"flipped": true, "seen_from": "back", "bend_lines": [{"number": 1, "up": true, "note": "1: UP 90° R3"}, {"number": 2, "up": false, "note": "2: DOWN 90° R5"}]}},
+      {"id": 2, "flat_pattern": {"seen_from": "back"}}],
+    "annotations": [
+      {"id": 1, "broken": false, "cells": [["1", "UP", "90°", "3"], ["2", "DOWN", "90°", "5"]]},
+      {"id": 3, "broken": false, "value": 20},
+      {"id": 2, "broken": false, "cells": [["1", "UP", "90°", "3"], ["2", "DOWN", "90°", "5"]]}]}]}}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "settings": {"reference_side": "front"}}}},
+  {"cmd": "undo"},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{"views": [{"id": 1, "subject": {"type": "flat_pattern", "body": "F3.b0"}, "flat_pattern": {"seen_from": "front"}}, {"id": 2, "flat_pattern": {"seen_from": "back"}}]}]}}},
+  {"comment": "View 2's bend notes off: its lines stay, its table still lists the bends' directions."},
+  {"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "bend_notes": false},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
+    "views": [
+      {"id": 1, "flat_pattern": {"bend_notes": true, "bend_lines": [{"note": "1: DOWN 90° R3"}, {"note": "2: UP 90° R5"}]}},
+      {"id": 2, "subject": {"type": "flat_pattern", "body": "F3.b0", "bend_notes": false, "flipped": true}, "flat_pattern": {"bend_notes": false, "seen_from": "back", "bend_lines": [{"up": true, "pen": "chain", "note": null}, {"up": false, "pen": "phantom", "note": null}]}}],
+    "annotations": [{"id": 1}, {"id": 3}, {"id": 2, "cells": [["1", "UP", "90°", "3"], ["2", "DOWN", "90°", "5"]]}]}]}}},
+  {"cmd": "edit_drawing_view", "drawing": "D1", "view": 2, "bend_notes": true},
+  {"comment": "The body's Seen From changed to the back: view 1 follows it, view 2 (flipped) shows the front."},
+  {"cmd": "set_flat_pattern", "body": "F3.b0", "reference_side": "back"},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
+    "views": [
+      {"id": 1, "direction": {"toward_eye": [0, 0, -1], "x_axis": [-1, 0, 0]}, "flat_pattern": {"flipped": false, "seen_from": "back", "bend_lines": [{"bend": {"feature": "F4", "slot": 0}, "number": 1, "note": "1: UP 90° R3"}, {"bend": {"feature": "F5", "slot": 0}, "number": 2, "note": "2: DOWN 90° R5"}]}},
+      {"id": 2, "direction": {"toward_eye": [0, 0, 1], "x_axis": [1, 0, 0]}, "flat_pattern": {"flipped": true, "seen_from": "front", "bend_lines": [{"bend": {"feature": "F4", "slot": 0}, "number": 1, "note": "1: DOWN 90° R3"}, {"bend": {"feature": "F5", "slot": 0}, "number": 2, "note": "2: UP 90° R5"}]}}],
+    "annotations": [
+      {"id": 1, "cells": [["1", "UP", "90°", "3"], ["2", "DOWN", "90°", "5"]]},
+      {"id": 3, "broken": false, "value": 20},
+      {"id": 2, "cells": [["1", "DOWN", "90°", "3"], ["2", "UP", "90°", "5"]]}]}]}}},
+  {"comment": "The standalone bend table of the body follows its own Seen From only."},
+  {"expect": {"query": {"query": "bend_table", "body": "F3.b0"}, "result": {"bends": 2, "rows": [
+    {"bend": {"feature": "F4", "slot": 0}, "order": 1, "direction": "up"},
+    {"bend": {"feature": "F5", "slot": 0}, "order": 2, "direction": "down"}]}}}
+]

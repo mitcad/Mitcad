@@ -10,6 +10,11 @@
 # skipped; a base feature brings the body to the file's state at the
 # first of them (a rounding before it, #12, 0.047 mm off at a corner),
 # and the last rounding's (#19) edges are inferred from the history.
+# Final body against the stored one (mitcad#4794, the checks of
+# 14.12.2026): 31 faces against 30 after #19 (mitcad#4831), its surface
+# within 0.0045 mm of the file's.
+face difference: 1
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#15,#16,#17,#19
 inferred: #19
 volume tolerance: 1e-4
+check time: 17

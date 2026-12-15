@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# Settings kept across Save, Quit and relaunch (mitcad#3940): a later run
+# that saves its new design through the system's save panel (Qt's native
+# file dialog, an NSSavePanel), answered with ${MITCAD_TEST_SAVE}, then
+# Quit MitCad. The settings it read at its start are logged first, without
+# a check: tools/ui-macos-settings-persistence-test.sh compares them.
+wait-idle
+log-settings view/orbitSpeed view/orbitCenter appearance/theme
+mark
+answer-save-panel "${MITCAD_TEST_SAVE}" 60
+key ctrl+s
+wait-log '^Save of a new design: Save As [(]no remote project known[)]$' 30
+wait-log '^Native save panel (answered|not answered): ' 70
+wait-log '^Saved ${MITCAD_TEST_SAVE:re}$' 30
+expect-file "${MITCAD_TEST_SAVE}"
+wait-idle
+log-settings view/orbitSpeed view/orbitCenter appearance/theme
+mark
+command file.exit
+wait-log '^Document windows closed: empty process registry$' 30
+sleep 10000

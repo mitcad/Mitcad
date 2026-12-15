@@ -56,6 +56,8 @@ void registerModifyCommands(CommandRegistry& registry, const CommandContext& con
   // Router Edge (mitcad#2604, step 6), placed beside Fillet and Chamfer by
   // the layout.
   registry.add(routerEdgeCommand(context));
+  // Knurl (mitcad#4614), placed after Shell by the layout.
+  registry.add(knurlCommand(context));
   // The look: the Material tool (mitcad#1059), Appearance, then the main
   // window's Edit Appearances; its Edit Parameters and Configurations are
   // the last section, "parameters".

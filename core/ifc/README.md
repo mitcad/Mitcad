@@ -88,4 +88,7 @@ schema is the one the index gives, it has a project, units and readable
 placements, and every body item of every product (and of the
 representation maps they use) decodes. Skipped without the corpus. The
 import's corpus test is the ctest `ifc.corpus`
-([tools/cli/ifc-corpus.cmake](../../tools/cli/ifc-corpus.cmake)).
+([tools/cli/ifc-corpus.cmake](../../tools/cli/ifc-corpus.cmake)), which
+imports each file in a child process of its own, several at once
+(`mitcad_run_parallel`, mitcad#4897; `MITCAD_CORPUS_JOBS=1` imports them one
+after another).

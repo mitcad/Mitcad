@@ -1,0 +1,289 @@
+# SPDX-License-Identifier: MIT
+# The design switch's cases of mitcad#4515 without a test until mitcad#4641,
+# through the real UI, in the Floating layout, in a 1280 x 800 window, the
+# reporter's setup: 20 saved designs "Overflow test design D01" … "D20"
+# opened in that order (the wrapper opens D01, sets Ctrl+Tab's order to
+# recently used and installs the scripted chat agent).
+#   1. Text fields: in the chat panel's message field and in a command
+#      panel's field, text typed and partly selected; Ctrl+Tab shows D19 and
+#      Ctrl+Tab D20 again: the text and its selection unchanged. Ctrl held,
+#      Ctrl+Tab, Esc, Ctrl let go: nothing changes and the keyboard is back
+#      in the field, its text and selection as they were.
+#   2. Closed while listed: Ctrl held with the switch's list open, D17
+#      closed: it leaves the list at once; Tab and Ctrl let go show D18.
+#      The open designs' list open, D16 closed: it leaves that list too.
+#   3. Another window: D05 moved to a window of its own; Ctrl held with the
+#      list open in the first window, the second window activated: the
+#      switch ends without a change, the later Ctrl release does nothing.
+#   4. Ctrl+W closes the shown design (D18).
+#   5. Same names: "Bracket" from two folders; the open designs' list shows
+#      the two folders, and no folder for the others.
+# Run by tools/ui-design-switch-cases-test.sh.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D02.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D03.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D04.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D05.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d05
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D06.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D07.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D08.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D09.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D10.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D11.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D12.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D13.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D14.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D15.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D16.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d16
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D17.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d17
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D18.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d18
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D19.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d19
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D20.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d20
+expect-document-frame-tabs 20
+wait-log '^Document tabs in sight: ([2-9]|1[0-9])-20 of 20$' 30
+
+# 1. Text fields. The chat panel's message field in D20: "holes" selected.
+mark
+command view.chat
+wait-log 'Chat panel: ready' 60
+focus-widget chatInput
+type 'a plate with four holes'
+key shift+Left shift+Left shift+Left shift+Left shift+Left
+expect-text-selection chatInput 'a plate with four holes' 'holes'
+# Ctrl+Tab pressed and let go: D19; again: D20, the field as it was.
+mark
+key ctrl+Tab
+wait-log "^Design switch at once: 'Overflow test design D19'$" 10
+expect-document-tab-selected d19
+wait-idle
+key ctrl+Tab
+wait-log "^Design switch at once: 'Overflow test design D20'$" 10
+expect-document-tab-selected d20
+wait-idle
+expect-text-selection chatInput 'a plate with four holes' 'holes'
+# Held from the field, the list shown, Esc: nothing changes, the keyboard
+# back in the field.
+focus-widget chatInput
+mark
+key-down ctrl
+key ctrl+Tab
+wait-log "^Design switch started: 'Overflow test design D20' 'Overflow test design D19' .*; selected 'Overflow test design D19'$" 10
+wait-log '^Design switch list shown$' 10
+key Escape
+wait-log '^Design switch canceled$' 10
+key-up ctrl
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Design switch committed: '
+expect-document-tab-selected d20
+expect-focus-widget chatInput
+expect-text-selection chatInput 'a plate with four holes' 'holes'
+
+# A command panel's field in D20: Box's Length, "2.5" of "10 + 2.5"
+# selected (an expression, which leaving the field keeps as typed).
+mark
+command solid.box
+wait-log '^Command Box started$' 10
+wait-idle
+focus-widget input_length
+key ctrl+a
+type '10 + 2.5'
+key shift+Left shift+Left shift+Left
+wait-idle
+expect-text-selection input_length '10 + 2.5' '2.5'
+mark
+key ctrl+Tab
+wait-log "^Design switch at once: 'Overflow test design D19'$" 10
+expect-document-tab-selected d19
+wait-idle
+key ctrl+Tab
+wait-log "^Design switch at once: 'Overflow test design D20'$" 10
+expect-document-tab-selected d20
+wait-idle
+expect-text-selection input_length '10 + 2.5' '2.5'
+expect-no-log '^Command Box cancelled$'
+focus-widget input_length
+mark
+key-down ctrl
+key ctrl+Tab
+wait-log "^Design switch started: 'Overflow test design D20' 'Overflow test design D19' .*; selected 'Overflow test design D19'$" 10
+wait-log '^Design switch list shown$' 10
+key Escape
+wait-log '^Design switch canceled$' 10
+key-up ctrl
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Design switch committed: '
+expect-no-log '^Command Box cancelled$'
+expect-document-tab-selected d20
+expect-focus-widget input_length
+expect-text-selection input_length '10 + 2.5' '2.5'
+# The command ended for the next cases.
+mark
+focus-main
+key Escape
+wait-log '^Command Box cancelled$' 10
+wait-idle
+
+# 2. Closed while listed. Ctrl held, the list open in the recently used
+# order; D17 closed: the list without it at once.
+mark
+key-down ctrl
+key ctrl+Tab
+wait-log "^Design switch started: 'Overflow test design D20' 'Overflow test design D19' 'Overflow test design D18' 'Overflow test design D17' 'Overflow test design D16' .*; selected 'Overflow test design D19'$" 10
+wait-log '^Design switch list shown$' 10
+wait-log "^Design switch list: 'Overflow test design D20' \(shown\) 'Overflow test design D19' 'Overflow test design D18' 'Overflow test design D17' 'Overflow test design D16' " 10
+close-document d17
+expect-document-window-gone d17
+wait-log "^Design switch list: 'Overflow test design D20' \(shown\) 'Overflow test design D19' 'Overflow test design D18' 'Overflow test design D16' 'Overflow test design D15' " 10
+expect-no-log '^Design switch (committed|canceled)'
+key ctrl+Tab
+wait-log "^Design switch selected: 'Overflow test design D18'$" 10
+key-up ctrl
+wait-log "^Design switch committed: 'Overflow test design D18'$" 10
+expect-no-qt-popup
+expect-document-tab-selected d18
+expect-document-windows 19
+# The open designs' list open, D16 closed: that list without it at once.
+mark
+button '.*' documentTabsList
+wait-log "^Open designs list: .*'Overflow test design D15' 'Overflow test design D16' 'Overflow test design D18' \(shown\) 'Overflow test design D19' 'Overflow test design D20'$" 10
+close-document d16
+expect-document-window-gone d16
+wait-log "^Open designs list: .*'Overflow test design D15' 'Overflow test design D18' \(shown\) 'Overflow test design D19' 'Overflow test design D20'$" 10
+key Escape
+wait-log '^Open designs list closed without a choice$' 10
+expect-no-qt-popup
+expect-document-tab-selected d18
+expect-document-windows 18
+
+# 3. Another window. D05 shown, its whole tab in sight, then moved to a
+# window of its own.
+mark
+command window.open_designs
+type d05
+key Return
+wait-log "^Open designs list chose 'Overflow test design D05'$" 10
+expect-document-tab-selected d05
+wait-idle
+document-tab-context 4
+popup 'Move to New Window'
+expect-document-windows 18
+wait-idle
+focus-document-window d18
+wait-idle
+expect-document-tab-selected d18
+# Ctrl held with the list open in the first window; the second window
+# activated: the switch ends without a change.
+mark
+key-down ctrl
+key ctrl+Tab
+wait-log "^Design switch started: 'Overflow test design D18' .*; selected '[^']+'$" 10
+wait-log '^Design switch list shown$' 10
+focus-document-window d05
+wait-log '^Design switch canceled$' 10
+expect-no-qt-popup
+expect-document-window-active d05
+# The later Ctrl release does nothing.
+key-up ctrl
+wait-idle
+expect-no-log '^Design switch committed: '
+focus-document-window d18
+wait-idle
+expect-document-tab-selected d18
+expect-no-log '^Design switch committed: '
+expect-no-log '^Recently shown designs: '
+
+# 4. Ctrl+W closes the shown design.
+mark
+key ctrl+w
+expect-document-window-gone d18
+expect-document-windows 17
+wait-idle
+
+# 5. Same names: "Bracket" from two folders, opened in the first window.
+focus-document-window d20
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/left/Bracket.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/right/Bracket.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+mark
+button '.*' documentTabsList
+wait-log "^Open designs list: .*'Bracket' \(in [^)]*/left\) .*'Bracket' \(in [^)]*/right\) \(shown\) \| window '[^']*': 'Overflow test design D05' \(shown\)$" 10
+expect-no-log "^Open designs list: .*'Overflow test design D[0-9]+' \(in "
+screenshot '${MITCAD_TEST_WORK}/design-switch-same-names.png'
+key Escape
+wait-log '^Open designs list closed without a choice$' 10
+expect-no-qt-popup
+expect-never 'TestDriver: FAIL'

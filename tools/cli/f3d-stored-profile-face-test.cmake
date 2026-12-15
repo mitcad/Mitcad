@@ -19,6 +19,10 @@ cmake_minimum_required(VERSION 3.24)
 # removal of the face's sheet.
 # Skipped when neither design is there.
 #
+# Each import runs with the timing traces of slow-steps.cmake (mitcad#4855):
+# its standard error in <WORK>/<content id>/steps.log, and the items,
+# definitions and fillet and chamfer tries of 1 s or more printed.
+#
 #   cmake -DCLI=<mitcad-cli> -DWORK=<dir> -P f3d-stored-profile-face-test.cmake
 
 foreach(var CLI WORK)
@@ -26,6 +30,7 @@ foreach(var CLI WORK)
     message(FATAL_ERROR "f3d-stored-profile-face-test.cmake needs -D${var}=...")
   endif()
 endforeach()
+include("${CMAKE_CURRENT_LIST_DIR}/slow-steps.cmake")
 
 set(label "stored profile face")
 # "<content id>|<size in bytes>": only files of the size are hashed.
@@ -80,17 +85,28 @@ foreach(entry IN LISTS designs)
   set(work "${WORK}/${design_id}")
   file(REMOVE_RECURSE "${work}")
   file(MAKE_DIRECTORY "${work}")
+  # (Each item's, definition's and dressup try's time in steps.log, the slow
+  # ones printed: slow-steps.cmake, mitcad#4855.)
+  mitcad_slow_steps_env(traced IMPORT)
+  string(TIMESTAMP began "%s" UTC)
   execute_process(
-    COMMAND "${CLI}" import-f3d "${design}" --report "${work}/report.json"
+    COMMAND ${traced} "${CLI}" import-f3d "${design}" --report "${work}/report.json"
             --save "${work}/design.mitcad"
     RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  string(TIMESTAMP ended "%s" UTC)
+  math(EXPR wall "${ended} - ${began}")
+  file(WRITE "${work}/steps.log" "${err}")
   if(NOT rc EQUAL 0)
-    string(APPEND failed "\n  ${design_id}: the import failed (${rc}): ${err}")
+    mitcad_log_tail(tail "${err}")
+    string(APPEND failed "\n  ${design_id}: the import failed (${rc}): ${tail} (whole log: ${work}/steps.log)")
     continue()
   endif()
   file(READ "${work}/report.json" report)
   file(READ "${work}/design.mitcad" saved)
   list(APPEND checked "${design_id}")
+  message("${label}: ${design_id} imported in ${wall} s of the wall clock")
+  mitcad_slow_items("${label}: ${design_id}" "${report}")
+  mitcad_slow_steps("${label}: ${design_id}" "${work}/steps.log")
 
   # The item in the report.
   string(JSON item_count LENGTH "${report}" designs 0 items)

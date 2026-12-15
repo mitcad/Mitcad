@@ -33,13 +33,34 @@ versions 24 to 35): each reads to its terminator, which a wrong field
 type or count would not.
 
 Files of version 13 and before name their schema `SCH_<modeller>_13006`
-and embed none: their nodes follow the base schema, except a BODY, which
-they write without the fields later versions appended to it
-(`index_map_offset`, `index_map`, `node_id_index_map`,
-`schema_embedding_map`). Read so (`schema::base_of_version`), a version-13
-transmit of the test set reads its 668 nodes to its terminator; with the
-base schema's BODY its second node is taken for one of type 877
+and embed none: their nodes follow the base schema. A version-13
+transmit of the test set reads its 668 nodes to its terminator
 (mitcad#2929).
+
+The base schema's BODY ends at its `vertex` list: the fields later
+versions add to it (`index_map_offset`, `index_map`, `node_id_index_map`,
+`schema_embedding_map`, `schema::BODY_APPENDED`; and in version 35
+`child`, `lowest_node_id`) are not the base's. The reference's 2008
+edition lists them with the BODY, but the files' own schema differences
+append them (`A`), which the edit sequence does only once every base
+field is used (in every partition of the corpus: 23 base fields copied
+or replaced, then the appended ones), and the version-13 transmit has
+none of them. Taken into the table, they were read where a version 13
+file has the next node (its second node was taken for one of type 877),
+and where a file of versions 14 to 23 gives its BODY as the base's (the
+byte 255): its next node's bytes were taken for them and the read stopped
+at a zero where a pointer was due ("a negative node index"), and the
+stored body of a part saved by an older program did not come in
+(mitcad#4887). No transmit of versions 14 to 23 has been seen; their
+layout is the format's embedded one, which the test transmit of version
+17 (`testdata::version_17_cube`, every node type as the base's) reads to
+its terminator.
+
+Versions checked on real transmits are 13 and 24 to 35
+(`schema::version_checked`). When a transmit of another version does not
+read, the `.sldprt` import's warning names its modeller version ("the
+stored body could not be read: XT data of modeller version N, which this
+import does not read") instead of calling the data damaged.
 
 Two fields of the same size in the wrong order read to the end all the
 same: the ellipse's sense comes before its centre in the files (the
@@ -76,6 +97,18 @@ are read.
   surface (four parts of one design) got edges from its neighbours'
   curves, 0.1 to 0.8 µm off it by its tip, whose projections crossed
   there, and healing cut the face in two.
+- Curves in a face's parameters (SP-curves on fins) are kept for tolerant
+  edges only; a precise edge's fins hold none, and its edge its 3D curve
+  alone. The builder's healing therefore projects every edge onto each
+  face it bounds that is not a plane (OCCT needs no stored curve on a
+  plane; a cylinder's, cone's, sphere's or torus's parameters of a point
+  are closed-form), and onto a B-spline, swept, spun or offset surface
+  each projection starts with a search over a grid of the whole surface
+  (mitcad#4882: about 16 s of a 58-s part's build). A tolerant edge's SP-curve
+  becomes the edge's 3D curve here, not a curve on its face (its surface's
+  parameters are the file's, which the builder's surface keeps only for
+  some kinds). `MITCAD_IMPORT_TRACE` counts each body's projections by
+  surface kind and times the healing.
   Edges store no parameters: the vertices are projected on the curve (on
   a closed one, a vertex just behind its start lies near its end: an edge
   once round a closed intersection but for a slit 0.1 mm wide, its end
@@ -183,7 +216,55 @@ are read.
   each of the blend's faces and each blend it supports (an intersection's
   refined points and continuations are now kept per curve node, the
   blend's edge per blend; a span's ends take the feet found for the chart's
-  points instead of searching them again).
+  points instead of searching them again). A foot on a B-surface within
+  its ranges then took the surface's derivatives by differences, nine
+  points a step and four more for the normal, and an offset of a
+  B-surface five points for each of its own: they now come from one
+  evaluation of the basis functions' first and second derivatives
+  (rational surfaces by the quotient rule), the same feet within
+  nanometres (mitcad#4610); past a range, where the surface continues
+  linearly, and on a degenerate span they are still the differences, and
+  where the normal vanishes (a collapsed edge) it is still taken by
+  differences. The planes, cylinders, cones, spheres and tori, the
+  supports of most blends and the bases of the offsets their spines run
+  on, still took a foot's derivatives by differences (nine points a step,
+  four more for its normal; an offset's normal by the differences of four
+  of its points, each its basis's point and normal): their derivatives now
+  come in closed form, and an offset's normal from its basis's first and
+  second derivatives (the derivative of the basis's unit normal by
+  Weingarten's relation), where the basis has them (mitcad#4693). The
+  reader's tables by node index (its nodes, the surfaces' and curves'
+  data, the charts and feet) hash the index with one multiply instead of
+  the standard keyed hash, and a blend's range is read in place rather
+  than copied for each foot on its tube. Fewer evaluations per foot too
+  (mitcad#4693): a search on exact derivatives (a B-surface within its
+  ranges, an analytic surface) leaves its last step, below a hundredth of
+  a nanometre, and takes the foot's point and normal from the derivatives
+  it already has, where it evaluated the surface once more (one evaluation
+  in two of a foot searched from a start at it); a foot on an offset takes
+  its point and normal at its basis's foot from the derivatives that
+  foot's search ended on, the same values to the last bit, where its basis
+  was evaluated twice more; and a foot on an intersection curve (a blend's
+  spine, for each foot on its tube) starts from the last foot's feet on
+  the two surfaces and goes on from the feet its steps' meetings found,
+  where it searched each again from itself, two feet more for each step,
+  each on a spine's offset support or, on a tube, a search along that
+  tube's own spine. A blend's contact line takes each of its points' feet
+  on its support from the last point's where the foot found from there is
+  the one asked for (on the chart's point, or at the ball's radius from its
+  centre: a nearer point of the support would lie inside the ball), where
+  each was searched over the whole support (a B-surface's from a grid of
+  169 of its points). A foot on an offset within a micrometre of its point
+  is taken without the offset's point at the search's start, which it is
+  otherwise compared with (no farther than it plus a micrometre, against
+  the basis's search ending on its far side): such a foot passes that test
+  whatever the start's point is, and evaluating it cost the basis's
+  derivatives once more for each such foot, which the last steps of every
+  meeting of a blend spine's two offsets are. A foot on an intersection
+  curve finds the chart's point nearest its point with one distance per
+  chart point instead of two per comparison, and an intersection's
+  surfaces and a blend's supports are read in place, not copied for each
+  foot or blend point (mitcad#4693, round 4).
   SP-curves (curves in a surface's parameters, on the fins of
   tolerant edges) exactly as a B-spline on a plane, else through points
   of the surface along them, an interval halved while its middle lies

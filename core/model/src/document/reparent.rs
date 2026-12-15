@@ -495,6 +495,12 @@ impl Rewrite<'_> {
                 changed |= self.unit(&mut b.from.occurrence.0)?;
                 changed |= self.unit(&mut b.to.occurrence.0)?;
             }
+            // A Measured Parameter's picks (mitcad#4708).
+            FeatureDef::MeasuredParameter(m) => {
+                for p in m.all_picks_mut() {
+                    changed |= self.unit(&mut p.occurrence.0)?;
+                }
+            }
             // An edge frame's path (mitcad#1814).
             FeatureDef::EdgeFrame(e) => {
                 changed |= self.unit(&mut e.occurrence.0)?;
@@ -845,35 +851,40 @@ fn rewrite_references(
             // whose parent is placed once.
             continue;
         };
-        let mut changed = drawing.clone();
-        let mut moved = false;
+        // A copy, kept only when a path moved; its sheets without such a
+        // path stay shared (mitcad#4828).
+        let mut changed = Drawing::clone(drawing);
         let mut stuck = None;
-        for rewrite in rewrites {
-            // A drawing of the moved component or of one inside it keeps
-            // its paths: they are below the occurrence.
-            let Some(old) = rewrite
-                .old
-                .strip_prefix(at.as_slice())
-                .filter(|old| !old.is_empty())
-            else {
-                continue;
-            };
-            let new = rewrite.new.strip_prefix(at.as_slice());
-            for path in changed.occurrence_paths_mut() {
-                if !path.0.starts_with(old) {
+        let moved = changed.change_sheets(|sheet| {
+            let mut moved = false;
+            for rewrite in rewrites {
+                // A drawing of the moved component or of one inside it
+                // keeps its paths: they are below the occurrence.
+                let Some(old) = rewrite
+                    .old
+                    .strip_prefix(at.as_slice())
+                    .filter(|old| !old.is_empty())
+                else {
                     continue;
-                }
-                match new {
-                    Some(new) => {
-                        let rest = path.0.split_off(old.len());
-                        path.0 = new.to_vec();
-                        path.0.extend(rest);
-                        moved = true;
+                };
+                let new = rewrite.new.strip_prefix(at.as_slice());
+                for path in sheet.occurrence_paths_mut() {
+                    if !path.0.starts_with(old) {
+                        continue;
                     }
-                    None => stuck = Some(rewrite.name()),
+                    match new {
+                        Some(new) => {
+                            let rest = path.0.split_off(old.len());
+                            path.0 = new.to_vec();
+                            path.0.extend(rest);
+                            moved = true;
+                        }
+                        None => stuck = Some(rewrite.name()),
+                    }
                 }
             }
-        }
+            moved
+        });
         if let Some(name) = stuck {
             blockers.push(format!(
                 "{} of {}: its views lead through {name}, which would leave {}",
@@ -1285,6 +1296,15 @@ impl Carry<'_> {
                     matrix: matrix_rows(&turned),
                 })
             }
+            // A free move by values (mitcad#4583): the same values about
+            // its pivot and along its axes placed in the new parent.
+            MoveSpec::FreeValues { .. } => {
+                let mut spec = spec.clone();
+                if let MoveSpec::FreeValues { pivot, axes, .. } = &mut spec {
+                    crate::features::moves::free_values_carried(pivot, axes, r);
+                }
+                Ok(spec)
+            }
             MoveSpec::TranslateXyz { .. } => {
                 let straight = (0..3).all(|i| {
                     (0..3).all(|j| (r.linear[i][j] - f64::from(u8::from(i == j))).abs() <= 1e-9)
@@ -1641,7 +1661,7 @@ fn take_changes(state: &mut DocState, changes: &Rewritten) {
         }
     }
     for (i, drawing) in &changes.drawings {
-        state.drawings[*i].clone_from(drawing);
+        state.drawings[*i] = drawing.clone().into();
     }
 }
 

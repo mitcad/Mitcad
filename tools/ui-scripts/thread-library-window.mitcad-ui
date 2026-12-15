@@ -1,0 +1,177 @@
+# SPDX-License-Identifier: MIT
+# The Thread Library window (mitcad#4520, its tests mitcad#4647) through
+# the real UI, on thread-library.json saved in a project folder; My
+# library is the test's own folder (MITCAD_PRINT_LIBRARY_DIR), empty, and
+# so is This project:
+#   1. Tools › Libraries › Thread Library… shows both places without lists.
+#   2. New List (nothing selected: My library) named Shop.
+#   3. New Size in Shop: M61x2 shop, ISO Metric, 61 mm, pitch 2 mm, v1.
+#   4. Duplicate of it: M61x2 shop (2), v1, under a new id.
+#   5. Edit of the copy: M61x3 shop, pitch 3 mm: v2.
+#   6. Copy to Other Place of M61x2 shop: This project's list Shop has it
+#      with its id and version, and My library's is shadowed.
+#   7. Edit of My library's M61x2 shop: M61x1 shop, pitch 1 mm: v2.
+#   8. Export List… of My library's Shop to shop-export.json.
+#   9. Import List… of that file into This project: M61x1 shop has the id
+#      of This project's M61x2 shop with other values, so the window asks
+#      once; Replace gives This project's size the file's values as v3, and
+#      M61x3 shop comes in a new list Shop (2).
+#  10. Delete of My library's M61x3 shop (Yes), then of This project's
+#      list Shop (2) (Yes).
+# The rows are clicked by their place in the tree (click-row's path), each
+# checked by the selection the window logs. Run by
+# tools/ui-thread-library-test.sh (Linux) and
+# tools/ui-windows-thread-library-test.ps1 (Windows), which check the
+# files after it.
+expect-ever 'View area'
+wait-idle
+
+# 1. Both places, no lists.
+mark
+command tools.thread_library
+focus-dialog '^Thread Library$'
+wait-log '^Thread library: My library: no lists [|] This project: no lists$'
+
+# 2. New List.
+mark
+button '^New List$'
+focus-dialog '^New List$'
+type 'Shop'
+key Return
+wait-log '^Thread library thread_library[.]new_list: done$'
+wait-log '^Thread library: My library: Shop [[][]] [|] This project: no lists$'
+
+# 3. New Size.
+mark
+focus-dialog '^Thread Library$'
+click-row threadLibraryTree 0/0
+wait-log '^Thread library selected: My library / Shop$'
+button '^New Size$'
+focus-dialog '^New Size$'
+expect-widget-property threadSizeBasis currentText 'ISO Metric'
+focus-widget threadSizeDesignation
+type 'M61x2 shop'
+focus-widget threadSizeMajor
+key ctrl+a
+type '61'
+focus-widget threadSizePitch
+key ctrl+a
+type '2'
+button '^OK$'
+wait-log '^Thread library thread_library[.]new_size: done$'
+wait-log '^Thread library: My library: Shop [[]M61x2 shop v1[]] [|] This project: no lists$'
+
+# 4. Duplicate.
+mark
+focus-dialog '^Thread Library$'
+click-row threadLibraryTree 0/0/0
+wait-log '^Thread library selected: My library / Shop / M61x2 shop$'
+button '^Duplicate$'
+wait-log '^Thread library thread_library[.]duplicate_size: done$'
+wait-log '^Thread library: My library: Shop [[]M61x2 shop v1, M61x2 shop [(]2[)] v1[]] [|] This project: no lists$'
+
+# 5. Edit of the copy: a new pitch raises its version.
+mark
+focus-dialog '^Thread Library$'
+click-row threadLibraryTree 0/0/1
+wait-log '^Thread library selected: My library / Shop / M61x2 shop [(]2[)]$'
+button '^Edit$'
+focus-dialog '^Edit Size$'
+focus-widget threadSizeDesignation
+key ctrl+a
+type 'M61x3 shop'
+focus-widget threadSizePitch
+key ctrl+a
+type '3'
+button '^OK$'
+wait-log '^Thread library thread_library[.]edit_size: done$'
+wait-log '^Thread library: My library: Shop [[]M61x2 shop v1, M61x3 shop v2[]] [|] This project: no lists$'
+
+# 6. Copy to Other Place: This project's size shadows My library's.
+mark
+focus-dialog '^Thread Library$'
+click-row threadLibraryTree 0/0/0
+wait-log '^Thread library selected: My library / Shop / M61x2 shop$'
+button '^Copy to Other Place$'
+wait-log '^Thread library thread_library[.]copy_size: done$'
+wait-log '^Thread library: My library: Shop [[]M61x2 shop v1 [(]shadowed[)], M61x3 shop v2[]] [|] This project: Shop [[]M61x2 shop v1[]]$'
+
+# 7. Edit of My library's M61x2 shop. The copy kept it selected (the
+# window selects the same row again after each reading), so another row is
+# clicked first: clicking the selected row changes nothing and logs nothing.
+mark
+focus-dialog '^Thread Library$'
+click-row threadLibraryTree 0/0/1
+wait-log '^Thread library selected: My library / Shop / M61x3 shop$'
+mark
+click-row threadLibraryTree 0/0/0
+wait-log '^Thread library selected: My library / Shop / M61x2 shop$'
+button '^Edit$'
+focus-dialog '^Edit Size$'
+focus-widget threadSizeDesignation
+key ctrl+a
+type 'M61x1 shop'
+focus-widget threadSizePitch
+key ctrl+a
+type '1'
+button '^OK$'
+wait-log '^Thread library thread_library[.]edit_size: done$'
+wait-log '^Thread library: My library: Shop [[]M61x1 shop v2 [(]shadowed[)], M61x3 shop v2[]] [|] This project: Shop [[]M61x2 shop v1[]]$'
+
+# 8. Export List…
+mark
+focus-dialog '^Thread Library$'
+click-row threadLibraryTree 0/0
+wait-log '^Thread library selected: My library / Shop$'
+button '^Export List$'
+focus-dialog '^Export List$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/shop-export.json"
+key Return
+wait-log '^Thread library thread_library[.]export_list: done$'
+
+# 9. Import List… into This project: one question for the clash, Replace.
+mark
+focus-dialog '^Thread Library$'
+click-row threadLibraryTree 1
+wait-log '^Thread library selected: This project$'
+button '^Import List$'
+focus-dialog '^Import List$'
+focus-widget fileNameEdit
+key ctrl+a
+type "${MITCAD_TEST_WORK}/shop-export.json"
+key Return
+wait-log '^Thread library import asked: 1 clash[(]es[)]$'
+focus-dialog '^Import List$'
+button '^Replace$'
+wait-log '^Thread library thread_library[.]import_list: done$'
+wait-log '^Thread library: My library: Shop [[]M61x1 shop v2 [(]shadowed[)], M61x3 shop v2 [(]shadowed[)][]] [|] This project: Shop [(]2[)] [[]M61x3 shop v2[]]; Shop [[]M61x1 shop v3[]]$'
+wait-log '^Thread library selected: This project$'
+
+# 10. Delete a size, then a list.
+mark
+focus-dialog '^Thread Library$'
+click-row threadLibraryTree 0/0/1
+wait-log '^Thread library selected: My library / Shop / M61x3 shop$'
+button '^Delete$'
+focus-dialog '^Delete$'
+button '^Yes$'
+wait-log '^Thread library thread_library[.]delete_size: done$'
+wait-log '^Thread library: My library: Shop [[]M61x1 shop v2 [(]shadowed[)][]] [|] This project: Shop [(]2[)] [[]M61x3 shop v2[]]; Shop [[]M61x1 shop v3[]]$'
+mark
+focus-dialog '^Thread Library$'
+click-row threadLibraryTree 1/0
+wait-log '^Thread library selected: This project / Shop [(]2[)]$'
+button '^Delete$'
+focus-dialog '^Delete$'
+button '^Yes$'
+wait-log '^Thread library thread_library[.]delete_list: done$'
+wait-log '^Thread library: My library: Shop [[]M61x1 shop v2 [(]shadowed[)][]] [|] This project: Shop [[]M61x1 shop v3[]]$'
+
+# Closed; the design did not change.
+focus-dialog '^Thread Library$'
+key Escape
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

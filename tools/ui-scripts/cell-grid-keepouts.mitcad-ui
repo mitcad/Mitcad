@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: MIT
+# Cell Grid's Keep-Out Profiles and Keep-Out Edge Cells in the panel
+# (mitcad#4869, after mitcad#4775; app/COMMANDS-3.md "Cell Grid"), on
+# cell-grid-keepouts.json: a plate 100 x 60 x 10 about the origin (F1.b0,
+# 60000 mm3), Sketch1 (F2) on its top face with the field, a rectangle
+# from (-40, -25) to (40, 25) and a circle of diameter 24 about the origin
+# nested in it, and Sketch2 (F3) with a keep-out rectangle from (20, -10)
+# to (50, 10), across the field's right edge.
+#   1. Cell Grid on Sketch1's rectangle region, Sketch2's rectangle picked
+#      as a Keep-Out Profile, Size 8, Web 2, Depth 4 (into the face),
+#      Keep-Out Edge Cells Trimmed, the Edge Cells Whole: hexagons on the
+#      lattice of pitch 10 at (8.660 i, 5 i + 10 j), 32 sqrt(3) mm2 each.
+#      The field's 41 whole cells (columns -4..4) lose the one on the origin
+#      (inside the circle); its six neighbours 10 away are trimmed to the
+#      circle. At the keep-out (x 20..50, y -10..10): in column 2 (x 17.32)
+#      the cells at y 0 and ±10 are trimmed, in column 3 (x 25.98) the ones
+#      at y ±5 lie inside it, in column 4 (x 34.64) the one at y 0 lies
+#      inside it and the ones at y ±10 are trimmed. 26 whole and 11 trimmed
+#      cells, 1727.14 mm2 open (the remark shows
+#      1727.15), 4 deep: about 53091.43 mm3 left. The preview and
+#      the committed feature give the same count.
+#   2. CellGrid1 edited from the timeline: both inputs as committed (one
+#      keep-out profile of Sketch2, Keep-Out Edge Cells Trimmed), the same
+#      cells previewed. Keep-Out Edge Cells set to Whole: every cell the
+#      circle or the keep-out crosses is left out, 26 cells, 1441.07 mm2,
+#      54235.73 mm3 left.
+# Run by tools/ui-cell-grid-keepouts-test.sh in the Floating and the Docked
+# layout.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. A new Cell Grid: the field, the keep-out profile, the sizes.
+mark
+command solid.cell_grid
+wait-log '^Command Cell Grid started' 30
+wait-log '^Panel Cell Grid choices: .*keepout_clip=as_edge_cells' 30
+wait-log '^Pick places:' 30
+wait-idle 30
+mark
+button '.*' clear_profiles
+wait-log '^Cell Grid Profiles: nothing$'
+mark
+click-pick 'profile F2/r\{c1\['
+wait-log '^Cell Grid Profiles: 1 profile '
+wait-idle 30
+mark
+button '.*' select_keepouts
+wait-idle 30
+click-pick 'profile F3/r\{c1\[c4,c2\],c2\[c1,c3\],'
+wait-log '^Cell Grid Keep-Out Profiles: 1 profile .* of F3[]]$'
+wait-idle 30
+type-in '^Panel Cell Grid input size at ' '8 mm'
+wait-idle 30
+type-in '^Panel Cell Grid input web at ' '2 mm'
+wait-idle 30
+type-in '^Panel Cell Grid input depth at ' '4 mm'
+wait-idle 30
+mark
+qt-choice input_keepout_clip 'Trimmed'
+expect-choice-text keepout_clip '^Trimmed$'
+wait-log '^Preview Cell Grid: ok, remark: 37 cells [(]26 whole, 11 trimmed[)], open area 1727[.]1[0-9] mm' 60
+wait-idle 30
+capture previewed '^Preview Cell Grid: ok, remark: ([0-9]+) cells ' 30
+mark
+button '^OK$'
+wait-log '^Added cell grid [(]hexagon, whole edge cells[)] of 1 profile[(]s[)]: size 8, web 2, depth 4, negative$' 60
+wait-log '^Feature remark: 37 cells [(]26 whole, 11 trimmed[)], open area 1727[.]1[0-9] mm' 60
+capture committed '^Feature remark: ([0-9]+) cells ' 30
+expect-near ${committed} ${previewed} 0 0
+wait-idle 60
+capture trimmed 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${trimmed} 53091.425534 2e-6 0.1
+wait-log '^Timeline CellGrid1 at ' 30
+
+# 2. Edited again: the keep-out profile and its edge mode kept.
+mark
+dblclick-logged '^Timeline CellGrid1 at '
+wait-log 'Editing F4 with Cell Grid' 30
+wait-log '^Cell Grid Keep-Out Profiles: 1 profile .* of F3[]]$' 30
+wait-log '^Panel Cell Grid choices: .*keepout_clip=free' 30
+wait-log '^Preview Cell Grid: ok, remark: 37 cells [(]26 whole, 11 trimmed[)], open area 1727[.]1[0-9] mm' 60
+wait-idle 30
+expect-choice-text keepout_clip '^Trimmed$'
+mark
+qt-choice input_keepout_clip 'Whole'
+wait-log '^Preview Cell Grid: ok, remark: 26 cells, open area 1441[.]07 mm' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Feature remark: 26 cells, open area 1441[.]07 mm' 60
+wait-idle 60
+capture whole 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${whole} 54235.734912 1e-6 0.05
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

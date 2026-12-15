@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: MIT
+# Emboss onto several faces of one body, New Body and New Component
+# (mitcad#4694, the panel's side of mitcad#4633) on emboss-faces.json: a rod
+# of radius 20 (Body1, F2.b0) whose side is two faces split at z = 20, and
+# two sketches with the same rectangle across that edge. The split is
+# SplitFace1's (mitcad#4935): Revolve1 makes its side, along two collinear
+# sketch lines, one face (mitcad#4831), so the pieces are named by that
+# face's first name with #k, the lower F2:side(c8[c7,c9])#0, the upper #1.
+#   1. Emboss takes the newest rectangle, which is cleared; Face takes the
+#      lower side face, Method Projection is chosen (shown for one
+#      cylindrical face), Face takes the upper side face too (Method hides:
+#      several faces are always projected), Profiles takes the rectangle
+#      again, the preview builds, OK logs the projection onto 2 faces
+#      and the rod alone grows by the raised rectangle (one body,
+#      50265.482 + 99.068 mm3).
+#   2. Emboss1 edited from the timeline: both faces come back picked, in
+#      their order, with Raise; New Body chosen, OK: the rod is its own
+#      volume again and the raised shape is a body of its own in the root
+#      component.
+#   3. A second Emboss with New Body chosen in the new panel: both faces
+#      picked again, OK logs New Body; its own body, the rod unchanged.
+#   4. Emboss2 edited from the timeline: both faces back, New Body shown;
+#      New Component chosen, OK: its body is in a component of its own, the
+#      rod unchanged. Edited once more: both faces and New Component shown;
+#      Escape leaves it as it is.
+# Run by tools/ui-emboss-faces-test.sh (Linux, Floating and Docked),
+# tools/ui-windows-emboss-faces-test.ps1 (Windows) and
+# tools/ui-macos-emboss-faces-test.sh (macOS).
+wait-idle
+command view.fit
+
+# 1. Raise across both faces. Emboss starts with the newest rectangle picked
+# and shows its preview at once, the rod drawn as the preview's result; the
+# view's picks then take that result's faces, where the two side faces are
+# one. The rectangle is cleared first, so that Face picks the rod's own
+# faces, and picked again once both faces are in.
+mark
+command solid.emboss
+wait-log '^Command Emboss started'
+wait-log '^Emboss Profiles: 1 profile '
+wait-idle 30
+mark
+button '.*' clear_profiles
+wait-log '^Emboss Profiles: nothing$'
+wait-idle 30
+mark
+click-logged '^Panel Emboss input face at '
+wait-log '^Pick face F2[.]b0/F2:side[(]c8[[]c7,c9[]][)]#0 at ' 20
+click-pick 'face F2[.]b0/F2:side[(]c8[[]c7,c9[]][)]#0 at'
+wait-log '^Emboss Face: 1 face [[]face F2:side[(]c8[[]c7,c9[]][)]#0'
+mark
+qt-choice input_method 'Projection'
+wait-log '^Emboss: Method = Projection$'
+mark
+click-pick 'face F2[.]b0/F2:side[(]c8[[]c7,c9[]][)]#1 at'
+wait-log '^Emboss Face: 2 faces [[]face F2:side[(]c8[[]c7,c9[]][)]#0.*; face F2:side[(]c8[[]c7,c9[]][)]#1'
+mark
+click-logged '^Panel Emboss input profiles at '
+wait-log '^Pick profile F[34]/r[{]c1[[]' 20
+click-pick 'profile F[34]/r[{]c1[[]'
+wait-log '^Emboss Profiles: 1 profile '
+wait-log '^Preview Emboss: ok' 60
+mark
+button '^OK$'
+wait-log '^Added emboss \(Raise\) of 1 profile\(s\) on 2 faces, projected, depth 1$' 60
+capture first '^Added Emboss as (F[0-9]+)$' 60
+wait-idle 30
+expect-model-text '{"query":"bodies"}' '0.uid' '^F2[.]b0$'
+expect-model-text '{"query":"bodies"}' '1.uid' '^null$'
+capture-model-number raised '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${raised} 50364.5506 0 0.5
+
+# 2. Edited from the timeline: both faces back; New Body.
+mark
+dblclick-logged '^Timeline Emboss1 at '
+wait-log '^Editing ${first} with Emboss' 20
+wait-log '^Emboss Face: 2 faces [[]face F2:side[(]c8[[]c7,c9[]][)]#0.*; face F2:side[(]c8[[]c7,c9[]][)]#1[^;]*[]]$' 20
+expect-choice-text mode '^Raise$'
+wait-idle 30
+mark
+qt-choice input_mode 'New Body'
+wait-log '^Emboss: Raise or Sink = New Body$'
+wait-log '^Preview Emboss: ok' 60
+mark
+button '^OK$'
+wait-log '^Edited ${first}$' 60
+wait-idle 30
+capture-model-number rod '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${rod} 50265.4825 0 0.01
+capture-model-number label '{"query":"properties","bodies":["${first}.b0"]}' total.volume
+expect-near ${label} 99.0681 0 0.5
+expect-model-text '{"query":"properties","bodies":["${first}.b0"]}' 'bodies.0.component' '^null$'
+
+# 3. A new Emboss with New Body from the start (the rectangle cleared and
+# picked again around the faces, as in 1).
+mark
+command solid.emboss
+wait-log '^Command Emboss started'
+wait-log '^Emboss Profiles: 1 profile '
+wait-idle 30
+mark
+button '.*' clear_profiles
+wait-log '^Emboss Profiles: nothing$'
+wait-idle 30
+mark
+click-logged '^Panel Emboss input face at '
+wait-log '^Pick face F2[.]b0/F2:side[(]c8[[]c7,c9[]][)]#0 at ' 20
+click-pick 'face F2[.]b0/F2:side[(]c8[[]c7,c9[]][)]#0 at'
+wait-log '^Emboss Face: 1 face [[]face F2:side[(]c8[[]c7,c9[]][)]#0'
+mark
+qt-choice input_method 'Projection'
+wait-log '^Emboss: Method = Projection$'
+mark
+click-pick 'face F2[.]b0/F2:side[(]c8[[]c7,c9[]][)]#1 at'
+wait-log '^Emboss Face: 2 faces [[]face F2:side[(]c8[[]c7,c9[]][)]#0.*; face F2:side[(]c8[[]c7,c9[]][)]#1'
+mark
+click-logged '^Panel Emboss input profiles at '
+wait-log '^Pick profile F[34]/r[{]c1[[]' 20
+click-pick 'profile F[34]/r[{]c1[[]'
+wait-log '^Emboss Profiles: 1 profile '
+mark
+qt-choice input_mode 'New Body'
+wait-log '^Emboss: Raise or Sink = New Body$'
+wait-log '^Preview Emboss: ok' 60
+mark
+button '^OK$'
+wait-log '^Added emboss \(New Body\) of 1 profile\(s\) on 2 faces, projected, depth 1$' 60
+capture second '^Added Emboss as (F[0-9]+)$' 60
+wait-idle 30
+capture-model-number rod '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${rod} 50265.4825 0 0.01
+capture-model-number label '{"query":"properties","bodies":["${second}.b0"]}' total.volume
+expect-near ${label} 99.0681 0 0.5
+
+# 4. Emboss2 edited: both faces back; New Component.
+mark
+dblclick-logged '^Timeline Emboss2 at '
+wait-log '^Editing ${second} with Emboss' 20
+wait-log '^Emboss Face: 2 faces [[]face F2:side[(]c8[[]c7,c9[]][)]#0.*; face F2:side[(]c8[[]c7,c9[]][)]#1[^;]*[]]$' 20
+expect-choice-text mode '^New Body$'
+wait-idle 30
+mark
+qt-choice input_mode 'New Component'
+wait-log '^Emboss: Raise or Sink = New Component$'
+wait-log '^Preview Emboss: ok' 60
+mark
+button '^OK$'
+wait-log '^Edited ${second}$' 60
+wait-idle 30
+capture-model-number rod '{"query":"properties","bodies":["F2.b0"]}' total.volume
+expect-near ${rod} 50265.4825 0 0.01
+capture-model-number label '{"query":"properties","bodies":["${second}.b0"]}' total.volume
+expect-near ${label} 99.0681 0 0.5
+expect-model-text '{"query":"properties","bodies":["${second}.b0"]}' 'bodies.0.component' '^C[0-9]+$'
+expect-model-text '{"query":"properties","bodies":["${first}.b0"]}' 'bodies.0.component' '^null$'
+mark
+dblclick-logged '^Timeline Emboss2 at '
+wait-log '^Editing ${second} with Emboss' 20
+wait-log '^Emboss Face: 2 faces [[]face F2:side[(]c8[[]c7,c9[]][)]#0.*; face F2:side[(]c8[[]c7,c9[]][)]#1[^;]*[]]$' 20
+expect-choice-text mode '^New Component$'
+wait-idle 30
+key Escape
+wait-log '^Command Emboss cancelled$' 20
+expect-never 'Recompute failed|TestDriver: FAIL'

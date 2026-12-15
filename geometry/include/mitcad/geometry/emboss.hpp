@@ -126,11 +126,18 @@ struct EmbossProjectSpec {
   // corner where its edge dropped out), and the faces are sewn. A taper
   // that collapses a region throws std::invalid_argument naming it.
   double taper = 0.0;
+  // Further faces of the body (mitcad#4633): the regions are projected onto
+  // `face` and these together, as onto one face. A region's piece may span
+  // several of them across the edges they share (a revolved free-form
+  // body's faces), and it is grown along each face's normals into one
+  // solid; a region is refused only when it falls partly or wholly off all
+  // of them. Empty: `face` alone.
+  std::vector<std::string> more_faces;
 };
 
 // Throws std::invalid_argument for a face the body lacks, a direction in
-// the sketch plane, no depth, and a region that misses the face or falls
-// partly off it (the message names the region), and std::runtime_error
+// the sketch plane, no depth, and a region that misses the faces or falls
+// partly off them (the message names the region), and std::runtime_error
 // when the solid cannot be built. The body is left as it is.
 ShapePtr projected_emboss(const Shape& body, const EmbossProjectSpec& spec);
 

@@ -16,3 +16,9 @@ add_test(NAME geometry.thread_near_crest.controls COMMAND test_geometry_base thr
 set_tests_properties(geometry.thread_near_crest.controls PROPERTIES TIMEOUT 900)
 add_test(NAME geometry.thread_near_crest.shell COMMAND test_geometry_base thread_near_crest shell)
 set_tests_properties(geometry.thread_near_crest.shell PROPERTIES TIMEOUT 300)
+# Faces 0.007 to 0.1 mm beyond the crest, outside the near-crest tolerance
+# (mitcad#4599): cut to the crest, blind and through bores, a shaft at a
+# shoulder and a free one, every mesh closed, the floor and the shoulder
+# one face each (beyond).
+add_test(NAME geometry.thread_near_crest.beyond COMMAND test_geometry_base thread_near_crest beyond)
+set_tests_properties(geometry.thread_near_crest.beyond PROPERTIES TIMEOUT 1800)

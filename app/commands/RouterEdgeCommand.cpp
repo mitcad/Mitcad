@@ -175,6 +175,9 @@ CommandDef routerEdgeCommand(const CommandContext& context) {
                   QStringLiteral("profile"),   QStringLiteral("woodwork"),  QStringLiteral("dovetail"),
                   QStringLiteral("groove"),    QStringLiteral("cnc")};
   def.featureType = QStringLiteral("router_edge");
+  // The bit's profile or groove only cuts (mitcad#4891): its tool is drawn as
+  // a cut's.
+  def.cutPreview = true;
   def.inputs = {
       selectionInput(QStringLiteral("face"), QObject::tr("Face"), SelectKind::Face, 1, 1)
           .withoutMeshes()

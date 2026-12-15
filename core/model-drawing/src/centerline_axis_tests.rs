@@ -202,6 +202,7 @@ fn the_files_draw_the_one_chain_line_the_sheet_draws() {
         height: 297.0,
         title: "Centerline".to_owned(),
         groups,
+        widths: Default::default(),
     };
     // The SVG (and the print): its pieces in the long-dash dotted pen,
     // each no longer than the pen's first dash, so drawn whole.

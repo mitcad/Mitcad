@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#4799: the design of tools/ui-scripts/project-sketch-again.mitcad-ui, written by mitcad-cli. Parent:1 (C1, O1) in the root holds the master sketch Sketch1 (F1, on its XY) with a line from (0, 0) to (60, 0). Child:1 (C2, O1/O2), placed in Parent 10 mm up, holds Sketch2 (F2), which projects the whole of Sketch1 through O1 with Projection Link on (one linked projection, of the line), and Sketch3 (F3) with a line from (0, 40) to (60, 40), moved before Sketch2 in the timeline: an earlier sketch of another component than the projected one, which the panel refuses as a replacement. (A later sketch cannot be picked while Sketch2 is open: it is rolled back, so the Browser has no row of it, the sketch item list stands in the Timeline's place and the view does not draw it; the model's refusal of one is tested in core/model-tests/sketch-refs.) Then a closed loop (a 20 x 15 rectangle, four lines) is added to Sketch1, which Sketch2 has no projection of until Project Sketch Again. Sketch2 is the last feature, so opening it does not move the marker (no undo step of its own); the root is active, so the timeline shows every component's features. All geometry is synthetic."},
+  {"cmd": "create_component", "name": "Parent"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [60, 0]},
+  {"cmd": "create_component", "name": "Child", "transform": {"translation": [0, 0, 10]}},
+  {"cmd": "set_policy", "component": "Child", "policy": {"attach_to_others": true}},
+  {"cmd": "set_policy", "component": "Parent", "policy": {"attachments_from_others": true}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.project", "sketch": "F2", "source": {"sketch": "F1"}, "linked": true, "occurrence": "O1"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F3", "start": [0, 40], "end": [60, 40]},
+  {"cmd": "reorder_feature", "uid": "F3", "index": 1},
+  {"cmd": "activate_component", "component": "Parent"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [10, 10], "width": 20, "height": 15},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"feature": "F1", "status": "ok"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"expect": {"feature": "F3", "status": "ok"}}
+]

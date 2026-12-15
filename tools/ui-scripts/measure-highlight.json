@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Measure's highlighted result row (mitcad#4780), the design of tools/ui-macos-measure-highlight-test.sh. All geometry is synthetic. F1: a box 40 x 20 x 10 on XY from the origin (F1.b0); its top edge E{F1:side1|F1:top} runs along Y at x = 40, z = 10 from y = 0 to 20 (Length 20 mm). F2: a box 20 x 20 x 10 from (60, 30, 20) (F2.b0); its top edge E{F2:side3|F2:top} runs along Y at x = 60, z = 30 from y = 30 to 50. The two edges' Minimum distance is 30 mm, from (40, 20, 10) to (60, 30, 30): Δx 20, Δy 10, Δz 20 mm."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 40, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box",
+    "plane": {"type": "fixed", "origin": [0, 0, 20], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
+    "corner": [60, 30], "length": 20, "width": 20, "height": 10, "operation": "new_body"}},
+  {"expect": {"bodies": 2}},
+  {"expect": {"query": {"query": "measure",
+    "a": {"body": "F1.b0", "edge": "E{F1:side1|F1:top}"},
+    "b": {"body": "F2.b0", "edge": "E{F2:side3|F2:top}"}},
+    "result": {"between": {"distance": 30}}, "tolerance": 1e-6}}
+]

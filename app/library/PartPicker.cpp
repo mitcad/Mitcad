@@ -120,10 +120,13 @@ QString tileLabel(const PickerPart& part) {
 }
 
 // The pictures read, by part and version, for every grid of the session; a
-// row with a picture of its own (mitcad#484) by its row too.
+// row with a picture of its own (mitcad#484) by its row too; a kept picture
+// file by its generation too (written again, mitcad#4684).
 QString imageKey(const PickerPart& part) {
   const QString row = part.rowPreview ? part.config : QString();
-  return QStringList{part.library, part.component, part.rev, part.url, row, part.previewFile}.join(QLatin1Char('|'));
+  const QString generation = QString::number(part.previewGeneration);
+  return QStringList{part.library, part.component, part.rev, part.url, row, part.previewFile, generation}.join(
+      QLatin1Char('|'));
 }
 
 QHash<QString, QImage>& imageCache() {
@@ -143,8 +146,12 @@ QImage readImage(const PickerPart& part) {
   }
   QImage image;
   if (hasImage(part) && !part.previewFile.isEmpty()) {
-    // A picture kept on this computer (mitcad#4070).
+    // A picture kept on this computer (mitcad#4070), said with its size
+    // for the UI tests (a changed one read anew, mitcad#4684).
     image = QImage(part.previewFile);
+    const QString size =
+        image.isNull() ? QStringLiteral("none") : QStringLiteral("%1x%2").arg(image.width()).arg(image.height());
+    qInfo().noquote() << QStringLiteral("Part picker picture of %1: %2 from the kept file").arg(partLabel(part), size);
   } else if (hasImage(part)) {
     QJsonObject request{{QStringLiteral("cmd"), QStringLiteral("library_preview")},
                         {QStringLiteral("component"), part.component}};

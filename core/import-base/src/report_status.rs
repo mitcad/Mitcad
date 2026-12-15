@@ -158,7 +158,7 @@ fn percent(difference: f64) -> String {
 
 /// The status of a body of the file against the import's (the replay's
 /// `bodies`: `file`, `mitcad`, `volume_difference`, `file_faces`,
-/// `mitcad_faces`, `box_distance`).
+/// `mitcad_faces`, `file_split_faces`, `box_distance`).
 pub fn body_status(body: &Value) -> Status {
     if body["mitcad"].as_str().is_none() {
         return Status::error("the file's body is not in the import");
@@ -175,8 +175,11 @@ pub fn body_status(body: &Value) -> Status {
     if difference.abs() > BODY_VOLUME_TOLERANCE {
         differences.push(format!("volume {}", percent(difference)));
     }
+    // (Up to `file_split_faces` fewer faces than the file's are the file's:
+    // its splits and slivers, which the replay need not make, mitcad#4832.)
+    let splits = body["file_split_faces"].as_u64().unwrap_or(0);
     if let (Some(mine), Some(file)) = (body["mitcad_faces"].as_u64(), body["file_faces"].as_u64())
-        && mine != file
+        && (mine > file || mine < file.saturating_sub(splits))
     {
         differences.push(format!("{mine} faces against the file's {file}"));
     }
@@ -1103,6 +1106,16 @@ mod tests {
         assert_eq!(
             status.message,
             "differs from the file's body: 40 faces against the file's 12"
+        );
+        // Fewer faces by no more than the file's splits and slivers
+        // (mitcad#4832): the file's faces; fewer still: a warning.
+        let mut split = body(Some(1e-9), (80, 97), None);
+        split["file_split_faces"] = json!(17);
+        assert_eq!(body_status(&split), Status::ok("matches the file's body"));
+        split["mitcad_faces"] = json!(79);
+        assert_eq!(
+            body_status(&split).message,
+            "differs from the file's body: 79 faces against the file's 97"
         );
         let status = body_status(&body(Some(0.0), (6, 6), Some(0.05)));
         assert_eq!(status.status, RowStatus::Warning);

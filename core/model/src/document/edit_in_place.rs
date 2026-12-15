@@ -705,6 +705,7 @@ fn without_context(state: &DocState, mode: &InPlaceMode) -> DocState {
         s.body_attributes.retain(|b, _| !gone.contains(&b.feature));
         s.feature_visibility.retain(|f, _| !gone.contains(f));
         s.datum_display_sizes.retain(|f, _| !gone.contains(f));
+        s.datum_screen_sizes.retain(|f| !gone.contains(f));
     }
     s.assembly.occurrences.retain(|o| o.component != c);
     s.assembly.components.retain(|x| x.uid != c);

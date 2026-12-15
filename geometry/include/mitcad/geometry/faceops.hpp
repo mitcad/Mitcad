@@ -5,6 +5,7 @@
 // delete and replace. Failures that come from an option the
 // geometry kernel lacks throw with a message starting "unsupported:".
 
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -101,6 +102,25 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
 // mitcad#2834) each face turns about its own fixed edge instead, so that it
 // makes `angle` with the pull direction; the plane then gives only the pull
 // direction (no `angle2`).
+// With `parting_edges` (mitcad#4618: a parting line, one or more edges,
+// curved and non-planar ones too) the faces are drafted from the parting
+// line: each is replaced by the surface through its parting edges whose
+// ruled surface makes `angle` with the pull direction (leaning into the material
+// along it for a positive angle: material is removed on the pull side of
+// the parting line and added on the other), trimmed by its neighbours as
+// Replace Face trims. `faces` empty: at each edge the face on its pull side,
+// or with `other_side` the face on the other side; given, each face must
+// border the parting line. Tangent Chain (faces not given) carries the
+// parting line on along the edges that continue it smoothly. Where every
+// face is planar and its parting edges straight and on one line, the draft
+// is the one about those edges (as `fixed_edges` drafts). The plane, or
+// `pull` where given, gives only the pull direction (no `angle2`, no
+// `fixed_edges`).
+// With `pull` (mitcad#4619: an axis, an edge or a plane picked for it) the
+// pull direction is that vector, before `flip`, whatever the plane's normal;
+// the faces still turn about the plane or their fixed edges, or are drafted
+// from their parting line. A draft on
+// both sides of the plane needs it to cross the plane.
 struct DraftSpec {
   std::vector<std::string> faces;
   Tool plane; // Plane or Face
@@ -109,6 +129,9 @@ struct DraftSpec {
   bool flip = false;
   bool tangent_chain = true;
   std::vector<std::string> fixed_edges;
+  std::vector<std::string> parting_edges;
+  bool other_side = false;
+  std::optional<std::array<double, 3>> pull;
 };
 
 ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& spec);

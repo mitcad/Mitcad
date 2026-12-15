@@ -125,7 +125,8 @@ void CommandSession::updateHoverMarker(const SelectionItem& item) {
     return;
   }
   if (marker && m_hoverMarker && marker->input == m_hoverMarker->input && marker->label == m_hoverMarker->label &&
-      marker->point.IsEqual(m_hoverMarker->point, 1e-9) && item == m_hoverMarkerItem) {
+      marker->refused == m_hoverMarker->refused && marker->point.IsEqual(m_hoverMarker->point, 1e-9) &&
+      item == m_hoverMarkerItem) {
     return; // the same end: nothing to draw again
   }
   m_hoverMarker = marker;

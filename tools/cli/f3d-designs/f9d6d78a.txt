@@ -10,5 +10,10 @@
 # the boss's side (port patch 4480). Mirror2's inputs are checked
 # against the history (inferred). The other items place occurrences,
 # group items or are a base feature that changes nothing (skipped).
+# Final bodies against the stored ones (mitcad#4794, the checks of
+# 14.12.2026): 5 faces more in four bodies, from the rounding #24 on a
+# torus face in two pieces (mitcad#4831); the volumes agree within 1e-7.
+face difference: 5
 parametric: #22,#35,#42,#43,#45,#46
 inferred: #35
+check time: 28

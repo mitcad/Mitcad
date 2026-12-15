@@ -12,8 +12,10 @@
 #     Rectangles, Circles, Arcs, Other Geometry, Text, Patterns,
 #     Project / Intersect (mitcad#1975; its key References: Project,
 #     Project with Options… (mitcad#3836), Intersect, Intersect with
-#     Options… (mitcad#4128), Clean Up Projections, Clean Up Stale
-#     Projections, Project Again, Trace Image (mitcad#2674, mitcad#3667)) and Sketch Dimension,
+#     Options… (mitcad#4128), Intersection Curve (mitcad#4713), Clean Up
+#     Projections, Clean Up Stale Projections, Project Again, Project
+#     Sketch Again (mitcad#4678), Trace Image (mitcad#2674,
+#     mitcad#3667)) and Sketch Dimension,
 #     every sketch
 #     creation command exactly once; Offset in MODIFY, not in CREATE; Edit
 #     Text off the toolbar (mitcad#1975: the text's right-click and
@@ -62,8 +64,9 @@ OTHER="Ellipse | Conic Curve | Circumscribed Polygon | Inscribed Polygon | Edge 
 OTHER="$OTHER | Center to Center Slot | Overall Slot | Center Point Slot | Three Point Arc Slot"
 OTHER="$OTHER | Center Point Arc Slot | Fit Point Spline | Control Point Spline | Equation Curve"
 PATTERNS="Rectangular Pattern | Circular Pattern | Mirror"
-REFERENCES="Project | Project with Options… | Intersect | Intersect with Options… | Clean Up Projections"
-REFERENCES="$REFERENCES | Clean Up Stale Projections | Project Again | Trace Image"
+REFERENCES="Project | Project with Options… | Intersect | Intersect with Options… | Intersection Curve"
+REFERENCES="$REFERENCES | Clean Up Projections"
+REFERENCES="$REFERENCES | Clean Up Stale Projections | Project Again | Project Sketch Again | Trace Image"
 CREATE="Lines > [Line | Midpoint Line] | Point | Rectangles > [$RECTANGLES] | Circles > [$CIRCLES]"
 CREATE="$CREATE | Arcs > [$ARCS] | Other Geometry > [$OTHER]"
 CREATE="$CREATE | Text > [Text | QR Code] | Blocks > [Insert Block | Create Block]"

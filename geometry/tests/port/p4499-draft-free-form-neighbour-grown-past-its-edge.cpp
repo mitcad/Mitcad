@@ -47,6 +47,7 @@
 #include <BRepBuilderAPI_TransitionMode.hxx>
 #include <BRepOffsetAPI_DraftAngle.hxx>
 #include <BRepOffsetAPI_MakePipeShell.hxx>
+#include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <Bnd_Box.hxx>
 #include <GC_MakeArcOfCircle.hxx>
@@ -241,7 +242,104 @@ void test_arc_topped_ends_drafted() { check_ends_drafted(false); }
 
 void test_bezier_topped_ends_drafted() { check_ends_drafted(true); }
 
+// mitcad#4642: the patch's growth of a B-spline neighbour (FreeFormGrown)
+// had no case: the swept tops above are surfaces of revolution. Here a block
+// lofted (smooth, not ruled) through three sections in the planes x = -16,
+// 0 and 16, each the line z = 0 from y = -20 to 20, 24 up at y = +-20 and a
+// quadratic Bezier top from (y, z) = (-20, 24) to (20, 24) through the
+// middle at height 30, 36 and 30. The loft's faces are B-spline surfaces
+// whose bounds lie in the end planes x = +-16 (the top a true B-spline
+// surface, curved both ways); its ends are its planar caps. Drafted out, an
+// end leans past the top's edge (and the sides' and the bottom's), and the
+// draft meets them only on their surfaces grown along their tangents.
+
+// The section in the plane x = `x`, its top through height `peak`.
+TopoDS_Wire loft_section(double x, double peak) {
+  NCollection_Array1<gp_Pnt> poles(1, 3);
+  poles(1) = gp_Pnt(x, -20.0, 24.0);
+  poles(2) = gp_Pnt(x, 0.0, 2.0 * peak - 24.0);
+  poles(3) = gp_Pnt(x, 20.0, 24.0);
+  BRepBuilderAPI_MakeWire wire;
+  wire.Add(segment(gp_Pnt(x, 20.0, 24.0), gp_Pnt(x, 20.0, 0.0)));
+  wire.Add(segment(gp_Pnt(x, 20.0, 0.0), gp_Pnt(x, -20.0, 0.0)));
+  wire.Add(segment(gp_Pnt(x, -20.0, 0.0), gp_Pnt(x, -20.0, 24.0)));
+  wire.Add(BRepBuilderAPI_MakeEdge(occ::handle<Geom_BezierCurve>(new Geom_BezierCurve(poles))).Edge());
+  return wire.Wire();
+}
+
+TopoDS_Shape lofted_block() {
+  BRepOffsetAPI_ThruSections loft(true, false);
+  loft.AddWire(loft_section(-16.0, 30.0));
+  loft.AddWire(loft_section(0.0, 36.0));
+  loft.AddWire(loft_section(16.0, 30.0));
+  loft.Build();
+  CHECK(loft.IsDone());
+  return loft.IsDone() ? loft.Shape() : TopoDS_Shape();
+}
+
+void test_lofted_top_ends_drafted() {
+  const TopoDS_Shape shape = lofted_block();
+  CHECK(port::valid(shape));
+  CHECK(port::count_of(shape, TopAbs_SOLID) == 1);
+  const TopoDS_Face right = end_face(shape, 16.0);
+  const TopoDS_Face left = end_face(shape, -16.0);
+  CHECK(!right.IsNull() && !left.IsNull());
+  if (right.IsNull() || left.IsNull()) {
+    return;
+  }
+  // The loft's faces between the sections: B-spline surfaces.
+  CHECK(port::count_of(shape, TopAbs_FACE) == 6);
+  int free_form = 0;
+  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+    free_form += BRepAdaptor_Surface(TopoDS::Face(f.Current())).GetType() == GeomAbs_BSplineSurface ? 1 : 0;
+  }
+  CHECK(free_form == 4);
+  const double before = port::volume_of(shape);
+  struct Case {
+    const char*              name;
+    std::vector<TopoDS_Face> faces;
+    double                   degrees;
+  };
+  const Case cases[] = {{"the right end out", {right}, -15.0}, {"the left end out", {left}, -15.0},
+                        {"both ends out", {right, left}, -15.0}, {"the right end in", {right}, 15.0},
+                        {"the left end in", {left}, 15.0},     {"both ends in", {right, left}, 15.0}};
+  double alone = 0.0;
+  for (const Case& c : cases) {
+    const TopoDS_Shape result = drafted(shape, c.faces, c.degrees);
+    double wedges = 0.0;
+    for (const TopoDS_Face& face : c.faces) {
+      wedges += wedge(face);
+    }
+    const double change = result.IsNull() ? 0.0 : port::volume_of(result) - before;
+    std::printf("lofted top, %s: done %d, valid %d, volume change %.3f, wedges %.3f\n", c.name,
+                result.IsNull() ? 0 : 1, port::valid(result) ? 1 : 0, change, wedges);
+    CHECK(port::valid(result));
+    CHECK(port::count_of(result, TopAbs_SOLID) == 1);
+    if (c.degrees < 0.0) {
+      // Out: the top falls away past its edge, so less than the wedge.
+      CHECK(change > 0.7 * wedges && change < 1.001 * wedges);
+    } else {
+      // In: the top rises inward, so more than the wedge.
+      CHECK(-change > 0.999 * wedges && -change < 1.3 * wedges);
+    }
+    // The block is symmetric about x = 0: each end alone changes it alike,
+    // and both by the two together (in the OCCT lab 3777.3 out and -4780.1
+    // in, each end alike, of 39 253.3). Within 1e-5 of the volume: OCCT's
+    // integration measured the arc top's two ends leaning out 148 mm3 apart
+    // though the results are mirror images (mitcad#4642; the drafted sphere's
+    // area off on one of them), so the bound leaves room for its noise.
+    if (c.faces.size() == 1 && c.faces.front().IsSame(right)) {
+      alone = change;
+    } else if (c.faces.size() == 1) {
+      CHECK(std::abs(change - alone) < 1e-5 * before);
+    } else {
+      CHECK(std::abs(change - 2.0 * alone) < 1e-5 * before);
+    }
+  }
+}
+
 MITCAD_PORT_TEST("4499", test_arc_topped_ends_drafted);
 MITCAD_PORT_TEST("4499", test_bezier_topped_ends_drafted);
+MITCAD_PORT_TEST("4499", test_lofted_top_ends_drafted);
 
 } // namespace

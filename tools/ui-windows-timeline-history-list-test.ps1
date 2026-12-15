@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/browser/TimelineWidget.cpp app/browser/TimelineHistoryList.cpp app/browser/MainWindowTimelineList.cpp app/browser/BrowserRows.hpp app/browser/BrowserPanel.cpp app/browser/BrowserPreferences.cpp app/browser/BrowserController.cpp app/browser/DocumentSnapshot.cpp app/view/ViewController.cpp app/MainWindowDocks.cpp app/framework/GlassCard.cpp app/framework/TestDriver.cpp tools/cli tools/ui-scripts/timeline-history-list.mitcad-ui tools/ui-scripts/timeline-history-list-docked.mitcad-ui tools/ui-scripts/timeline-history-list.json
-# check-all sources: tools/ui-scripts/timeline-history-list-drag.mitcad-ui tools/ui-scripts/timeline-history-list-planes.json app/framework/TestDriverPointer.cpp app/framework/FloatingLayout.cpp
+# check-all sources: tools/ui-scripts/timeline-history-list-drag.mitcad-ui tools/ui-scripts/timeline-history-list-planes.json app/framework/TestDriverPointer.cpp app/framework/FloatingLayout.cpp app/MainWindowJobs.cpp
 # The timeline's History list (mitcad#2427, GitHub mitcad/Mitcad#581) in the
 # build VM, as tools/ui-timeline-history-list-test.sh on Linux: the shared
 # steps tools/ui-scripts/timeline-history-list.mitcad-ui (the Floating
@@ -69,6 +69,10 @@ function Run-Script([string]$Name, [string]$Layout, [string]$OpenPath = '', [int
 }
 
 Run-Script 'timeline-history-list' 'floating'
+# The marker drags with each set_marker job made 80 ms longer (mitcad#4934),
+# as on Linux: each step's job waited for without drawing.
+$env:MITCAD_TEST_JOB_SLEEP_MS = 'set_marker=80'
 Run-Script 'timeline-history-list-drag' 'floating' $planesDesign 360
+$env:MITCAD_TEST_JOB_SLEEP_MS = $null
 Run-Script 'timeline-history-list-docked' 'docked'
 Write-Host 'PASS: the History list shows the timeline under the Browser in both layouts, and the strip comes back'

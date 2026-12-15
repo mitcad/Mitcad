@@ -3,7 +3,7 @@
 
 // Extend to Meet (mitcad#2178): the results the model's
 // `sketch.extend_to_meet` chooses from, for the tool's preview and its Tab.
-// The same list as `meet_results` in core/sketch/src/modify/meet.rs,
+// The same list as `meet_results` in core/geom2d/src/meet.rs,
 // formula for formula and in the same order, so that the result the
 // preview shows is the one the command's `result` index makes.
 

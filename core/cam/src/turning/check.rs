@@ -778,6 +778,90 @@ fn words(line: &str) -> Result<Vec<(char, String)>, String> {
     Ok(out)
 }
 
+/// A mode a program must not be in for some blocks: polar or cylindrical
+/// interpolation, or the tilted working plane. Each refusal is a whole
+/// message per mode (mitcad#4798), not the mode's words put into one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Held {
+    Polar,
+    Cylindrical,
+    Tilted,
+}
+
+impl Held {
+    fn program_ends(self) -> &'static str {
+        match self {
+            Self::Polar => "the program ends in polar coordinate interpolation",
+            Self::Cylindrical => "the program ends in cylindrical interpolation",
+            Self::Tilted => "the program ends in the tilted working plane",
+        }
+    }
+
+    fn tool_change(self) -> &'static str {
+        match self {
+            Self::Polar => "a tool change in polar coordinate interpolation",
+            Self::Cylindrical => "a tool change in cylindrical interpolation",
+            Self::Tilted => "a tool change in the tilted working plane",
+        }
+    }
+
+    fn g30(self) -> &'static str {
+        match self {
+            Self::Polar => "G30 in polar coordinate interpolation",
+            Self::Cylindrical => "G30 in cylindrical interpolation",
+            Self::Tilted => "G30 in the tilted working plane",
+        }
+    }
+}
+
+/// Polar or cylindrical interpolation, the modes of a live tool's moves,
+/// refused in whole messages per mode as [`Held`] (mitcad#4798).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Interpolation {
+    Polar,
+    Cylindrical,
+}
+
+impl From<Interpolation> for Held {
+    fn from(mode: Interpolation) -> Self {
+        match mode {
+            Interpolation::Polar => Self::Polar,
+            Interpolation::Cylindrical => Self::Cylindrical,
+        }
+    }
+}
+
+impl Interpolation {
+    fn drilling_cycle(self) -> &'static str {
+        match self {
+            Self::Polar => "a drilling cycle in polar coordinate interpolation",
+            Self::Cylindrical => "a drilling cycle in cylindrical interpolation",
+        }
+    }
+
+    fn rapid(self) -> &'static str {
+        match self {
+            Self::Polar => {
+                "a rapid (G0) in polar coordinate interpolation, which the control does not take"
+            }
+            Self::Cylindrical => {
+                "a rapid (G0) in cylindrical interpolation, which the control does not take"
+            }
+        }
+    }
+
+    fn while_turning(self) -> &'static str {
+        match self {
+            Self::Polar => {
+                "polar coordinate interpolation while the main spindle turns: stop it (M5) first"
+            }
+            Self::Cylindrical => {
+                "cylindrical interpolation while the main spindle turns: stop it (M5) first"
+            }
+        }
+    }
+}
+
 /// Reads a turning program back the way a Fanuc lathe control in G-code
 /// system A does, refusing in words (with the line) what would make it
 /// cut other than meant: a number without a decimal point where lengths
@@ -1065,15 +1149,17 @@ pub fn check_program_as(
         // The main spindle, and a tool change or the end in interpolation
         // (mitcad#2067).
         let interpolation = if polar {
-            Some("polar coordinate interpolation")
+            Some(Interpolation::Polar)
         } else if cylindrical {
-            Some("cylindrical interpolation")
+            Some(Interpolation::Cylindrical)
         } else {
             None
         };
         // Neither a tool change nor the end in the tilted working plane
         // (mitcad#2319).
-        let held = interpolation.or(tilted.then_some("the tilted working plane"));
+        let held = interpolation
+            .map(Held::from)
+            .or(tilted.then_some(Held::Tilted));
         // The sub-spindle stopped: it holds the part after the hand-over
         // (mitcad#2375).
         let block: Vec<(char, String)> = ws.iter().filter(|(c, _)| *c != 'N').cloned().collect();
@@ -1088,7 +1174,7 @@ pub fn check_program_as(
                 Ok(6) if lcnc => main_running = false,
                 Ok(2 | 30) => {
                     if let Some(mode) = held {
-                        return Err(fail(n, format!("the program ends in {mode}")));
+                        return Err(fail(n, mode.program_ends().to_owned()));
                     }
                 }
                 _ => {}
@@ -1097,7 +1183,7 @@ pub fn check_program_as(
         if let Some(mode) = held
             && get('T').is_some()
         {
-            return Err(fail(n, format!("a tool change in {mode}")));
+            return Err(fail(n, mode.tool_change().to_owned()));
         }
         if let Some(end) = skip_to {
             if i >= end {
@@ -1268,7 +1354,7 @@ pub fn check_program_as(
                 // program does not say.
                 30 => {
                     if let Some(mode) = held {
-                        return Err(fail(n, format!("G30 in {mode}")));
+                        return Err(fail(n, mode.g30().to_owned()));
                     }
                     if get('X').is_some() || get('Z').is_some() {
                         return Err(fail(
@@ -1326,7 +1412,7 @@ pub fn check_program_as(
                 80 => drilling = None,
                 83 | 87 => {
                     if let Some(mode) = interpolation {
-                        return Err(fail(n, format!("a drilling cycle in {mode}")));
+                        return Err(fail(n, mode.drilling_cycle().to_owned()));
                     }
                     let depth = if g == 83 { 'Z' } else { 'X' };
                     for w in [depth, 'R', 'F'] {
@@ -1675,18 +1761,14 @@ pub fn check_program_as(
             continue;
         }
         // A live tool's move: in interpolation, or with the C axis.
-        if let Some(mode) = interpolation.or(c.map(|_| "")) {
-            if mo == 0 && !mode.is_empty() {
-                return Err(fail(
-                    n,
-                    format!("a rapid (G0) in {mode}, which the control does not take"),
-                ));
-            }
-            if main_running && !mode.is_empty() {
-                return Err(fail(
-                    n,
-                    format!("{mode} while the main spindle turns: stop it (M5) first"),
-                ));
+        if interpolation.is_some() || c.is_some() {
+            if let Some(mode) = interpolation {
+                if mo == 0 {
+                    return Err(fail(n, mode.rapid().to_owned()));
+                }
+                if main_running {
+                    return Err(fail(n, mode.while_turning().to_owned()));
+                }
             }
             let kind = if polar {
                 LiveMode::Polar

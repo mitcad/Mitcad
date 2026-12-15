@@ -143,6 +143,114 @@ fn references_follow_the_declaration_order() {
     );
 }
 
+/// A sheet metal part's tree with Russian default names (mitcad#4551, the
+/// reporter's part of GitHub #1529 laid out so): its planes, its base
+/// flange's later bends, sketch, fillet and hole are references whose
+/// names no English default name matches. The planes, the sketch and the
+/// fillet take their class by their Russian default names, the bends and
+/// the hole by an earlier node named alike but for its numbers; the hole's
+/// parameter, whose class no node declares, stays open (and is a
+/// parameter by its name, not a feature).
+#[test]
+fn references_by_russian_names_and_by_names_alike() {
+    let node = |name: &str, class: Option<&str>, reference: Option<u32>| archive::Node {
+        name: name.into(),
+        class: class.map(Into::into),
+        reference,
+        start: 0,
+        end: 0,
+        code: 0,
+        id: 0x10,
+    };
+    let mut nodes = vec![
+        node("Спереди", Some("moRefPlane_c"), None),
+        node("Сверху", None, Some(406)),
+        node("Справа", None, Some(406)),
+        node("Исходная точка", Some("moOriginProfileFeature_c"), None),
+        node("Эскиз1", Some("moProfileFeature_c"), None),
+        node("Листовой металл", Some("moTemplateSheetMetal_c"), None),
+        node("Базовая кромка1", Some("moSMBaseFlange_c"), None),
+        node("Основание1", Some("moSketchBend_c"), None),
+        node("Основание2", None, Some(571)),
+        node("Основание3", None, Some(571)),
+        node("Эскиз6", None, Some(428)),
+        node("Скругление1", Some("Fillet_c"), None),
+        node("Скругление2", None, Some(1020)),
+        node("Диаметр отверстия Ø6.1 (6.1)1", Some("moHoleWzd_c"), None),
+        archive::Node {
+            id: u32::MAX,
+            ..node("Диаметр сквозного отверстия", None, Some(264))
+        },
+        node("Диаметр отверстия Ø3.0 (3)1", None, Some(1763)),
+    ];
+    archive::resolve(&mut nodes);
+    let class = |name: &str| {
+        nodes
+            .iter()
+            .find(|n| n.name == name)
+            .and_then(|n| n.class.as_deref())
+    };
+    assert_eq!(class("Сверху"), Some("moRefPlane_c"));
+    assert_eq!(class("Справа"), Some("moRefPlane_c"));
+    assert_eq!(class("Основание2"), Some("moSketchBend_c"));
+    assert_eq!(class("Основание3"), Some("moSketchBend_c"));
+    assert_eq!(class("Эскиз6"), Some("moProfileFeature_c"));
+    assert_eq!(class("Скругление2"), Some("Fillet_c"));
+    assert_eq!(class("Диаметр отверстия Ø3.0 (3)1"), Some("moHoleWzd_c"));
+    assert_eq!(class("Диаметр сквозного отверстия"), None);
+    assert!(archive::parameter_name("Диаметр сквозного отверстия"));
+    assert!(archive::parameter_name("Глубина сквозного отверстия"));
+    assert!(!archive::parameter_name("Диаметр отверстия Ø3.0 (3)1"));
+    // Unresolved, the planes and the sheet metal and flat pattern nodes
+    // still change no body by their names.
+    for name in [
+        "Сверху",
+        "Плоскость2",
+        "Листовой металл3",
+        "Развертка2",
+        "Плоское состояние-<Основание2>1",
+    ] {
+        assert!(archive::passive_name(name), "{name}");
+    }
+    assert!(!archive::passive_name("Основание2"));
+}
+
+#[test]
+fn a_parameter_reference_leaves_room_for_a_later_feature() {
+    // A revolution's angle, a fillet, a cut and a pattern's count declare
+    // their classes in that order; the pattern's angle (1313) lies below
+    // the later fillet's class (1317), below the cut's (1481): it is the
+    // angle's class, not the integer one declared last, and the fillet
+    // gets its class (one at a time, the last parameter class left the
+    // fillet of an unknown type).
+    let node = |name: &str, class: Option<&str>, reference: Option<u32>| archive::Node {
+        name: name.into(),
+        class: class.map(Into::into),
+        reference,
+        start: 0,
+        end: 0,
+        code: 0,
+        id: u32::MAX,
+    };
+    let mut nodes = vec![
+        node("D1", Some("moLengthParameter_c"), None),
+        node("D1", Some("moAngleParameter_c"), None),
+        node("Fillet1", Some("Fillet_c"), None),
+        node("Cut-Extrude1", Some("moICE_c"), None),
+        node("D1", Some("moIntegerParameter_c"), None),
+        node("D2", None, Some(345)),
+        node("D2", None, Some(1313)),
+        node("Cut-Extrude2", None, Some(1481)),
+        node("Fillet2", None, Some(1317)),
+    ];
+    archive::resolve(&mut nodes);
+    let class = |i: usize| nodes[i].class.as_deref();
+    assert_eq!(class(5), Some("moLengthParameter_c"));
+    assert_eq!(class(6), Some("moAngleParameter_c"));
+    assert_eq!(class(7), Some("moICE_c"));
+    assert_eq!(class(8), Some("Fillet_c"));
+}
+
 #[test]
 fn sketch_points_curves_and_plane() {
     for newer in [false, true] {
@@ -421,6 +529,75 @@ fn an_untranslated_feature_stops_the_replay() {
     let fillet = design.features.last().unwrap();
     assert_eq!(fillet.kind, Kind::Other("fillet"));
     assert!(!fillet.translated);
+}
+
+/// The import's report of a history and its warning (mitcad#4551): a part
+/// whose history is not read, one whose features are not translated and
+/// one without a feature that makes a body each give the reason, and a
+/// warning with it; a history kept, or not looked for, gives none.
+#[test]
+fn a_history_not_kept_gives_its_reason_as_a_warning() {
+    use super::{not_read, not_used_warning, read_report};
+    use serde_json::{Value, json};
+    // Not read.
+    let history = not_read("the part keeps no feature tree for its configuration");
+    assert_eq!(history["read"], false);
+    assert_eq!(
+        not_used_warning(&history).as_deref(),
+        Some(
+            "the feature history is not used: the part keeps no feature tree for its configuration"
+        )
+    );
+    // A plate's sketch and extrusion, then a fillet not translated.
+    let mut d = plate(false);
+    let mut s = Stream::new(false);
+    s.declare("Fillet_c");
+    s.name("Fillet1", 0x4000_0000);
+    d.extend_from_slice(&s.bytes[2..]);
+    let history = read_report(&design(&d, "plate"), "Default");
+    assert_eq!(history["read"], true);
+    assert_eq!(history["configuration"], "Default");
+    assert_eq!(history["replayable"], false);
+    assert_eq!(history["replayed"], false);
+    assert_eq!(
+        history["reason"],
+        "features that change the bodies are not translated yet"
+    );
+    assert_eq!(
+        history["counts"]["fillet"],
+        json!({"read": 1, "translated": 0})
+    );
+    let fillet = history["features"]
+        .as_array()
+        .and_then(|f| f.iter().find(|f| f["name"] == "Fillet1"))
+        .expect("the fillet is listed");
+    assert_eq!(fillet["kind"], "fillet");
+    assert_eq!(fillet["translated"], false);
+    assert!(fillet["notes"].as_array().is_some_and(|n| !n.is_empty()));
+    assert_eq!(
+        not_used_warning(&history).as_deref(),
+        Some(
+            "the feature history is not used: features that change the bodies are not translated yet"
+        )
+    );
+    // A sketch alone.
+    let mut s = Stream::new(false);
+    s.declare("moProfileFeature_c");
+    s.name("Sketch1", 0x4000_0000);
+    let history = read_report(&design(&s.bytes, "sketch"), "Default");
+    assert_eq!(
+        history["reason"],
+        "the history holds no feature that makes a body"
+    );
+    assert!(not_used_warning(&history).is_some());
+    // The plate alone can be replayed: no reason yet; once kept, no
+    // warning; not looked for, none either.
+    let mut history = read_report(&design(&plate(true), "plate"), "Default");
+    assert_eq!(history["replayable"], true);
+    assert!(history.get("reason").is_none());
+    history["replayed"] = json!(true);
+    assert_eq!(not_used_warning(&history), None);
+    assert_eq!(not_used_warning(&Value::Null), None);
 }
 
 /// A ring: a rectangle beside a centre line on the sketch's y axis,
@@ -1622,6 +1799,51 @@ fn a_sketch_after_a_holes_sizes_is_its_own() {
     let items = design.dump["timeline"]["items"].as_array().unwrap();
     assert!(items.iter().all(|i| i["name"] != "Sketch3"));
     assert!(items.iter().any(|i| i["name"] == "Sketch8"), "{items:?}");
+}
+
+/// A Russian part's through hole (mitcad#4797): its sizes `Диаметр
+/// сквозного отверстия` and `Глубина сквозного отверстия` are read as
+/// `Thru Hole Dia.` and `Thru Hole Depth`, and the sketch after them is the
+/// next feature's.
+#[test]
+fn a_russian_holes_sizes_are_read_and_close_its_sketches() {
+    let (_, stored) = holed_plate(true);
+    let mut d = plate(true);
+    let mut s = Stream::new(true);
+    s.declare("moHoleWzd_c");
+    s.named("Диаметр отверстия Ø5.0 (5)1", 0x4000_0000, HOLE.0);
+    s.reference(0x10);
+    s.name("Эскиз3", 0x4000_0000);
+    s.sketch(&[(0.01, -0.02)], &[], Some(TOP), [0.0, 0.0, -0.003]);
+    s.declare("moLengthParameter_c");
+    s.dimension("Диаметр сквозного отверстия", 0.005);
+    s.reference(0x60);
+    s.dimension("Глубина сквозного отверстия", 0.003);
+    s.reference(0x10);
+    s.name("Эскиз8", 0x4000_0000);
+    s.sketch(&[(0.02, -0.01)], &[], Some(TOP), [0.0, 0.0, -0.003]);
+    d.extend_from_slice(&s.bytes[2..]);
+    let design = super::design::design_with(&d, "plate", &stored);
+    let hole = design
+        .features
+        .iter()
+        .find(|f| f.name.starts_with("Диаметр отверстия"))
+        .expect("the hole");
+    assert!(hole.translated, "{:?}", hole.notes);
+    assert_eq!(design.counts()["hole"], (1, 1));
+    let items = design.dump["timeline"]["items"].as_array().unwrap();
+    let item = items
+        .iter()
+        .find(|i| i["objectType"] == "HoleFeature")
+        .expect("its item");
+    let diameter = item["detail"]["holeDiameter"]["value"].as_f64().unwrap();
+    assert!((diameter - 0.5).abs() < 1e-9, "{diameter}");
+    let depth = item["detail"]["extentDefinition"]["distance"]["value"]
+        .as_f64()
+        .unwrap();
+    assert!((depth - 0.3).abs() < 1e-9, "{depth}");
+    assert!(items.iter().all(|i| i["name"] != "Эскиз3"));
+    assert!(items.iter().any(|i| i["name"] == "Эскиз8"), "{items:?}");
 }
 
 /// A counterbore whose drilled hole is named `Hole Dia.` and a tapped hole

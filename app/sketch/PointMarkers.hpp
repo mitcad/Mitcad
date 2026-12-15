@@ -136,4 +136,15 @@ std::vector<HighlightPass> paintHighlightLayers(QPainter& painter, const Highlig
 // the markers.
 bool markersOverHighlights(const std::vector<HighlightPass>& order);
 
+// How a sketch point is drawn (mitcad#3669, mitcad#4705), the one place
+// that decides it for the view's markers and the overlay's markers over a
+// highlighted curve: with Show points on (`showPoints`) every point gets
+// its marker; off, a point on a curve none (Hidden: it stays in the scene,
+// so that it still picks, hovers, drags and snaps), a lone point (one no
+// curve refers to) a small cross, and a circle's, arc's or ellipse's centre
+// its marker while Show center points (`showCentres`) is on, else none as
+// the other points on curves.
+enum class PointMarkerKind { Marker, Hidden, Cross };
+PointMarkerKind sketchPointMarkerKind(bool showPoints, bool showCentres, bool centre, bool lone);
+
 } // namespace mitcad::sketch

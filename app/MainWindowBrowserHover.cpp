@@ -62,6 +62,9 @@ void MainWindow::refreshBrowserDatumHover() {
     const SelectKind kind = datumKind(datum.value(QStringLiteral("type")).toString());
     display = DatumDisplay{node.uid, kind, origin ? originShape(datum) : drawnDatumShape(datum, datumDisplaySize(datum))};
     placeDatumDisplay(display, node.occurrence, origin);
+    if (!origin && keepsScreenSize(datum)) {
+      placeScreenDatum(display, datum, node.occurrence); // as drawn (mitcad#4634)
+    }
   }
   const bool displayed = m_viewer->setBrowserDatumHover(display);
   const QString logged = displayed ? node.path : QStringLiteral("none");

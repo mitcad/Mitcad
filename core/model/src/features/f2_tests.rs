@@ -78,6 +78,11 @@ fn fillet_sets_and_unsupported_options() {
                    "tangency_weight": 2.0, "section": "two_span"}),
             "1,G2 weight 2 two-span",
         ),
+        // A tangent set's weight, its conic's (mitcad#4862).
+        (
+            json!({"size": {"type": "constant", "radius": 1.0}, "tangency_weight": 2.0}),
+            "1,weight 2",
+        ),
         (
             json!({"size": {"type": "asymmetric", "distance1": 1.0, "distance2": 2.0, "flip": true},
                    "reference_face": side(b.extrude, 1, 1)}),
@@ -1151,6 +1156,151 @@ fn drafts_about_fixed_edges_take_one_edge_per_face() {
     assert_eq!(loaded.to_json(), json);
 }
 
+/// What the mock kernel was asked to draft for `feature` (mitcad#4619).
+fn drafts_of(b: &Block, feature: FeatureUid) -> Vec<String> {
+    b.doc
+        .kernel()
+        .drafts
+        .borrow()
+        .iter()
+        .filter(|d| d.starts_with(&format!("{feature}: ")))
+        .cloned()
+        .collect()
+}
+
+/// A pull direction apart from the plane (mitcad#4619): a straight edge's
+/// direction, a cylinder's axis, a planar face's normal into its material
+/// and an origin plane's normal reach the kernel with the plane as the
+/// hinge; with fixed edges the plane may be left out, the pull direction
+/// then giving the direction. A draft without `pull` asks the kernel as
+/// before.
+#[test]
+fn drafts_pull_along_an_edge_an_axis_or_a_plane_apart_from_the_hinge() {
+    use crate::datum::{CurveGeometry, SurfaceGeometry};
+    let mut b = block();
+    let bottom = FaceName::start(b.extrude, b.region.clone());
+    let plane = json!({"body": b.body, "face": bottom});
+    // A corner of the block runs along +Z; the top's outward normal is +Z;
+    // side 2 stands in for a cylinder about +Z.
+    let edge = corner(b.extrude, 1, 0);
+    b.doc.kernel().edge_curves.borrow_mut().insert(
+        edge.to_string(),
+        CurveGeometry::Line {
+            start: [0.0, 0.0, 0.0],
+            end: [0.0, 0.0, 20.0],
+        },
+    );
+    b.doc.kernel().surfaces.borrow_mut().insert(
+        top(&b).to_string(),
+        SurfaceGeometry::Plane {
+            origin: [0.0, 0.0, 20.0],
+            normal: [0.0, 0.0, 1.0],
+        },
+    );
+    let round = side(b.extrude, 1, 2);
+    b.doc.kernel().surfaces.borrow_mut().insert(
+        round.to_string(),
+        SurfaceGeometry::Cylinder {
+            origin: [30.0, 20.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            radius: 5.0,
+        },
+    );
+    let face = side(b.extrude, 1, 0);
+    for (pull, expected) in [
+        (json!(null), String::new()),
+        (
+            json!({"body": b.body, "edge": edge}),
+            ", pull (0, 0, 1)".to_owned(),
+        ),
+        (
+            json!({"body": b.body, "face": round}),
+            ", pull (0, 0, 1)".to_owned(),
+        ),
+        (
+            json!({"body": b.body, "face": top(&b)}),
+            ", pull (0, 0, -1)".to_owned(),
+        ),
+        (json!("yz"), ", pull (1, 0, 0)".to_owned()),
+    ] {
+        let mut value = json!({"type": "draft", "body": b.body, "faces": [face],
+                               "plane": plane, "angle": 0.1});
+        if !pull.is_null() {
+            value["pull"] = pull.clone();
+        }
+        let draft = add!(b, value).unwrap();
+        assert_eq!(status(&b, draft), FeatureStatus::Ok, "{pull}");
+        assert_eq!(
+            drafts_of(&b, draft),
+            [format!("{draft}: {face} about face {bottom}{expected}")],
+            "{pull}"
+        );
+        b.doc.delete_feature(draft, false).unwrap();
+    }
+
+    // About fixed edges without a plane: the pull direction gives the
+    // direction, and the kernel gets the plane square to it. On a block of
+    // its own, so that the file read back numbers its parameters as the
+    // document does (the drafts deleted above used up parameter ids).
+    let mut b = block();
+    b.doc.kernel().edge_curves.borrow_mut().insert(
+        edge.to_string(),
+        CurveGeometry::Line {
+            start: [0.0, 0.0, 0.0],
+            end: [0.0, 0.0, 20.0],
+        },
+    );
+    let fixed = json!([top_edge(b.extrude, 1, &b.region, 0)]);
+    let draft = add!(
+        b,
+        json!({"type": "draft", "body": b.body, "faces": [face], "angle": 0.1,
+               "fixed_edges": fixed, "pull": {"body": b.body, "edge": edge}}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, draft), FeatureStatus::Ok);
+    assert_eq!(
+        drafts_of(&b, draft),
+        [format!(
+            "{draft}: {face} about (0, 0, 0) (0, 0, 1), pull (0, 0, 1)"
+        )]
+    );
+    assert!(
+        history(&b, b.body).ends_with(",0.1,fixed 1)"),
+        "{}",
+        history(&b, b.body)
+    );
+    // Written without a plane, read back the same.
+    let json = b.doc.to_json();
+    let text = json.to_string();
+    assert!(text.contains("\"pull\""), "{text}");
+    let loaded = crate::Document::from_json(&json, crate::testing::MockKernel::default()).unwrap();
+    assert_eq!(loaded.state(), b.doc.state());
+    assert_eq!(loaded.to_json(), json);
+    b.doc.delete_feature(draft, false).unwrap();
+
+    // One of the plane and the pull direction is needed; the pull direction
+    // is a plane or a line.
+    for (value, expected) in [
+        (
+            json!({"type": "draft", "body": b.body, "faces": [face], "angle": 0.1}),
+            "needs the fixed plane its faces turn about",
+        ),
+        (
+            json!({"type": "draft", "body": b.body, "faces": [face], "angle": 0.1,
+                   "fixed_edges": fixed}),
+            "needs a fixed plane or a pull direction",
+        ),
+        (
+            json!({"type": "draft", "body": b.body, "faces": [face], "angle": 0.1,
+                   "plane": plane, "pull": {"type": "body", "body": b.body}}),
+            "the pull direction: ",
+        ),
+    ] {
+        let error = add!(b, value).unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+    }
+}
+
 #[test]
 fn variable_fillet_tapers_to_zero_at_its_ends() {
     // mitcad#3798: 0 at the start and the end, 1 half way, reaches the
@@ -1487,6 +1637,147 @@ fn offset_face_carrying_its_tangent_chain_reaches_the_kernel_and_stays_out_of_ol
     assert!(!carries(alone));
     let json = b.doc.to_json();
     assert_eq!(json.to_string().matches("carry_tangent").count(), 1);
+    let loaded = crate::Document::from_json(&json, crate::testing::MockKernel::default()).unwrap();
+    assert_eq!(loaded.state(), b.doc.state());
+    assert_eq!(loaded.to_json(), json);
+}
+
+/// A draft from a parting line (mitcad#4618): no faces needed (the kernel
+/// takes those beside the line on the drafted side), the pull direction a
+/// plane, an axis or `pull` without a plane, Other Side passed on; no
+/// offset, no fixed edges beside it; Other Side only with a parting line
+/// and one side of it (mitcad#4819). The definition keeps the edges and
+/// the side, and reads back as it was.
+#[test]
+fn drafts_from_a_parting_line_take_edges_and_a_pull_direction() {
+    let mut b = block();
+    let parting = json!([top_edge(b.extrude, 1, &b.region, 0)]);
+    for (extra, expected) in [
+        (
+            json!({"fixed_edges": parting.clone()}),
+            "about fixed edges or drafts them from a parting line",
+        ),
+        (json!({"offset": 1.0}), "takes no offset"),
+        (
+            json!({"symmetric": true, "angle2": 0.2}),
+            "a symmetric draft has one angle",
+        ),
+        (
+            json!({"angle2": 0.2, "other_side": true}),
+            "on both sides of it has no other side",
+        ),
+        (
+            json!({"parting_edges": [], "other_side": true, "faces": [side(b.extrude, 1, 0)]}),
+            "faces on the other side",
+        ),
+        (json!({"parting_edges": []}), "no faces to draft selected"),
+    ] {
+        let mut value = json!({"type": "draft", "body": b.body, "plane": "xy", "angle": 0.1,
+                               "parting_edges": parting.clone()});
+        for (k, v) in extra.as_object().unwrap() {
+            value[k] = v.clone();
+        }
+        let error = add!(b, value).unwrap_err().to_string();
+        assert!(error.contains(expected), "{error}");
+    }
+    let draft = add!(
+        b,
+        json!({"type": "draft", "body": b.body, "plane": "xy", "angle": 0.1,
+               "parting_edges": parting.clone(), "other_side": true}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, draft), FeatureStatus::Ok);
+    assert!(
+        history(&b, b.body).ends_with(",0.1,parting 1,other_side)"),
+        "{}",
+        history(&b, b.body)
+    );
+    // An axis gives the pull direction too.
+    let along_axis = add!(
+        b,
+        json!({"type": "draft", "body": b.body, "plane": "z", "angle": 0.05,
+               "parting_edges": parting, "faces": [side(b.extrude, 1, 0)]}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, along_axis), FeatureStatus::Ok);
+    assert!(
+        history(&b, b.body).ends_with(",0.05,parting 1)"),
+        "{}",
+        history(&b, b.body)
+    );
+    // A pull direction of its own (mitcad#4619) in place of the plane, as
+    // the Draft command writes it; neither is refused.
+    let no_direction = add!(
+        b,
+        json!({"type": "draft", "body": b.body, "angle": 0.05, "parting_edges": parting.clone()}),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        no_direction.contains("a draft from a parting line needs a pull direction"),
+        "{no_direction}"
+    );
+    let along_pull = add!(
+        b,
+        json!({"type": "draft", "body": b.body, "pull": "z", "angle": 0.04,
+               "parting_edges": parting, "faces": [side(b.extrude, 1, 0)]}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, along_pull), FeatureStatus::Ok);
+    assert!(
+        history(&b, b.body).ends_with(",0.04,parting 1)"),
+        "{}",
+        history(&b, b.body)
+    );
+    let json = b.doc.to_json();
+    assert_eq!(json.to_string().matches("parting_edges").count(), 3);
+    assert_eq!(json.to_string().matches("other_side").count(), 1);
+    let loaded = crate::Document::from_json(&json, crate::testing::MockKernel::default()).unwrap();
+    assert_eq!(loaded.state(), b.doc.state());
+    assert_eq!(loaded.to_json(), json);
+}
+
+/// A two-sided draft from a parting line (mitcad#4819): a second angle, or
+/// the same one on both sides (`symmetric`), reaches the kernel as the
+/// other side's angle; the definition keeps it and reads back as it was.
+#[test]
+fn drafts_from_a_parting_line_take_both_sides() {
+    let mut b = block();
+    let parting = json!([top_edge(b.extrude, 1, &b.region, 0)]);
+    let two = add!(
+        b,
+        json!({"type": "draft", "body": b.body, "pull": "z", "angle": 0.1, "angle2": 0.05,
+               "parting_edges": parting.clone()}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, two), FeatureStatus::Ok);
+    assert!(
+        history(&b, b.body).ends_with(",0.1,parting 1,both sides 0.05)"),
+        "{}",
+        history(&b, b.body)
+    );
+    let symmetric = add!(
+        b,
+        json!({"type": "draft", "body": b.body, "pull": "z", "angle": 0.04, "symmetric": true,
+               "parting_edges": parting, "faces": [side(b.extrude, 1, 0)]}),
+    )
+    .unwrap();
+    assert_eq!(status(&b, symmetric), FeatureStatus::Ok);
+    assert!(
+        history(&b, b.body).ends_with(",0.04,parting 1,both sides 0.04)"),
+        "{}",
+        history(&b, b.body)
+    );
+    // The definitions keep the sides: the second angle, or `symmetric`.
+    let sides = |uid| {
+        let crate::features::FeatureDef::Draft(def) = &b.doc.feature(uid).unwrap().def else {
+            panic!("a draft");
+        };
+        (def.angle2.is_some(), def.symmetric)
+    };
+    assert_eq!(sides(two), (true, false));
+    assert_eq!(sides(symmetric), (false, true));
+    let json = b.doc.to_json();
     let loaded = crate::Document::from_json(&json, crate::testing::MockKernel::default()).unwrap();
     assert_eq!(loaded.state(), b.doc.state());
     assert_eq!(loaded.to_json(), json);

@@ -631,6 +631,7 @@ impl<K: Kernel> Document<K> {
                             Some(value),
                             None,
                             Source::User,
+                            None,
                         )
                         .map(|_| ()),
                     FieldChange::Remove => doc.remove_property(owner, &field.set, &field.key),

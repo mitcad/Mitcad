@@ -19,8 +19,44 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::hash::{BuildHasherDefault, Hasher};
 
 use crate::schema::{self, Field, FieldType, NodeSchema};
+
+/// A hasher for node indices (and other small integer keys): one multiply
+/// a word, in place of the standard hasher's keyed rounds. The reader looks
+/// nodes, and the exact evaluation its surfaces' data, up by index millions
+/// of times while it reads a part of many blends (mitcad#4693); the keys
+/// come from the file, a table of them is no target to attack.
+#[derive(Clone, Copy, Default)]
+pub struct NodeHasher(u64);
+
+impl Hasher for NodeHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u64(u64::from(b));
+        }
+    }
+
+    fn write_u32(&mut self, i: u32) {
+        self.write_u64(u64::from(i));
+    }
+
+    fn write_u64(&mut self, i: u64) {
+        self.0 = (self.0.rotate_left(5) ^ i).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    fn write_usize(&mut self, i: usize) {
+        self.write_u64(i as u64);
+    }
+}
+
+/// A hash map keyed by node index ([`NodeHasher`]).
+pub type NodeMap<K, V> = HashMap<K, V, BuildHasherDefault<NodeHasher>>;
 
 /// Why XT data could not be read.
 #[derive(Clone, Debug, PartialEq)]
@@ -113,7 +149,7 @@ pub struct XtFile {
     /// The schema of each node type the file uses.
     pub schemas: HashMap<u16, NodeSchema>,
     /// Node position in `nodes` by index.
-    by_index: HashMap<u32, usize>,
+    by_index: NodeMap<u32, usize>,
     /// The bytes the data took (up to the terminator).
     pub length: usize,
 }
@@ -271,6 +307,12 @@ impl XtFile {
     pub fn parse(data: &[u8]) -> Result<XtFile, XtError> {
         Parser { data, at: 0 }.file()
     }
+}
+
+/// The header of neutral binary XT data alone: what an import names when
+/// the nodes after it do not read (the modeller version).
+pub fn header(data: &[u8]) -> Result<Header, XtError> {
+    Parser { data, at: 0 }.header()
 }
 
 /// What XT data holds, from its modeller's text alone, the first field of
@@ -546,7 +588,7 @@ impl Parser<'_> {
         }
         let mut schemas: HashMap<u16, NodeSchema> = HashMap::new();
         let mut nodes = Vec::new();
-        let mut by_index = HashMap::new();
+        let mut by_index = NodeMap::default();
         loop {
             let raw = self.i16()?;
             let node_type = u16::try_from(raw)
@@ -562,7 +604,9 @@ impl Parser<'_> {
                 let s = if embedded {
                     self.embedded_schema(node_type)?
                 } else {
-                    schema::base_of_version(node_type, header.version).ok_or_else(|| {
+                    // Version 13 and before: the base schema itself (its
+                    // BODY without the fields later versions append).
+                    schema::base().get(&node_type).cloned().ok_or_else(|| {
                         XtError::Invalid("a node of a type the base schema does not have".into())
                     })?
                 };

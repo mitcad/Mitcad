@@ -86,3 +86,9 @@ mod symmetry_check_tests;
 // The sketch's section snaps: each body's section kept and a read the next
 // edit cancels continued by the next one (mitcad#4098).
 mod section_read_4098_tests;
+// Measured Parameter: a value Measure measures kept in a read-only
+// parameter later features use (mitcad#4708).
+mod measured_parameter_4708_tests;
+// Measured Parameter while a sub-component is active: picks' paths from
+// the feature's component (mitcad#4787).
+mod measured_parameter_4787_tests;

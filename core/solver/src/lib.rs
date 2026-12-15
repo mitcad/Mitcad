@@ -100,6 +100,8 @@ pub use spatial::SpatialDir;
 // Relations along constant directions: a rotated placement plane's axes and
 // normal (mitcad#1661).
 pub use spatial::SpatialAlong;
+// Rigid maps of a 3D sketch's Mirror and patterns (mitcad#4707).
+pub use spatial::SpatialMap;
 // Points on offsets of curves (mitcad#2278).
 pub use types::OffsetAt;
 // Tangent handles of fitted splines (mitcad#3619).

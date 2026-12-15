@@ -47,8 +47,8 @@ enum class NavigationAction { None, Orbit, Pan, Zoom };
 // ThreeFingerScroll (mitcad#3398, GitHub mitcad/Mitcad#1084): three fingers
 // slid on a trackpad, as the platform hands the view a continuous swipe of
 // three fingers (threeFingerScrollDelivered), or as MitCad reads them from
-// a Windows precision touchpad (mitcad#3624); without keys only, and no
-// scheme binds it: a Custom table may.
+// raw macOS contacts (mitcad#3622) or a Windows precision touchpad
+// (mitcad#3624); without keys only, and no scheme binds it: a Custom table may.
 // LeftRightButtons (mitcad#3864): the left and the right button held
 // together and dragged (view/LeftRightChord.hpp); without keys only, and
 // no scheme binds it: a Custom table may. Its number comes after every
@@ -75,11 +75,8 @@ inline bool navigationInputIsChord(NavigationInput input) {
 //   two-finger slide stays a scroll. A desktop that keeps three-finger
 //   swipes for itself (its workspace switch or overview) gets them, and the
 //   view nothing.
-// - macOS: Qt gives no continuous gesture of three fingers (only the
-//   pinch, the rotation, the smart zoom and the system's discrete page
-//   swipe); by default the system keeps three-finger swipes for Mission Control and
-//   switching spaces, and the accessibility three-finger drag comes as a
-//   left button's drag, which cannot be told from a click and drag.
+// - macOS: Qt gives no continuous gesture of three fingers, but Cocoa
+//   forwards the touchpad contacts to the view (OcctViewer::macTrackpadTouch).
 // - Windows: a precision touchpad's three-finger gestures go to the system,
 //   and set to do nothing there, they reach no application as gestures;
 //   MitCad reads the touchpad's own reports instead (mitcad#3624,
@@ -96,14 +93,15 @@ inline bool threeFingerScrollDelivered(const QString& platform) {
 enum class ThreeFingerOffer { Hidden, Offered, SystemKeepsIt };
 
 // The offer on `platform`: where Qt delivers the slide as a gesture
-// (threeFingerScrollDelivered), Offered; on Windows ("windows"), where
+// (threeFingerScrollDelivered) or where it delivers raw Cocoa touchpad
+// contacts, Offered; on Windows ("windows"), where
 // MitCad reads a precision touchpad's contacts itself
 // (platform/PrecisionTouchpad.hpp), Hidden without such a touchpad,
 // SystemKeepsIt while Windows' own three-finger swipes are not set to
 // Nothing (`systemSwipesOff`), else Offered; elsewhere Hidden.
 inline ThreeFingerOffer threeFingerScrollOffer(const QString& platform, bool precisionTouchpad,
                                                bool systemSwipesOff) {
-  if (threeFingerScrollDelivered(platform)) {
+  if (threeFingerScrollDelivered(platform) || platform == QLatin1String("cocoa")) {
     return ThreeFingerOffer::Offered;
   }
   if (platform == QLatin1String("windows") && precisionTouchpad) {

@@ -160,6 +160,8 @@ std::vector<std::string> names_of(const Shape& body, const Faces& faces) {
 
 void detail::offset_carried_trace(const std::string& line) { trace(line); }
 
+bool detail::offset_carried_traced() { return trace_on(); }
+
 ShapePtr offset_faces_carrying_tangent(const std::string& feature, const Shape& body,
                                        const std::vector<std::string>& faces, double distance) {
   detail::require_finite("offset distance", distance);

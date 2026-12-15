@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# A .sldprt part's Import Report says what became of its feature history
+# (mitcad#4551), run 3 of tools/ui-sldprt-import-test.sh: the application
+# started with --open of the reader's test part Block.SLDPRT (mitcad-cli
+# import-sldprt --write-test), which keeps no feature tree: its summary
+# says the bodies came in alone because the history was not read, with
+# the reason, and its Warnings section has the reason as a warning.
+# ASCII only.
+wait-log '^Import report verdict: Block\.SLDPRT: ' 300
+expect-log '^Import report summary: Block\.SLDPRT \(part, record container, configuration Default\) 1 bodies stored in the file, one base feature: 1 valid, 0 not valid, 0 not built\. The bodies only: the part.s feature history was not read: the part keeps no feature tree for its configuration\.$'
+expect-log '^Import report warnings: Block\.SLDPRT: [1-9]'
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 60
+expect-never 'TestDriver: FAIL'

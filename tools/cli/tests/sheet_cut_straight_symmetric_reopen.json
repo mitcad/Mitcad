@@ -1,0 +1,15 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. Reopened, the straight cuts through all on both sides (mitcad#4697) keep their extent and rebuild the same channel: every hole through both walls, the one-sided cuts as they were, the Flat Pattern with its 13 holes."},
+  {"expect":{"query":{"query":"feature","uid":"F7"},"result":{"def":{"mode":"straight","extent":{"type":"symmetric"}}}}},
+  {"expect":{"query":{"query":"feature","uid":"F13"},"result":{"def":{"mode":"straight","extent":{"type":"symmetric"}}}}},
+  {"cmd":"set_marker","position":7},
+  {"expect":{"feature":"F7","status":"ok","body":"F3.b0","volume":3652.3893421169305}},
+  {"cmd":"set_marker","position":10},
+  {"expect":{"feature":"F10","status":"ok","body":"F3.b0","volume":3451.327412287184}},
+  {"cmd":"set_marker","position":13},
+  {"expect":{"feature":"F13","status":"ok","body":"F3.b0","volume":3401.0619298297474}},
+  {"cmd":"set_marker","position":16},
+  {"expect":{"feature":"F16","status":"warning","body":"F3.b0","volume":3394.7787445225676}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","regions":[{"loops":[{},{},{},{},{},{},{},{},{},{},{},{},{},{}]}]}}}
+]

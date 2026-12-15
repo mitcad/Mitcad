@@ -1460,6 +1460,30 @@ fn is_found(r: &Reference) -> bool {
     matches!(r, Reference::Edge(fp) if fp.mid_point.is_some())
 }
 
+/// Two edges with the same middle and length (within [`SAME_EDGE`]).
+fn same_edge(a: &EdgeGeometry, b: &EdgeGeometry) -> bool {
+    brep_distance(a.mid, b.mid) <= SAME_EDGE && (a.length - b.length).abs() <= SAME_EDGE
+}
+
+/// Whether an edge input its names found (`fp`, of geometry `g`) counts
+/// against the edges a history step proves (`stepped`,
+/// [`prove_dressup_edges`]): it is not one of them, and the state before
+/// the item has its edge (`in_state`). An input the names found in the
+/// item's own state always has its edge there; one they found only some
+/// states earlier ([`find_named`]) carries that state's geometry, and where
+/// an item between made its edge again otherwise it says nothing of the
+/// edges the step replaced (mitcad#4812). One of another component's
+/// history (its geometry in that component's coordinates) always counts.
+fn vetoes_step(
+    fp: &Fingerprint,
+    g: &EdgeGeometry,
+    stepped: &[EdgeGeometry],
+    in_state: &dyn Fn(&EdgeGeometry) -> bool,
+) -> bool {
+    let other_component = fp.f3d.as_ref().is_some_and(|f| f.component.is_some());
+    !stepped.iter().any(|p| same_edge(p, g)) && (other_component || in_state(g))
+}
+
 /// A fillet's or chamfer's sets with an input not found (or none) take
 /// the edges the item's history step proves (mitcad#4375,
 /// [`transition::treatments`]): the treatment faces of the step, their
@@ -1468,7 +1492,9 @@ fn is_found(r: &Reference) -> bool {
 /// several, each treatment goes to the one set of its size (a rounding's
 /// radius, a bevel's setbacks). Every edge a set's names found must be
 /// one of its proven edges, else no set takes any (the names and the step
-/// disagree). The proven edges replace the set's inputs, in the order of
+/// disagree), except one they found only in an earlier state that the
+/// state before the item no longer has (mitcad#4812, [`vetoes_step`]: its
+/// geometry is that earlier state's). The proven edges replace the set's inputs, in the order of
 /// their entities, each an edge fingerprint whose `_f3d.found` starts with
 /// [`PROVEN_BY_STEP`]; a set without one keeps its inputs, and the import
 /// still guesses its edges (inferred). Not for an item suppressed in the
@@ -1502,33 +1528,58 @@ fn prove_dressup_edges(
         return;
     }
     let label = start_label(at, result);
-    let Some((b, before, proven)) = step_sets(at, blobs, result, &sets[..], bevel, bound) else {
-        return;
+    let trace = std::env::var_os("MITCAD_IMPORT_TRACE").is_some();
+    let (b, before, proven) = match step_sets_or_why(at, blobs, result, &sets[..], bevel, bound) {
+        Ok(p) => p,
+        Err(why) => {
+            if trace {
+                eprintln!(
+                    "inputs: item {}: its history step proves no set's edges{}: {why:?}",
+                    at.position,
+                    if bound.is_some() {
+                        " (in the history its lineage key binds)"
+                    } else {
+                        ""
+                    }
+                );
+            }
+            return;
+        }
     };
     // The edges the names found agree with the step.
     let geometry_of: Vec<Vec<EdgeGeometry>> = proven
         .iter()
         .map(|p| p.iter().filter_map(|&e| before.edge(e).ok()).collect())
         .collect();
+    // (mitcad#4812) The edges of the state before the item, once one is
+    // asked for: an input found only in an earlier state whose edge it no
+    // longer has does not count against the step ([`vetoes_step`]).
+    let before_edges: OnceLock<Vec<EdgeGeometry>> = OnceLock::new();
+    let in_state = |g: &EdgeGeometry| {
+        before_edges
+            .get_or_init(|| {
+                (0..before.edges.len())
+                    .filter_map(|e| before.edge(e).ok())
+                    .collect()
+            })
+            .iter()
+            .any(|p| same_edge(p, g))
+    };
     let agrees = sets.iter().zip(&geometry_of).all(|(s, stepped)| {
         s.edges.iter().flatten().all(|r| match r {
             Reference::Edge(fp) if fp.mid_point.is_some() => {
-                fingerprint_edge(fp).is_some_and(|g| {
-                    stepped.iter().any(|p| {
-                        brep_distance(p.mid, g.mid) <= SAME_EDGE
-                            && (p.length - g.length).abs() <= SAME_EDGE
-                    })
-                })
+                fingerprint_edge(fp).is_some_and(|g| !vetoes_step(fp, &g, stepped, &in_state))
             }
             _ => true,
         })
     });
     if !agrees {
-        if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+        if trace {
             eprintln!(
                 "inputs: item {}: the edges its names found are not those its history step proves",
                 at.position
             );
+            trace_disagreement(at.position, sets, &proven, &before);
         }
         return;
     }
@@ -1551,8 +1602,152 @@ fn prove_dressup_edges(
             })
             .collect();
         let Some(list) = list else { continue };
+        if trace {
+            eprintln!(
+                "inputs: item {}: {} edges of a set proven by its history step{}",
+                at.position,
+                list.len(),
+                if bound.is_some() {
+                    " (the history its lineage key binds)"
+                } else {
+                    ""
+                }
+            );
+        }
         out.found += list.len();
         s.edges = Some(list);
+    }
+}
+
+/// For the import's trace (mitcad#4812): where a fillet's or chamfer's
+/// sets' edges that the names found differ from those its history step
+/// proves (`proven`, edges of the state `before` the item): per set how
+/// many the names found, how many of them the step does not prove and how
+/// many it proves; each found edge not proven with its middle and length,
+/// the edge of the state before the item nearest to it (by middle) and that
+/// edge's faces with their surfaces' kinds; and each proven edge the names
+/// did not find. (All text in the log macros: these lines are no model
+/// messages.)
+fn trace_disagreement(
+    position: usize,
+    sets: &[EdgeSet],
+    proven: &[Vec<usize>],
+    before: &NamedState,
+) {
+    let faces_of = |e: usize| -> Vec<(usize, &'static str)> {
+        before.edges[e]
+            .faces
+            .iter()
+            .map(|&f| (f, transition::carrier(before, f).kind()))
+            .collect()
+    };
+    let nearest = |g: &EdgeGeometry| -> Option<(usize, f64)> {
+        (0..before.edges.len())
+            .filter_map(|e| {
+                before
+                    .edge(e)
+                    .ok()
+                    .map(|b| (e, brep_distance(b.mid, g.mid)))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    };
+    for (i, (s, p)) in sets.iter().zip(proven).enumerate() {
+        let found: Vec<Option<EdgeGeometry>> = s
+            .edges
+            .iter()
+            .flatten()
+            .filter_map(|r| match r {
+                Reference::Edge(fp) if fp.mid_point.is_some() => Some(fingerprint_edge(fp)),
+                _ => None,
+            })
+            .collect();
+        let stepped: Vec<(usize, EdgeGeometry)> = p
+            .iter()
+            .filter_map(|&e| before.edge(e).ok().map(|g| (e, g)))
+            .collect();
+        let is_proven = |g: &EdgeGeometry| stepped.iter().any(|(_, q)| same_edge(q, g));
+        let missing = found
+            .iter()
+            .filter(|g| !g.as_ref().is_some_and(is_proven))
+            .count();
+        eprintln!(
+            "inputs: item {position}: set {i}: {} edges found by their names, {missing} of them \
+             not proven; {} proven",
+            found.len(),
+            stepped.len()
+        );
+        for g in &found {
+            match g {
+                None => eprintln!(
+                    "inputs: item {position}: set {i}: found, not proven: an input without its ends"
+                ),
+                Some(g) if is_proven(g) => {}
+                Some(g) => match nearest(g) {
+                    Some((e, d)) => eprintln!(
+                        "inputs: item {position}: set {i}: found, not proven: at {:.4?} of length \
+                         {:.4}: edge {e} ({d:.4} mm off) of faces {:?}",
+                        g.mid,
+                        g.length,
+                        faces_of(e)
+                    ),
+                    None => eprintln!(
+                        "inputs: item {position}: set {i}: found, not proven: at {:.4?} of length \
+                         {:.4}: no edge before the item",
+                        g.mid, g.length
+                    ),
+                },
+            }
+        }
+        for (e, q) in &stepped {
+            if found.iter().flatten().any(|g| same_edge(q, g)) {
+                continue;
+            }
+            eprintln!(
+                "inputs: item {position}: set {i}: proven, not found: edge {e} at {:.4?} of length \
+                 {:.4} of faces {:?}",
+                q.mid,
+                q.length,
+                faces_of(*e)
+            );
+        }
+    }
+}
+
+/// For the import's trace (mitcad#4812): a history step's treatment faces,
+/// each with its surface's kind (and a rounding's radius) and the edges it
+/// replaced, with their middles, lengths and faces before the item, with
+/// their surfaces' kinds.
+fn trace_treatments(
+    position: usize,
+    before: &NamedState,
+    treatments: &[transition::Treatment],
+    census: &transition::Census,
+) {
+    eprintln!(
+        "inputs: item {position}: the step's {} treatments ({census:?})",
+        treatments.len()
+    );
+    for t in treatments {
+        eprintln!(
+            "inputs: item {position}:   face {} {} (radius {:?})",
+            t.face,
+            t.carrier.kind(),
+            t.carrier.blend_radius()
+        );
+        for &e in &t.edges {
+            let faces: Vec<(usize, &'static str)> = before.edges[e]
+                .faces
+                .iter()
+                .map(|&f| (f, transition::carrier(before, f).kind()))
+                .collect();
+            match before.edge(e) {
+                Ok(g) => eprintln!(
+                    "inputs: item {position}:     edge {e} at {:.3?} of length {:.4} of faces {faces:?}",
+                    g.mid, g.length
+                ),
+                Err(_) => eprintln!("inputs: item {position}:     edge {e} of faces {faces:?}"),
+            }
+        }
     }
 }
 
@@ -1583,7 +1778,8 @@ fn proven_edge(template: Option<FingerprintF3d>, found: &str, g: &EdgeGeometry) 
 /// ([`prove_dressup_edges`], without the names' agreement): the blob, the
 /// state before the item and per set its proven edges (indices into that
 /// state's edges), in the order of their entities. `None` when no step of
-/// the item's blobs shows a treatment, or one fits no set or several.
+/// the item's blobs shows a treatment, or one fits no set or several
+/// ([`step_sets_or_why`] says which).
 fn step_sets<'a>(
     at: &At<'a>,
     blobs: &[Blob],
@@ -1591,7 +1787,64 @@ fn step_sets<'a>(
     sets: &[EdgeSet],
     bevel: bool,
     bound: Option<usize>,
-) -> Option<(usize, Arc<NamedState<'a>>, Vec<Vec<usize>>)> {
+) -> Option<StepSets<'a>> {
+    step_sets_or_why(at, blobs, result, sets, bevel, bound).ok()
+}
+
+/// What [`step_sets`] gives: the blob, the state before the item and per
+/// set its proven edges.
+type StepSets<'a> = (usize, Arc<NamedState<'a>>, Vec<Vec<usize>>);
+
+/// Why no history step proves a fillet's or chamfer's sets' edges
+/// ([`step_sets_or_why`]; for the import's trace, mitcad#4596).
+#[derive(Debug)]
+#[allow(dead_code)] // (Read by the trace's Debug.)
+enum NoStepProof {
+    /// No history that holds the item's state has a step before it.
+    NoStep,
+    /// The step's new faces replaced no edge as a rounding or bevel; what
+    /// became of them.
+    NoTreatment(transition::Census),
+    /// A treatment fits the sizes of several sets.
+    SeveralSets(TreatmentSize, Vec<Option<Vec<f64>>>),
+    /// Treatments of no set's size whose edges no set's own treatments
+    /// have, of all the step's treatments, against the sets' sizes.
+    Sizeless {
+        left: Vec<TreatmentSize>,
+        of: usize,
+        sizes: Vec<Option<Vec<f64>>>,
+    },
+    /// The treatments give one edge to two sets.
+    SharedEdge,
+}
+
+/// A treatment's size (mm): a rounding's radius, a bevel's setbacks.
+#[derive(Debug)]
+#[allow(dead_code)] // (Read by the trace's Debug.)
+struct TreatmentSize {
+    radius: Option<f64>,
+    setbacks: Option<[f64; 2]>,
+}
+
+impl TreatmentSize {
+    fn of(t: &transition::Treatment) -> TreatmentSize {
+        TreatmentSize {
+            radius: t.carrier.blend_radius(),
+            setbacks: t.setbacks,
+        }
+    }
+}
+
+/// [`step_sets`], or why no step proves the sets' edges ([`NoStepProof`]).
+fn step_sets_or_why<'a>(
+    at: &At<'a>,
+    blobs: &[Blob],
+    result: Option<i32>,
+    sets: &[EdgeSet],
+    bevel: bool,
+    bound: Option<usize>,
+) -> Result<StepSets<'a>, NoStepProof> {
+    let mut why = NoStepProof::NoStep;
     for (b, k) in starts(at, blobs, result) {
         // (Only the history a lineage key binds, where one does: mitcad#4386.)
         if k == 0 || bound.is_some_and(|x| x != b) {
@@ -1603,14 +1856,18 @@ fn step_sets<'a>(
             before: &before,
             after: &after,
         };
-        let treatments = transition::treatments(
+        let (treatments, census) = transition::treatments_counted(
             &transition::topology(&before),
             &transition::topology(&after),
             &geometry,
             bevel,
         );
         if treatments.is_empty() {
+            why = NoStepProof::NoTreatment(census);
             continue;
+        }
+        if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+            trace_treatments(at.position, &before, &treatments, &census);
         }
         let mut proven: Vec<Vec<usize>> = vec![Vec::new(); sets.len()];
         if sets.len() == 1 {
@@ -1629,21 +1886,25 @@ fn step_sets<'a>(
                     (Some((i, _)), None) => proven[i].extend(t.edges.iter().copied()),
                     (None, _) => sizeless.push(t),
                     // A treatment of several sets: no set binds.
-                    _ => return None,
+                    _ => return Err(NoStepProof::SeveralSets(TreatmentSize::of(t), sizes)),
                 }
             }
             if !sizeless
                 .iter()
                 .all(|t| t.edges.iter().all(|e| proven.iter().any(|p| p.contains(e))))
             {
-                return None;
+                return Err(NoStepProof::Sizeless {
+                    left: sizeless.iter().map(|t| TreatmentSize::of(t)).collect(),
+                    of: treatments.len(),
+                    sizes,
+                });
             }
             // No edge is two sets'.
             for (i, p) in proven.iter().enumerate() {
                 if p.iter()
                     .any(|e| proven[i + 1..].iter().any(|q| q.contains(e)))
                 {
-                    return None;
+                    return Err(NoStepProof::SharedEdge);
                 }
             }
         }
@@ -1651,9 +1912,9 @@ fn step_sets<'a>(
             p.sort_by_key(|&e| before.edges[e].entity);
             p.dedup();
         }
-        return Some((b, before, proven));
+        return Ok((b, before, proven));
     }
-    None
+    Err(why)
 }
 
 /// The edges the history step proves for each fillet's and chamfer's sets
@@ -1985,6 +2246,23 @@ fn prove_recipe_edges(
             .filter(|s| s.edge_set_type.as_deref() != Some(FULL_ROUND))
             .any(|s| s.edges.iter().flatten().any(wanted))
     }) {
+        if std::env::var_os("MITCAD_IMPORT_TRACE").is_some() {
+            // Inputs not found whose recipe is the standard tail: no
+            // fallback proof reads them (mitcad#4596).
+            let standard = dressup_sets(detail).map_or(0, |sets| {
+                sets.iter()
+                    .flat_map(|s| s.edges.iter().flatten())
+                    .filter(|r| matches!(r, Reference::Edge(fp) if fp.mid_point.is_none()))
+                    .count()
+            });
+            if standard > 0 {
+                eprintln!(
+                    "inputs: item {}: {standard} edge inputs not found, each a standard recipe \
+                     (no fallback proof applies)",
+                    at.position
+                );
+            }
+        }
         return;
     }
     let bound = lineage_binding(at, blobs, result, detail);
@@ -2082,6 +2360,12 @@ fn prove_recipe_edges(
             };
             match proven {
                 Ok((g, b, how)) => {
+                    if trace {
+                        eprintln!(
+                            "inputs: item {}: an edge proven by its history step and {how}",
+                            at.position
+                        );
+                    }
                     let text = format!(
                         "{PROVEN_BY_STEP} and {how}: {} before {label}",
                         blobs[b].entry
@@ -5265,5 +5549,74 @@ mod tests {
         assert_eq!(named_edge_sets(&detail), [0]);
         drop_undecoded(&mut detail);
         assert!(first(&detail).edges.is_none());
+    }
+
+    #[test]
+    fn an_input_found_only_in_an_earlier_state_does_not_veto_the_step() {
+        // (mitcad#4812) Two pieces of one chain proven by a rounding's
+        // history step (2.857 and 2.873 mm, as a free-form rounding between
+        // two earlier roundings replaced them), and the inputs its names
+        // found.
+        let edge = |x: f64, length: f64| EdgeGeometry {
+            mid: [x, 49.0, -5.0],
+            length,
+            start: [0.0; 3],
+            end: [0.0; 3],
+            direction: [1.0, 0.0, 0.0],
+        };
+        let stepped = [edge(-101.104, 2.8574), edge(-103.153, 2.8730)];
+        let state = [
+            edge(-101.104, 2.8574),
+            edge(-103.153, 2.8730),
+            edge(-90.0, 12.0),
+        ];
+        let in_state = |g: &EdgeGeometry| state.iter().any(|p| same_edge(p, g));
+        let input = |component: Option<u64>| Fingerprint {
+            f3d: Some(super::super::ir::FingerprintF3d {
+                component,
+                ..Default::default()
+            }),
+            ..Fingerprint::default()
+        };
+        let own = input(None);
+        // One of the proven edges (within 1 µm): it agrees.
+        assert!(!vetoes_step(
+            &own,
+            &edge(-101.1044, 2.8570),
+            &stepped,
+            &in_state
+        ));
+        // An edge of the state before the item that the step did not
+        // replace: the names and the step disagree.
+        assert!(vetoes_step(&own, &edge(-90.0, 12.0), &stepped, &in_state));
+        // A quarter arc of 4.712 mm found some states earlier, which the
+        // state before the item no longer has: it says nothing of the step.
+        assert!(!vetoes_step(
+            &own,
+            &edge(-102.365, 4.7124),
+            &stepped,
+            &in_state
+        ));
+        // The same of another component's history (its coordinates):
+        // it counts.
+        assert!(vetoes_step(
+            &input(Some(7)),
+            &edge(-102.365, 4.7124),
+            &stepped,
+            &in_state
+        ));
+        // The same edge by middle and length, within 1 µm only.
+        assert!(same_edge(
+            &edge(-102.3654, 4.7124),
+            &edge(-102.3658, 4.7120)
+        ));
+        assert!(!same_edge(
+            &edge(-102.3654, 4.7124),
+            &edge(-103.1527, 4.7124)
+        ));
+        assert!(!same_edge(
+            &edge(-102.3654, 4.7124),
+            &edge(-102.3654, 2.8730)
+        ));
     }
 }

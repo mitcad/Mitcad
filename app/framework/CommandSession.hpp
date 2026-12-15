@@ -118,6 +118,10 @@ public:
   // Runs a model command; shows the error and returns false when the model
   // rejects it (or the user cancelled its computation: lastCancelled()).
   virtual bool runCommand(const QJsonObject& command, QJsonObject* result = nullptr) = 0;
+  // Whether a command waits set aside under the open one (mitcad#2769:
+  // Measure opened over Extrude): what changes the design is not offered
+  // then (mitcad#4708: Make Parameter…).
+  virtual bool commandSetAside() const { return false; }
   // Whether the last command that failed was cancelled rather than
   // rejected: it changed nothing, and is no error to show.
   virtual bool lastCancelled() const = 0;
@@ -442,7 +446,9 @@ public:
   // A choice made outside the panel (mitcad#418: BUILD's part picker), as
   // if chosen in it: its onChange runs and the preview follows; or the
   // text of a text input (mitcad#519: BUILD's Openings window), as if
-  // typed. False when the command has no such input `key` or has ended.
+  // typed; or a check, "true" or "false" (mitcad#4700: a saved setting the
+  // check shows, changed elsewhere), as if clicked when it changes. False
+  // when the command has no such input `key` or has ended.
   bool choose(const QString& key, const QString& value);
   // The model changed outside the inputs (mitcad#655: a window beside 3D
   // Print's panel, a note row's button): CommandDef::modelChanged, then the
@@ -453,6 +459,9 @@ public:
   // panel shows the inputs again and the highlights (CommandDef::marks)
   // are drawn again; CommandDef::modelChanged is not called.
   void showInputsAgain();
+  // Finish the preview queued by a pick before posting the command's own
+  // status, so the preview's default hint comes first.
+  void runPendingPreview();
   // OK (or Enter) was pressed while a job computes the model, and runs
   // once the model is idle (commit).
   bool commitPending() const { return m_commitRequested && !m_done; }
@@ -891,6 +900,12 @@ private:
   // Whether OK runs `build`'s model commands (CommandDef::modelCommand, or
   // CommandDef::modelCommandWhen for the inputs as they are now).
   bool runsModelCommands() const;
+  // A model command's preview (CommandDef::previewModelCommands,
+  // mitcad#4606): `built`'s commands applied, the bodies they make kept and
+  // the commands taken back at once, those bodies drawn as a new body's
+  // preview over the design. Empty when shown, else the model's refusal in
+  // words. The same commands again are not applied twice.
+  QString showModelCommandPreview(const Built& built);
   void updateHighlights();
   // The occurrences the inputs' items name as ghosts (InputDef::ghosts),
   // those of the active input left out, to the view (mitcad#147).
@@ -1028,6 +1043,26 @@ private:
   bool valueBoxViewPress(const QMouseEvent& press);
   EventFilterGuard m_valueBoxViewFilter{this};
   bool m_valueBoxSwallowRelease = false; // the press that closed it: its release too
+  // A press on the open value editor's own arrow or ring (mitcad#4638,
+  // GitHub #1523): the editor stays open while the press drags the handle
+  // (its loss of the keyboard to the view does not close it), its text
+  // follows the dragged value without textEdited, and it moves with the
+  // handle (followHandle). After the release it has the keyboard with its
+  // text selected (dragReleased); Enter keeps, Esc puts back the value from
+  // before it opened. A click without a drag opens it again as before.
+  bool m_valueBoxHeld = false;
+  // The open value editor of input `key` placed again beside its knob as
+  // it is drawn now, during its handle's drag (ManipulatorOverlay::
+  // dragMoved; mitcad#4638).
+  void followHandle(const QString& key);
+  // When the handles are made again (a value typed or stepped moved the
+  // knob): the open editor stays where it opened, under the pointer, unless
+  // the knob now lies under it; then it follows the knob (followHandle), so
+  // that the knob stays clear to be grabbed (mitcad#4638).
+  void keepKnobClear();
+  // Where the value editor `box` goes for a handle at `at` (the view's
+  // coordinates; ManipulatorOverlay::editorPlace), inside the view.
+  QPoint valueBoxPlace(const QWidget& box, const QPoint& at, bool overBox) const;
   // The panel's field of a handle released after a drag takes the keyboard
   // with its whole text selected (mitcad#3828, GitHub #1322): once the drag's
   // last value is in it (a value waiting for the model, numericInputAction,
@@ -1151,6 +1186,13 @@ private:
   bool m_clearedOnce = false;
   // A previewAsNew command's first preview framed in the view.
   bool m_framedNew = false;
+  // A model command's preview (showModelCommandPreview, mitcad#4606): the
+  // commands last applied for it, their refusal (empty: shown), and
+  // whether its bodies are drawn.
+  QByteArray m_modelPreviewKey;
+  QString m_modelPreviewRefusal;
+  bool m_modelPreviewDrawn = false;
+  std::vector<BodyDisplay> m_modelPreviewBodies; // the bodies they made
   QString m_shownOperation; // the operation of the preview shown (its tool's look)
   bool m_toolOverlaysShown = false; // drawn with the active input's tool overlays (mitcad#561)
   bool m_failed = false; // the model could not compute the preview
@@ -1178,6 +1220,12 @@ private:
   SelectionItem m_hoveredPick;
   QString m_loggedHoveredPick; // logged "<command> pick highlighted: <pick>"
   void hoverPick(const QString& key, int index);
+  // The selection field whose button the pointer is over (mitcad#4636,
+  // GitHub mitcad/Mitcad#1520): its picks (InputDef::hoverPicks) drawn in
+  // its colour over the other inputs' while it stays; empty: none.
+  QString m_hoveredField;
+  QString m_loggedHoveredField; // logged "<command> field <key> highlighted in <colour>: <picks>"
+  void hoverField(const QString& key, bool on);
   // The row of a choice shown as rows the pointer is over, "<key>=<value>",
   // that paints what its option is about (InputDef::choicePlaces,
   // mitcad#1794); empty: none.
@@ -1193,6 +1241,13 @@ private:
   // draws hovered (mitcad#3551); empty: none.
   QString m_hoveredReadout;
   void hoverResult(const QString& key, bool on);
+  // The shown inspection's rows that offer Make Parameter… by their keys
+  // (Inspection::Value::parameter, mitcad#4708: Measure's values), kept
+  // only while the command runs on its own (no command set aside under
+  // it); and what choosing it does: the name asked for, then the
+  // Measured Parameter added at the timeline marker, one undo step.
+  QHash<QString, QJsonObject> m_resultParameters;
+  void makeParameter(const QString& key);
   // The panel's message without a preview report (a hint, an error, a
   // progress): the shown preview's places and bodies go with it
   // (mitcad#1609).
@@ -1313,11 +1368,26 @@ private:
   void insertParameter(const QString& name);
   // The active input is a selection of several items that takes more.
   bool activeTakesMore() const;
+  // A selection that takes more picks became the active input, by its
+  // button or otherwise (mitcad#4699): the labels go at once and show no
+  // more while it takes the picks, until a click into a value field or
+  // typing in one asks for them; the field stays their target.
+  void holdParameterLabels();
+  bool labelsHeld() const { return m_labelsHeld && activeTakesMore(); }
+  void dropParameterPicker();
+  bool m_labelsHeld = false;
   // A value field's tooltip when the feature owns its parameter, as a
   // sketch dimension's: "d3 = d1 / 2 → 20 mm (Sketch1 width)" (mitcad#250).
   void describeParameter(const QString& key, const QString& rename, const QString& text, const QString& shown);
   QString m_pickTarget;       // the value field that takes picked names
   bool m_pickFocused = false; // ... and has the keyboard now
+  // The row of each list being edited (InputDef::handlesInEditedRow,
+  // mitcad#4639): the row whose field last took the keyboard, or one just
+  // added; editedRow() falls back to the last row when none is or it is
+  // gone. setEditedRow() moves the handles there.
+  QHash<QString, int> m_editedRows;
+  int editedRow(const QString& list) const;
+  void setEditedRow(const QString& list, int row);
   bool m_inserting = false;   // a name goes in now (the field takes the keyboard back)
   QPointer<ParameterPicker> m_picker;
   QHash<QString, QString> m_parameterComments; // by name, asked once
@@ -1500,8 +1570,9 @@ private:
   };
   std::optional<ProxyBasis> m_proxyBasis; // the shown exact preview's
   // The handle whose drag began last, and the inputs then
-  // (InputDef::onHandleDrag, mitcad#1747); kept until the next drag, as a
-  // dragged value may wait for the model.
+  // (InputDef::onHandleDrag, mitcad#1747; a single handle's too, element
+  // -1, mitcad#4553); kept until the next drag, as a dragged value may wait
+  // for the model.
   struct HandleDrag {
     QString key;
     int element = -1;

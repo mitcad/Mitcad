@@ -1290,6 +1290,7 @@ impl<K: Kernel> Document<K> {
         }
         next.feature_visibility.remove(&part);
         next.datum_display_sizes.remove(&part);
+        next.datum_screen_sizes.remove(&part);
         next.import_notes.remove(&part);
         if let Some(condition) = next.bindings.suppressed_when.remove(&part) {
             next.bindings.suppressed_when.insert(itself, condition);

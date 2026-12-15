@@ -17,7 +17,12 @@
 //!
 //! In both, sizes stand left of the symbol and lengths right of it, read
 //! from below whichever way the line runs from the arrow; a fillet's,
-//! a bevel's and a J's upright leg is on the left. The circle of a weld
+//! a bevel's and a J's upright leg is on the left. A bevel with a broad
+//! root face (mitcad#4710) comes in two hands, its sloping branch on the
+//! left or on the right of its full-height upright, kept as chosen on
+//! either side of the line and whichever way the line runs; ISO 2553's
+//! identification line follows the kinds, so equal hands on both sides
+//! are symmetrical and opposite hands are not. The circle of a weld
 //! all around and the flag of a field weld are where the arrow's line
 //! meets the reference line; the tail (a fork) with its text at the
 //! line's other end. A contour (flush, convex, concave) is drawn beyond
@@ -189,6 +194,21 @@ fn parts(kind: WeldKind) -> (Vec<Part>, f64, f64) {
             ],
             1.0,
             0.25,
+        ),
+        // A bevel with a broad root face (mitcad#4710): the upright the
+        // whole height, the sloping branch leaving it at the root face's
+        // top (as the Y's branches leave its stem), toward the chamfer's
+        // hand. The hand is along the sheet's u, never mirrored by the
+        // side or the line's direction.
+        WeldKind::BevelRootFaceRight => (
+            vec![Line(-0.3, 0.0, -0.3, 1.0), Line(-0.3, 0.4, 0.3, 1.0)],
+            0.6,
+            1.0,
+        ),
+        WeldKind::BevelRootFaceLeft => (
+            vec![Line(0.3, 0.0, 0.3, 1.0), Line(0.3, 0.4, -0.3, 1.0)],
+            0.6,
+            1.0,
         ),
     }
 }

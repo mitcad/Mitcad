@@ -557,7 +557,7 @@ It also checks the design:
 **A mount setup** (mitcad#4345) is a face frame and hole frames with
 their diameters: what Build's Mount Component puts a component on a
 profile by. Mount Component's setup step (the command
-`build_mount_setup`, [commands.md](../core/model-api/src/commands.md#mount-component))
+`build_mount_setup`, [commands.md](../core/model-api/src/commands-3.md#mount-component))
 makes it from a picked flat face and holes, as `mount:<name>` joint
 origins of the component itself, so that a STEP model or any design can
 have one; a mesh has no faces and holes and is refused. Publish to

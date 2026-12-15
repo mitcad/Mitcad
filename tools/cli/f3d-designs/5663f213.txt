@@ -8,3 +8,4 @@
 # back and the board's body is the stored volume within 1e-6.
 parametric: #1,#2
 volume tolerance: 1e-6
+check time: 1

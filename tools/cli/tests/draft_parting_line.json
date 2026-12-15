@@ -1,0 +1,35 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#4618 (MitCad Cloud report #1749), the reported shape rebuilt from its description: Cylinder1 (30 across, 30 high on XY), its side split by Split Face with a sketch spline on XZ (whose y axis runs down -Z) through the points at x -20, -10, 0, 10, 20 and z 15, 13, 15, 17, 15 projected along the sketch's normal: a curved parting line in no plane round the side. Before mitcad#4618 a draft could turn faces only about planes or straight fixed edges: the fixed-edges draft from that line is refused (the edge must be straight). Draft1 of the Parting Line type drafts the faces above the line (the pull up along +Z, no faces named) 5 degrees: ok, one valid solid, both pieces and the top kept by name, the volume the cylinder's (21205.750412) less what the rulings leaning in from the line take (about 909, integrated round the side), within 1 percent. draft_parting_line_reopened.json opens the saved design, recomputes and edits it."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "cylinder", "center": [0.0, 0.0], "diameter": 30.0, "height": 30.0,
+    "operation": "new_body", "at": {"face": "xy", "offset1": 0.0, "offset2": 0.0}}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "sketch", "plane": "xz",
+    "entities": [
+      {"type": "point", "at": [-20.0, -15.0], "fixed": true, "id": "p1"},
+      {"type": "point", "at": [-10.0, -13.0], "fixed": true, "id": "p2"},
+      {"type": "point", "at": [0.0, -15.0], "fixed": true, "id": "p3"},
+      {"type": "point", "at": [10.0, -17.0], "fixed": true, "id": "p4"},
+      {"type": "point", "at": [20.0, -15.0], "fixed": true, "id": "p5"},
+      {"type": "fitted_spline", "points": ["p1", "p2", "p3", "p4", "p5"], "id": "c6"}]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "split_face", "body": "F1.b0", "faces": ["F1:side0"],
+    "tool": {"sketch": "F2", "curves": ["c6"]}}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "volume": 21205.750411731104, "tolerance": 1e-6, "has_face": "F1:side0#1",
+    "has_edge": "E{F1:side0#0|F1:side0#1}"}},
+
+  {"comment": "Before: the fixed-edges draft takes straight edges only."},
+  {"preview": {"cmd": "add_feature", "def": {"type": "draft", "body": "F1.b0", "faces": ["F1:side0#0"],
+    "plane": "xy", "angle": 0.08726646259971647, "fixed_edges": ["E{F1:side0#0|F1:side0#1}"]}},
+    "error_contains": "must be straight"},
+
+  {"comment": "Draft1 from the parting line."},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "draft", "body": "F1.b0", "plane": "xy",
+    "angle": 0.08726646259971647, "parting_edges": ["E{F1:side0#0|F1:side0#1}"]}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 20297.0, "tolerance": 0.01, "has_face": "F1:side0#0"}},
+  {"expect": {"body": "F1.b0", "has_face": "F1:side0#1", "has_edge": "E{F1:side0#0|F1:side0#1}"}},
+  {"expect": {"body": "F1.b0", "has_face": "F1:top"}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0"], "intersections": false},
+    "result": {"bodies": [{"valid": true}]}}}
+]

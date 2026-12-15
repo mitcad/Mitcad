@@ -12,7 +12,10 @@
 # - failed (exit 1, a status that the test's own trap runs a passing
 #   command after, a TERM signal): the log kept in /tmp with its path
 #   printed, or with MITCAD_UI_LOG_DIR copied there (each instance's as
-#   <name>.<instance>.app.log) and gone from /tmp.
+#   <name>.<instance>.app.log) and gone from /tmp;
+# - a crash report in the test's data folder (mitcad#4881): a failed test's
+#   copied into MITCAD_UI_LOG_DIR as <name>.crash, or its stack printed
+#   without that folder; a passed test's not kept.
 #
 # Usage: tools/check-ui-test-logs.sh [DIR]
 #   its scratch files in DIR, overwritten by each run (default
@@ -52,9 +55,18 @@ case $CASE in
     ;;
 esac
 case $CASE in
-  pass | pass-instances) exit 0 ;;
+  *-crash)
+    # A crash report where the app's crash handler writes it: the test's
+    # own data folder, which ui_cleanup removes.
+    mkdir -p "$XDG_DATA_HOME/MitCad/MitCad/crashes"
+    printf 'signal: SIGSEGV\nstack:\nframe one\nactions:\nend\n' \
+      > "$XDG_DATA_HOME/MitCad/MitCad/crashes/crash-1-2.crash"
+    ;;
+esac
+case $CASE in
+  pass | pass-instances | pass-crash) exit 0 ;;
   pass-own-trap) trap 'false; ui_cleanup' EXIT; exit 0 ;;
-  fail | fail-instances) exit 1 ;;
+  fail | fail-instances | fail-crash) exit 1 ;;
   fail-own-trap) trap 'true; ui_cleanup' EXIT; exit 3 ;;
   fail-term) kill -TERM $$; sleep 5; exit 0 ;;
 esac
@@ -124,9 +136,26 @@ for case in fail fail-instances; do
   fi
 done
 
+# A failed test's crash reports (mitcad#4881): with a log folder copied
+# there as <name>.crash, its place printed; without one their stack printed,
+# as the data folder is removed. A passed test's are not kept.
+rm -f "$WORK/kept/logs-child.crash"
+run pass-crash "$WORK/kept"
+expect_gone "pass-crash (with a log folder)"
+[ ! -e "$WORK/kept/logs-child.crash" ] || fail "pass-crash: a passed test's crash report is kept"
+run fail-crash "$WORK/kept"
+expect_gone "fail-crash (with a log folder)"
+grep -qxF "frame one" "$WORK/kept/logs-child.crash" 2> /dev/null ||
+  fail "fail-crash: the crash report is not in the log folder"
+grep -qxF "the crash report: $WORK/kept/logs-child.crash" "$WORK/out" ||
+  fail "fail-crash: the kept crash report's place is not printed"
+run fail-crash
+expect_kept "fail-crash"
+grep -qxF "frame one" "$WORK/out" || fail "fail-crash: without a log folder the crash's stack is not printed"
+
 if [ "$failures" != 0 ]; then
   echo "$failures check(s) failed; the last case's output:"
   cat "$WORK/out"
   exit 1
 fi
-echo "ok   the UI test library leaves no log of a passed test in /tmp and keeps a failed test's"
+echo "ok   the UI test library leaves no log of a passed test in /tmp and keeps a failed test's, and its crash reports"

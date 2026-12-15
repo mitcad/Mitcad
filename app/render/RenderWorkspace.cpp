@@ -12,6 +12,7 @@
 #include <QAbstractSpinBox>
 #include <QButtonGroup>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QFileInfo>
@@ -596,7 +597,11 @@ void RenderWorkspace::buildActions() {
                     tr("The next pick in the view gives its appearance to paint others with"));
   m_pickUp->setCheckable(true);
   m_paintButton = button(m_paint, QStringLiteral("renderPaint"));
-  m_pickUpButton = button(m_pickUp, QStringLiteral("renderPickUp"));
+  // The buttons whose names are longer than the room under an icon in
+  // some languages take a short label of the toolbar's (mitcad#4842); the
+  // group's menu keeps the name.
+  m_pickUpButton =
+      button(m_pickUp, QStringLiteral("renderPickUp"), QCoreApplication::translate("RibbonLabel", "Pick Up"));
   auto* lookMenu = new QMenu(m_actions);
   lookMenu->addAction(m_paint);
   lookMenu->addAction(m_pickUp);
@@ -612,7 +617,8 @@ void RenderWorkspace::buildActions() {
     kinds->addAction(renderLightTypeName(type), this, [this, type] { m_environment->addLight(type); });
   }
   addLight->setMenu(kinds);
-  m_addLight = button(addLight, QStringLiteral("renderAddLight"), QString(), true);
+  m_addLight =
+      button(addLight, QStringLiteral("renderAddLight"), QCoreApplication::translate("RibbonLabel", "Add Light"), true);
   QAction* reset = action(QStringLiteral("render-reset-environment"), tr("Reset Environment"),
                           tr("The default environment: the studio, shadows on the ground"));
   m_resetEnvironment = button(reset, QStringLiteral("renderResetEnvironment"), tr("Reset"));
@@ -633,9 +639,10 @@ void RenderWorkspace::buildActions() {
       action(QStringLiteral("render-look-through"), tr("Look Through"), tr("The view takes the chosen shot's camera"));
   update->setEnabled(false);
   through->setEnabled(false);
-  m_saveShot = button(save, QStringLiteral("renderSaveShot"));
+  m_saveShot = button(save, QStringLiteral("renderSaveShot"), QCoreApplication::translate("RibbonLabel", "Save Shot"));
   m_updateShot = button(update, QStringLiteral("renderUpdateShot"), tr("Update"));
-  m_lookThrough = button(through, QStringLiteral("renderLookThrough"));
+  m_lookThrough =
+      button(through, QStringLiteral("renderLookThrough"), QCoreApplication::translate("RibbonLabel", "Look Through"));
   auto* frameMenu = new QMenu(m_actions);
   frameMenu->addAction(save);
   frameMenu->addAction(update);

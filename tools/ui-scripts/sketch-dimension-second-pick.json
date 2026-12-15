@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-dimension-beside-pointer.mitcad-ui (mitcad#4792): Sketch1 on XY holds a profile 30 mm tall, 40 mm wide, rounded on the left by an arc about (0, 15) of radius 15 from (0, 30) to (0, 0) through (-15, 15), a line across the profile from (12, 0) to (12, 30) and a hole of diameter 15 about (28, 15). The line's length preview must not hide the arc beside it, which a click takes as the second pick."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [40, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [40, 0], "end": [40, 30]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [40, 30], "end": [0, 30]},
+  {"cmd": "sketch.arc", "sketch": "F1", "mode": "center", "center": [0, 15], "start": [0, 30], "end": [0, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [12, 0], "end": [12, 30]},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [28, 15], "diameter": 15}
+]

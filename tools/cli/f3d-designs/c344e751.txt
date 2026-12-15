@@ -10,3 +10,5 @@
 # longer has were left out: one item partial, the joints on fixed
 # frames. All parametric now; the file stores no bodies of its own.
 parametric: #1,#3,#4,#5,#8,#10,#11,#13,#14,#16
+check memory: 2494
+check time: 27

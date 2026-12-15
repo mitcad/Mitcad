@@ -1,0 +1,43 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solid (BRepOffset_MakeOffset::MakeMissingWalls): the seam of a wall
+made by thrusections from a closed edge gets its real tolerance (mitcad#4764,
+follow-up of mitcad#4657).
+
+Patch 4372's huge extrusion of a closed spline (1000 tall, about 2400 long),
+its top edge rounded 130, shelled 64 inside with the top removed (Skin,
+tolerance 1e-6, either join) came out of the right volume but not valid:
+BRepCheck_InvalidCurveOnClosedSurface and BRepCheck_InvalidSameParameterFlag
+on the seam of patch 2462's strip under the top (the wall from the
+rounding's top edge down to its offset), BRepCheck_UnorientableShape on the
+solid. MakeMissingWalls builds that wall by thrusections between the edge's
+curve and its offset's (GeomFill_Generator, a rational B-spline surface of
+1367 x 2 poles) and gives the seam the lines at both ends of the surface's
+u range, its 3D curve the iso at the first, tolerance 1e-7 and the
+same-parameter flag set, so BRepLib::SameParameter of the new face skipped
+it. The rounding's top edge is closed only within its tolerance (1e-5), and
+the surface's isos at both ends lie 1.015e-6 apart on this body (on the
+same body 25 or 1 tall well under 1e-7). The flag is cleared now, as patch
+4591 does for the cylinder or cone wall's seam, and BRepLib::SameParameter
+gives the seam the tolerance it measures (1.02e-6 here; 1e-7 as before on
+the smaller bodies): one valid solid of 572455697.7 mm3 with both joins.
+Tests: third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4764.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 83a2cc5e..20a262ef 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -8665,6 +8665,12 @@ void BRepOffset_MakeOffset::MakeMissingWalls(
+           aLine2d2     = new Geom2d_Line(gp_Pnt2d(UonV1, 0.), gp_Dir2d(gp_Dir2d::D::Y));
+           if (E3.IsSame(E4))
+           {
++            // (mitcad#4764) The seam is checked as the other sides are
++            // (BRepLib::SameParameter below): the surface runs from the
++            // edge's curve, closed only within its tolerance, and its iso
++            // lines at both ends lie that far apart (a micrometre on a body
++            // 2.4 m long), which a seam of 1e-7 did not cover.
++            BB.SameParameter(E3, false);
+             BB.UpdateEdge(E3, aLine2d, aLine2d2, theSurf, Loc, Precision::Confusion());
+             occ::handle<Geom_Curve> BSplC34 = theSurf->UIso(Uf);
+             BB.UpdateEdge(E3, BSplC34, Precision::Confusion());

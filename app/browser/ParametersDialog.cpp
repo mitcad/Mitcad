@@ -17,6 +17,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -89,6 +90,7 @@
 #include "../framework/WindowStyle.hpp"
 #include "../platform/MacParameters.hpp"
 #include "../platform/NativeDialogs.hpp"
+#include "../platform/NativeInlineEditor.hpp"
 #include "../platform/MacDialogs.hpp"
 #include "../forms/FormPropertiesDialog.hpp"
 #include "../forms/ParameterForm.hpp"
@@ -1398,8 +1400,8 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
     afterEventWhenIdle(m_host, this, [this, command] { runFormCommand(command); });
   });
   m_form->setEmptyText(
-      tr("No published parameters yet. Click a parameter's ★ in the User Parameters or Model Parameters tab to put "
-         "it on the form."));
+      tr("No published parameters yet. Click a parameter's ★ in the User Parameters tab to put it on the form. A "
+         "model parameter is moved to User Parameters first."));
   // The form keeps a form's width at the left itself (ParameterForm::kWidth):
   // its fields stay near their labels, and its controls' width does not
   // follow what the fields hold.
@@ -1497,6 +1499,26 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   connect(m_tabs, &QTabWidget::currentChanged, this, &ParametersDialog::tabShown);
   // A tab dragged to another place (mitcad#4492): the order kept.
   connect(m_tabs->tabBar(), &QTabBar::tabMoved, this, [this] { saveTabOrder(); });
+#ifdef Q_OS_MACOS
+  // The next and the previous tab by macOS's own keys (mitcad#4658):
+  // Command+Shift+] and [ (Command+} and Command+{) and Control+Tab and
+  // Control+Shift+Tab. The tab widget's own Ctrl+Tab is Command+Tab on
+  // macOS, which the system keeps for switching applications, and macOS
+  // has no Alt+letter keys for the tabs.
+  const auto stepTab = [this](int step) {
+    const int count = m_tabs->count();
+    m_tabs->setCurrentIndex((m_tabs->currentIndex() + step + count) % count);
+  };
+  auto* nextTab = new QAction(this);
+  nextTab->setShortcuts({QKeySequence(Qt::CTRL | Qt::Key_BraceRight), QKeySequence(Qt::META | Qt::Key_Tab)});
+  connect(nextTab, &QAction::triggered, this, [stepTab] { stepTab(1); });
+  addAction(nextTab);
+  auto* previousTab = new QAction(this);
+  previousTab->setShortcuts(
+      {QKeySequence(Qt::CTRL | Qt::Key_BraceLeft), QKeySequence(Qt::META | Qt::SHIFT | Qt::Key_Backtab)});
+  connect(previousTab, &QAction::triggered, this, [stepTab] { stepTab(-1); });
+  addAction(previousTab);
+#endif
   // The table's pane on the parameter tab shown first, or on User
   // Parameters while another tab is first.
   showParameterPage(m_tabs->currentWidget() == m_modelPage ? m_modelPage : m_userPage);
@@ -1533,7 +1555,22 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
                               .arg(on ? QStringLiteral("on") : QStringLiteral("off"),
                                    shown.isEmpty() ? QStringLiteral("none") : shown.join(QStringLiteral(", ")));
   });
+  // A single click's parameter into the sketch's value field waits for the
+  // time of a double-click (mitcad#4577).
+  m_rowInsert = new QTimer(this);
+  m_rowInsert->setSingleShot(true);
+  connect(m_rowInsert, &QTimer::timeout, this, &ParametersDialog::insertClickedRow);
+  TestSync::watch(m_rowInsert); // UI tests wait for the name to go in
   connect(m_table, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int column) {
+    // A double-click keeps its own action: its first click's parameter
+    // goes into no value field (mitcad#4577).
+    if (m_rowInsert->isActive()) {
+      m_rowInsert->stop();
+      qDebug().noquote() << QStringLiteral("Parameter row %1 not inserted: a double-click").arg(m_rowInsertName);
+    }
+    m_rowInsertName.clear();
+    m_rowInsertField = nullptr;
+    m_lastDoubleClick = QDateTime::currentMSecsSinceEpoch();
     // A section's row opens and closes (the tree does not on a
     // double-click, which renames a group row, mitcad#2180).
     if (item != nullptr && item->data(kName, kNameRole).toString().isEmpty() &&
@@ -1558,11 +1595,16 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
       edit(item, column);
     }
   });
+  // A parameter's row into the sketch's value field that has the keyboard
+  // (mitcad#4577).
+  connect(m_table, &QTreeWidget::itemClicked, this, &ParametersDialog::rowClicked);
   // A slow second click on a user parameter's Name renames it, as a
   // Browser row (mitcad#3412): not a group's, a section's or the empty
-  // row's, nor a model parameter's, nor the open panel's own parameter.
-  static_cast<ParameterTable*>(m_table)->setSlowRename([](const QTreeWidgetItem* item) {
-    return !item->data(kName, kNameRole).toString().isEmpty() &&
+  // row's, nor a model parameter's, nor the open panel's own parameter;
+  // nor while a sketch's value field waits for a parameter's row
+  // (mitcad#4577: the click puts it in).
+  static_cast<ParameterTable*>(m_table)->setSlowRename([this](const QTreeWidgetItem* item) {
+    return rowInsertTarget() == nullptr && !item->data(kName, kNameRole).toString().isEmpty() &&
            item->data(kName, kKindRole).toString() == QStringLiteral("user") &&
            !item->data(kName, kNewRowRole).toBool() && !item->data(kName, kHeldRole).toBool() &&
            item->flags().testFlag(Qt::ItemIsEditable);
@@ -1666,6 +1708,14 @@ QTreeWidgetItem* ParametersDialog::addRow(QTreeWidgetItem* parent, const QJsonOb
   if (user) {
     row->setCheckState(kFavorite, isPublished(parameter) ? Qt::Checked : Qt::Unchecked);
     row->setToolTip(kFavorite, tr("Published: on the design's form"));
+  } else if (!reference) {
+    // Why a model parameter's row has no star, and the way to one
+    // (mitcad#4788, GitHub mitcad/Mitcad#1640): its context menu's Move to
+    // User Parameters.
+    row->setToolTip(kFavorite,
+                    tr("Only user parameters are published: move it to User Parameters first (its context menu)"));
+  } else {
+    row->setToolTip(kFavorite, tr("Only user parameters are published"));
   }
   const QStringList uses = parameter.value(QStringLiteral("dependencies")).toVariant().toStringList();
   if (!uses.isEmpty()) {
@@ -1851,6 +1901,7 @@ void ParametersDialog::markOption(QTreeWidgetItem* row, const QJsonObject& param
 // commits as it loses the focus, and the table's selection changes as its
 // rows go, which must not reach the dialog any more.
 ParametersDialog::~ParametersDialog() {
+  m_rowInsert->stop(); // no parameter's row into a field after the window (mitcad#4577)
   static_cast<ParameterTable*>(m_table)->detach();
   m_table->selectionModel()->disconnect(this);
   m_table->model()->disconnect(this);
@@ -3898,6 +3949,40 @@ QStringList ParametersDialog::selectedUserParameters() const {
   return names;
 }
 
+QStringList ParametersDialog::selectedModelParameters() const {
+  QStringList names;
+  for (QTreeWidgetItemIterator it(m_table); *it != nullptr; ++it) {
+    const QString name = (*it)->data(kName, kNameRole).toString();
+    if ((*it)->isSelected() && (*it)->data(kName, kKindRole).toString() == QStringLiteral("model") &&
+        !names.contains(name)) {
+      names << name;
+    }
+  }
+  return names;
+}
+
+// Move to User Parameters (mitcad#4788): the model makes each a user
+// parameter with its name, expression and value, which its feature or
+// sketch then uses, in one undo step; a parameter more than one value uses
+// is refused in its words, with nothing moved.
+void ParametersDialog::moveToUserParameters(const QStringList& names) {
+  if (names.isEmpty()) {
+    return;
+  }
+  if (m_host.runParameterCommand({{QStringLiteral("cmd"), QStringLiteral("move_to_user_parameters")},
+                                  {QStringLiteral("names"), QJsonArray::fromStringList(names)}})) {
+    setMessage(QString());
+    m_select = names.first();
+    qDebug().noquote() << QStringLiteral("Parameters moved to User Parameters: %1")
+                              .arg(names.join(QStringLiteral(", ")));
+  } else {
+    const QString problem = mitcad::modelMessage(m_host.lastError());
+    setMessage(problem);
+    qDebug().noquote() << QStringLiteral("Parameters move to User Parameters refused: %1").arg(problem);
+  }
+  refresh();
+}
+
 QString ParametersDialog::selectedGroup(bool ofParameter) const {
   const QTreeWidgetItem* item = m_table->currentItem();
   if (item == nullptr) {
@@ -4194,7 +4279,34 @@ void ParametersDialog::showContextMenu(const QPoint& at) {
   } else if (const QString name = item->data(kName, kNameRole).toString(); !name.isEmpty()) {
     // A model parameter's row, automatic or named, or a driven dimension's
     // measured value: its uses in the design, read-only (mitcad#3112).
-    m_table->setCurrentItem(item);
+    if (!item->isSelected() || item->data(kName, kKindRole).toString() != QStringLiteral("model")) {
+      m_table->setCurrentItem(item);
+    }
+    // A model parameter, a feature's or a sketch dimension's, moved to the
+    // user parameters with its name, expression and value, the selected
+    // ones together, one undo step (mitcad#4788, GitHub
+    // mitcad/Mitcad#1640); disabled while the open panel holds one.
+    if (item->data(kName, kKindRole).toString() == QStringLiteral("model")) {
+      const QStringList names = selectedModelParameters();
+      QString held;
+      for (QTreeWidgetItemIterator it(m_table); *it != nullptr && held.isEmpty(); ++it) {
+        const QString each = (*it)->data(kName, kNameRole).toString();
+        if ((*it)->data(kName, kHeldRole).toBool() && names.contains(each)) {
+          held = m_scope.holdReason(each);
+        }
+      }
+      const QString text = names.size() == 1 ? tr("Move %1 to User Parameters").arg(names.first())
+                                             : tr("Move %n Parameter(s) to User Parameters", nullptr,
+                                                  static_cast<int>(names.size()));
+      QAction* move = add(&menu, text, held.isEmpty(), [this, names] { moveToUserParameters(names); });
+      if (held.isEmpty()) {
+        entries << text;
+      } else {
+        move->setToolTip(held);
+        menu.setToolTipsVisible(true);
+        entries << QStringLiteral("%1 (disabled)").arg(text);
+      }
+    }
     add(&menu, tr("Where Used…"), true, [this, name] { openWhereUsed(m_table->viewport(), {name}); });
     entries << tr("Where Used…");
   } else {
@@ -4789,8 +4901,10 @@ void ParametersDialog::tabShown(int index) {
     refreshForm(); // the form as it is now (mitcad#2691)
   }
   // The keys go to the tab's table or grid, unless the search opened the
-  // tab: the keyboard stays in Search (mitcad#4492).
-  if (!m_searching) {
+  // tab: the keyboard stays in Search (mitcad#4492), or the arrow keys
+  // moved through the focused tab row: it keeps the keyboard for the
+  // next arrow (mitcad#4658).
+  if (!m_searching && !m_tabs->tabBar()->hasFocus()) {
     if (shown == m_tablesPage) {
       m_tablesPage->takeFocus();
     } else if (parameters) {
@@ -4922,6 +5036,88 @@ void ParametersDialog::showEvent(QShowEvent* event) {
   // The places again on each opening, also when they are as they were.
   m_logged.clear();
   QTimer::singleShot(0, this, &ParametersDialog::logLayout);
+}
+
+} // namespace mitcad
+
+namespace mitcad {
+
+QLineEdit* ParametersDialog::rowInsertTarget() const {
+  // The design's window, this window's parent: the widget that has its
+  // keyboard, also while this window has the application's (a field keeps
+  // its caret and selection then). A document's window inside a document
+  // frame is no window of its own, and the frame's other designs are
+  // hidden (mitcad#1172): a field of theirs is not shown.
+  const QWidget* home = parentWidget();
+  if (home == nullptr) {
+    return nullptr;
+  }
+  auto* edit = qobject_cast<QLineEdit*>(home->focusWidget());
+  const ParameterField* field = ParameterField::of(edit);
+  if (field == nullptr || !field->options().rowInsert || !edit->isVisible() || !edit->isEnabled() ||
+      edit->isReadOnly()) {
+    return nullptr;
+  }
+  return edit;
+}
+
+void ParametersDialog::rowClicked(QTreeWidgetItem* item, int column) {
+  if (item == nullptr) {
+    return;
+  }
+  // A parameter's row: not a section's, a group's, a grouped view's
+  // heading or the new row, nor its controls (the ★, Strict, the slider,
+  // the delete button), nor a click that extends the selection.
+  const QString name = item->data(kName, kNameRole).toString();
+  const Qt::KeyboardModifiers held = QApplication::keyboardModifiers();
+  if (name.isEmpty() || item->data(kName, kNewRowRole).toBool() ||
+      !item->data(kName, kHeadingRole).toString().isEmpty() || column == kFavorite || column == kStrict ||
+      column == kSlider || column == kDelete || held.testFlag(Qt::ControlModifier) ||
+      held.testFlag(Qt::ShiftModifier) || held.testFlag(Qt::MetaModifier)) {
+    return;
+  }
+  // The release that ends a double-click, where it counts as a click too.
+  if (m_lastDoubleClick >= 0 &&
+      QDateTime::currentMSecsSinceEpoch() - m_lastDoubleClick < QApplication::doubleClickInterval()) {
+    return;
+  }
+  QLineEdit* target = rowInsertTarget();
+  if (target == nullptr) {
+    return; // only selected, as before
+  }
+  m_rowInsertName = name;
+  m_rowInsertField = target;
+  qDebug().noquote() << QStringLiteral("Parameter row %1 clicked for %2")
+                            .arg(name, ParameterField::of(target)->options().label);
+  m_rowInsert->start(QApplication::doubleClickInterval());
+}
+
+void ParametersDialog::insertClickedRow() {
+  const QString name = std::exchange(m_rowInsertName, QString());
+  const QPointer<QLineEdit> clicked = std::exchange(m_rowInsertField, QPointer<QLineEdit>());
+  if (name.isEmpty()) {
+    return;
+  }
+  // The field the click was for, still the one with the keyboard: not one
+  // closed meanwhile, nor another one (another tool, another design).
+  QLineEdit* target = rowInsertTarget();
+  if (clicked.isNull() || target != clicked.data()) {
+    qDebug().noquote() << QStringLiteral("Parameter row %1 not inserted: the value field closed").arg(name);
+    return;
+  }
+  const QString problem = ParameterField::of(target)->insertFromParameterRow(name);
+  if (!problem.isEmpty()) {
+    // The field left as it was; why, under the table.
+    m_rowInsertMessage = problem;
+    setMessage(problem);
+    return;
+  }
+  if (!m_rowInsertMessage.isEmpty() && m_message->text() == m_rowInsertMessage) {
+    setMessage(QString());
+  }
+  m_rowInsertMessage.clear();
+  // The AppKit frontend's editor that stands in for the field.
+  focusNativeInlineEditor(target);
 }
 
 } // namespace mitcad

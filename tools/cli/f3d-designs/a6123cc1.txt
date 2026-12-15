@@ -15,12 +15,43 @@
 # were cut before one was lengthened; every reading of them that closes
 # the loop selects the same regions, so its profile is read (mitcad#4545).
 # #18's loop runs along two curves the sketch no longer has: no reading
-# closes without them, and its regions are inferred (mitcad#4267).
-# The replay matches the stored body (169 faces, within 7e-5 mm), but its
-# volume is 1.5e-5 larger: the rim's two roundings (#24, #25) each leave
-# more material than the file's (0.24 and 0.14 mm3), also when run on the
-# file's own state before them, while their new faces lie on the file's
-# within the import's 0.01 mm (mitcad#4545).
+# closes without them, and its regions are inferred (mitcad#4267). The
+# design stream keeps nothing of those curves to read them from: their
+# objects were deleted with them and nothing refers to them any more;
+# their ids remain only in the extrusion's loop list and in the keys of
+# its side face names, which hold ids and no geometry (mitcad#4608). The
+# gaps are closed with lines, and the result matches the file's state.
+# The replay matches the stored body (169 faces, within 7e-5 mm). The
+# lid's outline has corner arcs that cross its sides at 2.1 degrees
+# instead of touching them; the rim's two roundings (#24, #25) are one
+# chain each, and their pieces used to overlap by a wedge at each of those
+# vertices, the volume measured 1.5e-5 larger (mitcad#4545, mitcad#4607).
+# They meet where their surfaces cross now (port patch 4665): the final
+# body's volume is 9.9e-7 below the file's (24873.376 against 24873.400
+# mm3, 169 faces as the file's; the import lab on dev, mitcad#4722). A row
+# without a volume tolerance checks no volume at all, so the tolerance
+# below is the usual 1e-5, not the 2e-5 the overlap needed.
+# On dev of 14.12.2026 (the bundle checks of the parts finishing) the last
+# item, the rounding of 1.5 along the top rim's four straight edges (#45),
+# ends wrongly where one of them meets the rim's rounding of 0.5 beside a
+# bead: an edge left 1.67 mm off its faces, the final volume 5.3e-5 below
+# the file's and its surface up to 0.0136 mm from the file's (mitcad#4837).
+# On the file's own body before that item the geometry kernel builds the
+# file's result (the OCCT lab on dev's port chain: 169 faces, the volume
+# within 3.4e-10, every edge within 1e-4 mm). On the replay's body (its
+# dump of 15.12.2026) the kernel's rounding alone leaves the widened edge,
+# whatever the edges' order or the body's tolerances. At that end the two
+# bodies agree to 1e-15 mm. Only the rim rounding's cylinder frame differs
+# there (the replay's seam on its contact with the top, the file's turned
+# 45 degrees). The bundle checks passed with the
+# row up to the dev before mitcad#4841 and fail since: the first
+# definition's 25 new faces each lie within 0.01 mm of the file's, so it
+# was taken without a closer definition looked for. A result with an edge
+# wider than the geometric tolerance is no longer on its state
+# (mitcad#4837), and the import looks on as before. The limits below stay
+# as they are.
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#26,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36,#37,#38,#39,#40,#41,#42,#43,#44,#45
 inferred: #18
-volume tolerance: 2e-5
+volume tolerance: 1e-5
+replay matches: yes
+check time: 6

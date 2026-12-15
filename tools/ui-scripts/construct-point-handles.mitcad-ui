@@ -1,0 +1,308 @@
+# SPDX-License-Identifier: MIT
+# Drag handles of construction points and coordinate systems (mitcad#4639,
+# GitHub mitcad/Mitcad#1524) on construct-point-handles.json: Sketch1's
+# two lines c1 from (0, -30) to (60, -30) and c4 on to (60, -70), 100 mm;
+# Point1 (F2) a quarter along them, at (25, -30, 0); Point2 (F3) at
+# (40, 20, 10); CoordinateSystem1 (F4) on Point2, Offset 4 mm, Angle 90 deg
+# (its X along +Y); Point3 (F5) 5 mm along CoordinateSystem1's X.
+# Sketch1's light bulb is on, so step 2 can click its curves (Point1
+# uses it, which would hide it).
+#   1. Point1 opened for edit: the path's ends are marked "Distance 0" and
+#      "Distance 1"; the Distance is an arrow from the point along the
+#      path (+x), which dragged towards its head moves the point along
+#      the path and the Distance with it. OK keeps it there.
+#   2. Point Along Path on c1 and c4 clicked in the view: the arrow at
+#      Distance 0.5, (50, -30, 0); dragged back, the point moves back
+#      along the path. OK adds it there.
+#   3. Points from Coordinates: X, Y and Z arrows in the axes' colors at
+#      the row's point; the X arrow dragged changes the row's X and the
+#      preview. A second row: the handles go to it; its Y arrow dragged.
+#      Its first row's field clicked: the handles go back there. OK adds
+#      both points.
+#   4. Point3 opened for edit: its X arrow points along
+#      CoordinateSystem1's X (+y), dragged it changes X. OK keeps it.
+#   5. Coordinate System on Point2: a ring about Z for Angle and an arrow
+#      along Z for Offset; each dragged changes its field and the preview.
+#      OK adds it turned and moved up.
+#   6. CoordinateSystem1 opened for edit: its Offset arrow and its Angle
+#      ring dragged. OK keeps them.
+# Run by tools/ui-construct-point-handles-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+mark
+command view.top
+wait-log '^Camera direction 0 0 -1 up 0 1 0 ' 30
+command view.fit
+wait-idle 30
+
+# 1. Point1 for edit: the path's ends marked, the Distance arrow along the
+# path where the point stands.
+mark
+context-menu-logged '^Timeline Point1 at ' 'Edit Feature'
+wait-log '^Preview Point Along Path: ok' 60
+wait-idle 60
+wait-log '^Preview marker Point Along Path Distance 0 world ' 30
+wait-log '^Preview marker Point Along Path Distance 1 world ' 30
+wait-log '^Arrow direction Point Along Path distance[.]0: 1[.]000,0[.]000,0[.]000$' 30
+capture hx '^Handle world Point Along Path distance[.]0: origin ([-0-9.e+]+),'
+capture hy '^Handle world Point Along Path distance[.]0: origin [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${hx} 25 0 0.001
+expect-near ${hy} -30 0 0.001
+capture ex '^Preview marker Point Along Path Distance 1 world ([-0-9.e+]+),'
+capture ey '^Preview marker Point Along Path Distance 1 world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${ex} 60 0 0.001
+expect-near ${ey} -70 0 0.001
+screenshot '${MITCAD_TEST_WORK}/point-along-path-edit.png'
+mark
+drag-from '^Arrow head Point Along Path distance[.]0 at ' 80 0
+wait-log '^Manipulator Point Along Path distance dragged to ' 30
+capture along '^Manipulator Point Along Path distance dragged to ([-0-9.e+]+)$'
+expect-less 0.26 ${along}
+expect-less ${along} 1.000001
+wait-log '^Preview Point Along Path: ok' 60
+wait-idle 60
+capture px '^Preview datum in the design: point [(]([-0-9.e+]+), '
+capture py '^Preview datum in the design: point [(][-0-9.e+]+, ([-0-9.e+]+), '
+expect-less 25.5 ${px}
+expect-near ${py} -30 0 0.001
+expect-input-text distance '^0[.][0-9]+$|^1$'
+mark
+button '^OK$'
+wait-log '^Edited F2$' 60
+wait-idle 30
+capture-model-number x '{"query":"datum","uid":"F2"}' point.0
+expect-less 25.5 ${x}
+
+# 2. A new Point Along Path on c1 and c4: the arrow at Distance 0.5,
+# dragged back along the path.
+mark
+command construct.point_along_path
+wait-log '^Command Point Along Path started' 30
+wait-idle
+wait-log '^Sketch entity F1/c1 at ' 30
+wait-log '^Sketch entity F1/c4 at ' 30
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Point Along Path Path: 1 sketch curve' 30
+wait-idle 60
+mark
+click-logged '^Sketch entity F1/c4 at '
+wait-log '^Point Along Path Path: 2 sketch curves' 30
+wait-log '^Preview Point Along Path: ok' 60
+wait-idle 60
+wait-log '^Arrow direction Point Along Path distance[.]0: 1[.]000,0[.]000,0[.]000$' 30
+capture hx '^Handle world Point Along Path distance[.]0: origin ([-0-9.e+]+),'
+expect-near ${hx} 50 0 0.001
+mark
+drag-from '^Arrow head Point Along Path distance[.]0 at ' -80 0
+wait-log '^Manipulator Point Along Path distance dragged to ' 30
+capture along '^Manipulator Point Along Path distance dragged to ([-0-9.e+]+)$'
+expect-less ${along} 0.49
+expect-less -0.000001 ${along}
+wait-log '^Preview Point Along Path: ok' 60
+wait-idle 60
+capture px '^Preview datum in the design: point [(]([-0-9.e+]+), '
+expect-less ${px} 49.5
+mark
+button '^OK$'
+wait-log '^Added Point Along Path as F[0-9]+$' 60
+capture made '^Added Point Along Path as (F[0-9]+)$'
+wait-idle 30
+capture-model-number x '{"query":"datum","uid":"${made}"}' point.0
+expect-less ${x} 49.5
+
+# 3. Points from Coordinates: arrows at the row's point along the origin's
+# axes, in the axes' colors; the edited row's only.
+mark
+command construct.points_coordinates
+wait-log '^Command Points from Coordinates started' 30
+wait-log '^Panel Points from Coordinates input points[.]0[.]x at ' 30
+wait-log '^Panel Points from Coordinates add points at ' 30
+wait-idle
+type-in '^Panel Points from Coordinates input points[.]0[.]x at ' '10 mm'
+type-in '^Panel Points from Coordinates input points[.]0[.]y at ' '-10 mm'
+mark
+type-in '^Panel Points from Coordinates input points[.]0[.]z at ' '1 mm'
+wait-log '^Preview Points from Coordinates: ok' 30
+wait-idle 30
+wait-log '^Arrow direction Points from Coordinates points[.]0[.]x: 1[.]000,0[.]000,0[.]000$' 30
+wait-log '^Arrow direction Points from Coordinates points[.]0[.]y: 0[.]000,1[.]000,0[.]000$' 30
+expect-ever '^Handle world Points from Coordinates points[.]0[.]x: .*, color AxisX$'
+expect-ever '^Handle world Points from Coordinates points[.]0[.]y: .*, color AxisY$'
+# Each arrow's knob at the point.
+capture kx '^Handle world Points from Coordinates points[.]0[.]x: origin [^ ]+, knob ([-0-9.e+]+),'
+capture ky '^Handle world Points from Coordinates points[.]0[.]x: origin [^ ]+, knob [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${kx} 10 0 0.001
+expect-near ${ky} -10 0 0.001
+screenshot '${MITCAD_TEST_WORK}/points-from-coordinates-new.png'
+mark
+drag-from '^Arrow head Points from Coordinates points[.]0[.]x at ' 60 0
+wait-log '^Manipulator Points from Coordinates points[.]0[.]x dragged to ' 30
+capture dragged '^Manipulator Points from Coordinates points[.]0[.]x dragged to ([-0-9.e+]+)$'
+expect-less 10.5 ${dragged}
+wait-log '^Preview Points from Coordinates: ok' 60
+wait-idle 60
+capture px '^Preview datum in the design: point [(]([-0-9.e+]+), '
+capture py '^Preview datum in the design: point [(][-0-9.e+]+, ([-0-9.e+]+), '
+expect-near ${px} ${dragged} 0 0.001
+expect-near ${py} -10 0 0.001
+# A second row: the handles go to it.
+mark
+click-logged '^Panel Points from Coordinates add points at '
+wait-log '^Panel Points from Coordinates input points[.]1[.]x at ' 30
+wait-log '^Panel Points from Coordinates: handles in points row 2$' 30
+wait-idle 30
+type-in '^Panel Points from Coordinates input points[.]1[.]x at ' '-20 mm'
+type-in '^Panel Points from Coordinates input points[.]1[.]y at ' '30 mm'
+type-in '^Panel Points from Coordinates input points[.]1[.]z at ' '5 mm'
+wait-log '^Preview Points from Coordinates: ok' 30
+wait-idle 30
+wait-log '^Arrow direction Points from Coordinates points[.]1[.]y: 0[.]000,1[.]000,0[.]000$' 30
+capture kx '^Handle world Points from Coordinates points[.]1[.]y: origin [^ ]+, knob ([-0-9.e+]+),'
+capture ky '^Handle world Points from Coordinates points[.]1[.]y: origin [^ ]+, knob [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${kx} -20 0 0.001
+expect-near ${ky} 30 0 0.001
+mark
+drag-from '^Arrow head Points from Coordinates points[.]1[.]y at ' 0 -60
+wait-log '^Manipulator Points from Coordinates points[.]1[.]y dragged to ' 30
+capture second '^Manipulator Points from Coordinates points[.]1[.]y dragged to ([-0-9.e+]+)$'
+expect-less 30.5 ${second}
+wait-log '^Preview Points from Coordinates: ok' 60
+wait-idle 60
+# The first row's field clicked: its handles again.
+mark
+type-in '^Panel Points from Coordinates input points[.]0[.]z at ' '2 mm'
+wait-log '^Panel Points from Coordinates: handles in points row 1$' 30
+wait-log '^Preview Points from Coordinates: ok' 30
+wait-idle 30
+wait-log '^Handle world Points from Coordinates points[.]0[.]x: ' 30
+mark
+click-logged '^Panel Points from Coordinates OK at '
+wait-log '^Points from Coordinates: 2 features added as one undo step$' 60
+wait-idle 30
+capture-model-text u6 '{"query":"datums"}' name=Point5.uid
+capture-model-text u7 '{"query":"datums"}' name=Point6.uid
+capture-model-number x '{"query":"datum","uid":"${u6}"}' point.0
+expect-near ${x} ${dragged} 0 0.001
+capture-model-number y '{"query":"datum","uid":"${u7}"}' point.1
+expect-near ${y} ${second} 0 0.001
+
+# 4. Point3 for edit: its X arrow along CoordinateSystem1's X (+y).
+mark
+context-menu-logged '^Timeline Point3 at ' 'Edit Feature'
+wait-log '^Preview Points from Coordinates: ok' 60
+wait-idle 60
+wait-log '^Arrow direction Points from Coordinates points[.]0[.]x: 0[.]000,1[.]000,0[.]000$' 30
+wait-log '^Arrow direction Points from Coordinates points[.]0[.]y: -1[.]000,0[.]000,0[.]000$' 30
+capture kx '^Handle world Points from Coordinates points[.]0[.]x: origin [^ ]+, knob ([-0-9.e+]+),'
+capture ky '^Handle world Points from Coordinates points[.]0[.]x: origin [^ ]+, knob [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${kx} 40 0 0.001
+expect-near ${ky} 25 0 0.001
+mark
+drag-from '^Arrow head Points from Coordinates points[.]0[.]x at ' 0 -60
+wait-log '^Manipulator Points from Coordinates points[.]0[.]x dragged to ' 30
+capture dragged '^Manipulator Points from Coordinates points[.]0[.]x dragged to ([-0-9.e+]+)$'
+expect-less 5.5 ${dragged}
+wait-log '^Preview Points from Coordinates: ok' 60
+wait-idle 60
+capture py '^Preview datum in the design: point [(][-0-9.e+]+, ([-0-9.e+]+), '
+expect-less 25.5 ${py}
+mark
+button '^OK$'
+wait-log '^Edited F5$' 60
+wait-idle 30
+capture-model-number y '{"query":"datum","uid":"F5"}' point.1
+expect-less 25.5 ${y}
+
+# 5. A new Coordinate System on Point2: the Angle's ring about Z and the
+# Offset's arrow along it.
+mark
+command construct.coordinate_system
+wait-log '^Command Coordinate System started' 30
+wait-idle
+expect-ever '^Datum F3 at ' 30
+mark
+click-logged '^Datum F3 at '
+wait-log '^Preview Coordinate System: ok' 60
+wait-idle 60
+wait-log '^Ring centre Coordinate System angle[.]0 at ' 30
+capture cx '^Handle world Coordinate System angle[.]0: center ([-0-9.e+]+),'
+capture cy '^Handle world Coordinate System angle[.]0: center [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${cx} 40 0 0.001
+expect-near ${cy} 20 0 0.001
+screenshot '${MITCAD_TEST_WORK}/coordinate-system-new.png'
+# Angle 0 along X: the knob right of the centre in the top view; up from
+# there turns it counterclockwise about Z, the way the Angle grows.
+mark
+drag-from '^Manipulator Coordinate System angle[.]0 at ' 0 -60
+wait-log '^Manipulator Coordinate System angle dragged to ' 30
+capture turned '^Manipulator Coordinate System angle dragged to ([-0-9.e+]+)$'
+expect-less 0.05 ${turned}
+wait-log '^Preview Coordinate System: ok' 60
+wait-idle 60
+# The Offset's arrow seen from the front, along Z (up).
+mark
+command view.front
+wait-idle 30
+command view.fit
+wait-idle 30
+wait-log '^Arrow direction Coordinate System offset[.]0: 0[.]000,0[.]000,1[.]000$' 30
+mark
+drag-from '^Arrow head Coordinate System offset[.]0 at ' 0 -50
+wait-log '^Manipulator Coordinate System offset dragged to ' 30
+capture raised '^Manipulator Coordinate System offset dragged to ([-0-9.e+]+)$'
+expect-less 0.5 ${raised}
+wait-log '^Preview Coordinate System: ok' 60
+wait-idle 60
+capture pz '^Preview datum in the design: origin [(][-0-9.e+]+, [-0-9.e+]+, ([-0-9.e+]+)[)]'
+expect-less 10.5 ${pz}
+mark
+button '^OK$'
+wait-log '^Added Coordinate System as F[0-9]+$' 60
+capture frame '^Added Coordinate System as (F[0-9]+)$'
+wait-idle 30
+capture-model-number z '{"query":"datum","uid":"${frame}"}' origin.2
+expect-less 10.5 ${z}
+capture-model-number xy '{"query":"datum","uid":"${frame}"}' x_axis.1
+expect-less 0.04 ${xy}
+
+# 6. CoordinateSystem1 for edit: its Offset arrow (from the front) and its
+# Angle ring (from the top) dragged.
+mark
+context-menu-logged '^Timeline CoordinateSystem1 at ' 'Edit Feature'
+wait-log '^Preview Coordinate System: ok' 60
+wait-idle 60
+wait-log '^Arrow direction Coordinate System offset[.]0: 0[.]000,0[.]000,1[.]000$' 30
+capture oz '^Handle world Coordinate System offset[.]0: origin [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${oz} 10 0 0.001
+mark
+drag-from '^Arrow head Coordinate System offset[.]0 at ' 0 -50
+wait-log '^Manipulator Coordinate System offset dragged to ' 30
+capture raised '^Manipulator Coordinate System offset dragged to ([-0-9.e+]+)$'
+expect-less 4.5 ${raised}
+wait-log '^Preview Coordinate System: ok' 60
+wait-idle 60
+capture pz '^Preview datum in the design: origin [(][-0-9.e+]+, [-0-9.e+]+, ([-0-9.e+]+)[)]'
+expect-less 14.5 ${pz}
+mark
+command view.top
+wait-log '^Camera direction 0 0 -1 up 0 1 0 ' 30
+command view.fit
+wait-idle 30
+wait-log '^Ring centre Coordinate System angle[.]0 at ' 30
+# At 90 deg the knob is above the centre; left from there turns it on.
+mark
+drag-from '^Manipulator Coordinate System angle[.]0 at ' -60 0
+wait-log '^Manipulator Coordinate System angle dragged to ' 30
+capture turned '^Manipulator Coordinate System angle dragged to ([-0-9.e+]+)$'
+expect-less 1.62 ${turned}
+wait-log '^Preview Coordinate System: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F4$' 60
+wait-idle 30
+capture-model-number z '{"query":"datum","uid":"F4"}' origin.2
+expect-less 14.5 ${z}
+capture-model-number xx '{"query":"datum","uid":"F4"}' x_axis.0
+expect-less ${xx} -0.04
+expect-never 'Preview (Point Along Path|Points from Coordinates|Coordinate System): failed|Recompute failed|TestDriver: FAIL'

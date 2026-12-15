@@ -1,4 +1,4 @@
-# Roundings through corners where the ball stays put: 1600, 1601
+# Roundings through corners where the ball stays put: 1600, 1601, 4585
 
 mitcad#1427, a follow-up of mitcad#1398 (found among the regenerated
 rounding specs, core/import/docs/rounding-specs.md): an opening's wall
@@ -21,6 +21,12 @@ two chains meet (1601). Back to the [port's README](../README.md).
   planes that ball touches: the one's cylinder run straight on to that
   ball's section, the other cut back to it, the two meeting there as free
   ends.
+- **4585** builds the corner of two stripes of one radius R whose pieces
+  at their vertex are one ball that stays put on their common face (a
+  tube of R): the one whose piece runs the longer way keeps it, the other
+  ends at its section where its piece on the ball starts, and a patch
+  tangent to both and to their own two faces closes the corner up to a
+  point of those faces' edge.
 
 ## The case
 
@@ -122,6 +128,91 @@ ends meet (`ChFiDS_FreeBoundary`); the vertices' corners are those of the
 ends left. X, the torus's part at the corner and the edges between lie
 under the ball and go.
 
+## 4585: two stripes on one ball, a patch up to the edge of their faces
+
+mitcad#4585, a follow-up of mitcad#4549: a bar with round notches of
+radius 2 in its side, its top outline chamfered by 1.9 (a plane P along
+the side, a cone C about each notch's axis, meeting at a mitre), the
+notches' corner edges then rounded with 2 (cylinders Y whose axes lie 2
+inside the side), then the chamfer's foot rounded with 2 as tangent
+chains. At each notch corner two chains meet at the vertex V where the
+mitre meets Y: the side's (the side's edge with P, then Y's with P) and
+the notch's (the notch wall's with C, then Y's with C). The rounding's
+radius is Y's, so over Y the ball's centre stays at one point O on Y's
+axis, 2 from P and from C: both chains' pieces at V are one sphere, each a
+fan from its own contact (on P, on C) over the whole of Y's top. OCCT's
+corner of two stripes took them for pieces face to face, found no common
+point on an arc and fell to the corner of more stripes, which threw
+(LProp_NotDefined); the rounding had no result. With 1.9 (no ball staying
+put) OCCT filled the corner with a plate.
+
+The stored body after the item: the side chain's sphere over the whole of
+Y's top, bounded by the great circle from where Y meets the notch's wall
+(E) to its contact on P (Qp); the notch chain's torus running on past its
+section through O; a four-sided patch between the sphere's great circle,
+the torus, C and P, which it trims back from the mitre, its corner on the
+mitre 0.65 mm above the contacts.
+
+### 4585-chfi3d-two-roundings-meeting-on-one-resting-ball
+
+`ChFi3d_FilBuilder::PerformTwoCornerOnOneBall` (new, tried in
+`PerformTwoCorner` after `PerformTwoCornerAtRideEnd`) takes a vertex of two
+stripes of one constant radius R where:
+
+- each stripe has, among its three pieces nearest the vertex, a piece on
+  one sphere of radius R (its contact on one side one point, every point
+  of its surface R from one centre O);
+- the two centres are one, both pieces' other side is one face (the
+  common face, a cylinder of R whose axis passes through O, or a torus of
+  minor radius R whose centre circle does), their own faces differ, and
+  those two faces share an edge through the vertex (the mitre);
+- the other stripe's piece before its piece on the ball ends at a section
+  on the ball, one of its points the kept piece's point on the common
+  face (E).
+
+The stripe whose piece on the ball runs the longer way along its spine (K)
+keeps it, the pieces past it (run on beyond the vertex) dropped; the other
+(T) ends where its piece on the ball starts, that piece and those past it
+dropped. The corner is a patch (`GeomFill_ConstrainedFilling` of four
+bounds): along K's end (E to Qp) tangent to K's piece, along a curve on
+K's face from Qp to M tangent to that face, along a curve on T's face from
+M to T's contact Qc tangent to it, along T's end (Qc to E) tangent to T's
+piece. M is the point of the mitre nearest the middle of Qp and Qc (where
+the ball touches the two faces); the filling lets go of the tangency at
+M, where the two faces meet at the mitre's angle, and with it along the
+bounds that end there: the patch is tangent to T's piece (within 0.05
+degrees) and to K's where they meet, its angle to K's piece growing to
+8.5 degrees at Qp and to the faces up to 17 (C) and 63 (P) degrees, as
+the stored patch's (16 and 45 degrees to the faces, 36 to the sphere)
+does. The two curves on the
+faces are straight in their parameters; the patch's p-curves are the
+curves' projections (where the projection gives none, as on the synthetic
+bar with R 1.5, a notch of 2.5 and a chamfer of 1.5, the curves' points
+projected one by one and interpolated in the curves' parameters). The patch, its four curves and points go into the
+data structure as `PerformMoreThreeCorner` puts its plate: the stripes'
+ends shared with the patch (G1), the faces trimmed along their curves
+(oriented from the stripes' contacts they go on from), the mitre cut at M.
+Where any step does not hold, the stripes stay as they were and the corner
+goes on as before.
+
+On the replay's body before the item, OCCT alone: 13 of the design's 16
+corners where the mitre meets a cylinder Y take this corner (the others,
+by the hook at the bar's end, do not meet its conditions), each patch within 0.057 mm of the stored body's faces about the
+corner and their faces within 0.056 mm of the result's (the stored patch
+is 1.128 mm², this one 1.265: it also takes the stored torus's run past
+O), every other face about the corner within 1e-4 mm; the volume about one
+corner 5.98466 mm³ against the stored body's 5.99543. The rest of the
+design's ends (the hook at the bar's end) fail in OCCT alone with or
+without the patch, at 2 and at 1.9; MitCad's import builds them.
+
+Through MitCad's import (the import lab) the item is parametric and
+verified at its own radius: the result's signature 2.7e-5 from the stored
+state's, 28552.3646 mm³ against 28552.3730, 100 faces against 98 (the 16
+pieces of the balls as in the file, 13 patches of 1.26 mm² against the
+file's 1.128, and at the hook two faces of 1.03 mm² that the file's two
+faces of 6.11 take in). The whole design comes in parametric (14 of 14
+items), its body within 0.0014 % of the stored volume.
+
 ## Results
 
 On the replay's body before the item (OCCT alone), W's twelve edges with
@@ -159,3 +250,16 @@ result fails on the cylinder's side.
   mm³). Fails without 1601 (the corners) and without 1600 (the build). No synthetic body for 1601: the turn of the wall's
   boundary comes from a later feature's face over the end of an earlier
   rounding.
+- 4585: mitcad#4585, in
+  `geometry/tests/port/p4585-two-roundings-meeting-on-one-resting-ball.cpp`
+  (`geometry.port.4585`): a bar with a round notch, the notch's corner
+  edges rounded with r, its top outline chamfered (a plane and a cone),
+  then the chamfer's foot rounded with r (2 with a notch of 2 and a chamfer
+  of 1.9, 1.5 with 2.5 and 1.5), one notch corner and both, the edges given
+  each way round: valid and closed, at each corner one face on the ball's
+  sphere as large as the side's piece when the side is rounded alone, the
+  corner's cylinder ending at the ball's equator, the mitre's end at the
+  point nearest the middle of the ball's contacts, the patch tangent to the
+  sphere, the same change of volume both ways. Without 4585 the rounding
+  throws. The OCCT lab's case
+  `4585-notch-corners-chamfer-foot-on-one-ball` builds the same bar.

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# Send Feedback with a design not made by an import (mitcad#4670): the
+# application started with --open of a MitCad design; Attach offers The
+# design and no imported file.
+# Run by tools/ui-feedback-imported-test.sh (Linux) and
+# tools/ui-windows-feedback-imported-test.ps1 (Windows).
+wait-idle 120
+focus-main
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback$'
+wait-log '^Send Feedback: the form shows$'
+expect-widget-property feedbackDesign enabled true
+expect-widget-property feedbackImported visible false
+expect-never '^Feedback imported file: '
+expect-never '^Imported from a '
+button '^Cancel$'
+wait-log '^Send Feedback cancelled$'
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

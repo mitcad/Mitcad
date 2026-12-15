@@ -64,6 +64,7 @@
             {"command": "solid.chamfer", "button": true},
             "solid.router_edge",
             {"command": "solid.shell", "button": true},
+            {"command": "solid.knurl", "button": true},
             "solid.draft",
             "-",
             "solid.offset_face",
@@ -871,9 +872,11 @@
                 "sketch.project_with_options",
                 "sketch.intersect",
                 "sketch.intersect_with_options",
+                {"command": "solid.intersection_curve", "repeat": true},
                 "sketch.clean_up_projections",
                 "sketch.clean_up_stale_projections",
                 "sketch.project_again",
+                "sketch.project_sketch_again",
                 "sketch.trace_image"
               ]
             },
@@ -998,6 +1001,8 @@
             "drawing.centerline",
             "drawing.line",
             "drawing.arc",
+            "drawing.circle",
+            "drawing.rectangle",
             "drawing.hatch",
             "drawing.center_pattern",
             "drawing.edge_extension"
@@ -1443,7 +1448,17 @@
     "window.next_design",
     "window.previous_design",
     "window.next_tab",
-    "window.previous_tab"
+    "window.previous_tab",
+    "inspect.measured_parameter",
+    "sketch.cycle_lines",
+    "sketch.cycle_rectangles",
+    "sketch.cycle_circles",
+    "sketch.cycle_arcs",
+    "sketch.next_tool",
+    "sketch.previous_tool",
+    "sketch.mirror_3d",
+    "sketch.rectangular_pattern_3d",
+    "sketch.circular_pattern_3d"
   ],
   "optional": [
     "file.render_image",

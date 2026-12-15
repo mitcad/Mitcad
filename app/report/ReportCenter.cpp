@@ -202,6 +202,10 @@ void ReportCenter::registerCommands(CommandRegistry& registry) {
                        QStringLiteral("tweak"), QStringLiteral("feature"), QStringLiteral("problem"),
                        QStringLiteral("feedback"), QStringLiteral("question")};
   feedback.duringCommands = true;
+  // Also while the model computes (mitcad#4673): the form, the screenshot
+  // and the logs read nothing of the design; the design itself is taken
+  // once the computation ends (previewAndSend).
+  feedback.whileModelBusy = true;
   feedback.run = [this] { sendFeedback(); };
   registry.add(feedback);
 
@@ -259,6 +263,7 @@ void ReportCenter::registerCommands(CommandRegistry& registry) {
                      QStringLiteral("screenshot"), QStringLiteral("region"), QStringLiteral("area"),
                      QStringLiteral("snip"),       QStringLiteral("problem"), QStringLiteral("feedback")};
   region.duringCommands = true;
+  region.whileModelBusy = true; // as Send Feedback (mitcad#4673)
   region.run = [this] { sendFeedbackOnRegion(); };
   registry.add(region);
 }
@@ -431,12 +436,16 @@ void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackSt
   }
   m_feedbackAccount = cloudEnabled() ? cloudAccount() : QString();
   const bool designOpen = m_host.designOpen && m_host.designOpen();
+  // The file the open design was imported from (mitcad#4670), as the form
+  // shows it.
+  const report::ImportedFile imported =
+      designOpen && m_host.importedFile ? m_host.importedFile() : report::ImportedFile();
   m_withoutAccount = false;
   // MitCad Cloud (mitcad#1961): its policy asked while the form is filled.
   if (cloudOn()) {
     loadCloudPolicy();
   }
-  const auto preview = [this](const report::Feedback& feedback) {
+  const auto preview = [this, imported](const report::Feedback& feedback) {
     report::Report report;
     report.kind = feedback.kind;
     const QString summary = feedback.summary.isEmpty() ? tr("Feedback") : feedback.summary;
@@ -463,7 +472,8 @@ void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackSt
     // preview once that is cancelled.
     m_feedbackPreviewing = true;
     const bool sent = previewAndSend(report, feedback.screenshot, m_feedbackForm.data(), feedback.includeDesign,
-                                     feedback.includeLogs, feedback.files, feedback.screenshotPrivate);
+                                     feedback.includeLogs, feedback.files, feedback.screenshotPrivate,
+                                     feedback.includeImported ? imported.path : QString());
     m_feedbackPreviewing = false;
     if (!sent) {
       refreshFeedbackForm();
@@ -476,6 +486,7 @@ void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackSt
   // AI's conversation runs beside it. The preview and the questions it
   // opens are modal as before.
   auto* dialog = new report::FeedbackDialog(screenshot, designOpen, preview, &m_window, cloud, start);
+  dialog->setImportedFile(imported);
   dialog->setAttribute(Qt::WA_DeleteOnClose);
   dialog->setModal(false);
   m_feedbackForm = dialog;
@@ -781,7 +792,7 @@ QString ReportCenter::reportsFolder() {
 
 bool ReportCenter::previewAndSend(const report::Report& report, const QImage& screenshot, QWidget* parent,
                                   bool includeDesign, bool includeLogs, const QStringList& files,
-                                  bool screenshotPrivate) {
+                                  bool screenshotPrivate, const QString& importedFile) {
   // Signed in to MitCad Cloud (mitcad#1961), or without an account
   // (mitcad-cloud#36): the report goes there.
   const bool toCloud = cloudRoute();
@@ -815,7 +826,16 @@ bool ReportCenter::previewAndSend(const report::Report& report, const QImage& sc
   // Include the design (mitcad#1795): the zip made now, for its size;
   // Send makes it again with the report as sent.
   report::DesignZip design;
-  if (includeDesign) {
+  if (includeDesign && m_host.busy && m_host.busy()) {
+    // The design is the model's job's while it computes (mitcad#4673: a
+    // preview that did not end): not read; the report goes without it, or
+    // takes it once the computation has ended. (The zip's name, for the
+    // preview's Design section, which says why there is none.)
+    design.path = QDir(reportsFolder()).filePath(report::designZipName(masked.title, QDateTime::currentDateTime()));
+    design.error = tr("the design is still being computed; send the report without it, or preview the report "
+                      "again once the computation has ended");
+    qInfo().noquote() << QStringLiteral("Report design zip not made: the model computes");
+  } else if (includeDesign) {
     const QString folder = reportsFolder();
     QDir().mkpath(folder);
     design.path = QDir(folder).filePath(report::designZipName(masked.title, QDateTime::currentDateTime()));
@@ -830,10 +850,12 @@ bool ReportCenter::previewAndSend(const report::Report& report, const QImage& sc
     }
     // To MitCad Cloud the screenshot and the logs go as parts of their
     // own, each with its visibility: the zip holds the design and the report.
+    // To the issue list the imported file goes into the zip (mitcad#4670),
+    // its size counted in the zip's.
     design = toCloud ? writeDesignZip(design.path, report::reportBody(named, QApplication::applicationVersion()),
                                       QString(), QStringList(), false)
                      : writeDesignZip(design.path, report::reportBody(named, QApplication::applicationVersion()),
-                                      shotFile, sessionLogs);
+                                      shotFile, sessionLogs, true, importedFile);
   }
   report::CloudPreview cloud = toCloud ? cloudPreview(files) : report::CloudPreview();
   // A region's screenshot is for the developers only (mitcad#2616): its
@@ -841,10 +863,13 @@ bool ReportCenter::previewAndSend(const report::Report& report, const QImage& sc
   if (toCloud && screenshotPrivate && cloud.organisation.isEmpty()) {
     cloud.publicByDefault.insert(QStringLiteral("screenshot"), false);
   }
-  report::ReportPreviewDialog dialog(masked, screenshot, destination, parent, logFile, design, sessionLogs, cloud);
+  report::ReportPreviewDialog dialog(masked, screenshot, destination, parent, logFile, design, sessionLogs, cloud,
+                                     importedFile);
   prepareModal(&dialog);
   const bool sent = execDialog(&dialog) == QDialog::Accepted;
   const bool withDesign = sent && dialog.designIncluded();
+  // The imported file still included at Send (mitcad#4670), and still there.
+  const QString withImported = sent ? dialog.importedFile() : QString();
   if (!design.path.isEmpty() && design.error.isEmpty() && !withDesign) {
     // Made for the preview only.
     QFile::remove(design.path);
@@ -856,17 +881,18 @@ bool ReportCenter::previewAndSend(const report::Report& report, const QImage& sc
   }
   if (toCloud) {
     deliverToCloud(dialog.report(), dialog.screenshot(), parent, dialog.logFile(),
-                   withDesign ? design.path : QString(), dialog.sessionLogs(), dialog.addedFiles(), dialog);
+                   withDesign ? design.path : QString(), dialog.sessionLogs(), dialog.addedFiles(), dialog,
+                   withImported);
     return true;
   }
   deliver(dialog.report(), dialog.screenshot(), parent, dialog.logFile(), withDesign ? design.path : QString(),
-          dialog.sessionLogs());
+          dialog.sessionLogs(), withImported);
   return true;
 }
 
 report::DesignZip ReportCenter::writeDesignZip(const QString& path, const QString& markdown,
                                                const QString& screenshotFile, const QStringList& sessionLogs,
-                                               bool withRunLog) const {
+                                               bool withRunLog, const QString& importedFile) const {
   report::DesignZip zip;
   zip.path = path;
   if (!m_host.query) {
@@ -920,6 +946,11 @@ report::DesignZip ReportCenter::writeDesignZip(const QString& path, const QStrin
     const QString name = QStringLiteral("mitcad-report/logs/") + QFileInfo(log).fileName();
     extra.append(QJsonObject{{QStringLiteral("name"), name}, {QStringLiteral("path"), log}});
   }
+  // The file the design was imported from (mitcad#4670), byte for byte.
+  if (!importedFile.isEmpty()) {
+    extra.append(QJsonObject{{QStringLiteral("name"), report::importedFileZipName(importedFile)},
+                             {QStringLiteral("path"), importedFile}});
+  }
   QJsonObject request{{QStringLiteral("query"), QStringLiteral("design_package")},
                       {QStringLiteral("zip"), path},
                       {QStringLiteral("extra"), extra}};
@@ -938,7 +969,12 @@ report::DesignZip ReportCenter::writeDesignZip(const QString& path, const QStrin
     zip.size = answer.value(QStringLiteral("size")).toInteger();
     QStringList files;
     for (const QJsonValue& name : answer.value(QStringLiteral("files")).toArray()) {
-      files << name.toString();
+      // The imported file by its kind (mitcad#4670), as masking writes a
+      // path: its name is the user's.
+      const QString entry = name.toString();
+      files << (!importedFile.isEmpty() && entry == report::importedFileZipName(importedFile)
+                    ? QStringLiteral("mitcad-report/imported/<file>.%1").arg(QFileInfo(importedFile).suffix())
+                    : entry);
     }
     qInfo().noquote() << QStringLiteral("Report design zip: %1, %2 bytes; files %3")
                              .arg(path)
@@ -961,7 +997,8 @@ report::DesignZip ReportCenter::writeDesignZip(const QString& path, const QStrin
 }
 
 void ReportCenter::deliver(const report::Report& sent, const QImage& screenshot, QWidget* parent,
-                           const QString& logFile, const QString& designZip, const QStringList& sessionLogs) {
+                           const QString& logFile, const QString& designZip, const QStringList& sessionLogs,
+                           const QString& importedFile) {
   report::Report report = sent;
   // The screenshot's file first: the design's zip takes it.
   QString shotPath;
@@ -981,7 +1018,7 @@ void ReportCenter::deliver(const report::Report& sent, const QImage& screenshot,
   if (!designZip.isEmpty()) {
     report.designZip = QFileInfo(designZip).fileName();
     zip = writeDesignZip(designZip, report::reportBody(report, QApplication::applicationVersion()), shotPath,
-                         sessionLogs);
+                         sessionLogs, true, importedFile);
     if (!zip.error.isEmpty()) {
       report.designZip.clear();
     }
@@ -1040,6 +1077,37 @@ void ReportCenter::deliver(const report::Report& sent, const QImage& screenshot,
     }
   } else if (!sessionLogs.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Report session logs: in the design zip");
+  }
+  // The imported file (mitcad#4670): in the design's zip when it was made,
+  // else copied as it is into a folder of its own, opened in the file
+  // manager. Logged by its kind and size, never its name.
+  if (!importedFile.isEmpty() && (designZip.isEmpty() || !zip.error.isEmpty())) {
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+    const QString folder = QDir(reportsFolder()).filePath(QStringLiteral("imported-%1").arg(stamp));
+    QDir().mkpath(folder);
+    const QString target = QDir(folder).filePath(QFileInfo(importedFile).fileName());
+    if (QFile::copy(importedFile, target)) {
+      const qint64 size = QFileInfo(target).size();
+      const bool overLimit = size > report::attachmentLimit();
+      qInfo().noquote() << QStringLiteral("Report imported file: copied, .%1 file, %2 bytes%3")
+                               .arg(QFileInfo(importedFile).suffix().toLower())
+                               .arg(size)
+                               .arg(overLimit ? QStringLiteral(", over the attachment limit: to be e-mailed")
+                                              : QString());
+      openExternalUrl(QUrl::fromLocalFile(folder));
+      notes << (overLimit ? tr("The imported file is copied to %1, open in your file manager. It is larger than "
+                               "the 25 MB an issue takes: e-mail it to %2 and write its name in the issue.")
+                          : tr("The imported file is copied to %1, open in your file manager: drag it into the "
+                               "form to attach it, or e-mail it to %2 and write its name in the issue."))
+                     .arg(QDir::toNativeSeparators(folder), QString::fromLatin1(report::kTestFileAddress));
+    } else {
+      qWarning().noquote() << QStringLiteral("Report imported file: not copied");
+      notes << tr("Could not copy the imported file: it can no longer be read.");
+    }
+  } else if (!importedFile.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Report imported file: in the design zip, .%1 file, %2 bytes")
+                             .arg(QFileInfo(importedFile).suffix().toLower())
+                             .arg(QFileInfo(importedFile).size());
   }
   if (!designZip.isEmpty()) {
     if (!zip.error.isEmpty()) {

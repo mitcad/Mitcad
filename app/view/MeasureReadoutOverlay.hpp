@@ -23,6 +23,11 @@ class OcctViewer;
 // it left).
 struct MeasureReadoutActions {
   std::function<void(const QString& key)> hovered;
+  // Whether a callout row offers Make Parameter… beside Copy (mitcad#4708:
+  // its panel row has a parameter, and Measure runs on its own), and what
+  // choosing it does; either unset: Copy alone.
+  std::function<bool(const QString& key)> offersParameter;
+  std::function<void(const QString& key)> makeParameter;
 };
 
 // Show Δx Δy Δz in the View (mitcad#3551, the check in Measure's panel): on
@@ -42,7 +47,8 @@ void setMeasureComponentsSetting(bool shown);
 // pointer over a line or a callout's row hovers it (generous areas; the
 // move still reaches the view), a left press on a callout drags it (its
 // offset from its anchor kept while the measurement is shown), a right
-// press on a row offers Copy, its value as the panel's row copies it.
+// press on a row offers Copy, its value as the panel's row copies it, and
+// Make Parameter… where its panel row does (mitcad#4708).
 // Presses elsewhere reach the view: picking and navigation stay the view's.
 //
 // Logged for the UI tests: "Measure readout: <n> lines (Δx, …), <m>

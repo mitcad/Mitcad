@@ -1,0 +1,26 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The design boundary_loop_feature_curves.json saved (mitcad#4714), opened again: the loops keep their curve features, in their order, the surfaces' continuity and the guide; every fill builds as before."},
+  {"expect": {"feature": "BoundarySurface1", "status": "ok"}},
+  {"expect": {"feature": "BoundarySurface2", "status": "ok"}},
+  {"expect": {"feature": "BoundarySurface3", "status": "ok"}},
+  {"expect": {"query": {"query": "feature", "uid": "F7"}, "result": {"def": {"boundary": [
+    {"feature": "F5"}, {"feature": "F6"},
+    {"body": "F3.b0", "continuity": "g1"},
+    {"body": "F4.b0", "continuity": "g1"}]}}}},
+  {"expect": {"query": {"query": "feature", "uid": "F11"}, "result": {"def": {"boundary": [
+    {"feature": "F10"}, {"sketch": "F9", "curves": ["c9", "c10", "c11"]}]}}}},
+  {"expect": {"query": {"query": "feature", "uid": "F14"}, "result": {"def": {"guides": [{"feature": "F13"}]}}}},
+  {"expect": {"query": {"query": "edge_continuity", "bodies": [{"body": "F7.b0", "faces": ["F7:boundary"]}], "angle": 0.5},
+    "result": {"counts": {"unmeasured": 2}}}},
+  {"expect": {"query": {"query": "edge_continuity", "bodies": [{"body": "F7.b0", "faces": ["F7:boundary"]}], "angle": 0.5},
+    "result": {"worst": {"angle": 0}}, "tolerance": 0.5}},
+  {"expect": {"body": "F11.b0", "faces": 1, "edges": 5, "bbox": {"min": [100, 0, 0], "max": [120, 20, 4]}, "tolerance": 0.5}},
+  {"expect": {"body": "F14.b0", "faces": 1, "edges": 4, "bbox": {"min": [140, 0, -0.8], "max": [160, 20, 2]}, "tolerance": 0.5}},
+
+  {"comment": "The first blend Tangent again after reopening: it is made again, and the fill through it."},
+  {"cmd": "edit_feature", "uid": "F5", "def": {"type": "blend_curve",
+    "first": {"curve": {"sketch": "F1", "curve": "c5"}, "end": "end", "continuity": "tangent"},
+    "second": {"curve": {"sketch": "F2", "curve": "c5"}, "end": "start", "continuity": "tangent"}}},
+  {"expect": {"feature": "BoundarySurface1", "status": "ok"}},
+  {"expect": {"feature": "Stitch1", "status": "ok"}}
+]

@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 40, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xy", "distance": 20}}},
+  {"cmd": "sketch.create", "plane": "F2"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [10, 15], "width": 20, "height": 10},
+  {"cmd": "add_named_view", "name": "Home", "eye": [80, -120, 100], "target": [20, 20, 20], "up": [0, 0, 1],
+    "height": 90}
+]

@@ -1,0 +1,24 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-compact-row.mitcad-ui (mitcad#4575): Sketch1 (F1) on XY with two fixed points that frame the view's fit at (-40, -30) and (40, 30). The fixed point p3 at (-15, 5) has three symbols in its row (Horizontal Points k9 with p4, Vertical Points k10 with p5, and its Fix), and the long line c8 from p6 (-10.5, -25) to p7 (-10.5, 25) runs 4.5 mm to the right of p3: at the fit (about 7.8 px per mm on the Linux test display, so about 35 px) the row, whose symbols reach from 4.5 to 54.5 px right of the point, crosses the line at every place within reach, while its first symbol alone in its frame, which reaches 22 px right of the point and moves up past the displaced row, keeps the 3 px clearance from the line, so the row is collapsed into its compact mark. The case holds between about 5.7 and 12.7 px per mm. The fixed point p11 at (15, -10) has the same three symbols (Horizontal Points k14 with p12, Vertical Points k15 with p13) with nothing near: its row stays as it is. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-40, -30], "fixed": true},
+      {"id": "p2", "type": "point", "at": [40, 30], "fixed": true},
+      {"id": "p3", "type": "point", "at": [-15, 5], "fixed": true},
+      {"id": "p4", "type": "point", "at": [5, 5]},
+      {"id": "p5", "type": "point", "at": [-15, -15]},
+      {"id": "p6", "type": "point", "at": [-10.5, -25]},
+      {"id": "p7", "type": "point", "at": [-10.5, 25]},
+      {"id": "c8", "type": "line", "start": "p6", "end": "p7"},
+      {"id": "p11", "type": "point", "at": [15, -10], "fixed": true},
+      {"id": "p12", "type": "point", "at": [30, -10]},
+      {"id": "p13", "type": "point", "at": [15, -22]}],
+    "constraints": [
+      {"id": "k9", "type": "horizontal_points", "a": "p3", "b": "p4"},
+      {"id": "k10", "type": "vertical_points", "a": "p3", "b": "p5"},
+      {"id": "k14", "type": "horizontal_points", "a": "p11", "b": "p12"},
+      {"id": "k15", "type": "vertical_points", "a": "p11", "b": "p13"}],
+    "dimensions": []}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": []}}}
+]

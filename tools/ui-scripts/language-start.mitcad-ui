@@ -7,8 +7,10 @@
 # again. tools/ui-language-start-<code>-test.sh (tools/ui-language-start-lib.sh),
 # tools/ui-windows-language-start-test.ps1 and tools/ui-macos-language-test.sh
 # check the language's code and read the "Untranslated:" and "Fallback:"
-# lines this logs (tools/ui-language-start-log.sh). The commands themselves
-# are walked once, in English (command-walk.mitcad-ui).
+# lines this logs (tools/ui-language-start-log.sh); with
+# MITCAD_UNTRANSLATED_ALLOWED=1 (an integration branch's bundle, mitcad#1335)
+# the "Untranslated:" and "Fallback:" lines of MitCad's texts are notes. The
+# commands themselves are walked once, in English (command-walk.mitcad-ui).
 expect-ever '^Language: [a-zA-Z_]+ [(]--language[)]$' 30
 wait-idle
 

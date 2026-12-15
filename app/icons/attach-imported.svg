@@ -1,0 +1,10 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. Send Feedback's The imported file: the file a solid came from, with the arrow it came in by (mitcad#4670). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M4.5 3.5 H11.5 L14.5 6.5 V15.5 H4.5 Z" fill="#eef4fc"/>
+  <path d="M11.5 3.5 V6.5 H14.5"/>
+  <path d="M7 9 H12 M7 12 H11"/>
+  <path d="M15.5 13.5 L20.5 16.2 L15.5 19 L10.5 16.2 Z" fill="#c9ddf6"/>
+  <path d="M10.5 16.2 V18.3 L15.5 21 V19 Z" fill="#9cc0ec"/>
+  <path d="M15.5 19 L20.5 16.2 V18.3 L15.5 21 Z" fill="#7aa6dc"/>
+</svg>

@@ -12,7 +12,10 @@
 //! Snap to Grid is on (mitcad#4137, `mitcad_model_drawing::grid`), places
 //! snap to its grid instead: an annotation's to its view's, a text's and a
 //! table's to the sheet's, and a view's drag (`edit_drawing_view` with its
-//! `move`) to the sheet's.
+//! `move`) to the sheet's. A point given instead of a command (mitcad#4635:
+//! a drawn line's or arc's click, a break's side, a detail circle's click,
+//! a dragged label's or letter's anchor) goes to the sheet's grid or to its
+//! view's.
 
 use std::collections::HashMap;
 
@@ -44,9 +47,40 @@ use mitcad_model_drawing::{P2, Units};
 pub(super) struct SnapQuery {
     /// An `add_drawing_annotation` with its `at`, or an
     /// `edit_drawing_annotation` with its `move`.
-    command: Value,
+    #[serde(default)]
+    command: Option<Value>,
+    /// Or a point a click or a drag puts on the sheet (mitcad#4635).
+    #[serde(default)]
+    point: Option<SnapPoint>,
     #[serde(default)]
     free: bool,
+}
+
+/// A point of the sheet `drawing_snap` puts on a grid (mitcad#4635): a
+/// drawn line's or arc's click (`view`: its view's grid, for one drawn in
+/// the view), a break's side (`along`: only that sheet coordinate), a
+/// detail circle's click, a label's or a letter's anchor where its drag
+/// takes it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SnapPoint {
+    drawing: String,
+    /// Sheet mm.
+    at: P2,
+    /// The view whose grid it snaps to; the sheet's when left out.
+    #[serde(default)]
+    view: Option<u32>,
+    /// `"x"` or `"y"`: only that coordinate snaps, the other as given.
+    #[serde(default)]
+    along: Option<SheetAxis>,
+}
+
+/// A sheet's axis.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum SheetAxis {
+    X,
+    Y,
 }
 
 /// The kinds of annotation that snap: the dimensions.
@@ -134,10 +168,20 @@ pub(super) trait DrawingSpacingOps<K: Kernel> {
 
 impl<K: Kernel> DrawingSpacingOps<K> for Document<K> {
     fn drawing_snap_json(&self, query: &SnapQuery) -> Result<Value, ApiError> {
-        let mut fields: Map<String, Value> =
-            query.command.as_object().cloned().ok_or_else(|| {
-                ApiError("`command` is the command to snap, an object".to_owned())
-            })?;
+        if let Some(point) = &query.point {
+            if query.command.is_some() {
+                return Err(ApiError(
+                    "drawing_snap snaps a command or a point, not both".to_owned(),
+                ));
+            }
+            return snap_point(self, point, query.free);
+        }
+        let mut fields: Map<String, Value> = query
+            .command
+            .as_ref()
+            .and_then(Value::as_object)
+            .cloned()
+            .ok_or_else(|| ApiError("`command` is the command to snap, an object".to_owned()))?;
         let cmd = fields
             .remove("cmd")
             .and_then(|v| v.as_str().map(str::to_owned))
@@ -511,19 +555,24 @@ fn snap_moved<K: Kernel>(
         // A balloon's circle, a weld symbol's reference line, a finish
         // symbol on its view's grid (mitcad#4137).
         let frame = view.frame_with(drawing.defaults.text(annotation.height));
-        let Some(to) = grid::snap_move(annotation, &seen, &frame, None, delta, origin, step) else {
-            return Ok(unsnapped);
-        };
-        let mut placed = annotation.clone();
-        annotate::moved(&mut placed, &seen, &frame, None, to);
-        let mut value = on_the_grid("move", to, step);
-        value["text_offset"] = json!(placed.text_offset);
-        if let Some(preview) =
-            balloon_preview(doc, drawing, si, &evaluated, view_id, &view, &placed)
-        {
-            value["preview"] = preview;
+        match grid::snap_move(annotation, &seen, &frame, None, delta, origin, step) {
+            Some(to) => {
+                let mut placed = annotation.clone();
+                annotate::moved(&mut placed, &seen, &frame, None, to);
+                let mut value = on_the_grid("move", to, step);
+                value["text_offset"] = json!(placed.text_offset);
+                if let Some(preview) =
+                    balloon_preview(doc, drawing, si, &evaluated, view_id, &view, &placed)
+                {
+                    value["preview"] = preview;
+                }
+                return Ok(value);
+            }
+            // A balloon the grid gives no place: where it is dragged, as
+            // its drop puts it, with its preview (mitcad#4620).
+            None if annotation.kind == AnnotationType::Balloon => {}
+            None => return Ok(unsnapped),
         }
-        return Ok(value);
     }
     // A balloon off the grid (mitcad#4558): where it is dragged, with its
     // preview.
@@ -757,4 +806,48 @@ fn snap_view_moved<K: Kernel>(
         ),
         None => json!({"move": delta, "snapped": false}),
     })
+}
+
+/// A point of the sheet (mitcad#4635): while the drawing's Snap to Grid is
+/// on and it is not free, the nearest point of the sheet's grid, or of its
+/// view's (of the same step through the view's place) for a point drawn
+/// in a view; `along` one sheet axis only that coordinate, the other as
+/// given. Answer: `{"at", "snapped", "grid"}`; while Snap to Grid is off
+/// or free, `at` as given with `"snapped": false`.
+fn snap_point<K: Kernel>(
+    doc: &Document<K>,
+    point: &SnapPoint,
+    free: bool,
+) -> Result<Value, ApiError> {
+    let drawing = doc.find_drawing(&point.drawing)?;
+    if !point.at.iter().all(|v| v.is_finite()) {
+        return Err(ApiError(
+            "a point to snap is two numbers of millimetres".to_owned(),
+        ));
+    }
+    let origin = match point.view {
+        None => [0.0, 0.0],
+        Some(id) => match (drawing.find_view(id), drawing.find_linked(id)) {
+            (Some((_, view)), _) => view.place,
+            (None, Some((_, linked))) => linked.place,
+            (None, None) => {
+                return Err(ApiError(format!("{} has no view {id}", drawing.name)));
+            }
+        },
+    };
+    let grid = if free {
+        None
+    } else {
+        drawing.defaults.snapping_grid()
+    };
+    let Some(step) = grid else {
+        return Ok(json!({"at": point.at, "snapped": false}));
+    };
+    let mut to = grid::on_grid(point.at, origin, step);
+    match point.along {
+        Some(SheetAxis::X) => to[1] = point.at[1],
+        Some(SheetAxis::Y) => to[0] = point.at[0],
+        None => {}
+    }
+    Ok(on_the_grid("at", to, step))
 }

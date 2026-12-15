@@ -187,7 +187,10 @@ fn restore_lengths(edit: &mut SpatialEdit<'_>, lengths: &[FileLength]) -> Result
                 };
                 (a, b, Some(line))
             }
-            DimensionKind::Distance { a, b } => {
+            DimensionKind::Distance {
+                a: Ref::Point(a),
+                b: Ref::Point(b),
+            } => {
                 let line = edit.def.curves.iter().find(|c| {
                     c.as_line()
                         .is_some_and(|ends| ends == [a, b] || ends == [b, a])

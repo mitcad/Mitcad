@@ -10,6 +10,8 @@
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 
+#include <QCoreApplication>
+
 namespace mitcad::cmd {
 namespace {
 
@@ -119,7 +121,10 @@ CommandDef weldCommand(const CommandContext& context) {
           .withVisible(sided),
       textInput(QStringLiteral("process"), QObject::tr("Process"))
           .withTooltip(QObject::tr("The welding process, such as 135 or 141, for the weld symbol's tail")),
-      choiceInput(QStringLiteral("bead"), QObject::tr("Bead"), kWeldBeads, QStringLiteral("solid"))
+      // A weld's bead, apart from the sheet-metal Bead (QObject) in the
+      // catalogues (mitcad#4598).
+      choiceInput(QStringLiteral("bead"), QCoreApplication::translate("WeldLabel", "Bead"), kWeldBeads,
+                  QStringLiteral("solid"))
           .withTooltip(QObject::tr("A solid body, or the weld's runs drawn as curves")),
   };
   def.enabled = [&context] { return hasBodies(context); };

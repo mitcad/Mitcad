@@ -15,6 +15,8 @@
 #     be meshed;
 #   - the timeline's hover of Extrude1 highlights its 3 faces, and its
 #     selection the whole body, the side left unfilled both times;
+#   - the body hidden (mitcad#4652), the timeline's hover of Extrude1 still
+#     leaves the side unfilled;
 #   - the view meshes no cylinder in a presentation (MITCAD_MESH_TRACE=1:
 #     no "mesh-trace: presentation" line that meshed one);
 #   - no line of the hang watchdog (on at 15 s) all along.
@@ -48,6 +50,15 @@ ui_expect_log 'faces that could not be meshed (not drawn)' 'the cylinder drawn w
 ui_expect_log 'Timeline hover highlighted: F2 3' "the timeline's hover highlights the 3 faces"
 ui_expect_log 'View highlight faces without a mesh left unfilled: 1' 'the side left unfilled'
 ui_expect_log 'View body highlights: F2.b0' 'the selection highlights the body'
+ui_expect_log 'Visibility Root/Bodies/Body1: hidden' 'the body hidden'
+# The hover of the hidden body's faces (mitcad#4652): still left unfilled.
+if awk '/^Visibility Root\/Bodies\/Body1: hidden/ { hidden = 1 }
+        hidden && /^View highlight faces without a mesh left unfilled: 1$/ { found = 1 }
+        END { exit found ? 0 : 1 }' "$UI_LOG"; then
+  echo "ok   the hidden body's side left unfilled in the timeline's hover"
+else
+  ui_fail "the hidden body's side was not left unfilled in the timeline's hover"
+fi
 if grep -E 'mesh-trace: presentation .*; meshed [^;]*cylinder' "$UI_LOG"; then
   ui_fail "the view meshed the side on the UI thread"
 fi

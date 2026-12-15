@@ -144,3 +144,6 @@ mod holding_set_not_solved_4315_tests;
 // Joints drawn in the view by their eyes: a joint's row and its Joints
 // folder (mitcad#4351).
 mod joint_eye_4351_tests;
+// Joints on two parts of a rigid placement that work against each other
+// point to Flexible (mitcad#4701).
+mod rigid_placement_conflict_4701_tests;

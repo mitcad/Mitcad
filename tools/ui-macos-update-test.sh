@@ -9,20 +9,22 @@
 # A build without it (macos-release) is checked to ignore them instead,
 # after the atomic exchange: its own version, GitHub's addresses, the
 # built-in key only, no request to the test's server.
-# Usage: bash tools/ui-macos-update-test.sh <app executable> <mitcad-release> [out]
+# Usage: bash tools/ui-macos-update-test.sh <app executable> <mitcad-release> <mitcad-cli> [out]
 set -eu
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-macos-lib.sh"
-[ "$#" -ge 2 ] && [ "$#" -le 3 ] || { echo "usage: $0 <app executable> <mitcad-release> [out]" >&2; exit 2; }
+[ "$#" -ge 3 ] && [ "$#" -le 4 ] || { echo "usage: $0 <app executable> <mitcad-release> <mitcad-cli> [out]" >&2; exit 2; }
 release_tool=$2
-ui_init "$1" "${3:-ui-macos-update}"
+cli=$3
+ui_init "$1" "${4:-ui-macos-update}"
 set -eE
 trap 'fixture_error=$?; case $- in *e*) printf "FAIL: line %s, status %s: %s\n" "$LINENO" "$fixture_error" "$BASH_COMMAND" >&2 ;; esac' ERR
 # UI_OUT is reused by ctest. Keep prior evidence separately so an old
 # helper log cannot satisfy this run's assertions (the helper appends).
 previous_run=''
 for previous_log in readonly.log translocation-policy.log reject.log install.log \
-  reject-helper.log rollback-helper.log retry.log updater.log relaunch.log during-copy.log requests.log server.log; do
+  reject-helper.log rollback-helper.log retry.log updater.log relaunch.log during-copy.log requests.log server.log \
+  bridge.log bridge.stdout blocked-helper.log blocked-retry.log; do
   if [ -f "$UI_OUT/$previous_log" ]; then
     if [ -z "$previous_run" ]; then
       mkdir -p "$UI_OUT/history"
@@ -50,7 +52,7 @@ mkdir -p "$work/www" "$work/image" "$work/apps"
 # executable path recorded by Installation::detect, so use the same path.
 work=$(cd "$work" && pwd -P)
 fixture_executable=$work/apps/Mitcad.app/Contents/MacOS/$executable
-server='' mounted='' restarted='' holder='' helper_log=''
+server='' mounted='' restarted='' holder='' bridge='' helper_log=''
 fixture_pids() {
   python3 - "$fixture_executable" <<'PY'
 import pathlib
@@ -86,6 +88,13 @@ stop_restarted() {
   restarted=''
   [ -z "$(fixture_pids)" ] || { echo 'FAIL: could not stop the owned fixture application'; return 1; }
 }
+stop_holder() {
+  if [ -n "$holder" ]; then
+    kill "$holder" 2>/dev/null || true
+    wait "$holder" 2>/dev/null || true
+    holder=''
+  fi
+}
 cleanup_update() {
   set +e
   if [ -f "$helper_log" ]; then
@@ -99,7 +108,8 @@ cleanup_update() {
       done
     fi
   fi
-  if [ -n "$holder" ]; then kill "$holder" 2>/dev/null || true; wait "$holder" 2>/dev/null || true; fi
+  if [ -n "$bridge" ]; then kill "$bridge" 2>/dev/null || true; wait "$bridge" 2>/dev/null || true; fi
+  stop_holder
   stop_restarted
   if [ -n "$mounted" ]; then /usr/bin/hdiutil detach "$mounted" >/dev/null 2>&1 || true; fi
   if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
@@ -209,10 +219,12 @@ printf 'new %s\n' "$version" > "$work/image/Mitcad.app/Contents/Resources/update
 cp "$work/good.dmg" "$work/www/update.dmg"
 sign_image
 /usr/bin/ditto "$bundle" "$work/apps/Mitcad.app"
+installed_executables=$work/apps/Mitcad.app/Contents/MacOS
+/usr/bin/ditto "$cli" "$installed_executables/mitcad-cli"
 printf 'old\n' > "$work/apps/Mitcad.app/Contents/Resources/update-fixture.txt"
 # A process in the bundle that does not cooperate with the startup guard,
 # like a worker or a version predating it. It must keep the bundle in place.
-xcrun --sdk macosx clang -x c -o "$work/apps/Mitcad.app/Contents/MacOS/update-fixture-holder" - <<'C'
+xcrun --sdk macosx clang -x c -o "$installed_executables/update-fixture-holder" - <<'C'
 #include <unistd.h>
 int main(void) { return pause(); }
 C
@@ -347,6 +359,40 @@ EOF
 MITCAD_TEST_INPUT=$work/retry.script run_app retry --ui=qt --no-recovery
 check_run retry
 
+echo '--- A program still using the old bundle is named in the helper log and next start'
+mkdir "$work/blocked-helper"
+cp "$work/good.dmg" "$work/blocked-helper/update.dmg"
+cp "$here/../app/update/UpdaterMacos.sh" "$work/blocked-helper/updater.sh"
+cp "$swapper" "$work/blocked-helper/mitcad-updater"
+"$installed_executables/update-fixture-holder" &
+holder=$!
+ui_gui_lock
+if MITCAD_NO_UPDATE_CHECK=1 MITCAD_TEST_UPDATE_WAIT_SHORT=1 /bin/bash "$work/blocked-helper/updater.sh" 99999999 \
+  "$work/blocked-helper/update.dmg" "$work/apps/Mitcad.app" "$version" "$UI_OUT/blocked-helper.log"; then
+  echo 'FAIL: exchanged bundles while another program was running'; exit 1
+fi
+grep -qx 'Update: waiting for programs in the application bundle to quit: update-fixture-holder' "$UI_OUT/blocked-helper.log"
+grep -qx 'Update failed: these programs are still running from the application bundle: update-fixture-holder' "$UI_OUT/blocked-helper.log"
+kill -0 "$holder" || { echo 'FAIL: the updater ended the unrelated program'; exit 1; }
+grep -qx old "$work/apps/Mitcad.app/Contents/Resources/update-fixture.txt"
+stop_holder
+ui_gui_unlock
+fresh_settings
+mkdir -p "$(dirname "$settings_file")"
+cat > "$settings_file" <<INI
+[updates]
+installing=$version
+installingFrom=0.0.0
+installingBundle=$work/apps/Mitcad.app
+installLog=$UI_OUT/blocked-helper.log
+INI
+cat > "$work/blocked-retry.script" <<'EOF'
+wait-log '^Update notice \(error\): .*these programs are still running from the application bundle: update-fixture-holder \[Try Again, Close\]'
+button '^Close$'
+EOF
+MITCAD_TEST_INPUT=$work/blocked-retry.script run_app blocked-retry --ui=qt --no-recovery
+check_run blocked-retry
+
 echo '--- Offer, download, verify, quit, attempt a second start, replace, and relaunch the new version'
 cat > "$work/install.script" <<'EOF'
 command help.check_updates
@@ -373,14 +419,21 @@ ui_expect_no_log '^Update not installed:|TLS initialization failed' 'second star
 check_run during-copy
 [ -z "$(fixture_pids)" ] || { echo 'FAIL: the second start left a running application'; exit 1; }
 
-"$work/apps/Mitcad.app/Contents/MacOS/update-fixture-holder" &
+"$installed_executables/update-fixture-holder" &
 holder=$!
+mkfifo "$work/bridge-input"
+exec 3<> "$work/bridge-input"
+"$installed_executables/mitcad-cli" mcp --connect <&3 3>&- > "$UI_OUT/bridge.stdout" 2> "$UI_OUT/bridge.log" &
+bridge=$!
+wait_for "$UI_OUT/bridge.log" '^mitcad-cli mcp: MitCad is not running; waiting for it'
 : > "$copy_gate"
-wait_for "$helper_log" '^Update: waiting for the installed application to close'
+wait_for "$helper_log" '^Update: waiting for programs in the application bundle to quit: .*update-fixture-holder'
+wait_for "$UI_OUT/bridge.log" '^mitcad-cli mcp: MitCad is being updated; .*reconnect MitCad in the assistant after the update'
+wait "$bridge"
+bridge=''
+exec 3>&-
 grep -qx old "$work/apps/Mitcad.app/Contents/Resources/update-fixture.txt"
-kill "$holder"
-wait "$holder" 2>/dev/null || true
-holder=''
+stop_holder
 wait_for "$helper_log" '^Update installed:'
 wait_for "$download_dir/relaunch.log" "Update installed: 0.0.0 -> $version"
 if grep -Eq '^Update not installed:|TLS initialization failed' "$download_dir/relaunch.log"; then

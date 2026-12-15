@@ -167,6 +167,17 @@ fn origin_on(member: &Member, origin: V3, x: V3, z: V3) -> Result<JointOrigin, M
     })
 }
 
+/// The warning of a screw or a nail `i` (from 1) that embeds `embed` mm in
+/// `into`, `least` mm wanted: a whole message for each, no English word as
+/// a parameter (mitcad#4616).
+fn embed_warning(nail: bool, i: usize, embed: String, into: &str, least: String) -> String {
+    if nail {
+        format!("nail {i} embeds {embed} mm in {into}: at least {least} mm")
+    } else {
+        format!("screw {i} embeds {embed} mm in {into}: at least {least} mm")
+    }
+}
+
 /// A unit vector square to `z`.
 fn square_to(z: V3) -> V3 {
     crate::geometry::perpendicular(z)
@@ -472,7 +483,7 @@ pub(crate) trait WoodCrateOps<K: Kernel> {
         size: &WoodSize,
         i: usize,
         point: V3,
-        kind: &str,
+        nail: bool,
         out: &mut Vec<String>,
     );
 
@@ -650,32 +661,42 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
         size: &WoodSize,
         i: usize,
         point: V3,
-        kind: &str,
+        nail: bool,
         out: &mut Vec<String>,
     ) {
+        use mitcad_model::internal::build::round;
+        // Whole messages for a screw and a nail, no English word as a
+        // parameter (mitcad#4616).
         let d = size.diameter;
         let embed = size.length - fastening.thickness;
         let into = &fastening.into.info.name;
         let through = &fastening.through.info.name;
         if embed < 6.0 * d - 1e-9 {
-            out.push(format!(
-                "{kind} {i} embeds {} mm in {into}: at least {} mm",
-                mitcad_model::internal::build::round(embed.max(0.0)),
-                mitcad_model::internal::build::round(6.0 * d)
+            out.push(embed_warning(
+                nail,
+                i,
+                round(embed.max(0.0)),
+                into,
+                round(6.0 * d),
             ));
         }
         if size.length > fastening.thickness + fastening.depth + 1e-9 {
-            out.push(format!("{kind} {i} goes through {into}"));
+            out.push(if nail {
+                format!("nail {i} goes through {into}")
+            } else {
+                format!("screw {i} goes through {into}")
+            });
         }
         let q = sub(point, fastening.centre);
         let edge = (fastening.half[0] - dot(q, fastening.u).abs())
             .min(fastening.half[1] - dot(q, fastening.v).abs());
         if edge < 3.0 * d - 1e-9 {
-            out.push(format!(
-                "{kind} {i} is {} mm from an edge: at least {} mm",
-                mitcad_model::internal::build::round(edge.max(0.0)),
-                mitcad_model::internal::build::round(3.0 * d)
-            ));
+            let (near, least) = (round(edge.max(0.0)), round(3.0 * d));
+            out.push(if nail {
+                format!("nail {i} is {near} mm from an edge: at least {least} mm")
+            } else {
+                format!("screw {i} is {near} mm from an edge: at least {least} mm")
+            });
         }
         let t_axis = fastening.through.axis();
         if dot(t_axis, fastening.axis).abs() < 1.0 - 1e-6 {
@@ -683,11 +704,12 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
             let at = dot(point, t_axis);
             let end = (at - lo).min(hi - at);
             if end < 10.0 * d - 1e-9 {
-                out.push(format!(
-                    "{kind} {i} is {} mm from the end of {through}: at least {} mm",
-                    mitcad_model::internal::build::round(end.max(0.0)),
-                    mitcad_model::internal::build::round(10.0 * d)
-                ));
+                let (end, least) = (round(end.max(0.0)), round(10.0 * d));
+                out.push(if nail {
+                    format!("nail {i} is {end} mm from the end of {through}: at least {least} mm")
+                } else {
+                    format!("screw {i} is {end} mm from the end of {through}: at least {least} mm")
+                });
             }
         }
     }
@@ -750,7 +772,7 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
         driven.length += sink;
         let back = scale(fastening.axis, -1.0);
         for (i, p) in fastening.points(count).into_iter().enumerate() {
-            self.fastener_warnings(&fastening, &driven, i + 1, p, &kind, &mut warnings);
+            self.fastener_warnings(&fastening, &driven, i + 1, p, kind == "nail", &mut warnings);
             // At the entry: on the face the fastener goes in from.
             let entry = add(
                 p,
@@ -1028,11 +1050,7 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
                         continue;
                     }
                 };
-                let kind = if f.nail.is_some() && f.screw.is_none() {
-                    "nail"
-                } else {
-                    "screw"
-                };
+                let nail = f.nail.is_some() && f.screw.is_none();
                 let size = self.wood_size(&used, None, &mut warnings).ok();
                 let member = if f.on == "b" { &carrier } else { &carried };
                 for (i, hole) in f.frames.iter().enumerate() {
@@ -1049,12 +1067,12 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
                         let gone = (lo - dot(at.translation, axis)).max(0.0);
                         let embed = size.length - gone;
                         if embed < 6.0 * size.diameter - 1e-9 {
-                            warnings.push(format!(
-                                "{kind} {} embeds {} mm in {}: at least {} mm",
+                            warnings.push(embed_warning(
+                                nail,
                                 i + 1,
                                 mitcad_model::internal::build::round(embed.max(0.0)),
-                                member.info.name,
-                                mitcad_model::internal::build::round(6.0 * size.diameter)
+                                &member.info.name,
+                                mitcad_model::internal::build::round(6.0 * size.diameter),
                             ));
                         }
                     }

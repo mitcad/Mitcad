@@ -36,7 +36,7 @@ use mitcad_model::{BookSource, SourceDrawing};
 use mitcad_model_drawing::DrawingCache;
 use mitcad_model_drawing::P2;
 use mitcad_model_drawing::annotate::group_bounds;
-use mitcad_model_drawing::compose::Bounds;
+use mitcad_model_drawing::compose::{Bounds, KeptStrokes};
 use mitcad_model_drawing::def::{Drawing, DrawingSheet, LinkedView};
 use mitcad_model_drawing::internal::LinkedDrawn;
 use mitcad_model_drawing::sheet::{Group, Item};
@@ -156,7 +156,7 @@ fn draw_in_source<K: Kernel>(
         .ok_or_else(|| format!("{named} is no longer in {} of {label}", drawing.name))?;
     let sheet = &drawing.sheets[si];
     let scale = linked.scale.unwrap_or_else(|| sheet.scale(view.id));
-    let mut alone: DrawingSheet = sheet.clone();
+    let mut alone = DrawingSheet::clone(sheet);
     // The view and the views it comes from, which it is worked out from.
     let mut lineage = vec![view.id];
     let mut parent = view.kind.parent();
@@ -179,9 +179,9 @@ fn draw_in_source<K: Kernel>(
     alone.annotations.hole_table = false;
     alone.annotations.sketch_dimensions = false;
     let probe = Drawing {
-        sheets: vec![alone],
+        sheets: vec![alone.into()],
         revisions: Vec::new(),
-        ..drawing.clone()
+        ..Drawing::clone(drawing)
     };
     let drawn = source
         .draw_sheet(&probe, 0, None)
@@ -213,6 +213,19 @@ fn draw_in_source<K: Kernel>(
         .iter()
         .filter_map(|w| w.strip_prefix(&own).map(str::to_owned))
         .collect();
+    // Its strokes left off where it is shaded with Edges off (mitcad#4720):
+    // kept for the line work of the sheet that shows it, as for a view of
+    // that sheet's own design.
+    let kept_strokes = drawn
+        .composed
+        .kept_strokes
+        .into_iter()
+        .filter(|k| {
+            groups
+                .iter()
+                .any(|g| g.class == "view" && g.id.as_deref() == Some(k.group.as_str()))
+        })
+        .collect();
     Ok(LinkedDrawn {
         groups,
         bounds,
@@ -222,6 +235,7 @@ fn draw_in_source<K: Kernel>(
         sheet: si,
         scale,
         warnings,
+        kept_strokes,
     })
 }
 
@@ -240,6 +254,29 @@ pub(super) fn placed_groups(linked: &LinkedView, drawn: &LinkedDrawn) -> Vec<Gro
                 move_item(item, by);
             }
             placed
+        })
+        .collect()
+}
+
+/// A linked view's strokes its design leaves off the sheet where it is
+/// shaded with Edges off (mitcad#4720), moved to its place and put under
+/// its view group's id `L<id>` ([`placed_groups`]), where the sheet's line
+/// work for the DXF and the DWG puts them back.
+pub(super) fn placed_kept_strokes(linked: &LinkedView, drawn: &LinkedDrawn) -> Vec<KeptStrokes> {
+    let by = linked.place;
+    drawn
+        .kept_strokes
+        .iter()
+        .map(|k| {
+            let mut items = k.items.clone();
+            for item in &mut items {
+                move_item(item, by);
+            }
+            KeptStrokes {
+                group: format!("L{}", linked.id),
+                at: k.at,
+                items,
+            }
         })
         .collect()
 }
@@ -643,6 +680,15 @@ mod tests {
             sheet: 0,
             scale: 1.0,
             warnings: Vec::new(),
+            kept_strokes: vec![KeptStrokes {
+                group: "view-1".to_owned(),
+                at: 0,
+                items: vec![Item::Line {
+                    pen: mitcad_model_drawing::sheet::Pen::Thin,
+                    a: [0.0, 5.0],
+                    b: [10.0, 5.0],
+                }],
+            }],
         };
         let linked = LinkedView {
             id: 7,
@@ -668,6 +714,20 @@ mod tests {
         assert_eq!(
             sheet_box(&linked, &drawn),
             Some([[100.0, 50.0], [110.0, 55.0]])
+        );
+        // Its strokes left off with Edges off (mitcad#4720): moved with
+        // it, under its group's id, where they go in the group.
+        assert_eq!(
+            placed_kept_strokes(&linked, &drawn),
+            vec![KeptStrokes {
+                group: "L7".to_owned(),
+                at: 0,
+                items: vec![Item::Line {
+                    pen: mitcad_model_drawing::sheet::Pen::Thin,
+                    a: [100.0, 55.0],
+                    b: [110.0, 55.0],
+                }],
+            }]
         );
     }
 }

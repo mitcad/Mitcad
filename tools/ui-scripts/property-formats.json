@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Number formats of property values (mitcad#4791), tools/ui-property-formats-test.sh: a steel plate (Body1, 100 x 50 x 5) in the root, whose own stored Mass is 1234.5 kg and Gauge 12.46 mm."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 100, "width": 50, "height": 5, "operation": "new_body"}},
+  {"cmd": "set_body_material", "uid": "F1.b0", "material": "steel"},
+  {"cmd": "set_property", "owner": "C0", "set": "Physical", "key": "Mass", "type": "mass", "value": 1234.5},
+  {"cmd": "set_property", "owner": "C0", "set": "Sizes", "key": "Gauge", "type": "length", "value": "12.46"},
+  {"expect": {"bodies": 1}}
+]

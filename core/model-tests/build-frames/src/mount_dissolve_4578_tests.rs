@@ -218,7 +218,11 @@ fn a_dissolved_mount_keeps_its_features_and_is_no_longer_edited_as_a_mount() {
         json!({"cmd": "build_mount_dissolve", "component": made.to_string()}),
     )
     .unwrap_err();
-    assert!(err.contains("no mount to dissolve"), "{err}");
+    // One whole message per command, no verb as a value (mitcad#4616).
+    assert!(
+        err.contains("is not mounted by Mount Component: there is no mount to dissolve"),
+        "{err}"
+    );
 
     // One undo brings the mount back.
     command(&mut doc, json!({"cmd": "undo"})).unwrap();
@@ -384,7 +388,11 @@ fn a_removed_mount_takes_what_it_made_and_keeps_its_component_where_it_was() {
         json!({"cmd": "build_mount_remove", "component": made.to_string()}),
     )
     .unwrap_err();
-    assert!(err.contains("no mount to remove"), "{err}");
+    // One whole message per command, no verb as a value (mitcad#4616).
+    assert!(
+        err.contains("is not mounted by Mount Component: there is no mount to remove"),
+        "{err}"
+    );
 
     // One undo brings the mount back with all it made.
     command(&mut doc, json!({"cmd": "undo"})).unwrap();

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: MIT -->
-# A removed face beside roundings: the arc join (2463), the wall strips (2462) and the top crossed past its edges (4166, 4372, 4473, 4483, 4482)
+# A removed face beside roundings: the arc join (2463), the wall strips (2462) and the top crossed past its edges (4166, 4372, 4473, 4483, 4482, 4657)
 
-mitcad#2463, mitcad#2462, mitcad#4166, mitcad#4372, mitcad#4473, mitcad#4483 and mitcad#4482, GitHub mitcad/Mitcad#645.
+mitcad#2463, mitcad#2462, mitcad#4166, mitcad#4372, mitcad#4473, mitcad#4483, mitcad#4482 and mitcad#4657, GitHub mitcad/Mitcad#645.
 Follow-ups of [2433](offset-vanishing-beside-removed-face-2433.md). Back
 to the [port's README](../README.md).
 
@@ -60,6 +60,14 @@ to the [port's README](../README.md).
   valid solid of the expected volume. A face beside a tube that vanishes
   otherwise (a thin neck's sides, two slivers meeting at a corner) is still
   refused, named.
+- **4657** builds the same wall, Rounded, where the top is a sphere cap
+  (mitcad#4591's body with the notch at 17.0 and 17.6) and on 4372's
+  spline extrusions (normal, thin and huge): the loops at a point where
+  two sections start together take the one the face's outline turns onto
+  (`BRepAlgo_Loop`), a section on a whole circle the extended face meets
+  is the arc nearer the edge extended (`ExtentFace`), and on a body metres
+  across the tube's point on the strip's section is held both ways. Each
+  gives one valid solid of the expected volume; before, none was done.
 
 ## The cases
 
@@ -647,6 +655,90 @@ MitCad's words, and opens the loft without its rounding Rounded.)
   sections close two loops, the cap's part and the whole of its outline,
   and the strip gets no loop.
 
+### 4591: tops that are not planar (in patch 4483)
+
+mitcad#4591 extended the same patch to tops that are not planar: a
+cylinder of radius 20 whose top is a sphere cap of radius 100 or a cone
+rising 3 to its apex, the top's edge rounded 4, shelled 2 inside with the
+top removed.
+
+- `FindCapsMetTangentially`: a top's seam (a sphere cap, a cone to its
+  apex) is skipped like a degenerated edge. Before, it counted as an edge
+  "to another removed face", the top was no cap met only tangentially, and
+  the offset was not done even without a notch. The 2462 walls are made
+  along the top's real edges only (not its seam).
+- `MakeMissingWalls`: the wall on a cone through two circles of a closed
+  edge (the seam case `E3 == E4`) is no longer flagged same-parameter
+  before `BRepLib::SameParameter`: a circle made by a rounding lies a few
+  micrometres off its vertices, and the seam kept 1e-7 and was invalid
+  (`BRepCheck_InvalidCurveOnClosedSurface`) on the sphere cap.
+- 4166's cap machinery for a top that is not planar: `PastCapEdges` takes
+  the foot of a point on the cap's own surface (within its bounds) instead
+  of on a plane; `CapStripSurface` gives, for an edge that is a circle
+  about which the cap's normal turns, the cone (or cylinder) its normal's
+  lines sweep, with the circle's parameter as u and the length along the
+  normal as v; `CrossingOfCapEdges` intersects with that surface; the
+  section of an edge past the cap ends where it crosses the cap's surface
+  (`CutImagesPastTangentCaps`); `MakeCurvedCapStrips` builds the strips on
+  those surfaces with the cap's own edges, the lines from the vertices as
+  sides (the seam of a closed edge's strip) and the iso-line at the depth
+  as the far edge. Only with the arc join: the intersection join keeps its
+  2462 walls for such tops (with the strips its `BuildOffsetByInter` did
+  not end). A curved top whose strips cannot be made (its edges not such
+  circles, as the loft of 2462) keeps its 2462 walls with either join; 4473's
+  refusal stays for planar tops only.
+
+Results (lab case `4591-curved-tangent-cap-arc-join`, 13.12.2026, on dev's
+chain with patch 4482 after this one; "before" is the chain without these
+changes):
+
+| Body | Before | Now | Expected |
+|---|---|---|---|
+| sphere top, plain, Sharp and Rounded | not done | valid, 8173.664 | 8173.663 |
+| cone top, plain, Sharp and Rounded | not done | valid, 8155.968 | 8155.968 |
+| cone top, notch at 17.0, Rounded | not done | valid, 8291.620, 25 faces | 8291.620 |
+| cone top, notch at 17.6, Rounded | `BRepOffset_VanishingBesideTube` (without 4482) | valid, 8250.938, 23 faces | 8250.938 |
+| sphere top, notch at 17.0 and 17.6, Rounded | not done; `BRepOffset_VanishingBesideTube` at 17.6 (without 4482) | not done | - |
+
+At 17.6 the notch reaches only 2.26 mm into the side at its sides, and the
+sides' offsets vanish beside the tubes; patch 4482 drops them (on the
+chain before it, 4473's refusal). The expected volumes are the body less
+its exact cavity, a revolved profile (the cylinder of radius 18 from z 2,
+the rounding's offset of radius 2, the line along the top's normal from its
+edge, the top), less the notch grown by 2 with round edges and corners.
+
+4372's other bodies, Rounded (only their Sharp rows were covered before):
+
+| Body | Now | Expected |
+|---|---|---|
+| block huge | valid, 8.915077e+08, 40 faces | 8.915077e+08 |
+| cylinder small (wall 0.15) | valid, 6.333771, 23 faces (patch 4482) | 6.333773 |
+| splines normal, thin | not done (`SelectShells` removes the shell) | - |
+| spline huge | not done (fewer faces than the body) | - |
+
+The small cylinder's notch reaches 0.17 mm into the side at its sides with
+a wall of 0.15: the whole flat part of the side's offset lies in the notch
+grown by the wall and vanishes beside the tube along the back wall's edge;
+4473 refused it, 4482 drops that face. Its expected volume is taken with
+the plain body's own offset (the stress case's way), 3e-7 relative off.
+
+Still not done, the same failure in both: the sphere top (17.0, 17.6) and 4372's
+spline extrusions (normal, thin, huge) Rounded. The cap machinery now
+engages for them (the strips are made, the back wall's offset crosses the
+top), but the offset shell is left with a hole over the notch: the
+rounding's offset keeps a piece between the tubes, and its section with
+the strip is not cut where the tubes cross the strip (on the sphere top at
+x = -4.02 and 4.02, z 23.65), while the strip's own section is. The shell
+has free edges round that piece, `SelectShells` removes it (normal, thin),
+or the glued thick solid has fewer faces than the body (huge). The cone
+top cuts the rounding's offset there into two faces. On the sphere top the
+back wall's extended offset also met the sphere in a whole circle, and
+`ExtentFace` bounded it by the long arc between its vertices (it trims a
+section as if its curve were not periodic); taking the arc nearer the
+edge extended fixes that face but not the hole. Follow-up: mitcad#4657,
+done by patch 4657 (below): the hole was the loops' choice at that point,
+not a missing vertex.
+
 ## 4482: a face vanishing beside a tube dropped
 
 ### 4482-brepoffset-arc-join-face-vanishing-beside-a-tube-dropped
@@ -679,6 +771,76 @@ MitCad's words, and opens the loft without its rounding Rounded.)
   of no sphere.
 - `CutPointsRoundTangentCaps` (4483): a vertex inside an edge a cap shares
   with its strip is held both ways.
+
+## 4657: curved and spline tops crossed in the arc join
+
+### 4657-brepoffset-arc-join-tubes-crossing-the-strips-of-a-curved-or-spline-cap
+
+mitcad#4657, follow-up of mitcad#4591. With 4591's extension of 4483 the
+cap machinery engaged for the sphere-cap top with the notch and for 4372's
+spline extrusions, Rounded, but the thick solid was not done. In the lab
+(the asDes edges and vertices of the cap, its strip and the faces crossing
+them after the 2D intersections, and the loops' choices) the triple points
+(strip, tube, rounding's offset) were on the rounding's offset's section
+with the strip, both ways, on the sphere top as on the cone top; the
+causes lay elsewhere:
+
+- `BRepAlgo_Loop.cxx`, `SelectEdge`: at the triple point two edges of the
+  rounding's offset start at the same point, its section with the strip
+  running on between the tubes and the tube's section turning down. The
+  loop took the edge whose start was nearer in the surface's parameters:
+  on the cone top both lay at 0 and the later one, the tube's section, won
+  by `<=`; on the sphere top the other lay 8.9e-16 away, on the thin spline
+  extrusion 1.6e-7 (its rounding's offset runs about a thousand parameter
+  units per millimetre). The wire ran on between the tubes, never closed,
+  and the rounding's offset got no face. Now the starts within the
+  vertex's tolerance of the nearest one (the surface's resolution in each
+  parameter) are tied, and their tangents decide: the face lies left of
+  its edges, so the wire takes the edge turning furthest left from the one
+  it arrives on (the method's comment had named a discrimination on
+  tangents that was never written). Exact ties went to the last such edge
+  before; of the lab's shared set (318 cases) only the 4591 case changed
+  for this patch (the bodies above), besides two cases that differ from
+  run to run or fail both ways (the patch-tests page lists them).
+- `BRepOffset_Tool.cxx`, `ExtentFace` (`UnwrapPeriodicSection`): the back
+  wall's offset (a plane) extended to the sphere top meets it in a whole
+  circle; the section between its vertices was taken from the lower
+  parameter to the higher, the long way round the sphere, and the top's
+  piece over the notch got two false crossings at x -7.26 and 7.26. The arc
+  whose middle lies nearer the middle of the edge extended is taken now:
+  the lower parameter moves up by the period, with the vertex's parameters
+  on the section's curves, and the section's curves on surfaces that do not
+  run on with it (its B-spline on the sphere) are made again over the new
+  range by projection (without that, the solid was invalid,
+  `BRepCheck_InvalidRange` on the top's piece).
+- `BRepOffset_MakeOffset.cxx`, `CutPointsRoundTangentCaps`: on the huge
+  spline extrusion (2.4 m long) the point where a tube crosses the strip
+  lay on the strip's section with the rounding's offset one way only (one
+  face's 2D intersection missed it within its tolerance, as patch 4372 saw
+  on large bodies): the piece from the strip's seam to it was lost, and
+  neither the strip nor the top's piece was done. A vertex inside a
+  section of a cap or strip with a face that is not a cap (and not a
+  section crossing them) is now held both ways.
+
+Results (lab case `4657-curved-and-spline-caps-arc-join` and
+`4591-curved-tangent-cap-arc-join`, 13.12.2026; before: the chain with
+4591's extension):
+
+| Body, Rounded | Before | Now | Expected |
+|---|---|---|---|
+| sphere top, notch at 17.0 | not done | valid, 8311.440, 25 faces | 8311.439 |
+| sphere top, notch at 17.6 | not done | valid, 8270.303, 23 faces | 8270.302 |
+| spline extrusion, normal | not done | valid, 8990.861, 25 faces | 8990.861 |
+| spline extrusion, thin | not done | valid, 32319.90, 25 faces | 32319.90 |
+| spline extrusion, huge | not done | valid, 576533882.9, 25 faces | 576533885.6 |
+
+The rest of the 4591 case is as before (the cone tops, the plain tops,
+the small cylinder, the huge block). The huge spline extrusion's own thick
+solid without the notch (either join) is not valid, a seam's curves on the
+surface lying apart by more than its tolerance, as before this patch; its
+volume, the same with both joins, gives the expected cavity (follow-up:
+mitcad#4764; patch 4764 gives the strip's seam its measured tolerance, and
+that solid is valid since).
 
 ## Reports and tests
 
@@ -753,3 +915,24 @@ MitCad's words, and opens the loft without its rounding Rounded.)
   OCCT alone: the cylinder at 17.0, inside, Rounded, the top removed:
   one valid solid of the body's volume less the cavity's, built by
   booleans (1e-6 relative).
+- `geometry.port.4657` (`p4657-thick-solid-curved-and-spline-caps-crossed-arc-join.cpp`),
+  OCCT alone: the sphere-cap top with the notch at 17.0 and 17.6 and 4372's
+  three spline extrusions, Rounded: one valid solid each of the expected
+  volume of the table of [4657](#4657-curved-and-spline-tops-crossed-in-the-arc-join)
+  (1e-6 relative).
+- OCCT lab case `4657-curved-and-spline-caps-arc-join`: those five bodies
+  with their expected volumes.
+- The strip's seam (patch 4764, mitcad#4764): `MakeMissingWalls` builds a
+  strip along a closed edge (the rounding's top edge of 4372's spline
+  extrusions) by thrusections; its seam runs on the isos at both ends of
+  the surface's range, which lie as far apart as the edge's curve is from
+  closed. The seam kept 1e-7 and its same-parameter flag, and on the huge
+  extrusion (1.015e-6 apart) the plain thick solid, either join, was
+  invalid. The flag is now cleared, so `BRepLib::SameParameter` gives the
+  seam the tolerance it measures, as 4591 does for the cylinder or cone
+  wall's seam. `geometry.port.4764`
+  (`p4764-thrusections-wall-seam-of-a-closed-edge.cpp`), OCCT alone: the
+  three extrusions without the notch, both joins, each one valid solid of
+  the body's volume less its cavity in closed form (1e-7 relative; the
+  huge one 572455697.7 mm3); OCCT lab case
+  `4764-huge-spline-plain-wall-seam`.

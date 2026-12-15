@@ -93,11 +93,16 @@ QString dimensionKey(Dimension3 dimension);
 // Symmetric or On Plane relation takes, picked after its button
 // (mitcad#1661: `{"frame": "z"}`, `{"face": {...}}`, `{"construction":
 // "F3"}`, `{"sketch": "F4"}`), none before.
+// `segments` (mitcad#4706): the control polygon segments of control-point
+// splines picked in the view (`c5:p2-p3`), which Length, Delta X, Y and Z,
+// Angle, Parallel, Perpendicular, Equal and the axis alignments take as
+// lines.
 struct EditSelection {
   QStringList points;
   QStringList curves;
   QJsonValue plane;
-  bool empty() const { return points.isEmpty() && curves.isEmpty(); }
+  QStringList segments;
+  bool empty() const { return points.isEmpty() && curves.isEmpty() && segments.isEmpty(); }
 };
 
 // Whether a relation takes a plane picked after its button (Symmetric, On

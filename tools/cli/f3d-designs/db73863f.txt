@@ -41,5 +41,11 @@
 # an extrusion whose profile's curve the sketch no longer has falls
 # back, and a rounding of a bump on the nut's rim (item 137) falls back
 # on the replay's body, read on the file's exact state (mitcad#3056).
+# Since the threads' faces are whole (mitcad#4833), the rounding round
+# the thread's chamfer cone (item 143) falls back again: the geometry
+# kernel's fillet leaves a whole thread face's outline crossing itself,
+# and its ways past the narrow faces take 90 s to find nothing; on the
+# faces a piece a turn it is parametric in 1.5 s (mitcad#4969,
+# core/import/docs/f3d-performance.md).
 parametric: Thread1,Revolve4,Fillet6,#9,#17,#19
 inferred: Axis1,C-Pattern1,Extrude3,Extrude6,Fillet4,Fillet5,GeometricRelationship1,Plane1,Plane2,Plane3,Thread1,Thread2

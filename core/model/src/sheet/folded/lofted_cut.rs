@@ -743,6 +743,12 @@ pub(crate) fn sheet_cut<K: Kernel>(
                 .into(),
         );
     }
+    if d.second_stationary.is_some() {
+        return Err(
+            "a sheet cut on a lofted flange's sheet cuts one face: a second face is not taken"
+                .into(),
+        );
+    }
     let l = match &super::super::chart(&state, panel)?.embedding {
         SheetEmbedding::Lofted(l) => l.clone(),
         _ => return Err("the sheet has no lofted flange's chart".into()),

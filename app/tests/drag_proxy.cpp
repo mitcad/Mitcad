@@ -14,7 +14,9 @@
 // mitcad#1580) and its matrix split about a pivot and made again
 // (freeMoveOf, freeMatrixOf; mitcad#1583); Translate's and Free Move's
 // handles along the axes of a turned parent, where a drag moves the part
-// (moveAxisOf; mitcad#2305). No
+// (moveAxisOf; mitcad#2305); Free Move's rings dragged after a turn,
+// turning about the axis they are drawn on (freeRingTurn,
+// freeAnglesNear, freeRingDragged; mitcad#4553). No
 // window and no model: the tools are OCCT boxes meshed here.
 #include <algorithm>
 #include <array>
@@ -838,6 +840,233 @@ void testFreeSplit() {
   }
 }
 
+// Free Move's rings turn what moves about the axis they are drawn on
+// (mitcad#4553; Move/Copy, Pose Component and Move Face share the inputs):
+// the move's axis through the moved middle, after the turn the inputs had
+// when the drag began, the X, Y and Z Angles then reading the result back
+// in the X-then-Y-then-Z order (freeRingTurn, freeAnglesNear) and the
+// drag's angles set as the session sets them (freeRingDragged, the
+// angles' InputDef::onHandleDrag). Before, the dragged angle alone
+// changed: after a Z turn of -96 deg the X ring turned the part nearly
+// about Y.
+void testFreeRingDrag() {
+  using mitcad::cmd::FreeMove;
+  using mitcad::cmd::freeAnglesNear;
+  using mitcad::cmd::freeMovedMiddle;
+  using mitcad::cmd::freeRingDragged;
+  using mitcad::cmd::freeRingTurn;
+  using mitcad::cmd::freeRotation;
+  using mitcad::cmd::moveAxisOf;
+  using mitcad::cmd::moveMotion;
+  const double degree = std::atan(1.0) / 45.0;
+  static const char* const ids[] = {"rx", "ry", "rz"};
+  const auto id = [](int axis) { return QLatin1String(ids[axis]); };
+  // The panel's Free Move: distances (mm) and angles (deg), typed.
+  const auto inputs = [degree](double tx, double ty, double tz, double rx, double ry, double rz) {
+    CommandState state;
+    state.setChoice(QStringLiteral("type"), QStringLiteral("free"));
+    const double values[] = {tx, ty, tz, rx * degree, ry * degree, rz * degree};
+    const char* const keys[] = {"tx", "ty", "tz", "rx", "ry", "rz"};
+    for (int i = 0; i < 6; ++i) {
+      state.setValue(QLatin1String(keys[i]), values[i]);
+    }
+    for (int i = 3; i < 6; ++i) {
+      state.setText(QLatin1String(keys[i]), QString::number(values[i] / degree, 'g', 10) + QStringLiteral(" deg"));
+    }
+    return state;
+  };
+  // A ring dragged by `turn` (radians) as the session does it: the inputs
+  // kept when the drag began, the ring's angle set to its start plus the
+  // turn, then the angles that follow the drag.
+  const auto drag = [&id](const CommandState& atStart, int axis, double turn) {
+    CommandState state = atStart;
+    state.setValue(id(axis), atStart.value(id(axis)) + turn);
+    freeRingDragged(axis, atStart, state);
+    return state;
+  };
+  // The motion in the design, about `middle` (in the design) as the
+  // command takes it into `frame`'s coordinates (inMoveFrame).
+  const auto designMotion = [](const CommandState& state, const gp_Pnt& middle,
+                               const gp_Trsf& frame) -> std::optional<gp_Trsf> {
+    const auto local = moveMotion(state, middle.Transformed(frame.Inverted()));
+    if (!local) {
+      return std::nullopt;
+    }
+    return frame * *local * frame.Inverted();
+  };
+  // The farthest a point around the middle is from where a right-handed
+  // turn by `turn` about the ring as drawn (the move's axis through the
+  // moved middle) takes it from where the inputs at the start put it.
+  const auto apartFromRingTurn = [&designMotion](const CommandState& atStart, const CommandState& after, int axis,
+                                                 double turn, const gp_Pnt& middle, const gp_Trsf& frame) {
+    const auto before = designMotion(atStart, middle, frame);
+    const auto now = designMotion(after, middle, frame);
+    const auto center = freeMovedMiddle(atStart, middle, frame);
+    if (!before || !now || !center) {
+      return std::numeric_limits<double>::infinity();
+    }
+    gp_Trsf ring;
+    ring.SetRotation(gp_Ax1(*center, moveAxisOf(frame, axis)), turn);
+    const gp_Trsf expected = ring * *before;
+    double apart = 0.0;
+    for (const gp_Vec& offset : {gp_Vec(0, 0, 0), gp_Vec(100, 0, 0), gp_Vec(0, 100, 0), gp_Vec(0, 0, 100),
+                                 gp_Vec(-70, 40, 25)}) {
+      const gp_Pnt p = middle.Translated(offset);
+      apart = std::max(apart, p.Transformed(*now).Distance(p.Transformed(expected)));
+    }
+    return apart;
+  };
+  // The rotation of the angles turned about `axis` exactly as the matrix
+  // product says, R' = Raxis R.
+  const auto sameRotation = [](const FreeMove& turned, const FreeMove& start, int axis, double turn) {
+    gp_Trsf about;
+    about.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0)), turn);
+    const gp_Trsf expected = about * freeRotation(start.rx, start.ry, start.rz);
+    const gp_Trsf got = freeRotation(turned.rx, turned.ry, turned.rz);
+    for (int r = 1; r <= 3; ++r) {
+      for (int c = 1; c <= 3; ++c) {
+        if (!near(got.Value(r, c), expected.Value(r, c), 1e-12)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+  const auto anglesOf = [](const CommandState& state) {
+    FreeMove move;
+    move.rx = state.value(QStringLiteral("rx"));
+    move.ry = state.value(QStringLiteral("ry"));
+    move.rz = state.value(QStringLiteral("rz"));
+    return move;
+  };
+  // Rounded to 0.01 deg, as a drag writes its value: within this of the
+  // exact turn at 130 mm from the middle.
+  const double rounding = 0.05;
+  const gp_Pnt middle(250, -40, 120);
+
+  // Zero angles: each ring changes its own angle only, as before, the other
+  // two angles and their texts untouched.
+  const CommandState zero = inputs(0, 0, 0, 0, 0, 0);
+  for (int axis = 0; axis < 3; ++axis) {
+    const CommandState after = drag(zero, axis, 30 * degree);
+    for (int other = 0; other < 3; ++other) {
+      CHECK(near(after.value(id(other)), other == axis ? 30 * degree : 0.0, 1e-12));
+      if (other != axis) {
+        CHECK(after.text(id(other)) == zero.text(id(other)));
+      }
+    }
+    CHECK(apartFromRingTurn(zero, after, axis, 30 * degree, middle, gp_Trsf()) < 1e-9);
+  }
+
+  // The reported case: Z Distance 680 mm, Z Angle -96 deg, then the X ring
+  // dragged twice, to an X Angle of 10 deg and on by 16 deg (26 deg in
+  // all): each drag turns about the X ring's axis through the moved
+  // middle, both together as one turn of 26 deg.
+  const CommandState reported = inputs(0, 0, 680, 0, 0, -96);
+  const CommandState first = drag(reported, 0, 10 * degree);
+  CHECK(apartFromRingTurn(reported, first, 0, 10 * degree, middle, gp_Trsf()) < rounding);
+  const CommandState second = drag(first, 0, 16 * degree);
+  CHECK(apartFromRingTurn(first, second, 0, 16 * degree, middle, gp_Trsf()) < rounding);
+  CHECK(apartFromRingTurn(reported, second, 0, 26 * degree, middle, gp_Trsf()) < 2 * rounding);
+  // The X Distance, the Y Distance and the Z Distance stay as they were.
+  CHECK(second.value(QStringLiteral("tx")) == 0.0 && second.value(QStringLiteral("ty")) == 0.0 &&
+        second.value(QStringLiteral("tz")) == 680.0);
+  // The angles read back reproduce the result with the matrix product too.
+  CHECK(sameRotation(freeRingTurn(anglesOf(reported), 0, 26 * degree), anglesOf(reported), 0, 26 * degree));
+  // The dragged angle alone (X Angle 26 deg after Z Angle -96 deg), as
+  // before: tens of millimetres off the turn about the X ring.
+  const CommandState alone = inputs(0, 0, 680, 26, 0, -96);
+  CHECK(apartFromRingTurn(reported, alone, 0, 26 * degree, middle, gp_Trsf()) > 10.0);
+
+  // Mixed angles: each ring, from the same start, about its own axis.
+  const CommandState mixed = inputs(15, -25, 680, 20, -35, -96);
+  const double turns[] = {15 * degree, -40 * degree, 25 * degree};
+  for (int axis = 0; axis < 3; ++axis) {
+    CHECK(sameRotation(freeRingTurn(anglesOf(mixed), axis, turns[axis]), anglesOf(mixed), axis, turns[axis]));
+    const CommandState after = drag(mixed, axis, turns[axis]);
+    CHECK(apartFromRingTurn(mixed, after, axis, turns[axis], middle, gp_Trsf()) < rounding);
+    // Only the angles change.
+    for (const char* kept : {"tx", "ty", "tz"}) {
+      CHECK(after.value(QLatin1String(kept)) == mixed.value(QLatin1String(kept)));
+    }
+  }
+  // Any Z ring drag changes the Z Angle only (Rz(a) Rz(c) = Rz(c + a)).
+  const CommandState zTurned = drag(mixed, 2, 25 * degree);
+  CHECK(zTurned.text(QStringLiteral("rx")) == mixed.text(QStringLiteral("rx")));
+  CHECK(zTurned.text(QStringLiteral("ry")) == mixed.text(QStringLiteral("ry")));
+  CHECK(near(zTurned.value(QStringLiteral("rz")), -71 * degree, 1e-12));
+
+  // In a turned nested parent (placed at (100, 50, 0), a quarter turn
+  // about Z, then tilted 30 deg about its X): the rings on the parent's
+  // axes, each drag about the ring as drawn in the design.
+  gp_Trsf tilt;
+  tilt.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), 30 * degree);
+  const gp_Trsf parent = moved(100, 50, 0) * quarter(gp_Pnt(0, 0, 0)) * tilt;
+  const CommandState nested = inputs(5, 0, 680, 10, 20, -96);
+  for (int axis = 0; axis < 3; ++axis) {
+    const CommandState after = drag(nested, axis, 26 * degree);
+    CHECK(apartFromRingTurn(nested, after, axis, 26 * degree, middle, parent) < rounding);
+  }
+
+  // Near a Y Angle of 90 deg: the Y ring dragged through it a degree at a
+  // time, each step where the turn about the ring puts it (no jump), the
+  // Y Angle reading on past 90 deg instead of the X and Z Angles flipping.
+  const CommandState steep = inputs(0, 0, 680, 30, 88, 0);
+  CommandState step = steep;
+  for (int i = 1; i <= 4; ++i) {
+    const CommandState next = drag(steep, 1, i * degree);
+    CHECK(apartFromRingTurn(steep, next, 1, i * degree, middle, gp_Trsf()) < rounding);
+    CHECK(apartFromRingTurn(step, next, 1, degree, middle, gp_Trsf()) < 2 * rounding);
+    CHECK(near(next.value(QStringLiteral("ry")), (88 + i) * degree, 1e-9));
+    CHECK(next.text(QStringLiteral("rx")) == steep.text(QStringLiteral("rx")));
+    step = next;
+  }
+  // Near it with the Z Angle not 0, the X and the Y ring: the readouts
+  // reproduce the turn.
+  const CommandState tilted = inputs(0, 0, 680, 30, 89.5, 40);
+  for (int axis = 0; axis < 3; ++axis) {
+    const CommandState after = drag(tilted, axis, 3 * degree);
+    CHECK(apartFromRingTurn(tilted, after, axis, 3 * degree, middle, gp_Trsf()) < rounding);
+    CHECK(sameRotation(freeRingTurn(anglesOf(tilted), axis, 3 * degree), anglesOf(tilted), axis, 3 * degree));
+  }
+  // At exactly 90 deg, where only X Angle less Z Angle counts: the Z ring
+  // changes the Z Angle (not the X Angle), the X ring turns about X.
+  const CommandState locked = inputs(0, 0, 680, 30, 90, 40);
+  const CommandState lockedZ = drag(locked, 2, 20 * degree);
+  CHECK(near(lockedZ.value(QStringLiteral("rz")), 60 * degree, 1e-9));
+  CHECK(lockedZ.text(QStringLiteral("rx")) == locked.text(QStringLiteral("rx")));
+  CHECK(apartFromRingTurn(locked, lockedZ, 2, 20 * degree, middle, gp_Trsf()) < rounding);
+  const CommandState lockedX = drag(locked, 0, 10 * degree);
+  CHECK(apartFromRingTurn(locked, lockedX, 0, 10 * degree, middle, gp_Trsf()) < rounding);
+  // A rotation at 90 deg read back near its own angles: those angles.
+  const FreeMove gimbal = freeAnglesNear(freeRotation(30 * degree, 90 * degree, 40 * degree).VectorialPart(),
+                                         anglesOf(locked));
+  CHECK(near(gimbal.rx, 30 * degree, 1e-9) && near(gimbal.ry, 90 * degree, 1e-9) &&
+        near(gimbal.rz, 40 * degree, 1e-9));
+
+  // A drag that ends where it began changes nothing: every text kept (a
+  // parameter's name too).
+  CommandState named = reported;
+  named.setText(QStringLiteral("rz"), QStringLiteral("swing"));
+  const CommandState still = drag(named, 0, 0.0);
+  for (int axis = 0; axis < 3; ++axis) {
+    CHECK(still.text(id(axis)) == named.text(id(axis)));
+    CHECK(still.value(id(axis)) == named.value(id(axis)));
+  }
+  // A typed Z Angle of 270 deg reads on near 270 deg, not as -90 deg.
+  const CommandState around = inputs(0, 0, 0, 0, 0, 270);
+  const CommandState aroundX = drag(around, 0, 10 * degree);
+  CHECK(std::abs(aroundX.value(QStringLiteral("rz")) - 270 * degree) < 5 * degree);
+  CHECK(apartFromRingTurn(around, aroundX, 0, 10 * degree, middle, gp_Trsf()) < rounding);
+  // An angle that is no number yet (a minus sign typed alone): the dragged
+  // angle alone, the others untouched.
+  CommandState unfinished = reported;
+  unfinished.setValue(QStringLiteral("ry"), std::numeric_limits<double>::quiet_NaN());
+  const CommandState dragged = drag(unfinished, 0, 10 * degree);
+  CHECK(near(dragged.value(QStringLiteral("rx")), 10 * degree, 1e-12));
+  CHECK(dragged.text(QStringLiteral("rz")) == unfinished.text(QStringLiteral("rz")));
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(drag_proxy) {
@@ -852,6 +1081,7 @@ MITCAD_BUNDLED_TEST(drag_proxy) {
   testFreeHandles();
   testTurnedParentArrows();
   testFreeSplit();
+  testFreeRingDrag();
   if (failures > 0) {
     std::fprintf(stderr, "%d check(s) failed\n", failures);
     return 1;

@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# Move to User Parameters in Edit Parameters (mitcad#4788, GitHub
+# mitcad/Mitcad#1640) on move-to-user-parameters.json (Sketch1's width k5 is
+# its own ring_od = 60 mm; Extrude1's distance its own depth = 10 mm):
+#   1. Edit Parameters: the ★ cells of the model parameters say why they
+#      have no star; the Form tab's empty text names the User Parameters
+#      tab and the move.
+#   2. depth's row menu (Model Parameters): Move depth to User Parameters,
+#      then Where Used…: depth a user parameter at 10 mm, one undo step,
+#      the body as it was.
+#   3. ring_od's row menu: the same for the sketch's dimension.
+#   4. ring_od starred on the User Parameters tab: on the Form tab.
+#   5. Undo, with the table focused: the star, then each move, one step
+#      each, the parameters the model parameters they were.
+# Run by tools/ui-move-to-user-parameters-test.sh (Linux) in the Floating
+# and the Docked layout.
+expect-ever 'View area'
+wait-idle 30
+set-setting parameters/sort none
+capture-undo-depth start
+expect-model-parameter ring_od 60 model
+expect-model-parameter depth 10 model
+expect-model-bodies 1 24000
+
+# 1. The ★ cells' tooltips and the Form tab's text.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters$'
+wait-idle
+expect-parameter-tooltip depth 5 '^Only user parameters are published: move it to User Parameters first [(]its context menu[)]$'
+expect-parameter-tooltip ring_od 5 '^Only user parameters are published: move it to User Parameters first [(]its context menu[)]$'
+wait-log '^Parameters tab Form at '
+dialog-click-logged '^Parameters tab Form at '
+wait-log '^Parameters tab shown: Form$'
+wait-idle
+expect-widget-property parameterFormEmpty visible true
+expect-widget-property parameterFormEmpty text "No published parameters yet. Click a parameter's ★ in the User Parameters tab to put it on the form. A model parameter is moved to User Parameters first."
+
+# 2. depth: its row's menu on the Model Parameters tab.
+mark
+dialog-click-logged '^Parameters tab Model Parameters at '
+wait-log '^Parameters tab shown: Model Parameters$'
+wait-idle
+click-parameter depth 0
+wait-idle
+focus-widget parametersTable
+key shift+F10
+wait-log '^Context menu: Move depth to User Parameters, Where Used…$'
+popup 'Move depth to User Parameters'
+wait-log '^Parameters moved to User Parameters: depth$'
+wait-idle 30
+expect-model-parameter depth 10 user
+expect-model-parameter ring_od 60 model
+expect-model-bodies 1 24000
+expect-undo-depth ${start} 1
+expect-parameter-tooltip depth 5 '^Published: on the design.s form$'
+
+# 3. ring_od, the sketch's dimension.
+mark
+click-parameter ring_od 0
+wait-idle
+focus-widget parametersTable
+key shift+F10
+wait-log '^Context menu: Move ring_od to User Parameters, Where Used…$'
+popup 'Move ring_od to User Parameters'
+wait-log '^Parameters moved to User Parameters: ring_od$'
+wait-idle 30
+expect-model-parameter ring_od 60 user
+expect-model-bodies 1 24000
+expect-undo-depth ${start} 2
+
+# 4. ring_od starred on the User Parameters tab: on the Form tab.
+mark
+dialog-click-logged '^Parameters tab User Parameters at '
+wait-log '^Parameters tab shown: User Parameters$'
+wait-idle
+wait-log '^Parameters ring_od favorite at ' 20
+dialog-click-logged '^Parameters ring_od favorite at '
+wait-log '^Parameter ring_od favorite: on' 20
+wait-idle
+expect-undo-depth ${start} 3
+mark
+dialog-click-logged '^Parameters tab Form at '
+wait-log '^Parameters tab shown: Form$'
+wait-idle
+expect-widget-property parameterFormEmpty visible false
+
+# 5. Undo, one step at a time: the star, ring_od's move, depth's move.
+mark
+dialog-click-logged '^Parameters tab User Parameters at '
+wait-log '^Parameters tab shown: User Parameters$'
+wait-idle
+click-parameter ring_od 0
+wait-idle
+focus-widget parametersTable
+key ctrl+z
+wait-log '^Parameters window: Undo by its key$'
+wait-log '^Undo: '
+wait-idle 30
+expect-model-parameter ring_od 60 user
+expect-undo-depth ${start} 2
+mark
+focus-widget parametersTable
+key ctrl+z
+wait-log '^Undo: '
+wait-idle 30
+expect-model-parameter ring_od 60 model
+expect-model-parameter depth 10 user
+expect-undo-depth ${start} 1
+mark
+focus-widget parametersTable
+key ctrl+z
+wait-log '^Undo: '
+wait-idle 30
+expect-model-parameter depth 10 model
+expect-model-bodies 1 24000
+expect-undo-depth ${start} 0
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+wait-idle 30
+expect-never 'TestDriver: FAIL'

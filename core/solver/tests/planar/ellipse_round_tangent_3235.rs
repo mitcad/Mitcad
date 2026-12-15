@@ -311,12 +311,12 @@ fn an_arc_joined_to_an_elliptical_arc_is_tangent_where_they_meet() {
     assert_eq!(an.dof, free - 1);
 }
 
+// A line touches a full ellipse too since mitcad#4623
+// (ellipse_line_tangent_4623); another ellipse or a spline is still refused.
 #[test]
-fn an_ellipse_is_tangent_only_to_a_circle_or_an_arc() {
+fn an_ellipse_is_tangent_only_to_a_line_a_circle_or_an_arc() {
     let mut s = System::new();
     let e = tilted_ellipse(&mut s);
-    let (p, q) = (s.add_point(30.0, -5.0), s.add_point(30.0, 5.0));
-    let line = s.add_line(p, q).unwrap();
     let c2 = s.add_point(50.0, 0.0);
     let m2 = s.add_point(60.0, 0.0);
     let other = s.add_ellipse(c2, m2, 4.0).unwrap();
@@ -327,12 +327,7 @@ fn an_ellipse_is_tangent_only_to_a_circle_or_an_arc() {
         s.add_point(40.0, 15.0),
     ];
     let spline = s.add_bspline(3, &ctrl, None, None).unwrap();
-    for pair in [
-        Tangent(line, e),
-        Tangent(e, line),
-        Tangent(e, other),
-        Tangent(spline, e),
-    ] {
+    for pair in [Tangent(e, other), Tangent(spline, e)] {
         assert!(
             matches!(s.add_constraint(pair.clone()), Err(Error::Unsupported(_))),
             "{pair:?} refused"

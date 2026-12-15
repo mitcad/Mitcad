@@ -64,13 +64,13 @@ fn a_negative_axis_distance_comes_in_signed_with_the_file_s_side() {
         kinds(&parts),
         vec![
             DimensionKind::HorizontalDistance {
-                a: origin,
-                b: corner,
+                a: mitcad_model::sketch::Ref::Point(origin),
+                b: mitcad_model::sketch::Ref::Point(corner),
                 signed: true,
             },
             DimensionKind::VerticalDistance {
-                a: origin,
-                b: corner,
+                a: mitcad_model::sketch::Ref::Point(origin),
+                b: mitcad_model::sketch::Ref::Point(corner),
                 signed: true,
             },
         ]
@@ -96,13 +96,13 @@ fn a_positive_axis_distance_keeps_the_plain_form() {
         kinds(&parts),
         vec![
             DimensionKind::HorizontalDistance {
-                a: corner,
-                b: origin,
+                a: mitcad_model::sketch::Ref::Point(corner),
+                b: mitcad_model::sketch::Ref::Point(origin),
                 signed: false,
             },
             DimensionKind::VerticalDistance {
-                a: corner,
-                b: origin,
+                a: mitcad_model::sketch::Ref::Point(corner),
+                b: mitcad_model::sketch::Ref::Point(origin),
                 signed: false,
             },
         ]

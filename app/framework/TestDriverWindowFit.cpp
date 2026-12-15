@@ -11,7 +11,8 @@
 // (mitcad#3503); expect-texts-whole for every
 // text of a dialog or a panel shown whole (mitcad#2851);
 // expect-mnemonics-unique for a dialog's shortcut letters each on one
-// label or button (mitcad#3068).
+// label or button (mitcad#3068); expect-ampersands-hidden for no label
+// showing its & as text (mitcad#4886).
 #include "TestDriver.hpp"
 
 #include <algorithm>
@@ -42,6 +43,7 @@
 #include <QStringList>
 #include <QStyle>
 #include <QStyleOptionComboBox>
+#include <QTextDocument>
 #include <QToolButton>
 #include <QWidget>
 #include <QtLogging>
@@ -397,6 +399,35 @@ bool mnemonicsUnique(QWidget* window, QString& detail) {
   return true;
 }
 
+// No visible plain-text label of `window` shows its shortcut marker as text
+// (mitcad#4886: "&Width and height:" of a form row whose field is a layout,
+// which gets no buddy): a label with a mnemonic and no buddy draws its &.
+// `detail` counts the labels or names the ones that show it.
+bool ampersandsHidden(QWidget* window, QString& detail) {
+  if (window == nullptr) {
+    detail = QStringLiteral("no window");
+    return false;
+  }
+  int labels = 0;
+  QStringList shown;
+  for (QLabel* label : window->findChildren<QLabel*>()) {
+    if (!label->isVisible() || label->textFormat() == Qt::RichText ||
+        (label->textFormat() == Qt::AutoText && Qt::mightBeRichText(label->text()))) {
+      continue;
+    }
+    ++labels;
+    if (label->buddy() == nullptr && !QKeySequence::mnemonic(label->text()).isEmpty()) {
+      shown.append(QStringLiteral("'%1'").arg(label->text()));
+    }
+  }
+  detail = QStringLiteral("%1 label(s) in '%2'").arg(labels).arg(window->windowTitle());
+  if (!shown.isEmpty()) {
+    detail += QStringLiteral(", & shown: ") + shown.join(QStringLiteral("; "));
+    return false;
+  }
+  return true;
+}
+
 } // namespace
 
 bool TestDriver::runWindowFitStep(const QString& name, const QStringList& a, int line) {
@@ -669,6 +700,18 @@ bool TestDriver::runWindowFitStep(const QString& name, const QStringList& a, int
     }, 6, QStringLiteral("two labels or buttons share a shortcut letter"));
     return true;
   }
+  if (name == QLatin1String("expect-ampersands-hidden")) {
+    whenReady([this] {
+      QString detail;
+      const bool hidden = ampersandsHidden(targetWindow(), detail);
+      m_waitDetail = detail;
+      if (hidden) {
+        qInfo().noquote() << QStringLiteral("TestDriver: ampersands hidden: %1").arg(detail);
+      }
+      return hidden;
+    }, 6, QStringLiteral("a label shows its & as text"));
+    return true;
+  }
   if (name == QLatin1String("native-card-width") || name == QLatin1String("expect-native-card-width") ||
       name == QLatin1String("expect-native-name-fits") || name == QLatin1String("native-screen-limit") ||
       name == QLatin1String("expect-native-window-fits") || name == QLatin1String("native-column-split") ||
@@ -815,6 +858,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A restored full screen covering its screen (mitcad#3392), `available` a
     // maximized window its available area (mitcad#3503, TestDriverWindowFit.cpp).
     {"expect-window-covers-screen", 0, 1, TestDriver::kIdle},
+    // No label of a dialog showing its & as text (mitcad#4886, TestDriverWindowFit.cpp).
+    {"expect-ampersands-hidden", 0, 0, TestDriver::kIdle},
 };
 
 } // namespace

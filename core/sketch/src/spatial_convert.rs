@@ -21,6 +21,7 @@
 //! | coincidence of two points | 3D coincidence |
 //! | fixed point or curve | in-plane fix (its x and y) |
 //! | any other constraint or dimension | in-plane relation (on the x and y of its points) |
+//! | dimension from a line's or arc's midpoint (`c4:mid`) | in-plane dimension from a point held there by a Midpoint relation: one point per curve, the one a planar Midpoint holds there if there is one, else a new one (mitcad#4724) |
 //!
 //! One `On Sketch Plane` relation keeps the geometry in the plane: the
 //! representative (lowest id) of each elevation group, so a fully
@@ -100,6 +101,10 @@ pub struct Converted {
     /// What the 3D sketch keeps in its planar records (mitcad#1550), named:
     /// `k7 (circular pattern)`, `the placement on the plane`, ...
     pub kept: Vec<String>,
+    /// The points made at the midpoints of lines and arcs that dimensions
+    /// measure from (mitcad#4724): the point, its curve and the Midpoint
+    /// relation that holds it there.
+    pub midpoints: Vec<(EntityUid, EntityUid, ConstraintUid)>,
 }
 
 /// One projected curve or point of a linked projection, and its source.
@@ -584,6 +589,7 @@ pub fn spatial_from_planar(def: &SketchDef, solved: Option<&Solved>) -> Result<C
         ends: Vec::new(),
         dropped,
         kept: Vec::new(),
+        midpoints: Vec::new(),
     };
     // Points whose elevation something other than the plane holds.
     let mut held: BTreeSet<EntityUid> = BTreeSet::new();
@@ -625,6 +631,118 @@ pub fn spatial_from_planar(def: &SketchDef, solved: Option<&Solved>) -> Result<C
     }
     if let Some(d) = def.dimensions.iter().find(|d| !d.kind.handles().is_empty()) {
         return Err(handled(d.id, d.kind.type_name()));
+    }
+    // One on a control polygon segment (mitcad#4706): a 3D sketch has
+    // segment relations of its own, which a conversion does not make.
+    let segmented = |id: ConstraintUid, kind: &str| {
+        crate::said(
+            "a constraint or dimension holds a control polygon segment of a spline, which the \
+             conversion does not carry over: delete it before the conversion and add it again \
+             in the 3D sketch",
+            format!(
+                "{id} ({kind}) holds a control polygon segment of a spline, which the conversion \
+                 does not carry over: delete it before the conversion and add it again in the 3D \
+                 sketch"
+            ),
+        )
+    };
+    if let Some(c) = def
+        .constraints
+        .iter()
+        .find(|c| !c.kind.segments().is_empty())
+    {
+        return Err(segmented(c.id, &c.kind.type_name()));
+    }
+    if let Some(d) = def
+        .dimensions
+        .iter()
+        .find(|d| !d.kind.segments().is_empty())
+    {
+        return Err(segmented(d.id, d.kind.type_name()));
+    }
+    // A dimension from the midpoint of a line or an arc (mitcad#4587)
+    // measures from a point held there by the 3D sketch's Midpoint relation
+    // (mitcad#4724): a point a planar Midpoint holds there already, else a
+    // new one, whose relation holds all three of its coordinates (no On
+    // Sketch Plane for it, nothing redundant, the freedom unchanged).
+    let mut dimensions = def.dimensions.clone();
+    let mut mid_points: BTreeMap<EntityUid, EntityUid> = BTreeMap::new();
+    for c in def.constraints.iter().filter(|c| c.active) {
+        let (point, curve) = match c.kind {
+            ConstraintKind::Midpoint { point, curve }
+            | ConstraintKind::Coincident {
+                point: Ref::Point(point),
+                entity: Ref::Mid(curve),
+            }
+            | ConstraintKind::Coincident {
+                point: Ref::Mid(curve),
+                entity: Ref::Point(point),
+            } => (point, curve),
+            _ => continue,
+        };
+        if !derived.contains(&point) && !derived.contains(&curve) {
+            mid_points.entry(curve).or_insert(point);
+        }
+    }
+    let mut next_point = def.next_entity().0;
+    let mut midpoints = Vec::new();
+    for d in &mut dimensions {
+        let (id, type_name) = (d.id, d.kind.type_name());
+        for slot in d.kind.positions_mut() {
+            let Ref::Mid(curve) = *slot else {
+                continue;
+            };
+            if let Some(point) = mid_points.get(&curve) {
+                *slot = Ref::Point(*point);
+                continue;
+            }
+            if derived.contains(&curve) {
+                return Err(crate::said(
+                    "a dimension measures from the midpoint of a curve that an offset of a spline \
+                     or an ellipse computes, which a 3D sketch only computes: dimension from \
+                     another point before the conversion",
+                    format!(
+                        "{id} ({type_name}) measures from {}, a curve a derived offset computes, \
+                         which a 3D sketch only computes: dimension from another point before \
+                         the conversion",
+                        Ref::Mid(curve)
+                    ),
+                ));
+            }
+            let middle = entity(curve)
+                .filter(|_| out.curves.iter().any(|c| c.id == curve))
+                .and_then(|e| {
+                    crate::solve::mid_position(&e.kind, |p| {
+                        entity(p).map(at).map(|xyz| [xyz[0], xyz[1]])
+                    })
+                });
+            let Some(middle) = middle else {
+                return Err(crate::said(
+                    "a dimension measures from the midpoint of a curve that is not a line or an \
+                     arc of the sketch",
+                    format!(
+                        "{id} ({type_name}) measures from {}, which is not the midpoint of a line \
+                         or an arc of the sketch",
+                        Ref::Mid(curve)
+                    ),
+                ));
+            };
+            next_point += 1;
+            let point = EntityUid(next_point - 1);
+            out.points.push(SpatialPoint {
+                id: point,
+                at: [middle[0], middle[1], 0.0],
+            });
+            held.insert(point);
+            let relation = new_id();
+            midpoints.push(SpatialConstraintDef {
+                id: relation,
+                kind: SpatialConstraintKind::Midpoint { point, curve },
+            });
+            converted.midpoints.push((point, curve, relation));
+            mid_points.insert(curve, point);
+            *slot = Ref::Point(point);
+        }
     }
     for c in &def.constraints {
         // A point at a curve's midpoint (mitcad#3356) is a midpoint of the
@@ -734,7 +852,9 @@ pub fn spatial_from_planar(def: &SketchDef, solved: Option<&Solved>) -> Result<C
         out.constraints
             .push(SpatialConstraintDef { id: c.id, kind });
     }
-    for d in &def.dimensions {
+    // The points at the midpoints dimensions measure from, held there.
+    out.constraints.extend(midpoints);
+    for d in &dimensions {
         if let Some(r) = d.kind.refs().iter().find(|r| on_reference(r)) {
             return Err(what(d.id, d.kind.type_name(), r.uid()));
         }

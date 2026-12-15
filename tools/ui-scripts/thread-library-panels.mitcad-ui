@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: MIT
+# Library thread sizes in the Thread and Hole panels (mitcad#4520, its
+# tests mitcad#4647) through the real UI, on thread-library.json saved in a
+# project folder: a Ø61 mm shaft (Extrude1 F2) and a block (Box1 F3). My
+# library (MITCAD_PRINT_LIBRARY_DIR) has the list Shop: M61x2 shop and
+# M61x1.5 shop (ISO Metric, 61 mm, which no built-in size has) and
+# M10x0.6 shop (10 mm); This project has none.
+#   1. A new Thread, the shaft picked with nothing chosen: the suggested
+#      size is the nearest built-in coarse one, M60x5.5 6g, not M61x2 shop,
+#      whose crest is the face's own diameter. Size then offers 61 mm, and
+#      Designation there the library's sizes marked My library; M61x1.5
+#      shop chosen without Custom, OK: Thread1 (F4) is a custom thread with
+#      the size's values and its origin.
+#   2. Thread1 edited: it opens as Custom with the note of its origin; a
+#      new pitch shows the detach in the note. A new designation, then
+#      Save as Size… keeps the values in This project's new list Bench,
+#      and OK detaches the thread: its origin goes.
+#   3. A new Hole on the block, Tapped: Size offers 61 mm, Designation
+#      there M61x2 shop of My library and the M61x1 shop just saved in This
+#      project; at 10, M10x0.6 shop chosen without Custom. The Diameter
+#      field stays hidden and no tap drill fills it: a straight thread's
+#      bore is its basic minor diameter, also a library size's (the tap
+#      drill is a tapered pipe thread's). OK: Hole1 (F5) has the size and
+#      its origin, bored at the size's minor diameter.
+# Run in both layouts by tools/ui-thread-library-test.sh (Linux) and
+# tools/ui-windows-thread-library-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The suggestion stays built-in; a library size chosen without Custom.
+mark
+command solid.thread
+expect-log '^Command Thread started'
+wait-log '^Pick places:' 20
+click-pick 'face F2[.]b0/F2:side[(]c1[)]'
+wait-log '^Thread Faces: 1 face'
+wait-log '^Thread size suggested: M60x5[.]5 6g for the face [(].61 mm external[)]$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+qt-choice input_size '61 mm'
+wait-log '^Thread: Size = 61 mm$'
+wait-idle 30
+expect-choice-text designation '^M61x2 shop [(]My library[)]$'
+qt-choice input_designation 'M61x1.5 shop (My library)'
+wait-log '^Thread: Designation = M61x1[.]5 shop [(]My library[)]$'
+wait-log '^Preview Thread: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added cosmetic thread M61x1[.]5 shop 6g on 1 face[(]s[)]' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.thread.standard' '^custom$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.custom.designation' '^M61x1[.]5 shop$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.custom.origin.library' '^user$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.custom.origin.id' '^shop-m61x1-5$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.custom.origin.version' '^1$'
+
+# 2. The origin shown, the detach on a new pitch, Save as Size…, OK.
+mark
+dblclick-logged '^Timeline Thread1 at '
+expect-log '^Editing F4 with Thread'
+wait-log '^Pick places:' 20
+wait-idle 60
+wait-log '^Panel Thread note thread_library_note: From the thread library of My library, version 1[.] [[]Save as Size…[]]$'
+mark
+type-in '^Panel Thread input thread_pitch at ' '1 mm'
+wait-log '^Panel Thread note thread_library_note: From the thread library of My library, version 1[.] These values detach the thread from the library size; Undo takes it back[.] [[]Save as Size…[]]$' 30
+wait-idle 30
+type-in '^Panel Thread input custom_designation at ' 'M61x1 shop'
+wait-idle 30
+mark
+click-logged '^Panel Thread action thread_library_note[.]0 at '
+focus-dialog '^Save as Size$'
+key Down
+key Return
+focus-dialog '^Save as Size$'
+key ctrl+a
+type 'Bench'
+key Return
+wait-log '^Thread saved as a library size: M61x1 shop in project, list Bench: done$'
+focus-main
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F4' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.custom.designation' '^M61x1 shop$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.custom.origin' '^null$'
+
+# 3. A tapped Hole of a library size; no tap drill.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle
+click-pick 'face F3[.]b0/F3:top'
+wait-log '^Hole Place On: 1 face'
+wait-idle 30
+mark
+qt-choice input_tap 'Tapped'
+wait-log '^Hole: Hole Tap Type = Tapped'
+# The rows as Tapped shows them: Diameter hidden.
+wait-log '^Panel Hole input diameter at [-0-9]+,[-0-9]+ [(]hidden[)]$' 30
+wait-idle 30
+mark
+qt-choice input_size '61 mm'
+wait-log '^Hole: Size = 61 mm$'
+wait-idle 30
+expect-choice-text designation '^M61x2 shop [(]My library[)]$'
+qt-choice input_designation 'M61x1 shop (This project)'
+wait-log '^Hole: Designation = M61x1 shop [(]This project[)]$'
+wait-idle 30
+mark
+qt-choice input_size '10'
+wait-log '^Hole: Size = 10$'
+wait-idle 30
+qt-choice input_designation 'M10x0.6 shop (My library)'
+wait-log '^Hole: Designation = M10x0[.]6 shop [(]My library[)]$'
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+expect-no-log '^Panel Hole input diameter at [-0-9]+,[-0-9]+$'
+expect-no-log '^Hole tap drill'
+mark
+button '^OK$'
+wait-log '^Added 1 hole[(]s[)] [(]simple[)], M10x0[.]6 shop' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.thread.standard' '^custom$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.thread.custom.origin.id' '^shop-m10x0-6$'
+expect-model-text '{"query":"threads"}' 'name=Hole1.designation' '^M10x0[.]6 shop$'
+expect-model-text '{"query":"threads"}' 'name=Hole1.minor_diameter' '^9[.]3504'
+expect-never 'TestDriver: FAIL'

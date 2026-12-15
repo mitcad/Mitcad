@@ -78,7 +78,10 @@ void paintComponentBar(QPainter* painter, const QRect& cell, int indentation, co
 // surface. 25%: the most that keeps the rows' name colours (Text and the
 // hidden rows' TextHidden) at least 4.5:1 on it in either theme with every
 // component colour, also under the Rows background's hover tint (the unit
-// test browser_active_highlight checks it).
+// test browser_active_highlight checks it). A hidden header on the tint
+// keeps TextHidden in the Docked layout too, where other hidden names take
+// the further TextHiddenDocked, which would not keep 4.5:1 on the tint
+// (mitcad#4676, BrowserDelegate::shownNameRole).
 inline constexpr double kActiveComponentTintAlpha = 0.25;
 inline QColor activeComponentTint(QColor component) {
   if (component.isValid()) {

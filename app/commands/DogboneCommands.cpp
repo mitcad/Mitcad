@@ -68,6 +68,8 @@ CommandDef dogboneCommand(const CommandContext& context) {
   def.keywords = {QStringLiteral("cnc"), QStringLiteral("router"), QStringLiteral("relief"),
                   QStringLiteral("t-bone"), QStringLiteral("corner")};
   def.featureType = QStringLiteral("dogbone");
+  // The reliefs only cut (mitcad#4891): their tool is drawn as a cut's.
+  def.cutPreview = true;
   def.inputs = {
       selectionInput(QStringLiteral("picks"), QObject::tr("Corners"),
                      SelectKind::Edge | SelectKind::Face | SelectKind::Body, 1, 0)

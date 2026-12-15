@@ -558,7 +558,7 @@ fn rows_are_checked_before_they_are_solved() {
     let error = rig.fails(json!({"cmd": "add_constraint_set",
         "rows": [{"type": "insert", "a": a, "b": b}]}));
     assert!(
-        error.contains("row 1 (insert): an insert's a is a circle"),
+        error.contains("row 1 (insert): an insert's a must be a circle"),
         "{error}"
     );
     let row = query(

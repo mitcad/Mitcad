@@ -1251,11 +1251,12 @@ void test_kernel_call_given_up() {
 
 // The other kernel calls that may not return (mitcad#1922), one of each
 // family: a shell and an offset face (OCCT's offset), a coil (a helical
-// sweep without a progress range) and a deleted face (OCCT's defeaturing
-// heals the body). With the test hang (deaf to every cancel), a Cancel
+// sweep without a progress range), a deleted face (OCCT's defeaturing
+// heals the body) and a tapered Extrude Cut (the steps that lean its tool's
+// walls, mitcad#4673). With the test hang (deaf to every cancel), a Cancel
 // rejects the feature's command within a second and the body stays as it
 // was; at the kernel's time limit the feature fails in words and keeps the
-// body. That failure is the feature's result, kept in the cache for its
+// body (but the tapered extrusion, given up on a cancel only, computes). That failure is the feature's result, kept in the cache for its
 // inputs (mitcad#1917), so without the hang the feature computes once its
 // inputs changed: the block 25 high, the coil's pitch 12.
 void test_kernel_calls_given_up_by_family() {
@@ -1281,6 +1282,16 @@ void test_kernel_calls_given_up_by_family() {
       // The rounding of the vertical edge at corner 1 (Fillet1, F3), deleted.
       {"DeleteFace1", R"({"cmd": "add_feature", "def": {"type": "delete_face", "body": "F2.b0", "faces": [")" +
                           std::string("F3:fillet(") + corner1("F2") + ")\"]}}",
+       ""},
+      // A tapered Extrude Cut (mitcad#4673, GitHub mitcad/Mitcad#1625): the
+      // block's own rectangle 5 mm up into it, its walls leaned in by
+      // 0.1 rad; the tapered tool's call is given up on the cancel (not at
+      // the time limit, below), the untapered extrusions' run on the
+      // evaluation's thread as before.
+      {"Extrude2", R"({"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": ")" +
+                       kRectangle +
+                       R"("}], "extent": {"type": "distance", "distance": 5, "taper": -0.1}, "operation": "cut",)"
+                       R"( "participants": ["F2.b0"]}})",
        ""},
   };
   const double limit = mitcad::kernel_time_limit();
@@ -1331,11 +1342,21 @@ void test_kernel_calls_given_up_by_family() {
     }
     const double took =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - timed).count();
-    std::printf("test_bridge: the hanging %s failed after %.0f ms at the time limit\n", c.name, took);
-    CHECK(contains(result, std::string("\"name\":\"") + c.name + "\""));
-    CHECK(contains(result, "the geometry kernel did not finish within 1 s"));
-    CHECK(took < 2500);
-    CHECK(near(body_volume(*document), before));
+    if (std::string(c.name) == "Extrude2") {
+      // A tapered extrusion is given up on a cancel only, never at the
+      // time limit: valid ones of long outlines take minutes (mitcad#2881),
+      // so this one waits out the hang and computes.
+      std::printf("test_bridge: the hanging %s computed after %.0f ms past the time limit\n", c.name, took);
+      CHECK(contains(result, R"("error":null)"));
+      CHECK(took >= 2900);
+      CHECK(body_volume(*document) < before);
+    } else {
+      std::printf("test_bridge: the hanging %s failed after %.0f ms at the time limit\n", c.name, took);
+      CHECK(contains(result, std::string("\"name\":\"") + c.name + "\""));
+      CHECK(contains(result, "the geometry kernel did not finish within 1 s"));
+      CHECK(took < 2500);
+      CHECK(near(body_volume(*document), before));
+    }
     mitcad::set_test_kernel_hang(0.0);
     mitcad::set_kernel_time_limit(limit);
 
@@ -2743,6 +2764,22 @@ void test_join_apart_warns() {
   }
 }
 
+// The names of the body's faces that hold one starting with `prefix`, on
+// standard error: what a check of a missing name finds instead.
+void print_faces_named(const mitcad::geometry::Shape& body, const std::string& prefix) {
+  for (int i = 0; i < body.face_count(); ++i) {
+    const auto& names = body.face_names(i);
+    if (std::none_of(names.begin(), names.end(), [&](const std::string& name) { return name.rfind(prefix, 0) == 0; })) {
+      continue;
+    }
+    std::string line = "test_bridge: face";
+    for (const std::string& name : names) {
+      line += " " + name;
+    }
+    std::fprintf(stderr, "%s\n", line.c_str());
+  }
+}
+
 void test_thread_end_pieces_keep_their_names() {
   const std::string end = "E{" + kBore + "|F3:high_thread(" + kBore + ")#0}";
   const std::string chamfer_face = "F4:chamfer(" + end + ")#0";
@@ -2768,6 +2805,11 @@ void test_thread_end_pieces_keep_their_names() {
       CHECK(body->find_edges(end).empty());
       CHECK(!body->find_faces(chamfer_face).empty());
       CHECK(!body->find_faces("F5:fillet(E{" + kBore + "|" + chamfer_face + "})").empty());
+      if (body->find_faces("F5:fillet(E{" + kBore + "|" + chamfer_face + "})").empty()) {
+        print_faces_named(*body, "F4:");
+        print_faces_named(*body, "F5:");
+        print_faces_named(*body, kBore);
+      }
       const double volume = body_volume(*document);
       CHECK(std::abs(volume - previous) > 1.0);
       previous = volume;

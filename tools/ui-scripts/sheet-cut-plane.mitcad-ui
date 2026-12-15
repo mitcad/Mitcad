@@ -17,6 +17,8 @@
 #      preview is refused in words; Escape leaves the cut as it was.
 #   4. SheetCut1, the straight cut, opens for an edit in its own type,
 #      Straight with the extent All, previews, and OK keeps it straight.
+#   5. SheetCut1's Extent set to Symmetric (mitcad#4697): Flip hidden, the
+#      preview ok, OK saves the extent, and the edit opens with it again.
 # Run by tools/ui-sheet-cut-plane-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -153,5 +155,37 @@ wait-idle 60
 expect-model-text '{"query":"feature","uid":"F10"}' 'def.mode' '^straight$'
 expect-model-text '{"query":"feature","uid":"F10"}' 'def.extent.type' '^through_all$'
 expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+
+# 5. SheetCut1's Extent set to Symmetric (mitcad#4697): Flip is hidden, as
+#    both sides are cut; the preview and OK save the extent, and the edit
+#    opens with it again.
+mark
+dblclick-logged '^Timeline SheetCut1 at '
+wait-log '^Editing F10 with Sheet Cut$' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+mark
+qt-choice input_extent 'Symmetric'
+wait-log '^Sheet Cut: Extent = Symmetric' 30
+wait-log '^Panel Sheet Cut input straight_flip at [0-9]+,[0-9]+ [(]hidden[)]$' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F10' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.extent.type' '^symmetric$'
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+mark
+dblclick-logged '^Timeline SheetCut1 at '
+wait-log '^Editing F10 with Sheet Cut$' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+expect-choice-text extent '^Symmetric$'
+mark
+key Escape
+wait-log '^Command Sheet Cut cancelled' 30
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.extent.type' '^symmetric$'
 expect-never 'Failed features: [^n]'
 expect-never 'TestDriver: FAIL'

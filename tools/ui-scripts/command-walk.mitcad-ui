@@ -4,29 +4,49 @@
 # a design with a body and a sketch, then every command opened and closed
 # again; in a sketch, the sketch commands; in a drawing, the drawing
 # commands. The walk steps fail on a command that leaves something open or
-# cannot be closed; the test scripts (tools/ui-command-walk-test.sh,
-# tools/ui-windows-command-walk-test.ps1, tools/ui-macos-command-walk-test.sh)
-# fail when MitCad crashes or the steps do not reach their end. It runs in
-# the tests' language (English) without the log of untranslated texts; the
-# interface languages have their start tests (language-start.mitcad-ui).
+# cannot be closed; the test scripts (tools/ui-command-walk.sh and its parts
+# tools/ui-command-walk-<part>-test.sh, tools/ui-windows-command-walk-test.ps1,
+# tools/ui-macos-command-walk-test.sh) fail when MitCad crashes or the steps
+# do not reach their end. It runs in the tests' language (English) without
+# the log of untranslated texts; the interface languages have their start
+# tests (language-start.mitcad-ui).
+#
+# Windows, macOS and tools/ui-command-walk.sh run the whole walk. On Linux
+# check-all runs it in parts (mitcad#4802: in one piece it grew to 500 s
+# and more), each a UI test of its own with its own time limit: a "# part:"
+# line starts a section of the parts it names ("all": every part), and a
+# part runs the sections that name it, in this order
+# (tools/ui-command-walk-lib.sh). Every part named here has its test, and
+# every command lies in one part's walk: the "other" part walks every
+# command the others do not.
+# part: all
 expect-ever '^Language: [a-zA-Z_]+ [(]' 30
 wait-idle
 
+# part: menus
 # The menus.
 walk-menus
 wait-idle
 
-# A design with a body and a sketch, for the Browser's rows.
+# part: all
+# A design with a body and a sketch, for the Browser's rows and the commands.
 model-command '{"cmd":"sketch.create"}'
 model-command '{"cmd":"sketch.add_rectangle","sketch":"F1","corner":[30,0],"width":10,"height":10}'
 model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],"length":20,"width":10,"height":5,"operation":"new_body"}}'
 wait-idle
+
+# part: menus
 walk-context-menus
 wait-idle
 
-# Every command but those that end the design, the window or the app, undo
-# its body, or leave it (a folder, a page, a remote).
-walk-commands '.' '^(file[.](exit|quit|close|new|new_design|new_project|recover|sync|check_remote|open_remote|remote_browser|update_web_viewer|web_viewer|create_drawing)|edit[.](undo|redo)|window[.]|help[.](open_log_folder|user_guide)|tools[.]web_search|view[.](rendered|full_screen|turntable)$|sketch[.]|drawing[.])'
+# part: model
+# The modelling commands: the solid, surface and construction ones.
+walk-commands '^(solid|surface|construct)[.]'
+wait-idle
+
+# part: view
+# The view, inspection and selection commands, but the toggles below.
+walk-commands '^(view|inspect|select)[.]' '^view[.](rendered|full_screen|turntable)$'
 wait-idle
 
 # Rendered is a toggle. Visit it and restore the raster view before the
@@ -49,6 +69,14 @@ walk-commands '^view[.]turntable$'
 walk-commands '^view[.]turntable$'
 wait-idle
 
+# part: other
+# Every other command but those that end the design, the window or the app,
+# undo its body, or leave it (a folder, a page, a remote); the model and
+# view parts walk theirs, and the sketch part the sketch's and drawing's.
+walk-commands '.' '^((solid|surface|construct|view|inspect|select)[.]|file[.](exit|quit|close|new|new_design|new_project|recover|sync|check_remote|open_remote|remote_browser|update_web_viewer|web_viewer|create_drawing)|edit[.](undo|redo)|window[.]|help[.](open_log_folder|user_guide)|tools[.]web_search|sketch[.]|drawing[.])'
+wait-idle
+
+# part: sketch
 # The sketch commands, in a sketch on the XY plane, but those that leave it
 # (Finish Sketch, Cancel Sketch, mitcad#2261: every command after one of them
 # would wait for a sketch that is gone).

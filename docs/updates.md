@@ -157,9 +157,14 @@ the version and the code signature of the new app. Then it copies
 `Mitcad.app` beside the current installation, into a staging folder.
 
 If you reopen MitCad during the installation, it shows that the update is
-in progress and closes that start. The helper waits for processes using
-the installed bundle to quit. If the bundle stays in use for five minutes,
-the update stops and leaves the installed bundle in place.
+in progress and closes that start. Before exchanging the bundles, the
+helper asks desktop MCP bridges from the installed bundle to quit. The
+bridges tell their clients to reconnect after the update. The helper also
+stops the bundle's thumbnail extension, which Quick Look can launch again.
+Other programs in the bundle have up to five minutes to quit on their own.
+The helper logs their names, and if the wait expires, leaves the installed
+bundle in place. The error shown at the next start names the programs that
+were still running.
 
 The helper detaches the disk image before exchanging the bundles in one
 atomic step on the same filesystem. It keeps the old bundle until macOS
@@ -798,8 +803,10 @@ MitCad at their own server only in a test build
   the rejection of a changed download and of a broken code signature,
   and the rollback on a Launch Services refusal. Then it checks the
   offer, the download, the verification and the installation on quit
-  and relaunch, with the real version of the build. Only the version of
-  the initial process is overridden, to simulate an earlier
+  and relaunch, with the real version of the build. It checks that a
+  desktop MCP bridge quits with a reconnect message and that a program the
+  updater leaves running is named in the error at the next start. Only the
+  version of the initial process is overridden, to simulate an earlier
   installation. The path fixture checks the translocation policy. It
   does not claim that the OS translocated the fixture. Real OS
   translocation, and a production signed release manifest offered to an

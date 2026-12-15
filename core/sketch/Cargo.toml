@@ -17,6 +17,9 @@ mitcad-model-base = { path = "../model-base" }
 mitcad-expr = { path = "../expr" }
 mitcad-solver = { path = "../solver" }
 mitcad-vec3 = { path = "../vec3" }
+# The plain 2D geometry (curves, intersections, conics, offsets, corner
+# fillets, mitcad#4730), re-exported under its old paths.
+mitcad-geom2d = { path = "../geom2d" }
 # A DXF drawing into a sketch.
 mitcad-dxf = { path = "../dxf" }
 serde.workspace = true

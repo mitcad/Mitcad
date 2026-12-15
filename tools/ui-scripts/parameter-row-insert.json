@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/parameter-row-insert.mitcad-ui (mitcad#4577): the user parameters peg_od = 10 mm in the group Pegs, ratio = 2 (a number) and tilt = 30 deg (an angle); Sketch1 on XY holds a circle of radius 10 about the origin without a dimension and a construction line from (-50, -30) to (50, 30) that gives the view its room, and a construction line from (20, -28) to (32, -28) whose length dimension makes the model parameter d1 = 12 mm."},
+  {"cmd": "add_parameter", "name": "peg_od", "unit": "mm", "expression": "10 mm", "group": "Pegs"},
+  {"cmd": "add_parameter", "name": "ratio", "unit": "", "expression": "2"},
+  {"cmd": "add_parameter", "name": "tilt", "unit": "deg", "expression": "30 deg"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [-50, -30], "end": [50, 30], "construction": true},
+  {"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": [0, 0], "radius": 10},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [20, -28], "end": [32, -28], "construction": true},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c6"}, "value": 12, "text": [26, -32]}
+]

@@ -1,0 +1,93 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Checks and offsets: a solid of several closed shells, two or more of them
+growths (outer shells), is checked to its end, and the offset's correction
+of such a solid classifies its inner shells against the outer shell alone
+(mitcad#4644, follow-up of mitcad#4518 and mitcad#4631).
+
+The case: the inward offset with rounded joins (Skin, no complete
+intersection, as MitCad's Shell asks it) of half a torus with a hole at
+its rim and a hole narrower than the wall patterned 6 times round a point
+of its flat face, so close that the holes' grown walls cross (the Shell
+stress items of mitcad#4517 and S8823 of mitcad#4644). The offset's faces
+close up into 7 shells: the cavity's and one per hole's grown wall, the
+latter crossing each other. MakeSolid puts them in one solid and checks
+it (for a solid given; the offset of a compound holding the solid makes no
+solid and checks none); the check finds more than one growth, and the
+offset then either crashed or raised, which of the two depending on
+the shells' order (maps keyed by the shapes' addresses), about one run in
+three a crash:
+
+- BRepCheck_Solid::Minimum made each closed shell's classifier in turn and
+  stopped at the second growth (too many growths). It went on to classify
+  each shell's inner point against the shells before it, with the
+  classifier of a shell it had stopped before: a null handle, read at
+  address 0x30 (SIGSEGV in BRepClass3d_SClassifier::Perform). Every
+  shell's classifier is now made first; too many growths is noted once, as
+  before.
+- CorrectSolid (BRepOffset_MakeOffset, called when that check fails) loaded
+  its classifier with the new solid of the outer shell and then added to
+  that solid each shell it found inside. The classifier explored the solid
+  it was loaded with, now holding the added shells, whose faces it had not
+  loaded: NCollection_DataMap::Find raised for the second inner shell
+  classified. The classifier now has a solid of the outer shell of its own.
+
+With both, the offset of those bodies gives one solid of the 7 shells, the
+check finding it invalid (the grown walls crossing), every run; MitCad's
+Shell refuses it as before and builds the wall by its cavity.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4644.
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index ee71a140..9ee41cb4 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -9216,7 +9216,16 @@ void CorrectSolid(TopoDS_Solid& theSol, NCollection_List<TopoDS_Shape>& theSolLi
+   aBB.MakeSolid(aNewSol);
+   aNewSol.Closed(true);
+   aBB.Add(aNewSol, anOuterShell);
+-  BRepClass3d_SolidClassifier aSolClass(aNewSol);
++  // Mitcad (mitcad#4644): the classifier is loaded with a solid of the
++  // outer shell of its own. Loaded with aNewSol, which the shells found
++  // inside are added to below, it went on to explore those shells' faces,
++  // which it had not loaded (NCollection_DataMap::Find raised, depending on
++  // the shells' order).
++  TopoDS_Solid anOuterSol;
++  aBB.MakeSolid(anOuterSol);
++  anOuterSol.Closed(true);
++  aBB.Add(anOuterSol, anOuterShell);
++  BRepClass3d_SolidClassifier aSolClass(anOuterSol);
+   //
+   anIt.Initialize(theSol);
+   NCollection_List<double>::Iterator aVIt(aVols);
+diff --git a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Solid.cxx b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Solid.cxx
+index 851485df..9162a49a 100644
+--- a/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Solid.cxx
++++ b/src/ModelingAlgorithms/TKTopAlgo/BRepCheck/BRepCheck_Solid.cxx
+@@ -287,6 +287,12 @@ void BRepCheck_Solid::Minimum()
+     return;
+   }
+   //
++  // Mitcad (mitcad#4644): every shell's tool is initialised before the
++  // shells are classified against each other below. The loop stopped at the
++  // second growth, and IsOut then read the classifier of a shell after it,
++  // never made (a null handle: a crash at address 0x30, in about one check
++  // of three of an offset that left several growths, depending on the
++  // shells' order).
+   aNbVTS1 = 0;
+   for (i = 0; i < aNbVTS; ++i)
+   {
+@@ -297,11 +303,10 @@ void BRepCheck_Solid::Minimum()
+     if (!bIsHole)
+     {
+       ++aNbVTS1;
+-      if (aNbVTS1 > 1)
++      if (aNbVTS1 == 2)
+       {
+         // Too many growths
+         BRepCheck::Add(aLST, BRepCheck_EnclosedRegion);
+-        break;
+       }
+     }
+   }

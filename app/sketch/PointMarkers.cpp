@@ -239,4 +239,17 @@ bool markersOverHighlights(const std::vector<HighlightPass>& order) {
   return strokes < end && markers < end && balls < end && strokes < markers && markers < balls;
 }
 
+PointMarkerKind sketchPointMarkerKind(bool showPoints, bool showCentres, bool centre, bool lone) {
+  if (showPoints) {
+    return PointMarkerKind::Marker;
+  }
+  if (lone) {
+    return PointMarkerKind::Cross;
+  }
+  if (centre && showCentres) {
+    return PointMarkerKind::Marker;
+  }
+  return PointMarkerKind::Hidden;
+}
+
 } // namespace mitcad::sketch

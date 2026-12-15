@@ -1,0 +1,8 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The design tools/ui-scripts/move-free-parameter.mitcad-ui saved (mitcad#4583): Move1's Free Move keeps the parameter dist in its X Distance, and a change of dist reopened moves it again."},
+  {"expect":{"query":{"query":"feature","uid":"F3"},"result":{"name":"Move1","status":"ok",
+    "def":{"type":"move","bodies":["F2.b0"],"transform":{"type":"free_values","x":"dist"}}}}},
+  {"cmd":"set_parameter","name":"dist","expression":"30 mm"},
+  {"expect":{"feature":"Move1","status":"ok"}}
+]

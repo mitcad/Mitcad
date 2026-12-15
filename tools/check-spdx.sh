@@ -18,28 +18,41 @@ list_files() {
   fi
 }
 
+# The files to check: Mitcad's own sources by their extension.
+checked_files() {
+  list_files | awk '
+    /^third_party\// { next }
+    /\.(rs|cpp|hpp|h|c|sh|py|ps1|cmd|cmake|nsh|toml|conf|svg)$/ || /(^|\/)CMakeLists\.txt$/ { print }'
+}
+
+# One awk process reads the first five lines of every file (mitcad#4838):
+# a head and a grep for each of some 13000 files made the test take 80 to
+# 340 s on a loaded check machine (20 s when the tree was smaller), almost
+# all of it starting processes.
 missing=0
+checked_files | awk '
+  {
+    file = $0
+    found = 0
+    for (i = 0; i < 5 && (getline line < file) > 0; i++) {
+      if (index(line, "SPDX-License-Identifier:")) { found = 1; break }
+    }
+    close(file)
+    if (!found) { print "missing SPDX-License-Identifier: " file; bad = 1 }
+  }
+  END { exit bad }' || missing=1
+
+# PowerShell scripts stay pure ASCII: Windows PowerShell 5.1 reads a file
+# without a byte order mark as ANSI, so a UTF-8 character in an expected
+# text never matches (mitcad#1071; tools/ui-windows-lib.ps1's $Times).
+# One grep over all of them (some 650 files), not one each.
+non_ascii=$(checked_files | awk '/\.ps1$/' | tr '\n' '\0' |
+  LC_ALL=C xargs -0 grep -l $'[\x80-\xff]' -- || true)
 while IFS= read -r file; do
-  case "$file" in
-    third_party/*) continue ;;
-    *.rs | *.cpp | *.hpp | *.h | *.c | *.sh | *.py | *.ps1 | *.cmd | *.cmake | *.nsh | CMakeLists.txt | */CMakeLists.txt | *.toml | *.conf | *.svg) ;;
-    *) continue ;;
-  esac
-  if ! head -n 5 "$file" | grep -q 'SPDX-License-Identifier:'; then
-    echo "missing SPDX-License-Identifier: $file"
-    missing=1
-  fi
-  # PowerShell scripts stay pure ASCII: Windows PowerShell 5.1 reads a file
-  # without a byte order mark as ANSI, so a UTF-8 character in an expected
-  # text never matches (mitcad#1071; tools/ui-windows-lib.ps1's $Times).
-  case "$file" in
-    *.ps1)
-      if LC_ALL=C grep -q $'[\x80-\xff]' "$file"; then
-        echo "non-ASCII bytes in a PowerShell script: $file"
-        missing=1
-      fi ;;
-  esac
-done < <(list_files)
+  [ -n "$file" ] || continue
+  echo "non-ASCII bytes in a PowerShell script: $file"
+  missing=1
+done <<< "$non_ascii"
 
 # A shell script with a #! line is executable in git: the exported source
 # tree keeps git's modes, and a release build runs some scripts directly

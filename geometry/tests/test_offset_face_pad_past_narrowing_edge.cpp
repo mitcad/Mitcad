@@ -20,7 +20,9 @@
 //   the cone: the columns beside it ran on past the new place, and the top
 //   was refused. They are divided again (the new place larger than the
 //   sides, a plane past it), and a column that runs on past the new place
-//   is split there.
+//   is split there. The first then drilled from the moved top (S3198's next
+//   step), and the small one with three holes drilled into its top before
+//   the pads (S4883), whose walls run on up to the moved top.
 // - A frustum 6 across at Z = 0 and 1 across at its top (Z = 1000), a
 //   0.12 mm pad turned 45 degrees with its outer corner 0.00002 inside the
 //   top's edge, the top moved out 0.06 mm: its edge comes in 0.00015 mm.
@@ -131,6 +133,23 @@ ShapePtr pad(const std::string& feature, const gp_Pnt& corner, const gp_Dir& x_a
 
 ShapePtr joined(ShapePtr body, const ShapePtr& tool) {
   return body && tool ? one_piece(BooleanOp::Join, *body, *tool) : nullptr;
+}
+
+// Three holes `radius` round, along Y from (x, y0) `spacing` apart, from
+// Z = z0 up to Z = z1, cut out of the body (the stress items' hole rows).
+ShapePtr with_holes(ShapePtr body, const std::string& feature, double x, double y0, double spacing, double radius,
+                    double z0, double z1) {
+  for (int k = 0; k < 3 && body; ++k) {
+    PrimitiveSpec hole;
+    hole.feature = feature + std::to_string(k);
+    hole.kind = PrimitiveKind::Cylinder;
+    hole.frame.origin = gp_Pnt(x, y0 + spacing * k, z0);
+    hole.a = radius;
+    hole.c = z1 - z0;
+    const ShapePtr tool = primitive(hole);
+    body = tool ? one_piece(BooleanOp::Cut, *body, *tool) : nullptr;
+  }
+  return body;
 }
 
 ShapePtr offset_or_null(const Shape& body, const std::string& face, double distance) {
@@ -255,6 +274,18 @@ void test_two_pads_past_the_moved_top_of_a_frustum() {
     std::printf("frustum with two pads: %.6f mm3, expected %.6f\n", volume, volume_of(expected->occt()));
     CHECK_NEAR_TOL(volume, volume_of(expected->occt()), 1e-7);
   }
+  // S3198's next step: three holes 2 across at X = -8 cut from Z = 43.2 up
+  // to the moved top (51.2), at Y = -3, 0 and 3.
+  const ShapePtr drilled = with_holes(moved, "F6", -8.0, -3.0, 3.0, 1.0, 43.2, 51.2);
+  CHECK(drilled != nullptr);
+  const ShapePtr drilled_expected = expected ? with_holes(expected, "E6", -8.0, -3.0, 3.0, 1.0, 43.2, 51.2) : nullptr;
+  if (drilled && drilled_expected) {
+    CHECK(BRepCheck_Analyzer(drilled->occt()).IsValid());
+    CHECK(solids_in(drilled->occt()) == 1);
+    CHECK(!in_solid(drilled->occt(), gp_Pnt(-8.0, 3.0, 51.0)));
+    CHECK(in_solid(drilled->occt(), gp_Pnt(-8.0, 1.5, 51.0)));
+    CHECK_NEAR_TOL(volume_of(drilled->occt()), volume_of(drilled_expected->occt()), 1e-7);
+  }
 }
 
 void test_turned_pad_past_the_moved_top_of_a_long_frustum() {
@@ -312,6 +343,63 @@ std::string flat_name_at(const Shape& shape, double z) {
     }
   }
   return {};
+}
+
+// S4883's geometry: a frustum 4 across at Z = 0 and 2 at its top (Z = 3),
+// three holes 0.2 across at X = -0.8, Y = -0.3, 0 and 0.3 drilled from the
+// top down to Z = 2.2, then two 0.24 pads side by side on the top from
+// (0.68, -0.12) along Y (the second 0.00001 higher), the top moved out
+// 0.12: its edge comes in to radius 0.96, the pads' outer corner is 0.9886
+// from the axis. The holes' walls run on up to the moved top. Wanted: the
+// frustum up to Z = 3.12 with the pads joined and the holes from Z = 2.2 up
+// to the new top.
+void test_two_pads_beside_holes_past_the_moved_top_of_a_small_frustum() {
+  const gp_Dir x(1.0, 0.0, 0.0);
+  const gp_Dir y(0.0, 1.0, 0.0);
+  const auto body_of = [&](const std::string& f, double level) {
+    ShapePtr made = frustum(f + "1", 2.0, 2.0 - level / 3.0, level);
+    made = with_holes(made, f + "2", -0.8, -0.3, 0.3, 0.1, 2.2, level);
+    made = joined(made, pad(f + "3", gp_Pnt(0.68, -0.12, 3.0), x, y, 0.24, 0.24));
+    return joined(made, pad(f + "4", gp_Pnt(0.68, 0.12, 3.0), x, y, 0.24, 0.24001));
+  };
+  const ShapePtr body = body_of("F", 3.0);
+  CHECK(body != nullptr);
+  if (!body) {
+    return;
+  }
+  const std::string top = flat_name_at(*body, 3.0);
+  CHECK(!top.empty());
+  if (top.empty()) {
+    return;
+  }
+  const ShapePtr moved = offset_or_null(*body, top, 0.12);
+  CHECK(moved != nullptr);
+  if (!moved) {
+    return;
+  }
+  const TopoDS_Shape& solid = moved->occt();
+  CHECK(BRepCheck_Analyzer(solid).IsValid());
+  CHECK(solids_in(solid) == 1);
+  CHECK(flat_at(*moved, top, 3.12));
+  CHECK(in_solid(solid, gp_Pnt(0.0, 0.0, 3.1)));
+  CHECK(!in_solid(solid, gp_Pnt(0.0, 0.0, 3.14)));
+  // The holes open at the new top, down to where they ended.
+  CHECK(!in_solid(solid, gp_Pnt(-0.8, 0.0, 3.06)));
+  CHECK(!in_solid(solid, gp_Pnt(-0.8, 0.3, 2.5)));
+  CHECK(in_solid(solid, gp_Pnt(-0.8, 0.0, 2.1)));
+  CHECK(in_solid(solid, gp_Pnt(-0.8, 0.15, 3.06)));
+  // The pads on it, the second's outer corner past the moved top's edge.
+  CHECK(in_solid(solid, gp_Pnt(0.8, 0.0, 3.2)));
+  CHECK(in_solid(solid, gp_Pnt(0.68 + 0.98 * 0.24, 0.12 + 0.98 * 0.24, 3.0 + 0.9 * 0.12)));
+  CHECK(!in_solid(solid, gp_Pnt(0.68 + 1.02 * 0.24, 0.12 + 1.02 * 0.24, 3.0 + 0.9 * 0.12)));
+  const ShapePtr expected = body_of("E", 3.12);
+  CHECK(expected != nullptr);
+  if (expected) {
+    const double volume = volume_of(solid);
+    std::printf("small frustum with two pads beside holes: %.6f mm3, expected %.6f\n", volume,
+                volume_of(expected->occt()));
+    CHECK_NEAR_TOL(volume, volume_of(expected->occt()), 1e-7);
+  }
 }
 
 // S2163's geometry, at its own size: a ring 3000 across its middle circle
@@ -384,6 +472,8 @@ MITCAD_BUNDLED_TEST(offset_face_pad_past_narrowing_edge) {
   test::guarded("test_two_pads_at_their_sizes", test::test_two_pads_at_their_sizes);
   test::guarded("test_turned_pad_past_the_moved_top_of_a_long_frustum",
                 test::test_turned_pad_past_the_moved_top_of_a_long_frustum);
+  test::guarded("test_two_pads_beside_holes_past_the_moved_top_of_a_small_frustum",
+                test::test_two_pads_beside_holes_past_the_moved_top_of_a_small_frustum);
   test::guarded("test_turned_pad_past_the_moved_flat_of_a_half_ring",
                 test::test_turned_pad_past_the_moved_flat_of_a_half_ring);
   if (test::failures == 0) {

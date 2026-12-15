@@ -2965,7 +2965,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .collect();
             named.sort();
             eprintln!(
-                "import: profile sketch curves (file=ours): {}",
+                "import: [{:.2}] profile sketch curves (file=ours): {}",
+                crate::trace_clock(),
                 named.join(" ")
             );
         }
@@ -3039,8 +3040,9 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         };
         if crate::tracing() {
             eprintln!(
-                "import: profile loops select {} of {} regions, exact={exact} \
+                "import: [{:.2}] profile loops select {} of {} regions, exact={exact} \
                  inferred={inferred}, areas {:?}",
+                crate::trace_clock(),
                 chosen.len(),
                 regions.len(),
                 chosen.iter().map(|&i| regions[i].area).collect::<Vec<_>>()
@@ -3324,7 +3326,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
             if crate::tracing() && !walls.is_empty() {
                 eprintln!(
-                    "import: the cut's walls lie in {} regions ({:?})",
+                    "import: [{:.2}] the cut's walls lie in {} regions ({:?})",
+                    crate::trace_clock(),
                     by_walls.len(),
                     by_walls
                         .iter()
@@ -3357,27 +3360,104 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .map(|b| b.shape)
             .collect();
         let normal = geom::normal(&frame);
-        let inside_any = |shapes: &[&K::Shape], points: &[[f64; 3]]| -> Option<Vec<bool>> {
-            let mut out = vec![false; points.len()];
+        // Whether the points `depths` along the normal from each of
+        // `starts`, and against it, are in any of the bodies (`[along,
+        // against]`, depth by depth: the point of depth `d` from start `j`
+        // at `d * starts.len() + j`).
+        let inside_any = |shapes: &[&K::Shape], starts: &[[f64; 3]]| -> Option<[Vec<bool>; 2]> {
+            let size = starts.len() * depths.len();
+            let mut out = [vec![false; size], vec![false; size]];
             for shape in shapes {
-                let found = kernel.points_inside(shape, points).ok()?;
-                out.iter_mut().zip(found).for_each(|(a, b)| *a |= b);
+                let found = inside_both_ways(kernel, shape, starts, normal, &depths)?;
+                for (way, found) in found.into_iter().enumerate() {
+                    out[way].iter_mut().zip(found).for_each(|(a, b)| *a |= b);
+                }
             }
             Some(out)
         };
         let finals: Vec<&K::Shape> = finals.iter().collect();
+        // The regions looked at and the points over each, not its interior
+        // point alone (see below), the same on both sides.
+        let at: Vec<usize> = chosen
+            .iter()
+            .copied()
+            .filter(|&i| inner[i].is_some())
+            .collect();
+        let samples: Vec<Vec<[f64; 2]>> = at
+            .iter()
+            .map(|&i| region_samples(&regions[i], inner[i]))
+            .collect();
+        let flat: Vec<(usize, [f64; 2])> = samples
+            .iter()
+            .enumerate()
+            .flat_map(|(k, s)| s.iter().map(move |&p| (k, p)))
+            .collect();
+        let starts: Vec<[f64; 3]> = flat.iter().map(|&(_, p)| frame.point(p)).collect();
+        if crate::tracing() {
+            eprintln!(
+                "import: [{:.2}] the regions by the stored bodies: {} regions, {} points at {} depths, {} bodies before, {} stored",
+                crate::trace_clock(),
+                at.len(),
+                starts.len(),
+                depths.len(),
+                current.len(),
+                finals.len()
+            );
+        }
+        // Every depth's points on both sides at once, along one line through
+        // each sample (`inside_both_ways`, mitcad#2929, mitcad#4970), each
+        // set of bodies crossed once. The second set only at the samples
+        // whose points the first has material at: what a cut emptied is
+        // where there was material before it, and an addition's new material
+        // where the stored bodies have it (mitcad#4970: a cut's regions over
+        // a stored body of 1044 faces crossed it at every sample, 12 to 35 s
+        // a cut).
+        let (first, second) = if cut {
+            (&current, &finals)
+        } else {
+            (&finals, &current)
+        };
+        let first_in = inside_any(first, &starts)?;
+        let n = starts.len();
+        let size = n * depths.len();
+        let wanted: Vec<usize> = (0..n)
+            .filter(|&j| {
+                (0..depths.len()).any(|d| first_in[0][d * n + j] || first_in[1][d * n + j])
+            })
+            .collect();
+        let mut second_in = [vec![false; size], vec![false; size]];
+        if !wanted.is_empty() {
+            let some: Vec<[f64; 3]> = wanted.iter().map(|&j| starts[j]).collect();
+            let found = inside_any(second, &some)?;
+            let m = some.len();
+            for way in 0..2 {
+                for d in 0..depths.len() {
+                    for (k, &j) in wanted.iter().enumerate() {
+                        second_in[way][d * n + j] = found[way][d * m + k];
+                    }
+                }
+            }
+        }
+        if crate::tracing() {
+            eprintln!(
+                "import: [{:.2}] the bodies {} crossed at {} of the {n} points",
+                crate::trace_clock(),
+                if cut { "stored" } else { "before" },
+                wanted.len()
+            );
+        }
+        let (before_both, stored_both) = if cut {
+            (first_in, second_in)
+        } else {
+            (second_in, first_in)
+        };
         // Per side: how many regions have new material there (the side's
         // evidence), and the regions the stored bodies fill there at all.
         let mut best: Option<CutSide> = None;
         let mut best_side = 1.0;
         // Each side's evidence and regions, for a cut both ways.
         let mut sides: Vec<(usize, Vec<usize>)> = Vec::new();
-        for side in [1.0, -1.0] {
-            let at: Vec<usize> = chosen
-                .iter()
-                .copied()
-                .filter(|&i| inner[i].is_some())
-                .collect();
+        for (way, side) in [(0, 1.0), (1, -1.0)] {
             // At any of the depths: a later cut (a pocket) may have taken
             // the material away near the plane, not all the way.
             let mut filled = vec![false; at.len()];
@@ -3399,27 +3479,14 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 // quarter there and empty before the item makes it new
                 // (mitcad#2930: a bar's outline whose interior point fell in
                 // a later hole was left out, the bar never built).
-                let samples: Vec<Vec<[f64; 2]>> = at
-                    .iter()
-                    .map(|&i| region_samples(&regions[i], inner[i]))
-                    .collect();
-                let flat: Vec<(usize, [f64; 2])> = samples
-                    .iter()
-                    .enumerate()
-                    .flat_map(|(k, s)| s.iter().map(move |&p| (k, p)))
-                    .collect();
                 let mut stored_at = vec![false; flat.len()];
                 let mut new_at = vec![false; flat.len()];
-                for &depth in &depths {
-                    let points: Vec<[f64; 3]> = flat
-                        .iter()
-                        .map(|&(_, p)| geom::add(frame.point(p), geom::scale(normal, side * depth)))
-                        .collect();
-                    let stored = inside_any(&finals, &points)?;
-                    let before = inside_any(&current, &points)?;
+                let (stored, before) = (&stored_both[way], &before_both[way]);
+                for d in 0..depths.len() {
                     for j in 0..flat.len() {
-                        stored_at[j] |= stored[j];
-                        new_at[j] |= stored[j] && !before[j];
+                        let at = d * flat.len() + j;
+                        stored_at[j] |= stored[at];
+                        new_at[j] |= stored[at] && !before[at];
                     }
                 }
                 for (k, s) in samples.iter().enumerate() {
@@ -3448,41 +3515,33 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 // adds some along its walls and floor; a region the cut
                 // left, or a shallower pocket's below its floor, keeps it
                 // at nearly every point).
-                let samples: Vec<Vec<[f64; 2]>> = at
-                    .iter()
-                    .map(|&i| region_samples(&regions[i], inner[i]))
-                    .collect();
-                let flat: Vec<(usize, [f64; 2])> = samples
-                    .iter()
-                    .enumerate()
-                    .flat_map(|(k, s)| s.iter().map(move |&p| (k, p)))
-                    .collect();
                 let mut had = vec![false; flat.len()];
                 let mut kept = vec![false; flat.len()];
                 // (Each point where it was first found emptied.)
                 let mut empty_at: Vec<Option<[f64; 3]>> = vec![None; flat.len()];
-                for &depth in &depths {
-                    let points: Vec<[f64; 3]> = flat
-                        .iter()
-                        .map(|&(_, p)| geom::add(frame.point(p), geom::scale(normal, side * depth)))
-                        .collect();
-                    let before = inside_any(&current, &points)?;
-                    // The stored bodies only where there was material.
-                    let with: Vec<usize> = (0..points.len()).filter(|&j| before[j]).collect();
-                    let tested: Vec<[f64; 3]> = with.iter().map(|&j| points[j]).collect();
-                    let stored = if tested.is_empty() {
-                        Vec::new()
-                    } else {
-                        inside_any(&finals, &tested)?
-                    };
-                    for (&j, s) in with.iter().zip(&stored) {
-                        had[j] = true;
-                        kept[j] |= *s;
-                        if !*s {
-                            empty_at[j].get_or_insert(points[j]);
-                            let e = emptied.entry(at[flat[j].0]).or_insert((depth, depth));
-                            *e = (e.0.min(depth), e.1.max(depth));
-                        }
+                // Every depth's points, taken depth by depth below as
+                // before.
+                let direction = geom::scale(normal, side);
+                let point_at = |at: usize| {
+                    let (depth, j) = (depths[at / flat.len()], at % flat.len());
+                    geom::add(starts[j], geom::scale(direction, depth))
+                };
+                let before = &before_both[way];
+                // The stored bodies only where there was material (crossed
+                // at those samples alone, above).
+                let with: Vec<usize> = (0..before.len()).filter(|&at| before[at]).collect();
+                let stored: Vec<bool> = with.iter().map(|&at| stored_both[way][at]).collect();
+                // (`with` runs depth by depth, as the loop over the depths
+                // did.)
+                for (&at_point, s) in with.iter().zip(&stored) {
+                    let depth = depths[at_point / flat.len()];
+                    let j = at_point % flat.len();
+                    had[j] = true;
+                    kept[j] |= *s;
+                    if !*s {
+                        empty_at[j].get_or_insert(point_at(at_point));
+                        let e = emptied.entry(at[flat[j].0]).or_insert((depth, depth));
+                        *e = (e.0.min(depth), e.1.max(depth));
                     }
                 }
                 for k in 0..at.len() {
@@ -3842,7 +3901,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                 .all(|&i| set.keys.contains(&regions[i].profile.key.to_string()));
         if crate::tracing() {
             eprintln!(
-                "import: regions by the stored bodies: {:?} (later: anywhere {}, adds {}, {} cuts)",
+                "import: [{:.2}] regions by the stored bodies: {:?} (later: anywhere {}, adds {}, {} cuts)",
+                crate::trace_clock(),
                 made.iter().map(|&i| regions[i].area).collect::<Vec<_>>(),
                 later.anywhere,
                 later.adds,
@@ -3877,6 +3937,142 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             inferred: false,
             slivers: Vec::new(),
         })
+    }
+
+    /// Whether a cut, on the bodies as they are, clearly takes material
+    /// from them (mitcad#4970): then it does not leave them as they are,
+    /// which is what [`Importer::on_base`] accepts, and its definition need
+    /// not be evaluated to tell. Only a plain extrusion's cut is looked at
+    /// (sketch regions, a distance to one side, nothing else); any other
+    /// definition is evaluated as before. Points over each region, kept off
+    /// its sampled outline by more than its arcs' sampling can stray from
+    /// them, at two depths inside the cut's reach: it clearly takes
+    /// material where the bodies hold at least a quarter of the volume its
+    /// points stand for, and that is far beyond what leaves a body the same
+    /// ([`crate::history::EXACT`] of `volume`, the bodies' volume). (A
+    /// stored body of 1044 faces after a fallback: each such cut took 10 to
+    /// 25 s to evaluate, the item's minute went to two of them, and the
+    /// item was skipped.)
+    pub(crate) fn cut_takes_material(&self, candidate: &Candidate, volume: f64) -> bool {
+        let [def] = candidate.defs.as_slice() else {
+            return false;
+        };
+        let plain = |v: &Value, keys: &[&str]| {
+            v.as_object()
+                .is_some_and(|o| o.keys().all(|k| keys.contains(&k.as_str())))
+        };
+        if def["type"] != "extrude"
+            || def["operation"] != "cut"
+            || def["extent"]["type"] != "distance"
+            || !plain(def, &["type", "operation", "extent", "flip", "profiles"])
+            || !plain(&def["extent"], &["type", "distance"])
+        {
+            return false;
+        }
+        let Some(distance) = def["extent"]["distance"]
+            .as_f64()
+            .filter(|d| d.is_finite() && d.abs() > 1e-6)
+        else {
+            return false;
+        };
+        let Some(profiles) = def["profiles"].as_array().filter(|p| !p.is_empty()) else {
+            return false;
+        };
+        let Some(sketch) = profiles[0]["sketch"].as_str() else {
+            return false;
+        };
+        let mut keys: Vec<&str> = Vec::new();
+        for p in profiles {
+            match (p["sketch"].as_str(), p["region"].as_str()) {
+                (Some(s), Some(key)) if s == sketch && plain(p, &["sketch", "region"]) => {
+                    keys.push(key)
+                }
+                _ => return false,
+            }
+        }
+        let Some(info) = self.sketches.values().find(|i| i.uid.to_string() == sketch) else {
+            return false;
+        };
+        let Some(output) = self.doc.sketch_output(info.uid) else {
+            return false;
+        };
+        let (regions, _) = with_face_pieces(&output.region_info, output.own.earlier());
+        let mut chosen: Vec<Region> = Vec::new();
+        for key in keys {
+            match regions.iter().find(|r| r.profile.key.to_string() == key) {
+                Some(r) => chosen.push(r.clone()),
+                None => return false,
+            }
+        }
+        let frame = output.frame;
+        // The extrusion's direction: the sketch normal, reversed by `flip`
+        // and by a negative distance.
+        let reversed = def["flip"].as_bool().unwrap_or(false) != (distance < 0.0);
+        let along = geom::scale(geom::normal(&frame), if reversed { -1.0 } else { 1.0 });
+        let reach = distance.abs();
+        let inner = interior_points(&chosen);
+        let samples: Vec<Vec<[f64; 2]>> = chosen
+            .iter()
+            .zip(&inner)
+            .map(|(r, &inside)| tool_samples(&r.outline, &r.holes, inside))
+            .collect();
+        // At most this many points in all (each region's taken evenly).
+        const MOST: usize = 160;
+        let total: usize = samples.iter().map(Vec::len).sum();
+        if total == 0 {
+            return false;
+        }
+        let stride = total.div_ceil(MOST);
+        let depths = [0.3 * reach, 0.7 * reach];
+        let mut points: Vec<[f64; 3]> = Vec::new();
+        let mut owner: Vec<usize> = Vec::new();
+        for (k, s) in samples.iter().enumerate() {
+            for &p in s.iter().step_by(stride) {
+                for d in depths {
+                    points.push(geom::add(frame.point(p), geom::scale(along, d)));
+                    owner.push(k);
+                }
+            }
+        }
+        let kernel = self.doc.kernel();
+        let mut inside = vec![false; points.len()];
+        for body in crate::body_scope::bodies(self.doc) {
+            let Ok(found) = kernel.points_inside(body.shape, &points) else {
+                return false;
+            };
+            if found.len() != points.len() {
+                return false;
+            }
+            inside.iter_mut().zip(found).for_each(|(a, b)| *a |= b);
+        }
+        // Each region's area, points and points in the material.
+        let counts: Vec<(f64, usize, usize)> = chosen
+            .iter()
+            .enumerate()
+            .map(|(k, r)| {
+                let mine = (0..points.len()).filter(|&i| owner[i] == k);
+                (
+                    r.area,
+                    mine.clone().count(),
+                    mine.filter(|&i| inside[i]).count(),
+                )
+            })
+            .collect();
+        let takes = takes_material(&counts, reach, volume);
+        if crate::tracing() {
+            eprintln!(
+                "import:   [{:.2}] the cut's tool: {} of {} points in the material of bodies of {volume:.1} mm3: {}",
+                crate::trace_clock(),
+                inside.iter().filter(|i| **i).count(),
+                points.len(),
+                if takes {
+                    "it takes material"
+                } else {
+                    "evaluated"
+                }
+            );
+        }
+        takes
     }
 
     /// A full-turn revolution's regions the stored design's bodies fill
@@ -4516,6 +4712,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         .then(|| refs::resolve_cylinder_surface(self.doc, fp))
                         .flatten()
                 })?;
+                // The occurrence the file's reference found the face in, for
+                // the extrusion's `object_links` (`links_of`), as a body
+                // object's ([`Importer::body_ref`]) and a profile face's
+                // have it: a face of a switch placed twice inside another
+                // document (mitcad#4996) has its component on two paths.
+                self.hint_path(fp, body);
                 Some(
                     json!({"type": "face", "body": body.to_string(), "face": face.to_string(),
                             "chained": def.is_chained == Some(true)}),
@@ -5388,7 +5590,8 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             && (operation == "new_body" || !self.participants(&d.participant_bodies).is_empty());
         if crate::tracing() {
             eprintln!(
-                "import: {} (item {}): extrude read: faces={} faces_read={faces_read} face_keys={} last_sketch={} op_code={:?} start_read={} thin_read={} participants={} raw_sides={:?} extents_read={:?} mapped={} sets={:?}",
+                "import: [{:.2}] {} (item {}): extrude read: faces={} faces_read={faces_read} face_keys={} last_sketch={} op_code={:?} start_read={} thin_read={} participants={} raw_sides={:?} extents_read={:?} mapped={} sets={:?}",
+                crate::trace_clock(),
                 crate::item_name(item),
                 index,
                 face_refs.is_empty(),
@@ -6898,63 +7101,114 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             .clone()
             .or(d.extent_one.clone())
             .unwrap_or_default();
-        let mut extents: Vec<(Value, bool)> = Vec::new();
+        // Each extent, whether it is a guess, and for a turn whose sense the
+        // regions' side of the axis tells (a one-angle turn that is not a
+        // full one, mitcad#4648; two sides of different angles, mitcad#4779)
+        // the side it fits: `true` where the right hand turn about MitCad's
+        // axis moves the regions away from the sketch's normal.
+        let mut extents: Vec<(Value, bool, Option<bool>)> = Vec::new();
         // The extent is read when the stream says whether it is symmetric
         // (two angles, or symmetric) and, for one angle, no direction is
-        // needed: a full turn.
+        // needed: a full turn. A partial one-angle turn, and two sides of
+        // different angles, are read where the regions give their sense
+        // (`side_sense` below).
         let extent_read;
+        let mut side_sense = false;
         match ext.definition_type.as_deref() {
             Some("AngleExtentDefinition") | None if ext.angle.is_some() => {
                 let angle = self.value_or(&ext.angle, "angle")?;
                 if ext.is_symmetric == Some(true) {
-                    extents.push((json!({"type": "symmetric", "angle": angle}), false));
+                    extents.push((json!({"type": "symmetric", "angle": angle}), false, None));
                     extent_read = true;
                 } else {
                     let full = param(&ext.angle)
                         .and_then(|p| p.value)
                         .is_some_and(|a| (a.abs() - std::f64::consts::TAU).abs() < 1e-9);
-                    extents.push((json!({"type": "angle", "angle": angle}), false));
+                    extents.push((
+                        json!({"type": "angle", "angle": angle}),
+                        false,
+                        (!full).then_some(false),
+                    ));
                     extent_read = full && ext.is_symmetric == Some(false);
+                    side_sense = !full && ext.is_symmetric == Some(false);
                     if !full {
-                        // The direction is not decoded.
+                        // The file's angle and its negation: which one turns
+                        // the file's way follows from the regions' side of
+                        // the axis line (`RegionSet::negated_turn`); where
+                        // that does not tell, the negation is a guess.
                         if let Some(name) = angle.as_str() {
                             extents.push((
                                 json!({"type": "angle", "angle": format!("-{name}")}),
                                 true,
+                                Some(true),
                             ));
                         } else if let Some(v) = angle.as_f64() {
-                            extents.push((json!({"type": "angle", "angle": -v}), true));
+                            extents.push((json!({"type": "angle", "angle": -v}), true, Some(true)));
                         }
                         if ext.is_symmetric.is_none() {
-                            extents.push((json!({"type": "symmetric", "angle": angle}), true));
+                            extents.push((
+                                json!({"type": "symmetric", "angle": angle}),
+                                true,
+                                None,
+                            ));
                         }
                     }
                 }
             }
             Some(_) if ext.angle_one.is_some() => {
-                // The file's first side turns the way MitCad counts as
-                // negative about the axis (mitcad#3975): every revolve of
-                // the reference models about a sketch line turns its
-                // positive angle so (one angle, and the first of two), the
-                // mirror image of MitCad's right hand rule. So the file's
-                // first angle is MitCad's second and its second MitCad's
-                // first; the angles in the file's order stay after it, a
-                // guess for a layout that turns the other way.
+                // The file turns its first side the way it turns a one-angle
+                // revolve's positive angle (mitcad#3975: the reference
+                // models' one-angle and two-sided revolves agree), so that
+                // the profile moves toward the sketch's normal (mitcad#4648,
+                // mitcad#4779). MitCad turns its first angle by the right
+                // hand rule about its axis: with the regions where that
+                // moves them away from the normal (the reference layout)
+                // the file's first angle is MitCad's second, else its
+                // first. The order the regions' side tells is read and
+                // tried first, the other stays a guess; where the side does
+                // not tell, the file's first angle as MitCad's second
+                // (mitcad#3975's order) comes first, inferred.
                 let (one, two) = (
                     self.value_or(&ext.angle_one, "angle")?,
                     self.value_or(&ext.angle_two, "angle")?,
                 );
-                extents.push((
-                    json!({"type": "two_sides", "angle1": two, "angle2": one}),
-                    false,
-                ));
-                if one != two {
+                let alike = one == two
+                    || matches!(
+                        (
+                            param(&ext.angle_one).and_then(|p| p.value),
+                            param(&ext.angle_two).and_then(|p| p.value),
+                        ),
+                        (Some(a), Some(b)) if (a - b).abs() < 1e-12
+                    );
+                if alike {
+                    // Both sides alike: the order does not matter.
+                    extents.push((
+                        json!({"type": "two_sides", "angle1": two, "angle2": one}),
+                        false,
+                        None,
+                    ));
+                    if one != two {
+                        extents.push((
+                            json!({"type": "two_sides", "angle1": one, "angle2": two}),
+                            true,
+                            None,
+                        ));
+                    }
+                    extent_read = d.is_solid.is_some();
+                } else {
+                    extents.push((
+                        json!({"type": "two_sides", "angle1": two, "angle2": one}),
+                        false,
+                        Some(true),
+                    ));
                     extents.push((
                         json!({"type": "two_sides", "angle1": one, "angle2": two}),
                         true,
+                        Some(false),
                     ));
+                    extent_read = false;
+                    side_sense = d.is_solid.is_some();
                 }
-                extent_read = d.is_solid.is_some();
             }
             Some(other) => return Err(format!("{other} is not supported")),
             None => return Err("its extent was not decoded".to_owned()),
@@ -7012,7 +7266,42 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         for (k, set) in sets.iter().enumerate() {
             for (axis, axis_guess) in &axes {
                 let line = self.axis_line(axis, &info);
-                for (extent, extent_guess) in &extents {
+                // A partial one-angle turn (mitcad#4648) or two sides of
+                // different angles (mitcad#4779): the file's positive (first)
+                // angle turns the profile toward the sketch's normal, so the
+                // regions' side of the axis tells whether MitCad's angle is
+                // the file's or its negation (which side is MitCad's first).
+                // That one is read and tried first, the other stays a guess.
+                // An axis off the sketch plane (an edge, a face, a
+                // construction axis or another sketch's line beside it) by
+                // where MitCad's own axis turns the regions.
+                let negate = if side_sense {
+                    match line {
+                        Some((a, d)) => set.negated_turn(a, d),
+                        None => self.negated_turn_in_space(axis, &info, set),
+                    }
+                } else {
+                    None
+                };
+                if crate::tracing() && side_sense {
+                    eprintln!(
+                        "import: revolve sense: axis {axis} line {line:?} \
+                         regions {:?} negated {negate:?}",
+                        set.parts
+                    );
+                }
+                let mut turns: Vec<(&Value, bool, bool)> = extents
+                    .iter()
+                    .map(|(extent, guess, negated)| match (negate, negated) {
+                        (Some(negate), Some(negated)) => {
+                            (extent, *negated != negate, *negated == negate)
+                        }
+                        _ => (extent, *guess, false),
+                    })
+                    .collect();
+                turns.sort_by_key(|(_, guess, _)| *guess);
+                for (extent, extent_guess, sensed) in turns {
+                    let extent_read = extent_read || sensed;
                     let profiles: Vec<Value> = set
                         .keys
                         .iter()
@@ -7028,7 +7317,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         .zip(angle_of(extent))
                         .zip(sign)
                         .map(|(((a, d), angle), s)| s * set.turned(a, d, angle));
-                    c.guess = set.guess || *axis_guess || *extent_guess;
+                    c.guess = set.guess || *axis_guess || extent_guess;
                     if last_sketch || c.guess || set.inferred {
                         c.input_provenance = InputProvenance::Inferred;
                     } else if mapped
@@ -7045,7 +7334,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                         c.input_provenance = InputProvenance::Read;
                     }
                     // Profiles, axis and extent as decoded (mitcad#96).
-                    c.first = mapped && k == 0 && !*axis_guess && !*extent_guess;
+                    c.first = mapped && k == 0 && !*axis_guess && !extent_guess;
                     if last_sketch {
                         c.note = Some("the sketch is the last one before it".to_owned());
                     } else if mapped && k == 0 {
@@ -7391,6 +7680,23 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         }
     }
 
+    /// [`RegionSet::negated_turn`] for an axis that is no line of the
+    /// sketch plane (mitcad#4779): a body's edge or face, a construction
+    /// axis or another sketch's line, wherever it lies. The axis as MitCad
+    /// resolves it (its origin and direction, which the right hand rule of
+    /// MitCad's angle goes by); None where it does not resolve.
+    fn negated_turn_in_space(
+        &self,
+        axis: &Value,
+        sketch: &SketchInfo,
+        set: &RegionSet,
+    ) -> Option<bool> {
+        let frame = self.doc.sketch_output(sketch.uid)?.frame;
+        let reference = mitcad_model::GeomRef::from_value(axis.clone()).ok()?;
+        let line = self.doc.resolve_axis(&reference).ok()?;
+        set.negated_turn_about(&frame, line.origin, line.direction)
+    }
+
     /// The revolve axis: an origin or construction axis, a sketch line or
     /// an edge; without one decoded, the sketch's lines (centre lines
     /// first) and the origin axes, all guesses.
@@ -7631,6 +7937,18 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                     // the quintic, its stored surface is another blend.
                     extra.insert("section".to_owned(), json!("two_span"));
                 }
+            } else if weighted_tangent(s)
+                && matches!(size["type"].as_str(), Some("constant" | "chord_length"))
+            {
+                // A tangent set's tangency weight other than 1 shapes its
+                // rounding (mitcad#4862: the stored blends of such a set
+                // are the conic through the rolling ball's contact points
+                // whose middle weight is the weight times the circular
+                // arc's, in each section across the edge).
+                extra.insert(
+                    "tangency_weight".to_owned(),
+                    self.value_or(&s.tangency_weight, "tangency weight")?,
+                );
             }
             sizes.push(size);
             options.push(extra);
@@ -8848,6 +9166,18 @@ fn joining_edges(
 /// The note of a fillet's or chamfer's edges found by their names.
 const BY_NAME: &str = "edges found by their names in the file";
 
+/// Whether a set's decoded tangency weight is other than 1 (mitcad#4862):
+/// on a tangent set of constant radius or chord length it shapes the
+/// rounding, the conic through the rolling ball's contact points whose
+/// middle weight is the weight times the circular arc's (the stored blends
+/// of such a set, weight 2, are that conic in every section across the
+/// edge; the sets of weight 1 are rolling balls).
+fn weighted_tangent(s: &EdgeSet) -> bool {
+    param(&s.tangency_weight)
+        .and_then(|p| p.value)
+        .is_some_and(|v| (v - 1.0).abs() > 1e-9)
+}
+
 /// A deliberately narrow fillet path whose modelling inputs are all
 /// decoded fields. The native option decoder supplies the set's tangent
 /// flag and continuity and the feature's corner flag; their absence must
@@ -8861,7 +9191,13 @@ fn read_constant_fillet_inputs(d: &FilletDetail) -> bool {
         return false;
     }
     let continuity_read = |s: &EdgeSet| match s.continuity.as_deref() {
-        Some("TangentSurfaceContinuityType") => d.is_g2 != Some(true),
+        // (A weighted one's decoded weight shapes it, mitcad#4862.)
+        Some("TangentSurfaceContinuityType") => {
+            d.is_g2 != Some(true)
+                && (!weighted_tangent(s)
+                    || param(&s.tangency_weight)
+                        .is_some_and(|p| p.value.is_some_and(|v| (0.1..=2.0).contains(&v))))
+        }
         Some("CurvatureSurfaceContinuityType") => param(&s.tangency_weight)
             .is_some_and(|p| p.value.is_some_and(|v| (0.1..=2.0).contains(&v))),
         _ => false,
@@ -9446,18 +9782,21 @@ pub(crate) fn lost_edge_references(detail: &Detail) -> Option<(usize, usize)> {
     (lost > 0).then_some((lost, all))
 }
 
-/// How many curves an extrusion's or revolution's profile names when its
-/// sketch no longer has any of them ([`crate::profiles::gone_curves`]):
-/// the sketch was edited after the item was made, and its regions are not
-/// the profile (mitcad#379: one circle the profile named was deleted, and
-/// the sketch's one region left is the projected circle round it).
-pub(crate) fn profile_curves_gone(detail: &Detail) -> Option<usize> {
+/// How many of the curves an extrusion's or revolution's profile names its
+/// sketch no longer has, and how many it names in all
+/// ([`crate::profiles::stale_curves`]): the sketch was edited after the
+/// item was made, and its regions need not be the profile (mitcad#379: one
+/// circle the profile named was deleted, and the sketch's one region left
+/// is the projected circle round it; mitcad#4649: a revolution whose one
+/// curve is gone, where none of the sketch's regions gives the result the
+/// file stores). None when the sketch has every curve it names.
+pub(crate) fn profile_curves_gone(detail: &Detail) -> Option<(usize, usize)> {
     let other = match detail {
         Detail::Extrude(d) => &d.other,
         Detail::Revolve(d) => &d.other,
         _ => return None,
     };
-    crate::profiles::gone_curves(other.get("_f3d_profile_loops")?)
+    crate::profiles::stale_curves(other.get("_f3d_profile_loops")?)
 }
 
 /// The largest group of edges at one distance (within 3 %) from the state
@@ -9810,6 +10149,64 @@ impl RegionSet {
         vec![self, without]
     }
 
+    /// Whether a one-angle revolve of the set about a line of the sketch
+    /// plane (through `a` along the unit `d`) takes the file's angle
+    /// negated (mitcad#4648). The file turns its positive angle so that the
+    /// profile moves toward the sketch's normal; MitCad turns a positive
+    /// angle by the right hand rule about `d`, which moves a region on the
+    /// left of the line (seen from the normal) toward the normal. So
+    /// regions on the left take the angle as it is (`false`), regions on
+    /// the right its negation (`true`); `None` when a region's centroid
+    /// lies on the line or the regions lie on both sides.
+    pub(crate) fn negated_turn(&self, a: [f64; 2], d: [f64; 2]) -> Option<bool> {
+        let mut side = None;
+        for (c, _) in &self.parts {
+            let left = d[0] * (c[1] - a[1]) - d[1] * (c[0] - a[0]);
+            if left.abs() < 1e-6 {
+                return None;
+            }
+            let negated = left < 0.0;
+            if side.is_some_and(|s| s != negated) {
+                return None;
+            }
+            side = Some(negated);
+        }
+        side
+    }
+
+    /// [`Self::negated_turn`] about a line anywhere in space (mitcad#4779):
+    /// through `origin` along `direction` (model millimetres, the sketch
+    /// `frame`'s coordinates). MitCad's right hand turn about the line
+    /// moves a region's centroid `c` along `direction × (c − origin)`; where
+    /// that points toward the sketch's normal the file's angle is taken as
+    /// it is (`false`), away from it negated (`true`). For a line of the
+    /// sketch plane this is [`Self::negated_turn`]'s side of the line.
+    /// `None` when a centroid's motion lies in the plane (within 1e-6 mm per
+    /// radian), the regions disagree or the direction is zero.
+    pub(crate) fn negated_turn_about(
+        &self,
+        frame: &mitcad_model::SketchFrame,
+        origin: [f64; 3],
+        direction: [f64; 3],
+    ) -> Option<bool> {
+        let v = geom::unit(direction)?;
+        let n = geom::unit(geom::normal(frame))?;
+        let mut side = None;
+        for (c, _) in &self.parts {
+            let r = geom::sub(frame.point(*c), origin);
+            let toward = geom::dot(n, geom::cross(v, r));
+            if toward.abs() < 1e-6 {
+                return None;
+            }
+            let negated = toward < 0.0;
+            if side.is_some_and(|s| s != negated) {
+                return None;
+            }
+            side = Some(negated);
+        }
+        side
+    }
+
     /// The volume of a turn by `angle` about a line of the sketch plane
     /// (Pappus), mm³; the line through `a` along the unit `d`.
     fn turned(&self, a: [f64; 2], d: [f64; 2], angle: f64) -> f64 {
@@ -10124,6 +10521,199 @@ fn region_samples(r: &Region, interior: Option<[f64; 2]>) -> Vec<[f64; 2]> {
     grid_samples(&r.outline, &r.holes, interior)
 }
 
+/// How near a crossing a point is left to the classifier (mm): it may lie on
+/// the face crossed, which [`Kernel::points_inside`] takes as outside, within
+/// the face's tolerance.
+const NEAR_CROSSING: f64 = 1e-3;
+
+/// How far the lines beside a sample's line run from it (mm), in
+/// [`inside_both_ways`]: beyond a face's tolerance, so that a line along a
+/// face has one beside it outside the material.
+const BESIDE: f64 = 2e-3;
+
+/// Whether the points `depths` (mm, none negative) along `direction` (a unit
+/// vector) from each of `starts`, and against it, are inside `shape`:
+/// `[along, against]`, each depth by depth (the point of depth `d` from
+/// start `j` at `d * starts.len() + j`).
+///
+/// One line through each start, out of the body's box both ways, tells
+/// every depth on both sides at once: the lines' crossings with the body's
+/// faces are found together ([`Kernel::segments_crossings`], each face set
+/// up once), and a point is inside where the next crossing beyond it leaves
+/// the material ([`crate::ops::inside_at`]), as the `.f3d` import's probes
+/// of regions do. Classifying each point instead cost about a millisecond a
+/// point on stored bodies of many faces, the most of the replay's time on
+/// such parts (mitcad#2929: a sign's lettering, 3.5 million points over its
+/// regions at 20 depths, took three minutes; a bar's cuts 10 s each). One
+/// line for both sides crosses each face a sample's line meets once, where
+/// a segment each way crossed the face the sample lies on twice: on a
+/// stored body whose face holds every outline of a sketch of a thousand
+/// curves, each crossing of that face is a classification against all of
+/// them (mitcad#4970). The points the crossings leave in doubt
+/// ([`inside_on_line`]), or where the lines beside the sample's
+/// ([`BESIDE`]) tell otherwise (a sample over the line of a wall, its line
+/// along the wall's face), are classified, and so are all where the kernel
+/// finds no crossings or no box.
+fn inside_both_ways<K: Kernel>(
+    kernel: &K,
+    shape: &K::Shape,
+    starts: &[[f64; 3]],
+    direction: [f64; 3],
+    depths: &[f64],
+) -> Option<[Vec<bool>; 2]> {
+    let n = starts.len();
+    if n == 0 || depths.is_empty() {
+        return Some([Vec::new(), Vec::new()]);
+    }
+    let started = std::time::Instant::now();
+    let per_way = n * depths.len();
+    // The point `at` (depth by depth) of `way` (0 along, 1 against).
+    let point = |way: usize, at: usize| {
+        let (d, j) = (depths[at / n], at % n);
+        geom::add(
+            starts[j],
+            geom::scale(direction, if way == 0 { d } else { -d }),
+        )
+    };
+    // Every point classified (the caller has traced why).
+    let classified = || -> Option<[Vec<bool>; 2]> {
+        let points: Vec<[f64; 3]> = (0..2 * per_way)
+            .map(|k| point(k / per_way, k % per_way))
+            .collect();
+        let mut inside = kernel.points_inside(shape, &points).ok()?;
+        if crate::tracing() {
+            eprintln!(
+                "import:   [{:.2}] {} points classified in {:.2} s",
+                crate::trace_clock(),
+                points.len(),
+                started.elapsed().as_secs_f64()
+            );
+        }
+        if inside.len() != points.len() {
+            return None;
+        }
+        let against = inside.split_off(per_way);
+        Some([inside, against])
+    };
+    let Some(b) = kernel.enclosing_box(shape).ok().flatten() else {
+        if crate::tracing() {
+            eprintln!("import:   the body has no box: its points are classified");
+        }
+        return classified();
+    };
+    // Far enough that each line ends outside the box either way.
+    let centre = geom::scale(geom::add(b.min, b.max), 0.5);
+    let size = geom::distance(b.min, b.max);
+    let deepest = depths.iter().fold(0.0_f64, |m, &d| m.max(d));
+    let reaches: Vec<f64> = starts
+        .iter()
+        .map(|&s| deepest + geom::distance(s, centre) + size + 1.0)
+        .collect();
+    // Each line, and four beside it across it ([`BESIDE`]): a line along
+    // one of the body's faces (a sample over a wall's line) finds the
+    // crossings of the faces it meets at the wall's ends as if it ran
+    // through the material, where the classifier has its points on the
+    // face; the lines beside it on either side of the face differ.
+    let Some(across) = geom::unit(geom::cross(
+        direction,
+        if direction[0].abs() < 0.6 {
+            [1.0, 0.0, 0.0]
+        } else {
+            [0.0, 1.0, 0.0]
+        },
+    )) else {
+        return classified();
+    };
+    let across_too = geom::cross(direction, across);
+    let shifts = [
+        [0.0; 3],
+        geom::scale(across, BESIDE),
+        geom::scale(across, -BESIDE),
+        geom::scale(across_too, BESIDE),
+        geom::scale(across_too, -BESIDE),
+    ];
+    let segments: Vec<([f64; 3], [f64; 3])> = shifts
+        .iter()
+        .flat_map(|&shift| {
+            starts.iter().zip(&reaches).map(move |(&s, &r)| {
+                let middle = geom::add(s, shift);
+                (
+                    geom::add(middle, geom::scale(direction, -r)),
+                    geom::add(middle, geom::scale(direction, r)),
+                )
+            })
+        })
+        .collect();
+    let crossings = match kernel.segments_crossings(shape, &segments) {
+        Ok(c) if c.len() == segments.len() => c,
+        found => {
+            if crate::tracing() {
+                eprintln!(
+                    "import:   [{:.2}] the crossings of {} lines not found ({:?}): their points are classified",
+                    crate::trace_clock(),
+                    segments.len(),
+                    found.err()
+                );
+            }
+            return classified();
+        }
+    };
+    let crossed = started.elapsed().as_secs_f64();
+    // The crossings tell where they are whole and the lines beside agree;
+    // the points they leave in doubt are classified (together). A start
+    // lies `reach` along its line of twice that.
+    let mut out = [vec![false; per_way], vec![false; per_way]];
+    let mut doubtful: Vec<(usize, usize)> = Vec::new();
+    for (way, sign) in [(0, 1.0), (1, -1.0)] {
+        for (at, d) in (0..per_way).map(|at| (at, depths[at / n])) {
+            let (j, reach) = (at % n, reaches[at % n]);
+            let position = reach + sign * d;
+            let on = |k: usize| inside_on_line(&crossings[k * n + j], 2.0 * reach, position);
+            match on(0).filter(|&inside| (1..shifts.len()).all(|k| on(k) == Some(inside))) {
+                Some(inside) => out[way][at] = inside,
+                None => doubtful.push((way, at)),
+            }
+        }
+    }
+    if !doubtful.is_empty() {
+        let points: Vec<[f64; 3]> = doubtful.iter().map(|&(way, at)| point(way, at)).collect();
+        let classes = kernel.points_inside(shape, &points).ok()?;
+        for (&(way, at), inside) in doubtful.iter().zip(classes) {
+            out[way][at] = inside;
+        }
+    }
+    if crate::tracing() {
+        eprintln!(
+            "import:   [{:.2}] {} lines crossed in {crossed:.2} s, {} of {} points classified, {:.2} s in all",
+            crate::trace_clock(),
+            segments.len(),
+            doubtful.len(),
+            2 * per_way,
+            started.elapsed().as_secs_f64()
+        );
+    }
+    Some(out)
+}
+
+/// Whether the point `position` mm along a line of `length` mm, which
+/// starts and ends outside the body, is inside the body its `crossings`
+/// (fractions of the way, entering or not) cross: the next crossing beyond
+/// it leaves the material. None where the crossings leave it in doubt, for
+/// the classifier: they do not start entering, take turns entering and
+/// leaving, and end leaving (a crossing missed or found twice, where the
+/// line runs along a face or through an edge), or the point lies within
+/// [`NEAR_CROSSING`] of one (on a face, or nearly).
+fn inside_on_line(crossings: &[(f64, bool)], length: f64, position: f64) -> Option<bool> {
+    let in_turns = crossings.first().is_none_or(|(_, entering)| *entering)
+        && crossings.windows(2).all(|w| w[0].1 != w[1].1)
+        && crossings.last().is_none_or(|(_, entering)| !entering);
+    let t = position / length;
+    let near = crossings
+        .iter()
+        .any(|(at, _)| ((at - t) * length).abs() <= NEAR_CROSSING);
+    (in_turns && !near).then(|| crate::ops::inside_at(crossings, t))
+}
+
 /// How far a grid sample keeps from a region's outline and holes (mm).
 const OFF_OUTLINE: f64 = 1e-4;
 
@@ -10161,6 +10751,45 @@ fn grid_samples(
         }
     }
     out
+}
+
+/// Points over a cut's region for [`Importer::cut_takes_material`]: its
+/// [`grid_samples`] off its sampled outline and holes by more than a chord
+/// strays from its arc (72 chords a turn: 0.022 of the chord, which is no
+/// longer than the region's box's diagonal), so that each lies inside the
+/// region its curves bound, not only inside the polygon they are sampled
+/// as.
+fn tool_samples(
+    outline: &[[f64; 2]],
+    holes: &[Vec<[f64; 2]>],
+    interior: Option<[f64; 2]>,
+) -> Vec<[f64; 2]> {
+    let (lo, hi) = bounds(outline);
+    let margin = (0.025 * (hi[0] - lo[0]).hypot(hi[1] - lo[1])).max(0.01);
+    grid_samples(outline, holes, interior)
+        .into_iter()
+        .filter(|&p| {
+            std::iter::once(outline)
+                .chain(holes.iter().map(Vec::as_slice))
+                .all(|poly| polygon_distance(poly, p) > margin)
+        })
+        .collect()
+}
+
+/// Whether a cut clearly takes material ([`Importer::cut_takes_material`]):
+/// of its regions' `(area, points, points in the material)`, cut `reach`
+/// mm deep, at least four points in the material, the volume they stand
+/// for at least a quarter of the cut's (of the regions with points), and
+/// more than ten times what leaves bodies of `volume` mm³ the same
+/// ([`crate::history::EXACT`]).
+fn takes_material(regions: &[(f64, usize, usize)], reach: f64, volume: f64) -> bool {
+    let (mut taken, mut tool, mut hits) = (0.0, 0.0, 0);
+    for &(area, points, inside) in regions.iter().filter(|r| r.1 > 0) {
+        tool += area * reach;
+        taken += inside as f64 / points as f64 * area * reach;
+        hits += inside;
+    }
+    hits >= 4 && taken * 4.0 >= tool && taken > 10.0 * crate::history::EXACT * volume.abs()
 }
 
 /// The distance from a point to a closed polygon's edges.
@@ -10927,5 +11556,109 @@ mod empty_piece_tests {
         assert!(areas_with_empty_pieces(&[0, 1], &parent, |p| p != 2, &sides, true).is_empty());
         assert!(areas_with_empty_pieces(&[0], &parent, |_| true, &sides, true).is_empty());
         assert!(areas_with_empty_pieces(&[0, 1], &parent, |_| true, &sides, false).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod inside_along_tests {
+    use super::*;
+
+    #[test]
+    fn depths_along_a_segment_read_its_crossings() {
+        // A 100 mm segment from a sketch plane: a plate's material from 0
+        // to 10 mm (the plane on its face: entered at the start), a gap,
+        // and a second plate from 30 to 40 mm.
+        let reach = 100.0;
+        let crossings = [(0.0, true), (0.1, false), (0.3, true), (0.4, false)];
+        let inside = |depth: f64| inside_on_line(&crossings, reach, depth);
+        assert_eq!(inside(0.5), Some(true));
+        assert_eq!(inside(7.0), Some(true));
+        assert_eq!(inside(15.0), Some(false));
+        assert_eq!(inside(35.0), Some(true));
+        assert_eq!(inside(45.0), Some(false));
+        // On a face (a pocket's floor at a sampled depth), or nearly: for
+        // the classifier.
+        assert_eq!(inside(10.0), None);
+        assert_eq!(inside(30.0005), None);
+        // No crossings: outside.
+        assert_eq!(inside_on_line(&[], reach, 3.0), Some(false));
+        // Crossings that do not take turns (one missed), do not end leaving
+        // the material or do not start entering it (the line starts outside
+        // the body): for the classifier at every depth.
+        let missed = [(0.0, true), (0.3, true), (0.4, false)];
+        assert_eq!(inside_on_line(&missed, reach, 35.0), None);
+        let open = [(0.0, true), (0.1, false), (0.3, true)];
+        assert_eq!(inside_on_line(&open, reach, 5.0), None);
+        let late = [(0.1, false), (0.3, true), (0.4, false)];
+        assert_eq!(inside_on_line(&late, reach, 35.0), None);
+    }
+
+    #[test]
+    fn no_points_need_no_kernel() {
+        use mitcad_model::testing::{MockKernel, MockShape};
+        let kernel = MockKernel::default();
+        let shape = MockShape::imported("a", 6);
+        assert_eq!(
+            inside_both_ways(&kernel, &shape, &[], [0.0, 0.0, 1.0], &[1.0]),
+            Some([Vec::new(), Vec::new()])
+        );
+    }
+
+    #[test]
+    fn a_cuts_tool_points_keep_off_its_sampled_outline() {
+        // A 10 mm square: its box's diagonal 14.1 mm, its points more than
+        // 0.35 mm off its sides (its whole grid and its interior point).
+        let square = vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+        assert_eq!(tool_samples(&square, &[], Some([5.0, 5.0])).len(), 82);
+        // With a hole: none in it or near its sides.
+        let hole = vec![[4.0, 4.0], [6.0, 4.0], [6.0, 6.0], [4.0, 6.0]];
+        let around = tool_samples(&square, std::slice::from_ref(&hole), None);
+        assert!(!around.is_empty());
+        for p in &around {
+            assert!(polygon_distance(&square, *p) > 0.35, "{p:?}");
+            assert!(polygon_distance(&hole, *p) > 0.35, "{p:?}");
+            assert!(!in_polygon(&hole, *p), "{p:?}");
+        }
+    }
+
+    #[test]
+    fn a_cut_clearly_takes_material_where_much_of_its_tool_is_in_it() {
+        // A 100 mm2 region cut 10 mm deep into bodies of a million mm3
+        // (mitcad#4970).
+        let volume = 1.0e6;
+        // Half its points in the material: about 500 of its 1000 mm3.
+        assert!(takes_material(&[(100.0, 40, 20)], 10.0, volume));
+        // A few points (beside the walls of a pocket the cut made already).
+        assert!(!takes_material(&[(100.0, 40, 3)], 10.0, volume));
+        // A tenth of the tool: within what the sampling can stray.
+        assert!(!takes_material(&[(100.0, 40, 4)], 10.0, volume));
+        // Half the tool, but far less than changes the bodies' measures.
+        assert!(!takes_material(&[(100.0, 40, 20)], 10.0, 1.0e10));
+        // A region without points counts for nothing.
+        assert!(takes_material(
+            &[(100.0, 40, 20), (5000.0, 0, 0)],
+            10.0,
+            volume
+        ));
+        assert!(!takes_material(&[], 10.0, volume));
+    }
+
+    #[test]
+    fn one_line_through_each_sample_tells_both_sides() {
+        use mitcad_model::testing::{MockKernel, MockShape};
+        // A 10 mm cube; a sample on its top face and one beside it, as a
+        // sketch on the face has them (mitcad#4970).
+        let kernel = MockKernel::default();
+        kernel.box_faces.set(true);
+        let shape = MockShape::imported("a", 6);
+        let starts = [[5.0, 5.0, 10.0], [20.0, 5.0, 10.0]];
+        let depths = [0.5, 3.0, 12.0];
+        let [along, against] =
+            inside_both_ways(&kernel, &shape, &starts, [0.0, 0.0, 1.0], &depths).unwrap();
+        // Above the face: no material at any depth.
+        assert_eq!(along, vec![false; 6]);
+        // Below it: the cube's material down to its bottom 10 mm under the
+        // face, none beside it (depth by depth: 0.5, 3 and 12 mm).
+        assert_eq!(against, vec![true, false, true, false, false, false]);
     }
 }

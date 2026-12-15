@@ -506,6 +506,48 @@ pub struct ViewPick {
     /// follows the model while the bend is there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bend: Option<BendLinePick>,
+    /// Where this pick's edge and a second edge the view draws cross
+    /// (mitcad#4626, [`EdgeCrossing`]): the pick is then that point, its
+    /// edge (picked whole) the first of the two. Found again on every draw
+    /// from both edges, so it follows the model; broken when they no
+    /// longer cross so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crossing: Option<Box<EdgeCrossing>>,
+}
+
+/// The second edge of a pick where two edges a view draws cross
+/// (mitcad#4626, [`ViewPick::crossing`]): its body (in its occurrence) and
+/// its name, and which of the points where the two cross as the view sees
+/// them it is. Straight edges and circles or arcs, as the view draws them
+/// (a circle seen end on, or from the side as a line).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeCrossing {
+    pub body: BodyUid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occurrence: Option<OccurrencePath>,
+    pub edge: EdgeName,
+    /// Which way the second edge crosses the first there, each followed
+    /// from its start as the view sees it (an arc counter-clockwise): 1
+    /// from the first's right to its left, -1 from its left to its right,
+    /// 0 where it touches the first without crossing it.
+    pub sense: i8,
+    /// Which of the points of that `sense`, from 0, in order along the
+    /// first edge from its start: two crossings of one pair of edges are
+    /// told apart, and one that is gone is not taken for another.
+    #[serde(default, skip_serializing_if = "is_first_crossing")]
+    pub index: u32,
+}
+
+fn is_first_crossing(index: &u32) -> bool {
+    *index == 0
+}
+
+impl EdgeCrossing {
+    /// The occurrence path it names, empty for none.
+    pub fn path(&self) -> &[crate::ids::OccurrenceUid] {
+        self.occurrence.as_ref().map_or(&[], |p| p.0.as_slice())
+    }
 }
 
 /// A bend line of a Flat Pattern (mitcad#2280): a bend of the sheet and
@@ -570,7 +612,46 @@ impl ViewPick {
         })
     }
 
+    /// Whether a pick where two edges cross (mitcad#4626) is one: its first
+    /// edge whole and a second edge, nothing more (Ok for any other pick).
+    /// A pick is resolved before its annotation's check, which asks it too.
+    pub fn check_crossing(&self) -> Result<(), String> {
+        if let Some(crossing) = &self.crossing {
+            if self.edge.is_none()
+                || self.face.is_some()
+                || self.point.is_some()
+                || self.on_face.is_some()
+                || self.on_cut.is_some()
+                || self.drawn.is_some()
+                || self.side.is_some()
+                || self.outline.is_some()
+                || self.extreme.is_some()
+                || self.bend.is_some()
+            {
+                return Err("where two edges cross is picked by the two edges alone".to_owned());
+            }
+            if crossing.body == self.body
+                && crossing.path() == self.path()
+                && self.edge.as_ref() == Some(&crossing.edge)
+            {
+                return Err("where two edges cross is picked by two different edges".to_owned());
+            }
+            if !(-1..=1).contains(&crossing.sense) {
+                return Err(
+                    "which way one edge crosses the other is 1, -1, or 0 where they touch"
+                        .to_owned(),
+                );
+            }
+        }
+        Ok(())
+    }
+
     fn check(&self) -> Result<(), String> {
+        // Where two edges cross (mitcad#4626): the first edge whole and
+        // the second, nothing more.
+        if self.crossing.is_some() {
+            return self.check_crossing();
+        }
         // Where a detail's circle cuts an edge (mitcad#4411): a point of
         // the edge alone.
         if self.point.is_some_and(PickPoint::on_detail_circle)
@@ -884,10 +965,18 @@ pub enum WeldKind {
     Backing,
     /// Surfacing: two arcs side by side.
     Surfacing,
+    /// Single bevel butt with a broad root face, its chamfer on the left
+    /// (mitcad#4710): a full-height upright on the right, the sloping
+    /// branch leaving it partway up toward the left.
+    BevelRootFaceLeft,
+    /// Single bevel butt with a broad root face, its chamfer on the right
+    /// (mitcad#4710; ISO 2553's form): a full-height upright on the left,
+    /// the sloping branch leaving it partway up toward the right.
+    BevelRootFaceRight,
 }
 
 impl WeldKind {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 17] = [
         Self::Fillet,
         Self::Square,
         Self::V,
@@ -903,6 +992,8 @@ impl WeldKind {
         Self::BackWeld,
         Self::Backing,
         Self::Surfacing,
+        Self::BevelRootFaceLeft,
+        Self::BevelRootFaceRight,
     ];
 
     /// Its name in commands and files.
@@ -923,6 +1014,8 @@ impl WeldKind {
             Self::BackWeld => "back_weld",
             Self::Backing => "backing",
             Self::Surfacing => "surfacing",
+            Self::BevelRootFaceLeft => "bevel_root_face_left",
+            Self::BevelRootFaceRight => "bevel_root_face_right",
         }
     }
 
@@ -944,6 +1037,8 @@ impl WeldKind {
             Self::BackWeld => "back weld",
             Self::Backing => "backing",
             Self::Surfacing => "surfacing",
+            Self::BevelRootFaceLeft => "left-chamfer bevel butt with broad root face",
+            Self::BevelRootFaceRight => "right-chamfer bevel butt with broad root face",
         }
     }
 
@@ -960,6 +1055,8 @@ impl WeldKind {
                 | Self::J
                 | Self::FlareV
                 | Self::FlareBevel
+                | Self::BevelRootFaceLeft
+                | Self::BevelRootFaceRight
         )
     }
 }
@@ -1815,6 +1912,18 @@ impl ViewAnnotation {
                     .to_owned(),
             );
         }
+        // Where two edges cross (mitcad#4626) is a point a linear or an
+        // ordinate dimension measures from, a baseline's and a chain's
+        // too.
+        if !matches!(kind, AnnotationType::Linear | AnnotationType::Ordinate)
+            && self.picks.iter().any(|p| p.crossing.is_some())
+        {
+            return Err(
+                "where two edges cross is a point a linear or an ordinate dimension measures \
+                 from"
+                    .to_owned(),
+            );
+        }
         // The end of a center mark's line or of a centerline (mitcad#4289)
         // is a point a linear or an ordinate dimension measures from.
         if !matches!(kind, AnnotationType::Linear | AnnotationType::Ordinate)
@@ -2637,6 +2746,41 @@ impl SketchItem {
                 *end = *start + sweep;
             }
             Self::Text { at, .. } | Self::Hatch { at, .. } => *at = f(*at),
+        }
+    }
+
+    /// Mirrored by `mirror` (mitcad#4827: a reflection about the origin of
+    /// its coordinates, a Flat Pattern view seen from the other side): its
+    /// points where the mirror takes them; an arc, which runs
+    /// counter-clockwise, from where its end goes to where its start goes
+    /// (its centre, start and end references with them); a text's and a
+    /// hatch's place mirrored as it is (the letters of a text still read
+    /// from left to right: where they lie is the caller's).
+    pub fn mirrored(&mut self, mirror: [[f64; 2]; 2]) {
+        let apply = |p: P2| super::mirrored_point(mirror, p);
+        match self {
+            Self::Line { from, to, .. } => {
+                *from = apply(*from);
+                *to = apply(*to);
+            }
+            Self::Arc {
+                center,
+                start,
+                end,
+                refs,
+                ..
+            } => {
+                *center = apply(*center);
+                let sweep = *end - *start;
+                let from = super::mirrored_angle(mirror, *end).rem_euclid(TAU);
+                // A start a rounding below a whole turn is at none.
+                *start = if TAU - from < 1e-12 { 0.0 } else { from };
+                *end = *start + sweep;
+                if refs.len() == 3 {
+                    refs.swap(1, 2);
+                }
+            }
+            Self::Text { at, .. } | Self::Hatch { at, .. } => *at = apply(*at),
         }
     }
 }

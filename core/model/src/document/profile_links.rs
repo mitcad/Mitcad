@@ -47,7 +47,8 @@ pub(crate) struct ProfileSlot<'a> {
 impl FeatureDef {
     /// Every sketch profile reference it holds, in a fixed order: the
     /// references [`FeatureDef::profile_links`] reads (its profiles, a
-    /// Loft's profile sections, a Flex item's custom profile), and a Sheet
+    /// Loft's profile sections, a Flex item's custom profile, a Cell Grid's
+    /// keep-out profiles), and a Sheet
     /// Face's panel slots, which name its profiles to keep each panel's
     /// identity (so they change with them).
     pub(crate) fn profile_slots_mut(&mut self) -> Vec<ProfileSlot<'_>> {
@@ -65,7 +66,15 @@ impl FeatureDef {
             FeatureDef::Patch(d) => d.profiles.as_mut_slice(),
             FeatureDef::Emboss(d) => d.profiles.as_mut_slice(),
             FeatureDef::Helix(d) => d.profiles.as_mut_slice(),
-            FeatureDef::CellGrid(d) => d.profiles.as_mut_slice(),
+            // And its Keep-Out Profiles (mitcad#4775).
+            FeatureDef::CellGrid(d) => {
+                return d
+                    .profiles
+                    .iter_mut()
+                    .chain(d.keepouts.iter_mut())
+                    .map(slot)
+                    .collect();
+            }
             FeatureDef::SheetCut(d) => d.profiles.as_mut_slice(),
             FeatureDef::SheetPerforate(d) => match &mut d.outline {
                 Some(outline) => outline.profiles.as_mut_slice(),

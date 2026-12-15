@@ -28,6 +28,7 @@ struct CommandDef;
 
 namespace sketch {
 class SketchController;
+class Sketch3dController;
 }
 
 // The SOLID tab's CREATE group (U4), in menu order: Create Sketch (the
@@ -208,5 +209,16 @@ void registerSheetProcessCommands(CommandRegistry& registry, const CommandContex
 // reference on the sketch's plane traced into sketch curves, whole, in a
 // region, along a magnetic path or along a brushed corridor.
 void registerTraceImageCommands(CommandRegistry& registry, sketch::SketchController& controller);
+
+// Mirror, Rectangular Pattern and Circular Pattern in a 3D sketch
+// (mitcad#4707, Sketch3dPatternCommands.cpp): the panels the SKETCH tab's
+// Mirror and patterns open while a 3D sketch is edited (MainWindow::
+// sketch3dPatternCommand), kept out of the UI themselves (hiddenInUi).
+// `controller` gives the 3D sketch's controller, made after the commands.
+inline const char* const kSketch3dMirrorCommand = "sketch.mirror_3d";
+inline const char* const kSketch3dRectangularPatternCommand = "sketch.rectangular_pattern_3d";
+inline const char* const kSketch3dCircularPatternCommand = "sketch.circular_pattern_3d";
+void registerSketch3dPatternCommands(CommandRegistry& registry,
+                                     std::function<sketch::Sketch3dController*()> controller);
 
 } // namespace mitcad

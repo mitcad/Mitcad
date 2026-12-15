@@ -43,6 +43,7 @@ for chrome in floating docked; do
     configure_timeout=$UI_TIMEOUT
     if [ "$appearance" = light ]; then
       cat "$here/ui-scripts/navigation-gesture-state.mitcad-ui" >> "$script"
+      echo 'expect-macos-three-finger-navigation' >> "$script"
       # These cases render the full gesture exercise in the slow VM.
       configure_timeout=300
     fi
@@ -60,6 +61,8 @@ for chrome in floating docked; do
         "$name: keys, scrolls and deactivation during a press keep or end it as they should"
       ui_expect_log 'Pointer move navigation: Shift panned, Alt orbited' \
         "$name: pan, orbit and zoom by pointer moves with every button up (mitcad#2784)"
+      ui_expect_log 'macOS three-finger navigation: raw contacts orbited' \
+        "$name: macOS touchpad contacts orbit and release the drag (mitcad#3622)"
     fi
     [ "$UI_FAILURES" = 0 ] || exit 1
     MITCAD_TEST_COLOR_SCHEME=$appearance MITCAD_TEST_INPUT=$here/ui-scripts/navigation-restored.mitcad-ui \

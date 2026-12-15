@@ -816,6 +816,7 @@ fn page(s: &PageSheet, number: usize, total: usize) -> Sheet {
         height: PAGE[1],
         title: s.title.clone(),
         groups,
+        widths: Default::default(),
     }
 }
 

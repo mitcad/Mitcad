@@ -8,6 +8,7 @@
 // address. Qt Core only, no windows (app.unit tests it).
 
 #include <QDateTime>
+#include <QJsonObject>
 #include <QList>
 #include <QRegularExpression>
 #include <QString>
@@ -276,5 +277,29 @@ QString windowDiagnosticsLine(const QString& layout, int width, int height, doub
 // this run's (`current`, displayPlatformLine()) said to be this run's.
 // Empty where neither is known (Windows, macOS).
 QString displayPlatformDiagnosticsLine(const QString& current, bool crash, const QString& recorded);
+
+// ---------------------------------------------------------------------------
+// The imported file (mitcad#4670)
+
+// The file the open design was imported from, for Send Feedback's
+// "The imported file": its path ("" for a design not made by an import)
+// and whether that import had errors (importHadErrors), which turns the
+// design and the imported file on when the form opens.
+struct ImportedFile {
+  QString path;
+  bool errors = false;
+};
+
+// Whether an import's answer (import_file, or the import process's result
+// of an .f3d, .ipt, FreeCAD or other design) says it went wrong in part:
+// it stopped early (its design's `stopped`, the rest as the file's
+// bodies), the verdict of the result or of a design is `error` (a row of
+// its Import Report is an error), or a notice is at the level `error`.
+// Warnings alone are no errors.
+bool importHadErrors(const QJsonObject& result);
+
+// The name of the imported file in the design's zip: under
+// `mitcad-report/imported/`, its own file name.
+QString importedFileZipName(const QString& path);
 
 } // namespace mitcad::report

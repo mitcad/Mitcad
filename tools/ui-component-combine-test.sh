@@ -256,7 +256,7 @@ ui_mark
 ui_step "extrude (E)"                    ui_key e
 ui_expect_new "Extrude Profiles: 1 profile [profile $R of F3" "crank's rectangle taken"
 ui_mark
-ui_step "To Object"                      ui_choose "Panel Extrude input extent" 1
+ui_step "To Object"                      ui_click_logged "Panel Extrude input extent=to_object"
 ui_expect_new "Extrude: Extent = To Object" "to object chosen"
 ui_expect_new "Pick places:" "the object input takes faces"
 ui_mark
@@ -374,7 +374,7 @@ ui_mark
 ui_step "extrude (E)"                    ui_key e
 ui_expect_new "Extrude Profiles: 1 profile [profile $R of F2" "crank's rectangle taken"
 ui_mark
-ui_step "To Object"                      ui_choose "Panel Extrude input extent" 1
+ui_step "To Object"                      ui_click_logged "Panel Extrude input extent=to_object"
 ui_expect_new "Extrude: Extent = To Object" "to object chosen"
 ui_expect_log "Datum F1 in O1 at" "frame's plane can be picked"
 ui_sync

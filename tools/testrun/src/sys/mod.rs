@@ -186,6 +186,18 @@ pub fn working_set(current: u64, stat: &str) -> u64 {
     current.saturating_sub(cache)
 }
 
+/// The CPU time a cgroup's processes used, seconds: cpu.stat's
+/// `usage_usec` (cgroup v2 keeps it without the cpu controller too); None
+/// without it. Unlike wait4's rusage it counts the processes that were
+/// never waited for: the children of a test ended at its timeout
+/// (mitcad#4837: the f3d.corpus_designs parts that timed out were
+/// measured at 0.7 s of CPU in 189 s, 0.05 cores, and placed as such).
+pub fn cgroup_cpu_seconds(stat: &str) -> Option<f64> {
+    let line = stat.lines().find_map(|l| l.strip_prefix("usage_usec "))?;
+    let micros = line.trim().parse::<u64>().ok()?;
+    Some(micros as f64 / 1e6)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,5 +281,9 @@ mod tests {
         assert_eq!(working_set(8000, stat), 5500);
         assert_eq!(working_set(100, stat), 0);
         assert_eq!(working_set(100, ""), 100);
+        let cpu = "usage_usec 189250000\nuser_usec 150000000\nsystem_usec 39250000\n";
+        assert_eq!(cgroup_cpu_seconds(cpu), Some(189.25));
+        assert_eq!(cgroup_cpu_seconds("user_usec 5\n"), None);
+        assert_eq!(cgroup_cpu_seconds(""), None);
     }
 }

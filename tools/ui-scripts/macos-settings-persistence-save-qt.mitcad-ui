@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# Settings kept across Save, Quit and relaunch (mitcad#3940): the run of
+# macos-settings-persistence-save.mitcad-ui with Qt's own file dialog
+# (MitCad started with --no-native-dialogs), its name typed, then Quit
+# MitCad. The settings read at the start are logged without a check.
+wait-idle
+log-settings view/orbitSpeed view/orbitCenter appearance/theme
+mark
+key ctrl+s
+wait-log '^Save of a new design: Save As [(]no remote project known[)]$' 30
+focus-dialog '^Save As$'
+key ctrl+a
+type "${MITCAD_TEST_SAVE}"
+sleep 300
+key Return
+focus-main
+wait-log '^Saved ${MITCAD_TEST_SAVE:re}$' 30
+expect-file "${MITCAD_TEST_SAVE}"
+wait-idle
+log-settings view/orbitSpeed view/orbitCenter appearance/theme
+mark
+command file.exit
+wait-log '^Document windows closed: empty process registry$' 30
+sleep 10000

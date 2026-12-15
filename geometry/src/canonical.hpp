@@ -14,6 +14,8 @@
 #include <vector>
 
 #include <Geom_Surface.hxx>
+#include <TopoDS_Face.hxx>
+#include <gp_Ax1.hxx>
 
 #include "mitcad/geometry/shape.hpp"
 
@@ -34,6 +36,43 @@ namespace mitcad::geometry::detail {
 // (mitcad#1849: the path past narrow faces bounds its regions by the
 // surface with its own seam).
 ShapePtr canonical_dressup(const Shape& input, const Shape& result, double exact = 1e-7, bool seams_away = false);
+
+// canonical_dressup for the faces a fillet or chamfer walked (mitcad#4834).
+// Where OCCT has no analytic construction for a blend (a rounding between a
+// cylinder and a torus about one axis, a closed rim in several pieces, a
+// piece of a rim beside a cut-out, a corner), it walks the blend and stores
+// it as its approximation, a B-spline surface within the walk's 3D
+// tolerance (1e-4 at the fillet's and chamfer's defaults, 1e-5 and 1e-6 at
+// the tighter parameters the dressup builds with where those fail), so
+// canonical_dressup's 1e-7 refuses it although the rounding along a circle
+// is a torus, a bevel of a circle a cone, a corner of equal roundings a
+// sphere, as the bodies the files store have them. Each B-spline face the
+// dressup made (a face of `result` that is not `input`'s and lies on none
+// of its faces' surfaces: an input face it only trimmed, a thread's flank,
+// is left as it is), not closed on a seam, takes the analytic surface as
+// canonical_dressup gives it, else the surface of revolution about the axis
+// of a cylinder, cone or torus beside it that it lies on nearest
+// (revolution_on_axis), at the smallest of 1e-6, 1e-5 and 1e-4 that holds
+// it, its seam opposite the face's middle; a face whose face beside it is
+// on a surface of the same kind that its own lies on within that tolerance
+// takes that surface (exact, the kernel's analytic piece beside a walked
+// one, or the piece beside it converted before it), so that the pieces are
+// one surface and the dressup's join of faces on one surface makes them
+// one face. The edges between such faces become lines and circles within
+// their faces' tolerance, and an edge's tolerance covers how far it lies
+// from its faces. Null when no face converts beyond canonical_dressup's
+// 1e-7 (that one's result is then the same), or a converted face does not
+// check valid.
+ShapePtr canonical_walked(const Shape& input, const Shape& result);
+
+// The cylinder, cone, plane square to the axis, sphere centred on it or
+// torus about `axis` (global coordinates) that the surface of `face` lies
+// on within `within`, fitted to a grid of the face's points in the axis's
+// meridian (a line or a circle, least squares) and checked on another grid
+// of them; null where none lies within it. `deviation` gets how far the
+// farthest fitted point lies off it (canonical_walked, mitcad#4834).
+occ::handle<Geom_Surface> revolution_on_axis(const TopoDS_Face& face, const gp_Ax1& axis, double within,
+                                             double* deviation = nullptr);
 
 // A face of a shape (its index) and the elementary surface it lies on, in
 // global coordinates, as its maker knows it (exact_surfaces).
@@ -69,5 +108,16 @@ ShapePtr exact_surfaces(const Shape& result, const std::vector<ExactSurface>& fa
 // geometry kernel's sharp offset of the body failed beside it at any
 // thickness, where it builds the same body with the torus).
 ShapePtr spindle_tori(const Shape& shape, std::string* refused = nullptr);
+
+// (mitcad#4392) `shape` with each face on a spindle torus (a toroidal
+// surface whose minor radius is the larger) on the surface of revolution
+// of the torus' meridian circle about its axis, of the same points at the
+// same parameters, its pcurves kept: spindle_tori undone, for faces that
+// were put on their torus to be joined there (the kernel's projection onto
+// a spindle torus misses the nearest point of its outer part, which
+// measures and later operations take). A face closed on a seam is left as
+// it is; the faces keep their order and names. Null when no face changes
+// or a changed face does not check valid.
+ShapePtr spindle_revolutions(const Shape& shape);
 
 } // namespace mitcad::geometry::detail

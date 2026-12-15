@@ -823,29 +823,31 @@ pub(crate) fn slide_value_of(
     name: Option<&str>,
 ) -> Result<ValueInput, ModelError> {
     let middle = (near + far) / 2.0;
-    let length = |what: &str| {
-        name.ok_or_else(|| refuse(format!("the part has no length to measure {what}")))
+    // Whole messages for end B and the middle, no English words as a
+    // parameter (mitcad#4616).
+    let length = |middle: bool| {
+        name.ok_or_else(|| {
+            refuse(if middle {
+                "the part has no length to measure from the middle"
+            } else {
+                "the part has no length to measure from end B"
+            })
+        })
     };
     Ok(match (from, offset) {
         (SideFrom::A, value) => shifted(value, -near),
         (SideFrom::B, ValueInput::Number(n)) => {
-            ValueInput::Name(format!("{}{}", length("from end B")?, plus(-(n + far))))
+            ValueInput::Name(format!("{}{}", length(false)?, plus(-(n + far))))
         }
-        (SideFrom::B, ValueInput::Name(text)) => ValueInput::Name(format!(
-            "{} - ({text}){}",
-            length("from end B")?,
-            plus(-far)
-        )),
-        (SideFrom::Middle, ValueInput::Number(n)) => ValueInput::Name(format!(
-            "{} / 2{}",
-            length("from the middle")?,
-            plus(n - middle)
-        )),
-        (SideFrom::Middle, ValueInput::Name(text)) => ValueInput::Name(format!(
-            "{} / 2 + ({text}){}",
-            length("from the middle")?,
-            plus(-middle)
-        )),
+        (SideFrom::B, ValueInput::Name(text)) => {
+            ValueInput::Name(format!("{} - ({text}){}", length(false)?, plus(-far)))
+        }
+        (SideFrom::Middle, ValueInput::Number(n)) => {
+            ValueInput::Name(format!("{} / 2{}", length(true)?, plus(n - middle)))
+        }
+        (SideFrom::Middle, ValueInput::Name(text)) => {
+            ValueInput::Name(format!("{} / 2 + ({text}){}", length(true)?, plus(-middle)))
+        }
         // The free stretch's middle is the profiles' around it (`gap.rs`).
         (SideFrom::Gap, _) => {
             return Err(refuse(
@@ -1895,11 +1897,16 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
             }
             // The new part's lean and the target's, in their coordinates.
             let to_new = |v: V3| inverse(&placement).apply_vector(v);
-            let angle = |what: &str| -> Result<(ValueInput, f64), ModelError> {
-                let value = mitre
-                    .angle
-                    .clone()
-                    .ok_or_else(|| refuse(format!("the {what} miter needs its angle")))?;
+            // Whole messages for the new and the existing part's miter
+            // (mitcad#4616).
+            let angle = |existing: bool| -> Result<(ValueInput, f64), ModelError> {
+                let value = mitre.angle.clone().ok_or_else(|| {
+                    refuse(if existing {
+                        "the existing miter needs its angle"
+                    } else {
+                        "the new miter needs its angle"
+                    })
+                })?;
                 let radians = value_in(self, &value, Unit::DEG)?;
                 Ok((value, radians))
             };
@@ -1910,7 +1917,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
                             "on a side only the new part's end is mitered (cut \"new\")",
                         ));
                     }
-                    let (value, _) = angle("new")?;
+                    let (value, _) = angle(false)?;
                     let tilt = Tilt::towards(to_new(x_axis(&joint.frame_b)));
                     let cut = EndCut { angle: value, tilt };
                     if own_end_b {
@@ -1931,8 +1938,8 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
                     let target_part = target.part()?;
                     let target_b = end_name == "end_b";
                     let (own_angle, target_angle) = match mitre.cut {
-                        MitreCut::New => (Some(angle("new")?.0), None),
-                        MitreCut::Existing => (None, Some(angle("existing")?.0)),
+                        MitreCut::New => (Some(angle(false)?.0), None),
+                        MitreCut::Existing => (None, Some(angle(true)?.0)),
                         MitreCut::None => (None, None),
                         MitreCut::Shared => {
                             let half = angle_between(u, v) / 2.0;

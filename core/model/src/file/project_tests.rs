@@ -509,7 +509,7 @@ fn save_as_in_another_project_folder_keeps_the_original_link() {
             uid: DrawingUid(0),
             name: "Part drawing".to_owned(),
             component: ComponentUid::ROOT,
-            sheets: vec![DrawingSheet::new("Sheet1")],
+            sheets: vec![DrawingSheet::new("Sheet1").into()],
             revisions: Vec::new(),
             exported: 0,
             defaults: Default::default(),
@@ -720,7 +720,12 @@ fn a_rename_is_tried_again_while_another_program_holds_the_file() {
         Duration::from_millis(100),
     );
     assert_eq!(result.unwrap_err().raw_os_error(), Some(32));
-    assert!(tries.get() > 1 && start.elapsed() < Duration::from_secs(1));
+    assert!(tries.get() > 1);
+    mitcad_test_time::assert_within(
+        "giving up after the patience",
+        start.elapsed(),
+        Duration::from_secs(1),
+    );
     // Another error is not tried again.
     let tries = Cell::new(0);
     let result: io::Result<()> = super::project::retrying(

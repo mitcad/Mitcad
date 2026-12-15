@@ -1,0 +1,542 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solid by arcs (BRepOffset_MakeOffset, GeomAbs_Arc) of a prism whose
+side is a surface of linear extrusion (an ellipse, a closed periodic
+spline), with a box notch cut into the side at its removed top
+(mitcad#4260, follow-up of mitcad#4257). Wall 10 inside: not done (3
+shells); the same notch in a cylinder or a block was right. Three faults
+on the way, each traced in the OCCT lab:
+
+1. BRepOffset_Tool::ExtentFace. The side's offset is extended to the
+   removed top and bounded there by its section with the top's plane, a
+   closed curve (0 to 1) closed where the outline closes. The side's two
+   edges on the top (the outline's top edge split at its closure, cut by
+   the notch) are that one curve twice, and their common vertex at the
+   closure is found where the two meet at their ends (Inter2d): it came
+   out at the curve's end (1) for both. The piece from the notch's wall
+   to the closure lying at the curve's start (0 to 0.7377) was then
+   bounded from 0.7377 to 1: through the notch, round to the closure the
+   short way. New: PieceOverEdgeAtClosure takes, where the section's
+   curve is closed and a vertex lies at an end of it, the end whose piece
+   lies nearest to the edge it stands for (the middles compared); nothing
+   changes where the curve is not closed or no vertex is at an end.
+
+2. IntWalk_IWalking::TestDeflection. The tube round the notch floor's
+   inner edge (radius 10) meets the side's offset in a small closed loop,
+   20 mm across. The side's parameters are radians round the outline
+   (about 1200 mm each) and millimetres along it, so in (u, v) the loop is
+   a sliver 0.017 wide and 20 long whose direction turns by a right angle
+   within about 1e-6 at its ends. The 2D angle tests, made in raw (u, v),
+   halved the step there until the point was taken as confused; the
+   closed line was opened and the quarter inside the tube's face lost (the
+   loop round one tube walked, its mirror image not, by where the walk
+   began). New: on a surface of linear extrusion or an offset of one (u
+   the section curve's parameter, v a length along the extrusion) with a
+   highly anisotropic parametrization (as TestArretPassage already takes
+   it: one parameter's tolerance over a thousand times the other's; here
+   8.3e-11 and 1e-7), a 2D angle test that fails in raw (u, v) is made
+   again in the surface's metric, each parameter scaled by the length of
+   the surface's derivative along it at the previous point, and the step
+   is kept where it passes there. A test passing in raw (u, v) is not
+   made again, and every other surface walks as before. (The metric on
+   every anisotropic surface also relaxed tests on a thin torus and on
+   B-spline faces, where the raw test works, and moved shared lab cases
+   (a boolean and chamfers at a torus's seam, a groove floor's rounding)
+   in their last digits; on every surface, three fillet cases by up to
+   4e-7 of their volume.)
+
+3. IntPatch_Intersection::GeomParamPerfom and IntPatch_ImpPrmIntersection.
+   On the closed spline the same loop was not found at all: it crosses
+   none of the side's restrictions and fell between the samples inside a
+   domain 8 spans and 1000 mm long. The pave filler passes the points
+   where one face's edges cross the other (BOPAlgo GetEFPnts; here the
+   loop's ends on the tube's edges), but only the parametric/parametric
+   intersection used them. New: where one of these points lies on none of
+   the lines the quadric/parametric intersection found (IsOnALineFound:
+   within a tenth of a polyline segment's length of it), the intersection
+   is made again with a solution searched from each such point as well
+   (AddStartPoint), after the samples; where every point lies on a line
+   found, the result is the one before (searching from all of them every
+   time moved shared lab cases in their last digits).
+
+With the three: the notched elliptic prism and the notched spline
+extrusion, wall 10 inside by arcs, the top removed: done, valid, one
+solid of 20 faces (the bottom, the side, the notch's 4 and their 6
+offsets, 5 tubes round the notch's inner edges, 2 spheres at its inner
+corners, the wall's end on the top), the cavity and the opening outside,
+the walls inside.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4260.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
+index 120e0e10..899a32fe 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.cxx
+@@ -218,6 +218,13 @@ void IntPatch_ImpPrmIntersection::SetStartPoint(const double U, const double V)
+ 
+ //=================================================================================================
+ 
++void IntPatch_ImpPrmIntersection::AddStartPoint(const double U, const double V)
++{
++  myStartPnts.Append(gp_Pnt2d(U, V));
++}
++
++//=================================================================================================
++
+ void ComputeTangency(const IntPatch_TheSOnBounds&             solrst,
+                      NCollection_Sequence<IntSurf_PathPoint>& seqpdep,
+                      const occ::handle<Adaptor3d_TopolTool>&  Domain,
+@@ -841,6 +848,28 @@ void IntPatch_ImpPrmIntersection::Perform(const occ::handle<Adaptor3d_Surface>&
+       seqpins.Append(solins.Value(i));
+     }
+   }
++  // (mitcad#4260) The points given where the intersection is known to
++  // pass (a face's edges crossing the other face): a small closed loop on
++  // a large parametric surface, such as a thin quadric face's section with
++  // a wide side, crosses none of the parametric surface's restrictions and
++  // can fall between all the samples inside; it was not found at all.
++  if (!myIsStartPnt)
++  {
++    for (int i = 1; i <= myStartPnts.Length(); i++)
++    {
++      IntPatch_TheSearchInside aSolGiven;
++      aSolGiven.Perform(Func, reversed ? Surf1 : Surf2, myStartPnts(i).X(), myStartPnts(i).Y());
++      if (!aSolGiven.IsDone())
++      {
++        continue;
++      }
++      for (int j = 1; j <= aSolGiven.NbPoints(); j++)
++      {
++        seqpins.Append(aSolGiven.Value(j));
++      }
++    }
++    NbPointIns = seqpins.Length();
++  }
+   //
+   NbPointDep = seqpdep.Length();
+   //
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.hxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.hxx
+index 42f03e11..679b072b 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.hxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_ImpPrmIntersection.hxx
+@@ -18,6 +18,7 @@
+ #define _IntPatch_ImpPrmIntersection_HeaderFile
+ 
+ #include <Adaptor3d_Surface.hxx>
++#include <gp_Pnt2d.hxx>
+ #include <IntPatch_Point.hxx>
+ #include <NCollection_Sequence.hxx>
+ #include <IntPatch_Line.hxx>
+@@ -48,6 +49,12 @@ public:
+   //! to search for solution from the given point
+   Standard_EXPORT void SetStartPoint(const double U, const double V);
+ 
++  //! Adds a point (U, V) of the parametric surface where the
++  //! intersection is known to pass (a face's edge crossing the other
++  //! face): a solution is searched from it besides those found inside
++  //! the domain (mitcad#4260).
++  Standard_EXPORT void AddStartPoint(const double U, const double V);
++
+   Standard_EXPORT void Perform(const occ::handle<Adaptor3d_Surface>&   Surf1,
+                                const occ::handle<Adaptor3d_TopolTool>& D1,
+                                const occ::handle<Adaptor3d_Surface>&   Surf2,
+@@ -87,6 +94,7 @@ private:
+   bool                                             myIsStartPnt;
+   double                                           myUStart;
+   double                                           myVStart;
++  NCollection_Sequence<gp_Pnt2d>                   myStartPnts;
+ };
+ 
+ #include <IntPatch_ImpPrmIntersection.lxx>
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+index 358043b3..50a9a9bb 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.cxx
+@@ -23,6 +23,7 @@
+ #include <IntPatch_ImpImpIntersection.hxx>
+ #include <IntPatch_ImpPrmIntersection.hxx>
+ #include <IntPatch_PrmPrmIntersection.hxx>
++#include <IntPatch_PointLine.hxx>
+ #include <IntPatch_WLineTool.hxx>
+ 
+ #include <ProjLib_ProjectOnPlane.hxx>
+@@ -1601,7 +1602,7 @@ void IntPatch_Intersection::Perform(const occ::handle<Adaptor3d_Surface>&   theS
+   }
+   else if (ts1 != ts2)
+   {
+-    GeomParamPerfom(theS1, theD1, theS2, theD2, ts1 == 0, typs1, typs2);
++    GeomParamPerfom(theS1, theD1, theS2, theD2, ts1 == 0, typs1, typs2, &ListOfPnts);
+   }
+   else if (ts1 == 0)
+   {
+@@ -1904,6 +1905,54 @@ void IntPatch_Intersection::GeomGeomPerfom(const occ::handle<Adaptor3d_Surface>&
+   }
+ }
+ 
++//=======================================================================
++// function : IsOnALineFound
++// purpose  : (mitcad#4260) Whether the point thePnt, where the
++//            intersection is known to pass, lies on one of the lines that
++//            theInter found: 1 where it lies on a segment of a line's
++//            polyline (within a tenth of the segment's length, the line's
++//            deviation from its chord, and theTol) or no farther than theTol
++//            from a line's only point, 0 where it lies on none, -1 where a
++//            line found is not a polyline (not checked).
++//=======================================================================
++static int IsOnALineFound(const IntPatch_ImpPrmIntersection& theInter,
++                          const gp_Pnt&                      thePnt,
++                          const double                       theTol)
++{
++  const double aTol = std::max(theTol, Precision::Confusion());
++  if (theInter.IsEmpty())
++  {
++    return 0;
++  }
++  for (int i = 1; i <= theInter.NbLines(); i++)
++  {
++    const occ::handle<IntPatch_PointLine> aL = occ::down_cast<IntPatch_PointLine>(theInter.Line(i));
++    if (aL.IsNull())
++    {
++      return -1;
++    }
++    const int aNb = aL->NbPnts();
++    if (aNb == 1 && aL->Point(1).Value().Distance(thePnt) <= aTol)
++    {
++      return 1;
++    }
++    for (int k = 1; k < aNb; k++)
++    {
++      const gp_Pnt aA = aL->Point(k).Value(), aB = aL->Point(k + 1).Value();
++      const gp_Vec aAB(aA, aB), aAP(aA, thePnt);
++      const double aLen2 = aAB.SquareMagnitude();
++      double       aT    = aLen2 > 0.0 ? (aAP * aAB) / aLen2 : 0.0;
++      aT               = std::min(1.0, std::max(0.0, aT));
++      const double aD  = gp_Vec(aA.XYZ() + aT * aAB.XYZ(), thePnt.XYZ()).Magnitude();
++      if (aD <= 0.1 * std::sqrt(aLen2) + aTol)
++      {
++        return 1;
++      }
++    }
++  }
++  return 0;
++}
++
+ //=================================================================================================
+ 
+ void IntPatch_Intersection::GeomParamPerfom(const occ::handle<Adaptor3d_Surface>&   theS1,
+@@ -1912,9 +1961,11 @@ void IntPatch_Intersection::GeomParamPerfom(const occ::handle<Adaptor3d_Surface>
+                                             const occ::handle<Adaptor3d_TopolTool>& theD2,
+                                             const bool                              isNotAnalitical,
+                                             const GeomAbs_SurfaceType               typs1,
+-                                            const GeomAbs_SurfaceType               typs2)
++                                            const GeomAbs_SurfaceType               typs2,
++                                            const NCollection_List<IntSurf_PntOn2S>* theListOfPnts)
+ {
+-  IntPatch_ImpPrmIntersection interip;
++  IntPatch_ImpPrmIntersection    interip;
++  occ::handle<Adaptor3d_Surface> aPS1 = theS1, aPS2 = theS2;
+   if (myIsStartPnt)
+   {
+     if (isNotAnalitical /*ts1 == 0*/)
+@@ -1959,6 +2010,8 @@ void IntPatch_Intersection::GeomParamPerfom(const occ::handle<Adaptor3d_Surface>
+       occ::handle<Adaptor3d_Surface> nS1 = theS1;
+       occ::handle<Adaptor3d_Surface> nS2 = theS2;
+       FUN_TrimBothSurf(theS1, typs1, theS2, typs2, 1.e+5, nS1, nS2);
++      aPS1 = nS1;
++      aPS2 = nS2;
+       interip.Perform(nS1, theD1, nS2, theD2, myTolArc, myTolTang, myFleche, myUVMaxStep);
+     }
+   }
+@@ -1967,33 +2020,79 @@ void IntPatch_Intersection::GeomParamPerfom(const occ::handle<Adaptor3d_Surface>
+     interip.Perform(theS1, theD1, theS2, theD2, myTolArc, myTolTang, myFleche, myUVMaxStep);
+   }
+ 
+-  if (interip.IsDone())
++  // (mitcad#4260) The points where the intersection is known to pass (the
++  // faces' edges crossing the other face, theListOfPnts) that lie on none
++  // of the lines found: a small closed loop on a large parametric surface,
++  // such as a thin quadric face's section with a wide side, crosses none of
++  // the parametric surface's restrictions and can fall between all the
++  // samples inside; it was not found at all. The intersection is then made
++  // again with a solution searched from each such point as well (after the
++  // samples, so that the lines found before are walked the same way); where
++  // every point lies on a line found, the result is the one above.
++  IntPatch_ImpPrmIntersection aWithGiven;
++  bool                        isWithGiven = false;
++  if (!myIsStartPnt && theListOfPnts != nullptr && interip.IsDone())
++  {
++    bool isGiven = false;
++    for (NCollection_List<IntSurf_PntOn2S>::Iterator anIt(*theListOfPnts); anIt.More(); anIt.Next())
++    {
++      int aOnLine = IsOnALineFound(interip, anIt.Value().Value(), myTolArc);
++      if (aOnLine < 0)
++      {
++        // a line that is not a polyline: not checked, nothing changes
++        isGiven = false;
++        break;
++      }
++      if (aOnLine == 0)
++      {
++        double aU1, aV1, aU2, aV2;
++        anIt.Value().Parameters(aU1, aV1, aU2, aV2);
++        if (isNotAnalitical)
++        {
++          aWithGiven.AddStartPoint(aU1, aV1);
++        }
++        else
++        {
++          aWithGiven.AddStartPoint(aU2, aV2);
++        }
++        isGiven = true;
++      }
++    }
++    if (isGiven)
++    {
++      aWithGiven.Perform(aPS1, theD1, aPS2, theD2, myTolArc, myTolTang, myFleche, myUVMaxStep);
++      isWithGiven = aWithGiven.IsDone();
++    }
++  }
++  const IntPatch_ImpPrmIntersection& aRes = isWithGiven ? aWithGiven : interip;
++
++  if (aRes.IsDone())
+   {
+     done = true;
+-    empt = interip.IsEmpty();
++    empt = aRes.IsEmpty();
+ 
+     if (!empt)
+     {
+-      const int aNbLines = interip.NbLines();
++      const int aNbLines = aRes.NbLines();
+       for (int i = 1; i <= aNbLines; i++)
+       {
+-        if (interip.Line(i)->ArcType() != IntPatch_Walking)
++        if (aRes.Line(i)->ArcType() != IntPatch_Walking)
+         {
+-          slin.Append(interip.Line(i));
++          slin.Append(aRes.Line(i));
+         }
+       }
+ 
+       for (int i = 1; i <= aNbLines; i++)
+       {
+-        if (interip.Line(i)->ArcType() == IntPatch_Walking)
++        if (aRes.Line(i)->ArcType() == IntPatch_Walking)
+         {
+-          slin.Append(interip.Line(i));
++          slin.Append(aRes.Line(i));
+         }
+       }
+ 
+-      for (int i = 1; i <= interip.NbPnts(); i++)
++      for (int i = 1; i <= aRes.NbPnts(); i++)
+       {
+-        spnt.Append(interip.Point(i));
++        spnt.Append(aRes.Point(i));
+       }
+     }
+   }
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.hxx b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.hxx
+index c9be7d39..69a06743 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.hxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntPatch/IntPatch_Intersection.hxx
+@@ -235,7 +235,8 @@ private:
+                                        const occ::handle<Adaptor3d_TopolTool>& D2,
+                                        const bool                              isNotAnalitical,
+                                        const GeomAbs_SurfaceType               typs1,
+-                                       const GeomAbs_SurfaceType               typs2);
++                                       const GeomAbs_SurfaceType               typs2,
++                                       const NCollection_List<IntSurf_PntOn2S>* theListOfPnts = nullptr);
+ 
+   bool                                             done;
+   bool                                             empt;
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+index 2c249bb9..21db28b4 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_IWalking.gxx
+@@ -2937,8 +2937,65 @@ IntWalk_StatusDeflection IntWalk_IWalking::TestDeflection(
+   if ((NbDivision < MaxDivision) && (aStatus != IntWalk_PointConfondu)
+       && (StatusPrecedent != IntWalk_PointConfondu))
+   {
++    // (mitcad#4260) On a highly anisotropic parametrization of a surface of
++    // extrusion (as TestArretPassage takes it: one parameter's tolerance over
++    // a thousand times the other's) a 2D angle test that fails in raw (u, v) is made
++    // again in the surface's metric (each parameter scaled by the length of
++    // the surface's derivative along it at the previous point), and the step
++    // is kept where it passes there. Where one parameter runs that much
++    // longer on the surface than the other (a surface of extrusion of a wide
++    // section: radians round it, a length along it), a small loop is a
++    // sliver in (u, v) whose direction turns by a right angle within a tiny
++    // fraction of a step at its ends, a turn the line does not make on the
++    // surface; the step was halved there until the point was taken as
++    // confused, and the closed line was opened and lost its part beyond
++    // that end. A test passing in raw (u, v) is not made again, so a walk
++    // that passed before is the same.
++    // Only on a surface of extrusion or an offset of one, whose u is the
++    // section curve's parameter and v a length along the extrusion: on other
++    // surfaces as anisotropic (a thin torus, a long spline), where the raw
++    // test works, the metric moved lines that were right.
++    const GeomAbs_SurfaceType aSType = sp.PSurface()->GetType();
++    const bool                aAnisotropic =
++      std::max(tolerance(1), tolerance(2)) > 1000. * std::min(tolerance(1), tolerance(2))
++      && (aSType == GeomAbs_SurfaceOfExtrusion
++          || (aSType == GeomAbs_OffsetSurface
++              && sp.PSurface()->BasisSurface()->GetType() == GeomAbs_SurfaceOfExtrusion));
++    // the squared cosine (theCos2) and the scalar product (theDot) of two
++    // (u, v) vectors in the surface's metric; false where it is not taken
++    const auto aInMetric = [&](const double theU1,
++                               const double theV1,
++                               const double theU2,
++                               const double theV2,
++                               double&      theCos2,
++                               double&      theDot) {
++      if (!aAnisotropic)
++      {
++        return false;
++      }
++      gp_Pnt aPS;
++      gp_Vec aDU, aDV;
++      sp.PSurface()->D1(Paramu, Paramv, aPS, aDU, aDV);
++      const double aKU = aDU.Magnitude(), aKV = aDV.Magnitude();
++      if (aKU <= gp::Resolution() || aKV <= gp::Resolution())
++      {
++        return false;
++      }
++      const double aU1 = theU1 * aKU, aV1 = theV1 * aKV, aU2 = theU2 * aKU, aV2 = theV2 * aKV;
++      const double aDenom = (aU1 * aU1 + aV1 * aV1) * (aU2 * aU2 + aV2 * aV2);
++      if (aDenom <= 0.0)
++      {
++        return false;
++      }
++      theDot  = aU1 * aU2 + aV1 * aV2;
++      theCos2 = theDot * theDot / aDenom;
++      return true;
++    };
++    double aCos2M = 0.0, aDotM = 0.0, aCos2T = 0.0, aDotT = 0.0;
+     double Cosi2 = Cosi * Cosi / Duv;
+-    if (Cosi2 < CosRef2D || Cosi < 0)
++    if ((Cosi2 < CosRef2D || Cosi < 0)
++        && !(aInMetric(StepSign * Du, StepSign * Dv, previousd2d.X(), previousd2d.Y(), aCos2M, aDotM)
++             && aCos2M >= CosRef2D && aDotM >= 0.0))
+     {
+       Step         = Step / 2.0;
+       double StepU = std::abs(Step * previousd2d.X()), StepV = std::abs(Step * previousd2d.Y());
+@@ -2965,7 +3022,16 @@ IntWalk_StatusDeflection IntWalk_IWalking::TestDeflection(
+     }
+     Cosi  = Du * sp.Direction2d().X() + Dv * sp.Direction2d().Y();
+     Cosi2 = Cosi * Cosi / Duv;
+-    if (Cosi2 < CosRef2D || sp.Direction2d() * previousd2d < 0)
++    if ((Cosi2 < CosRef2D || sp.Direction2d() * previousd2d < 0)
++        && !(aInMetric(Du, Dv, sp.Direction2d().X(), sp.Direction2d().Y(), aCos2M, aDotM)
++             && aCos2M >= CosRef2D
++             && aInMetric(sp.Direction2d().X(),
++                          sp.Direction2d().Y(),
++                          previousd2d.X(),
++                          previousd2d.Y(),
++                          aCos2T,
++                          aDotT)
++             && aDotT >= 0.0))
+     {
+       // angle 2d too great or change the side
+       Step         = Step / 2.;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index aca0dc58..a0b3affc 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -7198,6 +7198,83 @@ static void UnwrapPeriodicSection(const TopoDS_Edge&   theE,
+   }
+ }
+ 
++//=======================================================================
++// function : PieceOverEdgeAtClosure
++// purpose  : The parameters theU1, theU2 of the vertices bounding the
++//            section theNE that stands for the edge theE of the face theF
++//            extended to a cap, where the section's curve is closed and a
++//            vertex lies at its closure (mitcad#4260): such a vertex lies
++//            at both ends of the curve, and its parameter came out at one
++//            of them. The two pieces of a closed section cut in two by a
++//            notch (the side's two edges on a removed top, the outline's
++//            top edge split at its closure) are one curve twice; their
++//            vertex at the closure is found where they meet at their ends
++//            (Inter2d) and came out at the same end of the curve for both,
++//            so the piece lying at the other end was bounded from that end
++//            across the notch. Of the ends, the one is taken whose piece
++//            lies nearest to theE (its middle to theE's middle). Nothing
++//            changes where the curve is not closed or no vertex lies at an
++//            end of it.
++//=======================================================================
++static void PieceOverEdgeAtClosure(const TopoDS_Edge& theE,
++                                   const TopoDS_Face& theF,
++                                   const TopoDS_Edge& theNE,
++                                   double&            theU1,
++                                   double&            theU2)
++{
++  if (BRep_Tool::Degenerated(theE))
++  {
++    return;
++  }
++  double f, l;
++  BRep_Tool::Range(theNE, f, l);
++  const double aTolP = Precision::PConfusion();
++  const bool   aAt1  = std::abs(theU1 - f) < aTolP || std::abs(theU1 - l) < aTolP;
++  const bool   aAt2  = std::abs(theU2 - f) < aTolP || std::abs(theU2 - l) < aTolP;
++  if (!aAt1 && !aAt2)
++  {
++    return;
++  }
++  const BRepAdaptor_Curve aNC(TopoDS::Edge(theNE.Oriented(TopAbs_FORWARD)));
++  if (!aNC.IsPeriodic()
++      && aNC.Value(f).Distance(aNC.Value(l))
++           > std::max(BRep_Tool::Tolerance(theNE), Precision::Confusion()))
++  {
++    return;
++  }
++  // theE's middle, on the face
++  double aEF = 0., aEL = 0.;
++  if (BRep_Tool::CurveOnSurface(theE, theF, aEF, aEL).IsNull())
++  {
++    return;
++  }
++  const BRepAdaptor_Curve anEC(theE, theF);
++  const gp_Pnt aEMid = anEC.Value(0.5 * (anEC.FirstParameter() + anEC.LastParameter()));
++  const double aC1[2] = {aAt1 ? f : theU1, aAt1 ? l : theU1};
++  const double aC2[2] = {aAt2 ? f : theU2, aAt2 ? l : theU2};
++  double       aBest  = -1.;
++  double       aU1 = theU1, aU2 = theU2;
++  for (int i = 0; i < 2; ++i)
++  {
++    for (int j = 0; j < 2; ++j)
++    {
++      if (std::abs(aC1[i] - aC2[j]) < aTolP)
++      {
++        continue;
++      }
++      const double aD = aNC.Value(0.5 * (aC1[i] + aC2[j])).Distance(aEMid);
++      if (aBest < 0. || aD < aBest - Precision::Confusion())
++      {
++        aBest = aD;
++        aU1   = aC1[i];
++        aU2   = aC2[j];
++      }
++    }
++  }
++  theU1 = aU1;
++  theU2 = aU2;
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_Tool::ExtentFace(
+@@ -7620,6 +7697,10 @@ void BRepOffset_Tool::ExtentFace(
+           NE = aLineE;
+           BRep_Tool::Range(NE, f, l);
+         }
++        if (!NV1.IsSame(NV2))
++        {
++          PieceOverEdgeAtClosure(E, F, NE, U1, U2);
++        }
+         aLocalEdge = NE.EmptyCopied();
+         NE         = TopoDS::Edge(aLocalEdge);
+         NE.Orientation(TopAbs_FORWARD);

@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <BRepCheck_Status.hxx>
@@ -372,6 +373,29 @@ struct WhereChanged {
 bool is_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, WhereChanged* report = nullptr);
 void require_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, const char* operation,
                                  WhereChanged* report = nullptr);
+
+// (mitcad#4925) The faces of a shape with the curves their edges have on
+// them, as they are when this is made. OCCT's face merge writes such
+// curves in place, also on faces it then leaves as they were: trying to
+// join two faces of one cylinder that meet along its seam line, it swaps
+// the two curves of a seam on the cylinder (ShapeUpgrade_UnifySameDomain,
+// ReconstructMissedSeam), and the face it leaves no longer closes on its
+// surface (a Join on a tube whose side a flange's footprint had split at
+// the seam: the tube's side was not valid and could not be meshed, and the
+// check where changed passed it as a face kept as it was). add_kept gives
+// the faces a check where changed may skip: those whose edges' curves on
+// them are still the same (the same curves, by identity, in the same
+// order). A face whose curves changed is checked as a changed one.
+class FaceCurves {
+public:
+  explicit FaceCurves(const TopoDS_Shape& shape);
+  // Adds the faces whose edges' curves on them are as they were to `kept`;
+  // returns how many faces it left out.
+  int add_kept(ShapeMap& kept) const;
+
+private:
+  std::vector<std::pair<TopoDS_Shape, std::vector<const void*>>> m_faces;
+};
 
 // What OCCT's checker found first in a shape it refuses (mitcad#3157), for
 // an operation that says in words why its result is invalid: the

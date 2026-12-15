@@ -73,6 +73,10 @@ public:
     // Inspection::Value::places painted meanwhile (mitcad#1979). The Qt
     // panel's ResultRows calls it for the rows that have places.
     std::function<void(const QString&, bool)> resultHovered;
+    // Make Parameter… was chosen in the context menu of an inspection's row
+    // that has a parameter (Inspection::Value::parameter, mitcad#4708): the
+    // row's key. The Qt panel's ResultRows calls it.
+    std::function<void(const QString&)> resultMakeParameter;
     // The pointer came over a row of a selection input's list of picks:
     // the input's key and the pick's index (-1: it left the list), that
     // pick highlighted in the view meanwhile (mitcad#2064). The Qt panel's
@@ -88,6 +92,11 @@ public:
     // input's arrow or ring in the 3D View with the text in it, and the
     // key is then not the field's; false: the field types it as before.
     std::function<bool(const QString&, const QString&)> givenValueTyped;
+    // The pointer came over a selection field's button (true) or left it:
+    // the input's key, its picks (InputDef::hoverPicks) drawn in its
+    // colour over the other inputs' meanwhile (mitcad#4636). The Qt
+    // panel's FieldHoverWatch and the native form call it.
+    std::function<void(const QString&, bool)> fieldHovered;
   };
 
   virtual ~CommandPresenter() {

@@ -171,6 +171,48 @@ void test_a_small_crossing_of_large_faces_is_proven() {
   CHECK(!g::detail::shapes_overlap(slab, above));
 }
 
+// (mitcad#4660) The same small crossing away from the slab's corner (a post
+// 2 x 2 through it at (437, 612), as cli.combine_small_overlap's Combine
+// Intersect, scoped Combine Cut and Extrude Cut make it): proven both ways;
+// the cut removes the 8 mm3 and the intersection keeps them, neither operand
+// changed. On the slab's top face and 0.5 mm above it: not proven, the cut
+// leaves the slab untouched and the intersection keeps nothing, neither
+// refused as an overlap the kernel missed.
+void test_a_small_crossing_intersects_and_cuts_and_a_touch_does_not() {
+  const g::Shape slab(box(0.0, 0.0, 600.0, 1000.0, 1000.0, 602.0));
+  const g::Shape post(box(437.0, 612.0, 0.0, 439.0, 614.0, 1000.0));
+  CHECK(g::detail::shapes_overlap(slab, post));
+  CHECK(g::detail::shapes_overlap(post, slab));
+  const g::BooleanResult cut = g::boolean(g::BooleanOp::Cut, {&slab}, post);
+  CHECK(!cut.touched.empty() && cut.touched[0]);
+  CHECK_NEAR_TOL(2.0e6 - piece_volume(cut), 8.0, 1.0e-4);
+  const g::BooleanResult common = g::boolean(g::BooleanOp::Intersect, {&slab}, post);
+  CHECK(!common.touched.empty() && common.touched[0]);
+  CHECK_NEAR_TOL(piece_volume(common), 8.0, 1.0e-6);
+  if (common.pieces.size() == 1) {
+    check_box(*common.pieces.front().shape, 437.0, 612.0, 600.0, 439.0, 614.0, 602.0);
+  }
+  CHECK_NEAR_TOL(g::volume(slab), 2.0e6, 1.0e-4);
+  CHECK_NEAR_TOL(g::volume(post), 4000.0, 1.0e-6);
+
+  for (const double z : {602.0, 602.5}) {
+    const g::Shape touching(box(437.0, 612.0, z, 439.0, 614.0, 1000.0));
+    CHECK(!g::detail::shapes_overlap(slab, touching));
+    CHECK(!g::detail::shapes_overlap(touching, slab));
+    const g::BooleanResult none = g::boolean(g::BooleanOp::Cut, {&slab}, touching);
+    std::printf("  post from z = %.1f: cut touched %d, %zu pieces\n", z,
+                none.touched.empty() ? -1 : static_cast<int>(none.touched[0]), none.pieces.size());
+    CHECK(none.touched.size() == 1 && !none.touched[0]);
+    CHECK(none.pieces.empty());
+    const g::BooleanResult apart = g::boolean(g::BooleanOp::Intersect, {&slab}, touching);
+    std::printf("  post from z = %.1f: intersection touched %d, %zu pieces\n", z,
+                apart.touched.empty() ? -1 : static_cast<int>(apart.touched[0]), apart.pieces.size());
+    CHECK(apart.touched.size() == 1 && !apart.touched[0]);
+    CHECK(apart.pieces.empty());
+  }
+  CHECK_NEAR_TOL(g::volume(slab), 2.0e6, 1.0e-4);
+}
+
 } // namespace
 
 MITCAD_BUNDLED_TEST(combine_turned_cutter) {
@@ -178,6 +220,8 @@ MITCAD_BUNDLED_TEST(combine_turned_cutter) {
   test::guarded("test_a_turned_cutter_on_the_face_or_apart_removes_nothing",
                 test_a_turned_cutter_on_the_face_or_apart_removes_nothing);
   test::guarded("test_a_small_crossing_of_large_faces_is_proven", test_a_small_crossing_of_large_faces_is_proven);
+  test::guarded("test_a_small_crossing_intersects_and_cuts_and_a_touch_does_not",
+                test_a_small_crossing_intersects_and_cuts_and_a_touch_does_not);
   if (test::failures == 0) {
     std::puts("test_combine_turned_cutter: all checks passed");
   }

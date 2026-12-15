@@ -1,0 +1,87 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The stress corpus item S6733 as its runner resolves it (mitcad#4769, follow-up of mitcad#4663): a cone frustum about Z, 6 across at Z = 0 and 1 across at the top, 1000 tall; a separate cylinder body 0.12 across and 0.12 tall standing 0.1 outside the cone's foot toward +X; a boss 1 across and 0.5 tall joined on the cone's whole top face, so that its side meets the cone's side at a concave crease of 0.143 degrees; the boss's tip chamfered 0.25 and a modelled M1x0.25 thread over its side; the main body shelled 0.06 inside with no face removed (a closed void). Before OCCT port patch 4663 the shell crashed or refused (the offset faces did not close up)."},
+  {
+    "cmd": "add_feature",
+    "uid": "F1",
+    "def": {
+      "type": "cone",
+      "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]},
+      "center": [0.0, 0.0],
+      "radius": 3.0,
+      "top_radius": 0.5,
+      "height": 1000.0,
+      "operation": "new_body"
+    }
+  },
+  {"expect": {"feature": "F1", "status": "ok"}},
+  {
+    "cmd": "add_feature",
+    "uid": "F2",
+    "def": {
+      "type": "cylinder",
+      "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]},
+      "center": [3.16, 0.0],
+      "diameter": 0.12,
+      "height": 0.12,
+      "operation": "new_body"
+    }
+  },
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {
+    "cmd": "add_feature",
+    "uid": "F3",
+    "def": {
+      "type": "cylinder",
+      "plane": {"origin": [0.0, 0.0, 1000.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]},
+      "center": [0.0, 0.0],
+      "diameter": 1.0,
+      "height": 0.5,
+      "operation": "join",
+      "participants": ["F1.b0"]
+    }
+  },
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {
+    "cmd": "add_feature",
+    "uid": "F4",
+    "def": {
+      "type": "chamfer",
+      "body": "F1.b0",
+      "edges": ["E{F3:side0|F3:top}"],
+      "size": {"type": "equal_distance", "distance": 0.25}
+    }
+  },
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {
+    "cmd": "add_feature",
+    "uid": "F5",
+    "def": {
+      "type": "thread",
+      "faces": [{"body": "F1.b0", "face": "F3:side0"}],
+      "thread": {"designation": "M1x0.25"},
+      "modeled": true
+    }
+  },
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"bodies": 2}},
+  {"comment": "The main body before the shell, kept to measure the wall against it."},
+  {"expect": {"body": "F1.b0", "keep": "solid"}},
+  {
+    "cmd": "add_feature",
+    "uid": "F6",
+    "def": {
+      "type": "shell",
+      "body": "F1.b0",
+      "faces": [],
+      "inside": 0.06,
+      "outside": 0
+    }
+  },
+  {"comment": "The shell builds, with no warning (no face left solid or run past), and leaves the separate cylinder as it was."},
+  {"expect": {"feature": "F6", "status": "ok"}},
+  {"expect": {"bodies": 2}},
+  {"expect": {"body": "F2.b0", "volume": 0.00135717, "tolerance": 1e-5}},
+  {"comment": "The wall is the body less a closed void: the void is the body offset 0.06 inside, 10607.59 for the plain cone and boss (geometry.shell_closed_cone_flush_boss: the cone's frustum from Z = 0.06 up to where it meets the boss's cylinder of radius 0.44, and that cylinder up to Z = 1000.44). The chamfer and the thread change the void only inside the boss (its whole volume there is under 0.3 mm3), so the wall is the solid less 10607.59 within 0.2 percent of its about 650 mm3 (1.3 mm3). A failed shell leaves the solid (11257), an open or missing void the wrong volume."},
+  {"expect": {"body": "F1.b0", "volume_kept": "solid", "added": -10607.59, "tolerance": 0.002}}
+]

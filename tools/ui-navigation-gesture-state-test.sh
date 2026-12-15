@@ -6,6 +6,7 @@
 # check-all sources: app/framework/MenuBarReveal.cpp app/framework/MenuBarReveal.hpp
 # check-all sources: app/platform/PrecisionTouchpad.hpp app/platform/PrecisionTouchpadReports.hpp
 # check-all sources: app/view/LeftRightChord.hpp
+# check-all sources: app/sketch/SketchPreferences.cpp app/sketch/SketchPreferences.hpp
 # A press on the 3D view stays what it began as until its button is up
 # (mitcad#1571, #1572, #1573) through the real UI, the shared input script
 # tools/ui-scripts/navigation-gesture-state.mitcad-ui (also run by
@@ -58,6 +59,8 @@ for chrome in floating docked; do
     "$chrome: a touchpad's decoded three-finger slide orbits only where its row says so (mitcad#3624)"
   ui_expect_log 'Left and right navigation: either press and release order orbited without a pick or a menu' \
     "$chrome: the left and the right button together orbit, pan and zoom where their row says so (mitcad#3864)"
+  ui_expect_log 'Pointer move navigation in a sketch tool: Alt or Shift moved nothing; Alt chosen: Shift panned' \
+    "$chrome: the key left free by Pause alignment hints with navigates while a sketch tool runs (mitcad#4771)"
   ui_expect_log 'TestDriver: done' "$chrome: Ctrl released before a moved click, and F4 released elsewhere"
 done
 ui_finish 'UI navigation gesture state'

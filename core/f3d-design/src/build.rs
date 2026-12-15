@@ -3527,7 +3527,22 @@ impl Builder<'_> {
                         }
                         .to_owned()
                     });
-                    x.suppressed_elements_ids = s.suppressed;
+                    x.suppressed_elements_ids = s.suppressed.clone();
+                    // Suppressed elements: their stored numbers in the
+                    // model's order, read with the quantities (mitcad#2899).
+                    let count = |q: &Option<Reference>| {
+                        q.as_ref()
+                            .and_then(|r| r.parameter()?.value)
+                            .filter(|v| v.is_finite() && *v >= 1.0 && *v <= 10_000.0)
+                            .map(|v| v.round() as u32)
+                    };
+                    if x.suppressed_elements_ids.is_none()
+                        && let Some(one) = count(&x.quantity_one)
+                    {
+                        let rows = count(&x.quantity_two).unwrap_or(1);
+                        x.suppressed_elements_ids =
+                            patterns::rectangular_suppressed(&s, one, rows, two);
+                    }
                 }
                 Detail::RectangularPattern(Box::new(x))
             }

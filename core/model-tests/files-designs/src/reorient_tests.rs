@@ -329,6 +329,73 @@ fn moves_turn_in_turned_coordinates() {
     assert_eq!([value(x), value(y), value(z)], [10.0, -30.0, 20.0]);
 }
 
+/// A Free Move by values (mitcad#4583) turns with the design and keeps
+/// its values: its pivot and axes turn instead, so the moved body is the
+/// unturned one turned, and a change of its parameter afterwards moves it
+/// along the turned axis.
+#[test]
+fn a_free_move_by_values_keeps_its_values_when_the_design_turns() {
+    let mut doc = Document::new(MockKernel::default());
+    run(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "shift", "expression": "10 mm"}),
+    );
+    run(&mut doc, json!({"cmd": "sketch.create"}));
+    run(
+        &mut doc,
+        json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 10, "height": 10}),
+    );
+    run(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "extrude",
+            "profiles": [{"sketch": "F1", "region": RECT}],
+            "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}}),
+    );
+    run(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "move", "bodies": ["F2.b0"],
+            "transform": {"type": "free_values", "x": "shift", "y": 20, "z": 30,
+                          "x_angle": 0, "y_angle": 0, "z_angle": "90 deg",
+                          "pivot": [5, 5, 2.5]}}}),
+    );
+    let before = boxes_of(&doc, "F2.b0");
+    run(
+        &mut doc,
+        json!({"cmd": "reorient_design", "axis": "x", "degrees": 90}),
+    );
+    let turn = Turn::about(TurnAxis::X, 1);
+    assert!(near(&boxes_of(&doc, "F2.b0"), &turned_box(turn, &before)));
+    let FeatureDef::Move(m) = &entry(&doc, "F3").def else {
+        panic!("a move");
+    };
+    let mitcad_model::features::moves::MoveSpec::FreeValues {
+        x,
+        y,
+        z,
+        pivot,
+        axes,
+        ..
+    } = &m.transform
+    else {
+        panic!("a free move by values: {:?}", m.transform);
+    };
+    let value = |id: &mitcad_model::parameters::ParamId| doc.parameters().value(*id).unwrap();
+    assert_eq!([value(x), value(y), value(z)], [10.0, 20.0, 30.0]);
+    assert_eq!(doc.parameters().name(*x), "shift");
+    assert_eq!(*pivot, turn.vector([5.0, 5.0, 2.5]));
+    assert_eq!(*axes, Some(turn.matrix()));
+    // 15 mm along the design's X, which the turn about X keeps.
+    let at = boxes_of(&doc, "F2.b0");
+    run(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "shift", "value": 15}),
+    );
+    let moved = boxes_of(&doc, "F2.b0");
+    assert!((moved.min[0] - at.min[0] - 5.0).abs() < 1e-9, "{moved:?}");
+    assert!((moved.min[1] - at.min[1]).abs() < 1e-9, "{moved:?}");
+    assert!((moved.min[2] - at.min[2]).abs() < 1e-9, "{moved:?}");
+}
+
 fn boxes_of(doc: &Document<MockKernel>, b: &str) -> BoundingBox {
     doc.body_shape(body(b)).unwrap().bounds.unwrap()
 }

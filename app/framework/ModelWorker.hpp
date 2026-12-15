@@ -47,11 +47,23 @@ public:
     const std::lock_guard<std::mutex> lock(m_mutex);
     return m_stage;
   }
+  // Where the job's work is, for the log only (mitcad#4673: a preview that
+  // ran for minutes said nothing of whether it was building the feature
+  // or meshing it for display): a string literal, set on the worker.
+  void setPhase(const char* phase) {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    m_phase = phase;
+  }
+  QString phase() const {
+    const std::lock_guard<std::mutex> lock(m_mutex);
+    return m_phase != nullptr ? QString::fromLatin1(m_phase) : QString();
+  }
 
 private:
   rust::Box<JobControl> m_control;
   mutable std::mutex m_mutex;
   QString m_stage;
+  const char* m_phase = nullptr;
 };
 
 // A document reports to a job while this lives (attach_job, detach_job).

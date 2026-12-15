@@ -47,16 +47,29 @@ $menus | ForEach-Object { Write-Host "     $_" }
 # as "Untranslated model message:", which this check does not count.
 $qtOwn = '^(Untranslated|Fallback): (QShortcut|QKeySequence|QFileDialog|QFileSystemModel|QAbstractFileIconProvider|QProgressBar|QGuiApplication|QPlatformTheme|QDialogButtonBox|QMessageBox|QLineEdit|QWidgetTextControl|QUnicodeControlCharacterMenu|QScrollBar|QColorDialog|QInputDialog|QSpinBox|QAbstractSpinBox|QCalendarWidget|QToolButton|QDockWidget|QMdiSubWindow|QTabBar|QComboBox|QErrorMessage|QSystemTrayIcon|QAccessibleButton|QAccessibleActionInterface|QPlainTextEdit|QTextControl|QMenuBar|QCocoaMenuBar|QKeychain::[A-Za-z]+): '
 $qtFileDialog = '^(Untranslated|Fallback): QFileDialog: (&?Look in:|Files of &?type:|File &?name:)'
+# A bundle of an integration branch (one other than dev and main) carries
+# MitCad's untranslated texts until its merge into dev (mitcad#1335): with
+# MITCAD_UNTRANSLATED_ALLOWED=1 its "Untranslated:" and "Fallback:" lines are
+# notes, as in the Linux start test; Qt's contexts count as before.
+$allowed = $env:MITCAD_UNTRANSLATED_ALLOWED -eq '1'
 $where = ''
+$notes = New-Object System.Collections.Generic.List[string]
 $missing = @(foreach ($line in $lines) {
   if ($line -cmatch '^(Walk: menu |TestDriver: line )') {
     $where = $line
   }
-  if (($line -cmatch '^(Untranslated|Fallback): ' -and $line -cnotmatch $qtOwn) -or
+  if ($allowed -and $line -cmatch '^(Untranslated|Fallback): ' -and $line -cnotmatch $qtOwn) {
+    $notes.Add("$line  ($where)")
+  } elseif (($line -cmatch '^(Untranslated|Fallback): ' -and $line -cnotmatch $qtOwn) -or
       $line -cmatch $qtFileDialog) {
     "$line  ($where)"
   }
 })
+if ($notes.Count -gt 0) {
+  $notes | Select-Object -First 20 | ForEach-Object { Write-Host "     note: $_" }
+  if ($notes.Count -gt 20) { Write-Host "     note: $($notes.Count - 20) more such lines in the application's log" }
+  Write-Host "     note: $($notes.Count) text(s) of MitCad untranslated, allowed on an integration line (MITCAD_UNTRANSLATED_ALLOWED=1)"
+}
 if ($missing.Count -gt 0) {
   # Also in a file of their own (mitcad#2753): the failure's end shows the
   # log's last lines, not these.

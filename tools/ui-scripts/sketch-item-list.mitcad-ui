@@ -33,6 +33,9 @@
 #  10. Sketch3, saved without steps, shows one cell per item; the inactive
 #      Horizontal's cell is drawn dimmed, its icon in its disabled colors.
 #  11. Finish Sketch brings the timeline back.
+#  12. Sketch2 edited again keeps a cell per tool of its edit (mitcad#4790);
+#      a line, Cancel Sketch and Redo bring the edit back in one undo
+#      step, and the line keeps its own cell.
 # The clicks in the view stay inside the top face, away from its edges
 # (60 x 40 around the origin), but for the edge the dimension picks.
 # The rectangle's corner is on a multiple of 5 mm: the click snaps to the
@@ -330,6 +333,52 @@ wait-log '^Sketch step k4 drawn: dimmed, icon disabled$'
 wait-idle
 
 # 11. The timeline back when the sketch is finished.
+mark
+command sketch.finish
+wait-log '^Timeline back in its place$'
+wait-log '^Sketch finished'
+wait-idle
+
+# 12. Sketch2 edited again (mitcad#4790): the edit of step 1 to 10, one
+#     undo step since Finish Sketch, keeps a cell per tool (Project, the
+#     circle, the pattern's, Equal Spacing), not one cell of the first
+#     tool. A line, Cancel Sketch and Redo from its message: one undo
+#     step, and the sketch edited again shows the line's own cell after
+#     the others. The undo depth is taken before Sketch2 is entered: its
+#     timeline marker's move is one of the steps Cancel Sketch takes back.
+capture-undo-depth before
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 \(Sketch2\)' 30
+wait-log "^Sketch steps: ${project} project x[0-9]+, ${circle} (add_)?circle x[0-9]+, (.*, )?${spacing} (add_)?equal_spacing x[0-9]+$" 20
+wait-idle
+mark
+command sketch.line
+sketch-click 15 -15
+sketch-click 25 -15
+wait-log '^Added line c[0-9]+ from '
+key Escape
+key Escape
+wait-idle
+wait-log "^Sketch steps: .*${spacing} (add_)?equal_spacing x[0-9]+, s[0-9]+ [a-z_]*line x[0-9]+$" 20
+capture line "^Sketch steps: .*${spacing} (?:add_)?equal_spacing x[0-9]+, (s[0-9]+) [a-z_]*line x[0-9]+$"
+mark
+command sketch.cancel
+wait-log '^Sketch cancelled: Sketch2, [1-9][0-9]* step\(s\) taken back$' 30
+wait-log '^Cancel Sketch: Redo offered for Edit Sketch2$' 10
+wait-log '^Message band action Redo at ' 10
+wait-idle
+expect-undo-depth ${before} 0
+mark
+click-logged '^Message band action Redo at '
+wait-log '^Redo: Edit Sketch2$' 30
+wait-idle
+expect-undo-depth ${before} 1
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 \(Sketch2\)' 30
+wait-log "^Sketch steps: ${project} project x[0-9]+, ${circle} (add_)?circle x[0-9]+, (.*, )?${spacing} (add_)?equal_spacing x[0-9]+, ${line} [a-z_]*line x[0-9]+$" 20
+wait-idle
 mark
 command sketch.finish
 wait-log '^Timeline back in its place$'

@@ -18,8 +18,14 @@
 #include <QtLogging>
 
 #include <AIS_AnimationCamera.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
 #include <Bnd_Box.hxx>
+#include <Standard_Failure.hxx>
+#include <TopoDS.hxx>
 #include <gp.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Trsf.hxx>
 
 #include "OcctViewer.hpp"
@@ -138,11 +144,73 @@ double MainWindow::datumDisplaySize(const QJsonObject& datum) {
   return size > 0.0 ? size : kDefaultDatumSize;
 }
 
+bool MainWindow::keepsScreenSize(const QJsonObject& datum) {
+  return datum.value(QStringLiteral("screen_size")).toBool();
+}
+
+TopoDS_Shape MainWindow::screenDatumShape(const QJsonObject& datum, const QString& occurrence, gp_Pnt* anchor) const {
+  // Where it is drawn in millimetres (its `drawn` extent, mitcad#1827): its
+  // middle and its axes; else its origin and its own axes.
+  const bool plane = datum.value(QStringLiteral("type")).toString() == QLatin1String("plane");
+  gp_Pnt centre;
+  gp_Vec x;
+  gp_Vec y;
+  if (const std::optional<DrawnDatum> drawn = drawnDatum(datum); drawn && drawn->plane == plane) {
+    centre = drawn->centre;
+    x = drawn->xAxis;
+    y = drawn->yAxis;
+  } else if (plane) {
+    centre = pointOf(datum.value(QStringLiteral("origin")));
+    x = vectorOf(datum.value(QStringLiteral("x_axis")));
+    y = vectorOf(datum.value(QStringLiteral("y_axis")));
+  } else if (datum.value(QStringLiteral("type")).toString() == QLatin1String("axis")) {
+    centre = pointOf(datum.value(QStringLiteral("origin")));
+    x = vectorOf(datum.value(QStringLiteral("direction")));
+  } else {
+    return TopoDS_Shape();
+  }
+  const gp_Trsf placement = occurrence.isEmpty() ? gp_Trsf() : placementOf(occurrence).Transformation();
+  if (anchor != nullptr) {
+    *anchor = centre.Transformed(placement);
+  }
+  // Turned as the occurrence turns it, in screen units about the origin:
+  // the transform persistence scales it about the anchor.
+  gp_Trsf turn = placement;
+  turn.SetTranslationPart(gp_Vec(0.0, 0.0, 0.0));
+  const double half = kOriginScreenPixels * m_viewer->devicePixelRatioF() / 2.0;
+  try {
+    const gp_Dir along = gp_Dir(x).Transformed(turn);
+    if (!plane) {
+      const gp_Vec reach = gp_Vec(along) * half;
+      return BRepBuilderAPI_MakeEdge(gp_Pnt(-reach.X(), -reach.Y(), -reach.Z()), gp_Pnt(reach.X(), reach.Y(), reach.Z()))
+          .Edge();
+    }
+    const gp_Dir across = gp_Dir(y).Transformed(turn);
+    const gp_Ax3 frame(gp::Origin(), along.Crossed(across), along);
+    return BRepBuilderAPI_MakeFace(gp_Pln(frame), -half, half, -half, half).Face();
+  } catch (const Standard_Failure&) {
+    return TopoDS_Shape(); // degenerate axes: not drawn so
+  }
+}
+
+void MainWindow::placeScreenDatum(DatumDisplay& display, const QJsonObject& datum, const QString& occurrence) const {
+  gp_Pnt anchor;
+  const TopoDS_Shape shape = screenDatumShape(datum, occurrence, &anchor);
+  if (shape.IsNull()) {
+    return; // drawn in millimetres as before
+  }
+  display.occurrence = occurrence;
+  display.shape = shape;
+  display.screenAnchor = anchor;
+  display.keepScreenSize = true;
+}
+
 void MainWindow::updateDatumHandles() {
   if (m_viewer == nullptr) {
     return;
   }
   std::optional<DatumHandles::Target> target;
+  bool screenSized = false;
   // One construction plane or axis selected, shown, while nothing else
   // runs and the design may be changed.
   const SelectionItem* item = m_selection.size() == 1 ? &m_selection.front() : nullptr;
@@ -155,6 +223,9 @@ void MainWindow::updateDatumHandles() {
     try {
       const QJsonObject datum =
           queryObject({{QStringLiteral("query"), QStringLiteral("datum")}, {QStringLiteral("uid"), item->owner}});
+      // Drawn at a size on the screen (Keep Screen Size, mitcad#4634): no
+      // handles, which resize it in millimetres.
+      screenSized = keepsScreenSize(datum);
       DatumHandles::Target shown;
       shown.uid = item->owner;
       shown.size = datumDisplaySize(datum);
@@ -189,6 +260,9 @@ void MainWindow::updateDatumHandles() {
       target.reset(); // gone from the model, or degenerate (Standard_Failure)
     }
   }
+  if (screenSized) {
+    target.reset();
+  }
   if (!target && m_datumHandles == nullptr) {
     return;
   }
@@ -218,10 +292,16 @@ void MainWindow::logDrawnDatum(const QString& uid, const QJsonObject& datum) {
     return;
   }
   const auto mm = [](double value) { return QString::number(value, 'g', 6); };
-  const QString line = drawn->plane ? QStringLiteral("Datum %1 drawn %2 x %3 mm (%4)")
-                                          .arg(uid, mm(drawn->width), mm(drawn->height), drawn->source)
-                                    : QStringLiteral("Datum %1 drawn %2 mm long (%3)")
-                                          .arg(uid, mm(drawn->width), drawn->source);
+  QString line = drawn->plane ? QStringLiteral("Datum %1 drawn %2 x %3 mm (%4)")
+                                    .arg(uid, mm(drawn->width), mm(drawn->height), drawn->source)
+                              : QStringLiteral("Datum %1 drawn %2 mm long (%3)")
+                                    .arg(uid, mm(drawn->width), drawn->source);
+  // Kept at a size on the screen (mitcad#4634): its pixels instead, the
+  // size in millimetres it goes back to said too.
+  if (keepsScreenSize(datum)) {
+    line = QStringLiteral("Datum %1 drawn %2 px on the screen (Keep Screen Size; %3 mm when off)")
+               .arg(uid, mm(kOriginScreenPixels), mm(drawn->width));
+  }
   if (m_loggedDrawn.value(uid) == line) {
     return;
   }

@@ -1,0 +1,444 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: three roundings whose ends reach past one another, each pair's
+contacts crossing once on their common face, where each rounding's walk is
+split near the crossings (mitcad#4863, after port patch 4821).
+
+Port patch 4821's frame corner (three tubes on axes at 60 degrees, a rod's
+tip poking past them, the three edges between two tubes rounded together)
+with the tubes' seams 0.0257 rad before the line of each tube that faces the
+corner's axis of symmetry, as on the stored bodies of the design: each walk
+is split where a contact crosses a seam, about at the crossings, and the
+piece before that split and the end piece past it are walked again as one
+surface (WalkedAcrossSeamAtEnd), two pieces on it. Each end piece (about 2
+mm of the spine) lies wholly past the crossings. OverlappingStripes found
+each pair's end pieces beyond each other on their common tube and took the
+pair for blends overlapping all along the face between their edges; they
+were computed again across that face and failed ("3 faulty contours").
+
+- contactsCrossOnceOn, in ChFi3d_Builder::OverlappingStripes: two stripes
+  whose contacts on that face (their lines on all their SurfData there)
+  cross once, inside both and away from both stripes' ends, reach past
+  each other only beyond that crossing: not an overlap all along.
+- threeBlendsMeet (port patch 4821): the SurfData of each stripe holding
+  its crossings with the other two may be its end one or one of the two
+  before it. The end is the one the point where the three blends meet lies
+  towards (as 4821 found it for a stripe of one SurfData). That point and
+  the blends' intersections are found on the surface with the patches of
+  the pieces next to it on the same surface (WalkedAcrossSeamAtEnd's two
+  pieces). The pieces past the crossing one go; its piece past the
+  crossings, on its surface, reaches to the stripe's old end.
+
+On the corner with the seams at the crossings (geometry.port.4863) the
+three chains together are valid, 18 faces (the body's 13), 170.8 mm3 added,
+the same as with the seams turned away (port patch 4821's test); before,
+they failed. The corner with the seams turned by pi or 1.5 rad and the
+import's stored body before the design's rounding give port patch 4821's
+results unchanged.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4863.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 2ece0bc2..284b0833 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -862,6 +862,142 @@ static bool contactBeyond(const TopOpeBRepDS_DataStructure&   DStr,
+   return true;
+ }
+ 
++// Whether the contacts of stripes A and B on face iF (their lines there on
++// all their SurfData) cross each other once, inside both and away from both
++// stripes' ends (mitcad#4863): their blends then reach past each other only
++// beyond that crossing, near their ends (three roundings whose ends reach
++// past one another, their walks split near the crossings where the contacts
++// cross the faces' seams, so that each stripe's end piece lies wholly past
++// the other's contact), not all along the face between their edges.
++static bool contactsCrossOnceOn(const TopOpeBRepDS_DataStructure& DStr,
++                                const occ::handle<ChFiDS_Stripe>& A,
++                                const occ::handle<ChFiDS_Stripe>& B,
++                                const int                         iF,
++                                const double                      Tol)
++{
++  if (A->SetOfSurfData().IsNull() || B->SetOfSurfData().IsNull() || A->SetOfSurfData()->IsEmpty()
++      || B->SetOfSurfData()->IsEmpty())
++  {
++    return false;
++  }
++  // The stripes' ends: both sides of their first and last sections.
++  NCollection_Sequence<gp_Pnt> anEnds;
++  for (const occ::handle<ChFiDS_Stripe>& S : {A, B})
++  {
++    const occ::handle<ChFiDS_SurfData>& D1 = S->SetOfSurfData()->Value(1);
++    const occ::handle<ChFiDS_SurfData>& D2 = S->SetOfSurfData()->Value(S->SetOfSurfData()->Length());
++    for (int k = 1; k <= 2; k++)
++    {
++      anEnds.Append(D1->Vertex(true, k).Point());
++      anEnds.Append(D2->Vertex(false, k).Point());
++    }
++  }
++  // A line of stripe S's SurfData D on its side k on iF, and its range.
++  const auto lineOn = [&DStr, iF](const occ::handle<ChFiDS_SurfData>& D,
++                                  const int                           k,
++                                  occ::handle<Geom_Curve>&            C,
++                                  double&                             t1,
++                                  double&                             t2) {
++    if (D->Index(k) != iF || D->IsOnCurve(k))
++    {
++      return false;
++    }
++    const ChFiDS_FaceInterference& FI = D->Interference(k);
++    if (FI.LineIndex() <= 0)
++    {
++      return false;
++    }
++    C  = DStr.Curve(FI.LineIndex()).Curve();
++    t1 = std::min(FI.FirstParameter(), FI.LastParameter());
++    t2 = std::max(FI.FirstParameter(), FI.LastParameter());
++    return !C.IsNull() && t2 - t1 > Precision::PConfusion();
++  };
++  NCollection_Sequence<gp_Pnt> aCrossings;
++  const auto                   addCrossing = [&aCrossings, Tol](const gp_Pnt& X) {
++    for (int i = 1; i <= aCrossings.Length(); i++)
++    {
++      if (aCrossings(i).Distance(X) <= 10. * Tol)
++      {
++        return;
++      }
++    }
++    aCrossings.Append(X);
++  };
++  // (A point of one line on the other one, within its range.)
++  const auto onLine = [Tol](const gp_Pnt& P, const occ::handle<Geom_Curve>& C, const double t1, const double t2) {
++    GeomAPI_ProjectPointOnCurve aProj(P, C, t1, t2);
++    return aProj.NbPoints() > 0 && aProj.LowerDistance() <= Tol;
++  };
++  for (int ia = 1; ia <= A->SetOfSurfData()->Length(); ia++)
++  {
++    const occ::handle<ChFiDS_SurfData>& a = A->SetOfSurfData()->Value(ia);
++    for (int ka = 1; ka <= 2; ka++)
++    {
++      occ::handle<Geom_Curve> CA;
++      double                  a1 = 0., a2 = 0.;
++      if (!lineOn(a, ka, CA, a1, a2))
++      {
++        continue;
++      }
++      for (int ib = 1; ib <= B->SetOfSurfData()->Length(); ib++)
++      {
++        const occ::handle<ChFiDS_SurfData>& b = B->SetOfSurfData()->Value(ib);
++        for (int kb = 1; kb <= 2; kb++)
++        {
++          occ::handle<Geom_Curve> CB;
++          double                  b1 = 0., b2 = 0.;
++          if (!lineOn(b, kb, CB, b1, b2))
++          {
++            continue;
++          }
++          GeomAPI_ExtremaCurveCurve anEx(CA, CB, a1, a2, b1, b2);
++          if (anEx.IsParallel())
++          {
++            return false; // (running along each other)
++          }
++          for (int ie = 1; ie <= anEx.NbExtrema(); ie++)
++          {
++            if (anEx.Distance(ie) <= Tol)
++            {
++              gp_Pnt P, Q;
++              anEx.Points(ie, P, Q);
++              addCrossing(gp_Pnt((P.XYZ() + Q.XYZ()) / 2.));
++            }
++          }
++          // (A crossing where a line ends, at a junction of two SurfData:
++          // the bounded extrema may miss it.)
++          for (const double t : {a1, a2})
++          {
++            if (onLine(CA->Value(t), CB, b1, b2))
++            {
++              addCrossing(CA->Value(t));
++            }
++          }
++          for (const double t : {b1, b2})
++          {
++            if (onLine(CB->Value(t), CA, a1, a2))
++            {
++              addCrossing(CB->Value(t));
++            }
++          }
++        }
++      }
++    }
++  }
++  if (aCrossings.Length() != 1)
++  {
++    return false;
++  }
++  for (int i = 1; i <= anEnds.Length(); i++)
++  {
++    if (anEnds(i).Distance(aCrossings(1)) <= 10. * Tol)
++    {
++      return false; // (where a stripe ends)
++    }
++  }
++  return true;
++}
++
+ static bool contactsCrossTwice(const TopOpeBRepDS_DataStructure& DStr,
+                                const occ::handle<ChFiDS_Stripe>& A,
+                                const occ::handle<ChFiDS_Stripe>& B,
+@@ -1380,8 +1516,11 @@ NCollection_List<occ::handle<ChFiDS_Stripe>> ChFi3d_Builder::OverlappingStripes(
+               {
+                 continue;
+               }
++              // (Not where the stripes' contacts on F cross once: their ends
++              // reach past each other beyond the crossing, mitcad#4863.)
+               if (contactBeyond(DStr, a, ka, b, kb, EB, tol)
+-                  && contactBeyond(DStr, b, kb, a, ka, EA, tol))
++                  && contactBeyond(DStr, b, kb, a, ka, EA, tol)
++                  && !contactsCrossOnceOn(DStr, A, B, a->Index(ka), tol))
+               {
+                 found = true;
+                 myOverlapStripes.Append(A);
+@@ -7630,7 +7769,8 @@ static bool blendsMeetAtOnePoint(const TopOpeBRepDS_DataStructure& DStr,
+                                  const double                      tol3d,
+                                  const double                      theReach,
+                                  gp_Pnt&                           T,
+-                                 gp_Pnt2d                          uv[3])
++                                 gp_Pnt2d                          uv[3],
++                                 const double*                     theBoxes = nullptr)
+ {
+   const gp_Pnt aFrom = T;
+   for (int iter = 0; iter < 30; iter++)
+@@ -7643,6 +7783,15 @@ static bool blendsMeetAtOnePoint(const TopOpeBRepDS_DataStructure& DStr,
+       const occ::handle<Geom_Surface>& GS = DStr.Surface(F[s]->Surf()).Surface();
+       double                           u1, u2, v1, v2;
+       patchBox(F[s], u1, u2, v1, v2);
++      // (Or the box given: with the pieces after F[s] on its surface,
++      // mitcad#4863.)
++      if (theBoxes != nullptr)
++      {
++        u1 = theBoxes[4 * s];
++        u2 = theBoxes[4 * s + 1];
++        v1 = theBoxes[4 * s + 2];
++        v2 = theBoxes[4 * s + 3];
++      }
+       GeomAPI_ProjectPointOnSurf aPr(T, GS, u1, u2, v1, v2);
+       if (aPr.NbPoints() == 0)
+       {
+@@ -7704,7 +7853,9 @@ static occ::handle<Geom_Curve> blendsMeetFromTo(const TopOpeBRepDS_DataStructure
+                                                 const gp_Pnt2d&                     uv1,
+                                                 const gp_Pnt&                       P2,
+                                                 const gp_Pnt2d&                     uv2,
+-                                                const double                        tol3d)
++                                                const double                        tol3d,
++                                                const double*                       theBoxA = nullptr,
++                                                const double*                       theBoxB = nullptr)
+ {
+   const occ::handle<Geom_Surface>& SA = DStr.Surface(a->Surf()).Surface();
+   const occ::handle<Geom_Surface>& SB = DStr.Surface(b->Surf()).Surface();
+@@ -7712,6 +7863,18 @@ static occ::handle<Geom_Curve> blendsMeetFromTo(const TopOpeBRepDS_DataStructure
+   double     au1, au2, av1, av2, bu1, bu2, bv1, bv2;
+   patchBox(a, au1, au2, av1, av2);
+   patchBox(b, bu1, bu2, bv1, bv2);
++  // (Or the boxes given, mitcad#4863.)
++  if (theBoxA != nullptr && theBoxB != nullptr)
++  {
++    au1 = theBoxA[0];
++    au2 = theBoxA[1];
++    av1 = theBoxA[2];
++    av2 = theBoxA[3];
++    bu1 = theBoxB[0];
++    bu2 = theBoxB[1];
++    bv1 = theBoxB[2];
++    bv2 = theBoxB[3];
++  }
+   const int                    aNb   = 48;
+   const double                 aStep = P1.Distance(P2) / aNb;
+   NCollection_Sequence<gp_Pnt> aPnts;
+@@ -7802,34 +7965,76 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
+       return false;
+     }
+   }
+-  // The ends (true: the first), and for pair p of stripes p and p+1 the
+-  // sides of their contacts that cross, where, and at what parameters.
+-  bool                         e[3] = {false, false, false};
++  // For pair p of stripes p and p+1 the sides of their contacts that cross,
++  // where, and at what parameters; F[s] the SurfData of stripe s whose
++  // contacts cross the other two's: its end one, or (mitcad#4863) one of the
++  // two before it, the pieces after it lying wholly past the crossings (the
++  // walk split near the crossings where a contact crosses its face's seam,
++  // the pieces on either side walked again as one surface,
++  // WalkedAcrossSeamAtEnd). Which end, e[s] (true: the first), is the one
++  // the point where the three blends meet lies towards; d[s] the pieces past
++  // F[s] there.
++  const int                    aDepths = 3;
++  bool                         e[3]    = {false, false, false};
++  int                          d[3]    = {0, 0, 0};
++  int                          iF[3]   = {0, 0, 0};
+   occ::handle<ChFiDS_SurfData> F[3];
+   int                          kA[3], kB[3];
+   double                       tA[3], tB[3];
+   gp_Pnt                       X[3];
+-  bool                         aFound = false;
+-  for (int aCombo = 0; aCombo < 8 && !aFound; aCombo++)
++  // (The pieces within aDepths of either end of each stripe.)
++  NCollection_Sequence<int> aCand[3];
++  for (int s = 0; s < 3; s++)
+   {
+-    bool aOk = true;
+-    for (int s = 0; s < 3 && aOk; s++)
+-    {
+-      e[s] = (aCombo & (1 << s)) != 0;
+-      F[s] = e[s] ? S[s]->SetOfSurfData()->Value(1) : S[s]->SetOfSurfData()->Value(S[s]->SetOfSurfData()->Length());
+-      aOk  = S[s]->IsInDS(e[s]) <= 1 && !F[s]->Interference(1).PCurveOnSurf().IsNull()
+-            && !F[s]->Interference(2).PCurveOnSurf().IsNull();
+-    }
+-    for (int p = 0; p < 3 && aOk; p++)
++    const int n = S[s]->SetOfSurfData()->Length();
++    for (int k = 0; k < aDepths; k++)
+     {
+-      aOk = contactsCrossOnce(DStr, F[p], F[(p + 1) % 3], tol3d, kA[p], kB[p], tA[p], tB[p], X[p]);
++      for (const int i : {1 + k, n - k})
++      {
++        bool aNew = i >= 1 && i <= n;
++        for (int c = 1; c <= aCand[s].Length() && aNew; c++)
++        {
++          aNew = aCand[s](c) != i;
++        }
++        if (!aNew)
++        {
++          continue;
++        }
++        const occ::handle<ChFiDS_SurfData>& D = S[s]->SetOfSurfData()->Value(i);
++        if (!D->Interference(1).PCurveOnSurf().IsNull() && !D->Interference(2).PCurveOnSurf().IsNull())
++        {
++          aCand[s].Append(i);
++        }
++      }
+     }
+-    // (Each stripe's two sides crossing the other two's.)
+-    for (int s = 0; s < 3 && aOk; s++)
++  }
++  bool aFound = false;
++  for (int c0 = 1; c0 <= aCand[0].Length() && !aFound; c0++)
++  {
++    for (int c1 = 1; c1 <= aCand[1].Length() && !aFound; c1++)
+     {
+-      aOk = kA[s] != kB[(s + 2) % 3];
++      for (int c2 = 1; c2 <= aCand[2].Length() && !aFound; c2++)
++      {
++        iF[0]    = aCand[0](c0);
++        iF[1]    = aCand[1](c1);
++        iF[2]    = aCand[2](c2);
++        bool aOk = true;
++        for (int s = 0; s < 3; s++)
++        {
++          F[s] = S[s]->SetOfSurfData()->Value(iF[s]);
++        }
++        for (int p = 0; p < 3 && aOk; p++)
++        {
++          aOk = contactsCrossOnce(DStr, F[p], F[(p + 1) % 3], tol3d, kA[p], kB[p], tA[p], tB[p], X[p]);
++        }
++        // (Each stripe's two sides crossing the other two's.)
++        for (int s = 0; s < 3 && aOk; s++)
++        {
++          aOk = kA[s] != kB[(s + 2) % 3];
++        }
++        aFound = aOk;
++      }
+     }
+-    aFound = aOk;
+   }
+   if (!aFound)
+   {
+@@ -7839,7 +8044,29 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
+   gp_Pnt   T((X[0].XYZ() + X[1].XYZ() + X[2].XYZ()) / 3.);
+   gp_Pnt2d uvT[3];
+   const double aSpread = std::max(X[0].Distance(X[1]), std::max(X[1].Distance(X[2]), X[2].Distance(X[0])));
+-  if (!blendsMeetAtOnePoint(DStr, F, tol3d, 4. * aSpread, T, uvT))
++  // (Each blend's patch with those of the pieces next to F[s] on its
++  // surface, mitcad#4863.)
++  double aBoxes[12];
++  for (int s = 0; s < 3; s++)
++  {
++    double* b = aBoxes + 4 * s;
++    patchBox(F[s], b[0], b[1], b[2], b[3]);
++    const int n = S[s]->SetOfSurfData()->Length();
++    for (const int aStep : {-1, 1})
++    {
++      for (int i = iF[s] + aStep; i >= 1 && i <= n && S[s]->SetOfSurfData()->Value(i)->Surf() == F[s]->Surf();
++           i += aStep)
++      {
++        double u1, u2, v1, v2;
++        patchBox(S[s]->SetOfSurfData()->Value(i), u1, u2, v1, v2);
++        b[0] = std::min(b[0], u1);
++        b[1] = std::max(b[1], u2);
++        b[2] = std::min(b[2], v1);
++        b[3] = std::max(b[3], v2);
++      }
++    }
++  }
++  if (!blendsMeetAtOnePoint(DStr, F, tol3d, 4. * aSpread, T, uvT, aBoxes))
+   {
+     return false;
+   }
+@@ -7859,14 +8086,14 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
+     aSides[s][0]    = {kA[s], tA[s], X[s], s};
+     aSides[s][1]    = {kB[pPrev], tB[pPrev], X[pPrev], pPrev};
+     const double aT = alongSpine(F[s], uvT[s]);
+-    // (A stripe of one SurfData: its end the one T lies towards.)
+-    if (S[s]->SetOfSurfData()->Length() == 1)
++    // (Its end the one T lies towards, the pieces past F[s] there at most
++    // aDepths - 1.)
++    const int n = S[s]->SetOfSurfData()->Length();
++    e[s]        = aT < alongSpine(F[s], F[s]->Interference(aSides[s][0].K).PCurveOnSurf()->Value(aSides[s][0].t));
++    d[s]        = e[s] ? iF[s] - 1 : n - iF[s];
++    if (S[s]->IsInDS(e[s]) > 1 || d[s] >= aDepths)
+     {
+-      e[s] = aT < alongSpine(F[s], F[s]->Interference(aSides[s][0].K).PCurveOnSurf()->Value(aSides[s][0].t));
+-      if (S[s]->IsInDS(e[s]) > 1)
+-      {
+-        return false;
+-      }
++      return false;
+     }
+     for (const Side& aS : aSides[s])
+     {
+@@ -7886,7 +8113,7 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
+   {
+     const int q = (p + 1) % 3;
+     R[p] = blendsMeetFromTo(DStr, F[p], F[q], T, uvT[p], X[p], F[p]->Interference(kA[p]).PCurveOnSurf()->Value(tA[p]),
+-                            tol3d);
++                            tol3d, aBoxes + 4 * p, aBoxes + 4 * q);
+     if (R[p].IsNull())
+     {
+       return false;
+@@ -8038,16 +8265,25 @@ static bool threeBlendsMeet(TopOpeBRepDS_DataStructure&             DStr,
+       }
+     }
+     NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeq = S[s]->ChangeSetOfSurfData()->ChangeSequence();
++    // (The pieces wholly past the crossings go, the piece past them reaching
++    // to their end, mitcad#4863.)
++    const double aWEnd = e[s] ? aSeq.First()->FirstSpineParam() : aSeq.Last()->LastSpineParam();
++    for (int i = 0; i < d[s]; i++)
++    {
++      aSeq.Remove(e[s] ? 1 : aSeq.Length());
++    }
+     if (e[s])
+     {
+       Fd->FirstSpineParam(Ws);
+       L->LastSpineParam(Ws);
++      L->FirstSpineParam(aWEnd);
+       aSeq.Prepend(L);
+     }
+     else
+     {
+       Fd->LastSpineParam(Ws);
+       L->FirstSpineParam(Ws);
++      L->LastSpineParam(aWEnd);
+       aSeq.Append(L);
+     }
+     S[s]->SetCurve(0, e[s]);

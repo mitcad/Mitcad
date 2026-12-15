@@ -244,6 +244,9 @@ bool excludeHiddenCutTargets(QJsonObject& scope, QJsonObject& visibility, QJsonO
   QJsonObject targets = scope.value(QStringLiteral("targets")).toObject();
   const bool automatic = targets.value(QStringLiteral("type")).toString() == QStringLiteral("automatic");
   QJsonArray excluded = targets.value(QStringLiteral("excluded")).toArray();
+  // An explicit scope's components: a new cut of its own component alone
+  // (mitcad#4588) leaves what the view hides of it unchecked too.
+  QJsonArray included = targets.value(QStringLiteral("included")).toArray();
   QJsonArray excludedBodies = targets.value(QStringLiteral("excluded_bodies")).toArray();
   QJsonArray seen = visibility.value(QStringLiteral("seen")).toArray();
   const QJsonArray hiddenPaths = visibility.value(QStringLiteral("hidden_occurrences")).toArray();
@@ -287,11 +290,14 @@ bool excludeHiddenCutTargets(QJsonObject& scope, QJsonObject& visibility, QJsonO
       continue; // the user's choice stays
     }
     seen.append(key);
-    if (!automatic) {
+    if (!automatic && !included.contains(target)) {
       continue;
     }
     if (rowHidden) {
-      if (!excluded.contains(target)) {
+      if (!automatic) {
+        included = membership(included, target, false);
+        changed = true;
+      } else if (!excluded.contains(target)) {
         excluded.append(target);
         changed = true;
       }
@@ -310,7 +316,8 @@ bool excludeHiddenCutTargets(QJsonObject& scope, QJsonObject& visibility, QJsonO
   report.insert(QStringLiteral("cut_targets"), cut);
   visibility.insert(QStringLiteral("seen"), seen);
   if (changed) {
-    targets.insert(QStringLiteral("excluded"), excluded);
+    targets.insert(automatic ? QStringLiteral("excluded") : QStringLiteral("included"),
+                   automatic ? excluded : included);
     targets.insert(QStringLiteral("excluded_bodies"), excludedBodies);
     scope.insert(QStringLiteral("targets"), targets);
   }
@@ -574,6 +581,14 @@ void CutTargetsPanel::rebuild() {
       qDebug().noquote() << line;
     }
   });
+}
+
+const QWidget* CutTargetsPanel::selectAllButton() const {
+  return m_all;
+}
+
+const QWidget* CutTargetsPanel::selectNoneButton() const {
+  return m_none;
 }
 
 QStringList CutTargetsPanel::places() const {

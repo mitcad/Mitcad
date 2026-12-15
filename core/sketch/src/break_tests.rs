@@ -198,7 +198,10 @@ fn constraints_and_dimensions_go_to_the_piece_they_belong_to() {
     let above = edit.add_point([30.0, 8.0]);
     let distance = edit
         .add_dimension(
-            DimensionKind::Distance { a: end, b: above },
+            DimensionKind::Distance {
+                a: crate::Ref::Point(end),
+                b: crate::Ref::Point(above),
+            },
             Some(&ValueInput::Number(8.0)),
             false,
             None,
@@ -229,11 +232,23 @@ fn constraints_and_dimensions_go_to_the_piece_they_belong_to() {
         .iter()
         .find(|d| d.id == distance)
         .unwrap();
-    assert_eq!(d.kind, DimensionKind::Distance { a: end, b: above });
+    assert_eq!(
+        d.kind,
+        DimensionKind::Distance {
+            a: crate::Ref::Point(end),
+            b: crate::Ref::Point(above)
+        }
+    );
     assert_eq!(ends(&edit, pieces[1]).1, end);
     // The length measures the whole, between the old ends, driven.
     let d = edit.def.dimensions.iter().find(|d| d.id == length).unwrap();
-    assert_eq!(d.kind, DimensionKind::Distance { a: start, b: end });
+    assert_eq!(
+        d.kind,
+        DimensionKind::Distance {
+            a: crate::Ref::Point(start),
+            b: crate::Ref::Point(end)
+        }
+    );
     assert!(d.value.is_none(), "driven");
     assert!(
         notes(&edit).contains("driven dimension"),

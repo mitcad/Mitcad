@@ -419,6 +419,8 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     feature.autoFixChoices = f.value(QStringLiteral("auto_fix_choices")).toArray();
     // Linked projections Project Again repairs (mitcad#1303).
     feature.projectAgain = f.value(QStringLiteral("project_again")).toInt();
+    // Whole earlier sketches it projects, linked (mitcad#4678).
+    feature.sketchProjections = f.value(QStringLiteral("sketch_projections")).toInt();
     // A reference's link to its sources (mitcad#3200).
     feature.sourceLink = text(f, "source_link");
     // Its warning acknowledged (mitcad#1935).
@@ -460,6 +462,7 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     component.linked = c.value(QStringLiteral("link")).isString();
     component.link = c.value(QStringLiteral("link")).toString();
     component.library = c.value(QStringLiteral("library")).isObject();
+    component.hasOptions = c.value(QStringLiteral("has_options")).toBool(); // mitcad#2865
     component.envelope = c.value(QStringLiteral("envelope")).toDouble();
     component.linkTree = c.value(QStringLiteral("link_tree")).toBool();
     component.linkedIn = c.value(QStringLiteral("linked_in")).toString();
@@ -1213,6 +1216,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("router_edge"), QStringLiteral("router_edge")},
       // Print Regions (mitcad#3837).
       {QStringLiteral("print_regions"), QStringLiteral("print-regions")},
+      // Knurl (mitcad#4614).
+      {QStringLiteral("knurl"), QStringLiteral("knurl")},
   };
   return icons.value(type, QStringLiteral("feature"));
 }

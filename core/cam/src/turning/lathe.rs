@@ -175,27 +175,23 @@ impl MillTurn {
                     .to_owned(),
             );
         }
-        let block = |text: &str, speed: bool, what: &str| -> Result<(), String> {
+        let block = |text: &str, code: Code| -> Result<(), String> {
             let t = text.trim();
             let printable = t
                 .chars()
                 .all(|c| c.is_ascii() && !c.is_ascii_control() && c != '%');
             if t.is_empty() || t.len() > 120 || !printable {
-                return Err(format!(
-                    "The code that {what} must be one block of printable characters."
-                ));
+                return Err(code.not_one_block().to_owned());
             }
             // `{rpm}` is the only name filled in, and only in the live
             // spindle's blocks.
-            let rest = if speed {
-                t.replace("{rpm}", "")
+            let rest = if code.takes_rpm() {
+                t.replace(RPM, "")
             } else {
                 t.to_owned()
             };
             if rest.contains(['{', '}']) {
-                return Err(format!(
-                    "The code that {what} names something MitCad does not fill in: only {{rpm}} in the live spindle's codes."
-                ));
+                return Err(code.unknown_name());
             }
             Ok(())
         };
@@ -206,31 +202,27 @@ impl MillTurn {
             return Err("The C axis needs one to eight blocks that switch it off.".to_owned());
         }
         for line in &self.c_axis_on {
-            block(line, false, "switches the C axis on")?;
+            block(line, Code::COn)?;
         }
         for line in &self.c_axis_off {
-            block(line, false, "switches the C axis off")?;
+            block(line, Code::COff)?;
         }
-        block(&self.c_clamp, false, "clamps the C axis")?;
-        block(&self.c_unclamp, false, "frees the C axis")?;
-        block(&self.live_cw, true, "starts the live tool")?;
-        block(&self.live_ccw, true, "starts the live tool in reverse")?;
-        block(&self.live_stop, false, "stops the live tool")?;
+        block(&self.c_clamp, Code::CClamp)?;
+        block(&self.c_unclamp, Code::CUnclamp)?;
+        block(&self.live_cw, Code::LiveCw)?;
+        block(&self.live_ccw, Code::LiveCcw)?;
+        block(&self.live_stop, Code::LiveStop)?;
         // The B head and the sub-spindle (mitcad#2319).
-        block(&self.b_clamp, false, "clamps the B head")?;
-        block(&self.b_unclamp, false, "frees the B head")?;
-        block(&self.sync_on, false, "synchronises the spindles")?;
-        block(&self.sync_off, false, "lets the spindles go")?;
-        block(
-            &self.sub_chuck_close,
-            false,
-            "closes the sub-spindle's chuck",
-        )?;
-        block(&self.sub_chuck_open, false, "opens the sub-spindle's chuck")?;
-        block(&self.main_chuck_open, false, "opens the main chuck")?;
-        block(&self.sub_cw, false, "starts the sub-spindle")?;
-        block(&self.sub_ccw, false, "starts the sub-spindle in reverse")?;
-        block(&self.sub_stop, false, "stops the sub-spindle")?;
+        block(&self.b_clamp, Code::BClamp)?;
+        block(&self.b_unclamp, Code::BUnclamp)?;
+        block(&self.sync_on, Code::SyncOn)?;
+        block(&self.sync_off, Code::SyncOff)?;
+        block(&self.sub_chuck_close, Code::SubChuckClose)?;
+        block(&self.sub_chuck_open, Code::SubChuckOpen)?;
+        block(&self.main_chuck_open, Code::MainChuckOpen)?;
+        block(&self.sub_cw, Code::SubCw)?;
+        block(&self.sub_ccw, Code::SubCcw)?;
+        block(&self.sub_stop, Code::SubStop)?;
         if !matches!(self.sub_axis.as_str(), "A" | "B" | "E") {
             return Err("The sub-spindle's axis is one of the letters A, B and E.".to_owned());
         }
@@ -246,13 +238,13 @@ impl MillTurn {
             );
         }
         for line in &self.sub_c_axis_on {
-            block(line, false, "switches the sub-spindle's C axis on")?;
+            block(line, Code::SubCOn)?;
         }
         for line in &self.sub_c_axis_off {
-            block(line, false, "switches the sub-spindle's C axis off")?;
+            block(line, Code::SubCOff)?;
         }
-        block(&self.sub_c_clamp, false, "clamps the sub-spindle's C axis")?;
-        block(&self.sub_c_unclamp, false, "frees the sub-spindle's C axis")?;
+        block(&self.sub_c_clamp, Code::SubCClamp)?;
+        block(&self.sub_c_unclamp, Code::SubCUnclamp)?;
         Ok(())
     }
 
@@ -301,6 +293,184 @@ impl MillTurn {
     /// The sub-spindle's start block for a sense.
     pub fn sub_start(&self, cw: bool) -> &str {
         if cw { &self.sub_cw } else { &self.sub_ccw }
+    }
+}
+
+/// The only name a code of [`MillTurn`] may hold, and only in the live
+/// spindle's start codes.
+const RPM: &str = "{rpm}";
+
+/// A code of [`MillTurn`] that [`MillTurn::validate`] checks: each refused in
+/// a whole message of its own (mitcad#4798), not with a phrase put into
+/// one, which would stay English in every language.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Code {
+    COn,
+    COff,
+    CClamp,
+    CUnclamp,
+    LiveCw,
+    LiveCcw,
+    LiveStop,
+    BClamp,
+    BUnclamp,
+    SyncOn,
+    SyncOff,
+    SubChuckClose,
+    SubChuckOpen,
+    MainChuckOpen,
+    SubCw,
+    SubCcw,
+    SubStop,
+    SubCOn,
+    SubCOff,
+    SubCClamp,
+    SubCUnclamp,
+}
+
+impl Code {
+    /// Whether [`RPM`] may be in it: the live spindle's start codes.
+    fn takes_rpm(self) -> bool {
+        matches!(self, Self::LiveCw | Self::LiveCcw)
+    }
+
+    /// The refusal of a code that is empty, too long or not printable.
+    fn not_one_block(self) -> &'static str {
+        match self {
+            Self::COn => {
+                "The code that switches the C axis on must be one block of printable characters."
+            }
+            Self::COff => {
+                "The code that switches the C axis off must be one block of printable characters."
+            }
+            Self::CClamp => {
+                "The code that clamps the C axis must be one block of printable characters."
+            }
+            Self::CUnclamp => {
+                "The code that frees the C axis must be one block of printable characters."
+            }
+            Self::LiveCw => {
+                "The code that starts the live tool must be one block of printable characters."
+            }
+            Self::LiveCcw => {
+                "The code that starts the live tool in reverse must be one block of printable characters."
+            }
+            Self::LiveStop => {
+                "The code that stops the live tool must be one block of printable characters."
+            }
+            Self::BClamp => {
+                "The code that clamps the B head must be one block of printable characters."
+            }
+            Self::BUnclamp => {
+                "The code that frees the B head must be one block of printable characters."
+            }
+            Self::SyncOn => {
+                "The code that synchronises the spindles must be one block of printable characters."
+            }
+            Self::SyncOff => {
+                "The code that lets the spindles go must be one block of printable characters."
+            }
+            Self::SubChuckClose => {
+                "The code that closes the sub-spindle's chuck must be one block of printable characters."
+            }
+            Self::SubChuckOpen => {
+                "The code that opens the sub-spindle's chuck must be one block of printable characters."
+            }
+            Self::MainChuckOpen => {
+                "The code that opens the main chuck must be one block of printable characters."
+            }
+            Self::SubCw => {
+                "The code that starts the sub-spindle must be one block of printable characters."
+            }
+            Self::SubCcw => {
+                "The code that starts the sub-spindle in reverse must be one block of printable characters."
+            }
+            Self::SubStop => {
+                "The code that stops the sub-spindle must be one block of printable characters."
+            }
+            Self::SubCOn => {
+                "The code that switches the sub-spindle's C axis on must be one block of printable characters."
+            }
+            Self::SubCOff => {
+                "The code that switches the sub-spindle's C axis off must be one block of printable characters."
+            }
+            Self::SubCClamp => {
+                "The code that clamps the sub-spindle's C axis must be one block of printable characters."
+            }
+            Self::SubCUnclamp => {
+                "The code that frees the sub-spindle's C axis must be one block of printable characters."
+            }
+        }
+    }
+
+    /// The refusal of a code with a name in braces MitCad does not fill
+    /// in; [`RPM`] is a value, as written.
+    fn unknown_name(self) -> String {
+        match self {
+            Self::COn => format!(
+                "The code that switches the C axis on names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::COff => format!(
+                "The code that switches the C axis off names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::CClamp => format!(
+                "The code that clamps the C axis names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::CUnclamp => format!(
+                "The code that frees the C axis names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::LiveCw => format!(
+                "The code that starts the live tool names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::LiveCcw => format!(
+                "The code that starts the live tool in reverse names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::LiveStop => format!(
+                "The code that stops the live tool names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::BClamp => format!(
+                "The code that clamps the B head names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::BUnclamp => format!(
+                "The code that frees the B head names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::SyncOn => format!(
+                "The code that synchronises the spindles names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::SyncOff => format!(
+                "The code that lets the spindles go names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::SubChuckClose => format!(
+                "The code that closes the sub-spindle's chuck names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::SubChuckOpen => format!(
+                "The code that opens the sub-spindle's chuck names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::MainChuckOpen => format!(
+                "The code that opens the main chuck names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::SubCw => format!(
+                "The code that starts the sub-spindle names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::SubCcw => format!(
+                "The code that starts the sub-spindle in reverse names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::SubStop => format!(
+                "The code that stops the sub-spindle names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::SubCOn => format!(
+                "The code that switches the sub-spindle's C axis on names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::SubCOff => format!(
+                "The code that switches the sub-spindle's C axis off names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::SubCClamp => format!(
+                "The code that clamps the sub-spindle's C axis names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+            Self::SubCUnclamp => format!(
+                "The code that frees the sub-spindle's C axis names something MitCad does not fill in: only {RPM} in the live spindle's codes."
+            ),
+        }
     }
 }
 

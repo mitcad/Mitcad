@@ -276,6 +276,9 @@ constexpr FieldLabel kDimensionLabels[] = {
     {"offset_along", QT_TRANSLATE_NOOP("WhereUsedDimension", "Offset along")},
     {"point_line_distance", QT_TRANSLATE_NOOP("WhereUsedDimension", "Point to line distance")},
     {"radius", QT_TRANSLATE_NOOP("WhereUsedDimension", "Radius")},
+    // A control polygon segment (mitcad#4706).
+    {"segment_angle", QT_TRANSLATE_NOOP("WhereUsedDimension", "Segment angle")},
+    {"segment_length", QT_TRANSLATE_NOOP("WhereUsedDimension", "Segment length")},
     {"spacing", QT_TRANSLATE_NOOP("WhereUsedDimension", "Spacing")},
     {"spline_length", QT_TRANSLATE_NOOP("WhereUsedDimension", "Spline length")},
     {"tangent_circle_distance", QT_TRANSLATE_NOOP("WhereUsedDimension", "Tangent circle distance")},

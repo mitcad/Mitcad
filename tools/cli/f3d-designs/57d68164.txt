@@ -13,3 +13,5 @@
 # occurrences, two rigid groups move nothing of their own (skipped).
 parametric: #3,#5,#7,#9,#10,#13
 inferred: #5,#7,#10,#13
+check memory: 2682
+check time: 60

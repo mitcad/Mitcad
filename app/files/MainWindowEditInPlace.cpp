@@ -409,7 +409,7 @@ void MainWindow::editInPlace(const QString& component) {
   if (linked) {
     // Taken from what the last Edit in Place left.
   } else if (tab) {
-    if (tab->modelBusy() || tab->m_mode != Mode::Idle || tab->m_inPlaceHolder || tab->m_inPlaceBorrower) {
+    if (!tab->documentFreeNow() || tab->m_mode != Mode::Idle || tab->m_inPlaceHolder || tab->m_inPlaceBorrower) {
       showWarning(tr("%1 is busy in its tab: finish there first.").arg(fileNameOf(file)));
       return;
     }

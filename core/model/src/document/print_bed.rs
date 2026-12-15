@@ -6,7 +6,8 @@
 //! every occurrence of the body. Setting and clearing it is an undo step
 //! that recomputes nothing but print-shaped holes, whose roofs point away
 //! from it (mitcad#1515), and print-bridged holes, whose recesses that open
-//! toward it are bridged (mitcad#1516).
+//! toward it are bridged (mitcad#1516), and splits for the print bed, which
+//! lay the body by it (mitcad#2942).
 //!
 //! A body's print orientation (mitcad#2910) is that face, or else a
 //! direction in the body's own coordinates that points down onto the bed
@@ -134,9 +135,15 @@ impl<K: Kernel> Document<K> {
     }
 
     /// A body's print orientation as assigned (mitcad#2910): its print
-    /// bed face, or its direction; None without one.
+    /// bed face, or its direction; None without one. A piece of a Split for
+    /// the print bed without one of its own has its body's as a direction
+    /// (mitcad#2942, `bed_split.rs`).
     pub fn print_orientation(&self, uid: BodyUid) -> Option<PrintOrientation> {
-        PrintOrientation::of(self.state.body_attributes.get(&uid)?)
+        self.state
+            .body_attributes
+            .get(&uid)
+            .and_then(PrintOrientation::of)
+            .or_else(|| self.bed_piece_orientation(uid))
     }
 
     /// How a body lies on the bed by its print orientation at the marker
@@ -244,13 +251,15 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Whether the design has print-shaped or print-bridged holes, which
-    /// take their direction from the bed (mitcad#1515, mitcad#1516): a
-    /// change of a print orientation evaluates them again.
+    /// take their direction from the bed (mitcad#1515, mitcad#1516), or
+    /// splits for the print bed, which lay their bodies by it
+    /// (mitcad#2942): a change of a print orientation evaluates them again.
     fn print_shaped_holes(&self) -> bool {
-        self.state.features.iter().any(|entry| {
-            matches!(&entry.def, FeatureDef::Hole(hole)
+        self.state.has_bed_splits()
+            || self.state.features.iter().any(|entry| {
+                matches!(&entry.def, FeatureDef::Hole(hole)
                 if !hole.print_shape.is_round() || !hole.print_bridging.is_none())
-        })
+            })
     }
 
     /// A body's print orientation in the `bodies` query (mitcad#2910):

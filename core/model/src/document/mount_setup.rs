@@ -58,6 +58,12 @@ pub const NEEDS_SOLID: &str = "the component needs a model with a solid to be mo
                                IGES or BRep file or a MitCad design; a mesh (STL, OBJ, glTF, \
                                3MF) has no faces and holes to mount by";
 
+/// The refusal of a round mount face in the setup (mitcad#4605): a round
+/// face makes a shaft mount, which needs no setup.
+pub const SHAFT_FACE: &str = "the face picked is round: a component picked by a round face is \
+                              mounted as a shaft into a hole, without a mount setup; click the \
+                              hole to put it in";
+
 /// The face frame's name when the setup gives none.
 pub const MOUNT_FACE: &str = "base";
 
@@ -281,6 +287,11 @@ impl<K: Kernel> Document<K> {
         let kernel = self.kernel();
         match kernel.face_geometry(&shape, &found) {
             Ok(SurfaceGeometry::Plane { .. }) => {}
+            // A round face mounts the component as a shaft into a hole
+            // (mitcad#4605): no face frame and no mount holes.
+            Ok(SurfaceGeometry::Cylinder { .. }) => {
+                return Err(invalid(SHAFT_FACE));
+            }
             Ok(other) => {
                 return Err(invalid(format!(
                     "the mount face is flat; the face picked is a {} face",
@@ -819,5 +830,317 @@ impl<K: Kernel> Document<K> {
             ));
         }
         Ok(planned)
+    }
+}
+
+// Shaft mounts (mitcad#4605).
+
+/// How far past a hole's end the first point lies that tells whether the
+/// end is open (in the air) or closed (in the material), mm. The points go
+/// from there to one radius past the end: past a drill point's tip (a 118°
+/// point is 0.6 radii deep) and in a floor thinner than the radius alike.
+const BEYOND: f64 = 0.05;
+
+/// The distances past a hole's end of radius `radius` that are probed.
+fn probes_past(radius: f64) -> [f64; 5] {
+    [0.0, 0.25, 0.5, 0.75, 1.0].map(|f| (f * radius).max(BEYOND))
+}
+
+/// A shaft a component is mounted by into a hole (mitcad#4605): its round
+/// face picked, the end of it that goes into the hole (its tip, where its
+/// axis leaves that end of the round face) and the way it goes in, in its
+/// body's component's coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MountShaft {
+    pub body: BodyUid,
+    pub face: FaceName,
+    pub tip: Vec3,
+    /// Along the axis out of the tip: the way the shaft goes into a hole.
+    pub direction: Vec3,
+    pub diameter: f64,
+    /// The round face's length along the axis.
+    pub length: f64,
+    /// The round edge at the tip (the end face's rim), when the body has
+    /// one: the shaft's joint frame is on it, so that it follows the
+    /// shaft's edits.
+    pub rim: Option<EdgeName>,
+}
+
+/// A hole a shaft goes into (mitcad#4605), on any body of the design: where
+/// it opens (its mouth, on its axis) and the way into it, in its body's
+/// component's coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShaftHole {
+    pub body: BodyUid,
+    pub mouth: Vec3,
+    /// Along the axis from the mouth into the hole.
+    pub inward: Vec3,
+    pub diameter: f64,
+    /// How far the hole's round wall reaches from the mouth (0 when only
+    /// its rim was found).
+    pub length: f64,
+    /// The far end is closed: the material goes on past the wall's end.
+    pub blind: bool,
+    /// The round edge at the mouth, when the body has one.
+    pub rim: Option<EdgeName>,
+    /// The hole's round wall, when found.
+    pub face: Option<FaceName>,
+}
+
+impl<K: Kernel> Document<K> {
+    /// The shaft a round face picked on `component` (or a component it
+    /// holds) is (mitcad#4605): a cylinder face with the material inside.
+    /// Its tip is the end its axis points to, the other end with `flip`.
+    /// Refused in words for anything else.
+    pub fn mount_shaft(
+        &self,
+        component: ComponentUid,
+        pick: &GeomRef,
+        flip: bool,
+    ) -> Result<MountShaft, ModelError> {
+        let GeomRef::Face { body, face } = pick else {
+            return Err(invalid(
+                "a shaft is mounted by its round face: click the round face of the component",
+            ));
+        };
+        self.check_mount_body(component, *body)?;
+        let mut r = self.resolver();
+        let shape = r.shape(*body).map_err(invalid)?;
+        let found = crate::features::renamed::face_for(&mut r, &shape, face).map_err(invalid)?;
+        let cylinder = self.kernel().face_cylinder(&shape, &found).map_err(|_| {
+            invalid("a shaft is mounted by its round face; the face picked is not round")
+        })?;
+        if cylinder.internal {
+            return Err(invalid(
+                "the round face picked is a hole's wall: a shaft is mounted by its outside",
+            ));
+        }
+        let axis = unit(cylinder.axis.direction)
+            .ok_or_else(|| invalid("the shaft's round face has no axis"))?;
+        let low = cylinder.axis.origin;
+        let high = add(low, scale(axis, cylinder.length));
+        let (tip, direction) = if flip {
+            (low, scale(axis, -1.0))
+        } else {
+            (high, axis)
+        };
+        let rim = self.round_edge_at(*body, tip, direction, None);
+        Ok(MountShaft {
+            body: *body,
+            face: found,
+            tip,
+            direction,
+            diameter: 2.0 * cylinder.radius,
+            length: cylinder.length,
+            rim,
+        })
+    }
+
+    /// The hole a pick names on any body of the design (mitcad#4605): a
+    /// hole's round face (the material outside it) or a round edge of it
+    /// (its rim). A round face opens at the end past which the body has no
+    /// material (the other end of a blind hole is closed); a hole open at
+    /// both ends opens at the end nearer `near` (the click, in the body's
+    /// component's coordinates), else at the end its axis points to. A rim
+    /// opens where it is, into the round wall it bounds, else away from
+    /// the flat face it lies on. Refused in words for anything else.
+    pub fn shaft_hole(&self, pick: &GeomRef, near: Option<Vec3>) -> Result<ShaftHole, ModelError> {
+        let not_hole = || {
+            invalid(
+                "a shaft goes into a hole: click the hole's round face or its rim; the pick is \
+                 neither",
+            )
+        };
+        match pick {
+            GeomRef::Face { body, face } => {
+                let mut r = self.resolver();
+                let shape = r.shape(*body).map_err(invalid)?;
+                let found =
+                    crate::features::renamed::face_for(&mut r, &shape, face).map_err(invalid)?;
+                let cylinder = self
+                    .kernel()
+                    .face_cylinder(&shape, &found)
+                    .map_err(|_| not_hole())?;
+                if !cylinder.internal {
+                    return Err(invalid(
+                        "the round face picked is a shaft's outside, not a hole's wall: click a \
+                         hole",
+                    ));
+                }
+                let axis =
+                    unit(cylinder.axis.direction).ok_or_else(|| invalid("the hole has no axis"))?;
+                let low = cylinder.axis.origin;
+                let high = add(low, scale(axis, cylinder.length));
+                // Past each end: in the air (open) or in the material.
+                let past_low = self.closed_past(*body, low, scale(axis, -1.0), cylinder.radius);
+                let past_high = self.closed_past(*body, high, axis, cylinder.radius);
+                let from_high = match (past_low, past_high) {
+                    (Some(true), Some(false)) => true,
+                    (Some(false), Some(true)) => false,
+                    // Open at both ends (or not told): the end nearer the
+                    // click, else the end the axis points to.
+                    _ => near.is_none_or(|p| norm(sub(p, high)) <= norm(sub(p, low))),
+                };
+                let (mouth, inward, far_closed) = if from_high {
+                    (high, scale(axis, -1.0), past_low == Some(true))
+                } else {
+                    (low, axis, past_high == Some(true))
+                };
+                let diameter = 2.0 * cylinder.radius;
+                let rim = self.round_edge_at(*body, mouth, inward, Some(diameter));
+                Ok(ShaftHole {
+                    body: *body,
+                    mouth,
+                    inward,
+                    diameter,
+                    length: cylinder.length,
+                    blind: far_closed,
+                    rim,
+                    face: Some(found),
+                })
+            }
+            GeomRef::Edge { body, edge } => {
+                let mut r = self.resolver();
+                let shape = r.shape(*body).map_err(invalid)?;
+                let found =
+                    crate::features::renamed::edge_for(&mut r, &shape, edge).map_err(invalid)?;
+                let kernel = self.kernel();
+                let CurveGeometry::Circle {
+                    center,
+                    normal,
+                    radius,
+                    ..
+                } = kernel
+                    .edge_geometry(&shape, &found)
+                    .map_err(|e| invalid(format!("the hole's rim cannot be read: {e}")))?
+                else {
+                    return Err(not_hole());
+                };
+                let axis = unit(normal).ok_or_else(|| invalid("the hole's rim has no axis"))?;
+                let diameter = 2.0 * radius;
+                // The round wall the rim bounds: one of the faces the
+                // edge's name names, else any hole wall of the body ending
+                // at the rim.
+                let wall = |name: &FaceName| -> Option<(FaceName, Vec3, f64)> {
+                    let cylinder = kernel.face_cylinder(&shape, name).ok()?;
+                    let along = unit(cylinder.axis.direction)?;
+                    let square = norm(cross(along, axis)) <= SQUARE.sqrt();
+                    let size = same_hole_diameter(2.0 * cylinder.radius, diameter);
+                    if !(cylinder.internal && square && size) {
+                        return None;
+                    }
+                    let low = cylinder.axis.origin;
+                    let high = add(low, scale(along, cylinder.length));
+                    if norm(sub(low, center)) <= MOUNT_TOLERANCE {
+                        Some((name.clone(), along, cylinder.length))
+                    } else if norm(sub(high, center)) <= MOUNT_TOLERANCE {
+                        Some((name.clone(), scale(along, -1.0), cylinder.length))
+                    } else {
+                        None
+                    }
+                };
+                let named = found.faces().iter().find_map(&wall);
+                let listed = || {
+                    kernel.faces(&shape).ok()?.into_iter().find_map(|info| {
+                        let name = info.names.first()?.parse::<FaceName>().ok()?;
+                        wall(&name)
+                    })
+                };
+                if let Some((face, inward, length)) = named.or_else(listed) {
+                    let blind =
+                        self.closed_past(*body, add(center, scale(inward, length)), inward, radius)
+                            == Some(true);
+                    return Ok(ShaftHole {
+                        body: *body,
+                        mouth: center,
+                        inward,
+                        diameter,
+                        length,
+                        blind,
+                        rim: Some(found),
+                        face: Some(face),
+                    });
+                }
+                // No wall found: away from the flat face the rim lies on
+                // (its normal points out of the material).
+                let flat = found.faces().iter().find_map(|name| {
+                    let plane = kernel.face_plane(&shape, name).ok()?;
+                    let n = unit(plane.normal)?;
+                    (norm(cross(n, axis)) <= SQUARE.sqrt()).then_some(n)
+                });
+                let inward = flat.map(|n| scale(n, -1.0)).ok_or_else(|| {
+                    invalid(
+                        "the hole the rim picked belongs to cannot be told: click the hole's round \
+                         face",
+                    )
+                })?;
+                Ok(ShaftHole {
+                    body: *body,
+                    mouth: center,
+                    inward,
+                    diameter,
+                    length: 0.0,
+                    blind: false,
+                    rim: Some(found),
+                    face: None,
+                })
+            }
+            _ => Err(not_hole()),
+        }
+    }
+
+    /// A round edge of `body` centred at `at` (within [`MOUNT_TOLERANCE`]),
+    /// square to `axis`, of the diameter `diameter` when given.
+    fn round_edge_at(
+        &self,
+        body: BodyUid,
+        at: Vec3,
+        axis: Vec3,
+        diameter: Option<f64>,
+    ) -> Option<EdgeName> {
+        self.listed_edges(body)
+            .into_iter()
+            .find_map(|(name, curve)| {
+                let CurveGeometry::Circle {
+                    center,
+                    normal,
+                    radius,
+                    start,
+                    end,
+                } = curve
+                else {
+                    return None;
+                };
+                let n = unit(normal)?;
+                let whole = norm(sub(start, end)) <= MOUNT_TOLERANCE;
+                let square = norm(cross(n, axis)) <= SQUARE.sqrt();
+                let here = norm(sub(center, at)) <= MOUNT_TOLERANCE;
+                let size = diameter.is_none_or(|d| same_hole_diameter(2.0 * radius, d));
+                if !(whole && square && here && size) {
+                    return None;
+                }
+                name?.parse::<EdgeName>().ok()
+            })
+    }
+
+    /// The occurrences from component `from` down to `to` (the first way):
+    /// empty when they are the same, None when `to` is not below `from`.
+    pub fn occurrences_down(
+        &self,
+        from: ComponentUid,
+        to: ComponentUid,
+    ) -> Option<Vec<crate::ids::OccurrenceUid>> {
+        path_down(&self.state.assembly, from, to)
+    }
+
+    /// Whether a hole's end at `end` (in `body`'s component's coordinates)
+    /// is closed: some point on the axis past it, going `way`, from just
+    /// past the end to one `radius` past it, lies in the body's material.
+    /// None when the kernel cannot tell.
+    fn closed_past(&self, body: BodyUid, end: Vec3, way: Vec3, radius: f64) -> Option<bool> {
+        let shape = self.body_shape(body)?;
+        let points = probes_past(radius).map(|d| add(end, scale(way, d)));
+        let inside = self.kernel().points_inside(shape, &points).ok()?;
+        (!inside.is_empty()).then(|| inside.iter().any(|&i| i))
     }
 }

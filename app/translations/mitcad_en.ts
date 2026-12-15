@@ -649,13 +649,6 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>1 face, %n point(s)</source>
-        <translation>
-            <numerusform>1 face, %n point</numerusform>
-            <numerusform>1 face, %n points</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>OK adds a fillet to each of the %n bodies, a Timeline feature each.</source>
         <translation>
             <numerusform>OK adds a fillet to the %n body, a Timeline feature.</numerusform>
@@ -698,6 +691,13 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n copy(ies) after it along the side, %1 apart, each with its own holes.</source>
+        <translation>
+            <numerusform>%n copy after it along the side, %1 apart, each with its own holes.</numerusform>
+            <numerusform>%n copies after it along the side, %1 apart, each with its own holes.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n setting(s)</source>
         <translation>
             <numerusform>%n setting</numerusform>
@@ -716,6 +716,13 @@
         <translation>
             <numerusform>%n mount hole picked: Replace sets %1 up and cuts its holes again.</numerusform>
             <numerusform>%n mount holes picked: Replace sets %1 up and cuts its holes again.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n holes; %1 + click on the face adds one or takes one out</source>
+        <translation>
+            <numerusform>%n hole; %1 + click on the face adds one or takes one out</numerusform>
+            <numerusform>%n holes; %1 + click on the face adds one or takes one out</numerusform>
         </translation>
     </message>
 </context>
@@ -1980,6 +1987,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
             <numerusform>Delete the group %1? Its %n parameters move up a level, to %2; no parameter is deleted.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Move %n Parameter(s) to User Parameters</source>
+        <translation>
+            <numerusform>Move %n Parameter to User Parameters</numerusform>
+            <numerusform>Move %n Parameters to User Parameters</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>mitcad::PolicyDialog</name>
@@ -2485,6 +2499,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n part number assigned.</numerusform>
             <numerusform>%n part numbers assigned.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Showing %1 of %n row(s)</source>
+        <translation>
+            <numerusform>Showing %1 of %n row</numerusform>
+            <numerusform>Showing %1 of %n rows</numerusform>
         </translation>
     </message>
     <message numerus="yes">

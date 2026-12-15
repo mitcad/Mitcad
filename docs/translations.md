@@ -19,6 +19,42 @@ Users choose the language in Preferences › General › Language ([user guide](
   (`displayName` in `app/framework/Ribbon.cpp`). A command's short label
   under its button (`CommandDef::shortLabel`, Preferences › Display ›
   Toolbar labels) is the context `RibbonLabel`.
+- **One English word, two meanings.** A context holds one translation of
+  a text, so an English word that means two things in one context gets a
+  context of its own for the second meaning, used in the lookup as in the
+  extraction (mitcad#4598): Drawing's short label Finish (a surface
+  finish) is `DrawingRibbonLabel`, apart from Sketch's Finish
+  (`RibbonLabel`, ending the sketch); a weld's Bead (Weld's input and the
+  welds list's column) is `WeldLabel`, apart from the sheet-metal command
+  Bead (`QObject`); the welds list names a fillet weld with the weld
+  symbol's word (`DrawingTools` + `Fillet`), apart from the Fillet command
+  (`QObject`, an edge rounding).
+- **The word of the trade, not the everyday one.** A name translates what
+  the command does in its trade, not the English word's commonest sense
+  (mitcad#4876): Turn Roughing is rough turning on a lathe, not "rotate";
+  a Render workspace shot is a camera's shot, not a gunshot; a solid's or
+  a cell grid's Web is a wall, not the World Wide Web. The glossaries below
+  name these terms where a language got them wrong; the unit test
+  `translation_names` checks them in those languages.
+- **Room under an icon.** A label under a toolbar icon is elided past two
+  and a half icons (`ribbonLabelWidthLimit`: 75 px at the Floating
+  layout's 30 px icons and Icon size 100 %, in the labels' font, 0.85 of
+  the interface font). A translation that does not fit there gets a
+  shorter word that keeps the glossary's term, such as its head noun or
+  a common abbreviation; where only the short label is too long and the
+  command's name says what it does in more words, the command gets a short
+  label of its own (`RibbonLabel`) and the name stays whole elsewhere
+  (mitcad#4800: Sheet Parts' Bead, whose name in several languages
+  describes the formed rib in two words; mitcad#4842: every name that
+  fits in English but not in a language, such as Revolve, Midplane, Gear
+  Drive, Casework, Turn Roughing or Fix/Unfix, whose English label is the
+  name itself). The unit test `ribbon_label_fit` checks, in every
+  language, every short label, every button of the default layout (its
+  short label, else its name) and the Render workspace's buttons, wherever
+  the English label is whole (mitcad#4842); a new button on the default
+  layout is added to its list (`kButtonTexts`) or given a short label.
+  In Japanese and Chinese each character takes about 10 px there, so a
+  label has at most seven; a Korean syllable takes about 9 px.
 - **Catalogues.** Each language has a Qt Linguist file
   `app/translations/mitcad_<code>.ts` and a line in
   `app/translations/languages.txt`: its code and its baseline of unfinished
@@ -129,7 +165,9 @@ Users choose the language in Preferences › General › Language ([user guide](
 - **Tests.** The UI test libraries (`tools/ui-test-lib.sh`,
   `tools/ui-windows-lib.ps1`, `tools/ui-macos-lib.sh`) and the Python UI
   tests set `MITCAD_LANGUAGE=en`: the tests read English texts whatever the
-  machine's language. `tools/ui-language-test.sh` and
+  machine's language. `tools/ui-language-test.sh` (English, Finnish and
+  the pseudo-language) with a test per other language,
+  `tools/ui-language-<code>-test.sh` (mitcad#4802), and
   `app.ui-windows-language` start MitCad in English, in the registered
   interface languages and in the pseudo-language. Each translated
   interface has its own macOS test, `app.ui-macos-language-<code>`, and
@@ -163,14 +201,17 @@ Users choose the language in Preferences › General › Language ([user guide](
    the setup scripts (`tools/dev-env/setup-user.sh`, `setup-macos.sh`,
    `setup-windows.ps1`) and the package checks (`tools/appimage-test.sh`,
    `tools/check-bundle-macos.sh`, `tools/installer-windows-test.ps1`); a
-   start in it in `tools/ui-language-test.sh` and
-   `app.ui-windows-language` (`tools/ui-scripts/language-<code>.mitcad-ui`);
+   start in it in `app.ui-windows-language`
+   (`tools/ui-scripts/language-<code>.mitcad-ui`) and, on Linux, its own
+   language test `tools/ui-language-<code>-test.sh` (a copy of
+   `ui-language-de-test.sh` with its code, mitcad#4802; its time limit line
+   from the known-good time of a start, as in the copied one);
    its catalogue in the unit tests (`app/tests/language.cpp`, and
    `app/tests/model_messages.cpp`, which checks that every model message
    template is translated); its start test, a UI test of its own on Linux,
    `tools/ui-language-start-<code>-test.sh` (a copy of the German one,
    `ui-language-start-de-test.sh`, with its code; `tools/ui-language-test.sh`
-   fails while a language of the list has none). The Windows and macOS
+   fails while a language of the list has either test). The Windows and macOS
    start tests take every language of the list by themselves, as does the
    [lookup check](#the-lookup-check), which checks its catalogue against
    every text the command walk looked up. A code with a region (`zh_CN`, `pt_BR`)
@@ -404,7 +445,21 @@ translates what it shows the user, as it shows it (mitcad#1284).
   which matches only a general template such as `%1 is not %2`: `core/`
   writes one whole message per case, with only names, numbers and
   messages of their own as values (`format!("{what} is not a plane")`,
-  one literal per curve kind; mitcad#1626). A lead-in of one word and a
+  one literal per curve kind; mitcad#1626). A command word is no value
+  either: each command refuses in its own whole message, chosen by the
+  caller (`%1 is not mounted by Mount Component: there is no mount to
+  dissolve` and `… to remove`, not `… to %2`; so do the Build tab's
+  warnings for a start or an end, a screw or a nail, a width or a height;
+  mitcad#4616). The same holds for the word of a size, a direction or a
+  mode: the CAM checks name a router bit's diameter or radius, a pattern's
+  first or second direction, a corner's radius or chamfer, roughing or
+  finishing, a lathe code, a post's missing command and the mode a turning
+  program is in (`a tool change in polar coordinate interpolation`) each in
+  a whole message, chosen by the caller (an enum or one literal per case),
+  and a sketch refuses an entity of the wrong kind without the kind's
+  name as a value (`k3: c4 is not a line or an arc`, not `is a %1,
+  expected %2`; mitcad#4798). The name of an expression function
+  (“switch”, “choose”) is a name as written and stays a value. A lead-in of one word and a
   value (`format!("section {}: {e}", …)`) is no template of its own (a
   template has two words side by side), so it would stay English before a
   translated rest; where such a message is common, its lead-in is part of
@@ -547,8 +602,10 @@ record, whatever languages the walks walk.
   records in any language; the command walk runs in English.
 - **The list.** The walks write the record, sorted, beside their log as
   `lookups.tsv`: on Linux `<log>.lookups.tsv` (and
-  `ui-command-walk.lookups.tsv` in check-all's log folder), on Windows and
-  macOS in the test's output folder. The Linux walk also refreshes the list
+  `ui-command-walk.lookups.tsv` in check-all's log folder; each of the
+  walk's parts under check-all `ui-command-walk-<part>.lookups.tsv`
+  there), on Windows and macOS in the test's output folder. The whole
+  Linux walk (`tools/ui-command-walk.sh`) also refreshes the list
   kept in the repository, `app/translations/lookups.tsv`
   (`tools/translations/check-lookups.py --refresh`): the lookups it made, and
   the listed ones it did not reach whose text the catalogues still have (a
@@ -568,8 +625,13 @@ record, whatever languages the walks walk.
   "commit it with the change". The walk so runs once in a check: before, it
   failed, ran again after the other UI tests and passed then only because
   its first run had written the list, and the test runner took that for a
-  failure under load and lowered its room. The list holds only the lookups
-  the check reads (below).
+  failure under load and lowered its room. Under check-all the walk runs in
+  parts (mitcad#4802, [the command walk](#the-command-walk)), which only
+  write their lists: once every part has passed in the UI step, check-all
+  refreshes the list from all of them together (`walk_lookups`), with the
+  same row; when a part did not run or failed, it leaves the list as it
+  was and says so. The list holds only the lookups the check reads
+  (below).
 - **The check.** The ctest `repo.translation-lookups`
   (`tools/translations/check-lookups.py`, run with `python3 -I`, seconds, no
   build and no walk) reads the list and every catalogue of `languages.txt`
@@ -631,8 +693,9 @@ these checks in the Floating and Docked layouts.
 The same layout checks run for a language whose smoke-test script has
 them (`language-es.mitcad-ui`, `language-fr.mitcad-ui`): its Box panel,
 an Extrude choice, the Appearances dialog and Preferences' language
-choice and note, besides the tabs' captions. On Linux,
-`tools/ui-language-test.sh` runs such a script, marked by a line
+choice and note, besides the tabs' captions. On Linux, the language's
+test (`tools/ui-language-<code>-test.sh`, `ui_language_floating` of
+`tools/ui-language-lib.sh`) runs such a script, marked by a line
 `# Layouts: Docked and Floating`, once more in the Floating layout with
 the toolbar's labels under the icons, where longer captions have the
 least room (mitcad#2779). Pictures for a review of a language's layout:
@@ -695,16 +758,36 @@ language; `Untranslated model message:` lines are not counted. On
 Windows the start test also writes the lines it counts to
 `untranslated.txt` in its output folder. A text it reports is marked for
 `lupdate` in its context and translated (above), or, a text for logs or
-agents, taken out of `tr()`.
+agents, taken out of `tr()`. A bundle of an integration branch (one other
+than `dev` and `main`) carries untranslated texts until its merge into
+`dev`, where they are translated once: its check sets
+`MITCAD_UNTRANSLATED_ALLOWED=1`, and the start tests then report MitCad's
+`Untranslated:` and `Fallback:` lines (a text found only without its
+context) as notes instead of failing on them, and the Choice label
+catalogue test its untranslated labels; Qt's catalogue and the labels of
+Qt's file dialog fail as before (mitcad#1335).
 
 ## The command walk
 
 The command walk is a command smoke test, not a language test: it runs
 once, in English, without the log of untranslated texts. On Linux it is
-`tools/ui-command-walk-test.sh` (the UI test `ui-command-walk`, its time
-limit check-all's `UI_TIMEOUT`, 1800 seconds by default), on Windows
-`app.ui-windows-command-walk`, on macOS `app.ui-macos-command-walk`. All
-three run `tools/ui-scripts/command-walk.mitcad-ui` (the test steps of
+`tools/ui-command-walk.sh` (the whole walk, run by hand; it refreshes the
+lookup list), and under check-all five UI tests, its parts
+`tools/ui-command-walk-<part>-test.sh` (mitcad#4802: in one piece it grew
+to 500 s and more, and with each command): `menus` (the menus and the
+Browser's context menus), `model` (the solid, surface and construction
+commands), `view` (the view, inspection and selection commands and the
+view's toggles), `other` (every other command) and `sketch` (the sketch's
+and a drawing's commands). Each starts MitCad of its own and runs the
+sections of the walk script that name it (`# part:` lines; "all": the
+start's checks and the design every part walks on;
+`tools/ui-command-walk-lib.sh`), with its own time limit (its `# check-all
+time limit:` line, from its share of the walk's known-good time). Each
+part fails when the script's parts and the parts' tests disagree, so no
+section is left out, and the `other` part walks every command the others
+do not. On Windows it is `app.ui-windows-command-walk`, on macOS
+`app.ui-macos-command-walk`. All of them run
+`tools/ui-scripts/command-walk.mitcad-ui` (the test steps of
 `app/framework/TestDriverWalk.cpp`): every menu filled as when it opens
 (`walk-menus`), the context menu of each row of the Browser and the other
 visible lists (`walk-context-menus`), every command opened as its button
@@ -722,12 +805,13 @@ command opens only on a pick and the texts of errors are not walked.
 
 The command walk also records the lookups of the
 [lookup check](#the-lookup-check) (mitcad#2755): it runs with
-`MITCAD_RECORD_LOOKUPS` and fails, too, when it recorded no lookup. Each of
-the three writes its lookups beside its log; the Linux walk refreshes
+`MITCAD_RECORD_LOOKUPS` and fails, too, when it recorded no lookup. Each
+walk writes its lookups beside its log; the whole Linux walk refreshes
 `app/translations/lookups.tsv` and fails when that list changed, the list
-written to be committed; under check-all it passes then and check-all names
-the written list in a row of its own (mitcad#3036, [the lookup
-check](#the-lookup-check)).
+written to be committed. Under check-all the parts hand their lists over
+and check-all refreshes the list from all of them once every part has
+passed, naming a written list in a row of its own (mitcad#3036,
+mitcad#4802, [the lookup check](#the-lookup-check)).
 
 ## Contributions
 
@@ -2871,6 +2955,7 @@ smoke test checks French in both layouts.
 | Break, Split at Point, Blend Curve (sketch) | Couper, Scinder au point, Courbe de raccordement; Trim: Ajuster; break (the drawing view's): interruption |
 | Extend to Meet (sketch) | Prolonger jusqu'à; Extend: Prolonger; not Joindre, which is the body Join |
 | Sheet Parts (the tab) | Pièces en feuille; sheet metal itself: tôlerie; Convert to Sheet Metal: Convertir en tôlerie |
+| Finish (Drawing's short label, the surface finish symbol) | Rugosité (the command keeps État de surface; the whole term does not fit under the icon, mitcad#4800) |
 
 ### Polish (pl)
 
@@ -3291,7 +3376,7 @@ puts an article before it ("a(z) %1") or a colon after it.
 | stitch, unstitch | összevarrás, szétválasztás |
 | patch | folt |
 | thicken | vastagítás |
-| boss, rib (plastic) | dudor, borda |
+| boss, rib (plastic) | rögzítőoszlop, borda (an ordinary bump stays dudor) |
 | Anaglyph 3D | Anaglif 3D |
 | suppressed (a feature) | elnyomott |
 | pattern instance | másolat |
@@ -3299,7 +3384,7 @@ puts an article before it ("a(z) %1") or a colon after it.
 | replay (an import's history) | újrajátszás |
 | counterbore, countersink, counterdrill | süllyesztett furat, kúpos süllyesztés, fúrósüllyesztés |
 | heat-set insert | hőbesüllyesztett menetes betét |
-| nut pocket | anyazseb |
+| nut pocket | anyafészek |
 | print bridging (of a hole) | nyomtatási áthidalás |
 | stair run, riser, tread | lépcsőkar, előlap, fellépő |
 | prime tower (3D print) | tisztítótorony |
@@ -3340,11 +3425,15 @@ puts an article before it ("a(z) %1") or a colon after it.
 | Break, Split at Point, Blend Curve (sketch) | Megszakítás, Felosztás pontnál, Átmeneti görbe |
 | Extend to Meet (sketch) | Meghosszabbítás találkozásig |
 | Sheet Parts (the tab) | Lemezek |
-| bead (sheet metal) | sicke |
+| bead (sheet metal) | merevítőborda (a weld's bead: hegesztési varrat; the router bit's bead profile keeps its word) |
 | wood joint | faipari kötés |
 | Gear Drive | fogaskerékhajtás |
 | interference check | ütközésvizsgálat |
 | Replace Component | Komponens cseréje |
+| cut sheet (the cut layout), clipboard | szabásterv, vágólap (never the same word, mitcad#4598) |
+| flush, in line (Build's alignments) | egy síkban, egy vonalban |
+| Finish (Sketch's short label), Finish (Drawing's, a surface finish), fillet weld | Befejezés, Érdesség, sarokvarrat |
+| Bead (Sheet Parts' short label under the icon) | Borda (the command keeps Merevítőborda, mitcad#4800) |
 
 ### Czech (cs)
 
@@ -3582,6 +3671,8 @@ for zero and the other counts.
 | command search | opdrachten zoeken |
 | bill of materials | stuklijst |
 | toolpath | gereedschapsbaan |
+| turning (lathe) | draaien; Turn Facing, Turn Roughing, Turn Finishing: vlakdraaien, voordraaien, nadraaien; Grooving: insteken; Parting Off: afsteken; Threading: draadsnijden (never "draai", rotating; mitcad#4876) |
+| shot (Render workspace) | opname; Pick Up: Uiterlijk overnemen; Frame (the stage): Kader (never *schot*, a gunshot; mitcad#4876) |
 | orientation cube | oriëntatiekubus; its faces, in capitals: VOOR, ACHTER, LINKS, RECHTS, BOVEN, ONDER (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Irish (ga)
@@ -3623,6 +3714,8 @@ one is available.
 | drawing | líníocht |
 | annotation | anótáil |
 | assembly | cóimeáil |
+| turning (lathe) | deileadh; Turn Facing, Turn Roughing, Turn Finishing: deileadh aghaidhe, garbhdheileadh, deileadh críochnaithe; Grooving: eitriú; Parting Off: scoitheadh; Threading: snáithiú (never *rothlaigh* or *cas*, rotating; mitcad#4876) |
+| shot (Render workspace) | seat, plural seatanna; Pick Up: Tóg an chuma (never *lámhaigh*, a gunshot; mitcad#4876) |
 | orientation cube | ciúb treoshuímh; its faces, in capitals: TOSACH, CÚL, CLÉ, DEIS, BARR, BUN (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Latvian (lv)
@@ -3668,6 +3761,8 @@ zero where the count directly qualifies a noun.
 | joint | savienojums |
 | toolpath | instrumenta trajektorija |
 | stock (machining) | sagatave |
+| turning (lathe) | virpošana; Turn Facing, Turn Roughing, Turn Finishing: gala virpošana, rupjā virpošana, tīrā virpošana; Grooving: rievu virpošana; Parting Off: nogriešana; Threading: vītņu virpošana (never *pagriezt*, rotating; mitcad#4876) |
+| shot (Render workspace) | kadrs; Pick Up: Paņemt izskatu (never *šāviens*, a gunshot; mitcad#4876) |
 | orientation cube | orientācijas kubs; its faces, in capitals: PRIEKŠA, AIZMUGURE, KREISĀ, LABĀ, AUGŠA, APAKŠA (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Maltese (mt)
@@ -3709,6 +3804,8 @@ one is available.
 | drawing | tpinġija |
 | annotation | annotazzjoni |
 | assembly | assemblaġġ |
+| turning (lathe) | tornitura; Turn Facing, Turn Roughing, Turn Finishing: tornitura tal-faċċata, tornitura grezza, tornitura tal-irfinar (never *dawwar*, rotating; mitcad#4876) |
+| shot (Render workspace) | xena, plural xeni (never *sparatura* or *injezzjoni*; mitcad#4876) |
 | orientation cube | kubu tal-orjentazzjoni; its faces, in capitals: QUDDIEM, WARA, XELLUG, LEMIN, FUQ, ISFEL (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Lithuanian (lt)
@@ -3756,8 +3853,12 @@ catalogue is installed, the supplement supplies the standard dialog keys.
 | mesh | tinklelis |
 | assembly | sąranka |
 | joint | jungtis |
+| rib, bead (sheet metal) | standumo briauna, standumo įspaudas (never the same name, mitcad#4842) |
 | toolpath | įrankio trajektorija |
 | stock (machining) | ruošinys |
+| turning (lathe) | tekinimas; Turn Facing, Turn Roughing, Turn Finishing: galo tekinimas, grubusis tekinimas, baigiamasis tekinimas; Grooving: griovelių tekinimas; Parting Off: nupjovimas; Threading: sriegių tekinimas (never *sukti*, rotating; mitcad#4876) |
+| shot (Render workspace) | kadras; Look Through: Žiūrėti per kadrą (never *šūvis*, a gunshot; mitcad#4876) |
+| web (a solid's, a cell grid's) | sienelė (never *žiniatinklis*, the World Wide Web; mitcad#4876) |
 | orientation cube | orientacijos kubas; its faces, in capitals: PRIEKIS, GALAS, KAIRĖ, DEŠINĖ, VIRŠUS, APAČIA (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Swedish (sv)
@@ -3803,6 +3904,8 @@ and the other counts.
 | command search | sök kommandon |
 | bill of materials | stycklista |
 | toolpath | verktygsbana |
+| turning (lathe) | svarvning; Turn Facing, Turn Roughing, Turn Finishing: plansvarvning, grovsvarvning, finsvarvning; Grooving: spårstickning; Parting Off: avstickning; Threading: gängsvarvning (mitcad#4876) |
+| shot (Render workspace) | kameravinkel; Pick Up: Hämta utseende (never *skott*, a gunshot; mitcad#4876) |
 | orientation cube | orienteringskub; its faces, in capitals: FRAM, BAK, VÄNSTER, HÖGER, ÖVER, UNDER (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Slovak (sk)
@@ -3849,6 +3952,7 @@ Qt's `qtbase_sk.qm` has no macOS application menu texts; the build merges
 | joint | spoj |
 | toolpath | dráha nástroja |
 | stock (machining) | polotovar |
+| shot (Render workspace) | záber; Pick Up: Prevziať vzhľad (never *výstrel*, a gunshot; mitcad#4876) |
 | orientation cube | orientačná kocka; its faces, in capitals: PREDNÁ, ZADNÁ, ĽAVÁ, PRAVÁ, HORNÁ, DOLNÁ (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Slovenian (sl)
@@ -3887,6 +3991,9 @@ either Qt catalogue use the supplement for standard dialogs.
 | drawing | risba |
 | annotation | oznaka |
 | assembly | sestav |
+| turning (lathe) | struženje; Turn Facing, Turn Roughing, Turn Finishing: čelno struženje, grobo struženje, fino struženje; Grooving: struženje utorov; Parting Off: odrezovanje; Threading: struženje navojev (mitcad#4876) |
+| shot (Render workspace) | posnetek; Pick Up: Poberi videz (never *strel*, a gunshot; mitcad#4876) |
+| web (a solid's, a cell grid's) | stojina (never *splet*, the World Wide Web; mitcad#4876) |
 | orientation cube | orientacijska kocka; its faces, in capitals: SPREDAJ, ZADAJ, LEVO, DESNO, ZGORAJ, SPODAJ (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Danish (da)
@@ -3932,6 +4039,7 @@ and the other counts.
 | command search | søg efter kommandoer |
 | bill of materials | stykliste |
 | toolpath | værktøjsbane |
+| shot (Render workspace) | kameravinkel; Pick Up: Hent udseende (never *skud*, a gunshot; mitcad#4876) |
 | orientation cube | orienteringskube; its faces, in capitals: FOR, BAG, VENSTRE, HØJRE, TOP, BUND (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Estonian (et)
@@ -3981,6 +4089,9 @@ A catalogue provided by Qt takes precedence.
 | command search | käsuotsing |
 | bill of materials | tükitabel |
 | toolpath | tööriistarada |
+| turning (lathe) | treimine; Turn Facing, Turn Roughing, Turn Finishing: otsatreimine, jämetreimine, viimistlustreimine; Grooving: soonetreimine; Parting Off: mahalõikamine; Threading: keermetreimine (never *pööra*, rotating; mitcad#4876) |
+| web (a solid's, a cell grid's) | seinake (never *veeb*, the World Wide Web; mitcad#4876) |
+| shot (Render workspace) | võte; Pick Up: Võta välimus; Look Through: Vaata kaamerast (never *lask* or *kuulipilduja*; mitcad#4876) |
 | orientation cube | orientatsioonikuup; its faces, in capitals: EES, TAGA, VASAK, PAREM, ÜLAL, ALL (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) |
 
 ### Turkish (tr)
@@ -4050,4 +4161,5 @@ Ministry of National Education's
 | drilling | delik delme |
 | stock to leave | işleme payı |
 | postprocessor | son işlemci |
+| shot (Render workspace) | çekim; Pick Up: Görünümü al; Look Through: Kameradan bak (never *atış*, a gunshot; mitcad#4876) |
 | orientation cube | yön küpü. Face labels in FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM order are ÖN, ARKA, SOL, SAĞ, ÜST, ALT. |

@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: MIT
+# Edit Parameters after a restart on macOS (mitcad#4658), as
+# parameter-tabs-reopen.mitcad-ui with macOS's keys instead of the Alt
+# letters: the tab order dragged in parameter-tabs-macos.mitcad-ui (Tables
+# first) is restored, Tables is the tab shown, and Command+} and
+# Control+Tab go through the tabs in that order, each tab's page and
+# actions following it; Control+Shift+Tab goes back. Run by
+# tools/ui-macos-parameter-tabs-test.sh after parameter-tabs-macos.mitcad-ui.
+expect-ever 'View area'
+wait-idle
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+wait-log '^Parameters tab order: Tables, User Parameters, Model Parameters, Form$'
+focus-dialog '^Parameters$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 0
+expect-widget-property tablesPage visible true
+expect-widget-property parametersImport visible false
+mark
+key ctrl+}
+wait-log '^Parameters tab shown: User Parameters$'
+wait-log '^Parameters bottom row: Import, Export, Edit Formula, OK$'
+wait-log '^Parameters spare name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 1
+expect-widget-property parametersAddParameter visible true
+mark
+key meta+Tab
+wait-log '^Parameters tab shown: Model Parameters$'
+wait-log '^Parameters d1 name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 2
+mark
+key ctrl+}
+wait-log '^Parameters tab shown: Form$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 3
+mark
+key meta+shift+Backtab
+wait-log '^Parameters tab shown: Model Parameters$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 2
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-never 'TestDriver: FAIL'

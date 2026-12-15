@@ -809,7 +809,7 @@ fn a_boundary_surface_fills_a_loop_or_runs_through_a_network() {
         ),
         (
             json!({"type": "boundary_surface", "u": [curve(&l1), {"sketch": sketch, "curves": [l3], "continuity": "g1"}]}),
-            "continuity is for the curves of a boundary loop",
+            "pick the face it meets",
         ),
         (
             json!({"type": "boundary_surface", "boundary": [{"sketch": sketch, "curves": [l1], "body": walls}, curve(&l2)]}),

@@ -53,9 +53,8 @@ impl SketchEdit<'_> {
             EntityKind::Spline { .. } | EntityKind::FittedSpline { .. }
         ) {
             return Err(format!(
-                "c{} is a {}: points are inserted into splines only",
-                id.0,
-                kind.type_name()
+                "c{} is not a spline: points are inserted into splines only",
+                id.0
             ));
         }
         self.shape_editable(id)?;
@@ -233,9 +232,8 @@ impl SketchEdit<'_> {
             EntityKind::Spline { control, .. } => control.clone(),
             _ => {
                 return Err(format!(
-                    "c{} is a {}: points are removed from splines only",
-                    id.0,
-                    kind.type_name()
+                    "c{} is not a spline: points are removed from splines only",
+                    id.0
                 ));
             }
         };

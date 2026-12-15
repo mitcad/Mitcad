@@ -81,6 +81,22 @@ fn ahead_import(
     (report, features, elapsed, Arc::clone(&doc.kernel().stopped))
 }
 
+/// The items as the report writes them, without the time each took
+/// (`seconds`, mitcad#4796): measured, it differs between two imports
+/// that otherwise give the same report.
+fn unmeasured(items: &[crate::ItemReport]) -> Vec<Value> {
+    items
+        .iter()
+        .map(|item| {
+            let mut value = serde_json::to_value(item).unwrap();
+            if let Some(fields) = value.as_object_mut() {
+                fields.remove("seconds");
+            }
+            value
+        })
+        .collect()
+}
+
 #[test]
 fn definitions_evaluated_ahead_give_the_same_import() {
     wall_clock();
@@ -103,10 +119,7 @@ fn definitions_evaluated_ahead_give_the_same_import() {
                 one.text()
             );
             assert_eq!(one.text(), eight.text());
-            assert_eq!(
-                serde_json::to_string(&one.items).unwrap(),
-                serde_json::to_string(&eight.items).unwrap()
-            );
+            assert_eq!(unmeasured(&one.items), unmeasured(&eight.items));
             assert_eq!(one_features, eight_features);
         }
     }
@@ -170,6 +183,7 @@ fn definitions_after_the_one_taken_are_cut_short() {
     let def = &features.last().unwrap()["def"];
     assert_eq!(def["profiles"][0]["region"], LARGE, "{}", report.text());
     assert_ne!(def["flip"], true, "{}", report.text());
+    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the slow extrusion's 30 s.
     assert!(elapsed < 10.0, "{elapsed} s");
     // Its worker stops within a few milliseconds of the stop (unless the
     // stop came before its extrusion began).
@@ -209,6 +223,7 @@ fn a_definition_evaluated_ahead_that_does_not_stop_is_given_up() {
     let def = &features.last().unwrap()["def"];
     assert_eq!(def["profiles"][0]["region"], LARGE, "{}", report.text());
     assert_eq!(def["flip"], true, "{}", report.text());
+    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the deaf extrusion's 15 s.
     assert!(elapsed < 10.0, "{elapsed} s");
 }
 
@@ -489,6 +504,7 @@ fn an_inferred_definition_held_for_a_read_one_is_taken_when_that_one_runs_out_of
                 def["profiles"][0]["region"] != SMALL || def["flip"] == true,
                 "{threads} {known}: {def}"
             );
+            // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the read definition's 30 s.
             assert!(elapsed < 20.0, "{threads} {known}: {elapsed} s");
         }
     }

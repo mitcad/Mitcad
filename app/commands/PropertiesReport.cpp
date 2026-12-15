@@ -177,6 +177,8 @@ PropertiesReport propertiesReport(const QJsonObject& answer, const QHash<QString
   if (decimals.isDouble()) {
     report.decimals = std::clamp(decimals.toInt(), 0, kPropertiesMaxDecimals);
   }
+  // Its Thousands separator of property values (mitcad#4791).
+  report.thousandsSeparator = answer.value(QStringLiteral("thousands_separator")).toBool();
   for (const QJsonValue& value : answer.value(QStringLiteral("bodies")).toArray()) {
     const QJsonObject entry = value.toObject();
     PropertiesBody body;

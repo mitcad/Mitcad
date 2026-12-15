@@ -40,10 +40,9 @@ import argparse
 import json
 import os
 import re
-import subprocess
 import sys
 
-from reported_designs import check, fail, find_design, load
+from reported_designs import check, fail, find_design, load, timed_run
 
 FOLDER = "cloud-1304"
 ARCHIVE = "554e2474"  # the report's archive
@@ -85,9 +84,9 @@ def build(cli, design, share):
     env = dict(os.environ)
     env["MITCAD_BOOLEAN_TRACE"] = "1"
     env["MITCAD_THREAD_SHARE"] = "1" if share else "0"
-    done = subprocess.run([cli, "info", design, "--names"], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", env=env)
     what = "shared" if share else "every wall its own tools"
+    # Its time and slowest features in the test's output (mitcad#4858).
+    done = timed_run(what, [cli, "info", design, "--names"], env=env)
     traced = [line for line in done.stderr.splitlines() if line.startswith("thread-trace:")]
     if done.returncode != 0:
         untraced = "\n".join(line for line in done.stderr.splitlines()

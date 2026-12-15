@@ -11,12 +11,18 @@
 //! names is counted so ([`Document::unplaced_counted`]): on the first
 //! plate the first piece prints as many times as there are such pieces,
 //! the others not on their own, as an item with a count would.
+//!
+//! **Print orientation.** The pieces and connector parts are made as the
+//! body lies on the bed by its print orientation (mitcad#2942); each that
+//! has none of its own takes the body's as a direction
+//! ([`Document::bed_piece_orientation`]), so the plates and the exports lay
+//! them so too.
 
 use std::collections::BTreeMap;
 
-use super::{DocState, Document};
+use super::{DocState, Document, PrintOrientation};
 use crate::features::FeatureDef;
-use crate::features::split_for_bed::{CONNECTOR_BASE, COPY_TOLERANCE};
+use crate::features::split_for_bed::{CONNECTOR_BASE, COPY_TOLERANCE, face_down};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::print_keys;
@@ -104,6 +110,30 @@ pub(super) fn part_name(
 }
 
 impl<K: Kernel> Document<K> {
+    /// The print orientation a piece or connector part of a Split for the
+    /// print bed takes from the body it split when it has none of its own
+    /// (mitcad#2942, [`Document::print_orientation`]): the body's direction
+    /// down, or its print bed face's outward normal in the body as it was
+    /// before the split, as a direction; so the plates and the exports lay
+    /// the pieces as the split laid the body. None for another body, or
+    /// when the split body has none or its face is not found.
+    pub(crate) fn bed_piece_orientation(&self, piece: BodyUid) -> Option<PrintOrientation> {
+        let entry = self.state.entry(piece.feature)?;
+        let FeatureDef::SplitForBed(def) = &entry.def else {
+            return None;
+        };
+        if def.body.feature == piece.feature {
+            return None; // never its own piece: a body made before it
+        }
+        match self.print_orientation(def.body)? {
+            PrintOrientation::Down(down) => Some(PrintOrientation::Down(down)),
+            PrintOrientation::Face(face) => {
+                let shape = self.body_before(piece.feature, def.body)?;
+                face_down(self.kernel(), shape, &face).map(PrintOrientation::Down)
+            }
+        }
+    }
+
     /// The bodies that print as copies of another (mitcad#2691): each
     /// piece or connector part of a Split for the print bed that is an
     /// earlier one of the same feature moved by a rigid motion, with the

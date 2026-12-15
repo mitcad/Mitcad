@@ -104,19 +104,24 @@ std::uint64_t cgroup_page_cache(const fs::path& dir) {
   return cache;
 }
 
-// The memory a cgroup v2 hierarchy still allows this process: the smallest
-// memory.max - its working set (memory.current less the page cache, as
-// the test runner counts it, mitcad#872) of its cgroup and the cgroups
-// above it.
-std::uint64_t cgroup_available() {
+// The memory a cgroup v2 hierarchy still allows this process: memory.max -
+// its working set (memory.current less the page cache, as the test runner
+// counts it, mitcad#872), apart for its own cgroup (`own`: the scope the
+// test runner gives each test, which holds this test alone) and the
+// smallest of the cgroups above it (`above`: slices shared with other
+// work). Each 0 when no limit is set; at least 1 when one is (a full
+// cgroup leaves 1 byte, not "no limit").
+void cgroup_available(std::uint64_t& own, std::uint64_t& above) {
+  own = 0;
+  above = 0;
   std::ifstream groups("/proc/self/cgroup");
   std::string line;
-  std::uint64_t out = 0;
   while (std::getline(groups, line)) {
     if (line.rfind("0::", 0) != 0) {
       continue;
     }
     fs::path group = line.substr(3);
+    bool first = true;
     for (;;) {
       const fs::path dir = fs::path("/sys/fs/cgroup") / group.relative_path();
       std::string max;
@@ -127,16 +132,17 @@ std::uint64_t cgroup_available() {
         const std::uint64_t limit = std::strtoull(max.c_str(), nullptr, 10);
         const std::uint64_t cache = cgroup_page_cache(dir);
         const std::uint64_t used = current > cache ? current - cache : 0;
-        const std::uint64_t left = limit > used ? limit - used : 0;
-        out = out == 0 ? left : std::min(out, left);
+        const std::uint64_t left = std::max<std::uint64_t>(1, limit > used ? limit - used : 0);
+        std::uint64_t& room = first ? own : above;
+        room = room == 0 ? left : std::min(room, left);
       }
+      first = false;
       if (group == group.root_path() || group.empty()) {
         break;
       }
       group = group.parent_path();
     }
   }
-  return out;
 }
 #endif
 
@@ -508,10 +514,20 @@ std::string format_size(std::uint64_t bytes) {
 }
 
 std::uint64_t available_memory() {
+  const MemoryRoom room = memory_room();
+  if (room.own == 0) {
+    return room.shared;
+  }
+  return room.shared == 0 ? room.own : std::min(room.shared, room.own);
+}
+
+MemoryRoom memory_room() {
+  MemoryRoom room;
 #ifdef _WIN32
   MEMORYSTATUSEX status{};
   status.dwLength = sizeof status;
-  return GlobalMemoryStatusEx(&status) ? static_cast<std::uint64_t>(status.ullAvailPhys) : 0;
+  room.shared = GlobalMemoryStatusEx(&status) ? static_cast<std::uint64_t>(status.ullAvailPhys) : 0;
+  return room;
 #elif defined(__APPLE__)
   // Match the native test runner's conservative headroom. Do not count
   // speculative pages twice (already free), or purgeable pages twice
@@ -523,18 +539,21 @@ std::uint64_t available_memory() {
   const long page_size = sysconf(_SC_PAGESIZE);
   if (page_size <= 0 || host_statistics64(host, HOST_VM_INFO64,
       reinterpret_cast<host_info64_t>(&stats), &count) != KERN_SUCCESS) {
-    return 1;
+    room.shared = 1;
+    return room;
   }
   unsigned pressure = 0;
   std::size_t size = sizeof pressure;
   const bool pressure_read = sysctlbyname("kern.memorystatus_vm_pressure_level", &pressure,
                                         &size, nullptr, 0) == 0 && size == sizeof pressure;
   if (pressure_read && (pressure & 4u) != 0) {
-    return 1;
+    room.shared = 1;
+    return room;
   }
   const std::uint64_t pages = static_cast<std::uint64_t>(stats.free_count) +
       (pressure_read && pressure == 1 ? static_cast<std::uint64_t>(stats.inactive_count) : 0);
-  return std::max<std::uint64_t>(1, pages * static_cast<std::uint64_t>(page_size));
+  room.shared = std::max<std::uint64_t>(1, pages * static_cast<std::uint64_t>(page_size));
+  return room;
 #else
   std::uint64_t out = 0;
 #ifdef __linux__
@@ -548,9 +567,10 @@ std::uint64_t available_memory() {
       break;
     }
   }
-  const std::uint64_t group = cgroup_available();
-  if (group > 0) {
-    out = out == 0 ? group : std::min(out, group);
+  std::uint64_t above = 0;
+  cgroup_available(room.own, above);
+  if (above > 0) {
+    out = out == 0 ? above : std::min(out, above);
   }
 #else
   // Half the physical memory where the free memory is not at hand.
@@ -560,7 +580,8 @@ std::uint64_t available_memory() {
     out = static_cast<std::uint64_t>(pages) * static_cast<std::uint64_t>(size) / 2;
   }
 #endif
-  return out;
+  room.shared = out;
+  return room;
 #endif
 }
 
@@ -688,11 +709,17 @@ std::map<std::string, std::uint64_t> read_file_peaks(const std::string& path) {
   return peaks;
 }
 
-bool may_start(int running, std::uint64_t available, std::uint64_t reserve, std::uint64_t expected) {
-  if (running <= 0 || reserve == 0 || available == 0) {
+bool may_start(int running, const MemoryRoom& room, std::uint64_t reserve, std::uint64_t expected) {
+  if (running <= 0 || reserve == 0) {
     return true;
   }
-  return available >= reserve && available - reserve >= expected;
+  if (room.own > 0 && room.own < expected) {
+    return false;
+  }
+  if (room.shared == 0) {
+    return true;
+  }
+  return room.shared >= reserve && room.shared - reserve >= expected;
 }
 
 std::vector<double> start_order(const std::vector<std::string>& keys, const std::vector<double>& weights,
@@ -752,9 +779,13 @@ void run_all(const std::vector<Command>& commands, const Settings& settings,
     std::stable_sort(order.begin(), order.end(),
                      [&sizes](std::size_t a, std::size_t b) { return sizes[a] > sizes[b]; });
   }
-  // Each child's time and peak, for the test runner's profiles of the files.
+  // Each child's time and peak, for the test runner's profiles of the files:
+  // appended as each child is reported, so that a test ended by its
+  // timeout still leaves the rows of the children that finished (mitcad#4837:
+  // the f3d.corpus_designs parts that ran into their TIMEOUT never got a
+  // history, and with none every child beside another was expected at the
+  // limit per child and held back by the memory gate on the cluster's nodes).
   const std::string record_path = keyed ? env("MITCAD_CORPUS_RECORD") : std::string();
-  std::string records;
   // The reserve of the runner's budget from the free memory (mitcad#872):
   // a child beside others starts only while the memory available exceeds
   // it by the child's expected peak (its file's last, else the limit).
@@ -767,6 +798,30 @@ void run_all(const std::vector<Command>& commands, const Settings& settings,
     return found != peaks.end() && found->second > 0 ? found->second : settings.memory;
   };
   std::size_t held_back = 0;
+  // A child the memory gate holds back is named once when it starts to
+  // wait and once when it starts (mitcad#4837): a test that runs into its
+  // timeout meanwhile has said why its children ran one after another.
+  const auto label = [&](std::size_t index) {
+    return keyed ? keys[index] : "child " + std::to_string(index + 1);
+  };
+  std::vector<std::chrono::steady_clock::time_point> waiting_since(commands.size());
+  std::vector<bool> waited(commands.size(), false);
+  std::vector<bool> recorded(commands.size(), false);
+  const auto record = [&](std::size_t index, const Outcome& outcome) {
+    if (record_path.empty() || recorded[index]) {
+      return;
+    }
+    recorded[index] = true;
+    std::string key = keys[index];
+    std::replace(key.begin(), key.end(), '\t', ' ');
+    std::replace(key.begin(), key.end(), '\n', ' ');
+    const bool ok = outcome.failure.empty() && outcome.exit_code == 0;
+    char numbers[64];
+    std::snprintf(numbers, sizeof numbers, "\t%.2f\t%llu\t", outcome.seconds,
+                  static_cast<unsigned long long>(outcome.peak_memory));
+    std::ofstream table(record_path, std::ios::app | std::ios::binary);
+    table << key + numbers + (ok ? "ok" : "failed") + "\n";
+  };
   std::vector<std::unique_ptr<Child>> children(commands.size());
   std::size_t next = 0;
   std::size_t reported = 0;
@@ -775,9 +830,32 @@ void run_all(const std::vector<Command>& commands, const Settings& settings,
   std::unique_lock<std::mutex> lock(runner.mutex);
   while (reported < commands.size()) {
     while (runner.running < jobs && next < commands.size()) {
-      if (reserve > 0 && !may_start(runner.running, available_memory(), reserve, expected(order[next]))) {
-        ++held_back;
-        break;
+      if (reserve > 0) {
+        const MemoryRoom room = memory_room();
+        const std::size_t candidate = order[next];
+        if (!may_start(runner.running, room, reserve, expected(candidate))) {
+          ++held_back;
+          if (!waited[candidate]) {
+            waited[candidate] = true;
+            waiting_since[candidate] = std::chrono::steady_clock::now();
+            const std::string own =
+                room.own > 0 ? ", " + format_size(room.own) + " left in the test's own memory limit" : std::string();
+            std::fprintf(stderr,
+                         "parallel run: %s waits for memory beside %d running: %s available beside a reserve of "
+                         "%s%s, its expected peak %s\n",
+                         label(candidate).c_str(), runner.running, format_size(room.shared).c_str(),
+                         format_size(reserve).c_str(), own.c_str(), format_size(expected(candidate)).c_str());
+            std::fflush(stderr);
+          }
+          break;
+        }
+        if (waited[candidate]) {
+          const double seconds =
+              std::chrono::duration<double>(std::chrono::steady_clock::now() - waiting_since[candidate]).count();
+          std::fprintf(stderr, "parallel run: %s starts after %.1f s of waiting for memory\n",
+                       label(candidate).c_str(), seconds);
+          std::fflush(stderr);
+        }
       }
       const std::size_t index = order[next++];
       children[index] = std::make_unique<Child>();
@@ -791,23 +869,24 @@ void run_all(const std::vector<Command>& commands, const Settings& settings,
         --runner.running;
       }
     }
+    // Each ended child's row as it ends, not when its turn to be reported
+    // comes (mitcad#4837): one that ended behind a longer one still running
+    // is in the record when the test's timeout ends that one.
+    for (std::size_t i = reported; i < commands.size(); ++i) {
+      if (children[i] && children[i]->done) {
+        record(i, children[i]->outcome);
+      }
+    }
     while (reported < commands.size() && children[reported] && children[reported]->done) {
       Child& child = *children[reported];
+      // Its row first, then its result: whatever ends the test after this
+      // child, the row is in the record.
+      record(reported, child.outcome);
       lock.unlock();
       if (child.reader.joinable()) {
         child.reader.join();
       }
       done(reported, child.outcome);
-      if (!record_path.empty()) {
-        std::string key = keys[reported];
-        std::replace(key.begin(), key.end(), '\t', ' ');
-        std::replace(key.begin(), key.end(), '\n', ' ');
-        const bool ok = child.outcome.failure.empty() && child.outcome.exit_code == 0;
-        char numbers[64];
-        std::snprintf(numbers, sizeof numbers, "\t%.2f\t%llu\t", child.outcome.seconds,
-                      static_cast<unsigned long long>(child.outcome.peak_memory));
-        records += key + numbers + (ok ? "ok" : "failed") + "\n";
-      }
       peak = std::max(peak, child.outcome.peak_memory);
       longest = std::max(longest, child.outcome.seconds);
       children[reported].reset();
@@ -823,10 +902,6 @@ void run_all(const std::vector<Command>& commands, const Settings& settings,
       if (held_back > 0) {
         std::fprintf(stderr, "parallel run: a start waited for memory %zu times (reserve %s)\n", held_back,
                      format_size(reserve).c_str());
-      }
-      if (!record_path.empty() && !records.empty()) {
-        std::ofstream table(record_path, std::ios::app | std::ios::binary);
-        table << records;
       }
       break;
     }

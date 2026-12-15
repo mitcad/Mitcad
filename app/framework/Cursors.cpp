@@ -22,6 +22,7 @@
 
 #include "Icons.hpp"
 #include "Theme.hpp"
+#include "view/PlaneAndConstructionColors.hpp"
 
 namespace mitcad {
 namespace {
@@ -103,7 +104,7 @@ void paintConstructionBadge(QPainter& painter, const Metrics& m, qreal unit) {
   for (const QLineF& dash : dashes) {
     painter.drawLine(dash);
   }
-  painter.setPen(QPen(viewColor(ColorRole::SketchConstruction, false), width - 2.0 * rim, Qt::SolidLine, Qt::FlatCap));
+  painter.setPen(QPen(constructionCurveColor(), width - 2.0 * rim, Qt::SolidLine, Qt::FlatCap));
   for (const QLineF& dash : dashes) {
     painter.drawLine(dash);
   }
@@ -236,7 +237,7 @@ QCursor precisionCursor(const QString& toolIcon, qreal dpr, bool snapping, bool 
                           .arg(dpr)
                           .arg(snapping ? 1 : 0)
                           .arg(highContrast ? 1 : 0)
-                          .arg(construction ? 1 : 0);
+                          .arg(construction ? constructionCurveColor().name() : QStringLiteral("0"));
   const auto cached = cache.constFind(key);
   if (cached != cache.cend()) {
     return cached.value();
@@ -494,7 +495,10 @@ void paintPointerBadges(QPainter& painter, const QPointF& hotSpot, const QString
   static const qreal scale = pointerScale();
   static QHash<QString, QPixmap> cache;
   const qreal dpr = painter.device() != nullptr ? painter.device()->devicePixelRatioF() : 1.0;
-  const QString key = QStringLiteral("%1|%2|%3").arg(toolIcon).arg(dpr).arg(construction ? 1 : 0);
+  const QString key = QStringLiteral("%1|%2|%3")
+                          .arg(toolIcon)
+                          .arg(dpr)
+                          .arg(construction ? constructionCurveColor().name() : QStringLiteral("0"));
   if (!cache.contains(key)) {
     cache.insert(key, pointerBadgesPixmap(toolIcon, dpr, scale, construction));
   }

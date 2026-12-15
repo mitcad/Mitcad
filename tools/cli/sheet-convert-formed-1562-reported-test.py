@@ -37,7 +37,9 @@ it by its own, copied into the work folder:
   a hundredth of a millimetre to a tenth wide beside it. It is refused,
   naming a face cut off square beside a flat face (before mitcad#4602 the
   refusal named the bend's cylinder, which is not the strip for that
-  reason);
+  reason). The refusal stays (mitcad#4668): a sheet's edges are square to
+  its faces, and its Flat Pattern cannot develop an end bevelled through
+  the thickness;
 - the chute's flat blank (a DXF): its outline on layer 0 left open at one
   corner by 1.04e-5 mm, nine holes on IV_OUTER_PROFILE, four bend lines on
   IV_BEND_DOWN. Inserted on the outline's and the holes' layers, it is one
@@ -215,10 +217,24 @@ def convert(options, tag, part, rules):
     script = os.path.join(options.work, f"{tag}-convert.json")
     with open(script, "w", encoding="utf-8") as out:
         json.dump(steps, out, indent=1)
+    query = os.path.join(options.work, f"{tag}-state-query.json")
+    with open(query, "w", encoding="utf-8") as out:
+        json.dump({"query": "sheet_state", "body": body}, out)
+    answer = os.path.join(options.work, f"{tag}-state.json")
     cli([options.cli, "run", script, "--open", stored,
-         "--save", os.path.join(options.work, f"{tag}-converted.mitcad")],
+         "--save", os.path.join(options.work, f"{tag}-converted.mitcad"),
+         "--query", query, answer],
         f"the {tag}'s conversion picked on {face}")
     print(f"ok   {tag}: converted from {face} (t {thickness}, r {radius}, K {k}), Flat Pattern valid")
+    # The part's own bends' inside radii, beside the rules' (mitcad#4595: the
+    # leg's rules take the thickness, as the other parts have it; a
+    # converted bend keeps the body's own radius, so this only informs).
+    with open(answer, encoding="utf-8") as f:
+        state = json.load(f)
+    own = sorted({round(b["radius"], 4) for b in state.get("bends", []) if "radius" in b})
+    agree = all(abs(r - radius) <= 1e-3 for r in own)
+    print(f"     {tag}: its own bends' inside radii {own} mm, the rules' {radius} mm"
+          f"{'' if agree else ' (they differ)'}")
 
 
 def regions(options, dxf, layers, what):

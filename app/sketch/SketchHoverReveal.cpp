@@ -6,6 +6,8 @@
 // And the step list's reveal of a hidden constraint (mitcad#3647).
 #include "SketchController.hpp"
 
+#include <algorithm>
+
 #include <QDebug>
 #include <QtLogging>
 
@@ -24,16 +26,26 @@ void SketchController::followReveal() {
   // or value under the pointer is no rest on the curve or point it lies
   // over, which the view's pick hovers there (mitcad#3707): that one takes
   // over only once the pointer rests on it away from them.
-  const bool geometry = !m_hover.isEmpty() && !m_tool && !m_pressed && !m_dragging && !m_paused &&
-                        !onRevealedAnnotation() &&
+  // A crowded row's compact mark under the pointer (mitcad#4575) is a rest
+  // on its row's point or curve that also reveals the row's symbols, until
+  // they are all shown.
+  const bool idle = !m_tool && !m_pressed && !m_dragging && !m_paused;
+  const bool mark = idle && !m_pointerOut && !m_pointerRow.isEmpty() &&
+                    !std::all_of(m_pointerRowMembers.begin(), m_pointerRowMembers.end(),
+                                 [this](const QString& id) { return annotationRevealed(id); });
+  const bool geometry = !mark && !m_hover.isEmpty() && idle && !onRevealedAnnotation() &&
                         (m_model.curve(m_hover) != nullptr || m_model.point(m_hover) != nullptr);
-  if (geometry && m_hover != m_revealed) {
-    if (m_hover != m_revealCandidate || !m_revealTimer.isActive()) {
-      m_revealCandidate = m_hover;
+  const QString candidate = mark ? m_pointerRow : geometry && m_hover != m_revealed ? m_hover : QString();
+  const QStringList candidateMembers = mark ? m_pointerRowMembers : QStringList();
+  if (!candidate.isEmpty()) {
+    if (candidate != m_revealCandidate || candidateMembers != m_revealCandidateMembers || !m_revealTimer.isActive()) {
+      m_revealCandidate = candidate;
+      m_revealCandidateMembers = candidateMembers;
       m_revealTimer.start();
     }
   } else {
     m_revealCandidate.clear();
+    m_revealCandidateMembers.clear();
     m_revealTimer.stop();
   }
   if (m_revealed.isEmpty()) {
@@ -60,15 +72,28 @@ bool SketchController::onRevealedAnnotation() const {
 void SketchController::revealAtRest() {
   // Not while the pointer is on a revealed symbol or value, whatever the
   // view hovers under it (mitcad#3707).
-  if (!isActive() || m_revealCandidate.isEmpty() || m_revealCandidate != m_hover || m_tool || m_pressed ||
-      m_dragging || m_paused || onRevealedAnnotation()) {
+  if (!isActive() || m_revealCandidate.isEmpty() || m_tool || m_pressed || m_dragging || m_paused) {
+    return;
+  }
+  // A rest on a crowded row's compact mark (mitcad#4575): still on it.
+  const QStringList members = m_revealCandidateMembers;
+  if (members.isEmpty() ? m_revealCandidate != m_hover || onRevealedAnnotation()
+                        : m_pointerOut || m_pointerRow != m_revealCandidate || m_pointerRowMembers != members) {
     return;
   }
   const QString entity = m_revealCandidate;
   m_revealCandidate.clear();
+  m_revealCandidateMembers.clear();
   m_revealLinger.stop();
   m_revealed = entity;
   m_revealedIds = relatedAnnotations(m_model, entity);
+  if (!members.isEmpty()) {
+    // Its row's symbols, also those of another point at the same place.
+    for (const QString& id : members) {
+      m_revealedIds.insert(id);
+    }
+    qDebug().noquote() << QStringLiteral("Sketch compact row of %1 unfolded: %2").arg(entity, members.join(QLatin1Char(' ')));
+  }
   // For UI tests: what the rest shows, and which of it Show dimensions or
   // Show constraints hides.
   const QStringList constraints = relatedConstraintIds(m_model, entity, m_revealedIds);
@@ -96,6 +121,7 @@ void SketchController::revealAtRest() {
 void SketchController::clearReveal(const QString& why) {
   m_revealTimer.stop();
   m_revealCandidate.clear();
+  m_revealCandidateMembers.clear();
   m_revealLinger.stop();
   if (m_revealed.isEmpty()) {
     return;

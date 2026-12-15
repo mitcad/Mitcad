@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: MIT
+# Sheet Cut, Type Profiles, on two faces (mitcad#4772, GitHub #1634;
+# app/COMMANDS.md "Sheet Cut on two faces from a parallel sketch"), on
+# sheet-cut-two-faces.json: the U-channel F3.b0 with the flanges F4 (wall
+# x=8..10) and F5 (wall x=-35..-33), t = 2, r = 3, K = 0.3, 3702.6548 mm3;
+# the sketch F7 on the plane Plane1 between the walls (x=-12.5) with a
+# 10 x 3 rectangle that crosses each wall's tangent line into its bend.
+#   1. Sheet Cut: the newest profile taken, the two flange walls picked as
+#      the Face, their two bends as Across Bends; the preview, OK adds
+#      SheetCut1 (F8): each wall loses 3 x 7 x 2 = 42 mm3 and its bend
+#      3 x 8 x 3/3.6 = 20 mm3 (124 mm3 in all); the Flat Pattern stays
+#      valid.
+#   2. SheetCut1 opens for an edit with its two faces and its two bends;
+#      the preview is ok; Escape leaves it as it was.
+# Run by tools/ui-sheet-cut-two-faces-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+
+# 1. Sheet Cut of the mid-plane sketch on both walls.
+mark
+command sheet.cut
+wait-log '^Command Sheet Cut started' 30
+wait-log '^Sheet Cut Profiles: 1 profile' 30
+wait-idle
+expect-choice-text cut_type '^Profiles$'
+mark
+click-logged '^Panel Sheet Cut input stationary at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F3[.]b0/F4:sheet_(front|back)[(]0[)] at '
+wait-log '^Sheet Cut Face: 1 face' 30
+click-pick 'face F3[.]b0/F5:sheet_(front|back)[(]0[)] at '
+wait-log '^Sheet Cut Face: 2 faces' 30
+wait-idle
+mark
+click-logged '^Panel Sheet Cut input bends at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F3[.]b0/F4:sheet_bend_(front|back)[(]0[)] at '
+wait-log '^Sheet Cut Across Bends: 1 face' 30
+click-pick 'face F3[.]b0/F5:sheet_bend_(front|back)[(]0[)] at '
+wait-log '^Sheet Cut Across Bends: 2 faces' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+screenshot '${MITCAD_TEST_WORK}/sheet-cut-two-faces-preview.png'
+mark
+button '^OK$'
+wait-log '^Added Sheet Cut as F8$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-bodies 1 3578.654824574367
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.stationary.feature' '^F(4|5)$'
+expect-model-text '{"query":"feature","uid":"F8"}' 'def.second_stationary.feature' '^F(4|5)$'
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"flat_pattern","body":"F3.b0"}' 'status' '^valid$'
+
+# 2. SheetCut1 opens with its two faces and its two bends.
+mark
+dblclick-logged '^Timeline SheetCut1 at '
+wait-log '^Editing F8 with Sheet Cut$' 30
+wait-log '^Sheet Cut Face: 2 faces' 30
+wait-log '^Sheet Cut Across Bends: 2 faces' 30
+wait-log '^Preview Sheet Cut: ok' 60
+wait-idle 60
+expect-choice-text cut_type '^Profiles$'
+mark
+key Escape
+wait-log '^Command Sheet Cut cancelled' 30
+wait-idle 60
+expect-model-bodies 1 3578.654824574367
+expect-never 'Failed features: [^n]'
+expect-never 'TestDriver: FAIL'

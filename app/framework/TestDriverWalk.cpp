@@ -3,7 +3,7 @@
 // closed again (walk-commands), every menu of the window filled
 // (walk-menus), and the context menu of every row of the window's lists and
 // trees opened and closed (walk-context-menus): the command walk, a command
-// smoke test (tools/ui-command-walk-test.sh, mitcad#2793) that records every
+// smoke test (tools/ui-command-walk.sh, mitcad#2793) that records every
 // translation lookup it makes (MITCAD_RECORD_LOOKUPS, mitcad#2755). With
 // MITCAD_LOG_UNTRANSLATED=1 in another language, the texts the filled menus
 // show that no catalogue translated are logged (the languages' start tests,

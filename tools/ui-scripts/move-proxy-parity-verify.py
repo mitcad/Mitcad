@@ -53,8 +53,10 @@ def scalar(expression):
 
 if case == "body-arrow":
     assert feature["type"] == "move" and feature["bodies"] == ["F2.b0"]
-    assert transform["type"] == "free"
-    committed = float(transform["matrix"][0][3])
+    # Free Move keeps its values as written (mitcad#4583); its X Distance
+    # is the drag along X.
+    assert transform["type"] == "free_values"
+    committed = scalar(transform["x"])
 elif case == "point-arrow":
     assert feature["type"] == "move_occurrence" and feature["occurrences"] == ["O2"]
     assert transform["type"] == "point_to_position" and transform["point_occurrence"] == "O2"

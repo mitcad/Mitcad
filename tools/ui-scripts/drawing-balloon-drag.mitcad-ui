@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: MIT
+# A balloon dragged around a view crowded with occurrences and leaders
+# (mitcad#4620, cloud report 1787) on drawing-balloon-drag.json: twelve
+# occurrences of four blocks in a top view, a Bill of Materials with a
+# balloon on each of its four rows (annotation 1, balloons 2 to 5). Balloon
+# 3 is pressed on its number and dragged (the logs: app/COMMANDS-2.md
+# "Times to the screen and the drag preview's test", mitcad#4659).
+#   1. Held at three places past the other balloons and their leaders: at
+#      each the sheet shows its preview, its number there and its leader
+#      from its anchor, which stays; nothing is committed while the button
+#      is held. Released: drawn as the last preview showed it.
+#   2. Undo: back where it was, in one step.
+#   3. Dragged again and Esc pressed with the button held: the drag ends,
+#      the balloon where it was; the release moves nothing and Esc leaves
+#      the selection alone.
+#   4. Snap to Grid on: the preview at its snap, the drop as it showed.
+#      Shift held to the release: at the pointer, as its preview.
+#   5. Zoomed in: a drag's preview and its drop alike.
+# Run by tools/ui-drawing-balloon-drag-test.sh.
+wait-idle
+mark
+workspace DRAWING
+wait-log '^Workspace DRAWING: opened D1$'
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing balloon 5: number [1-4] at '
+wait-idle
+capture number '^Drawing balloon 3: number ([1-4]) at '
+capture before '^Drawing balloon 3: number [1-4] at ([0-9.]+,[0-9.]+), leader to '
+capture bx '^Drawing balloon 3: number [1-4] at ([0-9.]+),'
+capture by '^Drawing balloon 3: number [1-4] at [0-9.]+,([0-9.]+),'
+capture tip '^Drawing balloon 3: number [1-4] at [0-9.]+,[0-9.]+, leader to ([0-9.]+,[0-9.]+)$'
+
+# 1. Held at three places, then released at the last.
+mark
+drawing-sheet-pointer press ${bx} ${by}
+drawing-sheet-pointer move 60 100
+wait-log '^Drawing balloon 3 drag preview: number ${number} at (59|60)[.][0-9]+,(99|100)[.][0-9]+ moved by [-0-9.]+,[-0-9.]+ at the pointer, leader from its anchor$'
+drawing-sheet-pointer move 80 230
+wait-log '^Drawing balloon 3 drag preview: number ${number} at (79|80)[.][0-9]+,(229|230)[.][0-9]+ moved by [-0-9.]+,[-0-9.]+ at the pointer, leader from its anchor$'
+drawing-sheet-pointer move 250 110
+wait-log '^Drawing balloon 3 drag preview: number ${number} at (249|250)[.][0-9]+,(109|110)[.][0-9]+ moved by [-0-9.]+,[-0-9.]+ at the pointer, leader from its anchor$'
+wait-idle
+capture held '^Drawing balloon 3 drag preview: number [1-4] at ([0-9.]+,[0-9.]+) moved by '
+expect-no-log '^Drawing annotation 3 dragged by '
+expect-no-log '^Drawing command: '
+drawing-sheet-pointer release 250 110
+wait-log '^Drawing annotation 3 dragged by '
+wait-log '^Drawing balloon 3: number ${number} at ${held:re}, leader to ${tip:re}$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. Undo: where it was.
+mark
+key ctrl+z
+wait-log '^Drawing balloon 3: number ${number} at ${before:re}, leader to ${tip:re}$'
+wait-idle
+
+# 3. Esc with the button held: back, nothing moved.
+mark
+drawing-sheet-pointer press ${bx} ${by}
+drawing-sheet-pointer move 250 150
+wait-log '^Drawing balloon 3 drag preview: number ${number} at (249|250)[.][0-9]+,(149|150)[.][0-9]+ moved by '
+wait-idle
+key Escape
+wait-log '^Drawing drag canceled [(]Esc[)]: annotation 3$'
+drawing-sheet-pointer move 255 155
+drawing-sheet-pointer release 255 155
+wait-idle
+sleep 300
+expect-no-log '^Drawing annotation 3 dragged by '
+expect-no-log '^Drawing command: '
+expect-no-log '^Drawing selection cleared'
+expect-no-log '^Drawing balloon 3: '
+
+# 4. Snap to Grid: at its snap; then Shift held, at the pointer.
+mark
+model-command '{"cmd":"edit_drawing","drawing":"D1","grid":5,"snap_grid":true}'
+wait-log '^Drawing grid shown: 5 mm$'
+wait-idle
+mark
+drawing-sheet-pointer press ${bx} ${by}
+drawing-sheet-pointer move 241.3 101.7
+wait-log '^Drawing balloon 3 drag preview: number ${number} at [0-9.]+,[0-9.]+ moved by [-0-9.]+,[-0-9.]+ at its snap, leader from its anchor$'
+wait-idle
+capture snapped '^Drawing balloon 3 drag preview: number [1-4] at ([0-9.]+,[0-9.]+) moved by '
+drawing-sheet-pointer release 241.3 101.7
+wait-log '^Drawing annotation 3 dragged by '
+wait-log '^Drawing balloon 3: number ${number} at ${snapped:re}, leader to ${tip:re}$'
+wait-idle
+capture gx '^Drawing balloon 3: number [1-4] at ([0-9.]+),'
+capture gy '^Drawing balloon 3: number [1-4] at [0-9.]+,([0-9.]+),'
+mark
+drawing-sheet-pointer press ${gx} ${gy}
+drawing-sheet-pointer move 121.3 241.7 shift
+wait-log '^Drawing balloon 3 drag preview: number ${number} at (120|121)[.][0-9]+,(241|242)[.][0-9]+ moved by [-0-9.]+,[-0-9.]+ at the pointer, leader from its anchor$'
+wait-idle
+capture free '^Drawing balloon 3 drag preview: number [1-4] at ([0-9.]+,[0-9.]+) moved by '
+drawing-sheet-pointer release 121.3 241.7 shift
+wait-log '^Drawing annotation 3 dragged by '
+wait-log '^Drawing balloon 3: number ${number} at ${free:re}, leader to ${tip:re}$'
+wait-idle
+capture zx '^Drawing balloon 3: number [1-4] at ([0-9.]+),'
+capture zy '^Drawing balloon 3: number [1-4] at [0-9.]+,([0-9.]+),'
+
+# 5. Zoomed in about the balloon (four notches of the wheel): its preview
+#    and its drop alike.
+mark
+model-command '{"cmd":"edit_drawing","drawing":"D1","snap_grid":false}'
+wait-log '^Drawing grid hidden$'
+wait-idle
+drawing-sheet-wheel ${zx} ${zy} 1 4
+wait-idle
+sleep 300
+mark
+drawing-sheet-pointer press ${zx} ${zy}
+drawing-sheet-pointer move 135.4 228.6
+wait-log '^Drawing balloon 3 drag preview: number ${number} at 13[45][.][0-9]+,22[89][.][0-9]+ moved by [-0-9.]+,[-0-9.]+ at the pointer, leader from its anchor$'
+wait-idle
+capture zoomed '^Drawing balloon 3 drag preview: number [1-4] at ([0-9.]+,[0-9.]+) moved by '
+drawing-sheet-pointer release 135.4 228.6
+wait-log '^Drawing balloon 3: number ${number} at ${zoomed:re}, leader to ${tip:re}$'
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

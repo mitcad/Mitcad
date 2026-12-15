@@ -1,0 +1,155 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the walk past an end at a vertex where a contact lost its face
+goes on only twice the ball's radius past the spine's end (mitcad#4024).
+
+The case: a tube's arm (radius 13) whose end circle is rounded with 0.5,
+where a web 1.5 thick joins the arm along a line tangent to its cylinder;
+the web's hypotenuse face (a plane at 45 degrees) ends in a needle on the
+end circle. The circle's rounding is analytic up to where its contact on
+the cylinder crosses the hypotenuse face's edge (0.5 short of the vertex
+at the needle); there the contact has no face beyond, and the last piece
+rolls on over the cylinder's surface unbounded (ChFi3d_BuildPlane, intl
+5) past the spine's end. Its target was the spine's last parameter plus
+its absolute value (OCCT's), so the walk went on half a turn round the
+cylinder, 1664 points, over the piece made before, to the seam of the
+unbounded copy, an edge the solid does not hold: SearchFace raised
+NCollection_IndexedDataMap::FindFromKey and the stripe failed with no
+place named.
+
+- ChFi3d_Builder::ComputeData: for a constant or variable rounding
+  (ChFiDS_FilSpine) walked forwards past such an end (intl 5), the target
+  is at most the spine's end plus twice the largest radius: the faces at
+  the end cut the blend there. The case's walk now ends 1 past the vertex
+  in 62 points; the stripe is made and the fillet fails at the corner at
+  the needle's vertex (a faulty vertex, the more-than-three corner: the
+  cylinder is met twice round that vertex), not with an exception.
+- Traces (MITCAD_TRACE_FILLET_WALK, port patch 2141): a stripe's
+  exception with its stack where ddebugtraces asks for one; each failed
+  stripe's failure kind; BRepBlend_Walking::PerformFirstSection's root,
+  its reframing on each side and the first surface's bounds; a piece's
+  start points from the starts it is walked from (pp1, pp2; Soldep there
+  was the walk before's); with MITCAD_TRACE_FILLET_POINTS set too, 40
+  points of each walk.
+
+The design's rounding (mitcad#4024's Fillet2) is not made yet: its corners
+at the web's two needle tips need a construction OCCT does not have (the
+roundings ending where they leave their faces, the gap closed by an
+n-sided patch). The test: third_party/vcpkg-ports/docs/
+opencascade-patch-tests.md, section 4024.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+index 2d7d3f08..24736415 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+@@ -49,6 +49,7 @@
+ #include <BlendFunc_ConstRad.hxx>
+ #include <OSD_Environment.hxx>
+ #include <cstdio>
++#include <cstdlib>
+ #include <BRepAdaptor_Curve2d.hxx>
+ #include <BRep_Tool.hxx>
+ #include <TopoDS_Edge.hxx>
+@@ -717,6 +718,15 @@ bool BRepBlend_Walking::PerformFirstSection(Blend_Function&    Func,
+     w2 = solrst2(2);
+   }
+ 
++  if (std::getenv("MITCAD_TRACE_FILLET_WALK") != nullptr)
++  {
++    std::fprintf(stderr,
++                 "fillet walk: first section at %g from (%g %g %g %g): root (%g %g %g %g) still %d; "
++                 "reframed %d %d (w %g %g), bounds S1 u %g %g v %g %g\n",
++                 Pdep, ParDep(1), ParDep(2), ParDep(3), ParDep(4), sol(1), sol(2), sol(3), sol(4),
++                 int(aStillStart), int(recad1), int(recad2), w1, w2, infbound(1), supbound(1),
++                 infbound(2), supbound(2));
++  }
+   if (!recad1 && !recad2)
+   {
+     return false;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 90c7bb28..f138ebc5 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -9575,6 +9575,13 @@ void ChFi3d_Builder::Compute()
+   myStripeFailed.Clear();
+   myStripeFailure.Clear();
+   const auto noteFailure = [this](const occ::handle<ChFiDS_Stripe>& S, const FailureKind K) {
++    if (std::getenv("MITCAD_TRACE_FILLET_WALK") != nullptr)
++    {
++      std::fprintf(stderr, "fillet walk: stripe of %d edges from (%f %f %f) fails, kind %d\n",
++                   S->Spine()->NbEdges(), BRep_Tool::Pnt(S->Spine()->FirstVertex()).X(),
++                   BRep_Tool::Pnt(S->Spine()->FirstVertex()).Y(), BRep_Tool::Pnt(S->Spine()->FirstVertex()).Z(),
++                   int(K));
++    }
+     NCollection_List<int>::Iterator itK(myStripeFailure);
+     for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(myStripeFailed); itS.More();
+          itS.Next(), itK.Next())
+@@ -9681,6 +9688,11 @@ void ChFi3d_Builder::Compute()
+                      typeid(anException).name(),
+                      anException.what(),
+                      int(itel.Value()->Spine()->ErrorStatus()));
++        // (Its stack, where ddebugtraces asked for one: mitcad#4024.)
++        if (anException.GetStackString() != nullptr)
++        {
++          std::fprintf(stderr, "fillet walk: raised at:\n%s\n", anException.GetStackString());
++        }
+       }
+       badstripes.Append(itel.Value());
+       done = true;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 584172ef..2dcfb118 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -8961,8 +8961,11 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+       const occ::handle<Adaptor3d_TopolTool>& aTT2 = It2; // to avoid ambiguity
+       if (ChFi3d_TracingWalkOnSpine())
+       {
+-        const gp_Pnt aQ1 = HS1->Value(Soldep(1), Soldep(2));
+-        const gp_Pnt aQ2 = HS2->Value(Soldep(3), Soldep(4));
++        // (The start each side's walk starts from, pp1 and pp2: Soldep is
++        // the last walk's until CallPerformSurf sets it from them,
++        // mitcad#4024.)
++        const gp_Pnt aQ1 = HS1->Value(pp1.X(), pp1.Y());
++        const gp_Pnt aQ2 = HS2->Value(pp2.X(), pp2.Y());
+         std::fprintf(stderr,
+                      "fillet walk: piece %s from w %.9g to %.9g (inside %d, intf %d, intl %d, reframe %d %d, "
+                      "obstacles %d %d) from (%.6f %.6f %.6f) and (%.6f %.6f %.6f)\n",
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 2bf4d4e6..5c706716 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -2948,6 +2948,16 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+     {
+       Target = Last;
+     }
++    // (mitcad#4024) Past an end at a vertex where a contact lost its face,
++    // the ball rolls on over the face's surface unbounded (ChFi3d_BuildPlane):
++    // the walk goes on past the spine's end only as far as the ball's size,
++    // where the faces at the end cut it, not round a closed surface over the
++    // pieces made before.
++    const occ::handle<ChFiDS_FilSpine> aFilSpine = occ::down_cast<ChFiDS_FilSpine>(Spine);
++    if (intl >= 5 && !aFilSpine.IsNull())
++    {
++      Target = std::min(Target, SpLast + 2. * aFilSpine->MaxRadFromSeqAndLaws());
++    }
+   }
+ 
+   // In case if the singularity is pre-determined,
+@@ -3304,6 +3314,16 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+                  aE.PointOnS1().X(), aE.PointOnS1().Y(), aE.PointOnS1().Z(), aE.PointOnS2().X(),
+                  aE.PointOnS2().Y(), aE.PointOnS2().Z(), Lin->EndPointOnFirst().NbPointOnRst(),
+                  Lin->EndPointOnSecond().NbPointOnRst());
++    if (std::getenv("MITCAD_TRACE_FILLET_POINTS") != nullptr)
++    {
++      for (int i = 1; i <= Nbpnt; i += std::max(1, Nbpnt / 40))
++      {
++        const Blend_Point& aP = Lin->Point(i);
++        std::fprintf(stderr, "fillet walk:   point %d w %.9g (%.6f %.6f %.6f) (%.6f %.6f %.6f)\n", i,
++                     aP.Parameter(), aP.PointOnS1().X(), aP.PointOnS1().Y(), aP.PointOnS1().Z(),
++                     aP.PointOnS2().X(), aP.PointOnS2().Y(), aP.PointOnS2().Z());
++      }
++    }
+   }
+   Gd1 = Gd2 = Gf1 = Gf2 = false;
+ 

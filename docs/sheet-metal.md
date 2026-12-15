@@ -545,8 +545,11 @@ reopen).
 regions, a stationary panel and the bends opened to interpret that sketch.
 It can run on an explicitly unfolded body or internally open selected bends,
 cut the developed material, then restore the input open/folded configuration.
-The sketch plane must coincide with the selected developed panel plane within
-tolerance; it is not arbitrarily projected through unrelated folded panels.
+The sketch plane must be parallel to the selected panel: on one of its surfaces
+or at any offset from it (mitcad#4772); its profiles are projected along the
+panel's normal into that panel's developed plane only, not through unrelated
+folded panels. A second selected panel parallel to the first (a channel's other
+flange) is cut from the same profiles in its own developed plane.
 Split its boundary across panel and bend charts, subtract through `q`, and
 reconstruct all affected surfaces and wall faces. No radius adjustment or
 clipping of a sketch to the nearest planar face may stand in for this operation.
@@ -1201,6 +1204,28 @@ Decisions made while closing the import gaps of mitcad#211:
   the flat pattern its outline, opened and folded back;
   `sheet_fold_oblique_polygon`: a reported seven-sided panel folded at 40
   and 90 degrees with the line past both edges it crosses, the same.
+- **Fold lines ending on relief notches (mitcad#4595).** A blank's bend
+  lines end on its relief notches, and past such an end other walls of the
+  blank often lie within the bend's reach (the next wall beyond a corner
+  notch, a wall beside a slot). The strip, the moving panel and the
+  stationary cut of an end that reaches the outline ran on over the whole
+  panel, so those walls were cut into the bend. Now the bend runs on past
+  the end only as far as the outline closes across it (the end's own
+  oblique or kinked edges), its extent stopping halfway to where material
+  comes into its reach again; where the material within reach runs on and
+  meets material across the line's continuation first, the bend ends at
+  the end of the line, torn from that material by a slit the tear
+  clearance wide (as a Tear relief, mitcad#4052). The material past the
+  bend's extent goes with the side it is joined to: the moving tool takes
+  all of it and its regions that do not reach the bend's moving tangent
+  line stay with the stationary panel; material joined to both sides around
+  the end is refused in words. Unchanged when the bend runs on as the
+  panel's (mitcad#1424). A line with no material of the panel on one side
+  (along an edge of the face, such as the seam of two Face regions the bend
+  lines divide) is refused naming the Bend Line and the missing side.
+  `core/model/src/sheet/folded/fold_ends.rs`; CLI `sheet_fold_bend_ends`
+  and `cli.sheet_fold_1562_blank_reported` (the reported blank folded along
+  each bend line and along all four, its Flat Pattern the blank).
 - **Flanges on edges with oblique sides (mitcad#1576).** A flange set back
   into its panel (Inside, Outside, Bend Line, the side tangent) cut the
   panel with a rectangle over the selected boundary only. Where a side met
@@ -1424,7 +1449,17 @@ sheets unfold, refold and have a Flat Pattern:
   across a bend at a slant first, or a hole cut straight through a bend
   along one panel's normal and on into the next panel, whose walls there
   lean off square to it, mitcad#4602), else a bend whose cylinder is not
-  its strip (a cut-out reaching its edges). CLI
+  its strip (a cut-out reaching its edges). Ends leaning more than 5
+  degrees stay refused (decided in mitcad#4668 on GitHub #1562's leg,
+  sawn on one plane 12.5 degrees off square across both flanges and the
+  bend): a sheet's side faces are its charts' regions swept through the
+  thickness (see Normal cuts), a cut with walls that are not normal is
+  only a `Straight` overlay on the solid, which the Flat Pattern refuses,
+  and cutting the end square would leave the sheet a wedge up to `t tan
+  a` (0.22 `t` there) short of the body. Taking such ends would need
+  sheets whose edge faces keep an angle through the thickness, on the
+  panels and across the bends, and a Flat Pattern that develops them: a
+  feature of its own, not a wider limit. CLI
   `sheet_convert_formed_trimmed` and `sheet_convert_formed_hem`,
   `cli.sheet_convert_formed_1329_reported` on GitHub #1329's four
   parts, and `cli.sheet_convert_formed_1562_reported` on GitHub #1562's

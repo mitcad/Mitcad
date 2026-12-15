@@ -61,7 +61,11 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
 // None unless the result is their union: one valid piece of both, no
 // material in common, the volumes added up (within 1e-6). The one piece's
 // source is the body (target 0). A pattern built once glues its copies of
-// added material onto the body this way.
-std::optional<BooleanResult> glued_join(const Shape& body, const Shape& tool);
+// added material onto the body this way. `apart` tells that the caller
+// knows by construction that the two hold no material in common (a
+// knurl's band in the ring its cut emptied, checked by the cut's volume):
+// the search for a ball inside both is left out (mitcad#4861: 1.3-1.5 s
+// on a band of 8318 faces); the volumes must still add up.
+std::optional<BooleanResult> glued_join(const Shape& body, const Shape& tool, bool apart = false);
 
 } // namespace mitcad::geometry

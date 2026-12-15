@@ -99,12 +99,12 @@ wait-log '^Mount list row Joint: .* hovered$' 30
 expect-timeline-hover ${joint}
 
 # 3. The joint's row: the warning, Continue, the joint's own panel; Esc
-#    takes the dissolve back.
+#    takes the dissolve back. On macOS, match the message body.
 mark
 click-row timelineMountList 0
 wait-log '^Mount list row Joint: .* clicked$' 30
 wait-log '^Edit .* on its own: dissolve the mount of Bracket[?]$' 30
-focus-dialog '^Edit on Its Own$'
+focus-dialog '^Edit on Its Own$|^Edit Bracket on Upright on its own[?]$'
 button '^Continue$'
 wait-log '^Mount of Bracket dissolved; editing ' 30
 wait-log '^Editing F[0-9]+ with (?!Mount Component)' 30
@@ -127,7 +127,7 @@ hover-logged '^Timeline mount Bracket at '
 wait-log '^Mount list shown for Mount Bracket: ' 30
 mark
 click-row timelineMountList 0
-focus-dialog '^Edit on Its Own$'
+focus-dialog '^Edit on Its Own$|^Edit Bracket on Upright on its own[?]$'
 button '^Continue$'
 wait-log '^Timeline mounts: none$' 30
 wait-log '^Editing F[0-9]+ with (?!Mount Component)' 30

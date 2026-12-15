@@ -107,9 +107,20 @@ fn close(a: f64, b: f64) -> bool {
 /// `outline`) and a circle of diameter 20 about the middle of its right
 /// edge, half on the face; the circle's id.
 fn circle_across_the_edge(doc: &mut Document<MockKernel>, outline: bool) -> String {
+    circle_across_the_edge_as(doc, outline, false)
+}
+
+/// [`circle_across_the_edge`], the outline's curves construction geometry
+/// when `construction` (`project_face_construction`, mitcad#4700).
+fn circle_across_the_edge_as(
+    doc: &mut Document<MockKernel>,
+    outline: bool,
+    construction: bool,
+) -> String {
     command(
         doc,
-        json!({"cmd": "sketch.create", "plane": {"face": FACE}, "project_face": outline}),
+        json!({"cmd": "sketch.create", "plane": {"face": FACE}, "project_face": outline,
+               "project_face_construction": construction}),
     );
     command(
         doc,
@@ -194,25 +205,66 @@ fn an_outline_the_user_projected_still_splits_the_circle() {
     assert!(disc(&s, &circle).is_none(), "{s}");
 }
 
+/// The outline's lines and whether each is construction geometry.
+fn outline_lines(s: &Value) -> Vec<bool> {
+    s["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["type"] == "line")
+        .map(|e| e["construction"] == true)
+        .collect()
+}
+
+/// Both curve types of the outline (mitcad#4700): normal and construction
+/// outlines are saved with their mark and their type, read again as they
+/// were, and leave the circle one disc with the face's leftover beside it.
 #[test]
 fn the_automatic_outline_is_saved_and_read_again() {
-    let mut doc = block();
-    let circle = circle_across_the_edge(&mut doc, true);
-    let s = sketch(&doc, "F3");
-    let projections = s["projections"].as_array().unwrap();
-    assert_eq!(projections.len(), 1, "{s}");
-    assert_eq!(projections[0]["automatic"], true, "{s}");
-    let saved = doc.to_json();
-    let file: Value = serde_json::from_str(&saved).unwrap();
-    assert!(file.to_string().contains("\"automatic\":true"), "{saved}");
-    let mut loaded = Document::from_json(&saved, block_kernel()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    // A design read is evaluated by its first recompute.
-    loaded.recompute();
-    let s = sketch(&loaded, "F3");
-    assert_eq!(s["projections"][0]["automatic"], true, "{s}");
-    assert!(disc(&s, &circle).is_some(), "{s}");
-    assert_eq!(regions(&s).len(), 2, "{s}");
+    for construction in [false, true] {
+        let mut doc = block();
+        let circle = circle_across_the_edge_as(&mut doc, true, construction);
+        let s = sketch(&doc, "F3");
+        let projections = s["projections"].as_array().unwrap();
+        assert_eq!(projections.len(), 1, "{construction}: {s}");
+        assert_eq!(projections[0]["automatic"], true, "{construction}: {s}");
+        let lines = outline_lines(&s);
+        assert_eq!(lines.len(), 4, "{construction}: {s}");
+        assert!(
+            lines.iter().all(|c| *c == construction),
+            "{construction}: {s}"
+        );
+        // Its points stay points, never construction geometry.
+        assert!(
+            s["entities"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|e| e["type"] == "point")
+                .all(|p| p["construction"] != true),
+            "{construction}: {s}"
+        );
+        let saved = doc.to_json();
+        let file: Value = serde_json::from_str(&saved).unwrap();
+        assert!(file.to_string().contains("\"automatic\":true"), "{saved}");
+        let mut loaded = Document::from_json(&saved, block_kernel()).unwrap();
+        assert_eq!(loaded.to_json(), saved);
+        // A design read is evaluated by its first recompute.
+        loaded.recompute();
+        let s = sketch(&loaded, "F3");
+        assert_eq!(
+            s["projections"][0]["automatic"], true,
+            "{construction}: {s}"
+        );
+        let lines = outline_lines(&s);
+        assert_eq!(lines.len(), 4, "{construction}: {s}");
+        assert!(
+            lines.iter().all(|c| *c == construction),
+            "{construction}: {s}"
+        );
+        assert!(disc(&s, &circle).is_some(), "{construction}: {s}");
+        assert_eq!(regions(&s).len(), 2, "{construction}: {s}");
+    }
 }
 
 #[test]

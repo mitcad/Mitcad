@@ -1,0 +1,149 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset (BRepOffset_MakeOffset, the intersection join) of a body where the
+section of a notch's offset wall with a torus's offset closes on itself in
+several pieces (mitcad#4807, follow-up of mitcad#4662; the stress item S3418
+with its notch half a turn from the torus's seam): the upper half of a
+torus about Z (centre circle 60 across, tube 16) whose flat face was moved
+3.2 down, with a notch 1.9 across through its outer rim at -X, shelled
+closed with walls of 0.96 (the offset 0.96 inside, no face removed). MitCad's
+Shell was not done; it said "the offset faces' edges cannot be extended"
+(BRepOffset_CannotExtentEdge).
+
+The notch's wall lies on a part of a cylinder that starts its period (its x
+axis) facing the torus's axis. Its offset (radius 1.91) meets the torus's
+offset (tube 7.04) in a closed curve, and the section of the two faces'
+offsets (BRepOffset_Tool::Inter3D) gives it in pieces split where the
+cylinder starts its period: at the curve's highest and lowest points, three
+pieces. Port patch 4470 opens such a ring, the image of an edge between the
+two faces that is open in them, by keeping the run of pieces within the
+nearest piece's distance plus twice the offset of the edge. Round a notch
+narrower than that reach every piece comes so near (all within 2.9 of the
+notch's edge on the torus's lower band), so the whole ring stayed the
+image; BRepOffset_Inter2d::ConnexIntByInt found no end of it to start from
+on the band's offset, closed in neither direction, and the offset was not
+done. The same body with the notch's cylinder starting its period on the
+side away from the torus gets one closed piece, met by the faces' other
+images wherever it passes, and is offset.
+
+New: where that reach keeps the whole ring, the image is the run of pieces
+between those nearest to the edge's two ends: one piece where both ends are
+nearest to the same one, else the way round from the one to the other whose
+pieces between them come nearer to the edge (none where both ways come as
+near). The ring is then open as the reach leaves it open elsewhere, and the
+image of the notch's edge on the band is the piece that runs past it.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4807.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index 39ad7246..aca0dc58 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -4235,6 +4235,105 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+           }
+         }
+       }
++      // (mitcad#4807) Where every piece comes so near (a ring round a notch
++      // narrower than that reach: the section of a notch's offset wall,
++      // 1.91 across, with a torus's offset, split at its highest and lowest
++      // points where the notch's cylinder starts its period, the three
++      // pieces all within 2.9 of the notch's edge on the torus's lower
++      // band), the image is the run of pieces between those nearest to
++      // RefEdge's two ends: one piece where both ends are nearest to the
++      // same one, else the way round from the one to the other whose pieces
++      // between them come nearer to RefEdge. The whole ring left the band's
++      // offset with no end of the image to start from (BRepOffset_
++      // CannotExtentEdge); the same body with the notch's cylinder starting
++      // its period on the side away from the torus gets one closed piece,
++      // met by the faces' other images wherever it passes.
++      if (bRing && !aRun.IsEmpty() && aRun.Extent() == L1.Extent())
++      {
++        aRun.Clear();
++        // The ring's pieces in order round it.
++        NCollection_Sequence<TopoDS_Shape> aRound;
++        aRound.Append(L1.First());
++        for (bool bGrown = true; bGrown && aRound.Length() < L1.Extent();)
++        {
++          bGrown                 = false;
++          const TopoDS_Shape& aE = aRound.Last();
++          for (NCollection_List<TopoDS_Shape>::Iterator itR(L1); itR.More() && !bGrown; itR.Next())
++          {
++            bool bIn = false;
++            for (int k = 1; k <= aRound.Length() && !bIn; ++k)
++            {
++              bIn = aRound(k).IsSame(itR.Value());
++            }
++            if (bIn)
++            {
++              continue;
++            }
++            for (TopExp_Explorer aExpV(itR.Value(), TopAbs_VERTEX); aExpV.More() && !bGrown; aExpV.Next())
++            {
++              for (TopExp_Explorer aExpK(aE, TopAbs_VERTEX); aExpK.More() && !bGrown; aExpK.Next())
++              {
++                bGrown = aExpK.Current().IsSame(aExpV.Current());
++              }
++            }
++            if (bGrown)
++            {
++              aRound.Append(itR.Value());
++            }
++          }
++        }
++        // The piece nearest to a vertex (its place in aRound), 0 where none.
++        const auto aNearestTo = [&aRound](const TopoDS_Vertex& theV) {
++          int    aAt = 0;
++          double aD  = Precision::Infinite();
++          for (int k = 1; k <= aRound.Length(); ++k)
++          {
++            BRepExtrema_DistShapeShape aDist(theV, aRound(k));
++            if (aDist.IsDone() && aDist.NbSolution() > 0 && aDist.Value() < aD)
++            {
++              aD  = aDist.Value();
++              aAt = k;
++            }
++          }
++          return aAt;
++        };
++        const int aNb = aRound.Length();
++        const int aAt1 = aNb == L1.Extent() ? aNearestTo(aRV1) : 0;
++        const int aAt2 = aAt1 > 0 ? aNearestTo(aRV2) : 0;
++        if (aAt1 > 0 && aAt2 > 0)
++        {
++          if (aAt1 == aAt2)
++          {
++            aRun.Add(aRound(aAt1));
++          }
++          else
++          {
++            // Forward from aAt1 to aAt2, or backward; the pieces between
++            // them, the farther of them from RefEdge, decide.
++            double aFarFwd = 0., aFarBwd = 0.;
++            for (int k = aAt1 % aNb + 1; k != aAt2; k = k % aNb + 1)
++            {
++              aFarFwd = std::max(aFarFwd, aDistOf(aRound(k)));
++            }
++            for (int k = (aAt1 + aNb - 2) % aNb + 1; k != aAt2; k = (k + aNb - 2) % aNb + 1)
++            {
++              aFarBwd = std::max(aFarBwd, aDistOf(aRound(k)));
++            }
++            if (aFarFwd != aFarBwd)
++            {
++              const bool bFwd = aFarFwd < aFarBwd;
++              for (int k = aAt1;; k = bFwd ? k % aNb + 1 : (k + aNb - 2) % aNb + 1)
++              {
++                aRun.Add(aRound(k));
++                if (k == aAt2)
++                {
++                  break;
++                }
++              }
++            }
++          }
++        }
++      }
+       // Only where that leaves the ring open.
+       if (bRing && !aRun.IsEmpty() && aRun.Extent() < L1.Extent())
+       {

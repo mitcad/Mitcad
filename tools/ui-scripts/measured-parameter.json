@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Make Parameter… in Measure (mitcad#4708, GitHub mitcad/Mitcad#1590), the design of tools/ui-measured-parameter-test.sh. All geometry is synthetic. F1: a box 40 x 20 x 10 on XY from the origin (F1.b0): its top edges E{F1:sideN|F1:top} run counterclockwise from side0 along X: 40, 20, 40, 20 mm."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 40, "width": 20, "height": 10, "operation": "new_body"}},
+  {"expect": {"feature": "F1", "status": "ok", "body": "F1.b0", "volume": 8000}}
+]

@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: MIT
+# Several holes by clicks on one face, kept as a placement sketch
+# (mitcad#4777, GitHub mitcad/Mitcad#1639) on hole-placement-sketch.json:
+# the box F1 (60 x 40 x 20), its top face at z = 20. Run by
+# tools/ui-hole-placement-sketch-test.sh in the Floating and the Docked
+# layout, which then checks the design saved after step 3. Ctrl is held
+# down as a person holds it (the preview hides while it is down).
+#   1. Hole, a click on the top face at (15, 10), then Ctrl + click at
+#      (45, 10), (45, 30) and (15, 30): 4 holes;
+#   2. Ctrl + click on the hole at (45, 10) takes it out (3), a Ctrl +
+#      click there adds it again (4);
+#   2b. (mitcad#4873) every hole shows its two distances in the view (the
+#      three placed before the last as rows of hole_more_distances, the
+#      last as Place On's); hole 1's 15 mm from the left edge typed as 20
+#      moves hole 1 alone to (20, 10); Ctrl held over the front face shows
+#      the marker in the error colour with the reason, and a Ctrl + click
+#      there keeps the 4 holes;
+#   3. OK: one Hole of 4 holes, one undo step (its placement sketch with
+#      it); saved; its edit panel counts the 4 holes of its sketch
+#      (mitcad#4873), Esc;
+#   4. Undo takes the sketch and the hole back together;
+#   5. Hole, a click and a Ctrl + click, then Esc: nothing stays;
+#   6. Hole, a click and a Ctrl + click, then a plain click: one hole
+#      again; a Ctrl + click and a Shift + click: the Shift + click adds
+#      the third and adds the Hole at once, one undo step.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth start
+
+# 1. A click and three Ctrl + clicks on the top face.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle
+click-view-point 15,10,20
+wait-log '^Hole Place On: 1 face'
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+key-down ctrl
+mark
+click-view-point 45,10,20 left ctrl
+wait-log '^Hole Place On: Ctrl[+]click adds a hole, 2 hole[(]s[)]$'
+wait-idle 30
+mark
+click-view-point 45,30,20 left ctrl
+wait-log '^Hole Place On: Ctrl[+]click adds a hole, 3 hole[(]s[)]$'
+wait-idle 30
+mark
+click-view-point 15,30,20 left ctrl
+wait-log '^Hole Place On: Ctrl[+]click adds a hole, 4 hole[(]s[)]$'
+wait-idle 30
+
+# 2. A Ctrl + click on a hole placed takes it out; another adds it again.
+mark
+click-view-point 45,10,20 left ctrl
+wait-log '^Hole Place On: Ctrl[+]click takes out hole 2, 3 hole[(]s[)]$'
+wait-idle 30
+mark
+click-view-point 45,10,20 left ctrl
+wait-log '^Hole Place On: Ctrl[+]click adds a hole, 4 hole[(]s[)]$'
+wait-idle 30
+key-up ctrl
+wait-log '^Preview Hole: ok' 60
+# 2b. Every hole with its two distances (mitcad#4873): the holes at
+# (15, 10), (45, 30) and (15, 30) as rows 0 to 2, the last at (45, 10) as
+# Place On's.
+wait-log '^Manipulator Hole hole_more_distances[.]0[.]distance1 at ' 30
+wait-log '^Manipulator Hole hole_more_distances[.]0[.]distance2 at ' 30
+wait-log '^Manipulator Hole hole_more_distances[.]1[.]distance1 at ' 30
+wait-log '^Manipulator Hole hole_more_distances[.]1[.]distance2 at ' 30
+wait-log '^Manipulator Hole hole_more_distances[.]2[.]distance1 at ' 30
+wait-log '^Manipulator Hole hole_more_distances[.]2[.]distance2 at ' 30
+wait-log '^Manipulator Hole at_offset1 at ' 30
+wait-log '^Manipulator Hole at_offset2 at ' 30
+wait-idle 30
+# Hole 1's distance from the left edge (about 15 mm) typed as 20 in its
+# value box in the view: hole 1 moves to (20, 10), the others stay.
+expect-ever '^Value box Hole hole_more_distances[.]0[.]distance[12] at -?[0-9]+,-?[0-9]+: 1[45]([.][0-9]+)? mm$' 30
+mark
+click-logged '^Value box Hole hole_more_distances[.]0[.]distance[12] at -?[0-9]+,-?[0-9]+: 1[45]([.][0-9]+)? mm$'
+wait-log '^Value box Hole hole_more_distances[.]0[.]distance[12] opened: ' 10
+key ctrl+a
+type 20
+key Return
+wait-log '^Value box Hole hole_more_distances[.]0[.]distance[12] closed: 20( mm)?$' 30
+wait-log '^Hole Place On: hole 1 at distances (20( mm)? and [0-9.]+ mm|[0-9.]+ mm and 20( mm)?)$' 30
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+expect-no-log '^Hole Place On: hole [23] at distances'
+# Ctrl held over the front face (y = 0): the marker in the error colour
+# with the reason; a Ctrl + click there keeps the 4 holes on the top.
+key-down ctrl
+wait-idle 30
+mark
+move-view-point 30,0,10 ctrl
+wait-log '^Hole pick markers: Hole 1 [(]at[)], Hole 2 [(]at[)], Hole 3 [(]at[)], Not here: further holes go on the same face provisional refused [(]at[)]$' 30
+wait-log '^Pick marker Hole Not here: further holes go on the same face provisional world ' 30
+mark
+click-view-point 30,0,10 left ctrl
+wait-log '^Hole Place On: Ctrl[+]click off the face of the holes, 4 hole[(]s[)] kept$' 30
+wait-idle 30
+key-up ctrl
+wait-idle 30
+expect-no-log '^Hole Place On: a click places one hole'
+
+# 3. OK: one Hole of 4 holes and its placement sketch, one undo step.
+mark
+key Return
+wait-log '^Added 4 hole[(]s[)]' 60
+wait-idle 60
+expect-undo-depth ${start} 1
+expect-no-log '^Hole: OK refused|^Hole: OK refused by the model'
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle
+# Its edit panel counts the 4 holes of its sketch (mitcad#4873); Esc.
+mark
+dblclick-logged '^Timeline Hole1 at '
+wait-log '^Hole placement kept: every point of [^ ]+, 4 hole[(]s[)]$' 30
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Hole cancelled$' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+
+# 4. Undo takes back the sketch and the hole together.
+mark
+key ctrl+z
+wait-idle 60
+expect-undo-depth ${start} 0
+
+# 5. Cancel leaves no sketch behind.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle
+click-view-point 15,10,20
+wait-log '^Hole Place On: 1 face'
+wait-idle 30
+key-down ctrl
+mark
+click-view-point 45,10,20 left ctrl
+wait-log '^Hole Place On: Ctrl[+]click adds a hole, 2 hole[(]s[)]$'
+wait-idle 30
+key-up ctrl
+wait-idle 30
+mark
+key Escape
+wait-log '^Command Hole cancelled$'
+wait-idle 30
+expect-undo-depth ${start} 0
+
+# 6. A plain click after several leaves one hole where it was clicked; a
+# Shift + click after a Ctrl + click adds the last hole and OK at once.
+mark
+command solid.hole
+expect-log '^Command Hole started'
+wait-idle
+click-view-point 15,10,20
+wait-log '^Hole Place On: 1 face'
+wait-idle 30
+key-down ctrl
+mark
+click-view-point 45,10,20 left ctrl
+wait-log '^Hole Place On: Ctrl[+]click adds a hole, 2 hole[(]s[)]$'
+wait-idle 30
+key-up ctrl
+wait-idle 30
+mark
+click-view-point 20,25,20
+wait-log '^Hole Place On: a click places one hole$'
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+key-down ctrl
+mark
+click-view-point 45,30,20 left ctrl
+wait-log '^Hole Place On: Ctrl[+]click adds a hole, 2 hole[(]s[)]$'
+wait-idle 30
+key-up ctrl
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+click-view-point 45,10,20 left shift
+wait-log '^Hole Place On: Shift[+]click adds a hole, 3 hole[(]s[)]$'
+wait-log '^Hole Place On: Shift[+]click places at once'
+wait-log '^Added 3 hole[(]s[)]' 60
+wait-idle 60
+expect-undo-depth ${start} 1
+expect-never 'Recompute failed|TestDriver: FAIL'

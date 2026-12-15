@@ -130,6 +130,12 @@ const char* itemKindSource(const QString& type, bool dimension) {
       // plane's axis), an arc's or circle's normal likewise.
       {"align_along", QT_TRANSLATE_NOOP("Sketch3d", "Direction alignment")},
       {"normal_along", QT_TRANSLATE_NOOP("Sketch3d", "Normal direction")},
+      // mitcad#4706: on a control polygon segment of a spline.
+      {"segment_align", QT_TRANSLATE_NOOP("Sketch3d", "Segment axis alignment")},
+      {"segment_align_along", QT_TRANSLATE_NOOP("Sketch3d", "Segment direction alignment")},
+      {"segment_parallel", QT_TRANSLATE_NOOP("Sketch3d", "Parallel")},
+      {"segment_perpendicular", QT_TRANSLATE_NOOP("Sketch3d", "Perpendicular")},
+      {"segment_equal", QT_TRANSLATE_NOOP("Sketch3d", "Equal")},
   };
   static const char* const dimensions[][2] = {
       {"length", QT_TRANSLATE_NOOP("Sketch3d", "Length")},
@@ -141,6 +147,9 @@ const char* itemKindSource(const QString& type, bool dimension) {
       {"in_plane", QT_TRANSLATE_NOOP("Sketch3d", "In-plane dimension")},
       {"angle", QT_TRANSLATE_NOOP("Sketch3d", "Angle")},
       {"tangent_magnitude", QT_TRANSLATE_NOOP("Sketch3d", "Tangent Magnitude")},
+      // mitcad#4706: of a control polygon segment of a spline.
+      {"segment_length", QT_TRANSLATE_NOOP("Sketch3d", "Segment Length")},
+      {"segment_angle", QT_TRANSLATE_NOOP("Sketch3d", "Angle")},
   };
   if (dimension) {
     for (const auto& entry : dimensions) {
@@ -290,6 +299,40 @@ const Sketch3dPoint* Sketch3dModel::point(const QString& id) const {
 const Sketch3dCurve* Sketch3dModel::curve(const QString& id) const {
   const auto found = std::find_if(curves.begin(), curves.end(), [&id](const Sketch3dCurve& c) { return c.id == id; });
   return found != curves.end() ? &*found : nullptr;
+}
+
+std::vector<Sketch3dModel::Segment> Sketch3dModel::segmentsOf(const Sketch3dCurve& curve) const {
+  std::vector<Segment> out;
+  if (curve.type != QStringLiteral("spline")) {
+    return out;
+  }
+  const QJsonArray control = curve.json.value(QStringLiteral("control")).toArray();
+  for (int i = 0; i + 1 < control.size(); ++i) {
+    const Sketch3dPoint* a = point(control.at(i).toString());
+    const Sketch3dPoint* b = point(control.at(i + 1).toString());
+    if (a == nullptr || b == nullptr || a->id == b->id) {
+      continue;
+    }
+    out.push_back({curve.id, a->id, b->id, a->at, b->at});
+  }
+  return out;
+}
+
+std::optional<Sketch3dModel::Segment> Sketch3dModel::segment(const QString& id) const {
+  const int colon = static_cast<int>(id.indexOf(QLatin1Char(':')));
+  if (colon <= 0) {
+    return std::nullopt;
+  }
+  const Sketch3dCurve* c = curve(id.left(colon));
+  if (c == nullptr) {
+    return std::nullopt;
+  }
+  for (const Segment& s : segmentsOf(*c)) {
+    if (s.id() == id) {
+      return s;
+    }
+  }
+  return std::nullopt;
 }
 
 const Sketch3dItem* Sketch3dModel::item(const QString& id) const {

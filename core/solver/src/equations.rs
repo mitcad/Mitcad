@@ -328,6 +328,31 @@ pub(crate) enum EqKind {
         b: usize,
         centre: P,
     },
+    /// The point `E(t)` of the ellipse (centre `c`, major axis end `a`,
+    /// minor radius `b`) on the line `l1 l2`: its signed distance from the
+    /// line, a line touching a full ellipse at the ellipse's contact
+    /// parameter `t` (mitcad#4623; [`EqKind::DirEllipse`] holds the line
+    /// along the ellipse there).
+    EllipseOnLine {
+        c: P,
+        a: P,
+        b: usize,
+        t: usize,
+        l1: P,
+        l2: P,
+    },
+    /// The line `l1 l2` square to the ellipse's normal at the contact
+    /// point `e`, on both curves (mitcad#4623): `unit(n) . unit(l2 - l1) *
+    /// scale`, `n` the gradient of the ellipse's implicit equation as in
+    /// [`EqKind::TanEllipseAt`].
+    TanEllipseLineAt {
+        e: P,
+        c: P,
+        a: P,
+        b: usize,
+        l1: P,
+        l2: P,
+    },
     /// `(p - E(t))[axis]` for the ellipse with centre `c`, major axis end
     /// `a` and minor radius `b`.
     Ellipse {
@@ -833,6 +858,26 @@ impl EqKind {
                     .mul(x[*b] * x[*b] * d.dot(av))
                     .add(ap.mul(av.dot(av) * d.dot(ap)));
                 n.unit().cross(ev.sub(pt(x, *centre)))
+            }
+            // A line touching a full ellipse (mitcad#4623).
+            EllipseOnLine { c, a, b, t, l1, l2 } => {
+                let cv = pt(x, *c);
+                let av = pt(x, *a).sub(cv);
+                let bv = av.perp().mul(x[*b] / av.norm());
+                let tv = x[*t];
+                let ep = cv.add(av.mul(tv.cos())).add(bv.mul(tv.sin()));
+                sdist(ep, pt(x, *l1), pt(x, *l2))
+            }
+            TanEllipseLineAt { e, c, a, b, l1, l2 } => {
+                // The gradient as in TanEllipseAt.
+                let av = pt(x, *a).sub(pt(x, *c));
+                let ap = av.perp();
+                let d = pt(x, *e).sub(pt(x, *c));
+                let n = av
+                    .mul(x[*b] * x[*b] * d.dot(av))
+                    .add(ap.mul(av.dot(av) * d.dot(ap)));
+                let v = pt(x, *l2).sub(pt(x, *l1)).unit();
+                n.unit().dot(v).mulf(scale)
             }
             Curvature { a, b } => (a.eval(x) + b.eval(x)).mulf(scale * scale),
             Ellipse {
@@ -1384,6 +1429,23 @@ mod tests {
                 a: [4, 5],
                 b: 8,
                 centre: [0, 1],
+            },
+            // A line touching a full ellipse (mitcad#4623).
+            EqKind::EllipseOnLine {
+                c: [2, 3],
+                a: [4, 5],
+                b: 8,
+                t: 9,
+                l1: [0, 1],
+                l2: [6, 7],
+            },
+            EqKind::TanEllipseLineAt {
+                e: [10, 11],
+                c: [2, 3],
+                a: [4, 5],
+                b: 8,
+                l1: [0, 1],
+                l2: [6, 7],
             },
             EqKind::Ellipse {
                 p: [0, 1],

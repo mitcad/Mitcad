@@ -221,6 +221,22 @@ std::string open_wall_crossing_error(const Shape& body, const std::set<int>& rem
 // running through the void. False where the kernel cannot tell.
 bool offset_meets_body(const TopoDS_Shape& body, const TopoDS_Shape& offset);
 
+// What stopped the cavity where it left parts solid (mitcad#4550): the
+// primary names of the faces of the parts it took away before an inward
+// offset (thin parts, plates' parts, a part beyond an edge or at a corner
+// whose inside walls do not meet, the thin parts taken away before the cuts
+// along cylinders are filled), and how its last inward offset failed, in
+// words ("is not valid", "fails", "crashes", ...). Kept per thread for the
+// shell being built: cleared by clear_cavity_stop() before its cavity,
+// filled while the cavity runs; the shell's refusal reads it where the
+// cavity built nothing. A corner whose faces are among those parts was not
+// what stopped the cavity: the parts there were already left solid.
+struct CavityStop {
+  std::set<std::string> left_solid;
+  std::string offset;
+};
+void clear_cavity_stop();
+const CavityStop& cavity_stop();
 // Whether MITCAD_SHELL_TRACE is set (mitcad#2050): the shell then writes to
 // stderr why the geometry kernel's offset failed and where the cavity
 // stopped, for a design whose shell fails.

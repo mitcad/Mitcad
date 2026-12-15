@@ -14,5 +14,11 @@
 # is 8.8e-5 off the stored body as read (770.920 mm3 against 770.852;
 # the file's own measure of it is 770.904, the stored body's spline
 # faces as read lose the rest), hence 2e-4.
+# Final body against the stored one (mitcad#4794, the checks of
+# 14.12.2026): 97 faces against 94, spline rounding faces in two halves
+# each from the roundings #10 and #12 on (mitcad#4831); the surfaces within
+# 0.0012 mm.
+face difference: 3
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#20,#21,#22,#23,#24,#25,#26,#27
 volume tolerance: 2e-4
+check time: 9

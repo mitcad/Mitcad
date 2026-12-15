@@ -1720,6 +1720,101 @@ void test_a_loop_of_the_edges_of_several_bodies_is_filled() {
   }
 }
 
+// An arc of the circle of radius 14.5 about `center` in a plane y = const,
+// counter-clockwise about `normal` from the angle `first` to `last`
+// (radians from +X).
+g::PathCurve arch_piece(const std::string& name, const gp_Pnt& center, const gp_Dir& normal, double first,
+                        double last) {
+  g::PathCurve piece;
+  piece.name = name;
+  piece.curve.kind = g::ModelCurveKind::Conic;
+  piece.curve.center = center;
+  piece.curve.normal = normal;
+  piece.curve.x_axis = gp_Dir(1, 0, 0);
+  piece.curve.major = 14.5;
+  piece.curve.minor = 14.5;
+  piece.curve.first = first;
+  piece.curve.last = last;
+  return piece;
+}
+
+// mitcad#4714: a loop of two chains of curves (as a curve feature's two
+// pieces and a sketch's other three curves are given), the second of
+// three: the loop of a patch of the cylinder of radius 14.5 about the line
+// x = 110, z = -10.5, from x 100 to 120 and y 0 to 20, with an arch of two
+// arcs at its front (up to z 4 at x 110) and one arc at its back. The
+// filling joins chains only where their ends lie within their vertices'
+// tolerances, and kept the corner of an edge it joined there for the face
+// only when the edge met the wire there alone: the second chain's last
+// edge, which meets its own chain at a shared corner and the first chain's
+// start within tolerance, kept a corner of its own, and the face's wire
+// did not close ("the filled face is not valid"). The loop's edges are
+// joined before the filling, so the face closes through four corners, as
+// the same five curves given as one chain do.
+void test_a_loop_of_two_chains_of_several_curves_closes() {
+  const double side = std::atan2(10.5, 10.0); // the arches' ends, from the circle's top
+  const gp_Pnt front(110, 0, -10.5);
+  const gp_Pnt back(110, 20, -10.5);
+  // Counter-clockwise about +Y the circle's x axis +X runs to -Z: the front
+  // arch from x 100 over its top (angle -pi/2) to x 120.
+  const g::PathCurve c7 = arch_piece("c7", front, gp_Dir(0, 1, 0), -kPi + side, -0.5 * kPi);
+  const g::PathCurve c8 = arch_piece("c8", front, gp_Dir(0, 1, 0), -0.5 * kPi, -side);
+  // Counter-clockwise about -Y it runs to +Z: the back arch from x 120 to
+  // x 100, with the loop.
+  const g::PathCurve c10 = arch_piece("c10", back, gp_Dir(0, -1, 0), side, kPi - side);
+  const g::PathCurve c9 = line("c9", gp_Pnt(120, 0, 0), gp_Pnt(120, 20, 0));
+  const g::PathCurve c11 = line("c11", gp_Pnt(100, 20, 0), gp_Pnt(100, 0, 0));
+  const auto entry = [](const g::Path& curves) {
+    g::BoundaryCurve boundary;
+    boundary.kind = g::BoundaryCurve::Kind::Curves;
+    boundary.curves = curves;
+    boundary.continuity = g::Continuity::G0;
+    return boundary;
+  };
+  const auto check = [](const g::ShapePtr& filled, const char* what) {
+    CHECK(named(*filled, "F11:boundary") == 1);
+    CHECK(filled->face_count() == 1);
+    CHECK(BRepCheck_Analyzer(filled->occt(), true, false, true).IsValid());
+    const TopExp_Explorer faces(filled->occt(), TopAbs_FACE);
+    CHECK(faces.More());
+    if (!faces.More()) {
+      return;
+    }
+    const TopoDS_Face face = TopoDS::Face(faces.Current());
+    const TopoDS_Wire wire = BRepTools::OuterWire(face);
+    CHECK(!wire.IsNull() && BRep_Tool::IsClosed(wire));
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vertices;
+    TopExp::MapShapes(face, TopAbs_VERTEX, vertices);
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+    TopExp::MapShapes(face, TopAbs_EDGE, edges);
+    // Four corners and the arch's top; five edges, the front arch's two.
+    CHECK(vertices.Extent() == 5);
+    CHECK(edges.Extent() == 5);
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(face, box, false, false);
+    double x0 = 0.0;
+    double y0 = 0.0;
+    double z0 = 0.0;
+    double x1 = 0.0;
+    double y1 = 0.0;
+    double z1 = 0.0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    std::printf("  %s: %d edges, %d vertices, box (%.4g, %.4g, %.4g) to (%.4g, %.4g, %.4g)\n", what,
+                edges.Extent(), vertices.Extent(), x0, y0, z0, x1, y1, z1);
+    // The face rises from its straight sides at z 0 to the arches' top
+    // (its box within the curves' 0.5 mm, as the plate may bulge).
+    CHECK_NEAR_TOL(x0, 100.0, 0.5);
+    CHECK_NEAR_TOL(x1, 120.0, 0.5);
+    CHECK_NEAR_TOL(y0, 0.0, 0.5);
+    CHECK_NEAR_TOL(y1, 20.0, 0.5);
+    CHECK_NEAR_TOL(z1, 4.0, 0.5);
+  };
+  check(g::boundary_fill("F11", {entry({c7, c8, c9, c10, c11})}), "one chain");
+  check(g::boundary_fill("F11", {entry({c7, c8}), entry({c9, c10, c11})}), "two chains");
+  // The other way round: the chain of three first, the arch closing it.
+  check(g::boundary_fill("F11", {entry({c9, c10, c11}), entry({c7, c8})}), "the arch last");
+}
+
 } // namespace
 } // namespace test
 
@@ -1762,6 +1857,8 @@ MITCAD_BUNDLED_TEST(surface_modelling) {
                 test::test_a_network_of_arcs_and_lines_runs_through_every_curve);
   test::guarded("test_a_loop_of_the_edges_of_several_bodies_is_filled",
                 test::test_a_loop_of_the_edges_of_several_bodies_is_filled);
+  test::guarded("test_a_loop_of_two_chains_of_several_curves_closes",
+                test::test_a_loop_of_two_chains_of_several_curves_closes);
   for (const std::string& change : mitcad::geometry::input_changes()) {
     std::fprintf(stderr, "an input changed: %s\n", change.c_str());
     ++test::failures;

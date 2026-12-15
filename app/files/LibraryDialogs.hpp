@@ -305,8 +305,11 @@ private:
   // its picture (asked of LibraryPreviews as its tile is listed, the tiles
   // made again once some came), its details with the catalogue's version
   // and rows, and the Version row once library_info lists the library's
-  // versions (hidden until then, never an empty drop-down).
-  void askPreviews();
+  // versions (hidden until then, never an empty drop-down). Update asks
+  // every listed one's picture `again` (mitcad#4684): a changed one
+  // replaces the kept file, and its tile and the details show it at once
+  // (m_previewGenerations; the details' document made anew).
+  void askPreviews(bool again = false);
   void showPreviews();
   QString cloudDetails(const QJsonObject& item) const;
   void askVersions(const QJsonObject& item);
@@ -318,6 +321,8 @@ private:
   LibraryPreviews* m_previews = nullptr;
   QHash<QString, QString> m_previewFiles; // item key -> picture file
   bool m_previewsPending = false;
+  QHash<QString, int> m_previewGenerations; // picture file -> times written while open
+  bool m_previewsWritten = false;           // a picture written since showPreviews
   QHash<QString, QList<cloudlibrary::LibraryVersion>> m_cloudVersions; // by library
   QSet<QString> m_versionsAsked;
   bool m_fetching = false;
@@ -337,7 +342,7 @@ private:
   // the installed item.
   QJsonObject cloudItemOf(const QJsonObject& item, const QString& version) const;
   void askCatalogueOf(const QString& library);
-  void askPreview(const QJsonObject& cloudItem);
+  void askPreview(const QJsonObject& cloudItem, bool again = false);
   // The Community library's id of an item: a catalogue component's
   // library, an installed one's `cloud_library`; "" none.
   static QString cloudLibraryOf(const QJsonObject& item);

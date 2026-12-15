@@ -31,6 +31,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../framework/MeasureCurves.hpp"
+#include "../framework/PreferenceLinks.hpp"
 #include "../sketch/FontFiles.hpp"
 #include "../sketch/ProjectionIcons.hpp"
 #include "../sketch/SketchChains.hpp"
@@ -1081,7 +1082,11 @@ QJsonObject freeEdgeReference(const SelectionItem& item) {
 // One pick's `sketch.project`, linked as `linked` says; unlinked, its source
 // remembered (`keep_source`, mitcad#3836), so that Projection Link can link
 // it later. `assemblyLink`: Link to Assembly checked (mitcad#3496).
-QJsonObject projectPickCommand(SketchController& c, const SelectionItem& item, bool linked, bool assemblyLink) {
+// `construction`: its new curves are construction geometry (Project's
+// Geometry Type, mitcad#4700; Project with Options…'s Construction (X)
+// mode, mitcad#2786).
+QJsonObject projectPickCommand(SketchController& c, const SelectionItem& item, bool linked, bool assemblyLink,
+                               bool construction) {
   QJsonObject cmd = base(c, "sketch.project");
   // Linked to the assembly's file (mitcad#3496): only a body's edge,
   // face or vertex of the assembly around the design edited in place; an
@@ -1112,10 +1117,10 @@ QJsonObject projectPickCommand(SketchController& c, const SelectionItem& item, b
   if (!linked) {
     cmd.insert(QStringLiteral("keep_source"), true);
   }
-  // The Construction (X) mode for new geometry (mitcad#2786), not the
-  // palette box, which shows the selection's state when curves are
-  // selected: the new curves are guides that bound no profile.
-  if (c.construction()) {
+  // Construction geometry (mitcad#2786; the caller's type, mitcad#4700):
+  // the new curves are guides that bound no profile. Left out for normal
+  // geometry, as before.
+  if (construction) {
     cmd.insert(QStringLiteral("construction"), true);
   }
   // Where it was picked: another component's geometry comes through
@@ -1124,8 +1129,9 @@ QJsonObject projectPickCommand(SketchController& c, const SelectionItem& item, b
   return cmd;
 }
 
-// Project's and Project with Options…'s log line.
-QString projectedDescription(SketchController& c, const Selection& items) {
+// Project's and Project with Options…'s log line, `construction` as
+// projectPickCommand takes it.
+QString projectedDescription(const Selection& items, bool construction) {
   // Other sketches' geometry and Intersection Curves by name (mitcad#904,
   // mitcad#1417).
   QStringList sketched;
@@ -1135,7 +1141,7 @@ QString projectedDescription(SketchController& c, const Selection& items) {
     }
   }
   return QStringLiteral("Projected %1 item(s)").arg(items.size()) +
-         (c.construction() ? QStringLiteral(" as construction geometry") : QString()) +
+         (construction ? QStringLiteral(" as construction geometry") : QString()) +
          (sketched.isEmpty() ? QString() : QStringLiteral(": ") + sketched.join(QStringLiteral(", ")));
 }
 
@@ -1198,6 +1204,36 @@ QJsonArray projectTakeBack(SketchController& c, const QJsonArray& answers, const
 // Esc, a plain right-click and another sketch command end it, keeping what
 // was added. The same picks, filters and model command as Project with
 // Options… (addProjectWithOptions), which previews them as a batch.
+//
+// Above the picks (mitcad#4700, GitHub mitcad/Mitcad#1617 and #1618):
+// Project the Face's Edges into a Sketch on a Face, which is Preferences ›
+// Sketch's setting itself (saved at once, the two in step through
+// SketchPreferenceNotifier::projectFaceChanged), and Geometry Type (Normal
+// or Construction), the type of the next picks, saved
+// (sketch::projectAsConstruction) for the next Project and for the face's
+// outline of the next sketch on a planar face. Neither changes the sketch,
+// so neither is an undo step, and picks made already keep their type.
+// Project starts with the saved type, or Construction while the
+// Construction (X) mode is on. X while Project runs (nothing of the sketch
+// selected) turns Project's type over for this run, not saved, and sets
+// the mode to it (followConstructionKey); the panel's Geometry Type leaves
+// the mode as it is.
+const QString kProjectFace = QStringLiteral("project_face");
+const QString kProjectGeometryType = QStringLiteral("geometry_type");
+const QString kProjectNormal = QStringLiteral("normal");
+const QString kProjectConstruction = QStringLiteral("construction");
+
+// What Project's Geometry Type is in the open run, kept for the reaction
+// to Construction (X), which comes from the sketch and not from the panel.
+struct ProjectGeometryType {
+  bool construction = false;
+  // The type X chose, while its change is on its way to the panel: that
+  // change is for this run only and is not saved.
+  QString byKey;
+  // Setting the sketch's mode to the type X chose: no second reaction.
+  bool following = false;
+};
+
 void addProject(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.project", QObject::tr("Project"), projectionicons::kProject,
                                  CommandDef::Kind::Feature);
@@ -1208,12 +1244,69 @@ void addProject(CommandRegistry& registry, SketchController& c) {
   def.tooltip = QObject::tr("Each picked edge, face, vertex, curve, axis or point is projected at once");
   def.keywords = {QStringLiteral("include"), QStringLiteral("reference"), QStringLiteral("construction"),
                   QStringLiteral("axis"), QStringLiteral("point")};
-  def.inputs = {projectSourcesInput(c)};
+  auto type = std::make_shared<ProjectGeometryType>();
+  // The preference itself (mitcad#4700): read as the panel opens, saved as
+  // it changes; its settings button opens it in Preferences.
+  InputDef projectFace =
+      checkInput(kProjectFace, QObject::tr("Project the Face's Edges into a Sketch on a Face"), true)
+          .withTooltip(QObject::tr("The next sketch on a planar face starts with the face's outline; also in "
+                                   "Preferences"))
+          .withWrappedTextBeside()
+          .withPreferenceLink(QLatin1String(kProjectFaceLink))
+          .withoutMakeDefault()
+          .withoutRepeat()
+          .withOnChange([](CommandState& s, const CommandContext&) {
+            const bool on = s.checked(kProjectFace);
+            if (on != sketch::projectFaceOnCreate()) {
+              sketch::saveProjectFaceOnCreate(on);
+              qDebug().noquote() << QStringLiteral("Project: project the face's edges into a sketch on a face %1 (saved)")
+                                        .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+            }
+          });
+  projectFace.defaultCheckedNow = [] { return sketch::projectFaceOnCreate(); };
+  def.inputs = {
+      projectFace,
+      // The same words as Offset's (docs/ui-conventions.md, Sketches); the
+      // type of the next picks, saved, and of the next face sketch's outline.
+      choiceInput(kProjectGeometryType, QObject::tr("Geometry Type"),
+                  {{kProjectNormal, QStringLiteral("Normal")}, {kProjectConstruction, QStringLiteral("Construction")}},
+                  kProjectNormal)
+          .withTooltip(QObject::tr("The type of the next picks and of a new face sketch's outline; Construction bounds "
+                                   "no profile"))
+          .withoutMakeDefault()
+          .withoutRepeat()
+          .withOnChange([type](CommandState& s, const CommandContext&) {
+            const QString chosen = s.choice(kProjectGeometryType);
+            type->construction = chosen == kProjectConstruction;
+            const QString shown = type->construction ? QStringLiteral("Construction") : QStringLiteral("Normal");
+            if (!type->byKey.isEmpty() && type->byKey == chosen) {
+              type->byKey.clear();
+              qDebug().noquote() << QStringLiteral("Project Geometry Type %1 by Construction (X), this run only")
+                                        .arg(shown);
+              return;
+            }
+            type->byKey.clear();
+            sketch::saveProjectAsConstruction(type->construction);
+            qDebug().noquote() << QStringLiteral("Project Geometry Type %1 saved").arg(shown);
+          }),
+      projectSourcesInput(c),
+  };
+  def.init = [&c, type](CommandState& s, const CommandContext&) {
+    const bool saved = sketch::projectAsConstruction();
+    type->construction = saved || c.construction();
+    type->byKey.clear();
+    s.setChoice(kProjectGeometryType, type->construction ? kProjectConstruction : kProjectNormal);
+    qDebug().noquote() << QStringLiteral("Project starts with Geometry Type %1 (%2)")
+                              .arg(type->construction ? QStringLiteral("Construction") : QStringLiteral("Normal"),
+                                   c.construction() && !saved ? QStringLiteral("Construction (X) on")
+                                                              : QStringLiteral("saved"));
+  };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     QJsonArray commands;
     const QString position = sketchProjectionPosition(c);
+    const bool construction = s.choice(kProjectGeometryType) == kProjectConstruction;
     for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
-      QJsonObject cmd = projectPickCommand(c, item, sketch::linkProjectionsByDefault(), false);
+      QJsonObject cmd = projectPickCommand(c, item, sketch::linkProjectionsByDefault(), false, construction);
       inSketchPosition(cmd, c, position, item);
       commands.append(cmd);
     }
@@ -1222,10 +1315,48 @@ void addProject(CommandRegistry& registry, SketchController& c) {
   def.takeBackPick = [&c](const QJsonArray& answers, const QVector<QJsonArray>& kept, const CommandContext&) {
     return projectTakeBack(c, answers, kept);
   };
-  def.describe = [&c](const CommandState& s, const CommandContext&) {
-    return projectedDescription(c, s.items(QStringLiteral("geometry")));
+  def.describe = [](const CommandState& s, const CommandContext&) {
+    return projectedDescription(s.items(QStringLiteral("geometry")),
+                                s.choice(kProjectGeometryType) == kProjectConstruction);
   };
   registry.add(def);
+  // Construction (X) while Project runs (mitcad#4700): with nothing of the
+  // sketch selected X changes the sketch's mode (SketchController::
+  // toggleConstruction, as before); Project's type turns over with it, for
+  // this run, and the mode is set to that type, which the panel's own
+  // Geometry Type may have made differ from it. Nothing while Project is
+  // not running (chooseInCommand refuses).
+  QObject::connect(&c, &SketchController::constructionModeChanged, &c, [&c, type] {
+    if (type->following) {
+      return;
+    }
+    auto* host = dynamic_cast<DocumentHost*>(&c.host());
+    if (host == nullptr) {
+      return;
+    }
+    const bool next = !type->construction;
+    type->byKey = next ? kProjectConstruction : kProjectNormal;
+    if (!host->chooseInCommand(QStringLiteral("sketch.project"), kProjectGeometryType, type->byKey)) {
+      type->byKey.clear();
+      return;
+    }
+    if (c.construction() != next) {
+      type->following = true;
+      c.setConstruction(next);
+      type->following = false;
+    }
+    c.host().showHint(next ? QObject::tr("Project: the next picks are construction geometry (X).")
+                           : QObject::tr("Project: the next picks are normal geometry (X)."));
+  });
+  // Preferences › Sketch's box changed, or an import set it: an open
+  // Project's box shows it.
+  QObject::connect(&sketch::SketchPreferenceNotifier::instance(), &sketch::SketchPreferenceNotifier::projectFaceChanged,
+                   &c, [&c](bool on) {
+                     if (auto* host = dynamic_cast<DocumentHost*>(&c.host())) {
+                       host->chooseInCommand(QStringLiteral("sketch.project"), kProjectFace,
+                                             on ? QStringLiteral("true") : QStringLiteral("false"));
+                     }
+                   });
 }
 
 // Project with Options… (mitcad#3836; Project's panel before it): the picks
@@ -1262,8 +1393,9 @@ void addProjectWithOptions(CommandRegistry& registry, SketchController& c) {
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     QJsonArray commands;
     for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
+      // The Construction (X) mode (mitcad#2786), as before mitcad#4700.
       QJsonObject cmd = projectPickCommand(c, item, s.checked(QStringLiteral("linked")),
-                                           s.checked(QStringLiteral("assembly_link")));
+                                           s.checked(QStringLiteral("assembly_link")), c.construction());
       // In the saved Position chosen (mitcad#3395); not with Link to
       // Assembly. Seen there, it is linked.
       if (!cmd.contains(QStringLiteral("assembly_link")) && item.kind != SelectKind::Body) {
@@ -1277,7 +1409,7 @@ void addProjectWithOptions(CommandRegistry& registry, SketchController& c) {
     return Built::of(QJsonObject{{QStringLiteral("commands"), commands}});
   };
   def.describe = [&c](const CommandState& s, const CommandContext&) {
-    return projectedDescription(c, s.items(QStringLiteral("geometry")));
+    return projectedDescription(s.items(QStringLiteral("geometry")), c.construction());
   };
   registry.add(def);
 }
@@ -1589,6 +1721,104 @@ void addProjectAgain(CommandRegistry& registry, SketchController& c) {
     return Built::of(cmd);
   };
   def.describe = [](const CommandState&, const CommandContext&) { return QStringLiteral("Projected again"); };
+  registry.add(def);
+}
+
+// The whole sketches the edited sketch projects (mitcad#4678), as Project
+// Sketch Again lists them: kept in its state when it starts, since its
+// preview applies the command. Each row has the sketch's uid (`source`), the
+// occurrence path it is projected through (`occurrence`) and its label.
+const QString kProjectedSketches = QStringLiteral("projectedSketches");
+
+QJsonArray projectedSketchRows(const CommandState& state) {
+  return state.object(kProjectedSketches).value(QStringLiteral("rows")).toArray();
+}
+
+// Project Sketch Again (mitcad#4678, GitHub mitcad/Mitcad#1615): a whole
+// earlier sketch projected into this one (a parent component's master
+// sketch, a sibling's), brought up to date with it: its new curves
+// projected, those whose projections stopped following projected anew, and
+// projections of curves it no longer has taken out (what still uses them
+// stays as construction references). Replacement: another earlier sketch
+// of the same component followed in its place, its curves mapped onto the
+// projected ones (their ids kept); one that does not map for sure is taken
+// out and listed. The preview lists what is added, updated and taken out
+// (the command's notes) and what to check (its warnings: constraints left
+// on old geometry, curves kept as references, profiles later features use);
+// OK keeps it as one undo step, Cancel leaves the sketch as it was. The
+// sketch's context menu and the Timeline's and Browser's menus of the
+// sketch offer it while it projects a whole sketch.
+void addProjectSketchAgain(CommandRegistry& registry, SketchController& c) {
+  CommandDef def = sketchCommand("sketch.project_sketch_again", QObject::tr("Project Sketch Again"),
+                                 projectionicons::kProjectAgain, CommandDef::Kind::Feature);
+  def.sketchCommand = true;
+  def.tooltip = QObject::tr("Brings a projected earlier sketch up to date, or follows another in its place");
+  def.keywords = {QStringLiteral("master sketch"), QStringLiteral("refresh"), QStringLiteral("reproject"),
+                  QStringLiteral("update"), QStringLiteral("shared sketch"), QStringLiteral("replace")};
+  def.inputs = {
+      choiceInput(QStringLiteral("projected"), QObject::tr("Projected Sketch"), {}, QString())
+          .withChoices([](const CommandState& state) {
+            QVector<QPair<QString, QString>> rows;
+            const QJsonArray listed = projectedSketchRows(state);
+            for (int i = 0; i < listed.size(); ++i) {
+              rows.append({QString::number(i), listed.at(i).toObject().value(QStringLiteral("label")).toString()});
+            }
+            return rows;
+          })
+          .withTooltip(QObject::tr("The earlier sketch projected whole into this one")),
+      selectionInput(QStringLiteral("replacement"), QObject::tr("Replacement"), SelectKind::Sketch, 0, 1)
+          .withAccepts([&c](const SelectionItem& item) { return item.owner != c.uid(); })
+          .withTooltip(QObject::tr("An earlier sketch to follow instead; empty: the projected sketch as it is now")),
+  };
+  def.init = [&c](CommandState& s, const CommandContext& context) {
+    QJsonArray rows;
+    const std::vector<std::pair<QString, QString>> listed = c.model().projectedSketches();
+    for (const auto& [source, occurrence] : listed) {
+      // The sketch by its name; one projected through several occurrences
+      // of its component tells them apart by their order.
+      int through = 0;
+      int index = 0;
+      for (const auto& other : listed) {
+        if (other.first == source) {
+          ++through;
+          if (other.second == occurrence) {
+            index = through;
+          }
+        }
+      }
+      const QString name = context.featureName(source);
+      const QString label = through > 1 ? QObject::tr("%1 (%2 of %3)").arg(name).arg(index).arg(through) : name;
+      rows.append(QJsonObject{{QStringLiteral("source"), source},
+                              {QStringLiteral("occurrence"), occurrence},
+                              {QStringLiteral("label"), label}});
+    }
+    s.setObject(kProjectedSketches, QJsonObject{{QStringLiteral("rows"), rows}});
+    s.setChoice(QStringLiteral("projected"), rows.isEmpty() ? QString() : QStringLiteral("0"));
+  };
+  def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
+    QJsonObject cmd = base(c, "sketch.project_sketch_again");
+    bool ok = false;
+    const int chosen = s.choice(QStringLiteral("projected")).toInt(&ok);
+    const QJsonArray rows = projectedSketchRows(s);
+    if (!ok || chosen < 0 || chosen >= rows.size()) {
+      return Built::failure(QObject::tr("This sketch projects no earlier sketch as a whole"),
+                            QStringLiteral("projected"));
+    }
+    const QJsonObject row = rows.at(chosen).toObject();
+    cmd.insert(QStringLiteral("source"), row.value(QStringLiteral("source")));
+    // The occurrence it is projected through, always: the model never
+    // chooses one of several for the user.
+    cmd.insert(QStringLiteral("occurrence"), row.value(QStringLiteral("occurrence")));
+    const Selection& replacement = s.items(QStringLiteral("replacement"));
+    if (!replacement.isEmpty()) {
+      cmd.insert(QStringLiteral("replacement"), replacement.first().owner);
+    }
+    return Built::of(cmd);
+  };
+  def.describe = [](const CommandState& s, const CommandContext&) {
+    return s.items(QStringLiteral("replacement")).isEmpty() ? QStringLiteral("Projected sketch again")
+                                                             : QStringLiteral("Projected another sketch in its place");
+  };
   registry.add(def);
 }
 
@@ -4180,6 +4410,8 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   addCleanUpProjections(registry, c);
   addCleanUpStaleProjections(registry, c);
   addProjectAgain(registry, c);
+  // Project Sketch Again (mitcad#4678).
+  addProjectSketchAgain(registry, c);
   add({"sketch.dimension", QObject::tr("Sketch Dimension"), "dimension",
        [&c] {
          // A viewport click's queued pick must reach the selection before

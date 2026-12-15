@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MIT
+# Plane color and Construction curve color (mitcad#4680) after a restart,
+# then Restore Defaults, on plane-construction-colors.json (see
+# plane-construction-colors.mitcad-ui, run before it on the same settings):
+#   1. The design opened again in a new start: the planes in #505a64 with
+#      their outline, the construction lines in #20a0a0, dashed; the
+#      Preferences buttons show the choices.
+#   2. Restore Defaults of the Display page: the planes in the default
+#      colours again, the construction lines kept.
+#   3. Restore Defaults of the Sketch page: the construction lines in the
+#      default colour again (tools/ui-plane-construction-colors-test.sh
+#      compares it with the first run's).
+# Run by tools/ui-plane-construction-colors-test.sh (Linux, Docked) and
+# tools/ui-macos-plane-construction-colors-test.sh (macOS, Docked), where
+# Preferences is the Settings window: Restore Defaults closes it and opens
+# a new one on the same pane.
+wait-idle
+expect-ever '^View plane color: #505a64, [1-9][0-9]* planes in #505a64 outlined #[0-9a-f]{6}$'
+expect-ever '^Sketch constrained curves: .*; free construction [0-9.]+ px in #20a0a0, dashed$'
+
+# 2. Restore Defaults on Display.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property planeColor text '#505a64'
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (Display)'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: display$'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+key Escape
+focus-main
+wait-log '^View plane color: default, [1-9][0-9]* planes in #[0-9a-f]{6}$'
+expect-no-log '^Sketch constrained curves: .*; free construction [0-9.]+ px in #(?!20a0a0)'
+wait-idle
+
+# 3. Restore Defaults on Sketch.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property constructionColor text '#20a0a0'
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (Sketch)'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Sketch|all) settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: sketch$'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+key Escape
+focus-main
+wait-log '^Sketch constrained curves: .*; free construction [0-9.]+ px in #[0-9a-f]{6}, dashed$'
+expect-no-log '^View plane color: '
+wait-idle
+expect-never 'TestDriver: FAIL'

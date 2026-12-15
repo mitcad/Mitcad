@@ -173,6 +173,32 @@ std::optional<double> clearDistance(const QRectF& row, const QPointF& direction,
 QPointF glyphRowOffset(const QRectF& row, const QPointF& normal, const std::vector<QRectF>& texts,
                        const std::vector<QRectF>& rows, const std::vector<GlyphCurve>& curves,
                        const std::vector<QPointF>& own) {
+  return glyphRowPlace(row, normal, texts, rows, curves, own).offset;
+}
+
+std::optional<QPointF> compactMarkOffset(const GlyphRowPlace& full, const std::vector<QRectF>& symbols,
+                                         const QRectF& mark, const QPointF& normal,
+                                         const std::vector<QRectF>& texts, const std::vector<QRectF>& rows,
+                                         const std::vector<GlyphCurve>& curves, const std::vector<QPointF>& own) {
+  if (symbols.size() < 2 || full.nearby) {
+    return std::nullopt;
+  }
+  // Clear of the displaced row's symbols too: they are drawn there, beside
+  // the mark, while the row is revealed.
+  std::vector<QRectF> placed = rows;
+  for (const QRectF& symbol : symbols) {
+    placed.push_back(symbol.translated(full.offset));
+  }
+  const GlyphRowPlace place = glyphRowPlace(mark, normal, texts, placed, curves, own);
+  if (!place.nearby) {
+    return std::nullopt;
+  }
+  return place.offset;
+}
+
+GlyphRowPlace glyphRowPlace(const QRectF& row, const QPointF& normal, const std::vector<QRectF>& texts,
+                            const std::vector<QRectF>& rows, const std::vector<GlyphCurve>& curves,
+                            const std::vector<QPointF>& own) {
   const QPointF n = normal.isNull() ? QPointF(0.0, -1.0) : normal;
   // Clear of the texts, the rows before it and the curves near enough to
   // meet within its moves.
@@ -193,12 +219,12 @@ QPointF glyphRowOffset(const QRectF& row, const QPointF& normal, const std::vect
   }
   const std::optional<double> forward = clearDistance(row, n, boxes, nearby, kGlyphMoveLimit);
   if (forward && *forward == 0.0) {
-    return QPointF();
+    return GlyphRowPlace{QPointF(), true};
   }
   const std::optional<double> backward = clearDistance(row, -n, boxes, nearby, kGlyphMoveLimit);
   if (forward || backward) {
     const bool useForward = forward && (!backward || *forward <= *backward);
-    return useForward ? n * *forward : -n * *backward;
+    return GlyphRowPlace{useForward ? n * *forward : -n * *backward, true};
   }
   // Curves can fill the available space. Preserve the clearance between
   // interactive overlays and favor the side clear of the points (mitcad#4564:
@@ -250,7 +276,7 @@ QPointF glyphRowOffset(const QRectF& row, const QPointF& normal, const std::vect
       }
     }
   }
-  return offset;
+  return GlyphRowPlace{offset, false};
 }
 
 } // namespace mitcad::sketch

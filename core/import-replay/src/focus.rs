@@ -156,11 +156,27 @@ impl<K: Kernel> Importer<'_, K> {
                     self.trace_no_hit(&instances, w, index);
                     continue;
                 };
-                // The later one gets a copy of its own.
+                // The later one gets a copy of its own: the components at
+                // the reference's placement and those that must differ are
+                // copied, the others placed below it shared (mitcad#4905).
                 if seen.iter().any(|(c, p)| *c == component && *p != path)
                     && let Some(leaf) = path.last().copied()
-                    && let Ok((_, copy)) = self.doc.make_unique(leaf)
+                    && let Ok((_, copy)) = match linker.copy_also(&*self.doc, &self.report, None) {
+                        Some(mut also) => {
+                            also.extend(hits.iter().map(|(c, _)| *c));
+                            self.doc.make_unique_sharing(leaf, &also)
+                        }
+                        None => self.doc.make_unique(leaf),
+                    }
                 {
+                    if crate::tracing() {
+                        eprintln!(
+                            "import: {} made unique for reference {} (item {index}): {} features copied",
+                            self.doc.assembly().occurrence_name(leaf),
+                            w.object,
+                            copy.features.len()
+                        );
+                    }
                     linker.register_copy(&copy, &mut self.report);
                     // The copy is in the scope of the document it copies
                     // (one placed in a filled component has it already).

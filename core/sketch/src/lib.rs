@@ -38,8 +38,10 @@ use mitcad_model_base::{
 // The sketch feature's definition and evaluated output (mitcad#780).
 pub mod def;
 pub mod edit;
-pub mod geometry;
-pub mod intersect;
+// The plain 2D geometry lives in `mitcad-geom2d` (mitcad#4730), under the
+// paths the sketch and its callers have always used.
+pub use mitcad_geom2d::geometry;
+pub use mitcad_geom2d::intersect;
 pub mod legacy;
 pub mod modify;
 pub mod project;
@@ -92,8 +94,9 @@ pub mod driven;
 // Project Again of a linked projection that stopped following its source,
 // its constraints and dimensions carried over (mitcad#1303).
 pub mod again;
-// Sketch Fillet at corners of arcs (mitcad#1192).
-mod fillet;
+// Sketch Fillet at corners of arcs (mitcad#1192); its geometry is in
+// `mitcad-geom2d` (mitcad#4730).
+use mitcad_geom2d::fillet;
 // The closed loop a double-click on a curve selects (mitcad#1541).
 pub mod loops;
 // 3D sketches: points and lines in a support-relative frame, solved by the
@@ -176,16 +179,18 @@ pub mod projection_link;
 mod projection_link_3836_tests;
 // A free edge of a surface body as a projection's source (mitcad#4138).
 pub mod free_edge_source;
+// Mirror and patterns of a 3D sketch (mitcad#4707).
+pub mod spatial_pattern;
+#[cfg(test)]
+mod spatial_pattern_4707_tests;
 
-/// A refusal or note of a sketch edit that names the sketch's ids
-/// (mitcad#1612, `docs/ui-conventions.md` "What a message says"): `said`
-/// in plain words for a person, `named` with the ids (`c3`, `p7`, `k5`)
-/// for agents and the log, as one text ([`mitcad_model_base::notice::FeatureError::text`]).
-pub(crate) fn said(said: impl Into<String>, named: impl Into<String>) -> String {
-    mitcad_model_base::notice::FeatureError::new(said)
-        .with_detail(named)
-        .text()
-}
+// A refusal or note of a sketch edit that names the sketch's ids
+// (mitcad#1612, `docs/ui-conventions.md` "What a message says"): `said`
+// in plain words for a person, `named` with the ids (`c3`, `p7`, `k5`)
+// for agents and the log, as one text (`FeatureError::text` of
+// `mitcad_model_base::notice`; the same as the 2D geometry's refusals,
+// mitcad#4730).
+pub(crate) use mitcad_geom2d::said;
 
 #[cfg(test)]
 mod tests;
@@ -410,10 +415,6 @@ mod offset_sharp_4014_tests;
 // (mitcad#3899, GitHub mitcad/Mitcad#1348).
 #[cfg(test)]
 mod ellipse_rim_drag_3899_tests;
-// Derived offsets with sharp outer corners that stay round where the
-// offsets on either side do not cross (mitcad#4016).
-#[cfg(test)]
-mod offset_sharp_round_4016_tests;
 // A followed projection is solved in the steps of the sketch's size first;
 // the finer steps of a short aligned distance only where those turn it
 // round (mitcad#4248, GitHub mitcad/Mitcad#1475).
@@ -450,6 +451,40 @@ mod dxf_loose_ends_4514_tests;
 // (mitcad#4567, GitHub mitcad/Mitcad#1597).
 #[cfg(test)]
 mod auto_constrain_handles_4567_tests;
+
+// Dimensions from the midpoint of a line or an arc, `c4:mid`: a slot's
+// middle and its rounded ends' tips (mitcad#4587).
+#[cfg(test)]
+mod midpoint_dimensions_4587_tests;
+
+// Project Sketch Again: a whole sketch's projection brought up to date with
+// the sketch, or with another earlier sketch in its place (mitcad#4678,
+// GitHub mitcad/Mitcad#1615).
+pub mod whole_again;
+
+// Insert DXF makes a drawing's splines in the form the geometry kernel can
+// build: a knot repeated more than the degree joined or split (mitcad#4682,
+// GitHub mitcad/Mitcad#1611).
+mod dxf_spline;
+#[cfg(test)]
+mod dxf_spline_4682_tests;
+
+// Constraints and dimensions on the control polygon segments of control
+// point splines (mitcad#4706, GitHub mitcad/Mitcad#1584).
+pub mod polygon_segments;
+#[cfg(test)]
+mod polygon_segments_4706_tests;
+
+// Splines a sketch saved in a form the geometry kernel cannot build (Insert
+// DXF before mitcad#4682) made in the form it builds when the design
+// loads, and why the kernel refuses a spline in words (mitcad#4817).
+pub mod kernel_splines;
+#[cfg(test)]
+mod kernel_splines_4817_tests;
+// Regions of dense polyline drawings: thousands of segments (mitcad#4885,
+// GitHub mitcad/Mitcad#1285).
+#[cfg(test)]
+mod regions_dense_4885_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -516,6 +551,17 @@ impl Ref {
     /// The midpoint of a curve (mitcad#3356).
     pub fn is_mid(self) -> bool {
         matches!(self, Self::Mid(_))
+    }
+
+    /// Why it does not name the entity of its id, which is a curve where it
+    /// names a point or a point where it names a curve: a whole message
+    /// for each (mitcad#4840).
+    pub(crate) fn wrong_kind(self) -> String {
+        if self.is_point() {
+            format!("{self} is a curve where a point goes")
+        } else {
+            format!("{self} is a point where a curve goes")
+        }
     }
 
     /// A position: a point or a curve's midpoint (mitcad#3356).
@@ -1271,6 +1317,31 @@ pub enum ConstraintKind {
         a: spline_handles::HandleRef,
         b: spline_handles::HandleRef,
     },
+    // Control polygon segments of control point splines (mitcad#4706):
+    // each segment is the line between two consecutive control points.
+    /// A segment level.
+    SegmentHorizontal {
+        segment: polygon_segments::SegmentRef,
+    },
+    /// A segment plumb.
+    SegmentVertical {
+        segment: polygon_segments::SegmentRef,
+    },
+    /// A segment along a line (or a sketch axis) or another segment.
+    SegmentParallel {
+        segment: polygon_segments::SegmentRef,
+        to: polygon_segments::SegmentTo,
+    },
+    /// A segment at right angles to a line or another segment.
+    SegmentPerpendicular {
+        segment: polygon_segments::SegmentRef,
+        to: polygon_segments::SegmentTo,
+    },
+    /// A segment as long as a line or another segment.
+    SegmentEqual {
+        segment: polygon_segments::SegmentRef,
+        to: polygon_segments::SegmentTo,
+    },
 }
 
 /// What the intervals of an equal spacing measure.
@@ -1438,6 +1509,29 @@ impl ConstraintKind {
                 refs.extend(handle_refs(*b));
                 refs
             }
+            // A segment names its spline and its two points (mitcad#4706).
+            SegmentHorizontal { segment } | SegmentVertical { segment } => segment_refs(*segment),
+            SegmentParallel { segment, to }
+            | SegmentPerpendicular { segment, to }
+            | SegmentEqual { segment, to } => {
+                let mut refs = segment_refs(*segment);
+                refs.extend(segment_to_refs(*to));
+                refs
+            }
+        }
+    }
+
+    /// The control polygon segments it names (mitcad#4706).
+    pub fn segments(&self) -> Vec<polygon_segments::SegmentRef> {
+        use ConstraintKind::*;
+        match self {
+            SegmentHorizontal { segment } | SegmentVertical { segment } => vec![*segment],
+            SegmentParallel { segment, to }
+            | SegmentPerpendicular { segment, to }
+            | SegmentEqual { segment, to } => {
+                std::iter::once(*segment).chain(to.segment()).collect()
+            }
+            _ => Vec::new(),
         }
     }
 
@@ -1560,37 +1654,40 @@ impl<'de> Deserialize<'de> for Constraint {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum DimensionKind {
-    /// Distance between two points (an aligned distance).
+    /// Distance between two points (an aligned distance). Either may be
+    /// the midpoint of a line or an arc (`c4:mid`, mitcad#4587), as in the
+    /// other distances between points below.
     Distance {
-        #[serde(with = "point_serde")]
-        a: EntityUid,
-        #[serde(with = "point_serde")]
-        b: EntityUid,
+        #[serde(with = "point_ref_serde")]
+        a: Ref,
+        #[serde(with = "point_ref_serde")]
+        b: Ref,
     },
     /// `|Δx|` between two points in sketch axes, on the side `b` is; with
     /// `signed` (mitcad#404), `b.x - a.x` itself, which may be negative.
     HorizontalDistance {
-        #[serde(with = "point_serde")]
-        a: EntityUid,
-        #[serde(with = "point_serde")]
-        b: EntityUid,
+        #[serde(with = "point_ref_serde")]
+        a: Ref,
+        #[serde(with = "point_ref_serde")]
+        b: Ref,
         #[serde(default, skip_serializing_if = "is_false")]
         signed: bool,
     },
     /// `|Δy|` between two points in sketch axes; with `signed`,
     /// `b.y - a.y`.
     VerticalDistance {
-        #[serde(with = "point_serde")]
-        a: EntityUid,
-        #[serde(with = "point_serde")]
-        b: EntityUid,
+        #[serde(with = "point_ref_serde")]
+        a: Ref,
+        #[serde(with = "point_ref_serde")]
+        b: Ref,
         #[serde(default, skip_serializing_if = "is_false")]
         signed: bool,
     },
-    /// Distance of a point from a line (its infinite extension).
+    /// Distance of a point (or the midpoint of a line or an arc,
+    /// mitcad#4587) from a line (its infinite extension).
     PointLineDistance {
-        #[serde(with = "point_serde")]
-        point: EntityUid,
+        #[serde(with = "point_ref_serde")]
+        point: Ref,
         #[serde(with = "curve_serde")]
         line: EntityUid,
     },
@@ -1734,11 +1831,38 @@ pub enum DimensionKind {
         #[serde(default, skip_serializing_if = "is_false")]
         reverse: bool,
     },
+    // Control polygon segments of control point splines (mitcad#4706).
+    /// A segment's length between its two control points.
+    SegmentLength {
+        segment: polygon_segments::SegmentRef,
+    },
+    /// The angle from a segment (its first control point to its second) to
+    /// a line's direction (start to end, reversed with `reverse`; a sketch
+    /// axis is a line) or to another segment's, 0 to 180 degrees.
+    SegmentAngle {
+        segment: polygon_segments::SegmentRef,
+        to: polygon_segments::SegmentTo,
+        #[serde(default, skip_serializing_if = "is_false")]
+        reverse: bool,
+    },
 }
 
 /// The spline and the fit point a handle names (mitcad#3619).
 fn handle_refs(h: spline_handles::HandleRef) -> Vec<Ref> {
     vec![Ref::Curve(h.curve), Ref::Point(h.point)]
+}
+
+/// The spline and the two control points a segment names (mitcad#4706).
+fn segment_refs(s: polygon_segments::SegmentRef) -> Vec<Ref> {
+    vec![Ref::Curve(s.curve), Ref::Point(s.a), Ref::Point(s.b)]
+}
+
+/// What a segment relation refers to, as references (mitcad#4706).
+fn segment_to_refs(to: polygon_segments::SegmentTo) -> Vec<Ref> {
+    match to {
+        polygon_segments::SegmentTo::Curve(line) => vec![Ref::Curve(line)],
+        polygon_segments::SegmentTo::Segment(s) => segment_refs(s),
+    }
 }
 
 /// What a handle relation refers to, as references (mitcad#3619).
@@ -1843,9 +1967,9 @@ impl DimensionKind {
         let c = Ref::Curve;
         match self {
             Distance { a, b } | HorizontalDistance { a, b, .. } | VerticalDistance { a, b, .. } => {
-                vec![p(*a), p(*b)]
+                vec![*a, *b]
             }
-            PointLineDistance { point, line } => vec![p(*point), c(*line)],
+            PointLineDistance { point, line } => vec![*point, c(*line)],
             LineDistance { a, b } | Angle { a, b, .. } | ConcentricDistance { a, b } => {
                 vec![c(*a), c(*b)]
             }
@@ -1866,7 +1990,39 @@ impl DimensionKind {
                 refs.extend(handle_to_refs(*to));
                 refs
             }
+            // Control polygon segments (mitcad#4706).
+            SegmentLength { segment } => segment_refs(*segment),
+            SegmentAngle { segment, to, .. } => {
+                let mut refs = segment_refs(*segment);
+                refs.extend(segment_to_refs(*to));
+                refs
+            }
         }
+    }
+
+    /// Its point slots that may name the midpoint of a line or an arc
+    /// (mitcad#4587): the ends of the distances between points and the
+    /// point of a point to line distance.
+    pub fn positions_mut(&mut self) -> Vec<&mut Ref> {
+        use DimensionKind::*;
+        match self {
+            Distance { a, b } | HorizontalDistance { a, b, .. } | VerticalDistance { a, b, .. } => {
+                vec![a, b]
+            }
+            PointLineDistance { point, .. } => vec![point],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether it measures from the midpoint of a curve (mitcad#4587).
+    pub fn names_mid(&self) -> bool {
+        self.refs().iter().any(|r| r.is_mid())
+    }
+
+    /// Whether it measures from the middle of `curve` (mitcad#4587): a
+    /// change of the curve's extent moves that middle.
+    pub fn holds_middle_of(&self, curve: EntityUid) -> bool {
+        self.refs().contains(&Ref::Mid(curve))
     }
 
     /// The handles it names (mitcad#3619).
@@ -1875,6 +2031,17 @@ impl DimensionKind {
             Self::HandleLength { handle } => vec![*handle],
             Self::HandleAngle { handle, to, .. } => {
                 std::iter::once(*handle).chain(to.handle()).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The control polygon segments it names (mitcad#4706).
+    pub fn segments(&self) -> Vec<polygon_segments::SegmentRef> {
+        match self {
+            Self::SegmentLength { segment } => vec![*segment],
+            Self::SegmentAngle { segment, to, .. } => {
+                std::iter::once(*segment).chain(to.segment()).collect()
             }
             _ => Vec::new(),
         }
@@ -1906,6 +2073,8 @@ impl DimensionKind {
             ArcAngle { .. } => "arc_angle",
             HandleLength { .. } => "handle_length",
             HandleAngle { .. } => "handle_angle",
+            SegmentLength { .. } => "segment_length",
+            SegmentAngle { .. } => "segment_angle",
         }
     }
 
@@ -1914,7 +2083,10 @@ impl DimensionKind {
     pub fn is_angular(&self) -> bool {
         matches!(
             self,
-            Self::Angle { .. } | Self::ArcAngle { .. } | Self::HandleAngle { .. }
+            Self::Angle { .. }
+                | Self::ArcAngle { .. }
+                | Self::HandleAngle { .. }
+                | Self::SegmentAngle { .. }
         )
     }
 
@@ -1949,7 +2121,7 @@ impl DimensionKind {
             | ConcentricDistance { .. }
             | TangentCircleDistance { .. }
             | TangentPointDistance { .. } => ValueRange::NotNegative,
-            Angle { .. } | HandleAngle { .. } => ValueRange::Angle,
+            Angle { .. } | HandleAngle { .. } | SegmentAngle { .. } => ValueRange::Angle,
             ArcAngle { .. } => ValueRange::Sweep,
             _ => ValueRange::Positive,
         }

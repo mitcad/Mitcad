@@ -47,3 +47,6 @@ mitcad-model-api = { path = "../model-api" }
 # allows; the tests' own import is still this crate's.
 mitcad-model-tests-support = { path = "../model-tests/support" }
 mitcad-model-tests-support-import = { path = "../model-tests/support-import" }
+# The time scale of a slower machine for the tests that check their own
+# speed (mitcad#2683).
+mitcad-test-time = { path = "../test-time" }

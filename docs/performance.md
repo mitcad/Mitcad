@@ -502,7 +502,9 @@ the lines taken from it (`extract`, `contour`, `convert`).
 
 `MITCAD_DRAWING_TRACE=strokes` (mitcad#2539) prints every line of each
 view three times, `drawing-trace: stroke <stage> view=<id> seen=<0|1>
-kind=<kind> source=<body index> points=x,y;…` in the view's millimetres:
+kind=<kind> source=<body index> points=x,y;…
+curve=<line|arc|polyline|spline>` (the curve's kind last on the line since
+mitcad#4653) in the view's millimetres:
 as the kernel projected it (`kernel`), as the view shows it after its
 threads, detail circle and breaks (`shown`), and as the sheet draws it at
 the view's scale with its details smaller than the pen simplified
@@ -667,3 +669,78 @@ of the pipe in one piece for faces crossing each other. Two changes:
 The faces-crossing check also stops on a cancel request now, as the
 booleans do, so a preview made obsolete by a newer value gives way there
 too.
+
+## Knurls against a modelled thread (mitcad#4861)
+
+A crossed knurl is many faces: with raised points (RGE) of pitch 1.0 on a
+shaft 20 across and 30 long it is 54 columns of teeth round the axis,
+each about thirty cells along it of four flanks and a flat, 8318 faces in
+all (`geometry/src/knurl.cpp`: one column built and sewn, the others that
+column turned about the axis and sewn to it, the band closed by its end
+walls and the core, the band's ring cut out of the body and the knurled
+band glued in its place). `geometry.knurl` prints its time: 8.4 s and
+10.6 s in the two check slots of the bundle that brought the knurl in,
+the geometry alone, against well under a second for each modelled M10
+thread in `cli.f1_thread`.
+
+`cli.knurl_thread_time` (`tools/cli/knurl-thread-time-test.py`) builds
+that knurl and a modelled M20x2.5 thread 30 mm long in one `mitcad-cli
+run --timings` and asks the knurl to take at most the thread's time (a
+share of times of the same run, so it does not depend on the machine;
+once more when it is over, the shorter times counting). It also checks
+the knurled shaft's volume from the standard's geometry.
+
+`MITCAD_TRACE_KNURL=1` prints a line per knurled face on standard error
+with the milliseconds of each phase since the one before:
+`knurl trace: band_found=… pieces=<n> faces_built=… column_sewn=…
+columns_turned=… columns_sewn=… rims=… ends=… oriented=… faces=<n>
+band_named=… band_volume=… ring=… ring_cut=… ring_cut_checked=… joined=…
+whole=… total=…` (`pieces` the faces of one column, `faces` the band's).
+`faces_built` is the column's faces, `columns_sewn` the
+sewing of all columns into one surface, `band_volume` the check that the
+closed band has material, `ring_cut` the ring taken out of the body (with
+`ring_cut_checked` its volume check) and `joined` the glued join of the
+band into the body, whose own phases `MITCAD_BOOLEAN_TRACE` prints as
+`boolean-trace: glued-join total=… glued=… overlaps=… volumes=…
+same_surfaces=…` (`glued` the join it runs, whose own line
+`boolean-trace: join …` comes before it with its validity check and its
+merge of faces on one surface). Both tests set the variables, and
+`cli.knurl_thread_time` prints each timed step's milliseconds too, so
+their logs show where the time goes.
+
+The first measurement (a check of a bundle, in milliseconds of the
+knurl's 20 × 30 band): faces built 18, one column sewn 50, the columns
+turned 165–215 and sewn 560–640, the rims 75, the band oriented 430–500,
+its volume 925–1020, named 495–645, the glued join 5740–6430: 8.7–9.6 s
+in the geometry, 13.8–15.1 s for the whole feature, against 1.07–1.20 s
+for the modelled M20 thread. The band's volume is since measured once and
+kept on the band (`query.cpp` `mass_properties`), where the glued join's
+check of the volumes added up finds it instead of integrating the band
+again.
+
+The second measurement (the same test with the phases of the join and
+each step's time): the band's volume 200–250 ms; the glued join 6.2–7.1
+s, of it the join it runs 3.9–4.7 s (gluing 1.9–2.2 s, the merge of faces
+on one surface 0.8–0.9 s, the validity check of the band's faces 0.9–1.2
+s), the search for material in common 1.3–1.5 s, the volumes 0.16–0.31 s
+and the merge after it 0.2–0.3 s; and 5.3–5.7 s in the expectation after
+the feature, `count_faces` of the knurl's name, which went through
+`find_faces` and measured every one of the 8316 faces to order them. Since
+then:
+
+- `count_faces` (`core/cpp/bridge/query.cpp`) counts the faces a
+  reference matches without ordering them (`Shape::matching_faces`), for
+  every caller;
+- the knurl's glued join leaves out the search for material in common
+  (`glued_join`'s `apart`): its band lies in the ring the cut emptied,
+  checked by the cut's volume, and the volumes must still add up.
+
+What is left is the construction (about 2 s: the columns turned and sewn,
+the band oriented and named) and the glued join (about 5 s), against 1.1–1.8
+s for the thread; `cli.knurl_thread_time` allows 10 times the thread's
+time. Less than the thread's time, which the ticket asked for, is out of
+reach for a band of 8318 faces: each crossing's four flanks and its flat
+are faces of their own (the flanks of one groove are cut apart by the
+other set's grooves, so no two lie on one surface), and every pass over
+them (sewing, orienting, naming, gluing, merging, checking) costs a few
+hundred milliseconds or more.

@@ -75,6 +75,9 @@
 //! | `Along(Line { line, dir, sense })` | `w1.d`, `w2.d` (2, linear), `w1`, `w2` across `dir`; the sense is validated |
 //! | `Along(Normal { curve, dir })` | `L n.w1`, `L n.w2` (2): a free normal along `dir`, either way |
 //! | `InPlane(c)` on a rotated plane ([`SpatialSystem::add_in_plane_frame`]) | the planar rows on the points' coordinates along the plane's in-plane axes, `x.p` and `y.p` (mitcad#1661) |
+//! | `Image { a, b, map, across }` (mitcad#4707: Mirror and patterns, `b = M a + t`) | `n.b - (M^T n).a - n.t` for `n` the frame's axes (3, linear), or the two `across` directions only (2: an arc copy's end) |
+//! | `ImageNormal { a, b, linear }` | `L n_b.w1`, `L n_b.w2` across `M n_a` (2), either sense |
+//! | `ImageTangent { a, b, end, linear }` | `C_b'(t) - M C_a'(t)` at the end (3) |
 //!
 //! (`d = b - a` of the line or the two points, `j` the axis.) Driven
 //! measurements ([`SpatialSystem::line_length`], [`SpatialSystem::offset`],
@@ -116,6 +119,9 @@ mod surface;
 
 pub use curve::{SpatialCircle, SpatialReferenceCurve, circle_through};
 pub use surface::SpatialSurface;
+// Rigid maps of Mirror and patterns (mitcad#4707).
+mod map;
+pub use map::SpatialMap;
 
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
@@ -443,6 +449,34 @@ pub enum SpatialConstraint {
     /// A relation along a constant unit direction of the local frame
     /// (mitcad#1661: the axes and the normal of a rotated placement plane).
     Along(SpatialAlong),
+    // Copies bound to their originals by a constant rigid map (mitcad#4707:
+    // a 3D sketch's Mirror and patterns).
+    /// Point `b` the image of point `a`: `b = M a + t`, along the frame's
+    /// axes (3 rows), or with `across` along those two unit directions only
+    /// (2 rows: an arc copy's end, whose distance from the centre the arc
+    /// keeps).
+    Image {
+        a: SpatialPointId,
+        b: SpatialPointId,
+        map: SpatialMap,
+        across: Option<[[f64; 3]; 2]>,
+    },
+    /// The free normal of arc or circle `b` along `linear` times the normal
+    /// of `a`, either way (2 rows).
+    ImageNormal {
+        a: SpatialCurveId,
+        b: SpatialCurveId,
+        linear: [[f64; 3]; 3],
+    },
+    /// The end tangent `C'` of fit-point spline `b` at its first (`end` 0)
+    /// or last point the image of spline `a`'s at the same end under
+    /// `linear` (3 rows; `b`'s end is free).
+    ImageTangent {
+        a: SpatialCurveId,
+        b: SpatialCurveId,
+        end: usize,
+        linear: [[f64; 3]; 3],
+    },
 }
 
 /// Relations along a constant unit direction `dir` of the local frame
@@ -495,9 +529,10 @@ impl SpatialConstraint {
             | OnSketchPlane(point)
             | OnSurface { point, .. } => vec![point],
             Tangent { at, .. } | Curvature { at, .. } => vec![at],
-            Symmetric { a, b, .. } => vec![a, b],
+            Symmetric { a, b, .. } | Image { a, b, .. } => vec![a, b],
             Along(SpatialAlong::Offset { a, b, .. }) => vec![a, b],
             Along(_) => Vec::new(),
+            ImageNormal { .. } | ImageTangent { .. } => Vec::new(),
             Align { .. }
             | Length { .. }
             | Equal(..)
@@ -537,6 +572,9 @@ impl SpatialConstraint {
             Along(SpatialAlong::Line { line, .. }) => vec![SpatialCurve::Line(line)],
             Along(SpatialAlong::Normal { curve, .. }) => vec![SpatialCurve::Curve(curve)],
             Along(SpatialAlong::Offset { .. }) => Vec::new(),
+            ImageNormal { a, b, .. } | ImageTangent { a, b, .. } => {
+                vec![SpatialCurve::Curve(a), SpatialCurve::Curve(b)]
+            }
             Coincident(..)
             | Fix { .. }
             | Attach { .. }
@@ -544,6 +582,7 @@ impl SpatialConstraint {
             | OnSketchPlane(_)
             | OnSurface { .. }
             | Symmetric { .. }
+            | Image { .. }
             | InPlane(_) => Vec::new(),
         }
     }
@@ -2038,6 +2077,73 @@ impl SpatialSystem {
                 }
             }
             InPlane(_) => invalid("in-plane relations are added with add_in_plane"),
+            // mitcad#4707: copies bound to their originals.
+            Image { a, b, map, across } => {
+                if a == b {
+                    return invalid("a relation between a point and itself");
+                }
+                if !map.is_rigid() {
+                    return invalid("an image takes a rigid map");
+                }
+                let units = across.is_none_or(|w| {
+                    w.iter().all(|d| {
+                        finite3(*d)
+                            && ((d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - 1.0).abs()
+                                <= 1e-9
+                    })
+                });
+                if units {
+                    Ok(())
+                } else {
+                    invalid("an image along directions takes unit directions")
+                }
+            }
+            ImageNormal { a, b, linear } => {
+                let rigid = SpatialMap {
+                    linear,
+                    offset: [0.0; 3],
+                }
+                .is_rigid();
+                if a == b || !rigid {
+                    return invalid(
+                        "an image of a normal takes two arcs or circles and a rigid map",
+                    );
+                }
+                if !self.data(a).is_round() || !self.data(b).is_round() {
+                    return invalid("an image of a normal takes two arcs or circles");
+                }
+                match self.round_normal(b) {
+                    NormalRec::Free(_) => Ok(()),
+                    NormalRec::Axis(..) => {
+                        invalid("an image of a normal takes a copy with a free normal")
+                    }
+                }
+            }
+            ImageTangent { a, b, end, linear } => {
+                let rigid = SpatialMap {
+                    linear,
+                    offset: [0.0; 3],
+                }
+                .is_rigid();
+                if a == b || !rigid || end > 1 {
+                    return invalid(
+                        "an image of an end tangent takes two splines, an end and a rigid map",
+                    );
+                }
+                let open = |id: SpatialCurveId| match self.data(id) {
+                    CurveData::BSpline { basis, .. } => basis.is_clamped(),
+                    CurveData::Fitted { ends, .. } => ends[0] != SplineEnd::Periodic,
+                    _ => false,
+                };
+                let free = matches!(self.data(b), CurveData::Fitted { ends, .. } if ends[end] == SplineEnd::Free);
+                if open(a) && free {
+                    Ok(())
+                } else {
+                    invalid(
+                        "an image of an end tangent takes an open spline and a fit-point spline with a free end",
+                    )
+                }
+            }
             Parallel(a, b) | Perpendicular(a, b) | Angle { a, b, .. } => {
                 if a == b {
                     return invalid("a relation between two directions");
@@ -3671,6 +3777,72 @@ impl SpatialSystem {
                             w,
                         }));
                     }
+                }
+            }
+            // mitcad#4707: linear rows `n.b - (M^T n).a - n.t` along the
+            // frame's axes, or along the two directions given.
+            Image { a, b, map, across } => {
+                let (ca, cb) = (self.pc(a.index()), self.pc(b.index()));
+                let along: Vec<[f64; 3]> = match across {
+                    Some(w) => w.to_vec(),
+                    None => vec![[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                };
+                for n in along {
+                    let m = map.pull(n);
+                    let mut r = row(owner, |v| RowKind::Image {
+                        n,
+                        m,
+                        a: v.p(ca),
+                        b: v.p(cb),
+                    });
+                    r.value = (0..3).map(|k| n[k] * map.offset[k]).sum();
+                    rows.push(r);
+                }
+            }
+            ImageNormal { a, b, linear } => {
+                let (da, db) = (SpatialDir::Normal(a), SpatialDir::Normal(b));
+                let map = SpatialMap {
+                    linear,
+                    offset: [0.0; 3],
+                };
+                let vv = self
+                    .direction(da)
+                    .map(|d| map.turn(d))
+                    .unwrap_or([0.0, 0.0, 1.0]);
+                let axis = (0..3)
+                    .min_by(|&x, &y| vv[x].abs().total_cmp(&vv[y].abs()))
+                    .unwrap_or(0);
+                for second in [false, true] {
+                    let mut r = row(owner, |v| RowKind::TanAxis {
+                        u: self.dir_tan(v, db),
+                        v: Tan::Mapped(Box::new(self.dir_tan(v, da)), linear),
+                        axis,
+                        second,
+                    });
+                    r.size = vec![Size::Curve(a.index()), Size::Curve(b.index())];
+                    rows.push(r);
+                }
+            }
+            ImageTangent { a, b, end, linear } => {
+                let (data_a, data_b) = (self.data(a), self.data(b));
+                let (basis_a, basis_b) = (self.spline_basis(data_a), self.spline_basis(data_b));
+                let at = |basis: &SplineBasis| {
+                    let (lo, hi) = basis.domain();
+                    if end == 0 { lo } else { hi }
+                };
+                let (ta, tb) = (at(basis_a), at(basis_b));
+                let (ctrl_a, ctrl_b) = (self.ctrl_columns(data_a), self.ctrl_columns(data_b));
+                for (k, m) in linear.iter().enumerate() {
+                    let mut n = [0.0; 3];
+                    n[k] = 1.0;
+                    rows.push(row(owner, |v| RowKind::DerivImage {
+                        a: self.spline_ref(v, basis_a, &ctrl_a, ta),
+                        ta,
+                        b: self.spline_ref(v, basis_b, &ctrl_b, tb),
+                        tb,
+                        n,
+                        m: *m,
+                    }));
                 }
             }
             Concentric { a, b, normal } => {

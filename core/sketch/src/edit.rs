@@ -416,6 +416,20 @@ impl<'a> SketchEdit<'a> {
         }
     }
 
+    /// The position of a point, or of the midpoint of a line or an arc
+    /// (`c4:mid`, mitcad#4587) where its points are stored.
+    pub fn position(&self, r: crate::Ref) -> Result<[f64; 2], String> {
+        match r {
+            crate::Ref::Point(id) => self.at(id),
+            crate::Ref::Mid(curve) => {
+                let e = self.curve(curve)?;
+                crate::solve::mid_position(&e.kind, |u| self.at(u).ok())
+                    .ok_or_else(|| format!("{r} is not the midpoint of a line or an arc"))
+            }
+            crate::Ref::Curve(_) => Err(format!("{r} is not a point")),
+        }
+    }
+
     pub fn add_curve(&mut self, kind: EntityKind) -> EntityUid {
         let id = self.id();
         self.push(Entity::new(id, kind))
@@ -942,6 +956,10 @@ impl<'a> SketchEdit<'a> {
         // An offset whose other side went is an offset to one side
         // (mitcad#3215).
         self.unpair_gone();
+        // The constraints and dimensions of control polygon segments the
+        // edit removed (Insert Point between their two control points) go
+        // with them (mitcad#4706).
+        self.drop_lost_segments();
         // Equation curves where their formulas put them with the values
         // now, those that are no longer fit point splines without their
         // formulas (mitcad#2237); what the evaluation warns of it tells.

@@ -101,6 +101,21 @@ void tableTests() {
   CHECK(!tip.contains(QLatin1Char('&')));
   CHECK(PreferenceLinks::tooltip(*extrude).contains(QStringLiteral("an edit keeps its own")));
   CHECK(PreferenceLinks::accessibleDescription(*extrude).endsWith(QStringLiteral("Opens the setting.")));
+
+  // Project's Project the Face's Edges into a Sketch on a Face (mitcad#4700):
+  // Preferences › Sketch's box, by its label there, and when it applies.
+  const PreferenceLink* face = PreferenceLinks::find(QLatin1String(kProjectFaceLink));
+  CHECK(face != nullptr);
+  if (face == nullptr) {
+    return;
+  }
+  CHECK(QLatin1String(face->page) == QLatin1String("sketch"));
+  CHECK(QLatin1String(face->control) == QLatin1String("projectFaceOnCreate"));
+  CHECK(PreferenceLinks::settingName(*face) == QStringLiteral("Project the face's edges into a sketch on a face"));
+  CHECK(PreferenceLinks::settingPath(*face) ==
+        window + QStringLiteral(" › Sketch › Project the face's edges into a sketch on a face"));
+  CHECK(PreferenceLinks::tooltip(*face).contains(QStringLiteral("The next sketch on a planar face")));
+  CHECK(!PreferenceLinks::tooltip(*face).contains(QLatin1Char('&')));
 }
 
 void inputTests() {

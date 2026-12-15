@@ -46,11 +46,19 @@ void CommandSession::valueFocused(const QString& key, bool focused) {
     return;
   }
   m_valueTyped = false; // nothing typed in the field with the keyboard now (mitcad#1421)
+  if (focused && !slot->list.isEmpty()) {
+    // Its row is the one being edited (mitcad#4639): the handles of the
+    // row's inputs shown there only go there.
+    setEditedRow(slot->list, slot->row);
+  }
   if (focused) {
     m_valueKeyboard = true;
     const bool onOpen = std::exchange(m_openFocusPending, false);
     if (!m_autoFocusing && !onOpen) {
       m_valueTouched = true;
+      // The user's click (or Tab) into the field: the names are wanted,
+      // also while a selection still takes the picks (mitcad#4699).
+      m_labelsHeld = false;
     }
     const bool same = key == m_pickTarget && !m_picker.isNull();
     m_pickTarget = key;
@@ -59,9 +67,10 @@ void CommandSession::valueFocused(const QString& key, bool focused) {
     // keyboard back after a name went in, or is clicked again). None while
     // the keyboard went here by itself as the panel opened (mitcad#587), nor
     // after a pick when the selection takes more items: the next click in
-    // the view is its next pick, not a label's name (mitcad#467). A click in
+    // the view is its next pick, not a label's name (mitcad#467), nor while
+    // a selection made active takes the picks (mitcad#4699). A click in
     // the field (CommandPanel) or typing in it shows them.
-    if (!same && !onOpen && !(m_autoFocusing && activeTakesMore())) {
+    if (!same && !onOpen && !(m_autoFocusing && activeTakesMore()) && !labelsHeld()) {
       showParameterLabels();
     }
     return;
@@ -78,6 +87,31 @@ void CommandSession::valueFocused(const QString& key, bool focused) {
   });
 }
 
+int CommandSession::editedRow(const QString& list) const {
+  const int rows = m_state.rows(list);
+  const int row = m_editedRows.value(list, -1);
+  return row >= 0 && row < rows ? row : rows - 1;
+}
+
+void CommandSession::setEditedRow(const QString& list, int row) {
+  if (m_editedRows.value(list, -1) == row) {
+    return;
+  }
+  m_editedRows.insert(list, row);
+  const int index = m_def.inputIndex(list);
+  if (index < 0) {
+    return;
+  }
+  const std::vector<InputDef>& children = m_def.inputs.at(index).children;
+  if (std::none_of(children.begin(), children.end(),
+                   [](const InputDef& child) { return child.handlesInEditedRow; })) {
+    return;
+  }
+  // Which row's handles are shown, for UI tests (mitcad#4639).
+  qDebug().noquote() << QStringLiteral("Panel %1: handles in %2 row %3").arg(m_def.name, list).arg(editedRow(list) + 1);
+  updateManipulators();
+}
+
 bool CommandSession::activeTakesMore() const {
   const InputDef* input = activeInput();
   if (input == nullptr || input->type != InputDef::Type::Selection) {
@@ -90,8 +124,19 @@ bool CommandSession::activeTakesMore() const {
   return max == 0 || m_state.items(m_active).size() < max;
 }
 
+void CommandSession::holdParameterLabels() {
+  m_labelsHeld = activeTakesMore();
+  if (m_labelsHeld) {
+    // Gone at once; the field keeps the keyboard and stays the target, so
+    // a click into it or typing there shows them again.
+    dropParameterPicker();
+  }
+}
+
 void CommandSession::showParameterLabels() {
-  if (m_done || m_pickTarget.isEmpty()) {
+  // (Also none when a wait for the model ends while a selection takes the
+  // picks, mitcad#4699.)
+  if (m_done || m_pickTarget.isEmpty() || labelsHeld()) {
     return;
   }
   if (m_host.modelBusy()) {
@@ -120,6 +165,10 @@ void CommandSession::showParameterLabels() {
 void CommandSession::hideParameterLabels() {
   m_pickTarget.clear();
   m_pickFocused = false;
+  dropParameterPicker();
+}
+
+void CommandSession::dropParameterPicker() {
   if (m_picker) {
     m_picker->hide();
     m_picker->deleteLater();

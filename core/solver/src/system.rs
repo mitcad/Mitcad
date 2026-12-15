@@ -2051,6 +2051,15 @@ impl System {
         if round(&da) && oval(&db) {
             return self.setup_ellipse_round(rec, &db, a);
         }
+        // A line and a full ellipse (mitcad#4623), in either order.
+        let full = |d: &EntityData| matches!(d, EntityData::Ellipse { .. });
+        let line = |d: &EntityData| matches!(d, EntityData::Line { .. });
+        if full(&da) && line(&db) {
+            return self.setup_ellipse_line(rec, &da, &db);
+        }
+        if line(&da) && full(&db) {
+            return self.setup_ellipse_line(rec, &db, &da);
+        }
         // An elliptical arc and a spline joined at their ends (mitcad#2107),
         // or a line or circular arc at an end of the elliptical arc
         // (mitcad#3233, Sketch Fillet).
@@ -2075,7 +2084,7 @@ impl System {
         let (ka, kb) = (kind(&da), kind(&db));
         if ka == 3 || kb == 3 {
             return Err(Error::Unsupported(
-                "an ellipse is tangent only to a circle or an arc",
+                "an ellipse is tangent only to a line, a circle or an arc",
             ));
         }
         if ka == 0 && kb == 0 {
@@ -2376,6 +2385,57 @@ impl System {
         }
         let t = golden_min(&f, best, (best.1 - step, best.1 + step), 1e-12);
         wrap_angle(t)
+    }
+
+    // A line touching a full ellipse (mitcad#4623).
+    /// A tangent between a line and a full ellipse: the contact parameter
+    /// on the ellipse, started at the nearer of the two points where the
+    /// ellipse runs along the line (`ellipse_line_contact`), so
+    /// that the line keeps the side it is on and the solve then holds that
+    /// contact as the sketch changes. Where a point on both curves gives the
+    /// contact (an end of the line held on the ellipse by a coincident), the
+    /// tangent holds there instead and leaves the parameter unused
+    /// (prepare.rs).
+    fn setup_ellipse_line(
+        &mut self,
+        rec: &mut ConstraintRec,
+        oval: &EntityData,
+        line: &EntityData,
+    ) -> Result<(), Error> {
+        let (EntityData::Ellipse { c, a, b }, EntityData::Line { p1, p2 }) = (oval, line) else {
+            unreachable!("a full ellipse and a line");
+        };
+        let (c, a, b) = (*c, *a, *b);
+        let t = self.ellipse_line_contact(c, a, b, self.xy(*p1), self.xy(*p2));
+        let w = self.ellipse_param_weight(c, a);
+        rec.params.push(self.new_param(t, ParamKind::Angle, w));
+        Ok(())
+    }
+
+    /// The parameter where the ellipse (centre `c`, major axis end `a`,
+    /// minor radius `b`) runs along the line `p q` and is nearer to it:
+    /// `E'(t) = -A sin t + B cos t` is along `u = q - p` where
+    /// `tan t = (B x u) / (A x u)`, at `t` and `t + pi`, the two sides of
+    /// the ellipse; of those the one nearer to the segment `p q`.
+    fn ellipse_line_contact(&self, c: usize, a: usize, b: usize, p: V2<f64>, q: V2<f64>) -> f64 {
+        let cv = self.xy(c);
+        let av = self.xy(a).sub(cv);
+        let bv = av.perp().mulf(self.params[b] / av.norm());
+        let u = q.sub(p);
+        let t0 = bv.cross(u).atan2(av.cross(u));
+        let at = |t: f64| cv.add(av.mulf(t.cos())).add(bv.mulf(t.sin()));
+        let len2 = u.dot(u);
+        let gap = |t: f64| {
+            let e = at(t);
+            let s = if len2 > 0.0 {
+                (e.sub(p).dot(u) / len2).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            e.sub(p.add(u.mulf(s))).norm()
+        };
+        let t1 = wrap_angle(t0 + PI);
+        if gap(t1) < gap(t0) { t1 } else { t0 }
     }
 
     pub(crate) fn measure_rec(&self, rec: &ConstraintRec) -> Option<f64> {

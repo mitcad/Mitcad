@@ -13,6 +13,10 @@ cmake_minimum_required(VERSION 3.24)
 # corner, Chamfer8 is ok without a warning and leaves no piece of the end
 # face. Skipped when the design is not there.
 #
+# The run has the timing traces of slow-steps.cmake (mitcad#4855): its
+# standard error in <WORK>/steps.log, and the features and fillet and
+# chamfer tries of 1 s or more printed.
+#
 # cmake -DCLI=<mitcad-cli> -DSCRIPTS=<tools/cli/tests> -DWORK=<folder> -P chamfer-remnants-reported-test.cmake
 
 foreach(var CLI SCRIPTS WORK)
@@ -20,6 +24,7 @@ foreach(var CLI SCRIPTS WORK)
     message(FATAL_ERROR "chamfer-remnants-reported-test.cmake needs -D${var}=...")
   endif()
 endforeach()
+include("${CMAKE_CURRENT_LIST_DIR}/slow-steps.cmake")
 
 set(design_id "87bfc0ce") # the nut design (the state of 18.11.2026)
 set(design_size 1175113)
@@ -62,9 +67,19 @@ file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}/project")
 file(COPY "${root}/" DESTINATION "${WORK}/project")
 
-execute_process(COMMAND "${CLI}" run "${SCRIPTS}/chamfer_remnants_reported.json" --open "${WORK}/project/${inside}"
+# (Each feature's and dressup try's time in steps.log, the slow ones
+# printed: slow-steps.cmake, mitcad#4855.)
+mitcad_slow_steps_env(traced)
+string(TIMESTAMP began "%s" UTC)
+execute_process(COMMAND ${traced} "${CLI}" run "${SCRIPTS}/chamfer_remnants_reported.json" --open "${WORK}/project/${inside}"
                 RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+string(TIMESTAMP ended "%s" UTC)
+math(EXPR wall "${ended} - ${began}")
+file(WRITE "${WORK}/steps.log" "${err}")
 if(NOT status EQUAL 0)
-  message(FATAL_ERROR "chamfer_remnants_reported failed (${status}):\n${out}${err}")
+  mitcad_log_tail(tail "${err}")
+  message(FATAL_ERROR "chamfer_remnants_reported failed (${status}):\n${out}${tail}\n(whole log: ${WORK}/steps.log)")
 endif()
+message(STATUS "chamfer remnants reported: opened and checked in ${wall} s of the wall clock")
+mitcad_slow_steps("chamfer remnants reported" "${WORK}/steps.log")
 message(STATUS "ok   Chamfer8 mitres its bevels at the corners, no piece of the end face left")

@@ -96,6 +96,7 @@ fn edge_pick() -> ViewPick {
         outline: None,
         extreme: None,
         bend: None,
+        crossing: None,
     }
 }
 

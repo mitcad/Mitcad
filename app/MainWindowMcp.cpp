@@ -449,7 +449,7 @@ QJsonObject MainWindow::mcpCommand(const QJsonObject& arguments) {
   }
   // Which edges of a failed fillet or chamfer fail alone, tried in
   // previews (mitcad#1587); the answer as it was when that cannot be said.
-  if (!inSketch) {
+  if (!inSketch && documentFreeNow()) {
     try {
       result = parseObject(m_document->mcp_diagnose_dressups(rustStr(compactJson(result))));
     } catch (const std::exception& error) {

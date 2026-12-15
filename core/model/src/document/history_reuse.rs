@@ -49,8 +49,15 @@ pub(super) fn evaluates_alike<S>(from: &DocState, to: &DocState, result: &Recomp
     if from.assembly != to.assembly && reads_changed_assembly(from, to, result) {
         return false;
     }
+    // The drawings by pointer, none of them read (mitcad#4828): a step
+    // that changed one takes the evaluation it took before.
+    if !crate::drawing::shared::same_drawings(&from.drawings, &to.drawings) {
+        return false;
+    }
     let mut a = from.clone();
     let mut b = to.clone();
+    a.drawings.clear();
+    b.drawings.clear();
     without_components(&mut a, &only_from);
     without_components(&mut b, &only_to);
     neutralize(&mut a);
@@ -111,7 +118,9 @@ fn reads_changed_assembly<S>(from: &DocState, to: &DocState, result: &Recomputed
         .filter_map(|r| r.output.as_ref())
         .flat_map(|output| &output.reads)
         .any(|read| match read {
-            Read::Assembly(_) => true,
+            // A saved explicit cut scope's places (mitcad#4588) are read
+            // as the assembly is.
+            Read::Assembly(_) | Read::CutScope(..) => true,
             Read::Placement(uid, _) => gone.contains(uid),
             Read::Flexed((within, uid), _) => {
                 gone.contains(uid) || within.iter().any(|o| gone.contains(o))

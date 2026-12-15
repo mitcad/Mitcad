@@ -51,7 +51,7 @@ ui_step "fit (F6)"                         ui_key F6
 echo "--- Extrude the rectangle up to the point of the sketch on XZ"
 ui_step "extrude (E)"                      ui_key e
 ui_expect_log "Extrude Profiles: 1 profile [profile $R of F1]" "the rectangle taken"
-ui_step "To Object"                        ui_choose "Panel Extrude input extent" 1
+ui_step "To Object"                        ui_click_logged "Panel Extrude input extent=to_object"
 ui_expect_log "Extrude: Extent = To Object" "to object chosen"
 ui_expect_log "Sketch entity F2/p1 at" "the point of the other sketch is pickable"
 ui_mark

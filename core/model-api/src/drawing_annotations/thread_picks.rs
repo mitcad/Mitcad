@@ -26,6 +26,7 @@
 
 use mitcad_model::Document;
 use mitcad_model::datum::Vec3;
+use mitcad_model::drawing::ViewEdgeKind;
 use mitcad_model::features::OccurrencePath;
 use mitcad_model::kernel::Kernel;
 use mitcad_model::topo::FaceName;
@@ -122,12 +123,22 @@ pub(super) fn seen_thread(view: &ViewAt<'_>, s: &Shown, t: &ThreadOf) -> Option<
             }
         }
     }
+    // Where the view draws its crests and roots: a tapering thread's from
+    // its diameters where it starts (mitcad#4653).
+    let (major0, minor0) = t.drawn_diameters();
     let (crest, root) = if t.internal {
-        (t.minor / 2.0, t.major / 2.0)
+        (minor0 / 2.0, major0 / 2.0)
     } else {
-        (t.major / 2.0, t.minor / 2.0)
+        (major0 / 2.0, minor0 / 2.0)
     };
-    let major = t.major / 2.0;
+    // A tapering thread's dimension measures its major diameter at its
+    // gauge plane (mitcad#4653).
+    let tapering = t.taper > 0.0;
+    let (gauge_length, gauge_major) = match t.gauge {
+        Some(gauge) if tapering => gauge,
+        _ => (0.0, t.major),
+    };
+    let major = gauge_major / 2.0;
     let facing = mitcad_vec3::dot(axis, spec.toward_eye);
     if facing.abs() > 1.0 - 1e-6 {
         let near = if facing > 0.0 { hi } else { lo };
@@ -156,18 +167,96 @@ pub(super) fn seen_thread(view: &ViewAt<'_>, s: &Shown, t: &ThreadOf) -> Option<
     }
     let (a, b) = (spec.project(point3(lo)), spec.project(point3(hi)));
     let n = perp(unit2(sub2(b, a))?);
-    let line = |r: f64| Seen::Line(add2(a, mul2(n, r)), add2(b, mul2(n, r)));
+    if !tapering {
+        let line = |r: f64| Seen::Line(add2(a, mul2(n, r)), add2(b, mul2(n, r)));
+        return Some(ThreadSeen {
+            found: Found {
+                seen: Seen::Axis {
+                    a,
+                    b,
+                    radius: major,
+                },
+                at: point3((lo + hi) / 2.0),
+            },
+            lines: vec![line(crest), line(-crest), line(root), line(-root)],
+        });
+    }
+    // A tapering thread (mitcad#733): its lines widen or narrow from where
+    // it starts, at the end of its axis the view's own lines show (the
+    // convention finds it from the geometry).
+    let lines_from = |at_start: bool| {
+        let grown = |x: f64| {
+            let from_start = if at_start { x } else { length - x };
+            let sign = if t.internal { -1.0 } else { 1.0 };
+            sign * t.taper / 2.0 * from_start
+        };
+        let line = |r: f64, side: f64| {
+            Seen::Line(
+                add2(a, mul2(n, side * (r + grown(lo)))),
+                add2(b, mul2(n, side * (r + grown(hi)))),
+            )
+        };
+        vec![
+            line(crest, 1.0),
+            line(crest, -1.0),
+            line(root, 1.0),
+            line(root, -1.0),
+        ]
+    };
+    let at_start = starts_at_axis_start(view, &lines_from(true), &lines_from(false));
+    let lines = lines_from(at_start);
+    // Its dimension: the major diameter at the gauge plane, its extension
+    // lines from the end it starts at (an internal thread's opening, where
+    // its gauge plane lies; an external thread's small end, its gauge plane
+    // that far along it), its line beyond that end.
+    let (begin, inward) = if at_start { (0.0, 1.0) } else { (length, -1.0) };
+    let gauge = (begin + inward * gauge_length).clamp(0.0, length);
+    let from = begin.clamp(lo, hi);
+    let other = if (gauge - from).abs() > 1e-6 {
+        gauge
+    } else if at_start {
+        hi
+    } else {
+        lo
+    };
     Some(ThreadSeen {
         found: Found {
             seen: Seen::Axis {
-                a,
-                b,
+                a: spec.project(point3(from)),
+                b: spec.project(point3(other)),
                 radius: major,
             },
-            at: point3((lo + hi) / 2.0),
+            at: point3(gauge),
         },
-        lines: vec![line(crest), line(-crest), line(root), line(-root)],
+        lines,
     })
+}
+
+/// Whether a tapering thread starts at its axis' start, as the view draws
+/// its roots (the convention decides it from the geometry, mitcad#733):
+/// of the two ways its lines may run (`from_start`, `from_end`: crests,
+/// then roots), the one whose roots the view draws more of; its axis'
+/// start when it draws neither.
+fn starts_at_axis_start(view: &ViewAt<'_>, from_start: &[Seen], from_end: &[Seen]) -> bool {
+    let near = ON_AXIS.max(1e-3);
+    let drawn = |lines: &[Seen]| {
+        lines
+            .iter()
+            .skip(2)
+            .filter_map(|line| match *line {
+                Seen::Line(p, q) => Some((p, q)),
+                _ => None,
+            })
+            .flat_map(|(p, q)| [0.25, 0.75].map(|k| add2(p, mul2(sub2(q, p), k))))
+            .filter(|point| {
+                view.placed.projection.edges.iter().any(|e| {
+                    e.kind == ViewEdgeKind::ThreadRoot
+                        && super::curve_distance(&e.curve, *point) <= near
+                })
+            })
+            .count()
+    };
+    drawn(from_start) >= drawn(from_end)
 }
 
 /// The body a pick is on as a view shows it.
@@ -192,6 +281,7 @@ fn thread_pick(s: &Shown, face: FaceName) -> ViewPick {
         outline: None,
         extreme: None,
         bend: None,
+        crossing: None,
     }
 }
 

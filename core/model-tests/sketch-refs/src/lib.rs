@@ -109,3 +109,7 @@ mod circle_tie_and_pieces_4490_tests;
 // A fillet on an edge a sketch change left tied between two arcs takes
 // the arc nearest to where its edge was (mitcad#4547).
 mod tied_arc_fillet_4547_tests;
+// Project Sketch Again: a master sketch of a parent component projected
+// whole into its children brought up to date, or another earlier sketch in
+// its place, in one undo step (mitcad#4678, GitHub mitcad/Mitcad#1615).
+mod whole_sketch_again_4678_tests;

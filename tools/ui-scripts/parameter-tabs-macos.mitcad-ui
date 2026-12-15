@@ -1,0 +1,248 @@
+# SPDX-License-Identifier: MIT
+# Edit Parameters' tabs on macOS (mitcad#4658): the walk of
+# parameter-tabs.mitcad-ui (mitcad#4492) with macOS's keys instead of
+# Alt+U, Alt+M, Alt+F and Alt+T, which macOS does not have. On
+# parameter-tabs.json (each tab has a text of its own: spare on User
+# Parameters, Bracket length on Model Parameters, shelf modules on Form,
+# Socket heads and M5 on Tables; hole on User Parameters and Form):
+#   1. The default order User Parameters, Model Parameters, Form, Tables;
+#      User Parameters shows the user rows with Add User Parameter and New
+#      Group…, no model row.
+#   2. The next tab by Command+} (Command+Shift+]) and Control+Tab, round
+#      to the first again; Model Parameters shows the model rows only and
+#      the CSV buttons and Edit Formula… in the bottom row; Edit Formula…
+#      follows the row selected on the tab shown. The previous tab by
+#      Command+{ and Control+Shift+Tab. The tab row itself, focused (as
+#      Tab reaches it with Keyboard navigation on in System Settings):
+#      Left and Right show the tabs and the row keeps the keyboard.
+#   3. Search from User Parameters: a text of each tab opens that tab
+#      (the current one kept when it matches), a text of two tabs marks
+#      both, no match leaves the tab; the keyboard stays in Search; a
+#      table's cell and a form's help are revealed; cleared, the rows come
+#      back.
+#   4. The Standard view label of the grouping list.
+#   5. Narrow and wide windows: the dialog fits, Search is whole.
+#   6. Tables dragged to the front: the order is kept (the restart's
+#      check is parameter-tabs-reopen-macos.mitcad-ui), the next-tab key
+#      follows the new order.
+# Run by tools/ui-macos-parameter-tabs-test.sh.
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort none
+# A small main window at the screen's top left: the dialog opens centred
+# over it near the screen's top, so that its frame 760 high (step 5)
+# stays on the 900 high screen.
+window-resize 900 600
+window-move 0 0
+wait-idle
+
+# 1. The default order and User Parameters.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+wait-log '^Parameters tab order: User Parameters, Model Parameters, Form, Tables$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters tab Model Parameters at '
+wait-log '^Parameters spare name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 0
+expect-widget-property parametersAddParameter visible true
+expect-widget-property parametersNewGroup visible true
+expect-no-log '^Parameters d1 name at '
+
+# 2. Model Parameters by Command+} and the other tabs by Control+Tab.
+mark
+key ctrl+}
+wait-log '^Parameters tab shown: Model Parameters$'
+wait-log '^Parameters bottom row: Import, Export, Edit Formula, OK$'
+wait-log '^Parameters d1 name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 1
+expect-widget-property parametersAddParameter visible false
+expect-widget-property parametersNewGroup visible false
+expect-no-log '^Parameters spare name at '
+click-parameter d1 0
+wait-idle
+expect-widget-property parametersFormula enabled true
+mark
+key meta+Tab
+wait-log '^Parameters tab shown: Form$'
+wait-log '^Parameters bottom row: OK$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 2
+mark
+key meta+Tab
+wait-log '^Parameters tab shown: Tables$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 3
+# Past the last tab: the first again.
+mark
+key meta+Tab
+wait-log '^Parameters tab shown: User Parameters$'
+wait-log '^Parameters spare name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 0
+# The model row selected on the other tab is not Edit Formula…'s here.
+expect-widget-property parametersFormula enabled false
+# Backwards: Command+{ round to the last tab, Control+Shift+Tab.
+mark
+key ctrl+{
+wait-log '^Parameters tab shown: Tables$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 3
+mark
+key meta+shift+Backtab
+wait-log '^Parameters tab shown: Form$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 2
+# The focused tab row: the arrows, the keyboard kept in the row.
+focus-widget qt_tabwidget_tabbar
+mark
+key Left
+wait-log '^Parameters tab shown: Model Parameters$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 1
+expect-widget-property qt_tabwidget_tabbar focus true
+mark
+key Left
+wait-log '^Parameters tab shown: User Parameters$'
+wait-log '^Parameters spare name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 0
+expect-widget-property qt_tabwidget_tabbar focus true
+mark
+key Right
+wait-log '^Parameters tab shown: Model Parameters$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 1
+mark
+key Left
+wait-log '^Parameters tab shown: User Parameters$'
+wait-log '^Parameters spare name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 0
+
+# 3. Search across the tabs, from User Parameters.
+mark
+focus-widget parametersFilter
+type 'spare'
+wait-log '^Parameters search "spare": User Parameters; showing User Parameters$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 0
+mark
+key ctrl+a
+type 'Bracket length'
+wait-log '^Parameters search "Bracket length": Model Parameters; showing Model Parameters$'
+wait-log '^Parameters search reveals on Model Parameters: d1$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 1
+expect-widget-property parametersFilter focus true
+# Two tabs: the first in the tabs' order opens.
+mark
+key ctrl+a
+type 'hole'
+wait-log '^Parameters search "hole": User Parameters, Form; showing User Parameters$'
+wait-idle
+expect-widget-property parametersFilter focus true
+mark
+key ctrl+a
+type 'shelf modules'
+wait-log '^Parameters search "shelf modules": Form; showing Form$'
+wait-log '^Parameters search reveals on Form: Width help$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 2
+expect-widget-property parametersFilter focus true
+# The tab shown is kept while it matches.
+mark
+key ctrl+a
+type 'hole'
+wait-log '^Parameters search "hole": User Parameters, Form; showing Form$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 2
+mark
+key ctrl+a
+type 'socket'
+wait-log '^Parameters search "socket": Tables; showing Tables$'
+wait-log '^Parameters search reveals on Tables: Screws comment$'
+wait-idle
+expect-widget-property parametersFilter focus true
+mark
+key ctrl+a
+type 'M5'
+wait-log '^Parameters search "M5": Tables; showing Tables$'
+wait-log '^Parameters search reveals on Tables: Screws cell 2,1$'
+wait-idle
+# No match: the tab stays.
+mark
+key ctrl+a
+type 'zzzz'
+wait-log '^Parameters search "zzzz": no matches; showing Tables$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 3
+expect-widget-property parametersFilter focus true
+# Cleared: no marks, every row again.
+mark
+key ctrl+a
+key BackSpace
+wait-log '^Parameters search cleared$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 3
+expect-parameter-cell spare 0 '^spare$' visible
+expect-parameter-cell d1 0 '^d1$' visible
+
+# 4. Standard view, the grouping list's first choice (GitHub mitcad/Mitcad#1571).
+expect-widget-property parametersGrouping currentText 'Standard view'
+
+# 5. Narrow and wide windows; from Tables the next tab is the first. The
+# wide one is 1400 x 760, not Linux's 1500 x 760: the screen of the macOS
+# test is 1440 wide.
+mark
+key ctrl+}
+wait-log '^Parameters tab shown: User Parameters$'
+wait-idle
+dialog-resize 760 420
+wait-idle
+expect-dialog-fits
+expect-widget-whole parametersFilter
+dialog-resize 1400 760
+wait-idle
+expect-dialog-fits
+expect-widget-whole parametersFilter
+
+# 6. Tables dragged onto User Parameters' place, as by hand (see
+# parameter-tabs.mitcad-ui: the first tab's own place fits any tab
+# width).
+mark
+dialog-drag-between '^Parameters tab Tables at ' '^Parameters tab User Parameters at '
+wait-log '^Parameters tab order: Tables, User Parameters, Model Parameters, Form$'
+wait-idle
+expect-setting parameters/tabOrder 'tables user model form'
+# Which tab the drag left shown depends on the style (macOS's selects a
+# tab when the button is let go): Search shows Tables, the first tab, and
+# from there the next-tab key follows the new order.
+mark
+focus-widget parametersFilter
+type 'socket'
+wait-log '^Parameters search "socket": Tables; showing Tables$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 0
+mark
+key ctrl+a
+key BackSpace
+wait-log '^Parameters search cleared$'
+wait-idle
+mark
+key ctrl+}
+wait-log '^Parameters tab shown: User Parameters$'
+wait-idle
+expect-widget-property parametersTabs currentIndex 1
+mark
+key ctrl+}
+wait-log '^Parameters tab shown: Model Parameters$'
+wait-log '^Parameters d1 name at '
+wait-idle
+expect-widget-property parametersTabs currentIndex 2
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-never 'TestDriver: FAIL'

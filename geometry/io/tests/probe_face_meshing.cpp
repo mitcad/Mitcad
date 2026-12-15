@@ -22,16 +22,31 @@
 // share, and the face meshed on its own at the preset and at half, twice
 // and three times its deviation, by the export's meshing and by OCCT's.
 //
-// test_probe_face_meshing <body.brep> [--seconds S] [--dump <folder>]
-//                         [--export low|medium|high]
+// A STEP file (.step, .stp) is read as the import reads it (io::read_step,
+// mitcad#4726: a screw whose thread is long rational B-spline faces), its
+// bodies together, and the read's time is printed first; each face's line
+// then also gives its wires' discretized points (the triangles a face's
+// boundary alone makes), and MITCAD_MESH_TRACE=1 prints the face bound's
+// attempts (io::MeshOptions::hold_face_triangles) on standard error. The
+// whole body's tiers give up a face after the application's time for one
+// (5 s for the preview tier, 60 s for the final tier, app/view/
+// ViewTessellation.hpp), as the view does. With --quiet-below MS, only the
+// faces slower than MS milliseconds, or left without a triangulation, get
+// a line, and every surface kind a line of totals at the end.
+//
+// test_probe_face_meshing <body.brep|file.step> [--seconds S] [--dump <folder>]
+//                         [--export low|medium|high] [--quiet-below MS]
 //
 // Exits 2 when the body cannot be read, else 0.
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <utility>
 
@@ -69,10 +84,12 @@
 #include <NCollection_IndexedMap.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 
 #include "mitcad/io/mesh.hpp"
+#include "mitcad/io/step.hpp"
 
 namespace {
 
@@ -112,8 +129,12 @@ void mesh_whole(const TopoDS_Shape& body, const char* tier, bool check_planes, d
   mitcad::io::MeshReport report;
   const Clock::time_point start = Clock::now();
   bool done = false;
+  // The tiers' time for a face (app/view/ViewTessellation.hpp,
+  // kPreviewFaceSeconds and kViewFaceSeconds).
+  mitcad::io::MeshOptions options = view_options(check_planes);
+  options.face_seconds = check_planes ? 60.0 : 5.0;
   try {
-    done = mitcad::io::mesh_in_place(copy, view_options(check_planes), deadline->Start(), &report);
+    done = mitcad::io::mesh_in_place(copy, options, deadline->Start(), &report);
   } catch (const std::exception& e) {
     std::printf("body %s: error %s\n", tier, e.what());
   }
@@ -488,21 +509,75 @@ void probe_export(const TopoDS_Shape& body, const std::string& level, const std:
   std::fflush(stdout);
 }
 
+// Whether `path` names a STEP file (by its extension, either case).
+bool is_step(const std::string& path) {
+  const std::size_t dot = path.find_last_of('.');
+  if (dot == std::string::npos) {
+    return false;
+  }
+  std::string extension = path.substr(dot + 1);
+  std::transform(extension.begin(), extension.end(), extension.begin(),
+                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return extension == "step" || extension == "stp";
+}
+
+// The STEP file's bodies as the import reads them (io::read_step), one
+// shape (a compound of several), and the read's time; false with a message
+// when it cannot be read.
+bool read_step_body(const std::string& path, TopoDS_Shape& body) {
+  const Clock::time_point start = Clock::now();
+  std::vector<mitcad::io::Body> bodies;
+  try {
+    bodies = mitcad::io::read_step(path);
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "cannot read %s: %s\n", path.c_str(), e.what());
+    return false;
+  }
+  const double ms = ms_since(start);
+  if (bodies.size() == 1) {
+    body = bodies.front().shape;
+  } else {
+    BRep_Builder builder;
+    TopoDS_Compound compound;
+    builder.MakeCompound(compound);
+    for (const mitcad::io::Body& read : bodies) {
+      builder.Add(compound, read.shape);
+    }
+    body = compound;
+  }
+  std::printf("read: %zu bodies in %.1f ms (the parse and the transfer)\n", bodies.size(), ms);
+  std::fflush(stdout);
+  return !body.IsNull();
+}
+
+// The points of a face's wires as its meshing discretized them (the
+// report's face times), -1 when the report has none.
+int boundary_points(const mitcad::io::MeshReport& report) {
+  int points = -1;
+  for (const mitcad::io::MeshReport::FaceTime& face : report.slowest) {
+    points = std::max(points, face.points);
+  }
+  return points;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
   if (argc < 2) {
-    std::fprintf(stderr, "usage: test_probe_face_meshing <body.brep> [--seconds S] [--dump <folder>] "
-                         "[--export low|medium|high]\n");
+    std::fprintf(stderr, "usage: test_probe_face_meshing <body.brep|file.step> [--seconds S] [--dump <folder>] "
+                         "[--export low|medium|high] [--quiet-below MS]\n");
     return 2;
   }
   double seconds = 10.0;
+  double quietBelow = -1.0;
   std::string dump;
   std::string level;
   for (int i = 2; i + 1 < argc; i += 2) {
     const std::string key = argv[i];
     if (key == "--seconds") {
       seconds = std::atof(argv[i + 1]);
+    } else if (key == "--quiet-below") {
+      quietBelow = std::atof(argv[i + 1]);
     } else if (key == "--dump") {
       dump = argv[i + 1];
     } else if (key == "--export") {
@@ -511,7 +586,11 @@ int main(int argc, char** argv) {
   }
   TopoDS_Shape body;
   BRep_Builder builder;
-  if (!BRepTools::Read(body, argv[1], builder) || body.IsNull()) {
+  if (is_step(argv[1])) {
+    if (!read_step_body(argv[1], body)) {
+      return 2;
+    }
+  } else if (!BRepTools::Read(body, argv[1], builder) || body.IsNull()) {
     std::fprintf(stderr, "cannot read %s\n", argv[1]);
     return 2;
   }
@@ -530,6 +609,8 @@ int main(int argc, char** argv) {
   std::fflush(stdout);
   mesh_whole(body, "preview tier", false, seconds);
   mesh_whole(body, "final tier", true, seconds);
+  // Per surface kind: faces, their time (ms) and the longest one's.
+  std::map<std::string, std::array<double, 3>> kinds;
   for (int i = 1; i <= faces.Extent(); ++i) {
     const TopoDS_Face face = TopoDS::Face(faces(i));
     int wires = 0;
@@ -567,11 +648,21 @@ int main(int argc, char** argv) {
       error = e.what();
     }
     const double ms = ms_since(start);
+    std::array<double, 3>& kind = kinds[surface];
+    kind[0] += 1.0;
+    kind[1] += ms;
+    kind[2] = std::max(kind[2], ms);
+    const bool bare = !mitcad::io::has_triangulation(copy);
+    if (quietBelow >= 0.0 && ms < quietBelow && !bare && report.failed == 0 && report.abandoned == 0 &&
+        error.empty()) {
+      continue;
+    }
     std::printf("face %d: %s, %d wires, %d edges, area %.6f, box [%.4f %.4f %.4f]-[%.4f %.4f %.4f], tolerance %.2g, "
-                "check %s, %.1f ms, %zu triangles, failed %zu, abandoned %zu%s%s\n",
+                "check %s, %.1f ms, %zu triangles, boundary points %d, failed %zu, abandoned %zu%s%s\n",
                 i, surface, wires, edges, area.Mass(), x0, y0, z0, x1, y1, z1, tolerance,
-                check_status(analyzer, face).c_str(), ms, mitcad::io::mesh_stats(copy).triangles, report.failed,
-                report.abandoned, error.empty() ? "" : ", error ", error.c_str());
+                check_status(analyzer, face).c_str(), ms, mitcad::io::mesh_stats(copy).triangles,
+                boundary_points(report), report.failed, report.abandoned, error.empty() ? "" : ", error ",
+                error.c_str());
     std::fflush(stdout);
     if (report.abandoned > 0 || ms > 1000.0) {
       if (!dump.empty()) {
@@ -581,6 +672,10 @@ int main(int argc, char** argv) {
       }
       face_detail(analyzer, face, deviation, seconds);
     }
+  }
+  for (const auto& kind : kinds) {
+    std::printf("faces alone, %s: %.0f faces, %.1f ms in all, the longest %.1f ms\n", kind.first.c_str(),
+                kind.second[0], kind.second[1], kind.second[2]);
   }
   std::fflush(stdout);
   // Abandoned faces' threads may still run (mesh.hpp, abandoned_faces).

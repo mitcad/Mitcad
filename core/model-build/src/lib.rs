@@ -60,6 +60,8 @@ pub(crate) mod mount_dissolve;
 // What a mount's timeline cell holds: its component's setup, a copy's
 // features (mitcad#4578).
 pub(crate) mod mount_cell;
+// A shaft mounted into a hole (mitcad#4605).
+pub(crate) mod mount_shaft;
 
 // What the design file keeps of BUILD: the sources, the records and the
 // libraries' `build` blocks (mitcad#777).
@@ -120,6 +122,13 @@ pub use mount::{MountSetupPicks, plan_move as mount_plan_move};
 pub use mount_dissolve::{MountDissolveBuild, MountDissolved};
 // What a mount's timeline cell holds (mitcad#4578).
 pub use mount_cell::{MountFold, mount_folds};
+// The places of a repeat's copies, for Mount Component's preview (mitcad#4606).
+pub use mount::repeat_plans as mount_repeat_plans;
+// A shaft mounted into a hole (mitcad#4605).
+pub use mount_shaft::{
+    BuildMountShaftInput, MountShaftBuild, SHAFT_CLEARANCE, SHAFT_KIND, ShaftHoleInput, ShaftJoint,
+    ShaftPlan, is_shaft_mount, shaft_plan_json, shaft_plan_move,
+};
 
 // The document's BUILD methods (mitcad#777).
 pub use connect::{ConnectBuild, SetMembersBuild};
@@ -179,6 +188,8 @@ pub mod prelude {
     pub use super::mount::MountBuild;
     // A mount dissolved (mitcad#4578).
     pub use super::mount_dissolve::MountDissolveBuild;
+    // A shaft mounted into a hole (mitcad#4605).
+    pub use super::mount_shaft::MountShaftBuild;
 }
 
 /// Items other Mitcad crates use; not part of this crate's API.

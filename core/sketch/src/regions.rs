@@ -2,7 +2,9 @@
 //! Profile regions: the bounded faces of the planar arrangement of the
 //! sketch's profile curves (the profiles).
 //!
-//! 1. Every pair of curves is intersected (`intersect.rs`); curves are cut
+//! 1. Every pair of curves whose bounds come near each other is intersected
+//!    (`intersect.rs`; the pairs found by a sweep along x, mitcad#4885);
+//!    curves are cut
 //!    at the intersections and their own ends. Points closer than the
 //!    tolerance are one vertex; overlapping pieces are kept once, as are
 //!    closed curves on each other that nothing cuts (a circle drawn twice).
@@ -511,6 +513,46 @@ pub(crate) fn deep_point(outline: &[P2], holes: &[Vec<P2>], centroid: P2) -> Opt
 }
 
 /// Whether `t` is an end of an open curve.
+/// Calls `each` with the pairs of curves (lower index first, each pair
+/// once) whose bounds come within
+/// `reach` of each other (spline bounds are their control polygons, which
+/// contain them), found by a sweep along x (mitcad#4885): the curves by the
+/// low end of their bounds, each against those that start before its high
+/// end. A curve with bounds that are not finite is compared with every
+/// other, as when every pair was compared.
+pub(crate) fn for_near_pairs(bounds: &[(P2, P2)], reach: f64, mut each: impl FnMut(usize, usize)) {
+    let finite = |b: &(P2, P2)| b.0.iter().chain(&b.1).all(|v| v.is_finite());
+    let apart = |a: (P2, P2), b: (P2, P2)| {
+        a.0[0] > b.1[0] + reach
+            || b.0[0] > a.1[0] + reach
+            || a.0[1] > b.1[1] + reach
+            || b.0[1] > a.1[1] + reach
+    };
+    let (mut order, odd): (Vec<usize>, Vec<usize>) =
+        (0..bounds.len()).partition(|&i| finite(&bounds[i]));
+    order.sort_by(|&a, &b| bounds[a].0[0].total_cmp(&bounds[b].0[0]));
+    for (k, &i) in order.iter().enumerate() {
+        let a = bounds[i];
+        for &j in &order[k + 1..] {
+            let b = bounds[j];
+            // The later ones start farther along x still.
+            if b.0[0] > a.1[0] + reach {
+                break;
+            }
+            if !apart(a, b) {
+                each(i.min(j), i.max(j));
+            }
+        }
+    }
+    for &i in &odd {
+        for j in 0..bounds.len() {
+            if j != i && !(odd.contains(&j) && j < i) && !apart(bounds[i], bounds[j]) {
+                each(i.min(j), i.max(j));
+            }
+        }
+    }
+}
+
 fn is_end(curve: &Curve2, t: f64) -> bool {
     if curve.is_closed() {
         return false;
@@ -543,40 +585,48 @@ impl<'a> Arrangement<'a> {
         // A curve's end meets another curve within the designs' resolution
         // (`RESOLUTION`), and no closer than the arrangement's tolerance.
         let contact = tol.max(RESOLUTION);
-        for i in 0..n {
-            for j in i + 1..n {
-                let (a, b) = (bounds[i], bounds[j]);
-                // Spline bounds are their control polygons, which contain them.
-                if a.0[0] > b.1[0] + reach
-                    || b.0[0] > a.1[0] + reach
-                    || a.0[1] > b.1[1] + reach
-                    || b.0[1] > a.1[1] + reach
-                {
-                    continue;
-                }
-                let (ci, cj) = (&curves[i].curve, &curves[j].curve);
-                for hit in intersections_with_contact(ci, cj, tol, contact) {
-                    let (end_i, end_j) = (is_end(ci, hit.ta), is_end(cj, hit.tb));
-                    // The exact end point of whichever curve ends there.
-                    let point = if end_i {
-                        ci.point(hit.ta)
-                    } else if end_j {
-                        cj.point(hit.tb)
-                    } else {
-                        hit.point
-                    };
-                    splits[i].push(Split {
+        // The cuts each pair of curves whose bounds come within reach makes,
+        // each noted with the other curve (mitcad#4885: the pairs are found
+        // by a sweep along x: trying every pair grows with the square of the
+        // curves, 200 million pairs for a drawing of 20 000 polyline
+        // segments).
+        let mut found: Vec<Vec<(usize, Split)>> = vec![Vec::new(); n];
+        for_near_pairs(&bounds, reach, |i, j| {
+            let (ci, cj) = (&curves[i].curve, &curves[j].curve);
+            for hit in intersections_with_contact(ci, cj, tol, contact) {
+                let (end_i, end_j) = (is_end(ci, hit.ta), is_end(cj, hit.tb));
+                // The exact end point of whichever curve ends there.
+                let point = if end_i {
+                    ci.point(hit.ta)
+                } else if end_j {
+                    cj.point(hit.tb)
+                } else {
+                    hit.point
+                };
+                found[i].push((
+                    j,
+                    Split {
                         t: ci.wrap(hit.ta),
                         point,
                         end: end_i || end_j,
-                    });
-                    splits[j].push(Split {
+                    },
+                ));
+                found[j].push((
+                    i,
+                    Split {
                         t: cj.wrap(hit.tb),
                         point,
                         end: end_i || end_j,
-                    });
-                }
+                    },
+                ));
             }
+        });
+        // In the order of the other curves, as when every pair was tried in
+        // turn: the vertices and pieces come out the same (the sort is
+        // stable, so one pair's cuts keep their order).
+        for (list, mut cuts) in splits.iter_mut().zip(found) {
+            cuts.sort_by_key(|(other, _)| *other);
+            list.extend(cuts.into_iter().map(|(_, split)| split));
         }
 
         // Vertices: split points closer than the tolerance are one.
@@ -1041,22 +1091,37 @@ impl<'a> Arrangement<'a> {
     }
 
     /// Removes pieces with a free end, repeatedly.
+    ///
+    /// From the free ends inwards, each piece once (mitcad#4885): a pass
+    /// over every piece for each piece an open chain loses made an open
+    /// polyline of thousands of segments take thousands of passes. What
+    /// is left is the same: the pieces whose ends all meet another piece.
     fn drop_dangling(&mut self) {
-        loop {
-            let degree = self.degrees();
-            let mut changed = false;
-            for edge in self.edges.iter_mut().filter(|e| e.alive) {
-                if [edge.v0, edge.v1]
-                    .into_iter()
-                    .flatten()
-                    .any(|v| degree[v] < 2)
-                {
-                    edge.alive = false;
-                    changed = true;
+        let mut degree = self.degrees();
+        let mut at: Vec<Vec<usize>> = vec![Vec::new(); self.vertices.len()];
+        for (e, edge) in self.edges.iter().enumerate() {
+            if edge.alive {
+                for v in [edge.v0, edge.v1].into_iter().flatten() {
+                    at[v].push(e);
                 }
             }
-            if !changed {
-                break;
+        }
+        let mut free: Vec<usize> = (0..self.vertices.len())
+            .filter(|&v| degree[v] < 2 && !at[v].is_empty())
+            .collect();
+        while let Some(v) = free.pop() {
+            for &e in &at[v] {
+                let edge = &mut self.edges[e];
+                if !edge.alive {
+                    continue;
+                }
+                edge.alive = false;
+                for w in [edge.v0, edge.v1].into_iter().flatten() {
+                    degree[w] -= 1;
+                    if degree[w] == 1 {
+                        free.push(w);
+                    }
+                }
             }
         }
     }
@@ -1142,9 +1207,10 @@ impl<'a> Arrangement<'a> {
                     }
                     _ => {}
                 }
-                if joined {
-                    break;
-                }
+                // On to the next vertex (mitcad#4885: the scan started
+                // again from the first vertex after each join). A join
+                // changes the count of pieces at no other vertex, nor
+                // whether two pieces there join, so the joins are the same.
             }
             if !joined {
                 break;
@@ -1364,10 +1430,18 @@ impl<'a> Arrangement<'a> {
     fn clean(&mut self) {
         loop {
             self.drop_dangling();
+            // A piece with both its half-edges in one cycle (each half-edge's
+            // cycle noted, mitcad#4885: looking for the twin along the cycle
+            // took the square of its length, 10^8 steps for a contour of
+            // 10 000 segments).
             let mut bridges = Vec::new();
-            for cycle in self.cycles() {
+            let mut cycle_of = vec![usize::MAX; 2 * self.edges.len()];
+            for (k, cycle) in self.cycles().into_iter().enumerate() {
                 for &h in &cycle {
-                    if h.is_multiple_of(2) && cycle.contains(&(h + 1)) {
+                    cycle_of[h] = k;
+                }
+                for &h in &cycle {
+                    if h.is_multiple_of(2) && cycle_of[h + 1] == k {
                         bridges.push(h / 2);
                     }
                 }
@@ -1536,13 +1610,25 @@ impl<'a> Arrangement<'a> {
     fn split_cycle(&self, cycle: &[usize]) -> Vec<Vec<usize>> {
         let mut loops = Vec::new();
         let mut stack: Vec<usize> = Vec::new();
+        // Where in the stack each vertex is first the start of a half-edge
+        // (mitcad#4885: searching the stack for it took the square of the
+        // cycle's length).
+        let mut starts: HashMap<usize, usize> = HashMap::new();
         for &h in cycle {
+            starts.entry(self.origin(h)).or_insert(stack.len());
             stack.push(h);
             // The loop closes when this half-edge ends where an earlier one
             // in the stack started.
             let end = self.origin(h ^ 1);
-            if let Some(i) = stack.iter().position(|&s| self.origin(s) == end) {
-                loops.push(stack.split_off(i));
+            if let Some(&i) = starts.get(&end) {
+                let closed = stack.split_off(i);
+                for (k, &s) in closed.iter().enumerate() {
+                    let v = self.origin(s);
+                    if starts.get(&v) == Some(&(i + k)) {
+                        starts.remove(&v);
+                    }
+                }
+                loops.push(closed);
             }
         }
         if !stack.is_empty() {
@@ -1757,7 +1843,9 @@ impl<'a> Arrangement<'a> {
                     .get(&f)
                     .map(|h| h.iter().map(|&i| &loops[i]).collect())
                     .unwrap_or_default();
-                inner.sort_by_key(|l| {
+                // Each hole's name made once, not at every comparison
+                // (mitcad#4885).
+                inner.sort_by_cached_key(|l| {
                     RegionKey::new(l.segments.iter().map(|s| s.key.clone()))
                         .map(|k| k.to_string())
                         .unwrap_or_default()

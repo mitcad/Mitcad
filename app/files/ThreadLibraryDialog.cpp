@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include <QComboBox>
+#include <QDebug>
 #include <QDesktopServices>
 #include <QDialogButtonBox>
 #include <QDir>
@@ -19,6 +20,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -80,6 +82,13 @@ public:
     m_majorUnit = units(this, {QStringLiteral("mm"), QStringLiteral("in")});
     m_pitch = number(this);
     m_pitchUnit = units(this, {QStringLiteral("mm"), QStringLiteral("in"), QStringLiteral("tpi")});
+    // Named for the UI tests (mitcad#4647, tools/ui-thread-library-test.sh).
+    m_basis->setObjectName(QStringLiteral("threadSizeBasis"));
+    m_designation->setObjectName(QStringLiteral("threadSizeDesignation"));
+    m_major->setObjectName(QStringLiteral("threadSizeMajor"));
+    m_majorUnit->setObjectName(QStringLiteral("threadSizeMajorUnit"));
+    m_pitch->setObjectName(QStringLiteral("threadSizePitch"));
+    m_pitchUnit->setObjectName(QStringLiteral("threadSizePitchUnit"));
     form->addRow(QObject::tr("Based On"), m_basis);
     form->addRow(QObject::tr("Designation"), m_designation);
     form->addRow(QObject::tr("Major Diameter"), row(m_major, m_majorUnit));
@@ -232,6 +241,7 @@ ThreadLibraryDialog::ThreadLibraryDialog(DocumentHost& host, Query query, QWidge
   layout->addLayout(updates);
   layout->addWidget(close);
   connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &ThreadLibraryDialog::updateButtons);
+  connect(m_tree, &QTreeWidget::itemSelectionChanged, this, &ThreadLibraryDialog::logSelection);
   connect(m_tree, &QTreeWidget::itemDoubleClicked, this, [this] { editSize(); });
   connect(m_updates, &QTreeWidget::itemSelectionChanged, this, &ThreadLibraryDialog::updateButtons);
   resize(780, 560);
@@ -253,6 +263,9 @@ QJsonObject ThreadLibraryDialog::withProject(QJsonObject command) const {
 
 bool ThreadLibraryDialog::run(const QJsonObject& command, QJsonObject* result) {
   const bool done = m_host.runModelCommand(withProject(command), result);
+  qDebug().noquote() << QStringLiteral("Thread library %1: %2")
+                            .arg(command.value(QStringLiteral("cmd")).toString(),
+                                 done ? QStringLiteral("done") : QStringLiteral("refused"));
   refresh();
   return done;
 }
@@ -260,12 +273,20 @@ bool ThreadLibraryDialog::run(const QJsonObject& command, QJsonObject* result) {
 void ThreadLibraryDialog::refresh() {
   m_library = query(withProject({{QStringLiteral("query"), QStringLiteral("thread_library")}}));
   const QJsonObject before = selected();
+  // The row selected before is selected again and made the current one, so
+  // that the keys go on from it (mitcad#4647); the selection is logged once
+  // the tree is whole.
+  QTreeWidgetItem* current = nullptr;
+  const QSignalBlocker quiet(m_tree);
   m_tree->clear();
   for (const QJsonValue& placeValue : m_library.value(QStringLiteral("places")).toArray()) {
     const QJsonObject place = placeValue.toObject();
     const QString library = place.value(QStringLiteral("library")).toString();
     auto* placeItem = new QTreeWidgetItem(m_tree, {placeTitle(library)});
     placeItem->setData(0, kDataRole, QJsonObject{{QStringLiteral("library"), library}});
+    if (!before.contains(QStringLiteral("list")) && before.value(QStringLiteral("library")).toString() == library) {
+      current = placeItem;
+    }
     if (place.value(QStringLiteral("folder")).isNull()) {
       placeItem->setText(5, library == kProject ? tr("The design is in no project") : tr("No folder"));
     }
@@ -303,16 +324,20 @@ void ThreadLibraryDialog::refresh() {
                                       {QStringLiteral("size"), size}});
         if (before.value(QStringLiteral("id")) == size.value(QStringLiteral("id")) &&
             before.value(QStringLiteral("library")).toString() == library) {
-          sizeItem->setSelected(true);
+          current = sizeItem;
         }
       }
       if (before.value(QStringLiteral("list")).toString() == name && !before.contains(QStringLiteral("id")) &&
           before.value(QStringLiteral("library")).toString() == library) {
-        listItem->setSelected(true);
+        current = listItem;
       }
     }
   }
   m_tree->expandAll();
+  if (current != nullptr) {
+    m_tree->setCurrentItem(current);
+    current->setSelected(true);
+  }
   // The lists that did not load, each with its file and record.
   QStringList problems;
   for (const QJsonValue& problem : m_library.value(QStringLiteral("problems")).toArray()) {
@@ -335,6 +360,68 @@ void ThreadLibraryDialog::refresh() {
     item->setData(0, kDataRole, update.value(QStringLiteral("feature")).toString());
   }
   updateButtons();
+  logTree();
+  logSelection();
+}
+
+void ThreadLibraryDialog::logTree() const {
+  // `Thread library: My library: Shop [M10x1 shop v2, M8x1 shop v1
+  // (shadowed)] | This project: no lists`, the lists as the tree shows them;
+  // a place without a folder `no folder` or `in no project`; the lists that
+  // did not load and the updates offered counted at the end.
+  QStringList places;
+  for (const QJsonValue& placeValue : m_library.value(QStringLiteral("places")).toArray()) {
+    const QJsonObject place = placeValue.toObject();
+    const bool project = place.value(QStringLiteral("library")).toString() == kProject;
+    QString shown;
+    if (place.value(QStringLiteral("folder")).isNull()) {
+      shown = project ? QStringLiteral("in no project") : QStringLiteral("no folder");
+    } else {
+      QStringList lists;
+      for (const QJsonValue& listValue : place.value(QStringLiteral("lists")).toArray()) {
+        const QJsonObject list = listValue.toObject();
+        QStringList sizes;
+        for (const QJsonValue& sizeValue : list.value(QStringLiteral("sizes")).toArray()) {
+          const QJsonObject size = sizeValue.toObject();
+          QString text = QStringLiteral("%1 v%2")
+                             .arg(size.value(QStringLiteral("designation")).toString())
+                             .arg(size.value(QStringLiteral("version")).toInt());
+          if (size.value(QStringLiteral("conflict")).isString()) {
+            text += QStringLiteral(" (conflicting)");
+          } else if (size.value(QStringLiteral("shadowed")).toBool()) {
+            text += QStringLiteral(" (shadowed)");
+          }
+          sizes << text;
+        }
+        lists << QStringLiteral("%1 [%2]").arg(list.value(QStringLiteral("name")).toString(),
+                                               sizes.join(QStringLiteral(", ")));
+      }
+      shown = lists.isEmpty() ? QStringLiteral("no lists") : lists.join(QStringLiteral("; "));
+    }
+    places << QStringLiteral("%1: %2").arg(project ? QStringLiteral("This project") : QStringLiteral("My library"),
+                                           shown);
+  }
+  const qsizetype problems = m_library.value(QStringLiteral("problems")).toArray().size();
+  if (problems > 0) {
+    places << QStringLiteral("%1 list(s) not loaded").arg(problems);
+  }
+  const qsizetype updates = m_library.value(QStringLiteral("updates")).toArray().size();
+  if (updates > 0) {
+    places << QStringLiteral("%1 update(s)").arg(updates);
+  }
+  qDebug().noquote() << QStringLiteral("Thread library: %1").arg(places.join(QStringLiteral(" | ")));
+}
+
+void ThreadLibraryDialog::logSelection() const {
+  // `Thread library selected: My library / Shop / M10x1 shop`, or none.
+  const QList<QTreeWidgetItem*> items = m_tree->selectedItems();
+  QStringList path;
+  for (const QTreeWidgetItem* item = items.isEmpty() ? nullptr : items.first(); item != nullptr;
+       item = item->parent()) {
+    path.prepend(item->text(0));
+  }
+  qDebug().noquote() << QStringLiteral("Thread library selected: %1")
+                            .arg(path.isEmpty() ? QStringLiteral("none") : path.join(QStringLiteral(" / ")));
 }
 
 QJsonObject ThreadLibraryDialog::selected() const {
@@ -527,6 +614,8 @@ void ThreadLibraryDialog::importList() {
                                      : QJsonValue();
   const QJsonObject plan = planned.toObject();
   if (plan.contains(QStringLiteral("error"))) {
+    qDebug().noquote() << QStringLiteral("Thread library import refused: %1")
+                              .arg(plan.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString());
     QMessageBox::warning(this, tr("Import List"),
                          tr("Nothing was imported: %1")
                              .arg(plan.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString()));
@@ -534,6 +623,7 @@ void ThreadLibraryDialog::importList() {
   }
   const int clashes = plan.value(QStringLiteral("clashes")).toArray().size();
   if (clashes > 0) {
+    qDebug().noquote() << QStringLiteral("Thread library import asked: %1 clash(es)").arg(clashes);
     QMessageBox ask(QMessageBox::Question, tr("Import List"),
                     tr("Sizes of the file have the id of a size of %1 with other values (%2 in all). Keep "
                        "the existing sizes, replace them with the file's, or keep both?")

@@ -26,6 +26,9 @@
 #      Construction folder then lays the column out as usual.
 #   7. A drag a modal dialog ends while the button is held: the same.
 #   8. Timeline: Strip again (the Docked run starts from it).
+# The runners make each set_marker job 80 ms longer
+# (MITCAD_TEST_JOB_SLEEP_MS): a step's job outlasts the first wait and is
+# waited for without drawing while the marker is held (mitcad#4934).
 # Run by tools/ui-timeline-history-list-test.sh (Linux) and
 # tools/ui-windows-timeline-history-list-test.ps1 (Windows), after
 # timeline-history-list.mitcad-ui.
@@ -78,6 +81,12 @@ expect-log '^History marker dragged to 5$'
 expect-log '^History marker dragged to 6$'
 expect-log '^History marker dragged to 7$'
 expect-no-log '^History marker dragged to ([0-2]|[89]|1[0-3])$'
+# Each step's set_marker job (80 ms longer in this run, longer than the
+# first wait) waited for without drawing, as a held drag's step
+# (mitcad#4934): no progress dialog ends the drag, however loaded the
+# machine that draws the frames.
+expect-log '^Computing set_marker: waited for without drawing \(a timeline marker drag.s step\), [0-9]+ ms$'
+expect-no-log '^Progress dialog shown: set_marker$'
 wait-log '^History list: .*; marker after Plane6$'
 expect-log '^Construction shown: Plane1, Plane2, Plane3, Plane4, Plane5, Plane6$'
 # The Browser's card kept its height while held (only Plane1's row in
@@ -98,6 +107,8 @@ expect-log '^History marker dragged to 5$'
 expect-log '^History marker dragged to 4$'
 expect-log '^History marker dragged to 3$'
 expect-no-log '^History marker dragged to ([0-27-9]|1[0-3])$'
+expect-log '^Computing set_marker: waited for without drawing \(a timeline marker drag.s step\), [0-9]+ ms$'
+expect-no-log '^Progress dialog shown: set_marker$'
 wait-log '^History list: .*; marker after Plane2$'
 sleep 300
 

@@ -1473,10 +1473,10 @@ impl<K: Kernel> Document<K> {
             &self.state.drawings[..]
         };
         for (i, original) in renames.iter().enumerate() {
-            let mut drawing = drawings
-                .iter()
-                .find(|(j, _)| *j == i)
-                .map_or_else(|| original.clone(), |(_, d)| d.clone());
+            let mut drawing = drawings.iter().find(|(j, _)| *j == i).map_or_else(
+                || crate::drawing::def::Drawing::clone(original),
+                |(_, d)| d.clone(),
+            );
             let mut followed = false;
             for view in drawing.sheets.iter_mut().flat_map(|s| s.views.iter_mut()) {
                 for kept in &mut view.annotations {
@@ -1503,7 +1503,7 @@ impl<K: Kernel> Document<K> {
         self.apply_with(|state| {
             state.annotations = changed;
             for (i, drawing) in drawings {
-                state.drawings[i] = drawing;
+                state.drawings[i] = drawing.into();
             }
             Ok((label, (), false))
         })?;

@@ -1,0 +1,30 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The UI saved (tools/ui-scripts/sketch-arc-measures.mitcad-ui, mitcad#4709) in F1 the driving arc length d1 = 40 mm of c1 (its end moved past 180 degrees), the driving sweep d2 = 200 deg of c5 (from 180 degrees), and a driven arc length and a driven sweep of c9 (270 degrees). The sketch solves without conflicts; only c9's end (its dimensions only measure) and the circle's radius are free."},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": [], "dof": 2, "dimensions": [
+    {"type": "arc_length", "arc": "c1", "value": "d1", "measured": 40},
+    {"type": "arc_angle", "arc": "c5", "value": "d2", "measured": 3.490658503988659},
+    {"type": "arc_length", "arc": "c9", "driven": true, "measured": 47.1238898038469},
+    {"type": "arc_angle", "arc": "c9", "driven": true, "measured": 4.71238898038469}
+  ]}, "tolerance": 0.000001}},
+  {"comment": "Editable across 180 degrees both ways: 10 mm of length makes c1 one radian (57 degrees), 120 degrees moves c5's end back below 180; a driving sweep of 100 degrees on c9 moves its end from 270 degrees, and the driven ones follow it."},
+  {"cmd": "set_parameter", "name": "d1", "value": 10},
+  {"cmd": "set_parameter", "name": "d2", "value": "120 deg"},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "arc_angle", "arc": "c9"}, "value": "100 deg", "text": [105, 18]},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": [], "dof": 1, "dimensions": [
+    {"type": "arc_length", "arc": "c1", "value": "d1", "measured": 10},
+    {"type": "arc_angle", "arc": "c5", "value": "d2", "measured": 2.0943951023931953},
+    {"type": "arc_length", "arc": "c9", "driven": true, "measured": 17.453292519943297},
+    {"type": "arc_angle", "arc": "c9", "driven": true, "measured": 1.7453292519943295},
+    {"type": "arc_angle", "arc": "c9", "measured": 1.7453292519943295}
+  ]}, "tolerance": 0.000001}},
+  {"comment": "Back across 180 degrees: 50 mm of length makes c1 five radians (286 degrees); the others stay."},
+  {"cmd": "set_parameter", "name": "d1", "value": 50},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": [], "dof": 1, "dimensions": [
+    {"type": "arc_length", "arc": "c1", "value": "d1", "measured": 50},
+    {"type": "arc_angle", "arc": "c5", "value": "d2", "measured": 2.0943951023931953},
+    {"type": "arc_length", "arc": "c9", "driven": true, "measured": 17.453292519943297},
+    {"type": "arc_angle", "arc": "c9", "driven": true, "measured": 1.7453292519943295},
+    {"type": "arc_angle", "arc": "c9", "measured": 1.7453292519943295}
+  ]}, "tolerance": 0.000001}}
+]

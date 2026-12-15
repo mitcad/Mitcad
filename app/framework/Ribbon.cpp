@@ -1730,6 +1730,19 @@ const char* const kPinGroupProperty = "mitcadPinGroup";
 // pins) in the default's order.
 const char* const kButtonKeyProperty = "mitcadButtonKey";
 const char* const kButtonGroupProperty = "mitcadButtonGroup";
+// The gap beside a button kept apart (mitcad#4622, Ribbon::spaceApart).
+const char* const kApartGapName = "ribbonApartGap";
+
+// The command of a row's button: its own (`ribbon_<id>`) or a pin's; empty
+// for a split button or a submenu.
+QString rowButtonCommand(const QWidget* button) {
+  const QString pinned = button->property(kPinIdProperty).toString();
+  if (!pinned.isEmpty()) {
+    return pinned;
+  }
+  const QString name = button->objectName();
+  return name.startsWith(QLatin1String("ribbon_")) ? name.mid(7) : QString();
+}
 const char* const kRowOwnKeysProperty = "mitcadRowOwnKeys";
 // The column of the ⋮ buttons at the right of a group menu's rows.
 constexpr int kRowDotsWidth = 22;
@@ -3713,6 +3726,7 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
   pinnedCount += addPinnedButtons(tab, group, row, false);
   // In the order the user set (mitcad#3396), the pins among them.
   orderRow(key(tab, group), row);
+  spaceApart(row); // mitcad#4622
   return finishGroup(widget, row, menuButton, menu, pinnedCount, tab, group, info);
 }
 
@@ -4332,6 +4346,44 @@ void Ribbon::orderRow(const QString& place, QWidget* row) {
   qDebug().noquote() << QStringLiteral("Ribbon group %1 button order: %2").arg(place, ordered.join(QStringLiteral(", ")));
 }
 
+void Ribbon::spaceApart(QWidget* row) {
+  auto* layout = row != nullptr ? qobject_cast<QHBoxLayout*>(row->layout()) : nullptr;
+  if (layout == nullptr) {
+    return;
+  }
+  // The gaps made before go: the buttons may have moved since.
+  for (QWidget* gap : row->findChildren<QWidget*>(QLatin1String(kApartGapName), Qt::FindDirectChildrenOnly)) {
+    layout->removeWidget(gap);
+    gap->hide();
+    gap->deleteLater();
+  }
+  const auto apart = [this](const QWidget* button) {
+    const QString id = rowButtonCommand(button);
+    const CommandDef* def = id.isEmpty() ? nullptr : m_registry.find(id);
+    return def != nullptr && def->spacedApart;
+  };
+  const QWidget* previous = nullptr;
+  for (int i = 0; i < layout->count(); ++i) {
+    QWidget* button = layout->itemAt(i)->widget();
+    if (button == nullptr || !button->property(kButtonKeyProperty).isValid()) {
+      continue;
+    }
+    if (previous != nullptr && (apart(previous) || apart(button))) {
+      // Not a spacing of the layout: the gap goes with the buttons when the
+      // group is collapsed, and the row's width (the fit, the overflow)
+      // counts it.
+      auto* gap = new QWidget(row);
+      gap->setObjectName(QLatin1String(kApartGapName));
+      gap->setFixedSize(uiRoomSize(kKeptApartGap), 1);
+      gap->setAttribute(Qt::WA_TransparentForMouseEvents);
+      gap->setFocusPolicy(Qt::NoFocus);
+      layout->insertWidget(i, gap);
+      ++i;
+    }
+    previous = button;
+  }
+}
+
 void Ribbon::addButtonMoves(QMenu* menu, const QWidget* button) {
   const QString buttonKey = button != nullptr ? button->property(kButtonKeyProperty).toString() : QString();
   const QString place = button != nullptr ? button->property(kButtonGroupProperty).toString() : QString();
@@ -4426,6 +4478,7 @@ void Ribbon::updatePinnedButtons(const QString& tab, const QString& group) {
   const int count = addPinnedButtons(tab, group, info.buttons, true);
   // In the order the user set (mitcad#3396): a new pin last.
   orderRow(key(tab, group), info.buttons);
+  spaceApart(info.buttons); // mitcad#4622
   sizeGroup(&info, info.ownButtons + count);
   const QStringList pinned = m_pins.pins(tab, group);
   qDebug().noquote() << QStringLiteral("Ribbon group %1 pinned: %2")
@@ -6494,6 +6547,27 @@ QStringList Ribbon::layoutLines() const {
                    .arg(center.y());
     }
   }
+  // The room between a button kept apart and its neighbour (mitcad#4622),
+  // measured from the two buttons' places: "Ribbon button gap sketch.finish
+  // sketch.cancel 12".
+  if (const QWidget* page = m_pages->currentWidget()) {
+    for (const QWidget* gap : page->findChildren<QWidget*>(QLatin1String(kApartGapName))) {
+      const QWidget* row = gap->parentWidget();
+      const QLayout* layout = row != nullptr ? row->layout() : nullptr;
+      const int at = layout != nullptr ? layout->indexOf(const_cast<QWidget*>(gap)) : -1;
+      if (!gap->isVisible() || at <= 0 || at + 1 >= layout->count()) {
+        continue;
+      }
+      const QWidget* left = layout->itemAt(at - 1)->widget();
+      const QWidget* right = layout->itemAt(at + 1)->widget();
+      if (left == nullptr || right == nullptr || !left->isVisible() || !right->isVisible()) {
+        continue;
+      }
+      lines << QStringLiteral("Ribbon button gap %1 %2 %3")
+                   .arg(rowButtonCommand(left), rowButtonCommand(right))
+                   .arg(right->geometry().left() - left->geometry().right() - 1);
+    }
+  }
   return lines;
 }
 
@@ -6638,13 +6712,31 @@ void Ribbon::noteToolbarVariant(const QString& id) {
   }
 }
 
+void Ribbon::showRunningVariant(const QString& id) {
+  m_runningVariant = id;
+  if (m_runningVariantQueued) {
+    return;
+  }
+  m_runningVariantQueued = true;
+  // After the change's events: a tool switch ends one tool ("") and starts
+  // the next, and the button changes once.
+  QTimer::singleShot(0, this, [this] {
+    m_runningVariantQueued = false;
+    for (const QString& path : m_splitFamilies.keys()) {
+      applySplitVariant(path);
+    }
+  });
+}
+
 void Ribbon::applySplitVariant(const QString& path) {
   const auto family = m_splitFamilies.find(path);
   QToolButton* button = m_splitButtons.value(path);
   if (family == m_splitFamilies.end() || button == nullptr) {
     return;
   }
-  QString wanted = ToolVariants::instance().toolbarVariant(path);
+  // The variant that runs (mitcad#4711), else the one chosen while shared.
+  QString wanted = family->variants.contains(m_runningVariant) ? m_runningVariant
+                                                                : ToolVariants::instance().toolbarVariant(path);
   if (!family->variants.contains(wanted) || m_registry.action(wanted) == nullptr) {
     wanted = family->primary; // the layout's configured default
   }

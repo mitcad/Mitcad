@@ -305,7 +305,17 @@ F3dBody build_brep_body(const f3d::BrepBodyData& data, ShapeList& shapes) {
     body.messages.push_back(rust::String(message));
   }
   body.raw_volume = r.raw_volume;
-  shapes.push(body.built ? std::make_shared<geometry::Shape>(result.shape) : nullptr);
+  std::shared_ptr<geometry::Shape> shape;
+  if (body.built) {
+    shape = std::make_shared<geometry::Shape>(result.shape);
+    // The build measured the solid body as geometry::mass_properties does:
+    // kept with it, so that the import's comparisons and the model do not
+    // integrate its faces again (mitcad#4882).
+    if (r.has_centre) {
+      shape->set_measured({r.volume, r.area, r.centre[0], r.centre[1], r.centre[2]});
+    }
+  }
+  shapes.push(shape);
   return body;
 }
 

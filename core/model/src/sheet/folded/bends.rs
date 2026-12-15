@@ -3,6 +3,7 @@
 
 use mitcad_vec3::{add, distance, scale, sub};
 
+use super::fold_ends::{RunOn, no_material_beside};
 use super::*;
 use crate::features::sheet::{Relief, ReliefKind};
 use crate::features::sheet_folded::*;
@@ -1988,7 +1989,8 @@ fn flange_built<K: Kernel>(
         return Err("the flange's setback line leaves no material along its boundary".into());
     }
     // Where its panel draws its sizes (mitcad#3717): a flange on one edge
-    // (not a hem's bends, not on a lofted flange's sheet); the Length's
+    // (not a hem's bends, not on a lofted flange's sheet; one on several
+    // edges has its Angle and Length from `flange_edges`, mitcad#4727); the Length's
     // wall only without a profile. A cross-section's first bend (a Contour
     // Flange's, mitcad#4052) has its offsets and relief only: its angles
     // and lengths are the section sketch's dimensions.
@@ -3003,6 +3005,43 @@ fn fold_panel<K: Kernel>(
                 .into(),
         );
     }
+    // A line with no material of the panel on one side (drawn along an
+    // edge of the face, such as a seam between two regions of a Face that
+    // the bend lines divide) folds nothing: refused in words (mitcad#4595).
+    let swap = Isometry2 {
+        origin: [0.0, 0.0],
+        x_axis: [0.0, 1.0],
+        y_axis: [1.0, 0.0],
+    };
+    let swapped = mapped_regions(&operation, swap);
+    if let Some(refusal) = no_material_beside(&swapped, frame.width)? {
+        return Err(refusal);
+    }
+    // How far the bend runs past each end that reaches the outline
+    // (mitcad#4595): to where the outline closes across it, or torn from
+    // material that runs on across the line's continuation; the material
+    // past it goes with the side it is joined to.
+    let runs = [(0, 0.0, -1.0), (1, frame.width, 1.0)].map(|(i, at, outward)| {
+        (ends[i] == FoldEnd::Outline).then(|| {
+            super::fold_ends::run_on(&swapped, at, outward, tangent, far_tangent)
+                .unwrap_or(RunOn::Through(None))
+        })
+    });
+    let clearance = crate::features::sheet::TEAR_CLEARANCE;
+    let lower = match runs[0] {
+        Some(RunOn::Through(Some(d))) => Some([-d, -d]),
+        Some(RunOn::Tear) => Some([0.0, -clearance]),
+        _ => None,
+    };
+    let upper = match runs[1] {
+        Some(RunOn::Through(Some(d))) => Some([frame.width + d, frame.width + d]),
+        Some(RunOn::Tear) => Some([frame.width, frame.width + clearance]),
+        _ => None,
+    };
+    // The bend's axial extent: the panel's past an end it runs on to,
+    // as before (mitcad#1424), unless it stops short there.
+    let refined = lower.is_some() || upper.is_some();
+    let extent = [lower.map_or(low, |l| l[0]), upper.map_or(high, |u| u[0])];
     let mut moving = old.clone();
     moving.domain = moving_domain;
     let mut strip = old.clone();
@@ -3020,7 +3059,21 @@ fn fold_panel<K: Kernel>(
         &old.regions,
     );
     state.charts.extend([moving, strip]);
-    let moving_tool = rectangle(ctx.uid, 50, [far_tangent, low], [outside, high])?;
+    let moving_tool = if refined {
+        super::fold_ends::moving_tool(
+            ctx.uid,
+            tangent,
+            far_tangent,
+            min[0] - pad,
+            outside,
+            low,
+            high,
+            lower,
+            upper,
+        )?
+    } else {
+        rectangle(ctx.uid, 50, [far_tangent, low], [outside, high])?
+    };
     trim(
         ctx,
         state,
@@ -3029,7 +3082,14 @@ fn fold_panel<K: Kernel>(
         &[moving_tool],
         &[frame.to_operation],
     )?;
-    let strip_tool = rectangle(ctx.uid, 40, [tangent, low], [far_tangent, high])?;
+    // Past a bend that stops short, the moving tool took all the material:
+    // what does not reach the bend's moving tangent line stays fixed.
+    let kept_moving = if refined {
+        super::fold_ends::keep_moving(state, moving_domain, ctx.uid)?
+    } else {
+        Vec::new()
+    };
+    let strip_tool = rectangle(ctx.uid, 40, [tangent, extent[0]], [far_tangent, extent[1]])?;
     trim(
         ctx,
         state,
@@ -3038,7 +3098,34 @@ fn fold_panel<K: Kernel>(
         &[strip_tool],
         &[frame.to_operation],
     )?;
-    let mut removal = vec![rectangle(ctx.uid, 10, [tangent, low], [outside, high])?];
+    let mut removal = vec![rectangle(
+        ctx.uid,
+        10,
+        [tangent, extent[0]],
+        [outside, extent[1]],
+    )?];
+    if refined {
+        // A torn end's slit, from the clearance behind the bend's start
+        // line across the bend (mitcad#4052's Tear), and the moving
+        // material past the bend's extent.
+        if runs[0] == Some(RunOn::Tear) {
+            removal.push(rectangle(
+                ctx.uid,
+                70,
+                [tangent - clearance, -clearance],
+                [far_tangent, 0.0],
+            )?);
+        }
+        if runs[1] == Some(RunOn::Tear) {
+            removal.push(rectangle(
+                ctx.uid,
+                80,
+                [tangent - clearance, frame.width],
+                [far_tangent, frame.width + clearance],
+            )?);
+        }
+        removal.extend(mapped_regions(&kept_moving, frame.to_operation));
+    }
     if ends[0] == FoldEnd::Inside {
         removal.push(relief_tool(
             ctx.uid, 20, relief, tangent, 0.0, false, outside,
@@ -3101,18 +3188,31 @@ fn fold_panel<K: Kernel>(
     // port crossing the new strip cannot be silently assigned to one branch.
     // What the fold cuts out along the line: the line's extent and an
     // inside end's relief past it.
+    // (A bend that stops short of the panel's extent cuts out its extent
+    // and a torn end's slit, mitcad#4595.)
     let reach = [
         if ends[0] == FoldEnd::Inside {
             low - relief.cut_width()
         } else {
-            low
+            lower.map_or(low, |l| l[1])
         },
         if ends[1] == FoldEnd::Inside {
             high + relief.cut_width()
         } else {
-            high
+            upper.map_or(high, |u| u[1])
         },
     ];
+    // Past a bend that stops short, a port goes with the material it lies
+    // on: moving where only the moving side holds its boundary.
+    let holds = |patch: &SheetPatch, piece: &CurvePieceRef| {
+        patch
+            .regions
+            .iter()
+            .flat_map(|r| &r.loops)
+            .flat_map(|l| &l.edges)
+            .any(|e| &e.piece == piece)
+    };
+    let fixed_now = chart(state, panel)?.clone();
     let mut moving_neighbors = Vec::new();
     for port in &mut state.joins {
         for (first, second) in [(&mut port.first, &mut port.second)] {
@@ -3136,13 +3236,24 @@ fn fold_panel<K: Kernel>(
             let (a, b) = line(edges[0])?;
             let a = frame.to_operation.point(a);
             let b = frame.to_operation.point(b);
-            if a[0] >= far_tangent - TOLERANCE
-                && b[0] >= far_tangent - TOLERANCE
-                && a[1] >= low - TOLERANCE
-                && b[1] >= low - TOLERANCE
-                && a[1] <= high + TOLERANCE
-                && b[1] <= high + TOLERANCE
-            {
+            let moves = if refined {
+                let (on_moving, on_fixed) = (
+                    holds(&moving, &own.boundary.piece),
+                    holds(&fixed_now, &own.boundary.piece),
+                );
+                if on_moving && on_fixed {
+                    return Err("fold strip crosses an existing tangent port".into());
+                }
+                on_moving
+            } else {
+                a[0] >= far_tangent - TOLERANCE
+                    && b[0] >= far_tangent - TOLERANCE
+                    && a[1] >= low - TOLERANCE
+                    && b[1] >= low - TOLERANCE
+                    && a[1] <= high + TOLERANCE
+                    && b[1] <= high + TOLERANCE
+            };
+            if moves {
                 own.boundary.domain = moving_domain;
                 moving_neighbors.push(other.boundary.domain);
             } else if (a[0] > tangent + TOLERANCE || b[0] > tangent + TOLERANCE)

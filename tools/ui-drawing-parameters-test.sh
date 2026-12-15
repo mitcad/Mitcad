@@ -264,8 +264,10 @@ ui_expect_new "Missing parameters under titleBlockFieldMissing: Finish" "the mis
 ui_expect_new "label MAKER, text {param:Maker} {param:Finish}," "the field's text with both"
 # The warning under the field makes the panel higher than its room: Done
 # may have gone out of sight below. The panel scrolled down (the wheel over
-# the warning, which takes no wheel itself) until Done is logged in sight.
-ui_step "scroll the panel to Done"         scroll_to "Drawing panel titleBlockDone" "Drawing panel titleBlockFieldMissing"
+# the field's text, a line edit, which takes no wheel itself) until Done is
+# logged in sight. Not over the warning: laid out at its full height from
+# the first fill (mitcad#4968), its middle may be below the panel's room.
+ui_step "scroll the panel to Done"         scroll_to "Drawing panel titleBlockDone" "Drawing panel titleBlockFieldText"
 ui_mark
 settled "Drawing panel titleBlockDone"
 ui_step "Done"                             ui_click_logged "Drawing panel titleBlockDone"

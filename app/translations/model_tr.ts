@@ -1366,16 +1366,8 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 %2 var değil.</translation>
     </message>
     <message>
-        <source>%1 %2 embeds %3 mm in %4: at least %5 mm</source>
-        <translation>%1 %2, %4&apos;de %3 mm&apos;yi içerir: en azından %5 mm</translation>
-    </message>
-    <message>
         <source>%1 %2 found as %3 after a change in %4</source>
         <translation>%1 %2, %4&apos;de bir değişiklikten sonra %3 olarak bulunmuştur.</translation>
-    </message>
-    <message>
-        <source>%1 %2 goes through %3</source>
-        <translation>%1 %2, %3&apos;den geçiyor.</translation>
     </message>
     <message>
         <source>%1 %2 has no component %3</source>
@@ -1384,14 +1376,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 %2 has the id number of %3: curves, points and texts share one numbering</source>
         <translation>%1 %2&apos;in id numarası %3&apos;dir: eğriler, noktalar ve metinler aynı numaralandırmayı paylaşırlar</translation>
-    </message>
-    <message>
-        <source>%1 %2 is %3 mm from an edge: at least %4 mm</source>
-        <translation>%1 %2 bir kenardan %3 mm&apos;dir: en azından %4 mm</translation>
-    </message>
-    <message>
-        <source>%1 %2 is %3 mm from the end of %4: at least %5 mm</source>
-        <translation>%1 %2, %4&apos;nin sonundan itibaren %3 mm: en azından %5 mm</translation>
     </message>
     <message>
         <source>%1 %2 is listed more than once</source>
@@ -1706,10 +1690,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 (%2) projeksiyon için eğri yapmaz; bir kesişim eğrisi veya sarmal eğrisi seçin</translation>
     </message>
     <message>
-        <source>%1 (%2) makes no curve: a curve of a network names a feature that makes one, such as a blend curve or an intersection curve</source>
-        <translation>%1 (%2) eğri yapmaz: bir ağın eğrisi, bir karışım eğrisi veya bir kesişim eğrisi gibi bir eğri yapan bir unsura ad verir.</translation>
-    </message>
-    <message>
         <source>%1 (%2) makes no curve: a path names an intersection curve or a helix curve</source>
         <translation>%1 (%2) eğri yapmaz: bir yol bir kesişim eğrisi ya da sarmal eğrisi adlandırır</translation>
     </message>
@@ -1866,6 +1846,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 (the overlay of %2)</source>
         <translation>%1 (%2&apos;in üst üste gelmesi)</translation>
+    </message>
+    <message>
+        <source>%1 (the sketch was edited after the item was made, so no region of the sketch is its profile); %2</source>
+        <translation>%1 (eskiz öğe yapıldıktan sonra düzenlendi, bu yüzden eskizin hiçbir bölgesi onun profili değil); %2</translation>
     </message>
     <message>
         <source>%1 (the turns come that close at %2 and %3)</source>
@@ -4556,20 +4540,8 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 Esnektir: serbest parçalarını çekin, ya da bu tasarımın birleşik ve kısıtlamalarıyla yerleştirin</translation>
     </message>
     <message>
-        <source>%1 is a %2 relation, not an attachment or a point on a face</source>
-        <translation>%1, %2 ile bir ilişkidir. Bir bağlantı veya yüzeydeki bir nokta değil.</translation>
-    </message>
-    <message>
         <source>%1 is a %2, not a curve: attach a point to it</source>
         <translation>%1 bir eğri değil, %2&apos;dir: ona bir nokta ekle</translation>
-    </message>
-    <message>
-        <source>%1 is a %2, not a reference curve</source>
-        <translation>%1 bir %2, referans eğrisi değil.</translation>
-    </message>
-    <message>
-        <source>%1 is a %2, which Convert to Curve does not take</source>
-        <translation>%1 bir %2&apos;dir, Convert to Curve bunu kabul etmez.</translation>
     </message>
     <message>
         <source>%1 is a %2: a reference curve&apos;s new source is a curve (Replace Reference keeps the kind)</source>
@@ -4702,6 +4674,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 is a copy that its pattern places</source>
         <translation>%1, örneğinin yer aldığı bir kopyadır.</translation>
+    </message>
+    <message>
+        <source>%1 is a curve where a point goes</source>
+        <translation>%1, bir noktanın olması gereken yerde bir eğridir</translation>
     </message>
     <message>
         <source>%1 is a cut sheet: it holds components only, nothing is pasted onto it</source>
@@ -4842,6 +4818,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 is a plane, not an axis</source>
         <translation>%1 düzlemdir, eksen değil.</translation>
+    </message>
+    <message>
+        <source>%1 is a point where a curve goes</source>
+        <translation>%1, bir eğrinin olması gereken yerde bir noktadır</translation>
     </message>
     <message>
         <source>%1 is a point, not an axis</source>
@@ -5157,11 +5137,11 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>%1 is grounded</source>
-        <translation>%1 yerleştirildi.</translation>
+        <translation>%1 sabitlenmiş</translation>
     </message>
     <message>
         <source>%1 is grounded in %2</source>
-        <translation>%1, %2&apos;de yerleştirildi.</translation>
+        <translation>%1, %2 içinde sabitlenmiş</translation>
     </message>
     <message>
         <source>%1 is held at %2 joints</source>
@@ -5733,7 +5713,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>%1 is no shot id: use letters, digits, &apos;_&apos; and &apos;-&apos;</source>
-        <translation>%1 shot id değildir: harfler, rakamlar, &apos;_&apos; ve &apos;-&apos; kullanın</translation>
+        <translation>%1 bir çekim kimliği değil: harf, rakam, &apos;_&apos; ve &apos;-&apos; kullan</translation>
     </message>
     <message>
         <source>%1 is no sketch</source>
@@ -6284,6 +6264,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1 bir rulman değildir: bir kemer ikinci turda kontrol edilir.</translation>
     </message>
     <message>
+        <source>%1 is not a radius or a diameter</source>
+        <translation>%1 bir yarıçap veya çap değildir</translation>
+    </message>
+    <message>
+        <source>%1 is not a reference curve</source>
+        <translation>%1 bir referans eğrisi değildir</translation>
+    </message>
+    <message>
         <source>%1 is not a regular design file</source>
         <translation>%1 düzenli bir tasarım dosyası değildir</translation>
     </message>
@@ -6450,6 +6438,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 is not an arc or circle with a free normal</source>
         <translation>%1 serbest normali olan bir yay veya çember değildir.</translation>
+    </message>
+    <message>
+        <source>%1 is not an attachment or a point on a face</source>
+        <translation>%1 bir bağlantı veya yüz üzerindeki bir nokta değildir</translation>
     </message>
     <message>
         <source>%1 is not an axis</source>
@@ -8148,16 +8140,16 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1  of page 2</translation>
     </message>
     <message>
+        <source>%1 of the %2 curves its profile names are no longer in its sketch</source>
+        <translation>profilinin adlandırdığı %2 eğriden %1 tanesi artık eskizinde yok</translation>
+    </message>
+    <message>
         <source>%1 of the %2 on the plane the file stores</source>
         <translation>Dosyada saklanan uçaktaki %2 kişiden %1&apos;i.</translation>
     </message>
     <message>
         <source>%1 of the bodies of history state %2 could not be rebuilt</source>
         <translation>Tarihin %1 gövdeyi, %2&apos;i yeniden inşa edilemedi.</translation>
-    </message>
-    <message>
-        <source>%1 of the bore needs a boring bar.</source>
-        <translation>Borusu %1&apos;de bir bıçak barına ihtiyacı var.</translation>
     </message>
     <message>
         <source>%1 of the course cannot be read: %2</source>
@@ -8206,10 +8198,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 of the latest version keeps data in the project, which the removal&apos;s version would lose: %2</source>
         <translation>En son sürümün %1&apos;i, projedeki verileri tutar, bu da kaldırma sürümünün kaybedeceği şeydir: %2</translation>
-    </message>
-    <message>
-        <source>%1 of the outside needs a turning tool.</source>
-        <translation>Dışarıdan %1&apos;in döndürme aletine ihtiyacı var.</translation>
     </message>
     <message>
         <source>%1 of the sketch %2</source>
@@ -8761,7 +8749,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>%1 ties %2, which would go into different components</source>
-        <translation>%1, %2&apos;i bağlar.</translation>
+        <translation>%1, farklı bileşenlere gidecek şu öğeleri birbirine bağlıyor: %2</translation>
     </message>
     <message>
         <source>%1 time sample values for %2 times</source>
@@ -9122,10 +9110,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1 was sampled at %2 times for %3 frames</source>
         <translation>%1, %2 kez örneklendi. %3 çerçeve için.</translation>
-    </message>
-    <message>
-        <source>%1 while the main spindle turns: stop it (M5) first</source>
-        <translation>Ana iş mili dönerken %1 kullanılamaz. Önce iş milini durdur (M5).</translation>
     </message>
     <message>
         <source>%1 with a control point that is not a number or a weight of 0</source>
@@ -9856,10 +9840,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: %2 %3 birden fazla kez ayarlandı</translation>
     </message>
     <message>
-        <source>%1: %2 %3 plates; one or two</source>
-        <translation>%1: %2 %3 plaka; bir ya da iki</translation>
-    </message>
-    <message>
         <source>%1: %2 / %3 is in the form twice</source>
         <translation>%1: %2 / %3 formda iki kez var</translation>
     </message>
@@ -9944,18 +9924,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: %2 iki çizgi stiline sahip</translation>
     </message>
     <message>
-        <source>%1: %2 is a %3, expected fitted_spline</source>
-        <translation>%1: %2 bir %3, fitted_spline bekleniyor</translation>
-    </message>
-    <message>
-        <source>%1: %2 is a %3, expected line</source>
-        <translation>%1: %2 bir %3, beklenen satır</translation>
-    </message>
-    <message>
-        <source>%1: %2 is a %3, expected line, circle, arc or spline</source>
-        <translation>%1: %2 bir %3, beklenen çizgi, daire, yarık veya spline</translation>
-    </message>
-    <message>
         <source>%1: %2 is a %3; a reference curve&apos;s source is an edge, a sketch&apos;s curve or an Intersection Curve</source>
         <translation>%1: %2 bir %3&apos;dir; referans eğrisinin kaynağı bir kenar, bir çizim eğrisi veya bir kesişim eğrisidir</translation>
     </message>
@@ -9966,10 +9934,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: %2 is a %3; an On Face relation&apos;s source is a face of a body</source>
         <translation>%1: %2 bir %3&apos;dir; On Face ilişkisinin kaynağı bir gövdenin yüzüdür</translation>
-    </message>
-    <message>
-        <source>%1: %2 is a %3; anchors are points, circles and arcs (their centers) and lines (their midpoints)</source>
-        <translation>%1: %2 bir %3&apos;dir; ankrajlar nokta, çember ve yaylar (onların merkezleri) ve çizgiler (onların orta noktaları)</translation>
     </message>
     <message>
         <source>%1: %2 is a curve; a point is attached to a point (a curve&apos;s start, end or middle), or put on the curve&apos;s reference curve</source>
@@ -10056,6 +10020,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: %2 iki kez listelenmiş.</translation>
     </message>
     <message>
+        <source>%1: %2 is no anchor: anchors are points, circles and arcs (their centers) and lines (their midpoints)</source>
+        <translation>%1: %2 bir çapa değildir: çapalar noktalar, daireler ve yaylar (merkezleri) ile çizgilerdir (orta noktaları)</translation>
+    </message>
+    <message>
         <source>%1: %2 is no body</source>
         <translation>%1: %2 gövde değildir</translation>
     </message>
@@ -10096,12 +10064,44 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: %2 PNG görüntüsü değil</translation>
     </message>
     <message>
+        <source>%1: %2 is not a circle or an arc</source>
+        <translation>%1: %2 bir daire veya yay değildir</translation>
+    </message>
+    <message>
+        <source>%1: %2 is not a circle, an arc, an ellipse or an elliptical arc</source>
+        <translation>%1: %2 bir daire, yay, elips veya eliptik yay değildir</translation>
+    </message>
+    <message>
         <source>%1: %2 is not a finite value</source>
         <translation>%1: %2 sonlu bir değer değildir</translation>
     </message>
     <message>
+        <source>%1: %2 is not a fit point spline</source>
+        <translation>%1: %2 bir düzenleme noktası spline değildir</translation>
+    </message>
+    <message>
         <source>%1: %2 is not a joint</source>
         <translation>%1:  %2  bir joint değildir</translation>
+    </message>
+    <message>
+        <source>%1: %2 is not a line</source>
+        <translation>%1: %2 bir çizgi değildir</translation>
+    </message>
+    <message>
+        <source>%1: %2 is not a line or an arc</source>
+        <translation>%1: %2 bir çizgi veya yay değildir</translation>
+    </message>
+    <message>
+        <source>%1: %2 is not a line, a circle, an arc or a spline</source>
+        <translation>%1: %2 bir çizgi, daire, yay veya spline değildir</translation>
+    </message>
+    <message>
+        <source>%1: %2 is not an arc</source>
+        <translation>%1: %2 bir yay değildir</translation>
+    </message>
+    <message>
+        <source>%1: %2 is not an ellipse or an elliptical arc</source>
+        <translation>%1: %2 bir elips veya eliptik yay değildir</translation>
     </message>
     <message>
         <source>%1: %2 is not an equal spacing</source>
@@ -10650,6 +10650,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: a design&apos;s name ends with .mitcad</source>
         <translation>%1: bir tasarımın adı .mitcad ile sona erer</translation>
+    </message>
+    <message>
+        <source>%1: a detail has one letter</source>
+        <translation>%1: bir ayrıntı görünümünün bir harfi vardır</translation>
     </message>
     <message>
         <source>%1: a detail is a circle of some size</source>
@@ -11724,10 +11728,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: %3&apos;den %2&apos;i FreeCAD ile eşleşmedi</translation>
     </message>
     <message>
-        <source>%1: its %2 runs along %3, it does not butt against it</source>
-        <translation>%1: Onun %2&apos;i %3&apos;nin yanından geçiyor, ona çarpmıyor.</translation>
-    </message>
-    <message>
         <source>%1: its Rho %2 is outside (0, 1) (taken as %3)</source>
         <translation>%1: onun Rho %2 (0, 1) dışındadır (%3 olarak alınmıştır)</translation>
     </message>
@@ -11814,10 +11814,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: its format is not %2</source>
         <translation>%1: biçimi %2 değil</translation>
-    </message>
-    <message>
-        <source>%1: its formulas are there more than once</source>
-        <translation>%1: Formülleri birden fazla kez orada.</translation>
     </message>
     <message>
         <source>%1: its geometry on %2, %3</source>
@@ -12202,10 +12198,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1: not a finite value</source>
         <translation>%1: sonlu bir değer değildir</translation>
-    </message>
-    <message>
-        <source>%1: not a fit point spline</source>
-        <translation>%1: uygun nokta spline değil</translation>
     </message>
     <message>
         <source>%1: not a flex type: %2</source>
@@ -12596,10 +12588,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: Çimlenme nokta bırakmıyor</translation>
     </message>
     <message>
-        <source>%1: the curve does not exist</source>
-        <translation>%1: eğri mevcut değil</translation>
-    </message>
-    <message>
         <source>%1: the cylinder it mills on needs a radius above zero.</source>
         <translation>%1: Üzerinde freze edilen silindir sıfırın üzerinde bir yarıçapa ihtiyaç duyar.</translation>
     </message>
@@ -12624,16 +12612,8 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: eğrinin yönü mevcut değil</translation>
     </message>
     <message>
-        <source>%1: the direction a curve is a %2, not a line</source>
-        <translation>%1: eğrinin yönü bir çizgi değil, %2&apos;dir.</translation>
-    </message>
-    <message>
         <source>%1: the direction c%2 does not exist</source>
         <translation>%1: yön c%2 mevcut değil</translation>
-    </message>
-    <message>
-        <source>%1: the direction c%2 is a %3, not a line</source>
-        <translation>%1: yön c%2 bir %3, bir çizgi değil</translation>
     </message>
     <message>
         <source>%1: the direction is not of unit length</source>
@@ -13308,10 +13288,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>%1: seçenek %2 değeri sabit değildir: %3</translation>
     </message>
     <message>
-        <source>%1: the wall frame its %2 joins is gone</source>
-        <translation>%1: Duvar çerçevesi, %2&apos;i birleştiriyor yok oldu.</translation>
-    </message>
-    <message>
         <source>%1: there is no embedded image to keep</source>
         <translation>%1: tutulması gereken gömülü bir resim yok</translation>
     </message>
@@ -13454,10 +13430,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>%1; its definition did not come in: %2</source>
         <translation>%1; tanımlaması gelmedi: %2</translation>
-    </message>
-    <message>
-        <source>%1; its definition did not come in: %2%3</source>
-        <translation>%1; tanımlaması gelmedi: %2%3</translation>
     </message>
     <message>
         <source>%1; its parameters make it %2</source>
@@ -13870,6 +13842,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>1 of its members is an occurrence no longer in the design</source>
         <translation>Üyelerinden biri artık tasarımda olmayan bir olay.</translation>
+    </message>
+    <message>
+        <source>1 of the %1 curves its profile names is no longer in its sketch</source>
+        <translation>profilinin adlandırdığı %1 eğriden 1 tanesi artık eskizinde yok</translation>
     </message>
     <message>
         <source>1 opening of a wall is missing</source>
@@ -14362,34 +14338,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>A curve has no length</source>
         <translation>Bir eğrinin uzunluğu yoktur</translation>
-    </message>
-    <message>
-        <source>A curve is a %1, not a line or an arc</source>
-        <translation>Bir eğri %1&apos;dir, bir çizgi veya yarık değil.</translation>
-    </message>
-    <message>
-        <source>A curve is a %1: Sketch Chamfer bevels corners of lines</source>
-        <translation>Bir eğri %1&apos;dir: Sketch Chamfer çizgilerin köşelerini keser</translation>
-    </message>
-    <message>
-        <source>A curve is a %1: Sketch Fillet rounds corners of lines</source>
-        <translation>Bir eğri %1&apos;dir: Sketch Fillet çizgilerin köşelerini yuvarlar</translation>
-    </message>
-    <message>
-        <source>A curve is a %1: Sketch Fillet rounds corners of lines, circular arcs, elliptical arcs and conics</source>
-        <translation>Bir eğri %1&apos;dir: Sketch Fillet çizgiler, dairesel yaylar, eliptik yaylar ve konilerin köşelerini yuvarlar</translation>
-    </message>
-    <message>
-        <source>A curve is a %1: only a fit point spline has tangent handles</source>
-        <translation>Bir eğri %1&apos;dir: yalnızca uygun nokta spline tanjant eldivenlere sahiptir</translation>
-    </message>
-    <message>
-        <source>A curve is a %1: points are inserted into splines only</source>
-        <translation>Bir eğri %1&apos;dir: noktalar sadece spline&apos;lere eklenir</translation>
-    </message>
-    <message>
-        <source>A curve is a %1: points are removed from splines only</source>
-        <translation>Bir eğri %1&apos;dir: noktalar sadece spline&apos;lardan kaldırılır</translation>
     </message>
     <message>
         <source>A curve is a sketch axis</source>
@@ -15140,14 +15088,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Bir nokta: verilen açı, önceki noktadan çizginin açısından değildir: X, Z veya açı boş bırakın.</translation>
     </message>
     <message>
-        <source>A point: the corner&apos;s %1 (%2) does not fit on its lines.</source>
-        <translation>Bir nokta: köşedeki %1 (%2) çizgilerine uymuyor.</translation>
-    </message>
-    <message>
-        <source>A point: the corner&apos;s %1 must be more than zero.</source>
-        <translation>Bir nokta: köşedeki %1 sıfırdan büyük olmalı.</translation>
-    </message>
-    <message>
         <source>A point: the first and last points have no corner to round or cut off.</source>
         <translation>Bir nokta: ilk ve son noktaların yuvarlak veya kesilecek bir köşeleri yoktur.</translation>
     </message>
@@ -15665,7 +15605,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Add Shot %1</source>
-        <translation>Shot %1&apos;i ekle.</translation>
+        <translation>%1 çekimini ekle</translation>
     </message>
     <message>
         <source>Add Slot to %1</source>
@@ -16661,7 +16601,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>C:/Program Files/KiCad</source>
-        <translation>KiCad</translation>
+        <translation>C:/Program Files/KiCad</translation>
     </message>
     <message>
         <source>CAM setups</source>
@@ -16685,7 +16625,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>CENTI METRE</source>
-        <translation>Yüzlerce metre.</translation>
+        <translation>CENTI METRE</translation>
     </message>
     <message>
         <source>CERN OHL-P 2.0</source>
@@ -16845,7 +16785,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Change Shot %1</source>
-        <translation>Shot %1&apos;i değiştir.</translation>
+        <translation>%1 çekimini değiştir</translation>
     </message>
     <message>
         <source>Change Spline Tangent in %1</source>
@@ -17622,6 +17562,10 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Hızlanmanın yavaşlama payları</translation>
     </message>
     <message>
+        <source>Decimals of %1</source>
+        <translation>%1 ondalıkları</translation>
+    </message>
+    <message>
         <source>Decimate needs a triangle count, a tolerance or both</source>
         <translation>Decimate üçgen sayımı, tolerans ya da her ikisine de ihtiyaç duyar</translation>
     </message>
@@ -17751,7 +17695,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Delete Shot %1</source>
-        <translation>Shot %1&apos;i sil.</translation>
+        <translation>%1 çekimini sil</translation>
     </message>
     <message>
         <source>Delete Table %1</source>
@@ -17807,7 +17751,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Desk organizer</source>
-        <translation>Masaüstü OrganizecisiName</translation>
+        <translation>Masa düzenleyici</translation>
     </message>
     <message>
         <source>Detail Folder</source>
@@ -18466,6 +18410,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Finiş işleme için boşluk ve ilerleme hızının sıfırdan büyük olması gerekir.</translation>
     </message>
     <message>
+        <source>Finishing of the bore needs a boring bar.</source>
+        <translation>Deliğin ince işlenmesi için bir delik tornalama çubuğu gerekir.</translation>
+    </message>
+    <message>
+        <source>Finishing of the outside needs a turning tool.</source>
+        <translation>Dış yüzeyin ince işlenmesi için bir tornalama takımı gerekir.</translation>
+    </message>
+    <message>
         <source>Finishing passes run beside the outline: choose Outside or Inside.</source>
         <translation>Finiş pasoları dış çizginin yanında ilerler. Dış veya İç seçeneğini seç.</translation>
     </message>
@@ -18882,6 +18834,18 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>G30 goes to the tool change position here: nothing else in its block</source>
         <translation>G30 buradaki alet değiştirme pozisyonuna gidiyor: blokta başka bir şey yok</translation>
+    </message>
+    <message>
+        <source>G30 in cylindrical interpolation</source>
+        <translation>Silindirik interpolasyonda G30</translation>
+    </message>
+    <message>
+        <source>G30 in polar coordinate interpolation</source>
+        <translation>Kutupsal koordinat interpolasyonunda G30</translation>
+    </message>
+    <message>
+        <source>G30 in the tilted working plane</source>
+        <translation>Eğik çalışma düzleminde G30</translation>
     </message>
     <message>
         <source>G30 needs U0. and W0. here, to go straight to the tool change position in both axes</source>
@@ -19313,7 +19277,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>ISO Taper</source>
-        <translation>ISO TaperName</translation>
+        <translation>ISO koniği</translation>
     </message>
     <message>
         <source>ISO Taper Pipe Threads (R, Rc)</source>
@@ -20039,7 +20003,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Loading speed</source>
-        <translation>Yükleme hızı</translation>
+        <translation>Filament yükleme hızı</translation>
     </message>
     <message>
         <source>Loading speed at the start</source>
@@ -20151,7 +20115,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>MILLI METRE</source>
-        <translation>Milyametre</translation>
+        <translation>MILLI METRE</translation>
     </message>
     <message>
         <source>MITCAD_TEST_IAM_REPLAY_FAIL names it</source>
@@ -21563,7 +21527,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Pinion Joint</source>
-        <translation>Pinion JointName</translation>
+        <translation>Pinyon bağlantısı</translation>
     </message>
     <message>
         <source>Place %1 instead of %2</source>
@@ -21591,7 +21555,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Plane Cut</source>
-        <translation>Plane CutName</translation>
+        <translation>Düzlemle kesme</translation>
     </message>
     <message>
         <source>Plane Cut works on mesh bodies (triangles from an STL, OBJ or 3MF file); the body picked is not one</source>
@@ -21660,14 +21624,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Point %1: the angle given is not the angle of the line from the point before: leave X, Z or the angle empty.</source>
         <translation>Nokta %1: verilen açı önceki noktadan çizginin açısı değildir: X, Z veya açı boş bırakın.</translation>
-    </message>
-    <message>
-        <source>Point %1: the corner&apos;s %2 (%3) does not fit on its lines.</source>
-        <translation>Nokta %1: köşedeki %2 (%3) onun çizgilerine uymuyor.</translation>
-    </message>
-    <message>
-        <source>Point %1: the corner&apos;s %2 must be more than zero.</source>
-        <translation>Nokta %1: köşedeki %2 sıfırdan büyük olmalı.</translation>
     </message>
     <message>
         <source>Point %1: the first and last points have no corner to round or cut off.</source>
@@ -22163,7 +22119,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Rack Joint</source>
-        <translation>Rack JointName</translation>
+        <translation>Kremayer bağlantısı</translation>
     </message>
     <message>
         <source>Rack Mesh</source>
@@ -22363,7 +22319,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Redundant: the Perpendicular follows from the others</source>
-        <translation>İhtiyaç fazlası: Dikey diğerlerinden takip edilir</translation>
+        <translation>Gereksiz: Diğer kısıtlamalar dikliği zaten sağlıyor</translation>
     </message>
     <message>
         <source>Redundant: the Symmetry follows from the others</source>
@@ -22375,7 +22331,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Redundant: the Vertical follows from the others</source>
-        <translation>İhtiyaç fazlası: Dikey diğerlerinden takip eder</translation>
+        <translation>Gereksiz: Diğer kısıtlamalar düşeyliği zaten sağlıyor</translation>
     </message>
     <message>
         <source>Redundant: the angle follows from the others</source>
@@ -22599,7 +22555,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Rename Shot %1 to %2</source>
-        <translation>Shot %1&apos; nin ismini %2&apos; ya değiştir</translation>
+        <translation>%1 çekiminin adını %2 olarak değiştir</translation>
     </message>
     <message>
         <source>Rename Table %1 to %2</source>
@@ -22819,7 +22775,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Ring Joint</source>
-        <translation>Ring JointName</translation>
+        <translation>İç dişli bağlantısı</translation>
     </message>
     <message>
         <source>Ring Link</source>
@@ -22856,6 +22812,14 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     <message>
         <source>Roughing needs too many passes: take deeper cuts.</source>
         <translation>Karışık işleme çok fazla geçiş gerektirir: daha derin kesikler yap.</translation>
+    </message>
+    <message>
+        <source>Roughing of the bore needs a boring bar.</source>
+        <translation>Deliğin kaba işlenmesi için bir delik tornalama çubuğu gerekir.</translation>
+    </message>
+    <message>
+        <source>Roughing of the outside needs a turning tool.</source>
+        <translation>Dış yüzeyin kaba işlenmesi için bir tornalama takımı gerekir.</translation>
     </message>
     <message>
         <source>Round Bar %1</source>
@@ -22903,7 +22867,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Router Edge</source>
-        <translation>Router EdgeComment</translation>
+        <translation>Kenar frezeleme</translation>
     </message>
     <message>
         <source>Router Edge cannot stop the profile against a side that is neither straight nor round</source>
@@ -23339,7 +23303,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Short lessons on sketches and extrudes</source>
-        <translation>Sketch ve extrude hakkında kısa derslerName</translation>
+        <translation>Çizimler ve ekstrüzyonlar hakkında kısa dersler</translation>
     </message>
     <message>
         <source>Short lessons on sketches and extrudes.</source>
@@ -23903,11 +23867,11 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>Sun Joint</source>
-        <translation>Sun JointName</translation>
+        <translation>Güneş dişlisi bağlantısı</translation>
     </message>
     <message>
         <source>Sun Link</source>
-        <translation>Sun LinkName</translation>
+        <translation>Güneş dişlisi bağlantı elemanı</translation>
     </message>
     <message>
         <source>Supplier URL</source>
@@ -24075,7 +24039,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>T-nut slots</source>
-        <translation>T-mut slotları</translation>
+        <translation>T somun kanalları</translation>
     </message>
     <message>
         <source>THIRD ANGLE</source>
@@ -24506,14 +24470,6 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
         <translation>Açıklık yüksekliği geri çekilme yüksekliğinin altında olmamalıdır.</translation>
     </message>
     <message>
-        <source>The code that %1 must be one block of printable characters.</source>
-        <translation>%1&apos;in bir blok basılı karakter olması gerektiği kod.</translation>
-    </message>
-    <message>
-        <source>The code that %1 names something MitCad does not fill in: only {rpm} in the live spindle&apos;s codes.</source>
-        <translation>%1 kodu MitCad’in doldurmadığı bir değer içeriyor. Tahrikli takım iş mili kodlarında yalnızca {rpm} kullanılabilir.</translation>
-    </message>
-    <message>
         <source>The comment needs a text.</source>
         <translation>Yorumun bir mesaja ihtiyacı var.</translation>
     </message>
@@ -24627,7 +24583,7 @@ A Mitcad component library (%2). Fetch it in Mitcad with Libraries &gt; Add and 
     </message>
     <message>
         <source>The cut feed must be more than 0 and at most 100000 mm/min.</source>
-        <translation>Kesme beslemesi 0&apos;dan büyük ve en fazla 10000 mm/min olmalıdır.</translation>
+        <translation>Kesme ilerleme hızı 0’dan büyük ve en fazla 100000 mm/min olmalıdır.</translation>
     </message>
     <message>
         <source>The cut height must be above the sheet: more than 0 mm.</source>
@@ -25714,26 +25670,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Modelin atlayacak %1 kopyası yoktur: kopyaları 1 ile %2 arasındadır.</translation>
     </message>
     <message>
-        <source>The pattern&apos;s %1 count must be at least 1.</source>
-        <translation>Modelin %1 sayımı en azından 1 olmalı.</translation>
-    </message>
-    <message>
-        <source>The pattern&apos;s %1 count must be at most %2.</source>
-        <translation>Modelin %1 sayımının en fazla %2 olması gerekiyor.</translation>
-    </message>
-    <message>
-        <source>The pattern&apos;s %1 direction must not be zero.</source>
-        <translation>Modelin %1 yönünün sıfır olması gerekmez.</translation>
-    </message>
-    <message>
-        <source>The pattern&apos;s %1 spacing must be at most 100 m.</source>
-        <translation>Modelin %1 aralığı en fazla 100 m olmalıdır.</translation>
-    </message>
-    <message>
-        <source>The pattern&apos;s %1 spacing must be more than zero.</source>
-        <translation>Örneğin %1 boşluk sıfırdan büyük olmalıdır.</translation>
-    </message>
-    <message>
         <source>The pattern&apos;s two directions must not be along each other.</source>
         <translation>Modelin iki yönünün birbirlerine paralel olmaması gerekir.</translation>
     </message>
@@ -26008,10 +25944,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>The retract height must not be below the top.</source>
         <translation>Geri çekilme yüksekliği tepenin altında olmamalı.</translation>
-    </message>
-    <message>
-        <source>The router bit&apos;s %1 must be above zero.</source>
-        <translation>Router bit&apos;i %1 sıfırın üzerinde olmalı.</translation>
     </message>
     <message>
         <source>The router bit&apos;s bearing diameter must be zero or more.</source>
@@ -26770,10 +26702,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Bu posta dosyası okunabilir değil JSON.</translation>
     </message>
     <message>
-        <source>This post has no command for %1.</source>
-        <translation>Bu postanın %1&apos;e komuta yetkisi yok.</translation>
-    </message>
-    <message>
         <source>This post has no revision MitCad knows.</source>
         <translation>Bu yazının MitCad numaralı revizyonu bilinmiyor.</translation>
     </message>
@@ -26854,6 +26782,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Bu sürüm daha önce gönderildi: kütüphaneye yeni bir sürüm ver.</translation>
     </message>
     <message>
+        <source>Thousands Separator</source>
+        <translation>Binlik Ayırıcı</translation>
+    </message>
+    <message>
         <source>Thread Angle (deg)</source>
         <translation>Açısal Genişlik (°)</translation>
     </message>
@@ -26930,10 +26862,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>To offset</source>
         <translation>Değiştir</translation>
-    </message>
-    <message>
-        <source>Tongue and Groove</source>
-        <translation>Dil ve Groove</translation>
     </message>
     <message>
         <source>Too Many Requests</source>
@@ -27565,7 +27493,7 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     </message>
     <message>
         <source>Unloading speed</source>
-        <translation>Yükleme hızı</translation>
+        <translation>Filament boşaltma hızı</translation>
     </message>
     <message>
         <source>Unloading speed at the start</source>
@@ -27862,10 +27790,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Ahşap - Douglas Fir</translation>
     </message>
     <message>
-        <source>Wood Joint %1</source>
-        <translation>Ahşap %1</translation>
-    </message>
-    <message>
         <source>Works: a message published to %1 came back.
 </source>
         <translation>Çalışmalar: %1&apos;ya gönderilen bir mesaj geri geldi.
@@ -28076,10 +28000,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>a  %1   %2  özel bir yöne doğru genişleme çevirilememiştir</translation>
     </message>
     <message>
-        <source>a %1 cannot be trimmed</source>
-        <translation>a %1 kesilmiyor</translation>
-    </message>
-    <message>
         <source>a %1 constraint ties the path to other geometry: delete it first, then convert</source>
         <translation>a %1 kısıtlama yolu başka bir geometriye bağlar: önce sil, sonra dönüştür</translation>
     </message>
@@ -28165,7 +28085,7 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     </message>
     <message>
         <source>a %1 has no helix angle: its lead angle gives its threads</source>
-        <translation>%1&apos;in sarmal açısı yoktur.</translation>
+        <translation>%1 için helis açısı yoktur. Dişleri yükselme açısı belirler</translation>
     </message>
     <message>
         <source>a %1 has no letters</source>
@@ -28185,7 +28105,7 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     </message>
     <message>
         <source>a %1 has no pressure angle: the pins shape the teeth</source>
-        <translation>%1&apos;in basınç açısı yok.</translation>
+        <translation>%1 için basınç açısı yoktur. Dişlere pimler şekil verir</translation>
     </message>
     <message>
         <source>a %1 has no profile shift</source>
@@ -28881,7 +28801,7 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     </message>
     <message>
         <source>a bead needs at least one line or arc of a sketch</source>
-        <translation>bir taş için en azından bir çizgi ya da bir çizim gerekiyor</translation>
+        <translation>nervür için çizimde en az bir çizgi veya yay olmalıdır</translation>
     </message>
     <message>
         <source>a bead or punch was pressed into the face while it lay flat: Refold cannot form it on the curved face</source>
@@ -29704,10 +29624,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Sınır döngüsünün eğrilerden oluştuğu noktalardan değil</translation>
     </message>
     <message>
-        <source>a boundary loop is made of sketch curves and edges; a feature&apos;s curve is a curve of a network</source>
-        <translation>bir sınır döngüsünü çizim eğrileri ve kenarlardan oluşturur; bir unsur eğrisi bir ağ eğrisidir</translation>
-    </message>
-    <message>
         <source>a boundary loop that does not close</source>
         <translation>kapanamayan bir sınır döngüsüdür</translation>
     </message>
@@ -29961,7 +29877,7 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     </message>
     <message>
         <source>a center pattern is of circles seen end on</source>
-        <translation>Ortadaki çemberler,</translation>
+        <translation>merkez deseni, eksenleri doğrultusunda görülen dairelerden oluşur</translation>
     </message>
     <message>
         <source>a center pattern starts from a circle the view sees end on</source>
@@ -30198,10 +30114,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a cliff-edge blend without its edge</source>
         <translation>Kenarsız bir uçurum kenarı karışımı</translation>
-    </message>
-    <message>
-        <source>a clockwise spindle</source>
-        <translation>saat yönünde dönen iş mili</translation>
     </message>
     <message>
         <source>a closed curve breaks between two places where curves cross it or points lie on it, and this one has fewer</source>
@@ -30964,10 +30876,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>bir sayı okunmadı</translation>
     </message>
     <message>
-        <source>a counter-clockwise spindle</source>
-        <translation>saat yönünün tersine dönen iş mili</translation>
-    </message>
-    <message>
         <source>a countersunk hole is developed as a round hole at its largest diameter within the sheet: a sheet&apos;s holes are cut square to it</source>
         <translation>bir delik, en büyük çapında yuvarlak bir delik olarak gelişir: bir sayfanın delikleri ona doğru dikdörtgen biçiminde kesilir</translation>
     </message>
@@ -31372,6 +31280,94 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Özel bir telin ismi yoktur: ana çapı ve yüksekliği verilir (`custom`)</translation>
     </message>
     <message>
+        <source>a detail has one letter, the first</source>
+        <translation>bir ayrıntı görünümünün bir harfi vardır, ilki</translation>
+    </message>
+    <message>
+        <source>a drilling cycle in cylindrical interpolation</source>
+        <translation>silindirik interpolasyonda delme çevrimi</translation>
+    </message>
+    <message>
+        <source>a drilling cycle in polar coordinate interpolation</source>
+        <translation>kutupsal koordinat interpolasyonunda delme çevrimi</translation>
+    </message>
+    <message>
+        <source>a line&apos;s width is %1 to %2 mm</source>
+        <translation>bir çizginin kalınlığı %1 ile %2 mm arasındadır</translation>
+    </message>
+    <message>
+        <source>a point to snap is two numbers of millimetres</source>
+        <translation>yakalanacak bir nokta milimetre cinsinden iki sayıdır</translation>
+    </message>
+    <message>
+        <source>a rapid (G0) in cylindrical interpolation, which the control does not take</source>
+        <translation>silindirik interpolasyonda, kontrol ünitesinin kabul etmediği bir hızlı hareket (G0)</translation>
+    </message>
+    <message>
+        <source>a rapid (G0) in polar coordinate interpolation, which the control does not take</source>
+        <translation>kutupsal koordinat interpolasyonunda, kontrol ünitesinin kabul etmediği bir hızlı hareket (G0)</translation>
+    </message>
+    <message>
+        <source>a region is picked both as a profile and as a keep-out profile</source>
+        <translation>bir bölge hem profil hem yasak profil olarak seçilmiş</translation>
+    </message>
+    <message>
+        <source>a spline whose fit points all lie at one place</source>
+        <translation>uydurma noktalarının hepsi aynı yerde olan bir eğri</translation>
+    </message>
+    <message>
+        <source>a spline whose knots decrease</source>
+        <translation>düğümleri azalan bir eğri</translation>
+    </message>
+    <message>
+        <source>a spline with a weight that is not positive</source>
+        <translation>ağırlığı pozitif olmayan bir eğri</translation>
+    </message>
+    <message>
+        <source>a spline without a parameter range</source>
+        <translation>parametre aralığı olmayan bir eğri</translation>
+    </message>
+    <message>
+        <source>a spline without a valid control polygon</source>
+        <translation>geçerli bir kontrol çokgeni olmayan bir eğri</translation>
+    </message>
+    <message>
+        <source>a spline without length</source>
+        <translation>uzunluğu olmayan bir eğri</translation>
+    </message>
+    <message>
+        <source>a tool change in cylindrical interpolation</source>
+        <translation>silindirik interpolasyonda takım değişimi</translation>
+    </message>
+    <message>
+        <source>a tool change in polar coordinate interpolation</source>
+        <translation>kutupsal koordinat interpolasyonunda takım değişimi</translation>
+    </message>
+    <message>
+        <source>a tool change in the tilted working plane</source>
+        <translation>eğik çalışma düzleminde takım değişimi</translation>
+    </message>
+    <message>
+        <source>an ellipse is tangent only to a line, a circle or an arc</source>
+        <translation>elips yalnızca bir doğruya, daireye ya da yaya teğettir</translation>
+    </message>
+    <message>
+        <source>an elliptical arc too short to keep</source>
+        <translation>korunamayacak kadar kısa bir elips yayı</translation>
+    </message>
+    <message>
+        <source>drawing_snap snaps a command or a point, not both</source>
+        <translation>drawing_snap bir komutu ya da bir noktayı yakalar, ikisini birden değil</translation>
+    </message>
+    <message>
+        <source>its margin is kept from the keep-outs&apos; snapped edge cells too, not only from the whole ones</source>
+        <translation>payı yalnızca bütün hücrelerden değil, yasak bölgelerin yakalanmış kenar hücrelerinden de korunur</translation>
+    </message>
+    <message>
+        <source>keep-out edge cells `%1`</source>
+        <translation>yasak kenar hücreleri `%1`</translation>
+    </message>
+    <message>
         <source>no scenario %1: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries or library-versions</source>
         <translation>%1 diye bir senaryo yok: journeys, troubles, feedback, community, groups, groups-pro, activity, links, libraries veya library-versions</translation>
     </message>
@@ -31404,20 +31400,36 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1: %2 alanının etiketinin yüksekliği yok</translation>
     </message>
     <message>
-        <source>%1 is not mounted by Mount Component: there is no mount to %2</source>
-        <translation>%1, Yükle Bileşen ile monte edilmemiş: montaj yok (%2)</translation>
-    </message>
-    <message>
         <source>%1 (major diameter %2 mm, pitch %3 mm)</source>
         <translation>%1 (ana çap %2 mm, hatve %3 mm)</translation>
+    </message>
+    <message>
+        <source>%1 cannot be measured here: pick a face, an edge, a vertex, a body, or a plane, an axis or a point</source>
+        <translation>%1 burada ölçülemez: bir yüz, bir kenar, bir köşe noktası, bir gövde veya bir düzlem, bir eksen ya da bir nokta seçin</translation>
     </message>
     <message>
         <source>%1 cannot be patterned or mirrored as a feature: a %2 has no tool body to repeat; to copy what it made, choose Bodies as the type and select its bodies</source>
         <translation>%1 özellik olarak çoğaltılamaz veya yansıtılamaz: %2 için tekrarlanacak bir araç gövdesi yok; oluşturduğunu kopyalamak için tür olarak Gövdeler seçin ve gövdelerini seçin</translation>
     </message>
     <message>
+        <source>%1 comes after %2</source>
+        <translation>%1 şundan sonra gelir: %2</translation>
+    </message>
+    <message>
         <source>%1 conflicts: version %2 of its id is known with other values (%3); nothing was imported</source>
         <translation>%1 çakışıyor: kimliğinin %2 sürümü başka değerlerle biliniyor (%3); hiçbir şey içe aktarılmadı</translation>
+    </message>
+    <message>
+        <source>%1 could not be measured (%2)</source>
+        <translation>%1 ölçülemedi (%2)</translation>
+    </message>
+    <message>
+        <source>%1 dimensions from the split curve&apos;s midpoint were removed: no piece has the old middle</source>
+        <translation>Bölünmüş eğrinin orta noktasından %1 ölçü kaldırıldı: hiçbir parçada eski orta nokta yok</translation>
+    </message>
+    <message>
+        <source>%1 does not evaluate</source>
+        <translation>%1 hesaplanamıyor</translation>
     </message>
     <message>
         <source>%1 has a thread list of that name already</source>
@@ -31436,8 +31448,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 içinde bu kimlikte bir diş boyutu zaten var: kimlik kendi yeri içinde benzersizdir</translation>
     </message>
     <message>
+        <source>%1 has no linked projection of %2</source>
+        <translation>%1 için %2 çiziminin bağlı bir yansıtması yok</translation>
+    </message>
+    <message>
         <source>%1 has no newer library size to take</source>
         <translation>%1 için alınacak daha yeni bir kütüphane boyutu yok</translation>
+    </message>
+    <message>
+        <source>%1 has no screen size: only construction planes and axes keep one</source>
+        <translation>%1 ekran boyutuna sahip değil: yalnızca yardımcı düzlemler ve eksenler bir ekran boyutu tutar</translation>
     </message>
     <message>
         <source>%1 has no such thread list</source>
@@ -31456,12 +31476,56 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 içinde %2 diş boyutu yok</translation>
     </message>
     <message>
+        <source>%1 is measured between one pick and one second pick</source>
+        <translation>%1 bir seçim ile bir ikinci seçim arasında ölçülür</translation>
+    </message>
+    <message>
+        <source>%1 is measured on one pick; several are added together as a total length or a total area</source>
+        <translation>%1 tek bir seçim üzerinde ölçülür; birkaçı toplam uzunluk veya toplam alan olarak toplanır</translation>
+    </message>
+    <message>
+        <source>%1 is measured on the picks alone, without a second pick</source>
+        <translation>%1 ikinci bir seçim olmadan yalnızca seçimler üzerinde ölçülür</translation>
+    </message>
+    <message>
+        <source>%1 is not in the component of %2</source>
+        <translation>%1 şunun bileşeninde değil: %2</translation>
+    </message>
+    <message>
+        <source>%1 is not mounted by Mount Component: there is no mount to dissolve</source>
+        <translation>%1, Yükle Bileşen ile monte edilmemiş: çözülecek bir montaj yok</translation>
+    </message>
+    <message>
+        <source>%1 is not mounted by Mount Component: there is no mount to remove</source>
+        <translation>%1, Yükle Bileşen ile monte edilmemiş: kaldırılacak bir montaj yok</translation>
+    </message>
+    <message>
+        <source>%1 is not the midpoint of a line or an arc</source>
+        <translation>%1 bir çizginin veya yayın orta noktası değil</translation>
+    </message>
+    <message>
+        <source>%1 is picked twice</source>
+        <translation>%1 iki kez seçildi</translation>
+    </message>
+    <message>
+        <source>%1 is the sketch itself</source>
+        <translation>%1 çizimin kendisi</translation>
+    </message>
+    <message>
+        <source>%1 is what %2 measures: %3, before %4 in the timeline, cannot use it%5; only features after %6 can</source>
+        <translation>%1, %2 öğesinin ölçtüğü şeydir: %3, zaman çizgisinde %4 öğesinden önce olduğu için onu kullanamaz%5; yalnızca %6 sonrasındaki unsurlar kullanabilir</translation>
+    </message>
+    <message>
         <source>%1 library thread sizes have this designation: %2; name the basis, or choose by library and id</source>
         <translation>%1 kütüphane diş boyutu bu tanıma sahip: %2; dayanağı belirtin veya kütüphane ve kimliğe göre seçin</translation>
     </message>
     <message>
         <source>%1 made no surface body to copy</source>
         <translation>%1 kopyalanacak bir yüzey gövdesi oluşturmadı</translation>
+    </message>
+    <message>
+        <source>%1 projects %2 through more than one occurrence link</source>
+        <translation>%1, %2 çizimini birden fazla bileşen örneği bağlantısı üzerinden yansıtıyor</translation>
     </message>
     <message>
         <source>%1 refers to itself through %2: a value cannot refer back to itself</source>
@@ -31480,12 +31544,88 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Dosyadaki %1 boyutun kimliği %2 içindeki bir boyutla aynı ama değerleri farklı (%3): Mevcutları koru, Değiştir veya İkisini de koru seçeneklerinden birini seçin</translation>
     </message>
     <message>
+        <source>%1 to measure is gone</source>
+        <translation>Ölçülecek %1 artık yok</translation>
+    </message>
+    <message>
+        <source>%1 to measure is gone: %2</source>
+        <translation>Ölçülecek %1 artık yok: %2</translation>
+    </message>
+    <message>
+        <source>%1 uses the geometry of %2</source>
+        <translation>%1, %2 çiziminin geometrisini kullanıyor</translation>
+    </message>
+    <message>
+        <source>%1 work against each other: %2 all move with %3, which is rigid; select Flexible on its row in the Browser so that its parts move apart</source>
+        <translation>%1 birbirine karşı çalışır: %2 hepsi katı olan %3 ile birlikte hareket eder; bileşenlerinin ayrı hareket etmesi için Tarayıcı&apos;da satırındaki Esnek&apos;i seçin</translation>
+    </message>
+    <message>
+        <source>%1 work against each other: %2 both move with %3, which is rigid; select Flexible on its row in the Browser so that its parts move apart</source>
+        <translation>%1 birbirine karşı çalışır: %2 ikisi de katı olan %3 ile birlikte hareket eder; bileşenlerinin ayrı hareket etmesi için Tarayıcı&apos;da satırındaki Esnek&apos;i seçin</translation>
+    </message>
+    <message>
         <source>%1 would fail with the newer library size, so none was updated: %2</source>
         <translation>%1 daha yeni kütüphane boyutuyla başarısız olurdu, bu yüzden hiçbiri güncellenmedi: %2</translation>
     </message>
     <message>
+        <source>%1: %2 bottom plates; one or two</source>
+        <translation>%1: %2 alt plaka; bir veya iki</translation>
+    </message>
+    <message>
+        <source>%1: %2 top plates; one or two</source>
+        <translation>%1: %2 üst plaka; bir veya iki</translation>
+    </message>
+    <message>
+        <source>%1: a line&apos;s midpoint has no distance from the line</source>
+        <translation>%1: bir çizginin orta noktasının çizgiye uzaklığı yoktur</translation>
+    </message>
+    <message>
+        <source>%1: its end runs along %2, it does not butt against it</source>
+        <translation>%1: ucu %2 boyunca uzanıyor, ona dayanmıyor</translation>
+    </message>
+    <message>
+        <source>%1: its start runs along %2, it does not butt against it</source>
+        <translation>%1: başlangıcı %2 boyunca uzanıyor, ona dayanmıyor</translation>
+    </message>
+    <message>
+        <source>%1: the direction a curve is not a line</source>
+        <translation>%1: yön olan eğri bir çizgi değildir</translation>
+    </message>
+    <message>
+        <source>%1: the direction c%2 is not a line</source>
+        <translation>%1: c%2 yönü bir çizgi değildir</translation>
+    </message>
+    <message>
         <source>%1: the newer library size cannot be taken: %2</source>
         <translation>%1: daha yeni kütüphane boyutu alınamıyor: %2</translation>
+    </message>
+    <message>
+        <source>%1: the wall frame its end joins is gone</source>
+        <translation>%1: ucunun birleştiği duvar çerçevesi artık yok</translation>
+    </message>
+    <message>
+        <source>%1: the wall frame its start joins is gone</source>
+        <translation>%1: başlangıcının birleştiği duvar çerçevesi artık yok</translation>
+    </message>
+    <message>
+        <source>A point: the corner&apos;s chamfer (%1) does not fit on its lines.</source>
+        <translation>Bir nokta: köşenin pahı (%1) çizgilerine sığmıyor.</translation>
+    </message>
+    <message>
+        <source>A point: the corner&apos;s chamfer must be more than zero.</source>
+        <translation>Bir nokta: köşenin pahı sıfırdan büyük olmalıdır.</translation>
+    </message>
+    <message>
+        <source>A point: the corner&apos;s radius (%1) does not fit on its lines.</source>
+        <translation>Bir nokta: köşenin yarıçapı (%1) çizgilerine sığmıyor.</translation>
+    </message>
+    <message>
+        <source>A point: the corner&apos;s radius must be more than zero.</source>
+        <translation>Bir nokta: köşenin yarıçapı sıfırdan büyük olmalıdır.</translation>
+    </message>
+    <message>
+        <source>Add rectangle %1 to %2</source>
+        <translation>%1 dikdörtgenini %2 öğesine ekle</translation>
     </message>
     <message>
         <source>Copy Thread Size %1</source>
@@ -31516,8 +31656,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 diş listesini içe aktar</translation>
     </message>
     <message>
+        <source>Keep Screen Size %1</source>
+        <translation>Ekran boyutunu koru %1</translation>
+    </message>
+    <message>
         <source>Keep Thread Sizes</source>
         <translation>Diş boyutlarını koru</translation>
+    </message>
+    <message>
+        <source>Model Size %1</source>
+        <translation>Model boyutu %1</translation>
     </message>
     <message>
         <source>My library</source>
@@ -31532,6 +31680,34 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Yeni diş boyutu %1</translation>
     </message>
     <message>
+        <source>Past an end of the Bend Line, the material on its moving side runs on around the end into its fixed side, so the two sides cannot fold apart. Cut a relief from the end of the line to the outline, or draw the line to where the sides part.</source>
+        <translation>Bükme Çizgisi&apos;nin bir ucunun ötesinde, hareketli taraftaki malzeme uç çevresinden sabit tarafa doğru devam ediyor; bu yüzden iki taraf birbirinden ayrılarak katlanamaz. Çizginin ucundan dış hatta bir gevşetme kesiği aç ya da çizgiyi tarafların ayrıldığı yere kadar çiz.</translation>
+    </message>
+    <message>
+        <source>Point %1: the corner&apos;s chamfer (%2) does not fit on its lines.</source>
+        <translation>Nokta %1: köşenin pahı (%2) çizgilerine sığmıyor.</translation>
+    </message>
+    <message>
+        <source>Point %1: the corner&apos;s chamfer must be more than zero.</source>
+        <translation>Nokta %1: köşenin pahı sıfırdan büyük olmalıdır.</translation>
+    </message>
+    <message>
+        <source>Point %1: the corner&apos;s radius (%2) does not fit on its lines.</source>
+        <translation>Nokta %1: köşenin yarıçapı (%2) çizgilerine sığmıyor.</translation>
+    </message>
+    <message>
+        <source>Point %1: the corner&apos;s radius must be more than zero.</source>
+        <translation>Nokta %1: köşenin yarıçapı sıfırdan büyük olmalıdır.</translation>
+    </message>
+    <message>
+        <source>Project Sketch Again in %1</source>
+        <translation>%1 içinde Çizimi Yeniden Yansıt</translation>
+    </message>
+    <message>
+        <source>Projection Link is off for the projected sketch: turn it on to project the sketch again</source>
+        <translation>Yansıtılan çizim için Projeksiyon bağlantısı kapalı: çizimi yeniden yansıtmak için aç</translation>
+    </message>
+    <message>
         <source>Refers to nothing in this design: %1; shown as written</source>
         <translation>Bu tasarımda hiçbir şeye başvurmuyor: %1; yazıldığı gibi gösteriliyor</translation>
     </message>
@@ -31542,6 +31718,254 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>Rename Thread List %1</source>
         <translation>%1 diş listesini yeniden adlandır</translation>
+    </message>
+    <message>
+        <source>The Bend Line runs along an edge of the face or outside it: the face has no material on the line&apos;s fixed side to stay in place. Draw the line across the face (a Face made from the outline without its bend lines), or bend along that edge with Bend.</source>
+        <translation>Bükme Çizgisi yüzün bir kenarı boyunca ya da dışında uzanıyor: yüzün, çizginin sabit tarafında yerinde kalacak malzemesi yok. Çizgiyi yüzün üzerinden geçecek şekilde çiz (dış hattan bükme çizgileri olmadan oluşturulan bir Yüz) ya da o kenar boyunca Bend ile bük.</translation>
+    </message>
+    <message>
+        <source>The Bend Line runs along an edge of the face or outside it: the face has no material on the line&apos;s moving side to fold. Draw the line across the face (a Face made from the outline without its bend lines), or bend along that edge with Bend.</source>
+        <translation>Bükme Çizgisi yüzün bir kenarı boyunca ya da dışında uzanıyor: yüzün, çizginin hareketli tarafında katlanacak malzemesi yok. Çizgiyi yüzün üzerinden geçecek şekilde çiz (dış hattan bükme çizgileri olmadan oluşturulan bir Yüz) ya da o kenar boyunca Bend ile bük.</translation>
+    </message>
+    <message>
+        <source>The code that clamps the B head must be one block of printable characters.</source>
+        <translation>B kafasını sıkan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that clamps the B head names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>B kafasını sıkan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that clamps the C axis must be one block of printable characters.</source>
+        <translation>C eksenini sıkan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that clamps the C axis names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>C eksenini sıkan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that clamps the sub-spindle&apos;s C axis must be one block of printable characters.</source>
+        <translation>Karşı iş milinin C eksenini sıkan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that clamps the sub-spindle&apos;s C axis names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Karşı iş milinin C eksenini sıkan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that closes the sub-spindle&apos;s chuck must be one block of printable characters.</source>
+        <translation>Karşı iş milinin aynasını kapatan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that closes the sub-spindle&apos;s chuck names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Karşı iş milinin aynasını kapatan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that frees the B head must be one block of printable characters.</source>
+        <translation>B kafasını serbest bırakan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that frees the B head names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>B kafasını serbest bırakan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that frees the C axis must be one block of printable characters.</source>
+        <translation>C eksenini serbest bırakan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that frees the C axis names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>C eksenini serbest bırakan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that frees the sub-spindle&apos;s C axis must be one block of printable characters.</source>
+        <translation>Karşı iş milinin C eksenini serbest bırakan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that frees the sub-spindle&apos;s C axis names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Karşı iş milinin C eksenini serbest bırakan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that lets the spindles go must be one block of printable characters.</source>
+        <translation>Iş millerini serbest bırakan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that lets the spindles go names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Iş millerini serbest bırakan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that opens the main chuck must be one block of printable characters.</source>
+        <translation>Ana aynayı açan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that opens the main chuck names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Ana aynayı açan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that opens the sub-spindle&apos;s chuck must be one block of printable characters.</source>
+        <translation>Karşı iş milinin aynasını açan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that opens the sub-spindle&apos;s chuck names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Karşı iş milinin aynasını açan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that starts the live tool in reverse must be one block of printable characters.</source>
+        <translation>Tahrikli takımı ters yönde başlatan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that starts the live tool in reverse names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Tahrikli takımı ters yönde başlatan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that starts the live tool must be one block of printable characters.</source>
+        <translation>Tahrikli takımı başlatan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that starts the live tool names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Tahrikli takımı başlatan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that starts the sub-spindle in reverse must be one block of printable characters.</source>
+        <translation>Karşı iş milini ters yönde başlatan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that starts the sub-spindle in reverse names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Karşı iş milini ters yönde başlatan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that starts the sub-spindle must be one block of printable characters.</source>
+        <translation>Karşı iş milini başlatan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that starts the sub-spindle names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Karşı iş milini başlatan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that stops the live tool must be one block of printable characters.</source>
+        <translation>Tahrikli takımı durduran kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that stops the live tool names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Tahrikli takımı durduran kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that stops the sub-spindle must be one block of printable characters.</source>
+        <translation>Karşı iş milini durduran kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that stops the sub-spindle names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Karşı iş milini durduran kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that switches the C axis off must be one block of printable characters.</source>
+        <translation>C eksenini kapatan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that switches the C axis off names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>C eksenini kapatan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that switches the C axis on must be one block of printable characters.</source>
+        <translation>C eksenini açan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that switches the C axis on names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>C eksenini açan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that switches the sub-spindle&apos;s C axis off must be one block of printable characters.</source>
+        <translation>Karşı iş milinin C eksenini kapatan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that switches the sub-spindle&apos;s C axis off names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Karşı iş milinin C eksenini kapatan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that switches the sub-spindle&apos;s C axis on must be one block of printable characters.</source>
+        <translation>Karşı iş milinin C eksenini açan kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that switches the sub-spindle&apos;s C axis on names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Karşı iş milinin C eksenini açan kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The code that synchronises the spindles must be one block of printable characters.</source>
+        <translation>Iş millerini senkronize eden kod, yazdırılabilir karakterlerden oluşan tek bir blok olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The code that synchronises the spindles names something MitCad does not fill in: only %1 in the live spindle&apos;s codes.</source>
+        <translation>Iş millerini senkronize eden kod, MitCad&apos;in doldurmadığı bir şeyi adlandırıyor: tahrikli iş milinin kodlarında yalnızca %1.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s first count must be at least 1.</source>
+        <translation>Desenin birinci sayısı en az 1 olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s first count must be at most %1.</source>
+        <translation>Desenin birinci sayısı en fazla %1 olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s first direction must not be zero.</source>
+        <translation>Desenin birinci yönü sıfır olmamalıdır.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s first spacing must be at most 100 m.</source>
+        <translation>Desenin birinci aralığı en fazla 100 m olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s first spacing must be more than zero.</source>
+        <translation>Desenin birinci aralığı sıfırdan büyük olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s second count must be at least 1.</source>
+        <translation>Desenin ikinci sayısı en az 1 olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s second count must be at most %1.</source>
+        <translation>Desenin ikinci sayısı en fazla %1 olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s second direction must not be zero.</source>
+        <translation>Desenin ikinci yönü sıfır olmamalıdır.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s second spacing must be at most 100 m.</source>
+        <translation>Desenin ikinci aralığı en fazla 100 m olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The pattern&apos;s second spacing must be more than zero.</source>
+        <translation>Desenin ikinci aralığı sıfırdan büyük olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The router bit&apos;s cutting length must be above zero.</source>
+        <translation>Yönlendirici bitinin kesme uzunluğu sıfırdan büyük olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The router bit&apos;s diameter must be above zero.</source>
+        <translation>Yönlendirici bitinin çapı sıfırdan büyük olmalıdır.</translation>
+    </message>
+    <message>
+        <source>The router bit&apos;s radius must be above zero.</source>
+        <translation>Yönlendirici bitinin yarıçapı sıfırdan büyük olmalıdır.</translation>
+    </message>
+    <message>
+        <source>This post has no command for a clockwise spindle.</source>
+        <translation>Bu postprosesörde saat yönünde iş mili için komut yok.</translation>
+    </message>
+    <message>
+        <source>This post has no command for a counter-clockwise spindle.</source>
+        <translation>Bu postprosesörde saat yönünün tersine iş mili için komut yok.</translation>
+    </message>
+    <message>
+        <source>This post has no command for air blast.</source>
+        <translation>Bu postprosesörde hava üfleme için komut yok.</translation>
+    </message>
+    <message>
+        <source>This post has no command for flood coolant.</source>
+        <translation>Bu postprosesörde bol soğutma sıvısı için komut yok.</translation>
+    </message>
+    <message>
+        <source>This post has no command for mist coolant.</source>
+        <translation>Bu postprosesörde püskürtmeli soğutma için komut yok.</translation>
     </message>
     <message>
         <source>This project</source>
@@ -31560,12 +31984,56 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Diş boyutlarını kütüphaneden güncelle</translation>
     </message>
     <message>
+        <source>Wood Joint Dado</source>
+        <translation>Ahşap Birleşim, Enine Kanal</translation>
+    </message>
+    <message>
+        <source>Wood Joint Rabbet</source>
+        <translation>Ahşap Birleşim, Basamaklı Kanal</translation>
+    </message>
+    <message>
+        <source>Wood Joint Tongue and Groove</source>
+        <translation>Ahşap Birleşim, Lamba Zıvana</translation>
+    </message>
+    <message>
+        <source>`refs` gives one reference, or null, for each of its two corners</source>
+        <translation>`refs`, iki köşesinin her biri için bir referans veya null verir</translation>
+    </message>
+    <message>
         <source>a %1 frame has no height (a grid&apos;s, a foot&apos;s or a shaft&apos;s)</source>
         <translation>%1 çerçevesinin yüksekliği yok (yalnızca ızgara, ayak veya şaft çerçevesinin vardır)</translation>
     </message>
     <message>
         <source>a chosen thread has no newer library size to take</source>
         <translation>seçili dişin alınacak daha yeni bir kütüphane boyutu yok</translation>
+    </message>
+    <message>
+        <source>a circle or an arc seen at a slant is drawn as an ellipse: no point where it crosses another edge is measured to</source>
+        <translation>eğik görülen bir daire veya yay elips olarak çizilir: başka bir kenarı kestiği hiçbir noktaya ölçü verilmez</translation>
+    </message>
+    <message>
+        <source>a column is too narrow for its text and padding: it takes %1 mm at least</source>
+        <translation>bir sütun metni ve dolgusu için fazla dar: en az %1 mm gerekir</translation>
+    </message>
+    <message>
+        <source>a column&apos;s formatting names a column the table cannot show</source>
+        <translation>bir sütunun biçimlendirmesi tablonun gösteremeyeceği bir sütunu adlandırıyor</translation>
+    </message>
+    <message>
+        <source>a column&apos;s header is %1 characters at most</source>
+        <translation>bir sütunun başlığı en fazla %1 karakterdir</translation>
+    </message>
+    <message>
+        <source>a column&apos;s header is a text: leave it empty for the column&apos;s own</source>
+        <translation>bir sütunun başlığı bir metindir: sütunun kendi başlığı için boş bırakın</translation>
+    </message>
+    <message>
+        <source>a column&apos;s width is a length on the sheet up to %1 mm</source>
+        <translation>bir sütunun genişliği sayfada en çok %1 mm&apos;ye kadar bir uzunluktur</translation>
+    </message>
+    <message>
+        <source>a curve on several faces needs faces of a body</source>
+        <translation>birden çok yüz üzerindeki bir eğri, bir gövdenin yüzlerini gerektirir</translation>
     </message>
     <message>
         <source>a custom thread&apos;s chamfer needs its `major` diameter and `pitch`</source>
@@ -31901,11 +32369,11 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     </message>
     <message>
         <source>a design keeps at most %1 shots</source>
-        <translation>Bir tasarım en fazla %1 atış tutar.</translation>
+        <translation>Bir tasarım en fazla %1 çekim tutar</translation>
     </message>
     <message>
         <source>a design keeps at most %1 shots, got %2</source>
-        <translation>Bir tasarım en fazla %1 atış tutar, %2 aldı.</translation>
+        <translation>Bir tasarım en fazla %1 çekim tutar, %2 geldi</translation>
     </message>
     <message>
         <source>a design linked with its sketches and construction geometry is linked whole; insert it again with chosen parts to link only some of its bodies</source>
@@ -31980,20 +32448,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>boyut yok</translation>
     </message>
     <message>
+        <source>a dimension from the split curve&apos;s midpoint was removed: no piece has the old middle</source>
+        <translation>bölünmüş eğrinin orta noktasından bir ölçü kaldırıldı: hiçbir parçada eski orta nokta yok</translation>
+    </message>
+    <message>
         <source>a dimension has no value</source>
         <translation>bir boyutun değeri yoktur</translation>
     </message>
     <message>
         <source>a dimension holds the path: delete it first, then convert</source>
         <translation>bir boyutta yol bulunuyor: önce sil, sonra dönüştür</translation>
-    </message>
-    <message>
-        <source>a dimension is a %1, not a horizontal or vertical distance</source>
-        <translation>bir boyutu %1&apos;dir, yatay veya dikey bir uzaklık değil</translation>
-    </message>
-    <message>
-        <source>a dimension is a %1, not a radius or a diameter</source>
-        <translation>Bir boyut %1&apos;dir, yarıçapı veya çapı değil.</translation>
     </message>
     <message>
         <source>a dimension is used more than once or is k0</source>
@@ -32132,6 +32596,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Bir uzaklık bir yöne ihtiyaç duyar.</translation>
     </message>
     <message>
+        <source>a distance or an angle needs a second pick</source>
+        <translation>bir uzaklık veya açı ikinci bir seçim gerektirir</translation>
+    </message>
+    <message>
         <source>a distance to a circle or arc is not supported</source>
         <translation>bir daireye veya yarıya olan mesafe desteklenmiyor</translation>
     </message>
@@ -32200,8 +32668,24 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>sabit kenarlarla ilgili bir taslak tek bir açıya sahiptir ve düzlemden hiçbir sapma almıyor</translation>
     </message>
     <message>
+        <source>a draft about fixed edges needs a fixed plane or a pull direction</source>
+        <translation>sabit kenarlar etrafındaki bir taslak, sabit bir düzlem veya çekme yönü gerektirir</translation>
+    </message>
+    <message>
         <source>a draft about fixed edges needs one fixed edge for each drafted face</source>
         <translation>sabit kenarlarla ilgili bir taslak her çizilme yüzeyi için bir sabit kenar gerektirir</translation>
+    </message>
+    <message>
+        <source>a draft from a parting line on both sides of it has no other side to choose</source>
+        <translation>ayrım çizgisinden her iki yanına verilen kalıp çıkış açısında seçilecek başka bir yan yoktur</translation>
+    </message>
+    <message>
+        <source>a draft from a parting line takes no offset of its pull direction</source>
+        <translation>ayrım çizgisinden verilen kalıp çıkış açısı çekme yönünün ofsetini almaz</translation>
+    </message>
+    <message>
+        <source>a draft needs the fixed plane its faces turn about</source>
+        <translation>bir taslak, yüzlerinin etrafında döndüğü sabit düzlemi gerektirir</translation>
     </message>
     <message>
         <source>a draft of angle zero leaves its faces as they are: MitCad&apos;s draft needs an angle</source>
@@ -32210,6 +32694,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a draft taper needs its taper angle</source>
         <translation>Bir draft taper&apos;ın taper açısına ihtiyacı var</translation>
+    </message>
+    <message>
+        <source>a draft without a fixed plane has no plane to offset</source>
+        <translation>sabit düzlemi olmayan bir taslakta ötelenecek düzlem yoktur</translation>
     </message>
     <message>
         <source>a draft: a drafted face is not a face</source>
@@ -32314,10 +32802,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a drawing: not mapped</source>
         <translation>a drawing: mapped not</translation>
-    </message>
-    <message>
-        <source>a drilling cycle in %1</source>
-        <translation>%1&apos;de bir sondaj döngüsü</translation>
     </message>
     <message>
         <source>a driven dimension only measures: it takes no &quot;value&quot;</source>
@@ -32718,6 +33202,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a face of the cage uses a vertex the cage does not have</source>
         <translation>Kafesin yüzeyi kafesin sahip olmadığı bir köşe kullanıyor</translation>
+    </message>
+    <message>
+        <source>a face of the curve on several faces is chosen twice: pick each face once</source>
+        <translation>birden çok yüz üzerindeki eğrinin bir yüzü iki kez seçildi: her yüzü yalnızca bir kez seçin</translation>
     </message>
     <message>
         <source>a face of the draft was not found in the history state</source>
@@ -33636,6 +34124,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Özgür bir hareket, dönme ve çevirme olmak zorundadır.</translation>
     </message>
     <message>
+        <source>a free move&apos;s axes must be a rotation</source>
+        <translation>özgür bir hareketin eksenleri bir dönme olmalıdır</translation>
+    </message>
+    <message>
+        <source>a free move&apos;s distances and angles must be numbers</source>
+        <translation>özgür bir hareketin mesafeleri ve açıları sayı olmalıdır</translation>
+    </message>
+    <message>
+        <source>a free move&apos;s pivot must be a point</source>
+        <translation>özgür bir hareketin pivotu bir nokta olmalıdır</translation>
+    </message>
+    <message>
         <source>a full round is tangent continuous (G1): its cross-section is the circle that touches the three faces</source>
         <translation>tam bir döngü tanjant süreklidir (G1): çapraz kesimi üç yüze dokunan dairedir</translation>
     </message>
@@ -33825,7 +34325,7 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     </message>
     <message>
         <source>a grounded joint: %1 is grounded</source>
-        <translation>Yerleştirilmiş bir bağlantı: %1 yerleştirildi</translation>
+        <translation>sabitlenmiş bağlantı: %1 sabitlenmiş</translation>
     </message>
     <message>
         <source>a grounded occurrence that could not be moved where the design&apos;s paths place it</source>
@@ -33874,10 +34374,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a guide curve is taken whole: it keeps no portions</source>
         <translation>bir rehber eğrisi tamamen alınır: hiçbir parçayı saklamaz</translation>
-    </message>
-    <message>
-        <source>a guide curve of a boundary loop is sketch curves</source>
-        <translation>bir sınır döngüsünün rehber eğrisi çizim eğrileridir</translation>
     </message>
     <message>
         <source>a guide curve of a boundary loop needs its curves</source>
@@ -34386,6 +34882,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a knockout takes a diameter, tabs, a tab width and a slot</source>
         <translation>bir knockout çap, tablar, tab genişliği ve bir slot alır.</translation>
+    </message>
+    <message>
+        <source>a knot at one of its ends repeats more often than its degree plus one</source>
+        <translation>bir ucundaki düğüm, derecesinin bir fazlasından çok tekrarlanıyor</translation>
+    </message>
+    <message>
+        <source>a knot inside it repeats more often than its degree</source>
+        <translation>içindeki bir düğüm derecesinden çok tekrarlanıyor</translation>
     </message>
     <message>
         <source>a knot multiplicity is out of range</source>
@@ -35328,6 +35832,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>bir çizgi, yarık veya açık referans eğrisi için orta nokta</translation>
     </message>
     <message>
+        <source>a minimum distance</source>
+        <translation>asgari mesafe</translation>
+    </message>
+    <message>
         <source>a minimum distance is measured between bodies, faces, edges, vertices and components, not datums</source>
         <translation>bir minimum mesafe ölçülür gövdeler, yüzler, kenarları, köşeleri ve bileşenleri arasında, veri değil</translation>
     </message>
@@ -36038,18 +36546,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a partial periodic spline needs a bounded kernel representation</source>
         <translation>bir kısmi periyodik spline sınırlı bir çekirdek temsiline ihtiyaç duyar</translation>
-    </message>
-    <message>
-        <source>a parting-line draft about its parting face (the same where the face is planar and square to the pull direction)</source>
-        <translation>ayrılma yüzeyi hakkında bir ayırma çizgisi taslağı (yüzey düzlemsel ve çekme yönüne doğru kare olduğunda aynı)</translation>
-    </message>
-    <message>
-        <source>a parting-line draft with a parting tool of %1 faces: MitCad&apos;s draft turns faces about one plane (parting-line drafts are not modelled)</source>
-        <translation>%1 yüzlü bir ayırma aracı ile ayrılan çizgi taslağı: MitCad&apos;in taslağı yüzleri bir düzlem etrafında döndürür (ayrılan çizgi taslakları modellenmez)</translation>
-    </message>
-    <message>
-        <source>a parting-line draft: its parting face was not found</source>
-        <translation>bir ayrılma çizgisi taslağı: ayrılma yüzeyi bulunamamıştır</translation>
     </message>
     <message>
         <source>a parts list has no tags or origin</source>
@@ -37428,6 +37924,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>bir mülkiyet formu için bir isim gerekiyor</translation>
     </message>
     <message>
+        <source>a property is shown with 0 to %1 decimals, not %2</source>
+        <translation>bir özellik 0 ile %1 arasında ondalıkla gösterilir, %2 ile değil</translation>
+    </message>
+    <message>
+        <source>a property is shown with 0 to 6 decimals, not %1</source>
+        <translation>bir özellik 0 ile 6 arasında ondalıkla gösterilir, %1 ile değil</translation>
+    </message>
+    <message>
         <source>a property needs a key</source>
         <translation>bir özellik anahtara ihtiyaç duyar</translation>
     </message>
@@ -37668,10 +38172,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Bir demiryolu köprüsü: Demiryolu ve balustradları kendi elementleri olarak içeri girer.</translation>
     </message>
     <message>
-        <source>a rapid (G0) in %1, which the control does not take</source>
-        <translation>%1&apos;de hızlı bir (G0) var, kontrolü almıyor</translation>
-    </message>
-    <message>
         <source>a rational spline with a weight not above 0</source>
         <translation>0&apos;dan büyük olmayan ağırlığa sahip bir rasyonel spline</translation>
     </message>
@@ -37686,6 +38186,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a record starts with %1</source>
         <translation>Bir kayıt %1 ile başlar.</translation>
+    </message>
+    <message>
+        <source>a rectangle has a width and a height: its two corners lie on one side</source>
+        <translation>bir dikdörtgenin genişliği ve yüksekliği vardır: iki köşesi aynı doğru üzerinde yer alıyor</translation>
+    </message>
+    <message>
+        <source>a rectangle takes its two opposite corners on the sheet, `points`</source>
+        <translation>bir dikdörtgen sayfada iki karşıt köşesini alır, `points`</translation>
+    </message>
+    <message>
+        <source>a rectangle takes its two opposite corners, `points`, and its pen only</source>
+        <translation>bir dikdörtgen yalnızca iki karşıt köşesini, `points`, ve kalemini alır</translation>
     </message>
     <message>
         <source>a rectangular pattern has no angle or center</source>
@@ -38252,6 +38764,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Bir çizimde çizilmiş bir yönlendirici bit profilinin bir çizgiye ihtiyacı var</translation>
     </message>
     <message>
+        <source>a row is too low for its text and padding: it takes %1 mm at least</source>
+        <translation>bir satır metni ve dolgusu için fazla alçak: en az %1 mm gerekir</translation>
+    </message>
+    <message>
         <source>a row of the bend table has a negative inside radius</source>
         <translation>eğme tablosunun bir satırında negatif iç yarıçapı vardır</translation>
     </message>
@@ -38648,6 +39164,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Yüksek bir flanş üzerinde kesilen bir tabaka, geçişini keser ve bu geçiş sabit kalır: Flanşlardaki kesikler henüz alınmamıştır.</translation>
     </message>
     <message>
+        <source>a sheet cut on a lofted flange&apos;s sheet cuts one face: a second face is not taken</source>
+        <translation>loft bindirmeli bir flanşın sacında sac kesim bir yüzü keser: ikinci bir yüz alınmaz</translation>
+    </message>
+    <message>
         <source>a sheet cut on a lofted flange&apos;s sheet opens no bends: its profiles lie on a flat facet</source>
         <translation>Bir tabakanın bir üst flanş üzerinde kesilmesi eğrilik açmaz: profilleri düz bir yüzeyde yatmaktadır.</translation>
     </message>
@@ -38789,11 +39309,11 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     </message>
     <message>
         <source>a shot is named %1 already</source>
-        <translation>Bir atış %1 olarak adlandırılıyor zaten.</translation>
+        <translation>%1 adlı bir çekim zaten var</translation>
     </message>
     <message>
         <source>a shot&apos;s id is text, got %1</source>
-        <translation>A shot&apos;un kimliği mesaj, %1 aldım.</translation>
+        <translation>Bir çekimin kimliği metindir, %1 geldi</translation>
     </message>
     <message>
         <source>a side is not a line</source>
@@ -38876,6 +39396,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 profilinin bir çizim eğrisi mevcut değildir</translation>
     </message>
     <message>
+        <source>a sketch does not follow its own geometry: pick an earlier sketch</source>
+        <translation>bir çizim kendi geometrisini izlemez: önceki bir çizim seç</translation>
+    </message>
+    <message>
         <source>a sketch does not project its own geometry; pick curves and points of another sketch</source>
         <translation>bir çizim kendi geometrisini göstermez; başka bir çizimin eğrileri ve noktalarını seç</translation>
     </message>
@@ -38898,6 +39422,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a sketch has &quot;shapes&quot; (older files) or &quot;entities&quot;, not both</source>
         <translation>bir çizimde &quot;şekil&quot; (daha eski dosyalar) ya da &quot;varlık&quot;, ikisine de değil</translation>
+    </message>
+    <message>
+        <source>a sketch later in the timeline cannot be followed: edit the earlier sketch, or move one of the two in the timeline where what they use allows it</source>
+        <translation>zaman çizgisinde daha sonra gelen bir çizim izlenemez: önceki çizimi düzenle ya da ikisinden birini, kullandıklarının izin verdiği yerde zaman çizgisinde taşı</translation>
     </message>
     <message>
         <source>a sketch of another component</source>
@@ -39184,6 +39712,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>derece %1, %2 kutup ve %3 düğümlü bir spline</translation>
     </message>
     <message>
+        <source>a spline of the sketch cannot be built by the geometry kernel, so it is not shown and bounds no profile: %1</source>
+        <translation>eskizin bir spline&apos;ı geometri çekirdeği tarafından oluşturulamaz, bu yüzden gösterilmez ve hiçbir profili sınırlamaz: %1</translation>
+    </message>
+    <message>
         <source>a spline out of the sketch&apos;s plane</source>
         <translation>Skeç düzleminin dışında bir spline</translation>
     </message>
@@ -39306,10 +39838,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a step of the drive made nothing</source>
         <translation>Bir adım daha attım, hiçbir şey olmadı.</translation>
-    </message>
-    <message>
-        <source>a stored body: %1</source>
-        <translation>Depolanmış gövde: %1</translation>
     </message>
     <message>
         <source>a stored body: no body record names it</source>
@@ -39752,6 +40280,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Masanın yeri bir noktadır.</translation>
     </message>
     <message>
+        <source>a table&apos;s row height is a length on the sheet up to %1 mm</source>
+        <translation>bir tablonun satır yüksekliği sayfada en çok %1 mm&apos;ye kadar bir uzunluktur</translation>
+    </message>
+    <message>
         <source>a tangency at a point of each arc or circle and at an end of each open spline</source>
         <translation>her yayı veya dairesi bir noktada ve her açık spline&apos; in sonunda bir dokunma</translation>
     </message>
@@ -39834,10 +40366,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a tangent plane turned from a reference plane on the side of a point, which MitCad&apos;s tangent plane does not take</source>
         <translation>MitCad&apos; in tanjant düzleminde yer almayan bir noktanın tarafında referans düzlemine çevrilmiş bir tanjant düzlemi</translation>
-    </message>
-    <message>
-        <source>a tangent row takes planar, cylindrical and spherical faces, not a %1</source>
-        <translation>Tangans satırı düzlemsel, silindir ve küresel yüzleri alır, %1 değil.</translation>
     </message>
     <message>
         <source>a tape mark (%), which ends the program there</source>
@@ -40236,6 +40764,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>bağlantılı yüz bulunamamıştır</translation>
     </message>
     <message>
+        <source>a threaded face was not found: no state stored in the file holds it, and no face built here is the one its name gives</source>
+        <translation>dişli bir yüz bulunamadı: dosyada saklanan hiçbir durum onu içermiyor ve burada oluşturulan hiçbir yüz, adının verdiği yüz değil</translation>
+    </message>
+    <message>
         <source>a threaded face: %1</source>
         <translation>Bir eğik yüz: %1</translation>
     </message>
@@ -40292,10 +40824,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>bir araç gövdesi bulunamamıştır</translation>
     </message>
     <message>
-        <source>a tool change in %1</source>
-        <translation>%1&apos;de bir alet değiştirme.</translation>
-    </message>
-    <message>
         <source>a tool mesh is picked more than once</source>
         <translation>bir araç ağı birden fazla kez seçildi</translation>
     </message>
@@ -40342,6 +40870,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a torus&apos;s section angles are the wrong way round</source>
         <translation>bir torus&apos;un kesit açıları yanlış yönde dönüyor.</translation>
+    </message>
+    <message>
+        <source>a total area</source>
+        <translation>toplam alan</translation>
+    </message>
+    <message>
+        <source>a total length</source>
+        <translation>toplam uzunluk</translation>
     </message>
     <message>
         <source>a total volume of %1, got %2</source>
@@ -40968,10 +41504,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>karşı[%1] hareket eden gövdenin kendisidir</translation>
     </message>
     <message>
-        <source>air blast</source>
-        <translation>Hava patlaması</translation>
-    </message>
-    <message>
         <source>airsoft balls</source>
         <translation>Airsoft topları</translation>
     </message>
@@ -41216,10 +41748,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>bir hava kanadı, ön kenarın etrafındaki arka kenardan başlayan bir açık spline&apos;dir: kapalı bırakın ya da dosyayı airfoil false ile okuyun</translation>
     </message>
     <message>
-        <source>an align row does not take a %1</source>
-        <translation>bir düzleştirme satırı %1&apos;i almaz</translation>
-    </message>
-    <message>
         <source>an aligned body was not found</source>
         <translation>düzenli bir gövde bulunamamıştır</translation>
     </message>
@@ -41306,10 +41834,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>an angle of zero between its sides is not mapped</source>
         <translation>kenarları arasında sıfır açı haritalandırılmadı</translation>
-    </message>
-    <message>
-        <source>an angle row takes planes and axes, not a %1</source>
-        <translation>Bir açı satırı düzlem ve ekseni alır, %1 değil.</translation>
     </message>
     <message>
         <source>an angle strictly between nothing and a half turn</source>
@@ -41492,14 +42016,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>bir yayı veya dairesi</translation>
     </message>
     <message>
-        <source>an arc or circle</source>
-        <translation>bir yayı veya dairesi</translation>
-    </message>
-    <message>
-        <source>an arc or circle with a free normal</source>
-        <translation>serbest normali olan bir yayı veya dairesi</translation>
-    </message>
-    <message>
         <source>an arc takes its center, start and end on the sheet, `points`</source>
         <translation>Bir yay, ortasını alır, sayfada başlar ve biter, `points`.</translation>
     </message>
@@ -41674,10 +42190,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>an axis</source>
         <translation>bir eksen</translation>
-    </message>
-    <message>
-        <source>an axis insert&apos;s b is a cylindrical face or a circle, not a %1</source>
-        <translation>Bir eksenin b&apos;si silindir şeklinde bir yüzeyden ya da daireden oluşur, %1 değil.</translation>
     </message>
     <message>
         <source>an axis is one line of a sketch, not %1</source>
@@ -42200,10 +42712,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>bir elips çizim düzleminde yer almıyor (normali düzlemin normali değildir)</translation>
     </message>
     <message>
-        <source>an ellipse is tangent only to a circle or an arc</source>
-        <translation>bir elips sadece bir çember ya da bir yay ile temas eder</translation>
-    </message>
-    <message>
         <source>an ellipse needs a centre and a major point that are two points</source>
         <translation>bir eliptik için iki noktadan oluşan bir merkez ve büyük bir nokta gerekiyor</translation>
     </message>
@@ -42446,10 +42954,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>an equal spacing needs at least three anchors</source>
         <translation>Eşit bir boşluk en azından üç ankraj gerektirir</translation>
-    </message>
-    <message>
-        <source>an equation curve</source>
-        <translation>bir denklem eğrisi</translation>
     </message>
     <message>
         <source>an equation curve crosses itself</source>
@@ -42730,14 +43234,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>an insert of %1 scales or mirrors it: its contents are copied in place, not an occurrence</source>
         <translation>%1&apos;in bir eklentisi onu ölçeklendirir veya aynalar: içeriği bir olay değil, yerinde kopyalanır</translation>
-    </message>
-    <message>
-        <source>an insert&apos;s a is a circle (a circular edge or a sketch circle), not a %1</source>
-        <translation>an insert&apos;in a bir çemberdir (daire şeklinde bir kenar veya çizim çember), %1 değil</translation>
-    </message>
-    <message>
-        <source>an insert&apos;s b is a circle, not a %1 (insert_axis takes a hole&apos;s face)</source>
-        <translation>insert&apos;in b bir çemberdir, %1 değil (insert_axis bir deliğin yüzünü alır)</translation>
     </message>
     <message>
         <source>an inset of %1 mm leaves nothing of the %2 x %3 mm section</source>
@@ -43445,7 +43941,7 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     </message>
     <message>
         <source>another of its kind has the same size: their edges are not told apart</source>
-        <translation>Ve buna benzer daha başkaları da.</translation>
+        <translation>aynı türden başka bir öğe aynı boyutta olduğu için kenarları ayırt edilemiyor</translation>
     </message>
     <message>
         <source>another program held the file open for more than %1 seconds (%2)</source>
@@ -44976,34 +45472,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>c%1 uzunluğu yoktur</translation>
     </message>
     <message>
-        <source>c%1 is a %2, not a line or an arc</source>
-        <translation>c%1 bir %2, çizgi ya da yayı değil.</translation>
-    </message>
-    <message>
-        <source>c%1 is a %2: Sketch Chamfer bevels corners of lines</source>
-        <translation>c%1 bir %2: Sketch Chamfer çizgilerin köşelerini eğriler</translation>
-    </message>
-    <message>
-        <source>c%1 is a %2: Sketch Fillet rounds corners of lines</source>
-        <translation>c%1 is a %2: Sketch Fillet lines corners rounds</translation>
-    </message>
-    <message>
-        <source>c%1 is a %2: Sketch Fillet rounds corners of lines, circular arcs, elliptical arcs and conics</source>
-        <translation>c%1 bir %2: Sketch Fillet çizgilerin, dairesel yaprakların, eliptik yaprakların ve konilerin köşelerini yuvarlar</translation>
-    </message>
-    <message>
-        <source>c%1 is a %2: only a fit point spline has tangent handles</source>
-        <translation>c%1 %2&apos;dir: sadece bir uygun nokta spline tanjant eldivenlere sahiptir</translation>
-    </message>
-    <message>
-        <source>c%1 is a %2: points are inserted into splines only</source>
-        <translation>c%1 %2&apos;dir: noktalar sadece spline&apos;lere eklenir</translation>
-    </message>
-    <message>
-        <source>c%1 is a %2: points are removed from splines only</source>
-        <translation>c%1 %2&apos;dir: noktalar sadece splines&apos;ten kaldırılır</translation>
-    </message>
-    <message>
         <source>c%1 is a sketch axis</source>
         <translation>c%1 bir çizim ekseni</translation>
     </message>
@@ -45800,18 +46268,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>Dairesel referans: %1</translation>
     </message>
     <message>
-        <source>clamps the B head</source>
-        <translation>B kafasını sıkıştırıyor.</translation>
-    </message>
-    <message>
-        <source>clamps the C axis</source>
-        <translation>C eksenini sıkıştırıyor .</translation>
-    </message>
-    <message>
-        <source>clamps the sub-spindle&apos;s C axis</source>
-        <translation>karşı iş milinin C eksenini kilitler</translation>
-    </message>
-    <message>
         <source>class %1 (%2) has the item class id %3</source>
         <translation>sınıf %1&apos;in (%2) öğe sınıfı id&apos;si %3</translation>
     </message>
@@ -45862,10 +46318,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>closes every bend its Unfold (%1) opened, as the file&apos;s Refold paired with it</source>
         <translation>Dosyanın Refold&apos;u ile eşleştiği gibi, açılmış olan Unfold (%1) &apos;ın her eğrisini kapatır</translation>
-    </message>
-    <message>
-        <source>closes the sub-spindle&apos;s chuck</source>
-        <translation>karşı iş milinin aynasını kapatır</translation>
     </message>
     <message>
         <source>closest points on faces</source>
@@ -46358,6 +46810,10 @@ ment_package ()
         <translation>kısıtlama türü dekodlanmadı</translation>
     </message>
     <message>
+        <source>constraints or dimensions stay on the old geometry: check them</source>
+        <translation>kısıtlamalar veya ölçüler eski geometride kalıyor: kontrol et</translation>
+    </message>
+    <message>
         <source>construction geometry</source>
         <translation>yapı geometrisi</translation>
     </message>
@@ -46428,10 +46884,6 @@ ment_package ()
     <message>
         <source>continuity analysis</source>
         <translation>devamlılık analizi</translation>
-    </message>
-    <message>
-        <source>continuity is for the curves of a boundary loop; a network runs through its curves</source>
-        <translation>devamlılık bir sınır döngüsünün eğrileri içindir; bir ağ eğrilerinin içinden geçer</translation>
     </message>
     <message>
         <source>contour %1 is not laid out again</source>
@@ -46886,6 +47338,10 @@ ment_package ()
         <translation>eğriler artan sırayla</translation>
     </message>
     <message>
+        <source>curves kept as construction references, as constraints, dimensions or curves still use them: %1</source>
+        <translation>kısıtlamalar, ölçüler veya eğriler hâlâ kullandığı için yardımcı referans olarak tutulan eğriler: %1</translation>
+    </message>
+    <message>
         <source>curves laid onto curved faces</source>
         <translation>Kıvrık yüzler üzerinde kıvrık yüzleri</translation>
     </message>
@@ -46902,8 +47358,28 @@ ment_package ()
         <translation>döngü kapanmayan tahta çizgisinin eğrileri dışarıda bırakılmıştır: %1</translation>
     </message>
     <message>
+        <source>curves of the projected sketch added: %1</source>
+        <translation>yansıtılan çizimde eklenen eğriler: %1</translation>
+    </message>
+    <message>
+        <source>curves of the projected sketch taken out: %1</source>
+        <translation>yansıtılan çizimden çıkarılan eğriler: %1</translation>
+    </message>
+    <message>
+        <source>curves of the projected sketch unchanged: %1</source>
+        <translation>yansıtılan çizimde değişmeyen eğriler: %1</translation>
+    </message>
+    <message>
+        <source>curves of the projected sketch updated: %1</source>
+        <translation>yansıtılan çizimde güncellenen eğriler: %1</translation>
+    </message>
+    <message>
         <source>curves on faces</source>
         <translation>Yüzler de var ki asıktır.</translation>
+    </message>
+    <message>
+        <source>curves on several faces</source>
+        <translation>birden çok yüz üzerindeki eğriler</translation>
     </message>
     <message>
         <source>curves one way: %1; crossing curves: %2</source>
@@ -46988,10 +47464,6 @@ ment_package ()
     <message>
         <source>cylindrical between %1 and ending on %2</source>
         <translation>%1 ile %2 arasında silindir şeklinde.</translation>
-    </message>
-    <message>
-        <source>cylindrical interpolation</source>
-        <translation>silindrik interpolasyon</translation>
     </message>
     <message>
         <source>cylindrical interpolation in polar coordinate interpolation</source>
@@ -47244,14 +47716,6 @@ ment_package ()
     <message>
         <source>dimension %1 has no value</source>
         <translation>boyut %1 değeri yok</translation>
-    </message>
-    <message>
-        <source>dimension %1 is a %2, not a horizontal or vertical distance</source>
-        <translation>boyut %1 bir %2, yatay veya dikey bir uzaklık değil</translation>
-    </message>
-    <message>
-        <source>dimension %1 is a %2, not a radius or a diameter</source>
-        <translation>Boyut %1 bir %2&apos;dir, yarıçapı veya çapı değil.</translation>
     </message>
     <message>
         <source>dimension %1 is used more than once or is k0</source>
@@ -47527,7 +47991,7 @@ ment_package ()
     </message>
     <message>
         <source>duration is 0 minutes</source>
-        <translation>Durum:% 1</translation>
+        <translation>süre 0 dakika</translation>
     </message>
     <message>
         <source>dust flap</source>
@@ -48019,7 +48483,7 @@ ment_package ()
     </message>
     <message>
         <source>edit_render_shot needs the shot&apos;s id</source>
-        <translation>edit_render_shot&apos;un çekimin ID&apos;sine ihtiyacı var</translation>
+        <translation>edit_render_shot çekimin kimliğine ihtiyaç duyar</translation>
     </message>
     <message>
         <source>element %1 is listed more than once</source>
@@ -48396,10 +48860,6 @@ ment_package ()
     <message>
         <source>equation curve %1 keeps its last shape: %2</source>
         <translation>Denklem eğrisi %1 son şekliyle kalır: %2</translation>
-    </message>
-    <message>
-        <source>equation curve c%1</source>
-        <translation>denklem eğrisi c%1</translation>
     </message>
     <message>
         <source>error sending request</source>
@@ -49126,6 +49586,10 @@ ment_package ()
         <translation>taslak için yüzler</translation>
     </message>
     <message>
+        <source>faces to emboss</source>
+        <translation>kabartılacak yüzler</translation>
+    </message>
+    <message>
         <source>faces to move</source>
         <translation>Yüzleri hareket ettirin</translation>
     </message>
@@ -49304,6 +49768,10 @@ ment_package ()
     <message>
         <source>features[%1] (%2): &quot;import_note&quot; must be a string</source>
         <translation>unsurlar[%1] (%2): &quot;import_note&quot; bir dizi olmalı</translation>
+    </message>
+    <message>
+        <source>features[%1] (%2): &quot;screen_size&quot; must be true or false</source>
+        <translation>features[%1] (%2): &quot;screen_size&quot; true veya false olmalı</translation>
     </message>
     <message>
         <source>features[%1] (%2): &quot;suppressed&quot; must be true or false</source>
@@ -49658,10 +50126,6 @@ ment_package ()
         <translation>esnek tekrarlar</translation>
     </message>
     <message>
-        <source>flood coolant</source>
-        <translation>Soğutma sıvısı</translation>
-    </message>
-    <message>
         <source>floor flap</source>
         <translation>Yer kapısı.</translation>
     </message>
@@ -49894,18 +50358,6 @@ ment_package ()
         <translation>freecad&apos;in sonucu önceki şekil</translation>
     </message>
     <message>
-        <source>frees the B head</source>
-        <translation>B başını serbest bırakır</translation>
-    </message>
-    <message>
-        <source>frees the C axis</source>
-        <translation>C ekseni serbest bırakır .</translation>
-    </message>
-    <message>
-        <source>frees the sub-spindle&apos;s C axis</source>
-        <translation>karşı iş milinin C ekseni kilidini açar</translation>
-    </message>
-    <message>
         <source>from and to must be finite steps</source>
         <translation>ve sonlu adımlar olmalı</translation>
     </message>
@@ -49914,16 +50366,984 @@ ment_package ()
         <translation>from ve to saniyelerde sonlu zaman olmalı</translation>
     </message>
     <message>
-        <source>from end B</source>
-        <translation>Son B&apos;den</translation>
+        <source>only a section view or a detail view has a letter to move</source>
+        <translation>yalnızca bir kesit görünümünün veya ayrıntı görünümünün taşınacak bir harfi vardır</translation>
     </message>
     <message>
-        <source>from the middle</source>
-        <translation>ortadan</translation>
+        <source>the corner of c%1 and c%2 is no corner of two lines: c%3 is not a line</source>
+        <translation>c%1 ile c%2 köşesi iki çizginin köşesi değildir: c%3 bir çizgi değildir</translation>
+    </message>
+    <message>
+        <source>the corner of curves is no corner of two lines: a curve is not a line</source>
+        <translation>eğrilerin köşesi iki çizginin köşesi değildir: bir eğri çizgi değildir</translation>
+    </message>
+    <message>
+        <source>the guide is a conic</source>
+        <translation>kılavuz bir koniktir</translation>
+    </message>
+    <message>
+        <source>the guide is a fitted spline</source>
+        <translation>kılavuz bir düzenleme noktası spline&apos;ıdır</translation>
+    </message>
+    <message>
+        <source>the guide is a line, a circle or an arc</source>
+        <translation>kılavuz bir çizgi, çember veya yaydır</translation>
+    </message>
+    <message>
+        <source>the guide is a point</source>
+        <translation>kılavuz bir noktadır</translation>
+    </message>
+    <message>
+        <source>the guide is a spline</source>
+        <translation>kılavuz bir spline&apos;dır</translation>
+    </message>
+    <message>
+        <source>the guide is an ellipse</source>
+        <translation>kılavuz bir elipstir</translation>
+    </message>
+    <message>
+        <source>the guide is an elliptical arc</source>
+        <translation>kılavuz bir eliptik yaydır</translation>
+    </message>
+    <message>
+        <source>the keep-out profiles cover the whole field</source>
+        <translation>yasak profiller tüm alanı kaplıyor</translation>
+    </message>
+    <message>
+        <source>the keep-out profiles must come from one sketch</source>
+        <translation>yasak profiller tek bir çizimden gelmelidir</translation>
+    </message>
+    <message>
+        <source>the keep-out profiles must lie in the plane of the field&apos;s profiles</source>
+        <translation>yasak profiller alanın profillerinin düzleminde olmalıdır</translation>
+    </message>
+    <message>
+        <source>the part has no length to measure from end B</source>
+        <translation>parçanın B ucundan ölçülecek bir uzunluğu yok</translation>
+    </message>
+    <message>
+        <source>the part has no length to measure from the middle</source>
+        <translation>parçanın ortadan ölçülecek bir uzunluğu yok</translation>
     </message>
     <message>
         <source>front flap</source>
         <translation>ön kapağı</translation>
+    </message>
+    <message>
+        <source>&quot;%1&quot; is no point or curve id like &quot;p3&quot; or &quot;c4&quot;</source>
+        <translation>&quot;%1&quot;, &quot;p3&quot; veya &quot;c4&quot; gibi bir nokta ya da eğri kimliği değil</translation>
+    </message>
+    <message>
+        <source>%1 (%2) holds a control polygon segment of a spline, which the conversion does not carry over: delete it before the conversion and add it again in the 3D sketch</source>
+        <translation>%1 (%2) bir spline&apos;ın kontrol çokgeni bölümünü tutuyor, dönüştürme bunu aktarmaz: dönüştürmeden önce sil ve 3B çizimde yeniden ekle</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is a boundary curve of the loop more than once</source>
+        <translation>%1 (%2) döngünün sınır eğrisi olarak birden fazla kez geçiyor</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is a guide curve of the loop more than once</source>
+        <translation>%1 (%2) döngünün yönlendirici eğrisi olarak birden fazla kez geçiyor</translation>
+    </message>
+    <message>
+        <source>%1 (%2) is both a boundary curve and a guide curve of the loop</source>
+        <translation>%1 (%2) döngünün hem sınır eğrisi hem de yönlendirici eğrisidir</translation>
+    </message>
+    <message>
+        <source>%1 (%2) makes no curve: %3 names a feature that makes one, such as a blend curve or an intersection curve</source>
+        <translation>%1 (%2) eğri oluşturmaz: %3 eğri oluşturan bir unsurun adıdır, örneğin karıştırma eğrisi veya kesit eğrisi</translation>
+    </message>
+    <message>
+        <source>%1 (%2) measures from %3, a curve a derived offset computes, which a 3D sketch only computes: dimension from another point before the conversion</source>
+        <translation>%1 (%2), %3 öğesinden ölçer; bu, türetilmiş bir ofsetin hesapladığı ve 3B çizimin yalnızca hesapladığı bir eğridir: dönüşümden önce başka bir noktadan ölçülendirin</translation>
+    </message>
+    <message>
+        <source>%1 (%2) measures from %3, which is not the midpoint of a line or an arc of the sketch</source>
+        <translation>%1 (%2), %3 öğesinden ölçer; bu, çizimdeki bir çizginin veya yayın orta noktası değildir</translation>
+    </message>
+    <message>
+        <source>%1 (%2): its copies stay where they are, no longer bound to their originals</source>
+        <translation>%1 (%2): kopyaları olduğu yerde kalır, artık orijinallerine bağlı değildir</translation>
+    </message>
+    <message>
+        <source>%1 cannot be copied</source>
+        <translation>%1 kopyalanamaz</translation>
+    </message>
+    <message>
+        <source>%1 cannot be filled with %2, which places it</source>
+        <translation>%1, onu yerleştiren %2 ile doldurulamaz</translation>
+    </message>
+    <message>
+        <source>%1 is a %2: a mirror takes &quot;plane&quot;, a rectangular pattern &quot;directions&quot; and a circular pattern &quot;axes&quot;</source>
+        <translation>%1 bir %2: ayna &quot;plane&quot;, dikdörtgen model &quot;directions&quot;, dairesel model &quot;axes&quot; alır</translation>
+    </message>
+    <message>
+        <source>%1 is a %2; Mirror and the patterns copy points, lines, arcs, circles and splines</source>
+        <translation>%1 bir %2; Ayna ve modeller noktaları, çizgileri, yayları, daireleri ve splineleri kopyalar</translation>
+    </message>
+    <message>
+        <source>%1 is a %2; it keeps its kind</source>
+        <translation>%1 bir %2; türünü korur</translation>
+    </message>
+    <message>
+        <source>%1 is a Build part or mounted on a profile already: mount another component, or remove its mount first</source>
+        <translation>%1 bir Build parçası ya da zaten bir profile yüklenmiş: başka bir bileşen yükleyin ya da önce yüklemesini kaldırın</translation>
+    </message>
+    <message>
+        <source>%1 is a curve of the sketch itself (%2)</source>
+        <translation>%1 çizimin kendi eğrisidir (%2)</translation>
+    </message>
+    <message>
+        <source>%1 is a user parameter already</source>
+        <translation>%1 zaten bir kullanıcı parametresi</translation>
+    </message>
+    <message>
+        <source>%1 is a value the design measures, not one it is given: only a value that is set can be a user parameter</source>
+        <translation>%1 tasarımın ölçtüğü bir değerdir, ona verilen bir değer değildir: yalnızca ayarlanmış bir değer kullanıcı parametresi olabilir</translation>
+    </message>
+    <message>
+        <source>%1 is mounted as a shaft into a hole: a shaft mount is not patterned</source>
+        <translation>%1 bir delikte mil olarak yüklenmiş: mil yüklemesi çoğaltılmaz</translation>
+    </message>
+    <message>
+        <source>%1 is mounted as a shaft into a hole: a shaft mount is not repeated</source>
+        <translation>%1 bir delikte mil olarak yüklenmiş: mil yüklemesi tekrarlanmaz</translation>
+    </message>
+    <message>
+        <source>%1 is no mirror or pattern</source>
+        <translation>%1 bir ayna veya model değil</translation>
+    </message>
+    <message>
+        <source>%1 is no mirror or pattern of %2</source>
+        <translation>%1, %2 içinde bir ayna veya model değil</translation>
+    </message>
+    <message>
+        <source>%1 is not a control polygon segment</source>
+        <translation>%1 bir kontrol çokgeni bölümü değil</translation>
+    </message>
+    <message>
+        <source>%1 is not a control polygon segment of a planar sketch</source>
+        <translation>%1 düzlemsel bir çizimin kontrol çokgeni bölümü değil</translation>
+    </message>
+    <message>
+        <source>%1 is not mounted as a shaft</source>
+        <translation>%1 mil olarak yüklenmemiş</translation>
+    </message>
+    <message>
+        <source>%1 is used by more than one value (%2): only a parameter that one value uses moves to User Parameters</source>
+        <translation>%1 birden fazla değer tarafından kullanılıyor (%2): yalnızca tek bir değerin kullandığı parametre Kullanıcı Parametreleri&apos;ne taşınır</translation>
+    </message>
+    <message>
+        <source>%1 needs two different segments</source>
+        <translation>%1 iki farklı bölüm gerektirir</translation>
+    </message>
+    <message>
+        <source>%1 takes a control polygon segment with %2</source>
+        <translation>%1, %2 ile bir kontrol çokgeni bölümü kabul eder</translation>
+    </message>
+    <message>
+        <source>%1 teeth close round the face, %2 mm apart across the grooves</source>
+        <translation>%1 diş yüzün çevresinde kapanıyor, oluklara dik yönde %2 mm aralıklı</translation>
+    </message>
+    <message>
+        <source>%1&apos;s design policy keeps other components from referencing it: %2 cannot be joined; allow references from others</source>
+        <translation>%1 tasarım politikası diğer bileşenlerin kendisine başvurmasını engelliyor: %2 birleştirilemez; başkalarından gelen başvurulara izin verin</translation>
+    </message>
+    <message>
+        <source>%1: %2 instances; at most %3</source>
+        <translation>%1: %2 örnek; en fazla %3</translation>
+    </message>
+    <message>
+        <source>%1: %2 is a %3; Mirror and the patterns copy points, lines, arcs, circles and splines</source>
+        <translation>%1: %2 bir %3; Ayna ve modeller noktaları, çizgileri, yayları, daireleri ve splineleri kopyalar</translation>
+    </message>
+    <message>
+        <source>%1: %2 is a copy of the same pattern</source>
+        <translation>%1: %2 aynı modelin bir kopyası</translation>
+    </message>
+    <message>
+        <source>%1: %2 is not a spline by control points</source>
+        <translation>%1: %2 kontrol noktalı bir spline değildir</translation>
+    </message>
+    <message>
+        <source>%1: %2 needs two different segments</source>
+        <translation>%1: %2 iki farklı bölüm gerektirir</translation>
+    </message>
+    <message>
+        <source>%1: %2 runs against the control points&apos; order: write it a curve:a point-a point</source>
+        <translation>%1: %2 kontrol noktalarının sırasına ters: eğri:nokta-nokta biçiminde yaz</translation>
+    </message>
+    <message>
+        <source>%1: %2 runs against the control points&apos; order: write it c%3:p%4-p%5</source>
+        <translation>%1: %2 kontrol noktalarının sırasına ters: c%3:p%4-p%5 biçiminde yaz</translation>
+    </message>
+    <message>
+        <source>%1: a curve is not %2</source>
+        <translation>%1: bir eğri %2 değil</translation>
+    </message>
+    <message>
+        <source>%1: a curve is not a spline</source>
+        <translation>%1: eğri bir spline değildir</translation>
+    </message>
+    <message>
+        <source>%1: a curve is not an arc</source>
+        <translation>%1: eğri bir yay değildir</translation>
+    </message>
+    <message>
+        <source>%1: a curve is not an arc or circle</source>
+        <translation>%1: eğri bir yay veya çember değildir</translation>
+    </message>
+    <message>
+        <source>%1: a curve is not an arc or circle with a free normal</source>
+        <translation>%1: eğri serbest normalli bir yay veya çember değildir</translation>
+    </message>
+    <message>
+        <source>%1: a curve is not an ellipse</source>
+        <translation>%1: eğri bir elips değildir</translation>
+    </message>
+    <message>
+        <source>%1: a direction or axis has no length</source>
+        <translation>%1: bir yönün veya eksenin uzunluğu yok</translation>
+    </message>
+    <message>
+        <source>%1: a distance is not finite</source>
+        <translation>%1: bir uzaklık sonlu değil</translation>
+    </message>
+    <message>
+        <source>%1: a distance of nothing puts the copies on their originals</source>
+        <translation>%1: sıfır uzaklık kopyaları orijinallerinin üzerine koyar</translation>
+    </message>
+    <message>
+        <source>%1: a quantity is at least 1</source>
+        <translation>%1: bir miktar en az 1&apos;dir</translation>
+    </message>
+    <message>
+        <source>%1: a reference is null</source>
+        <translation>%1: bir referans boş</translation>
+    </message>
+    <message>
+        <source>%1: a symmetric direction or axis needs an odd quantity</source>
+        <translation>%1: simetrik bir yön veya eksen tek sayıda miktar gerektirir</translation>
+    </message>
+    <message>
+        <source>%1: an angle is at most a full turn, got %2 rad</source>
+        <translation>%1: bir açı en fazla tam bir turdur, %2 rad alındı</translation>
+    </message>
+    <message>
+        <source>%1: an angle is not finite</source>
+        <translation>%1: bir açı sonlu değil</translation>
+    </message>
+    <message>
+        <source>%1: an angle of nothing puts the copies on their originals</source>
+        <translation>%1: sıfır açı kopyaları orijinallerinin üzerine koyar</translation>
+    </message>
+    <message>
+        <source>%1: c%2 is not %3</source>
+        <translation>%1: c%2, %3 değil</translation>
+    </message>
+    <message>
+        <source>%1: c%2 is not a spline</source>
+        <translation>%1: c%2 bir spline değildir</translation>
+    </message>
+    <message>
+        <source>%1: c%2 is not an arc</source>
+        <translation>%1: c%2 bir yay değildir</translation>
+    </message>
+    <message>
+        <source>%1: c%2 is not an arc or circle</source>
+        <translation>%1: c%2 bir yay veya çember değildir</translation>
+    </message>
+    <message>
+        <source>%1: c%2 is not an arc or circle with a free normal</source>
+        <translation>%1: c%2 serbest normalli bir yay veya çember değildir</translation>
+    </message>
+    <message>
+        <source>%1: c%2 is not an ellipse</source>
+        <translation>%1: c%2 bir elips değildir</translation>
+    </message>
+    <message>
+        <source>%1: curve %2 does not exist</source>
+        <translation>%1: %2 eğrisi yok</translation>
+    </message>
+    <message>
+        <source>%1: its reference %2 was not found</source>
+        <translation>%1: referansı %2 bulunamadı</translation>
+    </message>
+    <message>
+        <source>%1: no originals</source>
+        <translation>%1: orijinal yok</translation>
+    </message>
+    <message>
+        <source>%1: one to %2 %3s, got %4</source>
+        <translation>%1: birden %2&apos;ye kadar (%3), %4 alındı</translation>
+    </message>
+    <message>
+        <source>%1: p%2 and p%3 are not consecutive control points of %4</source>
+        <translation>%1: p%2 ve p%3, %4 öğesinin ardışık kontrol noktaları değil</translation>
+    </message>
+    <message>
+        <source>%1: point %2 does not exist</source>
+        <translation>%1: %2 noktası yok</translation>
+    </message>
+    <message>
+        <source>%1: points are not consecutive control points of %2</source>
+        <translation>%1: noktalar, %2 öğesinin ardışık kontrol noktaları değil</translation>
+    </message>
+    <message>
+        <source>%1: reference %2 was not found</source>
+        <translation>%1: %2 referansı bulunamadı</translation>
+    </message>
+    <message>
+        <source>%1: the copy %2 is no instance of the pattern</source>
+        <translation>%1: %2 kopyası modelin bir örneği değil</translation>
+    </message>
+    <message>
+        <source>%1: the copy %2 → %3 does not fit the pattern</source>
+        <translation>%1: %2 → %3 kopyası modele uymuyor</translation>
+    </message>
+    <message>
+        <source>%1: the mirror plane has no normal</source>
+        <translation>%1: ayna düzleminin normali yok</translation>
+    </message>
+    <message>
+        <source>%1: the quantities make no copies</source>
+        <translation>%1: miktarlar hiç kopya oluşturmuyor</translation>
+    </message>
+    <message>
+        <source>%1; its definition did not come in: %2%3%4</source>
+        <translation>%1; tanımı gelmedi: %2%3%4</translation>
+    </message>
+    <message>
+        <source>: TRANSMIT FILE (partition) created by modeller version 1700229</source>
+        <translation>: TRANSMIT FILE (bölüm), modelleyici sürümü 1700229 ile oluşturuldu</translation>
+    </message>
+    <message>
+        <source>: TRANSMIT FILE created by modeller version 1700229</source>
+        <translation>: TRANSMIT FILE, modelleyici sürümü 1700229 ile oluşturuldu</translation>
+    </message>
+    <message>
+        <source>&gt; 0, or none with a history of sketches only</source>
+        <translation>&gt; 0 veya yalnızca çizimlerden oluşan bir geçmişte yok</translation>
+    </message>
+    <message>
+        <source>A curve cannot be trimmed</source>
+        <translation>Bir eğri kırpılamaz</translation>
+    </message>
+    <message>
+        <source>A curve is not a circle or an arc</source>
+        <translation>Bir eğri çember veya yay değildir</translation>
+    </message>
+    <message>
+        <source>A curve is not a conic</source>
+        <translation>Bir eğri konik değildir</translation>
+    </message>
+    <message>
+        <source>A curve is not a fit point spline, which alone has tangent handles</source>
+        <translation>Bir eğri düzenleme noktası spline&apos;ı değildir; teğet tutamaçları yalnızca bunlarda vardır</translation>
+    </message>
+    <message>
+        <source>A curve is not a line or an arc</source>
+        <translation>Bir eğri çizgi veya yay değildir</translation>
+    </message>
+    <message>
+        <source>A curve is not a line, a circular arc, an elliptical arc or a conic, whose corners Sketch Fillet rounds</source>
+        <translation>Bir eğri, köşelerini Sketch Filet&apos;in yuvarladığı bir çizgi, dairesel yay, eliptik yay veya konik değildir</translation>
+    </message>
+    <message>
+        <source>A curve is not a line: Sketch Chamfer bevels corners of lines</source>
+        <translation>Bir eğri çizgi değildir: Çizim pahı çizgilerin köşelerine pah kırar</translation>
+    </message>
+    <message>
+        <source>A curve is not a line: Sketch Fillet rounds corners of lines</source>
+        <translation>Bir eğri çizgi değildir: Sketch Filet çizgilerin köşelerini yuvarlar</translation>
+    </message>
+    <message>
+        <source>A curve is not a spline: points are inserted into splines only</source>
+        <translation>Bir eğri spline değildir: noktalar yalnızca spline&apos;lara eklenir</translation>
+    </message>
+    <message>
+        <source>A curve is not a spline: points are removed from splines only</source>
+        <translation>Bir eğri spline değildir: noktalar yalnızca spline&apos;lardan kaldırılır</translation>
+    </message>
+    <message>
+        <source>Circular Pattern</source>
+        <translation>Dairesel Model</translation>
+    </message>
+    <message>
+        <source>Convert to Curve does not take %1</source>
+        <translation>Eğriye Döndür şunu kabul etmez: %1</translation>
+    </message>
+    <message>
+        <source>Edit Pattern</source>
+        <translation>Modeli Düzenle</translation>
+    </message>
+    <message>
+        <source>Mirror and the patterns copy points and curves of the sketch</source>
+        <translation>Ayna ve modeller çizimin noktalarını ve eğrilerini kopyalar</translation>
+    </message>
+    <message>
+        <source>Mirror and the patterns copy points and curves, not a midpoint</source>
+        <translation>Ayna ve modeller noktaları ve eğrileri kopyalar, orta noktayı değil</translation>
+    </message>
+    <message>
+        <source>Mirror and the patterns copy points, lines, arcs, circles and splines</source>
+        <translation>Ayna ve modeller noktaları, çizgileri, yayları, daireleri ve splineleri kopyalar</translation>
+    </message>
+    <message>
+        <source>Move %1 Parameters to User Parameters</source>
+        <translation>%1 parametreyi Kullanıcı Parametreleri&apos;ne taşı</translation>
+    </message>
+    <message>
+        <source>Move %1 to User Parameters</source>
+        <translation>Kullanıcı Parametreleri&apos;ne taşı: %1</translation>
+    </message>
+    <message>
+        <source>Rectangular Pattern</source>
+        <translation>Dikdörtgen Model</translation>
+    </message>
+    <message>
+        <source>Split as the body lies on the bed by its print orientation.</source>
+        <translation>Gövdeyi, baskı yönelimine göre tablada durduğu gibi böl.</translation>
+    </message>
+    <message>
+        <source>The shaft (Ø%1 mm) is %2 mm smaller than the hole (Ø%3 mm), more than the clearance of %4 mm.</source>
+        <translation>Mil (Ø%1 mm) delikten (Ø%3 mm) %2 mm küçük; bu, %4 mm boşluk payını aşıyor.</translation>
+    </message>
+    <message>
+        <source>The shaft (Ø%1 mm) is larger than the hole (Ø%2 mm): it does not fit.</source>
+        <translation>Mil (Ø%1 mm) delikten (Ø%2 mm) büyük: sığmıyor.</translation>
+    </message>
+    <message>
+        <source>The shaft goes %1 mm deeper than the hole, which is %2 mm deep.</source>
+        <translation>Mil, %2 mm derinliğindeki deliğin %1 mm daha derinine iniyor.</translation>
+    </message>
+    <message>
+        <source>a boundary curve of a loop</source>
+        <translation>bir döngünün sınır eğrisi</translation>
+    </message>
+    <message>
+        <source>a boundary curve of the loop has no curve</source>
+        <translation>döngünün bir sınır eğrisi eğri içermiyor</translation>
+    </message>
+    <message>
+        <source>a boundary curve of the loop is a feature that makes no curve</source>
+        <translation>döngünün bir sınır eğrisi, eğri oluşturmayan bir unsur</translation>
+    </message>
+    <message>
+        <source>a boundary curve of the loop is not one continuous curve: its pieces do not join end to end</source>
+        <translation>döngünün bir sınır eğrisi tek bir sürekli eğri değil: parçaları uç uca birleşmiyor</translation>
+    </message>
+    <message>
+        <source>a break&apos;s gap is a length of paper, not negative</source>
+        <translation>bir kesiğin boşluğu kâğıt üzerinde bir uzunluktur, negatif olamaz</translation>
+    </message>
+    <message>
+        <source>a break&apos;s start lies before its end</source>
+        <translation>bir kesiğin başlangıcı bitişinden önce olmalıdır</translation>
+    </message>
+    <message>
+        <source>a constraint or dimension holds a control polygon segment of a spline, which the conversion does not carry over: delete it before the conversion and add it again in the 3D sketch</source>
+        <translation>bir kısıtlama veya ölçü bir spline&apos;ın kontrol çokgeni bölümünü tutuyor, dönüştürme bunu aktarmaz: dönüştürmeden önce sil ve 3B çizimde yeniden ekle</translation>
+    </message>
+    <message>
+        <source>a control polygon segment is not between two consecutive control points of its spline, in their order</source>
+        <translation>bir kontrol çokgeni bölümü, spline&apos;ının sırayla iki ardışık kontrol noktası arasında değil</translation>
+    </message>
+    <message>
+        <source>a copy of an arc, circle or spline is no such curve</source>
+        <translation>bir yayın, dairenin veya spline&apos;ın kopyası böyle bir eğri değil</translation>
+    </message>
+    <message>
+        <source>a curve feature is a boundary curve of the loop more than once</source>
+        <translation>bir eğri unsuru döngünün sınır eğrisi olarak birden fazla kez geçiyor</translation>
+    </message>
+    <message>
+        <source>a curve feature is a guide curve of the loop more than once</source>
+        <translation>bir eğri unsuru döngünün yönlendirici eğrisi olarak birden fazla kez geçiyor</translation>
+    </message>
+    <message>
+        <source>a curve feature is both a boundary curve and a guide curve of the loop</source>
+        <translation>bir eğri unsuru döngünün hem sınır eğrisi hem de yönlendirici eğrisidir</translation>
+    </message>
+    <message>
+        <source>a curve feature&apos;s curve in a boundary loop has no continuity: the surface runs through it</source>
+        <translation>bir eğri unsurunun sınır döngüsündeki eğrisinde devamlılık yok: yüzey ondan geçiyor</translation>
+    </message>
+    <message>
+        <source>a curve of %1 of a way of the network is an inner curve: it has no continuity and no face to meet</source>
+        <translation>ağın bir yönündeki %1 eğrisi bir iç eğridir: sürekliliği ve buluşacağı bir yüzü yoktur</translation>
+    </message>
+    <message>
+        <source>a curve of a network</source>
+        <translation>bir ağın eğrisi</translation>
+    </message>
+    <message>
+        <source>a dimension is not a horizontal or vertical distance</source>
+        <translation>bir ölçü yatay veya düşey bir uzaklık değildir</translation>
+    </message>
+    <message>
+        <source>a dimension is not a radius or a diameter</source>
+        <translation>bir ölçü yarıçap veya çap değildir</translation>
+    </message>
+    <message>
+        <source>a dimension measures from the midpoint of a curve that an offset of a spline or an ellipse computes, which a 3D sketch only computes: dimension from another point before the conversion</source>
+        <translation>bir ölçü, bir spline veya elipsin ofsetinin hesapladığı ve 3B çizimin yalnızca hesapladığı bir eğrinin orta noktasından ölçer: dönüşümden önce başka bir noktadan ölçülendirin</translation>
+    </message>
+    <message>
+        <source>a dimension measures from the midpoint of a curve that is not a line or an arc of the sketch</source>
+        <translation>bir ölçü, çizimdeki bir çizgi veya yay olmayan bir eğrinin orta noktasından ölçer</translation>
+    </message>
+    <message>
+        <source>a direction needs &quot;distance&quot;</source>
+        <translation>bir yön &quot;distance&quot; gerektirir</translation>
+    </message>
+    <message>
+        <source>a direction or axis of the pattern has no length</source>
+        <translation>modelin bir yönünün veya ekseninin uzunluğu yok</translation>
+    </message>
+    <message>
+        <source>a draft from a parting line needs a pull direction</source>
+        <translation>bir ayrım çizgisinden çıkış açısı bir çekme yönü gerektirir</translation>
+    </message>
+    <message>
+        <source>a draft turns its faces about fixed edges or drafts them from a parting line, not both</source>
+        <translation>bir çıkış açısı yüzeylerini ya sabit kenarlar etrafında döndürür ya da ayrım çizgisinden verilir, ikisi birden olmaz</translation>
+    </message>
+    <message>
+        <source>a drawing pick is asked at a sheet point (at) or of a pick</source>
+        <translation>bir çizim seçimi, bir sayfa noktasında (at) veya bir seçimden istenir</translation>
+    </message>
+    <message>
+        <source>a drawing&apos;s Flat Pattern view of this body has breaks, and with this Fixed Face its blank turns by other than quarter turns, which breaks cannot follow (Remove Breaks first)</source>
+        <translation>bir çizimin bu gövdeye ait Sac açınımı görünümünde kesikler var ve bu sabit yüz ile ham parçası çeyrek dönüşten farklı açılarda döner; kesikler bunu izleyemez (önce Kesikleri Kaldır)</translation>
+    </message>
+    <message>
+        <source>a face is not cylindrical</source>
+        <translation>bir yüz silindirik değil</translation>
+    </message>
+    <message>
+        <source>a face to meet goes with G1 or G2: a curve of a network with G0 runs through the curve only</source>
+        <translation>buluşulacak yüz G1 veya G2 ile birlikte kullanılır: G0 olan bir ağ eğrisi yalnızca eğrinin kendisinden geçer</translation>
+    </message>
+    <message>
+        <source>a face to meet is for an outer curve of a network; a boundary loop meets the faces beside its edges or its sketches&apos; planes</source>
+        <translation>buluşulacak yüz bir ağın dış eğrisi içindir; bir sınır döngüsü kenarlarının yanındaki yüzlerle veya çizimlerinin düzlemleriyle buluşur</translation>
+    </message>
+    <message>
+        <source>a face to meet is picked for sketch curves or a feature&apos;s curve; edges meet the face beside them</source>
+        <translation>buluşulacak yüz çizim eğrileri veya bir özelliğin eğrisi için seçilir; kenarlar yanlarındaki yüzle buluşur</translation>
+    </message>
+    <message>
+        <source>a feature that must build failed</source>
+        <translation>oluşturulması gereken bir unsur başarısız oldu</translation>
+    </message>
+    <message>
+        <source>a free move about a point needs its pivot point</source>
+        <translation>bir nokta etrafındaki serbest hareket pivot noktasını gerektirir</translation>
+    </message>
+    <message>
+        <source>a free move has a pivot point only when it turns about a point</source>
+        <translation>serbest hareketin pivot noktası yalnızca bir nokta etrafında döndüğünde olur</translation>
+    </message>
+    <message>
+        <source>a guide curve of a boundary loop is sketch curves or a curve feature&apos;s curve</source>
+        <translation>bir sınır döngüsünün yönlendirici eğrisi, çizim eğrileri veya bir eğri unsurunun eğrisidir</translation>
+    </message>
+    <message>
+        <source>a guide curve of a loop</source>
+        <translation>bir döngünün yönlendirici eğrisi</translation>
+    </message>
+    <message>
+        <source>a guide curve of the loop has no curve</source>
+        <translation>döngünün bir yönlendirici eğrisi eğri içermiyor</translation>
+    </message>
+    <message>
+        <source>a guide curve of the loop is a feature that makes no curve</source>
+        <translation>döngünün bir yönlendirici eğrisi, eğri oluşturmayan bir unsur</translation>
+    </message>
+    <message>
+        <source>a guide curve of the loop is not one continuous curve: its pieces do not join end to end</source>
+        <translation>döngünün bir yönlendirici eğrisi tek bir sürekli eğri değil: parçaları uç uca birleşmiyor</translation>
+    </message>
+    <message>
+        <source>a hole is measured from an edge, a sketch line or an axis</source>
+        <translation>bir delik bir kenardan, bir çizim çizgisinden veya bir eksenden ölçülür</translation>
+    </message>
+    <message>
+        <source>a hole on every point of its sketch lists no points of its own</source>
+        <translation>çiziminin her noktasındaki bir delik kendi noktalarını listelemez</translation>
+    </message>
+    <message>
+        <source>a hole with its placement sketch is added at the marker: no uid, after, index or fit_faces</source>
+        <translation>yerleşim çizimine sahip bir delik işaretçiye eklenir: uid, after, index veya fit_faces verilmez</translation>
+    </message>
+    <message>
+        <source>a hole&apos;s point was not added to its sketch</source>
+        <translation>bir deliğin noktası çizimine eklenmedi</translation>
+    </message>
+    <message>
+        <source>a knurl over the whole face has no offset</source>
+        <translation>tüm yüzü kaplayan tırtılın ötelemesi yoktur</translation>
+    </message>
+    <message>
+        <source>a line a hole is measured from did not project</source>
+        <translation>bir deliğin ölçüldüğü çizgi izdüşürülemedi</translation>
+    </message>
+    <message>
+        <source>a line or another segment</source>
+        <translation>bir çizgi veya başka bir bölüm</translation>
+    </message>
+    <message>
+        <source>a line, an arc or circle (its normal), or another segment</source>
+        <translation>bir çizgi, bir yay veya daire (normali) ya da başka bir bölüm</translation>
+    </message>
+    <message>
+        <source>a mirror stays a mirror and a pattern its kind</source>
+        <translation>bir ayna ayna olarak, bir model kendi türünde kalır</translation>
+    </message>
+    <message>
+        <source>a mirror takes a plane, a rectangular pattern directions and a circular pattern axes</source>
+        <translation>ayna bir düzlem, dikdörtgen model yönler, dairesel model eksenler alır</translation>
+    </message>
+    <message>
+        <source>a new direction or axis of a pattern needs its value</source>
+        <translation>bir modelin yeni bir yönü veya ekseni kendi değerini gerektirir</translation>
+    </message>
+    <message>
+        <source>a parting-line draft whose parting tool meets its drafted faces along no edge of the body: MitCad drafts from a parting line of the body&apos;s edges</source>
+        <translation>ayrım aracı yüzeylerle gövdenin hiçbir kenarı boyunca buluşmayan ayrım çizgisi çıkış açısı: MitCad gövdenin kenarlarından oluşan bir ayrım çizgisinden çıkış açısı verir</translation>
+    </message>
+    <message>
+        <source>a parting-line draft: a face of its parting tool was not found</source>
+        <translation>ayrım çizgisi çıkış açısı: ayrım aracının bir yüzeyi bulunamadı</translation>
+    </message>
+    <message>
+        <source>a parting-line draft: its parting tool is not faces</source>
+        <translation>ayrım çizgisi çıkış açısı: ayrım aracı yüzeylerden oluşmuyor</translation>
+    </message>
+    <message>
+        <source>a parting-line draft: its pull direction was not decoded</source>
+        <translation>ayrım çizgisi çıkış açısı: çekme yönü çözülemedi</translation>
+    </message>
+    <message>
+        <source>a parting-line draft: its pull direction was not found</source>
+        <translation>ayrım çizgisi çıkış açısı: çekme yönü bulunamadı</translation>
+    </message>
+    <message>
+        <source>a parting-line draft: the body of its drafted faces was not found</source>
+        <translation>ayrım çizgisi çıkış açısı: yüzeylerinin gövdesi bulunamadı</translation>
+    </message>
+    <message>
+        <source>a pattern cannot copy its own copies</source>
+        <translation>bir model kendi kopyalarını kopyalayamaz</translation>
+    </message>
+    <message>
+        <source>a pattern copies points and curves, not a midpoint</source>
+        <translation>bir model noktaları ve eğrileri kopyalar, orta noktayı değil</translation>
+    </message>
+    <message>
+        <source>a pattern has at most %1 instances</source>
+        <translation>bir modelde en fazla %1 örnek vardır</translation>
+    </message>
+    <message>
+        <source>a pattern has one to %1 of its %2s</source>
+        <translation>bir modelin %2 sayısı birden %1&apos;e kadardır</translation>
+    </message>
+    <message>
+        <source>a pattern names a curve that does not exist</source>
+        <translation>bir model var olmayan bir eğriyi adlandırıyor</translation>
+    </message>
+    <message>
+        <source>a pattern names a point that does not exist</source>
+        <translation>bir model var olmayan bir noktayı adlandırıyor</translation>
+    </message>
+    <message>
+        <source>a pattern needs points or curves to copy</source>
+        <translation>bir model kopyalanacak noktalar veya eğriler gerektirir</translation>
+    </message>
+    <message>
+        <source>a pattern&apos;s angle is not finite</source>
+        <translation>bir modelin açısı sonlu değil</translation>
+    </message>
+    <message>
+        <source>a pattern&apos;s angle of nothing puts the copies on their originals</source>
+        <translation>bir modelin sıfır açısı kopyaları orijinallerinin üzerine koyar</translation>
+    </message>
+    <message>
+        <source>a pattern&apos;s copy is no instance of it</source>
+        <translation>bir modelin kopyası onun örneği değil</translation>
+    </message>
+    <message>
+        <source>a pattern&apos;s copy names what it does not copy</source>
+        <translation>bir modelin kopyası kopyalamadığı bir şeyi adlandırıyor</translation>
+    </message>
+    <message>
+        <source>a pattern&apos;s distance is not finite</source>
+        <translation>bir modelin uzaklığı sonlu değil</translation>
+    </message>
+    <message>
+        <source>a pattern&apos;s distance of nothing puts the copies on their originals</source>
+        <translation>bir modelin sıfır uzaklığı kopyaları orijinallerinin üzerine koyar</translation>
+    </message>
+    <message>
+        <source>a pattern&apos;s plane, direction or axis is missing</source>
+        <translation>bir modelin düzlemi, yönü veya ekseni eksik</translation>
+    </message>
+    <message>
+        <source>a pattern&apos;s quantity is at least 1</source>
+        <translation>bir modelin miktarı en az 1&apos;dir</translation>
+    </message>
+    <message>
+        <source>a pattern&apos;s total angle is at most a full turn</source>
+        <translation>bir modelin toplam açısı en fazla tam bir turdur</translation>
+    </message>
+    <message>
+        <source>a pick asked of is answered alone: no list and no tangent side</source>
+        <translation>istenen bir seçim tek başına yanıtlanır: liste ve teğet tarafı yok</translation>
+    </message>
+    <message>
+        <source>a pick is answered on its view: the view is needed</source>
+        <translation>bir seçim kendi görünümünde yanıtlanır: görünüm gereklidir</translation>
+    </message>
+    <message>
+        <source>a placement sketch is a hole&apos;s: placement_sketch goes with a hole only</source>
+        <translation>yerleşim çizimi bir deliğe aittir: placement_sketch yalnızca bir delikle kullanılır</translation>
+    </message>
+    <message>
+        <source>a plane, direction or axis of a mirror or pattern was not found</source>
+        <translation>bir ayna veya modelin düzlemi, yönü veya ekseni bulunamadı</translation>
+    </message>
+    <message>
+        <source>a plane, direction or axis of the pattern was not found</source>
+        <translation>modelin düzlemi, yönü veya ekseni bulunamadı</translation>
+    </message>
+    <message>
+        <source>a second axis of a circular pattern needs its axis</source>
+        <translation>dairesel modelin ikinci ekseni kendi eksenini gerektirir</translation>
+    </message>
+    <message>
+        <source>a shaft goes into a hole: click the hole&apos;s round face or its rim</source>
+        <translation>mil bir deliğe girer: deliğin yuvarlak yüzünü veya kenarını tıklayın</translation>
+    </message>
+    <message>
+        <source>a shaft goes into a hole: click the hole&apos;s round face or its rim; the pick is neither</source>
+        <translation>mil bir deliğe girer: deliğin yuvarlak yüzünü veya kenarını tıklayın; seçilen ikisi de değil</translation>
+    </message>
+    <message>
+        <source>a shaft held by its shaft frame goes in tip first: Flip is for a round face picked</source>
+        <translation>mil çerçevesiyle tutulan bir mil ucu önde girer: Ters çevir, seçilen yuvarlak yüz içindir</translation>
+    </message>
+    <message>
+        <source>a shaft is mounted by its round face: click the round face of the component</source>
+        <translation>mil, yuvarlak yüzüyle yüklenir: bileşenin yuvarlak yüzünü tıklayın</translation>
+    </message>
+    <message>
+        <source>a shaft is mounted by its round face; the face picked is not round</source>
+        <translation>mil yuvarlak yüzüyle yüklenir; seçilen yüz yuvarlak değil</translation>
+    </message>
+    <message>
+        <source>a shaft mount is changed by its shaft, hole, depth, joint, angle, flip and clearance: %1</source>
+        <translation>mil yüklemesi; mil, delik, derinlik, bağlantı, açı, ters çevirme ve boşluk payı ile değiştirilir: %1</translation>
+    </message>
+    <message>
+        <source>a sketch curve or a feature&apos;s curve of a network meets a face with its continuity: pick the face it meets</source>
+        <translation>bir ağın çizim eğrisi veya özelliğinin eğrisi sürekliliğiyle bir yüzle buluşur: buluştuğu yüzü seçin</translation>
+    </message>
+    <message>
+        <source>a symmetric direction needs an odd quantity</source>
+        <translation>simetrik bir yön tek sayıda miktar gerektirir</translation>
+    </message>
+    <message>
+        <source>a tangent row takes planar, cylindrical and spherical faces</source>
+        <translation>teğet satırı düzlemsel, silindirik ve küresel yüzleri alır</translation>
+    </message>
+    <message>
+        <source>a view with Inherit Break on takes its breaks across this direction from its parent, not breaks of its own</source>
+        <translation>Kesiği devral açık olan bir görünüm bu yöndeki kesikleri kendi kesikleri yerine üst görünümünden alır</translation>
+    </message>
+    <message>
+        <source>all its knots are the same, so it has no length</source>
+        <translation>tüm düğümleri aynı, bu yüzden uzunluğu yok</translation>
+    </message>
+    <message>
+        <source>an align row takes two planes, two points, two axes, a point and a plane or an axis, or an axis and a plane</source>
+        <translation>hizalama satırı iki düzlem, iki nokta, iki eksen, bir nokta ile bir düzlem veya eksen ya da bir eksen ile bir düzlem alır</translation>
+    </message>
+    <message>
+        <source>an alignment keeps a control polygon segment along the sketch&apos;s normal</source>
+        <translation>bir hizalama kontrol çokgeni bölümünü çizimin normali boyunca tutar</translation>
+    </message>
+    <message>
+        <source>an angle row takes planes and axes</source>
+        <translation>açı satırı düzlemleri ve eksenleri alır</translation>
+    </message>
+    <message>
+        <source>an axis insert&apos;s b must be a cylindrical face or a circle</source>
+        <translation>eksen eklemenin b&apos;si silindirik bir yüz veya çember olmalıdır</translation>
+    </message>
+    <message>
+        <source>an equation curve: %1</source>
+        <translation>bir denklem eğrisi: %1</translation>
+    </message>
+    <message>
+        <source>an equation curve: its formulas are there more than once</source>
+        <translation>bir denklem eğrisi: formülleri birden fazla kez var</translation>
+    </message>
+    <message>
+        <source>an equation curve: not a fit point spline</source>
+        <translation>bir denklem eğrisi: düzenleme noktası spline değil</translation>
+    </message>
+    <message>
+        <source>an equation curve: the curve does not exist</source>
+        <translation>bir denklem eğrisi: eğri yok</translation>
+    </message>
+    <message>
+        <source>an image along directions takes unit directions</source>
+        <translation>yönler boyunca bir görüntü birim yönleri alır</translation>
+    </message>
+    <message>
+        <source>an image of a normal takes a copy with a free normal</source>
+        <translation>bir normalin görüntüsü serbest normalli bir kopya alır</translation>
+    </message>
+    <message>
+        <source>an image of a normal takes two arcs or circles</source>
+        <translation>bir normalin görüntüsü iki yay veya daire alır</translation>
+    </message>
+    <message>
+        <source>an image of a normal takes two arcs or circles and a rigid map</source>
+        <translation>bir normalin görüntüsü iki yay veya daire ile bir rijit dönüşüm alır</translation>
+    </message>
+    <message>
+        <source>an image of an end tangent takes an open spline and a fit-point spline with a free end</source>
+        <translation>bir uç teğetin görüntüsü açık bir spline ile serbest uçlu bir uyum noktalı spline alır</translation>
+    </message>
+    <message>
+        <source>an image of an end tangent takes two splines, an end and a rigid map</source>
+        <translation>bir uç teğetin görüntüsü iki spline, bir uç ve bir rijit dönüşüm alır</translation>
+    </message>
+    <message>
+        <source>an image takes a rigid map</source>
+        <translation>bir görüntü rijit dönüşüm alır</translation>
+    </message>
+    <message>
+        <source>an inner curve of a network has no continuity: the surface runs through it on both sides; only the first and the last curve of each way meet a face</source>
+        <translation>bir ağın iç eğrisinin sürekliliği yoktur: yüzey her iki yanında onun içinden geçer; her yönün yalnızca ilk ve son eğrisi bir yüzle buluşur</translation>
+    </message>
+    <message>
+        <source>an insert&apos;s a must be a circle (a circular edge or a sketch circle)</source>
+        <translation>bir eklemenin a&apos;sı bir çember olmalıdır (dairesel bir kenar veya çizim çemberi)</translation>
+    </message>
+    <message>
+        <source>an insert&apos;s b must be a circle (insert_axis takes a hole&apos;s face)</source>
+        <translation>bir eklemenin b&apos;si bir çember olmalıdır (insert_axis bir deliğin yüzünü alır)</translation>
+    </message>
+    <message>
+        <source>c%1 cannot be trimmed</source>
+        <translation>c%1 kırpılamaz</translation>
+    </message>
+    <message>
+        <source>c%1 is not a circle or an arc</source>
+        <translation>c%1 bir çember veya yay değildir</translation>
+    </message>
+    <message>
+        <source>c%1 is not a conic</source>
+        <translation>c%1 bir konik değildir</translation>
+    </message>
+    <message>
+        <source>c%1 is not a fit point spline, which alone has tangent handles</source>
+        <translation>c%1 düzenleme noktası spline&apos;ı değildir; teğet tutamaçları yalnızca bunlarda vardır</translation>
+    </message>
+    <message>
+        <source>c%1 is not a line or an arc</source>
+        <translation>c%1 bir çizgi veya yay değildir</translation>
+    </message>
+    <message>
+        <source>c%1 is not a line, a circular arc, an elliptical arc or a conic, whose corners Sketch Fillet rounds</source>
+        <translation>c%1, köşelerini Sketch Filet&apos;in yuvarladığı bir çizgi, dairesel yay, eliptik yay veya konik değildir</translation>
+    </message>
+    <message>
+        <source>c%1 is not a line: Sketch Chamfer bevels corners of lines</source>
+        <translation>c%1 bir çizgi değildir: Çizim pahı çizgilerin köşelerine pah kırar</translation>
+    </message>
+    <message>
+        <source>c%1 is not a line: Sketch Fillet rounds corners of lines</source>
+        <translation>c%1 bir çizgi değildir: Sketch Filet çizgilerin köşelerini yuvarlar</translation>
+    </message>
+    <message>
+        <source>c%1 is not a spline: points are inserted into splines only</source>
+        <translation>c%1 bir spline değildir: noktalar yalnızca spline&apos;lara eklenir</translation>
+    </message>
+    <message>
+        <source>c%1 is not a spline: points are removed from splines only</source>
+        <translation>c%1 bir spline değildir: noktalar yalnızca spline&apos;lardan kaldırılır</translation>
+    </message>
+    <message>
+        <source>checking that a curve can be built</source>
+        <translation>bir eğrinin oluşturulabildiği denetleniyor</translation>
+    </message>
+    <message>
+        <source>click the hole the shaft goes into</source>
+        <translation>milin gireceği deliği tıklayın</translation>
+    </message>
+    <message>
+        <source>click the round face of %1 that goes into the hole: it has no shaft frame</source>
+        <translation>%1 bileşeninin deliğe giren yuvarlak yüzünü tıklayın: mil çerçevesi yok</translation>
+    </message>
+    <message>
+        <source>conic_rhos: a curve is not a conic</source>
+        <translation>conic_rhos: bir eğri konik değildir</translation>
+    </message>
+    <message>
+        <source>conic_rhos: c%1 is not a conic</source>
+        <translation>conic_rhos: c%1 konik değildir</translation>
+    </message>
+    <message>
+        <source>curve %1 of %2 of a way of the network is an inner curve: it has no continuity and no face to meet</source>
+        <translation>ağın bir yönündeki eğri %1/%2 bir iç eğridir: sürekliliği ve buluşacağı bir yüzü yoktur</translation>
+    </message>
+    <message>
+        <source>cylindrical interpolation while the main spindle turns: stop it (M5) first</source>
+        <translation>ana iş mili dönerken silindirik interpolasyon: önce durdurun (M5)</translation>
+    </message>
+    <message>
+        <source>decimals must be a number of decimals or null, not %1</source>
+        <translation>ondalıklar bir ondalık sayısı veya null olmalıdır, %1 değil</translation>
+    </message>
+    <message>
+        <source>dimension %1 is not a horizontal or vertical distance</source>
+        <translation>%1 ölçüsü yatay veya düşey bir uzaklık değildir</translation>
+    </message>
+    <message>
+        <source>dimension %1 is not a radius or a diameter</source>
+        <translation>%1 ölçüsü yarıçap veya çap değildir</translation>
+    </message>
+    <message>
+        <source>each direction of a rectangular pattern needs its distance</source>
+        <translation>dikdörtgen modelin her yönü kendi uzaklığını gerektirir</translation>
+    </message>
+    <message>
+        <source>equation curve c%1: %2</source>
+        <translation>denklem eğrisi c%1: %2</translation>
+    </message>
+    <message>
+        <source>equation curve c%1: its formulas are there more than once</source>
+        <translation>denklem eğrisi c%1: formülleri birden fazla kez var</translation>
+    </message>
+    <message>
+        <source>equation curve c%1: not a fit point spline</source>
+        <translation>denklem eğrisi c%1: düzenleme noktası spline değil</translation>
+    </message>
+    <message>
+        <source>equation curve c%1: the curve does not exist</source>
+        <translation>denklem eğrisi c%1: eğri yok</translation>
+    </message>
+    <message>
+        <source>face %1 is not cylindrical</source>
+        <translation>yüz %1 silindirik değil</translation>
+    </message>
+    <message>
+        <source>faces narrower than a tolerance taken out</source>
+        <translation>toleranstan dar yüzler çıkarıldı</translation>
     </message>
     <message>
         <source>front flap ear</source>
@@ -51434,6 +52854,10 @@ ment_package ()
         <translation>Bir ağ gövdeyi olarak geldi, bu dönüştürme ağı sağlam bir şey yapamaz.</translation>
     </message>
     <message>
+        <source>it cannot be a curve of the sketch itself, which its solve moves: pick a plane, an edge, an axis or another sketch&apos;s line, or none for the sketch&apos;s own</source>
+        <translation>çözümüyle taşınan çizimin kendi eğrisi olamaz: bir düzlem, kenar, eksen veya başka bir çizimin çizgisini seçin, çizimin kendisi için ise hiçbirini seçmeyin</translation>
+    </message>
+    <message>
         <source>it captures the position of %1</source>
         <translation>%1&apos;in konumunu alıyor.</translation>
     </message>
@@ -51555,7 +52979,7 @@ ment_package ()
     </message>
     <message>
         <source>it does not run from the trailing edge round the leading edge back to the trailing edge</source>
-        <translation>Arka kenardan ön kenara doğru gitmez .</translation>
+        <translation>firar kenarından başlayıp hücum kenarını dolaşarak firar kenarına geri dönmüyor</translation>
     </message>
     <message>
         <source>it does not say what kind of tool it is</source>
@@ -51579,7 +53003,7 @@ ment_package ()
     </message>
     <message>
         <source>it follows the wall of a sheet-metal flange</source>
-        <translation>Duvarı takip ediyor.</translation>
+        <translation>bir sac flanşının duvarını izliyor</translation>
     </message>
     <message>
         <source>it gave its state</source>
@@ -51971,7 +53395,7 @@ ment_package ()
     </message>
     <message>
         <source>it links %1, which has no geometry to place</source>
-        <translation>%1&apos;e bağlanıyor.</translation>
+        <translation>%1 öğesine bağlanıyor ancak bu öğenin yerleştirilecek geometrisi yok</translation>
     </message>
     <message>
         <source>it lists more than %1 requests or answers</source>
@@ -52294,14 +53718,6 @@ ment_package ()
         <translation>%2&apos;den %1&apos;i FreeCAD ile eşleşmedi</translation>
     </message>
     <message>
-        <source>its %1 of %2 mm does not reach into the slots (%3 mm between the profiles)</source>
-        <translation>%2 mm&apos;den %1&apos;i slotlara ulaşmıyor (profiller arasında %3 mm)</translation>
-    </message>
-    <message>
-        <source>its %1 of %2 mm is more than the %3 mm the slots take</source>
-        <translation>%2 mm&apos;nin %1&apos;i, slotların aldığı %3 mm&apos;den daha fazla.</translation>
-    </message>
-    <message>
         <source>its %1 openings are in %2</source>
         <translation>%1 açılışı %2&apos;de.</translation>
     </message>
@@ -52595,7 +54011,7 @@ ment_package ()
     </message>
     <message>
         <source>its body reaches %1 mm outside the element&apos;s stored box</source>
-        <translation>Gövdeyi %1 mm&apos;ye ulaşır.</translation>
+        <translation>gövdesi, öğenin kayıtlı sınırlayıcı kutusunun %1 mm dışına taşıyor</translation>
     </message>
     <message>
         <source>its body reaches %1 mm outside the geometry the file keeps</source>
@@ -53491,7 +54907,7 @@ ment_package ()
     </message>
     <message>
         <source>its four sides are not two on each of two components</source>
-        <translation>Dört tarafı iki değil.</translation>
+        <translation>dört kenar iki bileşene ikişer kenar düşecek şekilde dağılmıyor</translation>
     </message>
     <message>
         <source>its frame is not the file&apos;s</source>
@@ -53566,6 +54982,14 @@ ment_package ()
         <translation>%1 mm&apos;lik yüksekliği yüzlerin %2 mm&apos;sini kapsamaz.</translation>
     </message>
     <message>
+        <source>its height of %1 mm does not reach into the slots (%2 mm between the profiles)</source>
+        <translation>%1 mm yüksekliği yuvalara ulaşmıyor (profiller arasında %2 mm)</translation>
+    </message>
+    <message>
+        <source>its height of %1 mm is more than the %2 mm the slots take</source>
+        <translation>%1 mm yüksekliği, yuvaların aldığı %2 mm&apos;den fazla</translation>
+    </message>
+    <message>
         <source>its heights %1 to %2 mm lie %3 mm from %4&apos;s (%5 to %6 mm; %7)</source>
         <translation>Yüksekliği %1 ile %2 mm arasındadır. %4&apos;den %3 mm daha yüksektir (%5 ile %6 mm; %7).</translation>
     </message>
@@ -53632,6 +55056,10 @@ ment_package ()
     <message>
         <source>its knots and multiplicities do not match</source>
         <translation>Düğümleri ve çoğaltmaları eşleşmez.</translation>
+    </message>
+    <message>
+        <source>its knots are not finite numbers</source>
+        <translation>düğümleri sonlu sayılar değildir</translation>
     </message>
     <message>
         <source>its knots decrease</source>
@@ -54258,10 +55686,6 @@ ment_package ()
         <translation>Profili hiçbir çizimde yok.</translation>
     </message>
     <message>
-        <source>its profile names %1 %2 its sketch no longer has (the sketch was edited after the item was made; the history keeps its result, but no region of the sketch is its profile); %3</source>
-        <translation>profil adları %1 %2 çizim artık yoktur (çizim, öğe oluşturulduktan sonra değiştirildi; geçmiş sonuçlarını koruyor, ancak çizimin hiçbir bölgesi profili değildir); %3</translation>
-    </message>
-    <message>
         <source>its profile sketch did not come in</source>
         <translation>Profil çizimi gelmedi</translation>
     </message>
@@ -54380,6 +55804,10 @@ ment_package ()
     <message>
         <source>its resolution is empty</source>
         <translation>çözünürlüğü boştur</translation>
+    </message>
+    <message>
+        <source>its result comes close to the file&apos;s by volume only (%1 % off), and %2</source>
+        <translation>sonucu dosyanınkine yalnızca hacim bakımından yakın (%1 % fark), ve %2</translation>
     </message>
     <message>
         <source>its result comes close to the file&apos;s, but the volume it adds or removes is %1 % off the file&apos;s (%2 mm³ against %3)</source>
@@ -55130,6 +56558,14 @@ ment_package ()
         <translation>%1 mm&apos;lik genişliği yüzlerin %2 mm&apos;sini kapsamaz.</translation>
     </message>
     <message>
+        <source>its width of %1 mm does not reach into the slots (%2 mm between the profiles)</source>
+        <translation>%1 mm genişliği yuvalara ulaşmıyor (profiller arasında %2 mm)</translation>
+    </message>
+    <message>
+        <source>its width of %1 mm is more than the %2 mm the slots take</source>
+        <translation>%1 mm genişliği, yuvaların aldığı %2 mm&apos;den fazla</translation>
+    </message>
+    <message>
         <source>its width of type %1 is not known</source>
         <translation>%1 tipi genişliği bilinmiyor</translation>
     </message>
@@ -55144,6 +56580,10 @@ ment_package ()
     <message>
         <source>joined by no bend (its bend part lists no edge), its regions apart from the sheet: new sheet bodies</source>
         <translation>eğrilik olmadan bağlanmış (eğrilik kısmı kenar listelemiyor), yapraktan ayrı bölgeleri: yeni yaprak gövdeleri</translation>
+    </message>
+    <message>
+        <source>joined into one spline where their pieces meet: %1</source>
+        <translation>parçalarının buluştuğu yerde tek bir spline&apos;a birleştirildi: %1</translation>
     </message>
     <message>
         <source>joined to a line it overlaps</source>
@@ -55318,6 +56758,10 @@ ment_package ()
         <translation>bırakıldı: köşeleri MitCad&apos;in ofsetiyle dosyanınki gibi olmayan bir offset</translation>
     </message>
     <message>
+        <source>left-chamfer bevel butt with broad root face</source>
+        <translation>geniş kök yüzeyli pahlı alın kaynağı, sol pah</translation>
+    </message>
+    <message>
         <source>length (a side of the bodies&apos; box)</source>
         <translation>uzunluk (gövde kutusunun bir tarafı)</translation>
     </message>
@@ -55344,10 +56788,6 @@ ment_package ()
     <message>
         <source>less than 0.001 mm</source>
         <translation>0. 001 mm&apos; den az</translation>
-    </message>
-    <message>
-        <source>lets the spindles go</source>
-        <translation>Dişlileri bırakır.</translation>
     </message>
     <message>
         <source>letters are more than 0 and at most %1 mm high</source>
@@ -55532,6 +56972,10 @@ ment_package ()
     <message>
         <source>line or handle</source>
         <translation>çizgi veya eldiven</translation>
+    </message>
+    <message>
+        <source>line or segment</source>
+        <translation>çizgi veya bölüm</translation>
     </message>
     <message>
         <source>line width</source>
@@ -55866,6 +57310,14 @@ ment_package ()
         <translation>not</translation>
     </message>
     <message>
+        <source>material only in the replay %1; only in the file %2</source>
+        <translation>malzeme yalnızca tekrarda %1; yalnızca dosyada %2</translation>
+    </message>
+    <message>
+        <source>material only in the replay and only in the file not known: %1</source>
+        <translation>yalnızca tekrarda ve yalnızca dosyada bulunan malzeme bilinmiyor: %1</translation>
+    </message>
+    <message>
         <source>material-properties dataset</source>
         <translation>material-properties veri seti</translation>
     </message>
@@ -56106,10 +57558,6 @@ ment_package ()
         <translation>MitCad&apos;de kayboldu.</translation>
     </message>
     <message>
-        <source>mist coolant</source>
-        <translation>soğutucu sis</translation>
-    </message>
-    <message>
         <source>model_render&apos;s arguments must be an object</source>
         <translation>model_render&apos;in argümanları bir nesne olmalı</translation>
     </message>
@@ -56216,14 +57664,6 @@ ment_package ()
     <message>
         <source>mount_setup is &quot;later&quot; or the setup&apos;s face and holes</source>
         <translation>mount_setup &quot;later&quot; ya da kurulum yüzeyi ve delikleri</translation>
-    </message>
-    <message>
-        <source>move along x</source>
-        <translation>Yürü x</translation>
-    </message>
-    <message>
-        <source>move along y</source>
-        <translation>y yönünde hareket et</translation>
     </message>
     <message>
         <source>move faces</source>
@@ -56340,6 +57780,22 @@ ment_package ()
     <message>
         <source>must not be zero, got %1</source>
         <translation>Sıfır olmamalı, %1 aldım.</translation>
+    </message>
+    <message>
+        <source>nail %1 embeds %2 mm in %3: at least %4 mm</source>
+        <translation>%1 çivisi %3 içine %2 mm gömülüyor: en az %4 mm</translation>
+    </message>
+    <message>
+        <source>nail %1 goes through %2</source>
+        <translation>%1 çivisi %2 içinden geçiyor</translation>
+    </message>
+    <message>
+        <source>nail %1 is %2 mm from an edge: at least %3 mm</source>
+        <translation>%1 çivisi kenara %2 mm uzaklıkta: en az %3 mm</translation>
+    </message>
+    <message>
+        <source>nail %1 is %2 mm from the end of %3: at least %4 mm</source>
+        <translation>%1 çivisi uca %2 mm uzaklıkta (%3): en az %4 mm</translation>
     </message>
     <message>
         <source>name %1 not read</source>
@@ -57046,6 +58502,10 @@ ment_package ()
         <translation>eğri p%1&apos;de bitmez</translation>
     </message>
     <message>
+        <source>no curve of the replacement maps for sure to %1</source>
+        <translation>yerine geçen çizimin hiçbir eğrisi kesin olarak %1 ile eşleşmiyor</translation>
+    </message>
+    <message>
         <source>no curves for a fixed path</source>
         <translation>sabit bir yol için eğri yoktur</translation>
     </message>
@@ -57148,6 +58608,10 @@ ment_package ()
     <message>
         <source>no edge direction</source>
         <translation>kenar yönü yok</translation>
+    </message>
+    <message>
+        <source>no edge is like it</source>
+        <translation>ona benzeyen kenar yok</translation>
     </message>
     <message>
         <source>no edge of %1 that the view sees ends at its vertex</source>
@@ -57288,6 +58752,10 @@ ment_package ()
     <message>
         <source>no face has an area</source>
         <translation>Hiçbir yüzün bir alanı yoktur</translation>
+    </message>
+    <message>
+        <source>no face is like it</source>
+        <translation>ona benzeyen yüz yok</translation>
     </message>
     <message>
         <source>no face of its body lies on the surface of %1</source>
@@ -57743,7 +59211,7 @@ ment_package ()
     </message>
     <message>
         <source>no longer grounded</source>
-        <translation>Artık toprak altında değilim.</translation>
+        <translation>artık sabit değil</translation>
     </message>
     <message>
         <source>no longer published on the form</source>
@@ -57922,6 +59390,10 @@ ment_package ()
         <translation>Parametre %1 girilmedi</translation>
     </message>
     <message>
+        <source>no parameter given to move to User Parameters</source>
+        <translation>Kullanıcı Parametreleri&apos;ne taşınacak parametre verilmedi</translation>
+    </message>
+    <message>
         <source>no parameter to move</source>
         <translation>taşınacak parametre yok</translation>
     </message>
@@ -58076,6 +59548,10 @@ ment_package ()
     <message>
         <source>no profile holds the point %1</source>
         <translation>%1 noktasını tutan profil yok</translation>
+    </message>
+    <message>
+        <source>no profile in the file rebuilds its stored result: %1 (the sketch was edited after the item was made), and no region of the sketch the import tried, alone or with others, gives that result</source>
+        <translation>dosyadaki hiçbir profil saklanan sonucunu yeniden oluşturmuyor: %1 (eskiz öğe yapıldıktan sonra düzenlendi) ve içe aktarmanın tek başına veya başkalarıyla denediği hiçbir eskiz bölgesi bu sonucu vermiyor</translation>
     </message>
     <message>
         <source>no profile is bounded by an offset&apos;s outline</source>
@@ -59354,6 +60830,10 @@ ment_package ()
         <translation>en son sürümde değil</translation>
     </message>
     <message>
+        <source>not known: %1</source>
+        <translation>bilinmiyor: %1</translation>
+    </message>
+    <message>
         <source>not listed: %1</source>
         <translation>Listelenmemiş: %1</translation>
     </message>
@@ -59456,6 +60936,10 @@ ment_package ()
     <message>
         <source>not translated</source>
         <translation>Çevirilmemiş</translation>
+    </message>
+    <message>
+        <source>not tried: an item before it fell back, and the file&apos;s history keeps no later state to check its result against</source>
+        <translation>denenmedi: ondan önceki bir adım yedek yönteme döndü ve dosyanın geçmişinde sonucunu karşılaştıracak daha sonraki bir durum yok</translation>
     </message>
     <message>
         <source>not updated</source>
@@ -60126,6 +61610,14 @@ ment_package ()
         <translation>eğrilerinden biri zaman çizgisi işaretinde tasarımda yok: analizi düzenleyip eğrilerini tekrar seç</translation>
     </message>
     <message>
+        <source>one of its edges is gone</source>
+        <translation>kenarlarından biri yok oldu</translation>
+    </message>
+    <message>
+        <source>one of its edges is seen end on, as a point</source>
+        <translation>kenarlarından biri uçtan, bir nokta olarak görünüyor</translation>
+    </message>
+    <message>
         <source>one of its occurrences</source>
         <translation>Olaylardan biri.</translation>
     </message>
@@ -60168,6 +61660,10 @@ ment_package ()
     <message>
         <source>only PNG and JPEG images can be attached, and this one is %1</source>
         <translation>Sadece PNG ve JPEG resimleri bağlanabilir, bu da %1&apos;dir.</translation>
+    </message>
+    <message>
+        <source>only a Flat Pattern view can be flipped</source>
+        <translation>yalnızca bir Sac açınımı görünümü çevrilebilir</translation>
     </message>
     <message>
         <source>only a Flat Pattern view has bend notes</source>
@@ -60218,6 +61714,10 @@ ment_package ()
         <translation>Burada sadece bir yapı düzlemi, eksen veya nokta kullanılabilir</translation>
     </message>
     <message>
+        <source>only a copy within the same design can share the components below it</source>
+        <translation>yalnızca aynı tasarım içindeki bir kopya, altındaki bileşenleri paylaşabilir</translation>
+    </message>
+    <message>
         <source>only a crown gear&apos;s pinion takes a mesh angle: the second gear of another pair is placed on its axis</source>
         <translation>sadece bir kron dişlisinin pinion&apos;u bir ağ açısı alır: başka bir çiftin ikinci dişlisi eksenine yerleştirilir</translation>
     </message>
@@ -60264,6 +61764,10 @@ ment_package ()
     <message>
         <source>only a dimension, a hole callout, a center mark or a centerline has a color of its own</source>
         <translation>yalnızca bir boyutun, delik işaretinin, merkez işaretinin ya da merkez çizgisinin kendine ait bir rengi vardır</translation>
+    </message>
+    <message>
+        <source>only a draft from a parting line drafts the faces on the other side</source>
+        <translation>yalnızca bir ayrım çizgisinden çıkış açısı diğer taraftaki yüzeylere çıkış açısı verir</translation>
     </message>
     <message>
         <source>only a feature control frame has a geometric tolerance</source>
@@ -60414,6 +61918,10 @@ ment_package ()
         <translation>sadece bir proje veya dosya açılabilir</translation>
     </message>
     <message>
+        <source>only a projected view in line with its parent beside, above or below it takes its parent&apos;s breaks</source>
+        <translation>yalnızca üst görünümüyle hizalı, yanında, üstünde veya altında bir izdüşüm görünümü üst görünümünün kesiklerini alır</translation>
+    </message>
+    <message>
         <source>only a projection of a body&apos;s geometry can be seen in a saved position</source>
         <translation>sadece bir cisim geometrisinin projeksiyonu kaydedilmiş bir konumda görülebilir</translation>
     </message>
@@ -60434,16 +61942,20 @@ ment_package ()
         <translation>sadece bir kesim görüntüsünde kesiş çizgisinde ok bulunur</translation>
     </message>
     <message>
-        <source>only a section view has letters on a cutting line</source>
-        <translation>yalnızca bir kesim görüntüsünde kesme çizgisinde harfler var</translation>
-    </message>
-    <message>
         <source>only a sheet cut to a plane names a plane and faces to trim</source>
         <translation>Sadece bir sayfa düzlemde kesilir ve düzlem adı verilir ve yüzler kesilir.</translation>
     </message>
     <message>
+        <source>only a sketch can be followed: pick an earlier sketch</source>
+        <translation>yalnızca bir çizim izlenebilir: önceki bir çizim seç</translation>
+    </message>
+    <message>
         <source>only a sketch can be pasted as a new sketch: pick a sketch to copy</source>
         <translation>sadece bir çizim yeni bir çizim olarak yapıştırılabilir: kopyalamak için bir çizim seçin</translation>
+    </message>
+    <message>
+        <source>only a sketch&apos;s projections can be projected again</source>
+        <translation>yalnızca bir çizimin yansıtmaları yeniden yansıtılabilir</translation>
     </message>
     <message>
         <source>only a sketched boundary has sides of its own</source>
@@ -60546,6 +62058,10 @@ ment_package ()
         <translation>yalnızca açık bir uyum noktası spline&apos;in tanjant eldivenleri vardır</translation>
     </message>
     <message>
+        <source>only construction planes and axes have a display size</source>
+        <translation>yalnızca yardımcı düzlemlerin ve eksenlerin görüntü boyutu vardır</translation>
+    </message>
+    <message>
         <source>only copies of features take a row&apos;s values: bodies are copied as they are</source>
         <translation>sadece unsurların kopyaları bir satır değerini alır: gövdeler olduğu gibi kopyalanır</translation>
     </message>
@@ -60606,6 +62122,10 @@ ment_package ()
         <translation>Sadece yeni gövdeler sayılarını koruyor.</translation>
     </message>
     <message>
+        <source>only numbers and quantities have decimals of their own, not a %1 value</source>
+        <translation>yalnızca sayıların ve miktarların kendi ondalıkları vardır, %1 değerinin yoktur</translation>
+    </message>
+    <message>
         <source>only one of the file&apos;s scenes is imported</source>
         <translation>dosyanın sahnelerinden sadece biri ithal edildi</translation>
     </message>
@@ -60624,6 +62144,10 @@ ment_package ()
     <message>
         <source>only splines are fixed curves of a 3D sketch here</source>
         <translation>Burada sadece splines 3 boyutlu bir çizimde sabit eğrilerdir</translation>
+    </message>
+    <message>
+        <source>only straight edges, circles and arcs are measured to where they cross</source>
+        <translation>yalnızca düz kenarlar, daireler ve yaylar kesiştikleri yere kadar ölçülür</translation>
     </message>
     <message>
         <source>only the body the tool divides</source>
@@ -60708,14 +62232,6 @@ ment_package ()
     <message>
         <source>openings are for a shell; an offset has none</source>
         <translation>Açılanlar bir kabuk içindir; offset&apos;in hiçbir şeyi yoktur</translation>
-    </message>
-    <message>
-        <source>opens the main chuck</source>
-        <translation>Ana yuvayı açar</translation>
-    </message>
-    <message>
-        <source>opens the sub-spindle&apos;s chuck</source>
-        <translation>karşı iş milinin aynasını açar</translation>
     </message>
     <message>
         <source>operation %1 is not known</source>
@@ -61186,6 +62702,10 @@ ment_package ()
         <translation>parametre: bağlantılı uzunluk kendi parametresini ölçer; ilk değerini &quot;%1&quot; yerine bir sayı olarak ver</translation>
     </message>
     <message>
+        <source>parameter: a measured parameter sets a parameter of its own; give a new name and its first value (“name = value”), not “%1”</source>
+        <translation>parametre: ölçülen bir parametre kendi parametresini ayarlar; yeni bir ad ve ilk değerini verin (“ad = değer”), “%1” değil</translation>
+    </message>
+    <message>
         <source>parameter_range takes values or steps, not both</source>
         <translation>parameter_range değerler ya da adımlar alır, her ikisi de değil</translation>
     </message>
@@ -61606,6 +63126,10 @@ ment_package ()
         <translation>Onlardan birini tekrar seçin</translation>
     </message>
     <message>
+        <source>pick points or curves of the sketch to copy</source>
+        <translation>kopyalanacak çizim noktalarını veya eğrilerini seç</translation>
+    </message>
+    <message>
         <source>pick the circular rim of a hole in the target</source>
         <translation>Hedefteki bir deliğin daire kenarını seçin</translation>
     </message>
@@ -61662,6 +63186,10 @@ ment_package ()
         <translation>eğrinin geçeceği iki veya daha fazla nokta seçin</translation>
     </message>
     <message>
+        <source>picks: pick what to measure</source>
+        <translation>seçimler: neyin ölçüleceğini seçin</translation>
+    </message>
+    <message>
         <source>picture %1 is not a PNG or JPEG file</source>
         <translation>resim %1 PNG veya JPEG dosyası değildir</translation>
     </message>
@@ -61702,6 +63230,10 @@ ment_package ()
         <translation>ses düzeltme</translation>
     </message>
     <message>
+        <source>pivot point: %1</source>
+        <translation>pivot noktası: %1</translation>
+    </message>
+    <message>
         <source>place_on_plate needs the bodies or occurrences to put on it</source>
         <translation>place_on_plate üzerine koymak için gövdeler ya da olaylara ihtiyaç duyar</translation>
     </message>
@@ -61724,6 +63256,10 @@ ment_package ()
     <message>
         <source>placement changed</source>
         <translation>konum değiştirildi</translation>
+    </message>
+    <message>
+        <source>placement_sketch lists the places of the holes: one at least</source>
+        <translation>placement_sketch deliklerin yerlerini listeler: en az bir tane</translation>
     </message>
     <message>
         <source>placements agree with the displayed ones</source>
@@ -61846,6 +63382,14 @@ ment_package ()
         <translation>nokta indeksi %1 aralığından dışarı</translation>
     </message>
     <message>
+        <source>point is for the preview only: give the hole the shaft goes into</source>
+        <translation>nokta yalnızca önizleme içindir: milin gireceği deliği verin</translation>
+    </message>
+    <message>
+        <source>point on the circle</source>
+        <translation>daire üzerindeki nokta</translation>
+    </message>
+    <message>
         <source>point p%1 does not exist</source>
         <translation>nokta p%1 var değil</translation>
     </message>
@@ -61942,16 +63486,16 @@ ment_package ()
         <translation>Bir sonraki satırda tekrarlanan noktalar, bir kez okunur: %1</translation>
     </message>
     <message>
-        <source>polar coordinate interpolation</source>
-        <translation>kutupsal koordinat interpolasyonu</translation>
-    </message>
-    <message>
         <source>polar coordinate interpolation in cylindrical interpolation</source>
         <translation>silindrik interpolasyonda kutup koordinatı interpolasyonu</translation>
     </message>
     <message>
         <source>polar coordinate interpolation outside the XY plane (G17)</source>
         <translation>XY düzleminin dışındaki kutup koordinatı interpolasyonu (G17)</translation>
+    </message>
+    <message>
+        <source>polar coordinate interpolation while the main spindle turns: stop it (M5) first</source>
+        <translation>ana iş mili dönerken kutupsal koordinat interpolasyonu: önce durdurun (M5)</translation>
     </message>
     <message>
         <source>policy: `%1` must be true or false</source>
@@ -62060,6 +63604,10 @@ ment_package ()
     <message>
         <source>print settings can only be updated in My library without merging separate materials</source>
         <translation>Yazdırma ayarları yalnızca Kütüphanem bölümünde güncellenebilir ve güncelleme sırasında ayrı malzemeler birleştirilemez</translation>
+    </message>
+    <message>
+        <source>print settings have no decimals of their own</source>
+        <translation>yazdırma ayarlarının kendi ondalıkları yoktur</translation>
     </message>
     <message>
         <source>print_colors must be true or false</source>
@@ -62732,6 +64280,10 @@ ment_package ()
         <translation>Yeniden oynanır, sonuç depolanan cesetler olur.</translation>
     </message>
     <message>
+        <source>replayed, its sketches are the design (it makes no body)</source>
+        <translation>yeniden oynatıldığında çizimleri tasarımdır (gövde oluşturmaz)</translation>
+    </message>
+    <message>
         <source>replies[%1]: a reply has an author and a text</source>
         <translation>replies[%1]: bir cevabın yazarı ve metni vardır</translation>
     </message>
@@ -62866,6 +64418,10 @@ ment_package ()
     <message>
         <source>right hand</source>
         <translation>Sağ el</translation>
+    </message>
+    <message>
+        <source>right-chamfer bevel butt with broad root face</source>
+        <translation>geniş kök yüzeyli pahlı alın kaynağı, sağ pah</translation>
     </message>
     <message>
         <source>rim joist</source>
@@ -63092,6 +64648,22 @@ ment_package ()
         <translation>Şema %1: temelleri döngüsel</translation>
     </message>
     <message>
+        <source>screw %1 embeds %2 mm in %3: at least %4 mm</source>
+        <translation>%1 vidası %3 içine %2 mm gömülüyor: en az %4 mm</translation>
+    </message>
+    <message>
+        <source>screw %1 goes through %2</source>
+        <translation>%1 vidası %2 içinden geçiyor</translation>
+    </message>
+    <message>
+        <source>screw %1 is %2 mm from an edge: at least %3 mm</source>
+        <translation>%1 vidası kenara %2 mm uzaklıkta: en az %3 mm</translation>
+    </message>
+    <message>
+        <source>screw %1 is %2 mm from the end of %3: at least %4 mm</source>
+        <translation>%1 vidası uca %2 mm uzaklıkta (%3): en az %4 mm</translation>
+    </message>
+    <message>
         <source>seam gap</source>
         <translation>dikişte boşluk</translation>
     </message>
@@ -63302,6 +64874,10 @@ ment_package ()
     <message>
         <source>segment crossings: short result</source>
         <translation>segment crossings: kısa sonuç</translation>
+    </message>
+    <message>
+        <source>segment length</source>
+        <translation>bölüm uzunluğu</translation>
     </message>
     <message>
         <source>segments along x</source>
@@ -64260,6 +65836,10 @@ ment_package ()
         <translation>geometrik tolerans içinde çözüldü: dosyanın boyutundan %1 mm&apos;ye kadar noktalar</translation>
     </message>
     <message>
+        <source>some curves of the projected sketch match no curve of the new sketch for sure: they are taken out; project them on their own where they are needed</source>
+        <translation>yansıtılan çizimin bazı eğrileri yeni çizimin hiçbir eğrisiyle kesin olarak eşleşmiyor: çıkarıldılar; gerektikleri yerde bunları ayrı ayrı yansıt</translation>
+    </message>
+    <message>
         <source>someone else is editing it</source>
         <translation>başka biri düzenliyor</translation>
     </message>
@@ -64348,6 +65928,10 @@ ment_package ()
         <translation>spline ağırlıkları kontrol noktalarıyla uyumlu değil</translation>
     </message>
     <message>
+        <source>splines saved in a form the geometry kernel cannot build, so that they were not shown and bounded no profile, are now in the form it builds, with the same shape; %1</source>
+        <translation>geometri çekirdeğinin oluşturamadığı bir biçimde kaydedilmiş, bu yüzden gösterilmeyen ve hiçbir profili sınırlamayan spline&apos;lar artık aynı şekille, çekirdeğin oluşturduğu biçimdedir; %1</translation>
+    </message>
+    <message>
         <source>split body</source>
         <translation>bölünmüş gövde</translation>
     </message>
@@ -64362,6 +65946,10 @@ ment_package ()
     <message>
         <source>split pieces</source>
         <translation>bölünmüş parçalar</translation>
+    </message>
+    <message>
+        <source>split where their pieces do not meet: %1, now %2 splines</source>
+        <translation>parçalarının buluşmadığı yerde bölündü: %1, şimdi %2 spline</translation>
     </message>
     <message>
         <source>splitting tool %1: %2</source>
@@ -64448,22 +66036,6 @@ ment_package ()
         <translation>start_meets/end_meets: kenar çizim çizgisi değildir</translation>
     </message>
     <message>
-        <source>starts the live tool</source>
-        <translation>canlı aracı başlatır</translation>
-    </message>
-    <message>
-        <source>starts the live tool in reverse</source>
-        <translation>canlı aracı ters yönde başlatır</translation>
-    </message>
-    <message>
-        <source>starts the sub-spindle</source>
-        <translation>karşı iş milini başlatır</translation>
-    </message>
-    <message>
-        <source>starts the sub-spindle in reverse</source>
-        <translation>karşı iş milini ters yönde başlatır</translation>
-    </message>
-    <message>
         <source>stationary %1 is not a material domain of this sheet</source>
         <translation>sabit %1 bu sayfanın maddesel bir alanı değildir</translation>
     </message>
@@ -64506,14 +66078,6 @@ ment_package ()
     <message>
         <source>stops at the first wall&apos;s end</source>
         <translation>İlk duvarın sonunda duruyor.</translation>
-    </message>
-    <message>
-        <source>stops the live tool</source>
-        <translation>canlı aracı durdurur</translation>
-    </message>
-    <message>
-        <source>stops the sub-spindle</source>
-        <translation>karşı iş milini durdurur</translation>
     </message>
     <message>
         <source>storages nested deeper than %1 levels</source>
@@ -64816,22 +66380,6 @@ ment_package ()
         <translation>filet yarıçapı olan süpürülmüş diskler okunmaz</translation>
     </message>
     <message>
-        <source>switches the C axis off</source>
-        <translation>C eksenini kapatır</translation>
-    </message>
-    <message>
-        <source>switches the C axis on</source>
-        <translation>C ekseni etkinleştirir</translation>
-    </message>
-    <message>
-        <source>switches the sub-spindle&apos;s C axis off</source>
-        <translation>karşı iş milinin C eksenini kapatır</translation>
-    </message>
-    <message>
-        <source>switches the sub-spindle&apos;s C axis on</source>
-        <translation>karşı iş milinin C eksenini açar</translation>
-    </message>
-    <message>
         <source>symmetric about the plane</source>
         <translation>düzlemde simetrik</translation>
     </message>
@@ -64854,10 +66402,6 @@ ment_package ()
     <message>
         <source>sync: the versions before the sync</source>
         <translation>sync: senkronizasyondan önceki sürümler</translation>
-    </message>
-    <message>
-        <source>synchronises the spindles</source>
-        <translation>Spindlerleri senkronize eder</translation>
     </message>
     <message>
         <source>t%1 (text parameter)</source>
@@ -65288,8 +66832,16 @@ ment_package ()
         <translation>%2&apos;deki %1, komşusunun normal olan %3&apos;ye yakın bir noktada.</translation>
     </message>
     <message>
+        <source>the %1 between a control polygon segment and %2</source>
+        <translation>bir kontrol çokgeni bölümü ile %2 arasındaki %1</translation>
+    </message>
+    <message>
         <source>the %1 between a spline handle and %2</source>
         <translation>%1 bir spline eldiveni ve %2 arasında</translation>
+    </message>
+    <message>
+        <source>the %1 between two control polygon segments</source>
+        <translation>iki kontrol çokgeni bölümü arasındaki %1</translation>
     </message>
     <message>
         <source>the %1 between two spline handles</source>
@@ -65334,6 +66886,10 @@ ment_package ()
     <message>
         <source>the %1 could not be computed</source>
         <translation>%1 hesaplanamadı</translation>
+    </message>
+    <message>
+        <source>the %1 curves its profile names are no longer in its sketch</source>
+        <translation>profilinin adlandırdığı %1 eğri artık eskizinde yok</translation>
     </message>
     <message>
         <source>the %1 cut does not meet the component</source>
@@ -65452,10 +67008,6 @@ ment_package ()
         <translation>%1 kütüphanesinin profili yok %2</translation>
     </message>
     <message>
-        <source>the %1 miter needs its angle</source>
-        <translation>%1&apos;in açıya ihtiyacı var.</translation>
-    </message>
-    <message>
         <source>the %1 mm airsoft balls do not fit the section: their cage is %2 mm across, below the smallest wall of %3 mm</source>
         <translation>%1 mm airsoft topları bu bölüme sığmıyor: onların kafesi %2 mm çapında, en küçük duvarın altında %3 mm</translation>
     </message>
@@ -65530,6 +67082,10 @@ ment_package ()
     <message>
         <source>the %1 offset must not be negative, got %2</source>
         <translation>%1 offset negatif olmamalı, %2 aldım.</translation>
+    </message>
+    <message>
+        <source>the %1 on a control polygon segment</source>
+        <translation>bir kontrol çokgeni bölümü üzerindeki %1</translation>
     </message>
     <message>
         <source>the %1 on a spline handle</source>
@@ -66692,6 +68248,10 @@ ment_package ()
         <translation>Eksenler bir çift dişli taşımak için ayrı olmalı, %1 mm&apos;ye geldik.</translation>
     </message>
     <message>
+        <source>the axis</source>
+        <translation>eksen</translation>
+    </message>
+    <message>
         <source>the axis direction is zero</source>
         <translation>eksen yönü sıfır</translation>
     </message>
@@ -67396,6 +68956,10 @@ ment_package ()
         <translation>Cesetler değişti.</translation>
     </message>
     <message>
+        <source>the bodies have %1 faces, more than the %2 the trace cuts</source>
+        <translation>gövdelerin %1 yüzü var, izlemenin kestiği %2 yüzden fazla</translation>
+    </message>
+    <message>
         <source>the bodies have no triangles to wrap</source>
         <translation>Gövdelerin sarılabilecek üçgenleri yok.</translation>
     </message>
@@ -67585,7 +69149,7 @@ ment_package ()
     </message>
     <message>
         <source>the body is a single piece: there is nothing to take away</source>
-        <translation>Gövde tek bir parçadır.</translation>
+        <translation>gövde tek parçadan oluşuyor, çıkarılacak bir parça yok</translation>
     </message>
     <message>
         <source>the body is empty</source>
@@ -67830,6 +69394,10 @@ ment_package ()
     <message>
         <source>the body&apos;s placement turns the plane of symmetry into none</source>
         <translation>Gövdenin konumu simetri düzlemini hiçbir şeye dönüştürür.</translation>
+    </message>
+    <message>
+        <source>the body&apos;s print bed face is not found as a planar face before the split: the body is split as it lies in the design</source>
+        <translation>gövdenin baskı tablası yüzeyi bölmeden önce düzlemsel yüzey olarak bulunamadı: gövde tasarımda durduğu gibi bölünür</translation>
     </message>
     <message>
         <source>the body&apos;s triangles: %1</source>
@@ -68308,6 +69876,10 @@ ment_package ()
         <translation>alana göre kırpılan hücreler kesilecek bölge bırakmıyor</translation>
     </message>
     <message>
+        <source>the cells trimmed to the keep-out profiles leave nothing to cut</source>
+        <translation>yasak profillere kırpılan hücrelerden kesilecek bir şey kalmıyor</translation>
+    </message>
+    <message>
         <source>the cells&apos; depth must be greater than zero, got %1</source>
         <translation>Hücrelerin derinliği sıfırdan büyük olmalı, %1 aldım.</translation>
     </message>
@@ -68660,6 +70232,14 @@ ment_package ()
         <translation>Sınıfların bekçisi yoktur.</translation>
     </message>
     <message>
+        <source>the cleaning gave no result</source>
+        <translation>temizleme sonuç vermedi</translation>
+    </message>
+    <message>
+        <source>the clearance is 0 or more</source>
+        <translation>boşluk payı 0 veya daha fazla olmalı</translation>
+    </message>
+    <message>
         <source>the clearance must be greater than zero, got %1</source>
         <translation>Açıklık sıfırdan büyük olmalı, %1 aldım.</translation>
     </message>
@@ -68729,7 +70309,7 @@ ment_package ()
     </message>
     <message>
         <source>the collet nut</source>
-        <translation>Kolye çekirdeği</translation>
+        <translation>pens somunu</translation>
     </message>
     <message>
         <source>the color %1 was not made: %2</source>
@@ -68958,6 +70538,10 @@ ment_package ()
     <message>
         <source>the component places no sheet-metal body</source>
         <translation>bileşen, metal gövdeye yer vermez</translation>
+    </message>
+    <message>
+        <source>the component to copy does not exist</source>
+        <translation>kopyalanacak bileşen yok</translation>
     </message>
     <message>
         <source>the component was made by combining bodies outside it, which needs its history: Discard History cannot run on it</source>
@@ -69304,6 +70888,10 @@ ment_package ()
         <translation>Yeni bir gövdeyi oluşturan unsurun kopyaları gövde yapmak için hiçbir malzeme içermez.</translation>
     </message>
     <message>
+        <source>the copies of a mirror or pattern stay where they are, no longer bound to their originals</source>
+        <translation>bir ayna veya modelin kopyaları olduğu yerde kalır, artık orijinallerine bağlı değildir</translation>
+    </message>
+    <message>
         <source>the copies split the body or made a body</source>
         <translation>kopyalar gövdeyi parçaladılar ya da bir gövde oluşturdular.</translation>
     </message>
@@ -69432,14 +71020,6 @@ ment_package ()
         <translation>köşe boşluğu negatif olmamalı, %1 aldım</translation>
     </message>
     <message>
-        <source>the corner of c%1 and c%2 is no corner of two lines: c%3 is a %4</source>
-        <translation>c%1 ve c%2&apos;in köşeleri iki çizginin köşeleri değildir: c%3 %4&apos;dir</translation>
-    </message>
-    <message>
-        <source>the corner of curves is no corner of two lines: a curve is a %1</source>
-        <translation>Eğrilerin köşeleri iki çizginin köşeleri değildir: bir eğri %1&apos;dir.</translation>
-    </message>
-    <message>
         <source>the corner radius %1 mm must be less than half the shorter side (%2 mm)</source>
         <translation>köşe yarıçapı %1 mm kısa kenarın yarısından (%2 mm) daha az olmalı</translation>
     </message>
@@ -69474,6 +71054,10 @@ ment_package ()
     <message>
         <source>the corner seam</source>
         <translation>köşe dikimi</translation>
+    </message>
+    <message>
+        <source>the corner where the router bit turns within its reach</source>
+        <translation>yönlendirici bitin erişimi içinde döndüğü köşe</translation>
     </message>
     <message>
         <source>the corners of a curve with %1 are at the same end of it</source>
@@ -69844,6 +71428,10 @@ ment_package ()
         <translation>Eğri düzdür: bir kabuk veya ağ büyümesi için tek bir düzlemde yatmaz.</translation>
     </message>
     <message>
+        <source>the curve its profile names is no longer in its sketch</source>
+        <translation>profilinin adlandırdığı eğri artık eskizinde yok</translation>
+    </message>
+    <message>
         <source>the curve needs its %1</source>
         <translation>Eğri %1&apos;e ihtiyaç duyar.</translation>
     </message>
@@ -69866,6 +71454,10 @@ ment_package ()
     <message>
         <source>the curve of %1 (%2)</source>
         <translation>%1 (%2) eğrisi</translation>
+    </message>
+    <message>
+        <source>the curve of %1 (%2) in the loop has no continuity: the surface runs through it</source>
+        <translation>%1 (%2) eğrisinin döngüdeki devamlılığı yok: yüzey ondan geçiyor</translation>
     </message>
     <message>
         <source>the curve of %1 has no pieces</source>
@@ -70092,6 +71684,14 @@ ment_package ()
         <translation>%2 mm&apos;de %1&apos;in kesilmesi: %3</translation>
     </message>
     <message>
+        <source>the cut along an edge</source>
+        <translation>bir kenar boyunca kesim</translation>
+    </message>
+    <message>
+        <source>the cut along the path</source>
+        <translation>yol boyunca kesim</translation>
+    </message>
+    <message>
         <source>the cut at the plane: %1</source>
         <translation>Uçağın kesimi: %1</translation>
     </message>
@@ -70118,6 +71718,10 @@ ment_package ()
     <message>
         <source>the cut face is %1 mm thick: too thin for pins, which need %2 mm; choose Dovetail or None, or give the pins&apos; size</source>
         <translation>kesilen yüzey %1 mm kalınlıkta: %2 mm&apos;ye ihtiyaç duyan pinler için çok incedir; Dovetail veya Hiç seç, ya da pinlerin boyutlarını belirt</translation>
+    </message>
+    <message>
+        <source>the cut failed: %1</source>
+        <translation>kesme başarısız oldu: %1</translation>
     </message>
     <message>
         <source>the cut has no normal</source>
@@ -70148,20 +71752,44 @@ ment_package ()
         <translation>%1&apos;in kesimi yapılmadı: %2</translation>
     </message>
     <message>
+        <source>the cut on its first face takes away its second face whole</source>
+        <translation>ilk yüzündeki kesim ikinci yüzünü tamamen alır</translation>
+    </message>
+    <message>
         <source>the cut parts the lofted flange&apos;s sheet in pieces: its sheet stays one piece</source>
         <translation>Kesme, yükseltilmiş flanşın kağıdını parçalara ayırır: Kağıdı tek bir parça olarak kalır.</translation>
+    </message>
+    <message>
+        <source>the cut profiles do not reach the material of one of its two faces</source>
+        <translation>kesim profilleri iki yüzünden birinin malzemesine ulaşmıyor</translation>
     </message>
     <message>
         <source>the cut profiles do not reach the sheet material</source>
         <translation>Kesme profilleri tabaka malzemesine ulaşmıyor</translation>
     </message>
     <message>
+        <source>the cut ran out of memory</source>
+        <translation>kesme işlemi için bellek yetmedi</translation>
+    </message>
+    <message>
         <source>the cut runs across an opening of the mesh (holes: %1, open edges: %2, edges of more than two triangles: %3), so it cannot be capped; Repair Mesh fills holes, or cut without a cap</source>
         <translation>kesim ağdaki bir açıklıktan geçer (delikler: %1, açık kenar: %2, ikiden fazla üçgenin kenarları: %3), bu yüzden kapatılamaz; Tamir Ağı delikleri doldurur veya kapatılmadan kesilir</translation>
     </message>
     <message>
-        <source>the cut sketch %1 is not on a surface of the developed %2</source>
-        <translation>Kesim çizimi %1, geliştirilmiş %2&apos;in yüzeyinde değil.</translation>
+        <source>the cut was stopped after %1 s, the trace&apos;s time for a body</source>
+        <translation>kesme %1 s sonra durduruldu, izlemenin bir gövde için ayırdığı süre</translation>
+    </message>
+    <message>
+        <source>the cut was stopped when the trace&apos;s cuts had used their %1 s for all bodies</source>
+        <translation>kesme, izlemenin kesme işlemleri tüm gövdeler için ayrılan %1 s&apos;yi kullandığında durduruldu</translation>
+    </message>
+    <message>
+        <source>the cut was stopped: %1</source>
+        <translation>kesme durduruldu: %1</translation>
+    </message>
+    <message>
+        <source>the cut was stopped: the import was stopped or memory got tight</source>
+        <translation>kesme durduruldu: içe aktarma durduruldu ya da bellek azaldı</translation>
     </message>
     <message>
         <source>the cut&apos;s depth must be greater than zero</source>
@@ -70169,7 +71797,11 @@ ment_package ()
     </message>
     <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of a flat facet of the lofted flange</source>
-        <translation>Kesim çizimi, ön ya da arka yüzeyde değil.</translation>
+        <translation>kesim çizimi, kesitlerden oluşturulan flanşın düz bir yüzünün ön veya arka tarafında yer almıyor</translation>
+    </message>
+    <message>
+        <source>the cut&apos;s sketch is not parallel to the face it cuts: draw it on that face or on a plane parallel to it</source>
+        <translation>kesimin eskizi kestiği yüze paralel değil: o yüze veya ona paralel bir düzleme çizin</translation>
     </message>
     <message>
         <source>the cuts make %1 pieces: at most %2</source>
@@ -71672,6 +73304,10 @@ ment_package ()
         <translation>%1 mm ve %2 mm&apos;deki olaylar tek bir katman sınırına düşer (%3 mm): %4 mm&apos;deki olay korunur</translation>
     </message>
     <message>
+        <source>the existing miter needs its angle</source>
+        <translation>mevcut gönyenin açısı gerekli</translation>
+    </message>
+    <message>
         <source>the exit face must open away from the seated part</source>
         <translation>çıkış yüzeyi oturulan bölümden uzakta açılmalı.</translation>
     </message>
@@ -71944,6 +73580,10 @@ ment_package ()
         <translation>Yüzü koni şeklinde, silindir değil.</translation>
     </message>
     <message>
+        <source>the face is a hole&apos;s wall: a knurl goes on the outside of a shaft</source>
+        <translation>yüz bir deliğin duvarı: tırtıl milin dışına uygulanır</translation>
+    </message>
+    <message>
         <source>the face is cut out of its surface (its area is %1 mm², its surface&apos;s between its parameter lines %2 mm²): triangulation runs between two edges of a face bounded by its surface&apos;s parameter lines, as a loft&apos;s or a ruled face is</source>
         <translation>yüzey yüzeyden kesilir (alanı %1 mm², parametre çizgileri arasındaki yüzeyi %2 mm²): üçgenleme yüzey parametre çizimleri ile sınırlı bir yüzeyin iki kenarı arasında geçer, tıpkı bir loft&apos;un ya da düzenli yüzey olduğu gibi</translation>
     </message>
@@ -71970,6 +73610,10 @@ ment_package ()
     <message>
         <source>the face is no longer as %1&apos;s diameter made it</source>
         <translation>Yüz artık %1&apos;in çapının yaptığı gibi değil.</translation>
+    </message>
+    <message>
+        <source>the face is not cylindrical: a knurl goes on the round side of a shaft</source>
+        <translation>yüz silindirik değil: tırtıl milin yuvarlak yüzeyine uygulanır</translation>
     </message>
     <message>
         <source>the face is not flat: a member along an edge lies on a flat face</source>
@@ -72090,6 +73734,10 @@ ment_package ()
     <message>
         <source>the face picked for the depth is not on its body</source>
         <translation>Derinlik için seçilen yüz, vücudunda değil.</translation>
+    </message>
+    <message>
+        <source>the face picked is round: a component picked by a round face is mounted as a shaft into a hole, without a mount setup; click the hole to put it in</source>
+        <translation>seçilen yüz yuvarlak: yuvarlak yüzünden seçilen bir bileşen, yükleme kurulumu olmadan bir deliğe mil olarak yüklenir; yerleştirmek için deliği tıklayın</translation>
     </message>
     <message>
         <source>the face still does not fit after the change</source>
@@ -72338,6 +73986,10 @@ ment_package ()
     <message>
         <source>the faces of %1: %2</source>
         <translation>%1&apos;in yüzleri:%2</translation>
+    </message>
+    <message>
+        <source>the faces of a curve on several faces must all be faces of one body: pick faces of the first face&apos;s body</source>
+        <translation>birden çok yüz üzerindeki bir eğrinin yüzleri hep bir gövdenin yüzleri olmalıdır: ilk yüzün gövdesinin yüzlerini seçin</translation>
     </message>
     <message>
         <source>the faces of a panel that a cut-out splits into %1 pieces do not make one region each (%2 found)</source>
@@ -73920,6 +75572,10 @@ ment_package ()
         <translation>geometri çekirdeği sayfa yüzlerini birleştiremedi</translation>
     </message>
     <message>
+        <source>the geometry kernel could not join %1 to the rest of the router bit&apos;s cut: %2</source>
+        <translation>geometri çekirdeği %1 öğesini yönlendirici bit kesiminin geri kalanına birleştiremedi: %2</translation>
+    </message>
+    <message>
         <source>the geometry kernel did not finish a definition of it (given up by the import&apos;s watchdog)</source>
         <translation>geometri çekirdeği onun tanımını tamamlamadı (ithalatın gözetleyicisi tarafından vazgeçildi)</translation>
     </message>
@@ -73950,6 +75606,14 @@ ment_package ()
     <message>
         <source>the geometry kernel gave %1 cells for %2 points</source>
         <translation>geometri çekirdeği %2 nokta için %1 hücre verdi</translation>
+    </message>
+    <message>
+        <source>the geometry kernel left %1 uncut, so nothing was cut</source>
+        <translation>geometri çekirdeği %1 öğesini kesilmemiş bıraktı, bu yüzden hiçbir şey kesilmedi</translation>
+    </message>
+    <message>
+        <source>the geometry kernel lost %1 when it joined the router bit&apos;s cut, so nothing was cut</source>
+        <translation>geometri çekirdeği yönlendirici bit kesimini birleştirirken %1 öğesini kaybetti, bu yüzden hiçbir şey kesilmedi</translation>
     </message>
     <message>
         <source>the geometry kernel placed %1 of %2 points</source>
@@ -74061,7 +75725,7 @@ ment_package ()
     </message>
     <message>
         <source>the grounded occurrence</source>
-        <translation>Yerleştirilmiş olay</translation>
+        <translation>sabitlenmiş bileşen örneği</translation>
     </message>
     <message>
         <source>the group %1 cannot go into itself</source>
@@ -74102,10 +75766,6 @@ ment_package ()
     <message>
         <source>the guide curve is not a curve of the sketch</source>
         <translation>rehber eğrisi çizimdeki bir eğri değildir</translation>
-    </message>
-    <message>
-        <source>the guide is a %1</source>
-        <translation>rehber %1&apos;dir.</translation>
     </message>
     <message>
         <source>the guide line runs along the second direction: the copies cannot slide onto it</source>
@@ -74289,7 +75949,7 @@ ment_package ()
     </message>
     <message>
         <source>the history holds no feature that makes a body</source>
-        <translation>Tarih, bir gövdeyi</translation>
+        <translation>geçmişte gövde oluşturan bir unsur yok</translation>
     </message>
     <message>
         <source>the history shows no change</source>
@@ -74360,6 +76020,10 @@ ment_package ()
         <translation>Delik içine yerleştirilen tel: %1</translation>
     </message>
     <message>
+        <source>the hole has no axis</source>
+        <translation>deliğin ekseni yok</translation>
+    </message>
+    <message>
         <source>the hole has no position</source>
         <translation>Delik pozisyonu yok</translation>
     </message>
@@ -74370,6 +76034,14 @@ ment_package ()
     <message>
         <source>the hole in a bend</source>
         <translation>Bir eğrideki delik</translation>
+    </message>
+    <message>
+        <source>the hole is in %1 itself: click a hole of another component</source>
+        <translation>delik %1 bileşeninin kendisinde: başka bir bileşenin deliğini tıklayın</translation>
+    </message>
+    <message>
+        <source>the hole is not on the occurrence picked</source>
+        <translation>delik seçilen olayda değil</translation>
     </message>
     <message>
         <source>the hole is not square to the mount face: its axis must cross the face at a right angle</source>
@@ -74390,6 +76062,10 @@ ment_package ()
     <message>
         <source>the hole table shows %1 of %2 holes: the sheet has no room for more</source>
         <translation>delik tablosu %2 deliğin %1&apos;ini gösteriyor: sayfada daha fazlası için yer yok</translation>
+    </message>
+    <message>
+        <source>the hole the rim picked belongs to cannot be told: click the hole&apos;s round face</source>
+        <translation>seçilen kenarın hangi deliğe ait olduğu anlaşılamıyor: deliğin yuvarlak yüzünü tıklayın</translation>
     </message>
     <message>
         <source>the hole&apos;s body</source>
@@ -74424,8 +76100,24 @@ ment_package ()
         <translation>Delik offset negatif olmamalı, aldım %1</translation>
     </message>
     <message>
+        <source>the hole&apos;s place does not resolve to a point</source>
+        <translation>deliğin yeri bir noktaya çözülmüyor</translation>
+    </message>
+    <message>
+        <source>the hole&apos;s placement is no sketch</source>
+        <translation>deliğin yerleşimi bir çizim değil</translation>
+    </message>
+    <message>
         <source>the hole&apos;s plane does not cross the axis of its face</source>
         <translation>Deliğin düzlemi yüzey eksenini kesmiyor</translation>
+    </message>
+    <message>
+        <source>the hole&apos;s rim cannot be read: %1</source>
+        <translation>deliğin kenarı okunamıyor: %1</translation>
+    </message>
+    <message>
+        <source>the hole&apos;s rim has no axis</source>
+        <translation>deliğin kenarının ekseni yok</translation>
     </message>
     <message>
         <source>the hole&apos;s side must be a finite point</source>
@@ -74438,6 +76130,10 @@ ment_package ()
     <message>
         <source>the hole&apos;s size is not known</source>
         <translation>Deliğin boyutu bilinmiyor.</translation>
+    </message>
+    <message>
+        <source>the hole&apos;s sketch has no points for the holes</source>
+        <translation>deliğin çiziminde delikler için nokta yok</translation>
     </message>
     <message>
         <source>the hole&apos;s taper must be less than 90 degrees either way, got %1 rad</source>
@@ -74466,6 +76162,14 @@ ment_package ()
     <message>
         <source>the holes of %1: %2</source>
         <translation>%1&apos;in delikleri: %2</translation>
+    </message>
+    <message>
+        <source>the holes of a placement sketch are placed on a face of a body</source>
+        <translation>yerleşim çiziminin delikleri bir gövdenin bir yüzüne yerleştirilir</translation>
+    </message>
+    <message>
+        <source>the holes of a placement sketch are placed on one face</source>
+        <translation>yerleşim çiziminin delikleri tek bir yüze yerleştirilir</translation>
     </message>
     <message>
         <source>the holes of the %1 pieces overlap: %2 mm along the face each with the clearance, their middles %3 mm apart</source>
@@ -74590,6 +76294,10 @@ ment_package ()
     <message>
         <source>the image&apos;s width must be greater than zero, got %1</source>
         <translation>Resim genişliği sıfırdan büyük olmalı, %1 aldım</translation>
+    </message>
+    <message>
+        <source>the import gave no reason</source>
+        <translation>içe aktarma bir neden bildirmedi</translation>
     </message>
     <message>
         <source>the import made no bodies</source>
@@ -74864,8 +76572,16 @@ ment_package ()
         <translation>öğenin tanımlaması değerlendirilmeden önce zamanı doldu</translation>
     </message>
     <message>
+        <source>the item&apos;s time was over while the items suppressed in the file before it were built again</source>
+        <translation>öğenin süresi, kendinden önceki dosyada bastırılmış öğeler yeniden oluşturulurken doldu</translation>
+    </message>
+    <message>
         <source>the items from timeline item %1 on took the stored bodies</source>
         <translation>Zaman çizgisi %1&apos;den gelen şeyler depolanan cesetleri aldı.</translation>
+    </message>
+    <message>
+        <source>the items suppressed in the file before it could not be built again</source>
+        <translation>kendinden önceki dosyada bastırılmış öğeler yeniden oluşturulamadı</translation>
     </message>
     <message>
         <source>the job has %1 bodies, not %2</source>
@@ -75064,10 +76780,6 @@ ment_package ()
         <translation>Birikmenin parçaları yok oldu.</translation>
     </message>
     <message>
-        <source>the keep-outs&apos; edge cells are %1 as the field&apos;s, not %2</source>
-        <translation>dışarıda kalanların kenar hücreleri %2 değil, sahanınki gibi %1&apos;dir.</translation>
-    </message>
-    <message>
         <source>the kept cage has control points beside its vertices&apos; own, which a Form&apos;s cage does not have</source>
         <translation>korunan kafesin, bir biçim kafesinin sahip olmadığı, köşelerinin yanında kontrol noktaları vardır.</translation>
     </message>
@@ -75234,6 +76946,34 @@ ment_package ()
     <message>
         <source>the knots of a spline radius run from 0 to 1, each repeated %1 times</source>
         <translation>bir spline yarıçapı düğümleri 0&apos;dan 1&apos;e kadar, her biri %1 kez tekrarlanır</translation>
+    </message>
+    <message>
+        <source>the knurl gave no result</source>
+        <translation>tırtıl sonuç vermedi</translation>
+    </message>
+    <message>
+        <source>the knurl of %1 mm from %2 mm runs past the end of a face mm long</source>
+        <translation>%2 mm&apos;den başlayan %1 mm&apos;lik tırtıl, mm uzunluğundaki yüzün ucunu aşıyor</translation>
+    </message>
+    <message>
+        <source>the knurl of %1 mm from %2 mm runs past the end of face %3, %4 mm long</source>
+        <translation>%2 mm&apos;den başlayan %1 mm&apos;lik tırtıl, %4 mm uzunluğundaki %3 yüzünün ucunu aşıyor</translation>
+    </message>
+    <message>
+        <source>the knurl runs past the end of the face</source>
+        <translation>tırtıl yüzün ucunu aşıyor</translation>
+    </message>
+    <message>
+        <source>the knurl&apos;s length must be greater than zero, got %1</source>
+        <translation>tırtılın uzunluğu sıfırdan büyük olmalı, alınan: %1</translation>
+    </message>
+    <message>
+        <source>the knurl&apos;s offset must not be negative, got %1</source>
+        <translation>tırtılın ötelemesi negatif olmamalı, alınan: %1</translation>
+    </message>
+    <message>
+        <source>the knurl&apos;s pitch must be greater than zero, got %1</source>
+        <translation>tırtılın adımı sıfırdan büyük olmalı, alınan: %1</translation>
     </message>
     <message>
         <source>the lantern gear&apos;s number of pins must be whole and at least %1, got %2</source>
@@ -75641,7 +77381,7 @@ ment_package ()
     </message>
     <message>
         <source>the lofted flange&apos;s body could not be built: %1</source>
-        <translation>%1</translation>
+        <translation>kesitlerden oluşturulan flanşın gövdesi oluşturulamadı: %1</translation>
     </message>
     <message>
         <source>the lofted flange&apos;s chart has no rulings</source>
@@ -76248,6 +77988,10 @@ ment_package ()
         <translation>Ayna çizgisi bir çizgi değil</translation>
     </message>
     <message>
+        <source>the mirror or pattern does not exist</source>
+        <translation>ayna veya model yok</translation>
+    </message>
+    <message>
         <source>the mirror plane has no normal</source>
         <translation>Ayna düzleminin normali yok.</translation>
     </message>
@@ -76594,6 +78338,10 @@ ment_package ()
     <message>
         <source>the new mesh body: %1</source>
         <translation>Yeni ağ gövdeyi: %1</translation>
+    </message>
+    <message>
+        <source>the new miter needs its angle</source>
+        <translation>yeni gönyenin açısı gerekli</translation>
     </message>
     <message>
         <source>the new part has no mount frame %1</source>
@@ -77576,10 +79324,6 @@ ment_package ()
         <translation>parçanın uzunluğu serbest uzatmanın sonunu bulmak için yeterli değil</translation>
     </message>
     <message>
-        <source>the part has no length to measure %1</source>
-        <translation>parçanın ölçülecek uzunluğu yok %1</translation>
-    </message>
-    <message>
         <source>the part has no solid body to make a pocket</source>
         <translation>Bu parçanın cebini oluşturacak katı bir gövdeyi yok.</translation>
     </message>
@@ -77614,6 +79358,10 @@ ment_package ()
     <message>
         <source>the part keeps no bodies</source>
         <translation>Bu bölümde cesetler yok.</translation>
+    </message>
+    <message>
+        <source>the part keeps no body to compare its history with</source>
+        <translation>bileşenin geçmişini karşılaştıracağı bir gövdesi yok</translation>
     </message>
     <message>
         <source>the part keeps no configuration</source>
@@ -78116,6 +79864,10 @@ ment_package ()
         <translation>Seçim %1&apos;de değil: kendi yüzlerini ve deliklerini seçin</translation>
     </message>
     <message>
+        <source>the pick is not where two edges cross</source>
+        <translation>seçim iki kenarın kesiştiği yerde değil</translation>
+    </message>
+    <message>
         <source>the pick is on no body of the design</source>
         <translation>Tasarımdaki hiçbir gövdeyi seçmedim.</translation>
     </message>
@@ -78148,6 +79900,10 @@ ment_package ()
         <translation>Seçilmiş noktalar bir çizgide bulunuyor. Üç veya daha fazla olmayanı seçin</translation>
     </message>
     <message>
+        <source>the picks could not be measured against each other (%1)</source>
+        <translation>seçimler birbirine göre ölçülemedi (%1)</translation>
+    </message>
+    <message>
         <source>the picks have no %1</source>
         <translation>Seçimlerin %1&apos;i yok.</translation>
     </message>
@@ -78162,6 +79918,10 @@ ment_package ()
     <message>
         <source>the picks have no %1; they have %2</source>
         <translation>Pick&apos;lerin %1&apos;i yok, onların %2&apos;i var.</translation>
+    </message>
+    <message>
+        <source>the picks have no angle between them: pick planes, flat faces, straight edges or axes</source>
+        <translation>seçimlerin arasında açı yok: düzlemler, düz yüzler, düz kenarlar veya eksenler seçin</translation>
     </message>
     <message>
         <source>the picks lie on one point</source>
@@ -78272,6 +80032,14 @@ ment_package ()
         <translation>Açı düzeltmesi %1 mm&apos;nin içinde olmalıdır (açının dörtte biri), aldım %2</translation>
     </message>
     <message>
+        <source>the pitch is too coarse for the face: fewer than %1 teeth fit round it</source>
+        <translation>adım yüz için çok kaba: çevresine %1 dişten azı sığar</translation>
+    </message>
+    <message>
+        <source>the pitch is too fine for the face: more than %1 teeth would go round it</source>
+        <translation>adım yüz için çok ince: çevresine %1 dişten fazlası girerdi</translation>
+    </message>
+    <message>
         <source>the pitch is two lengths above 0</source>
         <translation>Açı 0&apos;ın iki uzunluk üzerinde</translation>
     </message>
@@ -78328,6 +80096,14 @@ ment_package ()
         <translation>Projesyonun yapıldığı bu tasarımın konumu artık montajda değil.</translation>
     </message>
     <message>
+        <source>the placement sketch does not evaluate on the face</source>
+        <translation>yerleşim çizimi yüz üzerinde hesaplanamıyor</translation>
+    </message>
+    <message>
+        <source>the placement sketch was not added</source>
+        <translation>yerleşim çizimi eklenmedi</translation>
+    </message>
+    <message>
         <source>the placement the projected geometry was in is no longer in the assembly</source>
         <translation>Proje geometrisinin bulunduğu yer artık montajda yok</translation>
     </message>
@@ -78354,6 +80130,10 @@ ment_package ()
     <message>
         <source>the placements of an occurrence are in the design&apos;s coordinates</source>
         <translation>Bir olayın yerleştirilmesi tasarım koordinatlarında</translation>
+    </message>
+    <message>
+        <source>the plane</source>
+        <translation>düzlem</translation>
     </message>
     <message>
         <source>the plane along the line was not found</source>
@@ -78510,6 +80290,18 @@ ment_package ()
     <message>
         <source>the plane&apos;s y axis is zero or along its x axis</source>
         <translation>düzlemin y ekseni sıfır ya da x ekseni boyunca</translation>
+    </message>
+    <message>
+        <source>the plane, direction or axis has no direction</source>
+        <translation>düzlemin, yönün veya eksenin yönü yok</translation>
+    </message>
+    <message>
+        <source>the plane, direction or axis of a mirror or pattern cannot be a curve of the sketch itself, which its solve moves: pick a plane, an edge, an axis or another sketch&apos;s line, or none for the sketch&apos;s own</source>
+        <translation>bir ayna veya modelin düzlemi, yönü veya ekseni, çözümüyle taşınan çizimin kendi eğrisi olamaz: bir düzlem, kenar, eksen veya başka bir çizimin çizgisini seçin, çizimin kendisi için ise hiçbirini seçmeyin</translation>
+    </message>
+    <message>
+        <source>the plane, direction or axis of a mirror or pattern: %1</source>
+        <translation>bir ayna veya modelin düzlemi, yönü veya ekseni: %1</translation>
     </message>
     <message>
         <source>the plane: %1</source>
@@ -79152,6 +80944,10 @@ ment_package ()
         <translation>Profil %1&apos;in uzunluğu yoktur</translation>
     </message>
     <message>
+        <source>the profile along an edge picked</source>
+        <translation>seçilen kenar boyunca profil</translation>
+    </message>
+    <message>
         <source>the profile does not lie along a free straight edge of the sheet: a joined roll&apos;s profile is one line along an edge of a flat face, on the edge&apos;s end face</source>
         <translation>profil, kağıdın serbest düz kenarları boyunca yatmıyor: birleştirilmiş bir rulman profili, düz yüzeyin kenarı boyunca bir çizgidir, kenarın son yüzeyinde</translation>
     </message>
@@ -79404,8 +81200,16 @@ ment_package ()
         <translation>program #TS0200 ile değil %1 ile başlar</translation>
     </message>
     <message>
-        <source>the program ends in %1</source>
-        <translation>Program %1&apos;de sona eriyor.</translation>
+        <source>the program ends in cylindrical interpolation</source>
+        <translation>program silindirik interpolasyonda biter</translation>
+    </message>
+    <message>
+        <source>the program ends in polar coordinate interpolation</source>
+        <translation>program kutupsal koordinat interpolasyonunda biter</translation>
+    </message>
+    <message>
+        <source>the program ends in the tilted working plane</source>
+        <translation>program eğik çalışma düzleminde biter</translation>
     </message>
     <message>
         <source>the project %1 has no version history (its folder is not the root of a git repository)</source>
@@ -79474,6 +81278,14 @@ ment_package ()
     <message>
         <source>the projected geometry is made from this design through another design of the assembly: a circular reference cannot be updated</source>
         <translation>projeksiyon geometrisi bu tasarımdan montajın başka bir tasarımı aracılığıyla yapılır: dairesel referans güncellenemez</translation>
+    </message>
+    <message>
+        <source>the projected sketch cannot be reached from this sketch</source>
+        <translation>yansıtılan çizime bu çizimden erişilemiyor</translation>
+    </message>
+    <message>
+        <source>the projected sketch now comes after this sketch in the timeline: move it back before this sketch, or move this sketch after it, where what they use allows it</source>
+        <translation>yansıtılan çizim artık zaman çizgisinde bu çizimden sonra geliyor: onu bu çizimden önceye geri taşı ya da bu çizimi onun sonrasına taşı, kullandıklarının izin verdiği yerde</translation>
     </message>
     <message>
         <source>the projection direction has no length</source>
@@ -79584,8 +81396,16 @@ ment_package ()
         <translation>%1&apos;in projeksiyonu %2&apos;i gösteriyor, bu da çizimde yok.</translation>
     </message>
     <message>
+        <source>the projection of %1: %2 kept as construction references, held by %3</source>
+        <translation>%1 yansıtması: %2 yardımcı referans olarak tutuldu, %3 tarafından tutuluyor</translation>
+    </message>
+    <message>
         <source>the projection of %1: %2 kept as construction references, held by %3 that could not be carried over</source>
         <translation>%1&apos;in projeksiyonu: %2 inşaat referansları olarak tutuldu, %3 tarafından tutulan ve taşınamayan</translation>
+    </message>
+    <message>
+        <source>the projection of %1: %2 stay on the old geometry</source>
+        <translation>%1 yansıtması: %2 eski geometride kalıyor</translation>
     </message>
     <message>
         <source>the projection of a face cannot be projected again: its source is gone (Clean Up Stale Projections unlinks it)</source>
@@ -79848,6 +81668,10 @@ ment_package ()
         <translation>Kenar projesi %1 eğri yaptı ve %2&apos;i çizimde kullanıldı.</translation>
     </message>
     <message>
+        <source>the projections of %1 in %2 are not linked</source>
+        <translation>%2 içindeki %1 yansıtmaları bağlı değil</translation>
+    </message>
+    <message>
         <source>the projections of the assembly are up to date</source>
         <translation>Meclisin tahminleri güncel.</translation>
     </message>
@@ -79868,8 +81692,16 @@ ment_package ()
         <translation>%1 özellik adında süslü parantez var</translation>
     </message>
     <message>
+        <source>the pull direction</source>
+        <translation>çekme yönü</translation>
+    </message>
+    <message>
         <source>the pull direction has no length</source>
         <translation>çekme yönünün uzunluğu yoktur</translation>
+    </message>
+    <message>
+        <source>the pull direction of the draft has no length at the copy</source>
+        <translation>taslağın çekme yönünün kopyada uzunluğu yok</translation>
     </message>
     <message>
         <source>the pull direction taken as the neutral plane&apos;s normal</source>
@@ -79878,6 +81710,10 @@ ment_package ()
     <message>
         <source>the pull direction: %1</source>
         <translation>çekme yönü: %1</translation>
+    </message>
+    <message>
+        <source>the pull direction: the face is neither planar nor round about an axis</source>
+        <translation>çekme yönü: yüz ne düzlemsel ne de bir eksen etrafında yuvarlak</translation>
     </message>
     <message>
         <source>the pulleys are in different components: check a belt on pulleys of one component</source>
@@ -79922,6 +81758,10 @@ ment_package ()
     <message>
         <source>the purge volumes (the table is not one of %1 filaments)</source>
         <translation>temizleme hacimleri (tablo %1 filamanlardan biri değildir)</translation>
+    </message>
+    <message>
+        <source>the quantities make no copies</source>
+        <translation>miktarlar hiç kopya oluşturmuyor</translation>
     </message>
     <message>
         <source>the quantity cannot be worked out: %1</source>
@@ -80176,6 +82016,10 @@ ment_package ()
         <translation>referansta saklanacak eğri yok: inşa edilmedi</translation>
     </message>
     <message>
+        <source>the reference has no direction</source>
+        <translation>referansın yönü yok</translation>
+    </message>
+    <message>
         <source>the reference has no shape to keep: it must build at the timeline marker</source>
         <translation>referansın tutulması gereken bir şekli yok: zaman çizgisi işaretinde inşa edilmeli</translation>
     </message>
@@ -80186,6 +82030,10 @@ ment_package ()
     <message>
         <source>the reference has no surface body to keep: it did not build</source>
         <translation>referansın saklayacağı yüzey gövdeleri yok: inşa edilmedi</translation>
+    </message>
+    <message>
+        <source>the reference is a curve of the sketch itself</source>
+        <translation>referans çizimin kendi eğrisidir</translation>
     </message>
     <message>
         <source>the reference is detached already</source>
@@ -80217,7 +82065,7 @@ ment_package ()
     </message>
     <message>
         <source>the reference&apos;s body of its GlobalId (%1 %2): %3</source>
-        <translation>GlobalId (%1 %2): %3</translation>
+        <translation>referansın GlobalId değerine ait gövde (%1 %2): %3</translation>
     </message>
     <message>
         <source>the reference&apos;s body was not built: %1</source>
@@ -80418,6 +82266,10 @@ ment_package ()
     <message>
         <source>the replacement has no %1 that matches its direction by name or by place; the direction is lost, and the joint fails until it is given a new one</source>
         <translation>yedekleme, yönüne isim ya da yer olarak uyan %1 numaralı bir adrese sahiptir. Yön kaybolur ve birleşme yenisi verilene kadar başarısız olur</translation>
+    </message>
+    <message>
+        <source>the replacement is a sketch of another component than the projected sketch: pick a sketch of that component, or project the replacement as a new projection</source>
+        <translation>yerine geçen çizim, yansıtılan çizimden farklı bir bileşene ait: o bileşenin bir çizimini seç ya da yerine geçeni yeni bir yansıtma olarak yansıt</translation>
     </message>
     <message>
         <source>the replay</source>
@@ -80692,6 +82544,10 @@ ment_package ()
         <translation>Slaytlar için boşluk negatif olmamalı</translation>
     </message>
     <message>
+        <source>the root component cannot be filled or copied so</source>
+        <translation>kök bileşen bu şekilde doldurulamaz veya kopyalanamaz</translation>
+    </message>
+    <message>
         <source>the root component cannot be filled with a copy</source>
         <translation>kök bileşeni bir kopya ile doldurulamaz</translation>
     </message>
@@ -80784,6 +82640,14 @@ ment_package ()
         <translation>yuvarlak yüzey eksensizdir</translation>
     </message>
     <message>
+        <source>the round face picked is a hole&apos;s wall: a shaft is mounted by its outside</source>
+        <translation>seçilen yuvarlak yüz bir deliğin duvarı: mil dış yüzüyle yüklenir</translation>
+    </message>
+    <message>
+        <source>the round face picked is a shaft&apos;s outside, not a hole&apos;s wall: click a hole</source>
+        <translation>seçilen yuvarlak yüz bir milin dışı, deliğin duvarı değil: bir delik tıklayın</translation>
+    </message>
+    <message>
         <source>the round face the section cuts is not seen from the side: the section&apos;s plane leaves too little of it behind to show its diameter; dimension it in a view that sees it whole</source>
         <translation>Kesit&apos; in kestiği yuvarlak yüzey yan taraftan görülmez: kesit düzlemi çapını göstermek için geride çok az bir şey bırakır; onu bütün olarak gören bir görüntüde ölç</translation>
     </message>
@@ -80834,6 +82698,14 @@ ment_package ()
     <message>
         <source>the router bit&apos;s profile lines must join end to end into one open line</source>
         <translation>yönlendirici bitinin profil çizgileri bir açık çizgide sondan sona birleşmeli</translation>
+    </message>
+    <message>
+        <source>the router bit&apos;s round at a corner or a stop</source>
+        <translation>yönlendirici bitin bir köşedeki veya durdurucudaki yuvarlaması</translation>
+    </message>
+    <message>
+        <source>the router bit&apos;s turn at an inside corner</source>
+        <translation>yönlendirici bitin iç köşedeki dönüşü</translation>
     </message>
     <message>
         <source>the row %1 is in the file twice</source>
@@ -81444,6 +83316,10 @@ ment_package ()
         <translation>%1&apos;in kurulumu, tasarımına uygun olmayan bir makine kullanıyor.</translation>
     </message>
     <message>
+        <source>the shaft</source>
+        <translation>mil</translation>
+    </message>
+    <message>
         <source>the shaft angle must be between 0 and 180 degrees</source>
         <translation>şaft açısı 0 ile 180 derece arasında olmalıdır</translation>
     </message>
@@ -81462,6 +83338,18 @@ ment_package ()
     <message>
         <source>the shaft is thinner than the spline&apos;s major diameter of %1 mm</source>
         <translation>Şerit, %1 mm&apos;lik spline&apos;ın ana çapından daha ince.</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s body has no component</source>
+        <translation>milin gövdesinin bileşeni yok</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s body is not in the component</source>
+        <translation>milin gövdesi bileşende değil</translation>
+    </message>
+    <message>
+        <source>the shaft&apos;s round face has no axis</source>
+        <translation>milin yuvarlak yüzünün ekseni yok</translation>
     </message>
     <message>
         <source>the shaft&apos;s spline it mates with is not made at this point of the timeline</source>
@@ -81494,6 +83382,14 @@ ment_package ()
     <message>
         <source>the sheet cannot be the form&apos;s own tool or cutting body</source>
         <translation>sayfa formun kendi aracı ya da kesme gövdeyi olamaz</translation>
+    </message>
+    <message>
+        <source>the sheet cut&apos;s two faces are the same face</source>
+        <translation>sac kesimin iki yüzü aynı yüzdür</translation>
+    </message>
+    <message>
+        <source>the sheet cut&apos;s two faces lie in one plane: one of them cuts both</source>
+        <translation>sac kesimin iki yüzü aynı düzlemde: biri ikisini de keser</translation>
     </message>
     <message>
         <source>the sheet flange&apos;s boundary lies in no loop of its panel</source>
@@ -81802,6 +83698,10 @@ ment_package ()
         <translation>Skeçte bağlantılı projeksiyon yok %1</translation>
     </message>
     <message>
+        <source>the sketch has no linked projection of that sketch</source>
+        <translation>çizimin o çizime ait bağlı bir yansıtması yok</translation>
+    </message>
+    <message>
         <source>the sketch has no normal</source>
         <translation>Skeçte normal yoktur.</translation>
     </message>
@@ -81942,8 +83842,16 @@ ment_package ()
         <translation>çizim noktası</translation>
     </message>
     <message>
-        <source>the sketch&apos;s %1 on its plane must be a finite number, got %2</source>
-        <translation>Skeçteki %1, düzlemde sonlu bir sayı olmalı. %2&apos;i bulduk.</translation>
+        <source>the sketch projects that sketch through more than one occurrence: pick the projected geometry of the one to project again</source>
+        <translation>çizim o çizimi birden fazla bileşen örneği üzerinden yansıtıyor: yeniden yansıtılacak olanın yansıtılmış geometrisini seç</translation>
+    </message>
+    <message>
+        <source>the sketch to follow does not evaluate; its curves cannot be projected</source>
+        <translation>izlenecek çizim hesaplanamıyor; eğrileri yansıtılamaz</translation>
+    </message>
+    <message>
+        <source>the sketch to follow uses this sketch&apos;s geometry, which would make a loop: pick a sketch that does not use it</source>
+        <translation>izlenecek çizim bu çizimin geometrisini kullanıyor, bu da bir döngü oluşturur: onu kullanmayan bir çizim seç</translation>
     </message>
     <message>
         <source>the sketch&apos;s axes cannot be split</source>
@@ -82018,6 +83926,18 @@ ment_package ()
         <translation>Skeçin çizgisi MitCad&apos;dir.</translation>
     </message>
     <message>
+        <source>the sketch&apos;s move along x on its plane must be a finite number, got %1</source>
+        <translation>eskizin düzlemi üzerindeki x yönündeki kayması sonlu bir sayı olmalıdır, %1 alındı</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s move along y on its plane must be a finite number, got %1</source>
+        <translation>eskizin düzlemi üzerindeki y yönündeki kayması sonlu bir sayı olmalıdır, %1 alındı</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s offset on its plane must be a finite number, got %1</source>
+        <translation>eskizin düzlemi üzerindeki ofseti sonlu bir sayı olmalıdır, %1 alındı</translation>
+    </message>
+    <message>
         <source>the sketch&apos;s origin: %1</source>
         <translation>Skeçin kaynağı: %1</translation>
     </message>
@@ -82052,6 +83972,10 @@ ment_package ()
     <message>
         <source>the sketch&apos;s plane does not cut the mesh</source>
         <translation>Skeçin düzlemi ağı kesmiyor</translation>
+    </message>
+    <message>
+        <source>the sketch&apos;s rotation on its plane must be a finite number, got %1</source>
+        <translation>eskizin düzlemi üzerindeki dönüşü sonlu bir sayı olmalıdır, %1 alındı</translation>
     </message>
     <message>
         <source>the slide along the side is missing</source>
@@ -82466,8 +84390,24 @@ ment_package ()
         <translation>Seçilen saklanan cesetler</translation>
     </message>
     <message>
+        <source>the stored body could not be read: %1</source>
+        <translation>saklanan gövde okunamadı: %1</translation>
+    </message>
+    <message>
+        <source>the stored body could not be read: XT data of modeller version %1, which this import does not read</source>
+        <translation>saklanan gövde okunamadı: modelleyici sürümü %1&apos;in XT verisi, bu içe aktarma onu okumaz</translation>
+    </message>
+    <message>
         <source>the stored edge</source>
         <translation>depolanan kenar</translation>
+    </message>
+    <message>
+        <source>the stored state it ran on was cleaned of %1 faces narrower than the import tolerance</source>
+        <translation>çalıştığı saklı durumdan, içe aktarma toleransından dar %1 yüz temizlendi</translation>
+    </message>
+    <message>
+        <source>the stored state it ran on was cleaned of 1 face narrower than the import tolerance</source>
+        <translation>çalıştığı saklı durumdan, içe aktarma toleransından dar 1 yüz temizlendi</translation>
     </message>
     <message>
         <source>the straight cut leaves %1 pieces of the sheet</source>
@@ -83090,6 +85030,10 @@ ment_package ()
         <translation>Üçüncü zincir: %1</translation>
     </message>
     <message>
+        <source>the thousands separator of property values is damaged: true or false</source>
+        <translation>özellik değerlerinin binlik ayırıcısı bozuk: true veya false</translation>
+    </message>
+    <message>
         <source>the thread came from no thread library</source>
         <translation>diş hiçbir diş kütüphanesinden gelmedi</translation>
     </message>
@@ -83226,10 +85170,6 @@ ment_package ()
         <translation>eğim %1 derecedir. -%2&apos;den %3&apos;ye kadardır.</translation>
     </message>
     <message>
-        <source>the tilted working plane</source>
-        <translation>eğik çalışma düzlemi</translation>
-    </message>
-    <message>
         <source>the time codes must be finite numbers</source>
         <translation>Zaman kodları sonlu sayılar olmalı.</translation>
     </message>
@@ -83283,7 +85223,7 @@ ment_package ()
     </message>
     <message>
         <source>the tolerance must be between 0.000001 and 1 mm, got %1</source>
-        <translation>Tolerans 0.00001 ile 1 mm arasında olmalıdır, %1 aldım.</translation>
+        <translation>tolerans 0,000001 ile 1 mm arasında olmalıdır. Girilen değer: %1</translation>
     </message>
     <message>
         <source>the tolerance must be from %1 mm to %2 mm, got %3</source>
@@ -83388,6 +85328,10 @@ ment_package ()
     <message>
         <source>the torus&apos; position was not decoded</source>
         <translation>Torus&apos;un konumu deşifre edilmedi.</translation>
+    </message>
+    <message>
+        <source>the trace&apos;s cuts have used their %1 s for all bodies</source>
+        <translation>izlemenin kesme işlemleri tüm gövdeler için ayrılan %1 s&apos;yi kullandı</translation>
     </message>
     <message>
         <source>the traced curves did not solve with their horizontal, vertical and tangent relations, so they were added without them</source>
@@ -83508,6 +85452,14 @@ ment_package ()
     <message>
         <source>the two directions are parallel</source>
         <translation>İki yön paralel</translation>
+    </message>
+    <message>
+        <source>the two edges no longer cross where it was picked</source>
+        <translation>iki kenar artık seçildiği yerde kesişmiyor</translation>
+    </message>
+    <message>
+        <source>the two edges no longer touch where it was picked</source>
+        <translation>iki kenar artık seçildiği yerde birbirine değmiyor</translation>
     </message>
     <message>
         <source>the two extrude distances must add up to more than zero</source>
@@ -83858,6 +85810,10 @@ ment_package ()
         <translation>Görünüm gövde%1&apos;i göstermiyor</translation>
     </message>
     <message>
+        <source>the view has no such break</source>
+        <translation>görünümde böyle bir kesik yok</translation>
+    </message>
+    <message>
         <source>the view has no such local section</source>
         <translation>görüntü böyle bir yerel bölüme sahip değil</translation>
     </message>
@@ -83884,6 +85840,10 @@ ment_package ()
     <message>
         <source>the view no longer shows %1: its line style is kept</source>
         <translation>görüntü artık %1&apos;i göstermiyor: çizgi stili korunuyor</translation>
+    </message>
+    <message>
+        <source>the view no longer shows the body of one of its edges</source>
+        <translation>görünüm artık kenarlarından birinin gövdesini göstermiyor</translation>
     </message>
     <message>
         <source>the view sees no tangent point of the circle that way</source>
@@ -84231,7 +86191,7 @@ ment_package ()
     </message>
     <message>
         <source>there are two shots %1</source>
-        <translation>İki atış var %1</translation>
+        <translation>%1 adlı iki çekim var</translation>
     </message>
     <message>
         <source>there is more after its top list</source>
@@ -84535,7 +86495,7 @@ ment_package ()
     </message>
     <message>
         <source>there is no shot %1</source>
-        <translation>Atış yok %1</translation>
+        <translation>%1 adlı çekim yok</translation>
     </message>
     <message>
         <source>there is no slot %1 on that side of %2: slots on it: %3</source>
@@ -84922,6 +86882,14 @@ ment_package ()
         <translation>Bu noktalar çizim düzleminde tutulmuyor</translation>
     </message>
     <message>
+        <source>thread %1 not drawn: the hole&apos;s Ø%2 does not match the thread&apos;s minor diameter Ø%3</source>
+        <translation>%1 dişi çizilmedi: deliğin Ø%2 değeri dişin küçük çapı Ø%3 ile uyuşmuyor</translation>
+    </message>
+    <message>
+        <source>thread %1 not drawn: the shaft&apos;s Ø%2 does not match the thread&apos;s major diameter Ø%3</source>
+        <translation>%1 dişi çizilmedi: milin Ø%2 değeri dişin büyük çapı Ø%3 ile uyuşmuyor</translation>
+    </message>
+    <message>
         <source>thread library command</source>
         <translation>diş kütüphanesi komutu</translation>
     </message>
@@ -85070,8 +87038,20 @@ ment_package ()
         <translation>Yüze projeksiyon için %1: %2</translation>
     </message>
     <message>
+        <source>to project onto faces %1: %2</source>
+        <translation>%1 yüzlerine izdüşüm almak için: %2</translation>
+    </message>
+    <message>
+        <source>to project onto faces: %1</source>
+        <translation>yüzlere izdüşüm almak için: %1</translation>
+    </message>
+    <message>
         <source>to project onto the face: %1</source>
         <translation>Yüze projeksiyon: %1</translation>
+    </message>
+    <message>
+        <source>to project onto the faces: %1</source>
+        <translation>belirtilen yüzlere izdüşüm almak için: %1</translation>
     </message>
     <message>
         <source>to wrap onto a face, the sketch plane must be parallel to the cone&apos;s axis</source>
@@ -85276,6 +87256,14 @@ ment_package ()
     <message>
         <source>torus section diameter</source>
         <translation>torus kesimi çapı</translation>
+    </message>
+    <message>
+        <source>total area</source>
+        <translation>toplam alan</translation>
+    </message>
+    <message>
+        <source>total length</source>
+        <translation>toplam uzunluk</translation>
     </message>
     <message>
         <source>touch over a face</source>
@@ -85548,6 +87536,10 @@ ment_package ()
     <message>
         <source>two walls of the sheet pass through each other: a sheet cannot be ripped there</source>
         <translation>İki duvar birbirinden geçiyor. Bir duvar kırılamaz.</translation>
+    </message>
+    <message>
+        <source>two-sided: its second angle on the other side of the parting line</source>
+        <translation>iki taraflı: ikinci açısı ayrım çizgisinin öbür tarafında</translation>
     </message>
     <message>
         <source>two-sided: its second angle on the other side of the plane</source>
@@ -86458,6 +88450,22 @@ ment_package ()
         <translation>Topluluk onu nerede kurtardı?</translation>
     </message>
     <message>
+        <source>where two edges cross is a point a linear or an ordinate dimension measures from</source>
+        <translation>iki kenarın kesiştiği yer, doğrusal ya da koordinat ölçüsünün ölçtüğü bir noktadır</translation>
+    </message>
+    <message>
+        <source>where two edges cross is picked by the two edges alone</source>
+        <translation>iki kenarın kesiştiği yeri yalnızca bu iki kenar belirler</translation>
+    </message>
+    <message>
+        <source>where two edges cross is picked by two different edges</source>
+        <translation>iki kenarın kesiştiği yeri iki farklı kenar belirler</translation>
+    </message>
+    <message>
+        <source>where two edges cross is picked by two edges</source>
+        <translation>iki kenarın kesiştiği yeri iki kenar belirler</translation>
+    </message>
+    <message>
         <source>where walls of the sheet meet without a bend, a rip would shorten a formed bend that a hole or cut-out across it splits; the conversion cannot end such a bend at a rip</source>
         <translation>sacın duvarlarının bükmesiz buluştuğu yerde bir yırtma, üzerinden geçen bir delik veya kesikle bölünmüş biçimli bir bükmeyi kısaltır; dönüştürme böyle bir bükmeyi yırtmada bitiremez</translation>
     </message>
@@ -86476,6 +88484,10 @@ ment_package ()
     <message>
         <source>which side of a cut that reaches the sheet&apos;s edge was taken away could not be told</source>
         <translation>Yaprakların kenarına ulaşan bir kesilin hangi tarafının alındığı söylenemez.</translation>
+    </message>
+    <message>
+        <source>which way one edge crosses the other is 1, -1, or 0 where they touch</source>
+        <translation>bir kenarın diğerini hangi yönde kestiği 1, -1 ya da 0&apos;dır (değdikleri yerde)</translation>
     </message>
     <message>
         <source>wide flange</source>
@@ -86530,6 +88542,10 @@ ment_package ()
         <translation>O gün bir takım yüzler de var ki asıktır.</translation>
     </message>
     <message>
+        <source>with the items suppressed in the file before it built again, a feature that builds without them fails, so it was not tried there</source>
+        <translation>kendinden önceki dosyada bastırılmış öğeler yeniden oluşturulduğunda, onlarsız oluşan bir unsur başarısız olur; bu yüzden orada denenmedi</translation>
+    </message>
+    <message>
         <source>without %1 of its edges (%2); %3</source>
         <translation>Kenarları olmadan %1 (%2); %3</translation>
     </message>
@@ -86542,6 +88558,10 @@ ment_package ()
     <message>
         <source>without a dimension a circle&apos;s radius is a number</source>
         <translation>Boyutsuz bir çemberin yarıçapı bir sayıdır.</translation>
+    </message>
+    <message>
+        <source>without the end control points that had no influence on their shape: %1</source>
+        <translation>şekline etkisi olmayan uç kontrol noktaları olmadan: %1</translation>
     </message>
     <message>
         <source>works on a mesh body and stores a new version of its triangles grouped into faces; a mesh body brought in keeps no face groups, and this kind of step is not decoded</source>

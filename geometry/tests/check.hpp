@@ -89,6 +89,10 @@ void guarded(const char* name, F&& f) {
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   if (seconds >= 1.0) {
     std::printf("%s: %.1f s\n", name, seconds);
+    // Written out at once: a test killed at its time limit then still shows
+    // the times of the parts that ended (stdout into a pipe is buffered,
+    // mitcad#4976).
+    std::fflush(stdout);
   }
 }
 
@@ -176,8 +180,10 @@ void sweeps_tests_4();
 void sweeps_tests_5();
 // Sketch text (P3).
 void text_tests();
-// Lofts with end conditions and rails, curve and surface fitting (P2).
-void skin_tests();
+// Lofts with end conditions and rails, curve and surface fitting (P2), in
+// two parts (mitcad#4858).
+void skin_tests_1();
+void skin_tests_2();
 // Shapes with their names as bytes (P7d).
 void persist_tests();
 // Long operations stopped on request (P7e).

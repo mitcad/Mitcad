@@ -545,6 +545,7 @@ fn the_files_draw_the_pieces_the_sheet_draws() {
         height: 210.0,
         title: "Center marks".to_owned(),
         groups: vec![mark, line],
+        widths: Default::default(),
     };
     // The SVG (and the print): each piece a line in the long-dash dotted
     // pen, none longer than its first dash, so drawn whole.

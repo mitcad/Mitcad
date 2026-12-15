@@ -42,6 +42,7 @@ fn note_sheet(values: &[&str]) -> Sheet {
         height: 297.0,
         title: "도면1".to_owned(),
         groups: vec![group],
+        widths: Default::default(),
     }
 }
 

@@ -913,6 +913,7 @@ QList<PickerPart> LibraryBrowser::tileParts() {
       }
       part.sizes = item.value(QStringLiteral("verified")).toBool() ? tr("Community · Verified") : tr("Community");
       part.previewFile = m_previewFiles.value(itemKey(item));
+      part.previewGeneration = m_previewGenerations.value(part.previewFile);
       part.preview = !part.previewFile.isEmpty();
     } else {
       part = pickerPart(item);
@@ -924,34 +925,47 @@ QList<PickerPart> LibraryBrowser::tileParts() {
   return parts;
 }
 
-void LibraryBrowser::askPreviews() {
+void LibraryBrowser::askPreviews(bool again) {
   if (m_previews == nullptr || !communityOn()) {
     return;
   }
+  int asked = 0;
   for (const QJsonValue& value : std::as_const(m_items)) {
     const QJsonObject item = value.toObject();
     if (str(item, "item") == QLatin1String("cloudcomponent")) {
-      askPreview(item);
+      askPreview(item, again);
+      ++asked;
     }
+  }
+  if (again) {
+    qInfo().noquote() << QStringLiteral("Library browser update: %1 Community picture(s) asked again").arg(asked);
   }
 }
 
-void LibraryBrowser::askPreview(const QJsonObject& item) {
+void LibraryBrowser::askPreview(const QJsonObject& item, bool again) {
   if (m_previews == nullptr || !communityOn()) {
     return;
   }
   const QString service = m_cloud->service();
   const QString key = itemKey(item);
   const QString address = cloudlibrary::previewAddress(service, str(item, "preview_url"));
-  if (address.isEmpty() || m_previewFiles.contains(key)) {
+  if (address.isEmpty() || (!again && m_previewFiles.contains(key))) {
     return;
   }
   const QPointer<LibraryBrowser> self = this;
   const QString path = cloudlibrary::previewPath(LibraryPreviews::folder(), service, str(item, "library"),
                                                  str(item, "version"), str(item, "id"));
-  m_previews->fetch(address, path, QStringLiteral("%1/%2").arg(str(item, "library"), str(item, "id")),
-                    [self, key](const QString& kept) {
-                      if (self == nullptr || kept.isEmpty() || self->m_previewFiles.value(key) == kept) {
+  m_previews->fetch(address, path, QStringLiteral("%1/%2").arg(str(item, "library"), str(item, "id")), again,
+                    [self, key](const QString& kept, bool written) {
+                      if (self == nullptr || kept.isEmpty()) {
+                        return;
+                      }
+                      // A picture written anew (mitcad#4684): its tile and
+                      // the details read it again, not the old one.
+                      if (written) {
+                        ++self->m_previewGenerations[kept];
+                        self->m_previewsWritten = true;
+                      } else if (self->m_previewFiles.value(key) == kept) {
                         return;
                       }
                       self->m_previewFiles.insert(key, kept);
@@ -966,6 +980,16 @@ void LibraryBrowser::askPreview(const QJsonObject& item) {
 
 void LibraryBrowser::showPreviews() {
   m_previewsPending = false;
+  // A picture file written anew (mitcad#4684): the details' document made
+  // anew, as it keeps the pictures it read by their files (a rich-text
+  // label keeps its document through setText; clear() ends it).
+  if (m_previewsWritten) {
+    m_previewsWritten = false;
+    const QString text = m_details->text();
+    m_details->clear();
+    m_details->setText(QString());
+    m_details->setText(text);
+  }
   // The same tiles, group, filters and selection: only the pictures new.
   m_grid->setParts(tileParts());
   const int row = currentIndex();
@@ -1879,6 +1903,9 @@ void LibraryBrowser::updateLibraries() {
   // from; parts already in a design keep theirs.
   const QStringList urls = LibrarySettings::load().enabledUrls();
   qInfo().noquote() << QStringLiteral("Library browser update: %1 enabled source(s)").arg(urls.size());
+  // The listed Community components' pictures asked again (mitcad#4684):
+  // only a changed one is downloaded, and shown at once.
+  askPreviews(true);
   // The Community libraries got (mitcad#4192) are no sources: MitCad Cloud
   // is asked for their versions instead (checkCommunityLibraries).
   bool community = false;

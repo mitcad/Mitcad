@@ -94,3 +94,8 @@ mod mount_dissolve_4578_tests;
 // What a mount's timeline cell holds besides its own features: its
 // component's setup frames, a copy's features (mitcad#4578).
 mod mount_cell_4578_tests;
+// Mount Component's Count and Spacing: the preview of a repeat's copies
+// (mitcad#4606).
+mod mount_repeat_4606_tests;
+// A shaft mounted into a hole by Mount Component (mitcad#4605).
+mod mount_shaft_4605_tests;

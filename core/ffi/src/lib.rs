@@ -1036,7 +1036,9 @@ mod ffi {
     extern "Rust" {
         /// The kernel's time limit in seconds (0: none): a kernel call of
         /// those that may not return (fillets, chamfers, shells and
-        /// offsets, sweeps, lofts, healing: kernel/abandon.rs, mitcad#1922)
+        /// offsets, sweeps, lofts, healing: kernel/abandon.rs,
+        /// mitcad#1922; tapered extrusions are given up on a cancel only,
+        /// mitcad#4673)
         /// that runs longer is given up and the feature fails "the
         /// geometry kernel did not finish within N s".
         /// From MITCAD_KERNEL_TIME_LIMIT, 300 s by default.

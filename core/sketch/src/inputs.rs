@@ -219,8 +219,8 @@ impl DrawnInputs {
                     (
                         "x",
                         DimensionKind::HorizontalDistance {
-                            a: origin,
-                            b: point,
+                            a: Ref::Point(origin),
+                            b: Ref::Point(point),
                             signed: true,
                         },
                     )
@@ -228,8 +228,8 @@ impl DrawnInputs {
                     (
                         "y",
                         DimensionKind::VerticalDistance {
-                            a: origin,
-                            b: point,
+                            a: Ref::Point(origin),
+                            b: Ref::Point(point),
                             signed: true,
                         },
                     )

@@ -6,7 +6,9 @@
 # Rename in the AppKit frontend's Browser and timeline menus (mitcad#1356):
 # the Browser menu's Rename and a double-click on a body name it in the
 # visible AppKit outline's text field, the timeline menu's Rename asks in
-# the timeline's Rename Feature dialog as F2 does, never in the hidden Qt
+# the timeline's Rename Feature dialog as F2 does, and so does a slow
+# second click on the selected timeline cell while a quick double-click
+# edits the feature (mitcad#4576), never in the hidden Qt
 # tree or strip (tools/ui-scripts/native-macos-rename.mitcad-ui). The
 # saved design is checked with mitcad-cli: the body is Holder and the
 # feature Base block. Input is the TestDriver's in-process native input,
@@ -42,6 +44,7 @@ MITCAD_TEST_STEP_MS=70 MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-rename.mi
 ui_expect_log '^Native Browser editor: body:F1\.b0@$' 'the Browser menu edits the AppKit outline row'
 ui_expect_log '^Renamed Body1 to Holder$' 'the body is renamed from its menu'
 ui_expect_log '^Renamed Base to Base block$' 'the feature is renamed from the timeline menu'
+ui_expect_log '^Timeline slow click renames Base block$' 'a slow second click on the timeline cell asks for the name'
 ui_expect_log '^TestDriver: done' 'Rename in the AppKit Browser and timeline menus'
 for problem in 'TestDriver: FAIL' 'Unable to simultaneously satisfy constraints'; do
   ui_expect_no_log "$problem" "no $problem"

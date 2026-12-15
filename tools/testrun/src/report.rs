@@ -27,6 +27,11 @@ pub struct Outcome {
     /// Predicted wall time and memory.
     pub predicted_wall: f64,
     pub predicted_memory: u64,
+    /// The cores it booked on its host (mitcad#4883): its predicted busy
+    /// cores (`profile::Prediction::cores`; a planned corpus test's
+    /// children times their cores, `corpus::child_cores`), which
+    /// `schedule::books_cpu` counts against the host's CPU gate.
+    pub predicted_cores: f64,
     /// Ran in the priority lane (scheduling mode, a failure score of at
     /// least the lane's threshold: `schedule::in_lane`).
     pub lane: bool,
@@ -355,10 +360,13 @@ pub fn render(s: &Summary) -> String {
     out
 }
 
-/// The results as tab-separated rows with a header.
+/// The results as tab-separated rows with a header. `predicted_cores`
+/// (mitcad#4883) is what the test booked on its host, beside `cpu_s /
+/// wall_s`, what it kept busy: a test that goes past its booking shows
+/// there.
 pub fn results_tsv(outcomes: &[Outcome], hosts: bool) -> String {
     let mut out = String::from(
-        "name\tresult\tstart_s\twall_s\tcpu_s\tpeak_mib\tlimit_mib\tpredicted_s\tpredicted_mib\tlane",
+        "name\tresult\tstart_s\twall_s\tcpu_s\tpeak_mib\tlimit_mib\tpredicted_s\tpredicted_mib\tpredicted_cores\tlane",
     );
     out.push_str(if hosts { "\thost\n" } else { "\n" });
     let mib = |bytes: u64| format!("{:.0}", bytes as f64 / MIB);
@@ -366,7 +374,7 @@ pub fn results_tsv(outcomes: &[Outcome], hosts: bool) -> String {
         let limit = o.limit.map(mib).unwrap_or_default();
         let _ = write!(
             out,
-            "{}\t{}\t{:.1}\t{:.1}\t{:.1}\t{}\t{limit}\t{:.1}\t{}\t{}",
+            "{}\t{}\t{:.1}\t{:.1}\t{:.1}\t{}\t{limit}\t{:.1}\t{}\t{:.2}\t{}",
             o.name,
             o.kind.label(),
             o.start,
@@ -375,6 +383,7 @@ pub fn results_tsv(outcomes: &[Outcome], hosts: bool) -> String {
             mib(o.peak),
             o.predicted_wall,
             mib(o.predicted_memory),
+            o.predicted_cores,
             u8::from(o.lane)
         );
         if hosts {
@@ -714,6 +723,40 @@ mod tests {
         assert!(
             !without.contains("Cluster") && !without.contains(" (on "),
             "{without}"
+        );
+    }
+
+    #[test]
+    fn each_row_names_the_cores_its_test_booked() {
+        // mitcad#4883: the booked cores beside the CPU time, so that a test
+        // that keeps more cores busy than it booked shows in the table.
+        let mut outcomes = vec![
+            outcome("cli.one_core", ResultKind::Passed, 0.0, 100.0),
+            outcome("f3d.corpus_designs.2", ResultKind::Passed, 0.0, 100.0),
+        ];
+        outcomes[0].predicted_cores = 1.0;
+        outcomes[1].predicted_cores = 14.0;
+        outcomes[1].cpu = 1500.0;
+        let table = results_tsv(&outcomes, true);
+        let rows: Vec<Vec<&str>> = table.lines().map(|l| l.split('\t').collect()).collect();
+        let column = rows[0]
+            .iter()
+            .position(|c| *c == "predicted_cores")
+            .unwrap();
+        assert_eq!(rows[0][column - 1], "predicted_mib", "{table}");
+        assert_eq!(rows[0][column + 1], "lane", "{table}");
+        assert_eq!(rows[1][column], "1.00", "{table}");
+        assert_eq!(rows[2][column], "14.00", "{table}");
+        assert_eq!(rows[2][4], "1500.0", "{table}");
+        assert!(rows.iter().all(|r| r.len() == 12), "{table}");
+        assert_eq!(
+            results_tsv(&outcomes, false)
+                .lines()
+                .next()
+                .unwrap()
+                .split('\t')
+                .count(),
+            11
         );
     }
 

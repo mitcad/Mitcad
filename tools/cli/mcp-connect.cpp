@@ -38,6 +38,13 @@
 #include <unistd.h>
 #endif
 
+#ifdef Q_OS_MACOS
+#include <QSocketNotifier>
+#include <notify.h>
+
+#include "update/MacUpdateProcess.hpp"
+#endif
+
 #include "mcp/LocalEndpoint.hpp"
 #include "mitcad_bridge/lib.h"
 
@@ -396,9 +403,24 @@ public:
     if (quitEvent != nullptr) {
       quitNotifier = std::make_unique<QWinEventNotifier>(quitEvent);
       QObject::connect(quitNotifier.get(), &QWinEventNotifier::activated, &m_app, [this] {
-        end("MitCad is being updated; the bridge ends so that the update can replace its files "
-            "(reconnect MitCad in the assistant after the update)");
+        endForUpdate();
       });
+    }
+#elif defined(Q_OS_MACOS)
+    const pid_t pid = getpid();
+    const auto started = mitcad::macProcessStart(pid);
+    int quitToken = -1;
+    int quitFd = -1;
+    std::unique_ptr<QSocketNotifier> quitNotifier;
+    if (started &&
+        notify_register_file_descriptor(mitcad::macBridgeQuitName(pid, started).c_str(), &quitFd, 0,
+                                        &quitToken) == NOTIFY_STATUS_OK) {
+      quitNotifier = std::make_unique<QSocketNotifier>(quitFd, QSocketNotifier::Read);
+      QObject::connect(quitNotifier.get(), &QSocketNotifier::activated, &m_app, [this, &quitNotifier] {
+        quitNotifier->setEnabled(false);
+        endForUpdate();
+      });
+      notify_set_state(quitToken, mitcad::macBridgeQuitReady);
     }
 #endif
     std::thread reader(readInput, m_input);
@@ -411,6 +433,11 @@ public:
     quitNotifier.reset();
     if (quitEvent != nullptr) {
       CloseHandle(quitEvent);
+    }
+#elif defined(Q_OS_MACOS)
+    if (quitNotifier) {
+      quitNotifier.reset();
+      notify_cancel(quitToken); // also closes the descriptor
     }
 #endif
     QObject::disconnect(&m_socket, nullptr, &m_app, nullptr);
@@ -443,11 +470,12 @@ private:
     m_app.quit();
   }
 
-#ifdef Q_OS_WIN
-  // Ends the bridge without an error (mitcad#1454): an update asked it to.
-  void end(const char* reason) {
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+  // An update asked the bridge to make way for the new installation.
+  void endForUpdate() {
     if (m_stopping) return;
-    std::cerr << "mitcad-cli mcp: " << reason << '\n';
+    std::cerr << "mitcad-cli mcp: MitCad is being updated; the bridge ends so that the update can replace its files "
+                 "(reconnect MitCad in the assistant after the update)\n";
     m_stopping = true;
     m_app.quit();
   }

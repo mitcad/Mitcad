@@ -23,7 +23,10 @@
 //! A profile's children are the pieces curves inside it split it into:
 //! the regions it selects are then the children's, not its own loop's.
 //! Records can name curves the sketch no longer has (a profile older than
-//! the sketch's last edit).
+//! the sketch's last edit). The stream keeps no geometry of such a curve:
+//! its object was deleted with it, and its ids remain only in the loop
+//! list and in the keys of the item's side face names
+//! ([`super::side_faces`]), which hold ids only (mitcad#4608).
 //!
 //! A sketch whose curves were made again after the profile (linked curves
 //! projected anew, mitcad#4210) gives the new curves new ids; nothing in

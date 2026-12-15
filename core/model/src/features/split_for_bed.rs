@@ -3,14 +3,21 @@
 //! bed"): a body larger than the printer's bed cut into pieces that each
 //! fit it, joined by connectors of MitCad's own design.
 //!
-//! **Where it is cut.** The body's box in its component's coordinates is
-//! split into equal pieces along its axes, as few as fit the bed less the
-//! margin on every side: the pieces print as the body lies (its Z up),
-//! each may lie turned 90° on the bed, and along Z the body is cut only
-//! when it is higher than the bed's height. Positions given by the user
-//! (`cuts`, distances from the body's lowest side) are used as they are; a
-//! piece still larger than the bed warns. The bed is the definition's
-//! (`bed_x`, `bed_y`, `bed_z`) or the design's printer's
+//! **Where it is cut.** The body is laid on the bed by its print
+//! orientation (mitcad#2942, `document/print_bed.rs`): its direction down,
+//! or its print bed face's outward normal, turned straight down (−Z) about
+//! the axis square to both, as the 3D print export turns it; a body
+//! without one lies as the design has it (its −Z down). The box of the
+//! body as it lies is split into equal pieces along its axes, as few as
+//! fit the bed less the margin on every side: each piece may lie turned
+//! 90° on the bed, and along the bed's Z the body is cut only when it is
+//! higher than the bed's height. Positions given by the user (`cuts`,
+//! distances from the body's lowest side along the axes of the body as it
+//! lies) are used as they are; a piece still larger than the bed warns.
+//! The pieces and connector parts are made as the body lies and turned
+//! back into its place in the design; each takes the body's print
+//! orientation as a direction (`document/bed_split.rs`). The bed is the
+//! definition's (`bed_x`, `bed_y`, `bed_z`) or the design's printer's
 //! ([`EvalContext::print_volume`]), else the default plate.
 //!
 //! **Connectors.** Each pair of pieces that meet at a cut gets connectors
@@ -32,13 +39,18 @@
 //! body is cut once at that plane, also when it fits the bed, and joined
 //! by a connector at each of `points` along the plane's normal (`flip`
 //! turns them round); a point without material around its connector is
-//! left out with a warning that marks it, never moved.
+//! left out with a warning that marks it, never moved. The plane is where
+//! the user says in the design, so the body is not laid by its print
+//! orientation for that cut; its pieces and pins still take the body's
+//! orientation as a direction (mitcad#2942, `document/bed_split.rs`).
 
 mod plane;
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
+use std::str::FromStr;
 
+use mitcad_model_base::internal::transform::rotation_between;
 use serde::{Deserialize, Serialize};
 
 use super::finger_joint::polygon;
@@ -48,11 +60,14 @@ use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
     is_false,
 };
+use crate::datum::SurfaceGeometry;
+use crate::document::PrintOrientation;
 use crate::ids::BodyUid;
 use crate::kernel::{BooleanOp, BoundingBox, ExtrudeSpec, Kernel, ToolInput};
 use crate::parameters::ParamId;
 use crate::profile::SketchFrame;
-use crate::transform::{PrimitiveShape, PrimitiveSpec};
+use crate::topo::FaceName;
+use crate::transform::{PrimitiveShape, PrimitiveSpec, Transform};
 
 /// The index of the first connector part's body (`<feature>.b1000`): the
 /// pieces are numbered from 0 below it.
@@ -452,6 +467,83 @@ fn bounds_of<K: Kernel>(kernel: &K, shape: &K::Shape) -> Result<BoundingBox, Str
         .bounding_box(shape)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "the body has no extent to split".to_owned())
+}
+
+/// The turn that lays `body` on the bed by its print orientation
+/// (mitcad#2942): its direction down, or its print bed face's outward
+/// normal in the body as it is before the split, turned straight down
+/// (−Z) about the axis square to both (half a turn about X for straight
+/// up), as the 3D print export turns it. None when the body has no print
+/// orientation or lies so already; a print bed face that is not found as a
+/// plane in `shape` (the body before the split) warns, and the body lies
+/// as the design has it.
+fn laid<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    body: BodyUid,
+    shape: &K::Shape,
+) -> Option<Transform> {
+    let down = match ctx.print_orientation(body)? {
+        PrintOrientation::Down(down) => mitcad_vec3::unit(down)?,
+        PrintOrientation::Face(face) => match face_down(ctx.kernel, shape, &face) {
+            Some(down) => down,
+            None => {
+                ctx.warn(
+                    "the body's print bed face is not found as a planar face before the \
+                     split: the body is split as it lies in the design",
+                );
+                return None;
+            }
+        },
+    };
+    let turn = rotation_between([0.0; 3], down, [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]);
+    (!turn.is_identity()).then_some(turn)
+}
+
+/// The outward normal of a print bed face (by its name as assigned, found
+/// as a renamed face is) in `shape`, a unit vector; None when the face is
+/// not found or not planar (mitcad#2942).
+pub(crate) fn face_down<K: Kernel>(kernel: &K, shape: &K::Shape, face: &str) -> Option<[f64; 3]> {
+    let name = FaceName::from_str(face).ok()?;
+    let found = match super::renamed::find_face(kernel, shape, &name) {
+        Ok(Some(found)) => found,
+        Ok(None) => name,
+        Err(_) => return None,
+    };
+    match kernel.face_geometry(shape, &found).ok()? {
+        SurfaceGeometry::Plane { normal, .. } => mitcad_vec3::unit(normal),
+        _ => None,
+    }
+}
+
+impl<K: Kernel> EvalContext<'_, K> {
+    /// The print orientation a piece or connector part of a Split for the
+    /// print bed takes from the body it split (mitcad#2942): that body's
+    /// direction down, or its print bed face's outward normal in the body
+    /// before the split, as a direction; None for another body, or when the
+    /// split body has none or its face is not found. Read as the split
+    /// body's orientation and its shape before the split, so a result that
+    /// used it is evaluated again when either changes.
+    pub(crate) fn bed_piece_orientation(&mut self, piece: BodyUid) -> Option<PrintOrientation> {
+        let body = self
+            .env
+            .features
+            .iter()
+            .find(|entry| entry.uid == piece.feature)
+            .and_then(|entry| match &entry.def {
+                // (Never its own piece: a body made before it.)
+                super::FeatureDef::SplitForBed(def) if def.body.feature != piece.feature => {
+                    Some(def.body)
+                }
+                _ => None,
+            })?;
+        match self.print_orientation(body)? {
+            PrintOrientation::Down(down) => Some(PrintOrientation::Down(down)),
+            PrintOrientation::Face(face) => {
+                let shape = self.body_before(piece.feature, body)?;
+                face_down(self.kernel, &shape, &face).map(PrintOrientation::Down)
+            }
+        }
+    }
 }
 
 /// The order of the pieces: by the lowest corner of their boxes, along x,
@@ -858,7 +950,17 @@ impl<K: Kernel> Evaluate<K> for SplitForBedDef {
                 ));
             }
         }
-        let shape = ctx.body(self.body)?;
+        // The body as it lies on the bed by its print orientation
+        // (mitcad#2942); the pieces are turned back at the end.
+        let whole = ctx.body(self.body)?;
+        let turn = laid(ctx, self.body, &whole);
+        let shape = match &turn {
+            Some(turn) => ctx
+                .kernel
+                .transform_shape(&whole, turn, None)
+                .map_err(|e| e.to_string())?,
+            None => whole,
+        };
         let bounds = bounds_of(ctx.kernel, &shape)?;
         let size: [f64; 3] = std::array::from_fn(|i| bounds.max[i] - bounds.min[i]);
         let (cuts, counts) = match &settings.cuts {
@@ -975,6 +1077,24 @@ impl<K: Kernel> Evaluate<K> for SplitForBedDef {
             ),
         });
         inform_alike(ctx, &shapes);
+        // Made as the body lies on the bed: turned back into its place
+        // (mitcad#2942).
+        let (shapes, parts) = match &turn {
+            None => (shapes, parts),
+            Some(turn) => {
+                let back = crate::assembly::inverse(turn);
+                let placed = |made: Vec<K::Shape>| -> Result<Vec<K::Shape>, String> {
+                    made.iter()
+                        .map(|s| ctx.kernel.transform_shape(s, &back, None))
+                        .collect::<Result<_, _>>()
+                        .map_err(|e| e.to_string())
+                };
+                (placed(shapes)?, placed(parts)?)
+            }
+        };
+        if turn.is_some() {
+            ctx.inform("Split as the body lies on the bed by its print orientation.");
+        }
         Ok(output_of(ctx, self.body, shapes, parts))
     }
 }

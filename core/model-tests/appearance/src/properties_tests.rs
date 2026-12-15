@@ -575,10 +575,17 @@ fn search_finds_owners_by_their_values() {
     assert!(search(&d.doc, "Other/FireRating").is_empty());
     // Computed values when the search names one.
     let body = d.body.to_string();
-    // The occurrences inherit their component's.
+    // The occurrences inherit their component's; the root's volume is the
+    // total of both occurrences (mitcad#4789).
     assert_eq!(
         search(&d.doc, "Volume > 400 mm^3"),
-        vec![c.clone(), d.first.to_string(), d.second.to_string(), body]
+        vec![
+            ComponentUid::ROOT.to_string(),
+            c.clone(),
+            d.first.to_string(),
+            d.second.to_string(),
+            body
+        ]
     );
     assert!(search(&d.doc, "Volume > 0.001 m^3").is_empty());
     let error = d

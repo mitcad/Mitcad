@@ -2,8 +2,10 @@
 #include "blend.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -16,6 +18,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomAPI_IntCS.hxx>
+#include <GeomAPI_Interpolate.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomConvert.hxx>
@@ -31,6 +34,7 @@
 #include <Geom_SurfaceOfRevolution.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
+#include <NCollection_HArray1.hxx>
 #include <Precision.hxx>
 #include <ShapeBuild_ReShape.hxx>
 #include <ShapeFix_Edge.hxx>
@@ -246,9 +250,12 @@ occ::handle<Geom_BSplineCurve> section_curve(const gp_Dir& across, const gp_Pnt&
   const gp_Pnt corner = mid(a.Translated(gp_Vec(ta.tangent) * s), b.Translated(gp_Vec(tb.tangent) * u));
   if (!kind.curvature) {
     // The circular arc inscribed in the angle has the middle weight
-    // sin(phi / 2); stretched along the legs it is the conic.
+    // sin(phi / 2); stretched along the legs it is the conic. The tangency
+    // weight of a tangent set scales it (mitcad#4862): the weighted
+    // roundings stored in `.f3d` designs are this conic, its middle weight
+    // the weight times sin(phi / 2) in each section across the edge.
     const double phi = gp_Vec(corner, a).Angle(gp_Vec(corner, b));
-    return bezier({a, corner, b}, {1.0, std::sin(phi / 2), 1.0});
+    return bezier({a, corner, b}, {1.0, kind.weight * std::sin(phi / 2), 1.0});
   }
   const double weight = std::clamp(kind.weight, 0.1, 2.0);
   if (kind.two_span) {
@@ -790,6 +797,671 @@ ShapePtr blend_bevels(const std::string& feature, const Shape& body, const Shape
   }
   FaceNamer namer(replaced);
   namer.carry(*reshape.History(), chamfered);
+  namer.finish();
+  if (!BRepCheck_Analyzer(namer.result(), true, true).IsValid()) {
+    require_valid(namer.result(), "fillet"); // throws with the problem
+  }
+  return namer.shape();
+}
+
+namespace {
+
+// How far a walked blend's contact line may lie from its face (mm): the
+// walk's approximation.
+constexpr double kOnFace = 1.0e-3;
+// Points on the intersection of two blend surfaces: so many along it, and
+// more where the curve through them strays from the surfaces by more than
+// kMeetFit (mm).
+constexpr int kMeetPoints = 32;
+constexpr int kMoreMeetPoints = 96;
+constexpr double kMeetFit = 1.0e-5;
+// How closely a point common to the blend surfaces lies on each (mm).
+constexpr double kOnSurfaces = 1.0e-6;
+
+// The refusal of a weighted fillet of an edge, `why`: the edge painted,
+// named for agents only.
+std::string unsupported_weighted(const Shape& body, int edge, const std::string& why) {
+  const std::string& name = body.edge_name(edge);
+  return edge_error(name, "unsupported: a fillet with a tangency weight other than 1 of an edge" + why,
+                    "unsupported: a fillet with a tangency weight other than 1 of " + name + why);
+}
+
+// A walked blend's surface: the B-spline its walk approximated, its u
+// across from one contact line to the other and v along the walk (as the
+// geometry kernel stores walked rolling ball blends); null for others.
+occ::handle<Geom_BSplineSurface> walked_surface(const TopoDS_Face& face) {
+  occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  while (const occ::handle<Geom_RectangularTrimmedSurface> trimmed =
+             occ::down_cast<Geom_RectangularTrimmedSurface>(surface)) {
+    surface = trimmed->BasisSurface();
+  }
+  return occ::down_cast<Geom_BSplineSurface>(surface);
+}
+
+double distance_to(const occ::handle<Geom_Surface>& surface, const gp_Pnt& point) {
+  GeomAPI_ProjectPointOnSurf projection(point, surface);
+  return projection.NbPoints() == 0 ? 1.0e300 : projection.LowerDistance();
+}
+
+// The parameter of a curve's point nearest to `point` between `first` and
+// `last` (its ends included) and how far it is.
+std::pair<double, double> nearest_on(const occ::handle<Geom_Curve>& curve, double first, double last,
+                                     const gp_Pnt& point) {
+  double best = first;
+  double distance = curve->Value(first).Distance(point);
+  if (curve->Value(last).Distance(point) < distance) {
+    best = last;
+    distance = curve->Value(last).Distance(point);
+  }
+  GeomAPI_ProjectPointOnCurve projection(point, curve, first, last);
+  if (projection.NbPoints() > 0 && projection.LowerDistance() < distance) {
+    best = projection.LowerDistanceParameter();
+    distance = projection.LowerDistance();
+  }
+  return {best, distance};
+}
+
+// Repeated projections onto one surface.
+class Projector {
+public:
+  explicit Projector(const occ::handle<Geom_Surface>& surface) : m_surface(surface) {
+    double u0 = 0.0;
+    double u1 = 0.0;
+    double v0 = 0.0;
+    double v1 = 0.0;
+    surface->Bounds(u0, u1, v0, v1);
+    m_projection.Init(surface, u0, u1, v0, v1);
+  }
+
+  // A face's surface, within the face's parameters widened by a quarter of
+  // their span each way (a period at most where the surface is periodic).
+  explicit Projector(const TopoDS_Face& face) : m_surface(BRep_Tool::Surface(face)) {
+    if (m_surface.IsNull()) {
+      throw std::runtime_error("a face a fillet's blend is cut by has no surface");
+    }
+    double u0 = 0.0;
+    double u1 = 0.0;
+    double v0 = 0.0;
+    double v1 = 0.0;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    const double du = 0.25 * (u1 - u0) + 1.0e-3;
+    const double dv = 0.25 * (v1 - v0) + 1.0e-3;
+    u0 -= du;
+    u1 += du;
+    v0 -= dv;
+    v1 += dv;
+    if (m_surface->IsUPeriodic() && u1 - u0 > m_surface->UPeriod()) {
+      u1 = u0 + m_surface->UPeriod();
+    }
+    if (m_surface->IsVPeriodic() && v1 - v0 > m_surface->VPeriod()) {
+      v1 = v0 + m_surface->VPeriod();
+    }
+    m_projection.Init(m_surface, u0, u1, v0, v1);
+  }
+
+  // The surface's point nearest to `point` and its normal there.
+  std::pair<gp_Pnt, gp_Dir> foot(const gp_Pnt& point) {
+    m_projection.Perform(point);
+    if (m_projection.NbPoints() == 0) {
+      throw std::runtime_error("a point does not project onto a fillet's blend surface");
+    }
+    double u = 0.0;
+    double v = 0.0;
+    m_projection.LowerDistanceParameters(u, v);
+    GeomLProp_SLProps props(m_surface, u, v, 1, Precision::Confusion());
+    if (!props.IsNormalDefined()) {
+      throw std::runtime_error("a fillet's blend surface has no normal where blends meet");
+    }
+    return {props.Value(), props.Normal()};
+  }
+
+  double distance(const gp_Pnt& point) { return foot(point).first.Distance(point); }
+
+private:
+  occ::handle<Geom_Surface> m_surface;
+  GeomAPI_ProjectPointOnSurf m_projection;
+};
+
+// The point common to three planes, each through a point with a unit
+// normal; none where they nearly share a line.
+std::optional<gp_Pnt> on_planes(const std::array<gp_Pnt, 3>& points, const std::array<gp_Vec, 3>& normals) {
+  const double det = normals[0].Dot(normals[1].Crossed(normals[2]));
+  if (std::abs(det) < 1.0e-12) {
+    return std::nullopt;
+  }
+  const double d0 = normals[0].Dot(gp_Vec(points[0].XYZ()));
+  const double d1 = normals[1].Dot(gp_Vec(points[1].XYZ()));
+  const double d2 = normals[2].Dot(gp_Vec(points[2].XYZ()));
+  const gp_Vec y = (normals[1].Crossed(normals[2]) * d0 + normals[2].Crossed(normals[0]) * d1 +
+                    normals[0].Crossed(normals[1]) * d2) /
+                   det;
+  return gp_Pnt(y.XYZ());
+}
+
+// The point on the surfaces (three, or two and `plane`) near `start`:
+// Newton's steps over their tangent planes, each at most `reach` long.
+gp_Pnt common_point(const std::vector<Projector*>& surfaces, const std::optional<gp_Pln>& plane, gp_Pnt x,
+                    double reach) {
+  constexpr int kSteps = 60;
+  for (int step = 0; step < kSteps; ++step) {
+    std::array<gp_Pnt, 3> points;
+    std::array<gp_Vec, 3> normals;
+    for (std::size_t i = 0; i < surfaces.size() && i < 3; ++i) {
+      const auto [p, n] = surfaces[i]->foot(x);
+      points[i] = p;
+      normals[i] = gp_Vec(n);
+    }
+    if (plane) {
+      points[2] = plane->Location();
+      normals[2] = gp_Vec(plane->Axis().Direction());
+    }
+    const std::optional<gp_Pnt> y = on_planes(points, normals);
+    if (!y) {
+      throw std::runtime_error("fillet blends meet tangentially where they are cut by one another");
+    }
+    const double moved = x.Distance(*y);
+    x = moved > reach ? x.Translated(gp_Vec(x, *y) * (reach / moved)) : *y;
+    if (moved < 0.01 * kOnSurfaces) {
+      break;
+    }
+  }
+  for (Projector* surface : surfaces) {
+    if (surface->distance(x) > kOnSurfaces) {
+      throw std::runtime_error("fillet blends do not meet where they are cut by one another");
+    }
+  }
+  return x;
+}
+
+// The intersection of two blend surfaces from `from` to `to` (points of
+// both): points in planes across the chord between them, found from the
+// rolling ball blends' edge `old` (forward, from its first vertex to its
+// last, which `from` and `to` take the place of), with `count` points, and
+// how far the curve through them strays from the surfaces.
+std::pair<occ::handle<Geom_BSplineCurve>, double> meet_curve(Projector& one, Projector& two, const gp_Pnt& from,
+                                                             const gp_Pnt& to, const TopoDS_Edge& old, int count) {
+  double first = 0.0;
+  double last = 0.0;
+  const occ::handle<Geom_Curve> before = BRep_Tool::Curve(old, first, last);
+  if (before.IsNull()) {
+    throw std::runtime_error("an edge between fillet blends has no curve");
+  }
+  const gp_Vec chord(from, to);
+  const double length = chord.Magnitude();
+  if (length < Precision::Confusion()) {
+    throw std::runtime_error("fillet blends meet in an edge of no length");
+  }
+  const gp_Pnt old_from = before->Value(first);
+  const gp_Vec old_chord(old_from, before->Value(last));
+  std::vector<gp_Pnt> points{from};
+  for (int k = 1; k < count; ++k) {
+    const double s = static_cast<double>(k) / count;
+    const gp_Pnt on_chord = from.Translated(chord * s);
+    const gp_Vec offset(old_from.Translated(old_chord * s), before->Value(first + (last - first) * s));
+    const gp_Pln plane(on_chord, gp_Dir(chord));
+    points.push_back(common_point({&one, &two}, plane, on_chord.Translated(offset), 0.25 * length));
+  }
+  points.push_back(to);
+  const int n = static_cast<int>(points.size());
+  occ::handle<NCollection_HArray1<gp_Pnt>> poles = new NCollection_HArray1<gp_Pnt>(1, n);
+  occ::handle<NCollection_HArray1<double>> at = new NCollection_HArray1<double>(1, n);
+  double run = 0.0;
+  for (int i = 0; i < n; ++i) {
+    if (i > 0) {
+      const double step = points[static_cast<std::size_t>(i)].Distance(points[static_cast<std::size_t>(i) - 1]);
+      if (step < Precision::Confusion()) {
+        throw std::runtime_error("an edge between fillet blends folds back");
+      }
+      run += step;
+    }
+    poles->SetValue(i + 1, points[static_cast<std::size_t>(i)]);
+    at->SetValue(i + 1, run);
+  }
+  GeomAPI_Interpolate interpolate(poles, at, false, Precision::Confusion());
+  interpolate.Perform();
+  if (!interpolate.IsDone()) {
+    throw std::runtime_error("an edge between fillet blends could not be made");
+  }
+  const occ::handle<Geom_BSplineCurve> curve = interpolate.Curve();
+  double strays = 0.0;
+  for (int i = 1; i < n; ++i) {
+    const gp_Pnt middle = curve->Value((at->Value(i) + at->Value(i + 1)) / 2);
+    strays = std::max({strays, one.distance(middle), two.distance(middle)});
+  }
+  return {curve, strays};
+}
+
+} // namespace
+
+ShapePtr reweight_blends(const std::string& feature, const Shape& body, const Shape& rolled,
+                         const std::map<std::string, BlendSection>& sections) {
+  // A rolling ball blend face to give the conic cross-sections.
+  struct Stripe {
+    int face = -1; // of the rolled body
+    int edge = -1; // the rounded edge of the body
+    BlendSection kind;
+    occ::handle<Geom_BSplineSurface> walked;
+    int face_a = -1; // the faces the contact lines lie on (rolled body)
+    int face_b = -1;
+    std::vector<int> meets; // edges shared with another blend
+    std::vector<int> ends;  // edges on the faces the blend ends on
+    occ::handle<Geom_Curve> guide_a; // the contact lines: the walked surface's u isolines
+    occ::handle<Geom_Curve> guide_b;
+    double ua = 0.0;
+    double ub = 0.0;
+    double v0 = 0.0; // the walked surface's v range
+    double v1 = 0.0;
+    double middle = 0.0; // the middle of the face's v range
+    occ::handle<Geom_Surface> surface; // the new one
+  };
+  const std::string prefix = feature + ":fillet(";
+  std::vector<Stripe> stripes;
+  std::map<int, std::size_t> stripe_of_face;
+  for (int f = 0; f < rolled.face_count(); ++f) {
+    for (const std::string& name : rolled.face_names(f)) {
+      const std::optional<std::string> edge_name = bevelled_edge(name, prefix);
+      const auto kind = edge_name ? sections.find(*edge_name) : sections.end();
+      if (kind == sections.end()) {
+        continue;
+      }
+      const std::vector<int> edges = body.find_edges(*edge_name);
+      if (edges.size() != 1) {
+        throw std::runtime_error(edge_error(*edge_name, "a fillet's blend has no edge it rounds",
+                                            "a fillet's blend has no edge " + *edge_name));
+      }
+      Stripe stripe;
+      stripe.face = f;
+      stripe.edge = edges.front();
+      stripe.kind = kind->second;
+      if (stripe.kind.curvature) {
+        throw std::invalid_argument(unsupported_fillet(body, stripe.edge, " whose blends meet one another"));
+      }
+      stripe.walked = walked_surface(rolled.face(f));
+      if (stripe.walked.IsNull()) {
+        throw std::invalid_argument(unsupported_weighted(body, stripe.edge, " whose rounding is not a walked blend"));
+      }
+      for (const Stripe& other : stripes) {
+        if (other.edge == stripe.edge) {
+          throw std::invalid_argument(
+              unsupported_weighted(body, stripe.edge, " whose rounding is split into several faces"));
+        }
+      }
+      stripe_of_face[f] = stripes.size();
+      stripes.push_back(stripe);
+      break;
+    }
+  }
+  if (stripes.empty()) {
+    throw std::runtime_error("a fillet has no blends to give their cross-sections");
+  }
+
+  // What bounds each blend.
+  for (Stripe& stripe : stripes) {
+    const std::array<int, 2> sides = body.edge_faces(stripe.edge);
+    if (sides[0] < 0 || sides[1] < 0 || sides[0] == sides[1]) {
+      throw std::invalid_argument(unsupported_weighted(body, stripe.edge, ", which does not lie between two faces"));
+    }
+    std::set<int> seen;
+    for (TopExp_Explorer it(rolled.face(stripe.face), TopAbs_EDGE); it.More(); it.Next()) {
+      const int edge = rolled.edge_index(it.Current());
+      if (!seen.insert(edge).second) {
+        continue;
+      }
+      const std::array<int, 2> faces = rolled.edge_faces(edge);
+      const int other = faces[0] == stripe.face ? faces[1] : faces[0];
+      if (other < 0) {
+        throw std::runtime_error("a fillet's blend has a free edge");
+      }
+      if (other == stripe.face) {
+        throw std::invalid_argument(unsupported_weighted(body, stripe.edge, " around a closed edge whose blends meet "
+                                                                            "one another"));
+      }
+      if (stripe_of_face.count(other) > 0) {
+        stripe.meets.push_back(edge);
+        continue;
+      }
+      const NameList& names = rolled.face_names(other);
+      const bool on_a = shares_name(names, body.face_names(sides[0]));
+      const bool on_b = shares_name(names, body.face_names(sides[1]));
+      if (on_a && !on_b) {
+        stripe.face_a = stripe.face_a < 0 ? other : stripe.face_a;
+      } else if (on_b && !on_a) {
+        stripe.face_b = stripe.face_b < 0 ? other : stripe.face_b;
+      } else {
+        stripe.ends.push_back(edge);
+      }
+    }
+    if (stripe.face_a < 0 || stripe.face_b < 0) {
+      throw std::invalid_argument(unsupported_weighted(body, stripe.edge, " whose blend does not run along both faces"));
+    }
+  }
+
+  // Each blend's walk: its contact lines (the walked surface's sides at u's
+  // ends) and the middle of its face along them.
+  for (Stripe& stripe : stripes) {
+    double u0 = 0.0;
+    double u1 = 0.0;
+    stripe.walked->Bounds(u0, u1, stripe.v0, stripe.v1);
+    double fu0 = 0.0;
+    double fu1 = 0.0;
+    double fv0 = 0.0;
+    double fv1 = 0.0;
+    BRepTools::UVBounds(rolled.face(stripe.face), fu0, fu1, fv0, fv1);
+    stripe.middle = (fv0 + fv1) / 2;
+    const occ::handle<Geom_Surface> surface_a = BRep_Tool::Surface(rolled.face(stripe.face_a));
+    const occ::handle<Geom_Surface> surface_b = BRep_Tool::Surface(rolled.face(stripe.face_b));
+    const bool first_on_a = distance_to(surface_a, stripe.walked->Value(u0, stripe.middle)) <
+                            distance_to(surface_a, stripe.walked->Value(u1, stripe.middle));
+    stripe.ua = first_on_a ? u0 : u1;
+    stripe.ub = first_on_a ? u1 : u0;
+    if (distance_to(surface_a, stripe.walked->Value(stripe.ua, stripe.middle)) > kOnFace ||
+        distance_to(surface_b, stripe.walked->Value(stripe.ub, stripe.middle)) > kOnFace) {
+      throw std::invalid_argument(
+          unsupported_weighted(body, stripe.edge, " whose rounding's contact lines are not its surface's sides"));
+    }
+    stripe.guide_a = stripe.walked->UIso(stripe.ua);
+    stripe.guide_b = stripe.walked->UIso(stripe.ub);
+  }
+  // Which of a blend's contact lines a vertex lies on (0: A, 1: B) and
+  // where along it; none where it lies on neither.
+  const auto on_contact = [](const Stripe& stripe,
+                             const TopoDS_Vertex& vertex) -> std::optional<std::pair<int, double>> {
+    const gp_Pnt point = BRep_Tool::Pnt(vertex);
+    const double reach = std::max(kOnFace, BRep_Tool::Tolerance(vertex));
+    const std::pair<double, double> a = nearest_on(stripe.guide_a, stripe.v0, stripe.v1, point);
+    const std::pair<double, double> b = nearest_on(stripe.guide_b, stripe.v0, stripe.v1, point);
+    if (a.second <= reach && a.second <= b.second) {
+      return std::make_pair(0, a.first);
+    }
+    if (b.second <= reach) {
+      return std::make_pair(1, b.first);
+    }
+    return std::nullopt;
+  };
+
+  // Each blend's conic surface across its walk. An edge of the blend from
+  // one contact line to the other ends it: the conic there, in the plane of
+  // the flat face it ends on, or across the walk where two blends of one
+  // chain join. Its other edges cut it (where another blend or a face
+  // across its walk takes over, as where three blends meet past a tip they
+  // consume): they become the intersections of the new surfaces there.
+  std::map<int, TopoDS_Edge> replacements;
+  std::set<int> cuts;
+  ShapeBuild_ReShape reshape;
+  for (Stripe& stripe : stripes) {
+    throw_if_cancelled();
+    const TopoDS_Face& face_a = rolled.face(stripe.face_a);
+    const TopoDS_Face& face_b = rolled.face(stripe.face_b);
+    const occ::handle<Geom_Curve>& guide_a = stripe.guide_a;
+    const occ::handle<Geom_Curve>& guide_b = stripe.guide_b;
+    // The normal of the plane through a section's contact points and the
+    // walk's middle at v.
+    const auto across_at = [&stripe](const gp_Pnt& a, const gp_Pnt& b, double v) {
+      const gp_Vec across = gp_Vec(a, b).Crossed(gp_Vec(a, stripe.walked->Value((stripe.ua + stripe.ub) / 2, v)));
+      if (across.Magnitude() < 1.0e-12) {
+        throw std::runtime_error("a fillet's rolling ball section has no width");
+      }
+      return gp_Dir(across);
+    };
+    const auto iso_section = [&](double v) {
+      const gp_Pnt a = guide_a->Value(v);
+      const gp_Pnt b = guide_b->Value(v);
+      return section_curve(across_at(a, b, v), a, face_a, b, face_b, stripe.kind);
+    };
+    double lo_a = stripe.v0;
+    double lo_b = stripe.v0;
+    double hi_a = stripe.v1;
+    double hi_b = stripe.v1;
+    occ::handle<Geom_BSplineCurve> low;
+    occ::handle<Geom_BSplineCurve> high;
+    std::vector<int> bounds = stripe.meets;
+    bounds.insert(bounds.end(), stripe.ends.begin(), stripe.ends.end());
+    for (int end : bounds) {
+      const std::array<int, 2> faces = rolled.edge_faces(end);
+      const int other = faces[0] == stripe.face ? faces[1] : faces[0];
+      const bool joint = stripe_of_face.count(other) > 0;
+      const TopoDS_Edge edge = TopoDS::Edge(rolled.edge(end).Oriented(TopAbs_FORWARD));
+      TopoDS_Vertex vertex1;
+      TopoDS_Vertex vertex2;
+      TopExp::Vertices(edge, vertex1, vertex2);
+      const std::optional<std::pair<int, double>> on1 = on_contact(stripe, vertex1);
+      const std::optional<std::pair<int, double>> on2 = on_contact(stripe, vertex2);
+      const std::optional<gp_Pln> plane = joint ? std::nullopt : face_plane(rolled.face(other));
+      if (!on1 || !on2 || on1->first == on2->first || (!joint && !plane)) {
+        cuts.insert(end);
+        continue;
+      }
+      const bool first_is_a = on1->first == 0;
+      const double va = first_is_a ? on1->second : on2->second;
+      const double vb = first_is_a ? on2->second : on1->second;
+      const bool at_low = va + vb < 2 * stripe.middle;
+      if (at_low ? !low.IsNull() : !high.IsNull()) {
+        throw std::invalid_argument(unsupported_weighted(body, stripe.edge, " whose blend has more than two ends"));
+      }
+      const gp_Pnt a = guide_a->Value(va);
+      const gp_Pnt b = guide_b->Value(vb);
+      const occ::handle<Geom_BSplineCurve> section = section_curve(
+          plane ? plane->Axis().Direction() : across_at(a, b, (va + vb) / 2), a, face_a, b, face_b, stripe.kind);
+      (at_low ? low : high) = section;
+      (at_low ? lo_a : hi_a) = va;
+      (at_low ? lo_b : hi_b) = vb;
+      if (replacements.count(end) > 0) {
+        continue; // a joint the other blend's conic took
+      }
+      // The edge takes the conic, from its first vertex.
+      occ::handle<Geom_BSplineCurve> along_edge = occ::down_cast<Geom_BSplineCurve>(section->Copy());
+      if (!first_is_a) {
+        along_edge->Reverse();
+      }
+      BRep_Builder builder;
+      for (const auto& [vertex, point] :
+           {std::make_pair(vertex1, along_edge->StartPoint()), std::make_pair(vertex2, along_edge->EndPoint())}) {
+        const double off = BRep_Tool::Pnt(vertex).Distance(point);
+        if (off > BRep_Tool::Tolerance(vertex)) {
+          builder.UpdateVertex(vertex, 1.01 * off);
+        }
+      }
+      BRepBuilderAPI_MakeEdge made(along_edge, vertex1, vertex2);
+      if (!made.IsDone()) {
+        throw std::runtime_error("a fillet's end could not take the conic");
+      }
+      replacements[end] = made.Edge();
+      if (!joint) {
+        reshape.Replace(edge, made.Edge().Oriented(TopAbs_FORWARD));
+      }
+    }
+    const double inner_lo = std::max(lo_a, lo_b);
+    const double inner_hi = std::min(hi_a, hi_b);
+    if (!(inner_hi > inner_lo)) {
+      throw std::invalid_argument(unsupported_weighted(body, stripe.edge, " whose blend is too short for its conics"));
+    }
+    const double turn = turning(guide_a, inner_lo, inner_hi);
+    const int count =
+        std::clamp(static_cast<int>(std::ceil(turn / kTurnPerSection)), kInnerSections, kMostSections);
+    std::vector<occ::handle<Geom_Curve>> profiles;
+    profiles.push_back(low.IsNull() ? occ::handle<Geom_Curve>(iso_section(stripe.v0)) : occ::handle<Geom_Curve>(low));
+    for (int k = 1; k <= count; ++k) {
+      profiles.push_back(iso_section(inner_lo + (inner_hi - inner_lo) * k / (count + 1)));
+    }
+    profiles.push_back(high.IsNull() ? occ::handle<Geom_Curve>(iso_section(stripe.v1))
+                                     : occ::handle<Geom_Curve>(high));
+    const auto trimmed = [](const occ::handle<Geom_Curve>& guide, double from, double to) {
+      return occ::handle<Geom_Curve>(GeomConvert::CurveToBSplineCurve(new Geom_TrimmedCurve(guide, from, to)));
+    };
+    stripe.surface = blend_surface(profiles, {trimmed(guide_a, lo_a, hi_a), trimmed(guide_b, lo_b, hi_b)});
+  }
+
+  // The new surfaces, and those of the faces that cut a blend.
+  std::map<int, std::unique_ptr<Projector>> projectors;
+  const auto projector = [&](int face) -> Projector& {
+    auto found = projectors.find(face);
+    if (found == projectors.end()) {
+      const auto stripe = stripe_of_face.find(face);
+      found = projectors
+                  .emplace(face, stripe == stripe_of_face.end()
+                                     ? std::make_unique<Projector>(rolled.face(face))
+                                     : std::make_unique<Projector>(stripes[stripe->second].surface))
+                  .first;
+    }
+    return *found->second;
+  };
+  // Where the cuts end off the contact lines (where three blends meet, or
+  // blends and a face across them): the common point of the surfaces there,
+  // from the rolling ball's. Where they end on a contact line (the contact
+  // lines crossing, or reaching a face) the new surfaces pass as the old.
+  std::map<int, TopoDS_Vertex> moved; // vertices of the rolled body
+  std::set<int> stays;
+  for (int cut : cuts) {
+    const std::array<int, 2> faces = rolled.edge_faces(cut);
+    const int blend = stripe_of_face.count(faces[0]) > 0 ? faces[0] : faces[1];
+    const int rounded = stripes[stripe_of_face.at(blend)].edge;
+    TopoDS_Vertex ends[2];
+    TopExp::Vertices(rolled.edge(cut), ends[0], ends[1]);
+    for (const TopoDS_Vertex& end : ends) {
+      const int vertex = rolled.vertex_index(end);
+      if (vertex < 0) {
+        throw std::runtime_error("a fillet's blend ends at a vertex the body does not have");
+      }
+      if (moved.count(vertex) > 0 || stays.count(vertex) > 0) {
+        continue;
+      }
+      const std::vector<int>& around = rolled.vertex_faces(vertex);
+      bool contact = false;
+      for (int face : around) {
+        const auto found = stripe_of_face.find(face);
+        contact = contact || (found != stripe_of_face.end() && on_contact(stripes[found->second], end).has_value());
+      }
+      if (contact) {
+        stays.insert(vertex);
+        continue;
+      }
+      if (around.size() != 3) {
+        throw std::invalid_argument(
+            unsupported_weighted(body, rounded, " whose blend is cut at a corner of other than three faces"));
+      }
+      std::vector<Projector*> three;
+      for (int face : around) {
+        three.push_back(&projector(face));
+      }
+      const gp_Pnt point = common_point(three, std::nullopt, BRep_Tool::Pnt(end), 1.0);
+      TopoDS_Vertex vertex_new;
+      BRep_Builder().MakeVertex(vertex_new, point, kMeetFit);
+      moved[vertex] = vertex_new;
+    }
+  }
+  // The cuts: the intersections of the new surfaces, or of a new surface
+  // and the face across it.
+  std::vector<TopoDS_Edge> rebuilt;
+  for (int cut : cuts) {
+    const std::array<int, 2> faces = rolled.edge_faces(cut);
+    Projector& one = projector(faces[0]);
+    Projector& two = projector(faces[1]);
+    const TopoDS_Edge old = TopoDS::Edge(rolled.edge(cut).Oriented(TopAbs_FORWARD));
+    TopoDS_Vertex ends[2];
+    TopExp::Vertices(old, ends[0], ends[1]);
+    TopoDS_Vertex now[2];
+    for (int i = 0; i < 2; ++i) {
+      const auto found = moved.find(rolled.vertex_index(ends[i]));
+      now[i] = found == moved.end() ? ends[i] : found->second;
+    }
+    const gp_Pnt from = BRep_Tool::Pnt(now[0]);
+    const gp_Pnt to = BRep_Tool::Pnt(now[1]);
+    std::pair<occ::handle<Geom_BSplineCurve>, double> made = meet_curve(one, two, from, to, old, kMeetPoints);
+    if (made.second > kMeetFit) {
+      made = meet_curve(one, two, from, to, old, kMoreMeetPoints);
+    }
+    const occ::handle<Geom_BSplineCurve>& curve = made.first;
+    BRep_Builder builder;
+    TopoDS_Edge edge;
+    builder.MakeEdge(edge, curve, std::max(made.second, Precision::Confusion()));
+    builder.Add(edge, now[0].Oriented(TopAbs_FORWARD));
+    builder.Add(edge, now[1].Oriented(TopAbs_REVERSED));
+    builder.Range(edge, curve->FirstParameter(), curve->LastParameter());
+    replacements[cut] = edge;
+    rebuilt.push_back(edge);
+    if (stripe_of_face.count(faces[0]) == 0 || stripe_of_face.count(faces[1]) == 0) {
+      reshape.Replace(old, edge);
+    }
+  }
+  // The other faces' edges through a moved vertex (between two faces that
+  // cut a blend): their curves, to the vertex where it moved.
+  for (int e = 0; e < rolled.edge_count() && !moved.empty(); ++e) {
+    if (replacements.count(e) > 0) {
+      continue;
+    }
+    const TopoDS_Edge old = TopoDS::Edge(rolled.edge(e).Oriented(TopAbs_FORWARD));
+    TopoDS_Vertex ends[2];
+    TopExp::Vertices(old, ends[0], ends[1]);
+    const auto found0 = moved.find(rolled.vertex_index(ends[0]));
+    const auto found1 = moved.find(rolled.vertex_index(ends[1]));
+    if (found0 == moved.end() && found1 == moved.end()) {
+      continue;
+    }
+    const std::array<int, 2> faces = rolled.edge_faces(e);
+    if (stripe_of_face.count(faces[0]) > 0 || stripe_of_face.count(faces[1]) > 0) {
+      throw std::runtime_error("a fillet's contact line ends where its blend is cut");
+    }
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(old, first, last);
+    if (curve.IsNull()) {
+      throw std::runtime_error("an edge that cuts a fillet's blend has no curve");
+    }
+    TopoDS_Vertex now[2] = {found0 == moved.end() ? ends[0] : found0->second,
+                            found1 == moved.end() ? ends[1] : found1->second};
+    double at[2] = {first, last};
+    for (int i = 0; i < 2; ++i) {
+      if (now[i].IsSame(ends[i])) {
+        continue;
+      }
+      const gp_Pnt point = BRep_Tool::Pnt(now[i]);
+      GeomAPI_ProjectPointOnCurve projection(point, curve);
+      std::optional<double> best;
+      double distance = 0.0;
+      for (int k = 1; k <= projection.NbPoints(); ++k) {
+        double t = projection.Parameter(k);
+        if (curve->IsPeriodic()) {
+          const double period = curve->Period();
+          t += period * std::round((at[i] - t) / period);
+        }
+        if (!best || std::abs(t - at[i]) < std::abs(*best - at[i])) {
+          best = t;
+          distance = projection.Distance(k);
+        }
+      }
+      if (!best || distance > kOnFace) {
+        throw std::runtime_error("a face that cuts a fillet's blend does not reach where the blends meet");
+      }
+      if (distance > BRep_Tool::Tolerance(now[i])) {
+        BRep_Builder().UpdateVertex(now[i], 1.01 * distance);
+      }
+      at[i] = *best;
+    }
+    BRepBuilderAPI_MakeEdge made(curve, now[0], now[1], at[0], at[1]);
+    if (!made.IsDone()) {
+      throw std::runtime_error("a face that cuts a fillet's blend could not reach where the blends meet");
+    }
+    replacements[e] = made.Edge();
+    rebuilt.push_back(made.Edge());
+    reshape.Replace(old, made.Edge().Oriented(TopAbs_FORWARD));
+  }
+  for (Stripe& stripe : stripes) {
+    reshape.Replace(rolled.face(stripe.face), blend_face(stripe.surface, rolled.face(stripe.face), rolled, replacements));
+  }
+  const TopoDS_Shape replaced = reshape.Apply(rolled.occt());
+  ShapeFix_Edge fix;
+  for (TopExp_Explorer face(replaced, TopAbs_FACE); face.More(); face.Next()) {
+    for (TopExp_Explorer edge(face.Current(), TopAbs_EDGE); edge.More(); edge.Next()) {
+      fix.FixAddPCurve(TopoDS::Edge(edge.Current()), TopoDS::Face(face.Current()), false, kFit);
+    }
+  }
+  // The rebuilt edges' tolerances for their pcurves on the faces that cut
+  // the blends.
+  for (const TopoDS_Edge& edge : rebuilt) {
+    fix.FixSameParameter(edge);
+  }
+  FaceNamer namer(replaced);
+  namer.carry(*reshape.History(), rolled);
   namer.finish();
   if (!BRepCheck_Analyzer(namer.result(), true, true).IsValid()) {
     require_valid(namer.result(), "fillet"); // throws with the problem

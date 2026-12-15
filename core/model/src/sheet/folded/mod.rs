@@ -78,6 +78,9 @@ mod flange_sizes;
 // One side where a flange's trim continues the outline in a line
 // (mitcad#3877).
 mod sides;
+// How a Fold's bend meets the material past an end of its line
+// (mitcad#4595).
+mod fold_ends;
 
 use super::*;
 use crate::features::sheet::SheetRulesDef;

@@ -398,7 +398,7 @@ fn handles_a_spline_does_not_have_are_refused() {
     let e = refused(ConstraintKind::HandleHorizontal {
         handle: handle(line, p[0], HandleSide::After),
     });
-    assert!(e.contains("expected fitted_spline"), "{e}");
+    assert!(e.contains("is not a fit point spline"), "{e}");
     // The two sides of a fit point share one tangent.
     let e = refused(ConstraintKind::HandleEqual {
         a: handle(c, p[1], HandleSide::Before),
@@ -415,5 +415,5 @@ fn handles_a_spline_does_not_have_are_refused() {
         handle: handle(c, p[1], HandleSide::After),
         to: HandleTo::Line(c),
     });
-    assert!(e.contains("expected line"), "{e}");
+    assert!(e.contains("is not a line"), "{e}");
 }

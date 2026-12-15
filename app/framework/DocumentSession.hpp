@@ -17,6 +17,7 @@
 #include <QPointer>
 #include <QString>
 #include <QTimer>
+#include <QVector>
 
 #include "DisplayMeshes.hpp"
 #include "MacroRecorder.hpp"
@@ -99,6 +100,9 @@ public:
     // sketch panel of the SKETCH tab, which the sketch's context menu
     // offers as Repeat; kept apart from lastCommand, the model's.
     QString lastSketchCommand;
+    // The drawing tool started last (mitcad#4632): a command of the DRAWING
+    // or CUT SHEET tab, which Repeat starts while a drawing is open.
+    QString lastDrawingCommand;
     // By command id: the panel's settings of its last new feature's OK,
     // which Repeat starts from (mitcad#1686).
     QHash<QString, PanelSettings> repeatSettings;
@@ -156,6 +160,12 @@ public:
   const State& state() const { return m_state; }
   Snapshot snapshot() const;
   bool busy() const { return m_job != nullptr; }
+  // The job running is queriesAsync's, which gives way to any use of the
+  // document (the selection card's reads, mitcad#4944).
+  bool readsGiveWay() const;
+  // A job holds the model that does not give way at once: busy, except
+  // while only readsGiveWay's job runs (a window's modelBusy).
+  bool holdsModel() const { return busy() && !readsGiveWay(); }
   bool asynchronousJob() const { return m_async != nullptr; }
   ModelWorker& worker() const { return *m_worker; }
   ModelJob* activeJob() const { return m_job; }
@@ -226,6 +236,19 @@ public:
   using QueryRead = std::function<void(const QJsonValue& answer)>;
   bool queryAsync(const QString& label, const QJsonObject& request, QueryRead read, QObject* context,
                   Completion completion);
+  // Several reads as one such job (the selection card's measurements,
+  // mitcad#4944): `read` gets each request's answer on the worker with its
+  // index, in order, or the model's refusal of it as `error` (the job goes
+  // on with the next). The job gives way as queryAsync's does: a cancelled
+  // result then, after the reads `read` was given. As queryAsync otherwise,
+  // except that it gives way to anything (readsGiveWay): a window's
+  // modelBusy does not count it, and every use of the document stops it
+  // first (idleDocument, runJob, startAsync, runtimeCommandAsync,
+  // clearPreview, markSaved), so a pick's measurements never hold up what
+  // comes after the pick.
+  using QueriesRead = std::function<void(int index, const QJsonValue& answer, const QString& error)>;
+  bool queriesAsync(const QString& label, const QVector<QJsonObject>& requests, QueriesRead read, QObject* context,
+                    Completion completion);
   // Such a job gives way to what the UI thread must do at once while it
   // runs (a window beside Send to Slicer's panel that changes or reads the
   // design, mitcad#1121): cancelled and waited for, its end handled now

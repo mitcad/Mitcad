@@ -109,6 +109,7 @@ format and, for the `.f3d` import, per topic:
 | [docs/f3d-components.md](docs/f3d-components.md) | Components, components of other documents, derived designs, joints, assembly relationships, items without a translation. |
 | [docs/f3d-sheet-metal.md](docs/f3d-sheet-metal.md) | Sheet metal. |
 | [docs/f3d-appearances.md](docs/f3d-appearances.md) | Appearances and materials, designs with many face appearances, light bulbs. |
+| [docs/f3d-final-bodies.md](docs/f3d-final-bodies.md) | The final bodies against the stored ones: the designs whose replayed bodies differ, where each difference starts on the timeline, its cause and ticket, and how the designs test's rows record them (mitcad#4794). |
 | [docs/f3d-learning.md](docs/f3d-learning.md) | Learning the undecoded inputs: the learning dump and the input decoding audits. |
 | [docs/f3d-undecoded.md](docs/f3d-undecoded.md) | What the file does not settle yet, the published format descriptions against the decoder and against the ASM B-rep reader (mitcad_private#198: unknown faces kept, exact helices, analytic blends and extrusions, offset surfaces; what the test files hold of them, compared before and after). |
 | [docs/rounding-specs.md](docs/rounding-specs.md) | The rounding specs of the `.f3d` corpora (every fillet and chamfer the kernel fails on, with its input body): where they are kept, the generator, running them again. |
@@ -202,8 +203,9 @@ mitcad-cli import-f3d part.f3d --time-limit 300 --report report.json
   usual (half of `item_seconds`: 30 s). An item that gives its state that
   way hangs on that time (a path pattern of 372 copies, 18 s by itself in
   a debug build, took 31 s beside the corpus step), so a debug build,
-  about three times slower, gives its slowdown: the ctest
-  `f3d.corpus_designs` passes its `SLOWER` (3 in a debug build, 1
+  about three times slower, gives its slowdown: the ctests
+  `f3d.corpus_designs.1` to `.8` (the designs in eight parts by their known-good check
+  times, mitcad#4782) pass their `SLOWER` (3 in a debug build, 1
   otherwise; `tools/cli/f3d-designs.cmake`, its designs' expectations one
   row file each in `tools/cli/f3d-designs/`, mitcad#4252,
   [the row files](../../docs/development.md#the-f3d-designs-row-files)),

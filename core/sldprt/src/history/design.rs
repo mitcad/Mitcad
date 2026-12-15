@@ -76,12 +76,51 @@ pub struct Design {
     /// one not translated is left out of the history rather than keeping
     /// it from being replayed.
     pub suppressed: Vec<String>,
+    /// The pictures placed in sketches (`moSketchBitmap_c`), which the
+    /// history leaves out.
+    pub pictures: usize,
 }
 
 impl Design {
     /// Whether every modelling feature was translated and there is one.
     pub fn replayable(&self) -> bool {
         self.last_modelling_item.is_some()
+            && self
+                .features
+                .iter()
+                .filter(|f| f.kind != Kind::Sketch)
+                .all(|f| f.translated || self.suppressed.contains(&f.name))
+    }
+
+    /// Whether the history holds sketches and no feature that makes or
+    /// changes a body, each of its other features (construction planes)
+    /// translated: a layout part, whose sketches are the whole design
+    /// (mitcad#2930: parts of a drawn outline or a traced picture, which
+    /// keep no body).
+    /// Every sketch must be read whole, each with a curve, and the part
+    /// hold no picture: nothing else checks them (a part with bodies
+    /// shows a sketch's gaps in its bodies).
+    pub fn sketches_only(&self) -> bool {
+        let sketches: Vec<&Value> = self.dump["timeline"]["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|i| i["objectType"] == "Sketch")
+            .collect();
+        self.last_modelling_item.is_none()
+            && self.modelling_items() == 0
+            && self.pictures == 0
+            && !sketches.is_empty()
+            && sketches.iter().all(|s| {
+                s["detail"]["curves"]
+                    .as_array()
+                    .is_some_and(|c| !c.is_empty())
+            })
+            && self
+                .features
+                .iter()
+                .filter(|f| f.kind == Kind::Sketch)
+                .all(|f| f.translated && f.notes.is_empty())
             && self
                 .features
                 .iter()
@@ -1037,6 +1076,7 @@ fn pattern_inputs(
     span_end: usize,
     made: &MadeById,
     faces: &[super::faces::StoredFace],
+    listed: &[i64],
 ) -> Result<Vec<Value>, String> {
     let mut seeds: Vec<&Made> = Vec::new();
     for id in pattern_seed_ids(stream, node, span_end, made, faces) {
@@ -1046,6 +1086,16 @@ fn pattern_inputs(
             // Not a modelling feature read before it.
             None => {}
         }
+    }
+    // No face id tells them (a pattern suppressed in the file made no
+    // face): the features its list of object references names
+    // ([`listed_features`]).
+    if seeds.is_empty() {
+        seeds = made
+            .values()
+            .flatten()
+            .filter(|m| listed.contains(&m.index))
+            .collect();
     }
     if seeds.is_empty() {
         return Err("the features it copies were not found".to_owned());
@@ -1066,6 +1116,40 @@ fn pattern_inputs(
                     "timeline_index": m.index})))
         })
         .collect())
+}
+
+/// The timeline items of the features a pattern's data in
+/// `stream[from..to]` lists as object references, as a mirror's
+/// (`mirror::copied`, [`mirror_detail`]): a class tag, a u16 count, the
+/// features' object indices, the tag with a count of 0, each index tied to
+/// a feature as a mirror's are *(the private corpus: two turned parts'
+/// circular patterns of a cut, suppressed in the file, listing the cut's
+/// own index)*. Empty where the list is not read or a feature is not
+/// told or not translated.
+fn listed_features(
+    stream: &[u8],
+    nodes: &[Node],
+    items: &[usize],
+    placed: &[(usize, Option<i64>)],
+    from: usize,
+    to: usize,
+) -> Vec<i64> {
+    let Some((seeds, _)) = mirror::copied(stream, from, to) else {
+        return Vec::new();
+    };
+    let known = own_indices(stream, nodes, items);
+    let candidates: Vec<mirror::Candidate<Option<i64>>> = placed
+        .iter()
+        .map(|&(order, item)| mirror::Candidate {
+            order,
+            index: known.iter().find(|(o, _)| *o == order).map(|(_, v)| *v),
+            item,
+        })
+        .collect();
+    mirror::features(&seeds, &known, &candidates)
+        .ok()
+        .and_then(|found| found.into_iter().collect::<Option<Vec<i64>>>())
+        .unwrap_or_default()
 }
 
 /// The features whose faces the stored faces a feature `id` made copy: a
@@ -2258,20 +2342,41 @@ fn placement_3d(
 }
 
 /// Whether a node's name is one of a hole's sizes (`Thru Hole Dia.`,
-/// `C'Bore Depth`, `Near C'Sink Angle`, …), which follow its sketches.
+/// `C'Bore Depth`, `Near C'Sink Angle`, …, and a Russian part's `Диаметр
+/// сквозного отверстия`, `Глубина сквозного отверстия`), which follow its
+/// sketches (mitcad#4797: a Russian part's second hole took the cut's
+/// sketch after its sizes as its own, and the cut had none).
 fn hole_size(name: &str) -> bool {
     ["Dia.", "Depth", "Angle"]
         .iter()
         .any(|end| name.ends_with(end))
+        || archive::russian_parameter(name)
+}
+
+/// A hole size's name as the sizes are read ([`hole_detail`]): a Russian
+/// part's default name as the English one it stands for, any other as it
+/// is (mitcad#4797: the three through holes of a Russian sheet metal part
+/// had no diameter read).
+fn hole_size_name(name: &str) -> &str {
+    match name {
+        "Диаметр сквозного отверстия" => "Thru Hole Dia.",
+        "Глубина сквозного отверстия" => "Thru Hole Depth",
+        other => other,
+    }
 }
 
 /// A hole's size parameters by their names (`Hole Dia.`, `C'Bore Depth`,
-/// …), metres or radians.
+/// …, [`hole_size_name`]), metres or radians.
 fn hole_parameters(stream: &[u8], nodes: &[Node]) -> Vec<(String, f64)> {
     nodes
         .iter()
         .filter(|n| subordinate(n) && !n.is_dimension_name())
-        .filter_map(|n| Some((n.name.clone(), archive::dimension_value(stream, n)?)))
+        .filter_map(|n| {
+            Some((
+                hole_size_name(&n.name).to_owned(),
+                archive::dimension_value(stream, n)?,
+            ))
+        })
         .collect()
 }
 
@@ -4448,12 +4553,14 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
         if class == "moSketchPattern_c" || default_pattern("Sketch-Pattern") {
             let copies = pattern::stored_copies(node.id, &stored.faces);
             let result = if solid_made {
-                pattern_inputs(stream, node, span_end, &made, &stored.faces).and_then(|inputs| {
-                    let mut detail = pattern::at_points(&copies)?;
-                    detail["inputEntities"] = json!(inputs);
-                    detail["patternEntityType"] = json!("FeaturesPatternType");
-                    Ok(detail)
-                })
+                pattern_inputs(stream, node, span_end, &made, &stored.faces, &[]).and_then(
+                    |inputs| {
+                        let mut detail = pattern::at_points(&copies)?;
+                        detail["inputEntities"] = json!(inputs);
+                        detail["patternEntityType"] = json!("FeaturesPatternType");
+                        Ok(detail)
+                    },
+                )
             } else {
                 Err("there is no body to copy".to_owned())
             };
@@ -4520,65 +4627,70 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
             // Its copies in the stored bodies, which settle the way its
             // directions go.
             let copies = pattern::stored_copies(node.id, &stored.faces);
+            let listed = listed_features(stream, &nodes, &items, &placed, node.end, span_end);
             let result = if solid_made {
-                pattern_inputs(stream, node, span_end, &made, &stored.faces).and_then(|inputs| {
-                    let mut detail = if linear {
-                        pattern::linear(stream, node, span_end, &dims, &copies)
-                    } else {
-                        pattern::circular(stream, node, span_end, &dims, &copies)
-                    }?;
-                    if !linear && copies_first_body(&timeline, &inputs) {
-                        detail["_combine_copies"] = json!(true);
-                    }
-                    // A pattern of holes: its copies' walls on the stored
-                    // bodies, where each copy has one (mitcad#2929).
-                    let hole_axis = |r: &Value| -> Option<[f64; 3]> {
-                        let item =
-                            timeline.get(usize::try_from(r["timeline_index"].as_i64()?).ok()?)?;
-                        (item["objectType"] == "HoleFeature")
-                            .then(|| {
-                                serde_json::from_value(item["detail"]["_ipt_direction"].clone())
-                                    .ok()
+                pattern_inputs(stream, node, span_end, &made, &stored.faces, &listed).and_then(
+                    |inputs| {
+                        let mut detail = if linear {
+                            pattern::linear(stream, node, span_end, &dims, &copies)
+                        } else {
+                            pattern::circular(stream, node, span_end, &dims, &copies)
+                        }?;
+                        if !linear && copies_first_body(&timeline, &inputs) {
+                            detail["_combine_copies"] = json!(true);
+                        }
+                        // A pattern of holes: its copies' walls on the stored
+                        // bodies, where each copy has one (mitcad#2929).
+                        let hole_axis = |r: &Value| -> Option<[f64; 3]> {
+                            let item = timeline
+                                .get(usize::try_from(r["timeline_index"].as_i64()?).ok()?)?;
+                            (item["objectType"] == "HoleFeature")
+                                .then(|| {
+                                    serde_json::from_value(item["detail"]["_ipt_direction"].clone())
+                                        .ok()
+                                })
+                                .flatten()
+                        };
+                        let axes: Option<Vec<[f64; 3]>> = inputs.iter().map(hole_axis).collect();
+                        let places: Vec<&Vec<i64>> =
+                            copies.iter().fold(Vec::new(), |mut seen, c| {
+                                if !seen.contains(&&c.place) {
+                                    seen.push(&c.place);
+                                }
+                                seen
+                            });
+                        if let Some(along) = axes.as_deref().and_then(<[_]>::first)
+                            && let Some(walls) =
+                                hole_walls(&stored.faces, node.id, *along, &[], 0.0)
+                            && !places.is_empty()
+                            && walls.len() >= places.len()
+                        {
+                            detail["_cut_wall_points"] = json!(walls);
+                        }
+                        detail["inputEntities"] = json!(inputs);
+                        detail["patternEntityType"] = json!("FeaturesPatternType");
+                        // A pattern of some of a hole's cylinders copies those
+                        // faces (`pattern::copied_cylinders`).
+                        let hole = match &inputs[..] {
+                            [only] if only["objectType"] == "HoleFeature" => {
+                                only["timeline_index"].as_i64()
+                            }
+                            _ => None,
+                        };
+                        let seed = hole.and_then(|index| {
+                            made.iter().find_map(|(id, m)| {
+                                m.as_ref().filter(|m| m.index == index).map(|_| *id)
                             })
-                            .flatten()
-                    };
-                    let axes: Option<Vec<[f64; 3]>> = inputs.iter().map(hole_axis).collect();
-                    let places: Vec<&Vec<i64>> = copies.iter().fold(Vec::new(), |mut seen, c| {
-                        if !seen.contains(&&c.place) {
-                            seen.push(&c.place);
+                        });
+                        if let Some(faces) =
+                            seed.and_then(|s| pattern::copied_cylinders(node.id, s, &stored.faces))
+                        {
+                            detail["inputEntities"] = json!(faces);
+                            detail["patternEntityType"] = json!("FacesPatternType");
                         }
-                        seen
-                    });
-                    if let Some(along) = axes.as_deref().and_then(<[_]>::first)
-                        && let Some(walls) = hole_walls(&stored.faces, node.id, *along, &[], 0.0)
-                        && !places.is_empty()
-                        && walls.len() >= places.len()
-                    {
-                        detail["_cut_wall_points"] = json!(walls);
-                    }
-                    detail["inputEntities"] = json!(inputs);
-                    detail["patternEntityType"] = json!("FeaturesPatternType");
-                    // A pattern of some of a hole's cylinders copies those
-                    // faces (`pattern::copied_cylinders`).
-                    let hole = match &inputs[..] {
-                        [only] if only["objectType"] == "HoleFeature" => {
-                            only["timeline_index"].as_i64()
-                        }
-                        _ => None,
-                    };
-                    let seed = hole.and_then(|index| {
-                        made.iter().find_map(|(id, m)| {
-                            m.as_ref().filter(|m| m.index == index).map(|_| *id)
-                        })
-                    });
-                    if let Some(faces) =
-                        seed.and_then(|s| pattern::copied_cylinders(node.id, s, &stored.faces))
-                    {
-                        detail["inputEntities"] = json!(faces);
-                        detail["patternEntityType"] = json!("FacesPatternType");
-                    }
-                    Ok(detail)
-                })
+                        Ok(detail)
+                    },
+                )
             } else {
                 Err("there is no body to copy".to_owned())
             };
@@ -5195,6 +5307,10 @@ pub fn design_with(stream: &[u8], label: &str, stored: &StoredFaces) -> Design {
         last_modelling_item: last_modelling,
         base_item,
         suppressed: suppressed_names,
+        pictures: nodes
+            .iter()
+            .filter(|n| n.class.as_deref() == Some("moSketchBitmap_c"))
+            .count(),
     }
 }
 
@@ -5838,6 +5954,63 @@ mod standalone_points_tests {
         };
         let points: Vec<&Point> = standalone_points(&s).collect();
         assert_eq!(points, vec![&p(0.01, 0.0), &p(0.02, 0.01)]);
+    }
+}
+
+#[cfg(test)]
+mod sketches_only_tests {
+    use super::{Design, Feature, Kind};
+    use serde_json::json;
+
+    fn layout(curves: usize, notes: Vec<String>, pictures: usize, extra: Option<Kind>) -> Design {
+        let curves: Vec<_> = (0..curves)
+            .map(|k| json!({"id": format!("c{k}")}))
+            .collect();
+        let mut items =
+            vec![json!({"index": 0, "objectType": "Sketch", "detail": {"curves": curves}})];
+        let mut features = vec![Feature {
+            name: "Sketch1".to_owned(),
+            kind: Kind::Sketch,
+            translated: true,
+            notes,
+        }];
+        if let Some(kind) = extra {
+            items.push(json!({"index": 1, "objectType": "ExtrudeFeature"}));
+            features.push(Feature {
+                name: "Boss-Extrude1".to_owned(),
+                kind,
+                translated: true,
+                notes: Vec::new(),
+            });
+        }
+        Design {
+            dump: json!({"timeline": {"items": items}}),
+            features,
+            last_modelling_item: None,
+            base_item: None,
+            suppressed: Vec::new(),
+            pictures,
+        }
+    }
+
+    /// A part whose history is one sketch read whole is a layout part; not
+    /// with a sketch's entities left out, an empty sketch, a picture or a
+    /// feature that makes a body.
+    #[test]
+    fn a_history_of_whole_sketches_only() {
+        assert!(layout(3, Vec::new(), 0, None).sketches_only());
+        assert!(
+            !layout(
+                3,
+                vec!["2 of its entities are not read".to_owned()],
+                0,
+                None
+            )
+            .sketches_only()
+        );
+        assert!(!layout(0, Vec::new(), 0, None).sketches_only());
+        assert!(!layout(3, Vec::new(), 1, None).sketches_only());
+        assert!(!layout(3, Vec::new(), 0, Some(Kind::Extrude)).sketches_only());
     }
 }
 

@@ -401,6 +401,12 @@ struct LiveServer::State {
         client.socket->abort();
       } else {
         client.socket->write(response);
+        // Sent now, not at the event loop's next pass: a call that starts
+        // a frame (ui_navigate's motion) would otherwise hold its reply
+        // until that frame is drawn, and a frame slower than ui_navigate's
+        // 100 ms timeout ended the motion before the client's next call
+        // could come (mitcad#4717).
+        client.socket->flush();
       }
     }
   }

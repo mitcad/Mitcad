@@ -2,6 +2,7 @@
 #include "SettingsWindow.hpp"
 
 #include <algorithm>
+#include <vector>
 
 #include <QCloseEvent>
 #include <QDebug>
@@ -23,6 +24,7 @@
 #include <QVBoxLayout>
 #include <QVariant>
 
+#include "PreferencesPageLayout.hpp"
 #include "Theme.hpp"
 #include "UiSizes.hpp"
 
@@ -204,6 +206,9 @@ SettingsWindow::SettingsWindow(QWidget* parent, Selector selector) : QWidget(par
 
 void SettingsWindow::addPane(const QString& title, const QIcon& icon, QWidget* page) {
   page->setProperty("nativePaneTitle", title);
+  // A pane in a scroll area of its own, limited by setMostHeight (fitPanes);
+  // by its pane's index. dynamic_cast: the class has no Q_OBJECT.
+  m_paneScrolls.push_back(dynamic_cast<PreferencesPageScroll*>(page));
   if (m_list != nullptr) {
     m_list->addItem(title);
     // As wide as its entries with a search's count ("Display (12)",
@@ -273,6 +278,44 @@ void SettingsWindow::showEvent(QShowEvent* event) {
   // platform's font) were not the final ones.
   layout()->invalidate();
   layout()->activate();
+  fitPanes();
+}
+
+void SettingsWindow::fitPanes() {
+  if (m_mostHeight <= 0) {
+    return;
+  }
+  // The panes in a scroll area of their own (PreferencesPageScroll), at
+  // their own heights first; the tallest shown to measure what the window
+  // needs besides its pane (the margins, the footer, a page list taller
+  // than a short pane).
+  std::vector<PreferencesPageScroll*> scrolls;
+  int tallest = -1;
+  int tallestHeight = -1;
+  for (int i = 0; i < int(m_paneScrolls.size()); ++i) {
+    PreferencesPageScroll* scroll = m_paneScrolls[std::size_t(i)];
+    if (scroll == nullptr) {
+      continue;
+    }
+    scroll->setMostHeight(QWIDGETSIZE_MAX);
+    scrolls.push_back(scroll);
+    const int height = scroll->sizeHint().height();
+    if (height > tallestHeight) {
+      tallestHeight = height;
+      tallest = i;
+    }
+  }
+  if (scrolls.empty()) {
+    return;
+  }
+  const int shown = currentPane();
+  showPane(tallest);
+  const PreferencesPageScroll* measured = m_paneScrolls[std::size_t(tallest)];
+  const int around = std::max(0, sizeHint().height() - measured->sizeHint().height());
+  for (PreferencesPageScroll* scroll : scrolls) {
+    scroll->setMostHeight(m_mostHeight - around);
+  }
+  showPane(shown);
 }
 
 QString SettingsWindow::savedNoteText() {

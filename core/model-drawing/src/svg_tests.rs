@@ -17,6 +17,7 @@ fn sheet(items: Vec<Item>) -> Sheet {
         height: 100.0,
         title: "Dashes".to_owned(),
         groups: vec![group],
+        widths: Default::default(),
     }
 }
 

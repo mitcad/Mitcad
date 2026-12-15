@@ -10,6 +10,8 @@
 #      (the feature_curves query: z 20 at its ends).
 #   4. CurveOnFace1 reopened from the timeline: its three points loaded,
 #      the preview again; Cancel.
+#   5. A curve over two faces (mitcad#4640): the front side, then the top
+#      twice; OK adds CurveOnFace2 from the front over the edge.
 # Run by tools/ui-curve-on-face-test.sh (Linux),
 # tools/ui-windows-curve-on-face-test.ps1 (Windows) and
 # tools/ui-macos-curve-on-face-test.sh (macOS).
@@ -68,4 +70,37 @@ wait-idle 30
 mark
 button '^Cancel$'
 wait-idle 30
+
+# 5. Over two faces (mitcad#4640): the front side clicked at (45, 0, 10),
+#    then the top at (35, 10) and (20, 20): two faces, three points, one
+#    curve from the front over the edge onto the top; OK adds CurveOnFace2,
+#    starting on the front (y 0, and z near 10: a click lands within a
+#    pixel, a few tenths of a millimetre, of the point asked for).
+mark
+command surface.curve_on_face
+wait-log '^Command Curve on Face started' 30
+wait-idle 30
+mark
+click-view-point 45,0,10
+wait-log '^Curve on Face: point 1 at ' 20
+wait-idle 30
+mark
+click-view-point 35,10,20
+wait-log '^Curve on Face: point 2 at ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+click-view-point 20,20,20
+wait-log '^Curve on Face: point 3 at ' 20
+wait-log '^Preview Curve on Face: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added curve on 2 faces through 3 points$' 60
+wait-idle 60
+expect-ever '^Construction shown: .*CurveOnFace2' 30
+capture-model-number frontY '{"query":"feature_curves"}' 1.points.0.1
+expect-near ${frontY} 0 1e-6 1e-6
+capture-model-number frontZ '{"query":"feature_curves"}' 1.points.0.2
+expect-near ${frontZ} 10 0 0.5
 expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

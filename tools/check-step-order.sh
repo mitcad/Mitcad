@@ -125,6 +125,18 @@
 #       after each `wait -n` (mitcad#4569): `wait -n` collects one ended job
 #       a pass, and when that was the round's one-second sleep the tests
 #       that had ended stayed counted as running and held the nodes' room
+#   step_order_patch_body FILE
+#       the part of a patch that patch applies: from its first line that
+#       starts with "diff ", "--- " or "Index: " on; the description above
+#       it builds nothing (mitcad#4804)
+#   step_order_files_digest PATH...
+#       an md5sum line for each file under the paths, by path, which the
+#       scoped check's corpus and UI fingerprints are made of (check-all's
+#       files_digest): Python's caches and Markdown documents left out
+#       (mitcad#794: the READMEs, docs/, the OCCT port's README and its patch
+#       tests' documents, which no corpus or UI test reads) and a .patch
+#       file by its step_order_patch_body (mitcad#4804), so that a change of
+#       documents or of a patch's description only selects no UI test
 # Run:
 #   tools/check-step-order.sh --self-test
 #       checks each with its cases and that tools/check-all.sh starts its
@@ -217,6 +229,28 @@ step_order_reap_ended() {
     "$callback" "$pid"
   done
   return 0
+}
+
+step_order_patch_body() {
+  # An extended expression: \| in a basic one is GNU sed's alone, macOS's
+  # sed reads it as a plain | and printed nothing (mitcad#4829).
+  sed -n -E '/^(diff |--- |Index: )/,$p' "$1"
+}
+
+step_order_files_digest() {
+  local file files=() patches=()
+  while IFS= read -r -d '' file; do
+    files+=("$file")
+    case $file in
+      *.patch) patches+=("$(step_order_patch_body "$file" | md5sum | cut -d' ' -f1)  $file") ;;
+    esac
+  done < <(find "$@" -type f -not -path '*/__pycache__/*' -print0 2> /dev/null | grep -zvE '\.md$' | sort -z)
+  [ ${#files[@]} -gt 0 ] || return 0
+  # md5sum's line: 32 digits, two spaces, the path from column 35.
+  printf '%s\0' "${files[@]}" | xargs -0 md5sum |
+    awk 'NR == FNR { if ($0 != "") body[substr($0, 35)] = $0; next }
+      { path = substr($0, 35); print ((path in body) ? body[path] : $0) }' \
+      <(printf '%s\n' ${patches[@]+"${patches[@]}"}) -
 }
 
 # The self-test: its scratch files, overwritten by each run, in the folder
@@ -413,6 +447,88 @@ step_order_self_test() {
   fi
   unset -f step_order_self_test_swept
 
+  # The scoped check's fingerprints (mitcad#794, mitcad#4804): a change of
+  # Markdown only (a README, the OCCT port's README, its patch tests'
+  # document, a new document) or of an OCCT port patch's description only
+  # leaves both the base every UI test depends on (UI_BASE: third_party,
+  # cmake, ...) and a UI test's declared areas as they were, so the test's
+  # fingerprint is one it passed with and it is skipped; a patch's diff or
+  # a build file changes the base (every UI test runs), a source in a
+  # test's declared area that test's areas. GNU md5sum and grep -z, which
+  # the check script uses, are needed; a macOS without them skips the case.
+  local tree patch before after
+  if command -v md5sum > /dev/null 2>&1 && printf 'a\0' | grep -zq a 2> /dev/null; then
+    tree=$dir/digest
+    patch=third_party/vcpkg-ports/opencascade/0001-round-an-edge.patch
+    mkdir -p "$tree/third_party/vcpkg-ports/opencascade" "$tree/third_party/vcpkg-ports/docs" "$tree/cmake" \
+      "$tree/app/sketch/__pycache__" "$tree/tools" || fail "digest: the scratch tree in $tree"
+    # digest path...: the digest of the files' lines under the scratch tree.
+    step_order_self_test_digest() { (cd "$tree" && step_order_files_digest "$@") | md5sum | cut -d' ' -f1; }
+    # patch description added-line: the port patch, its description and
+    # the line its diff adds.
+    step_order_self_test_patch() {
+      printf '%s\n' "$1" '' 'diff --git a/src/Fillet.cxx b/src/Fillet.cxx' '--- a/src/Fillet.cxx' \
+        '+++ b/src/Fillet.cxx' '@@ -1 +1 @@' '-  return 0;' "$2" > "$tree/$patch"
+    }
+    printf '%s\n' '# The port' > "$tree/third_party/vcpkg-ports/README.md"
+    printf '%s\n' '## 0001' 'The patch test.' > "$tree/third_party/vcpkg-ports/docs/opencascade-patch-tests.md"
+    printf '%s\n' '# A case' > "$tree/third_party/vcpkg-ports/docs/a-case.md"
+    step_order_self_test_patch 'Rounds an edge.' '+  return 1;'
+    printf '%s\n' 'set(RENDER ON)' > "$tree/cmake/Ui.cmake"
+    printf '%s\n' 'int sketch() { return 0; }' > "$tree/app/sketch/sketch.cpp"
+    printf '%s\n' '# Sketching' > "$tree/app/sketch/README.md"
+    printf '%s\n' 'cache' > "$tree/app/sketch/__pycache__/helper.pyc"
+    printf '%s\n' '# check-all sources: app/sketch' > "$tree/tools/ui-sketch-test.sh"
+
+    # The lines: the four files that are not documents or caches, the patch
+    # by its diff.
+    out=$(cd "$tree" && step_order_files_digest third_party cmake app tools | cut -c35- | sort | tr '\n' ' ')
+    want=$(printf '%s\n' app/sketch/sketch.cpp cmake/Ui.cmake "$patch" tools/ui-sketch-test.sh | sort | tr '\n' ' ')
+    [ "$out" = "$want" ] || fail "digest: lists \"$out\", not \"$want\""
+    out=$(cd "$tree" && step_order_files_digest third_party | cut -d' ' -f1)
+    want=$(step_order_patch_body "$tree/$patch" | md5sum | cut -d' ' -f1)
+    [ "$out" = "$want" ] || fail "digest: the patch's line is not its diff's digest ($out, $want)"
+    [ "$(step_order_patch_body "$tree/$patch" | head -n 1)" = 'diff --git a/src/Fillet.cxx b/src/Fillet.cxx' ] ||
+      fail "patch body: does not start at the diff's first line"
+
+    # Markdown only: neither the base nor the test's areas change.
+    before="$(step_order_self_test_digest third_party cmake) $(step_order_self_test_digest tools/ui-sketch-test.sh app/sketch)"
+    printf '%s\n' '# The port' 'Its patches.' > "$tree/third_party/vcpkg-ports/README.md"
+    printf '%s\n' '## 0001' 'The patch test, run so.' > "$tree/third_party/vcpkg-ports/docs/opencascade-patch-tests.md"
+    printf '%s\n' '# A case' 'Its steps.' > "$tree/third_party/vcpkg-ports/docs/a-case.md"
+    printf '%s\n' '# Another case' > "$tree/third_party/vcpkg-ports/docs/another-case.md"
+    printf '%s\n' '# Sketching' 'Its tools.' > "$tree/app/sketch/README.md"
+    printf '%s\n' 'cache 2' > "$tree/app/sketch/__pycache__/helper.pyc"
+    after="$(step_order_self_test_digest third_party cmake) $(step_order_self_test_digest tools/ui-sketch-test.sh app/sketch)"
+    [ "$after" = "$before" ] || fail "digest: a change of Markdown only selects UI tests"
+
+    # A patch's description only: the base stays.
+    before=$(step_order_self_test_digest third_party cmake)
+    step_order_self_test_patch 'Rounds an edge, and its corner (the case of the report).' '+  return 1;'
+    after=$(step_order_self_test_digest third_party cmake)
+    [ "$after" = "$before" ] || fail "digest: a change of a patch's description only selects every UI test"
+
+    # A patch's diff: the base changes.
+    step_order_self_test_patch 'Rounds an edge, and its corner (the case of the report).' '+  return 2;'
+    after=$(step_order_self_test_digest third_party cmake)
+    [ "$after" != "$before" ] || fail "digest: a change of a patch's diff selects no UI test"
+
+    # A build file: the base changes, the test's areas stay.
+    before="$(step_order_self_test_digest third_party cmake) $(step_order_self_test_digest tools/ui-sketch-test.sh app/sketch)"
+    printf '%s\n' 'set(RENDER OFF)' > "$tree/cmake/Ui.cmake"
+    after="$(step_order_self_test_digest third_party cmake) $(step_order_self_test_digest tools/ui-sketch-test.sh app/sketch)"
+    [ "${after% *}" != "${before% *}" ] || fail "digest: a change of a build file selects no UI test"
+    [ "${after#* }" = "${before#* }" ] || fail "digest: a build file changes a test's declared areas"
+
+    # A source in the test's declared area: its areas change, the base stays.
+    before=$after
+    printf '%s\n' 'int sketch() { return 1; }' > "$tree/app/sketch/sketch.cpp"
+    after="$(step_order_self_test_digest third_party cmake) $(step_order_self_test_digest tools/ui-sketch-test.sh app/sketch)"
+    [ "${after#* }" != "${before#* }" ] || fail "digest: a change of a declared source selects not its UI test"
+    [ "${after% *}" = "${before% *}" ] || fail "digest: a declared source changes the base of every UI test"
+    unset -f step_order_self_test_digest step_order_self_test_patch
+  fi
+
   # The check script decides by these and starts its steps in this order.
   check="$(dirname "${BASH_SOURCE[0]}")/check-all.sh"
   # line text: the number of the first line holding the text.
@@ -431,7 +547,9 @@ step_order_self_test() {
     'per=$(step_order_early_job_mib "${MITCAD_CARGO_JOB_MIB:-}")' \
     'jobs=$(cargo_jobs_default "${RESERVE_MIB:-0}" "$per")' \
     'step_order_build_failed "$BUILD_PHASE"' 'step_order_build_gate "$BUILD_PHASE"' \
-    'step_order_kill_tree "$pid"' 'step_order_reap_ended ui_ended "${!UI_PIDS[@]}"'; do
+    'step_order_kill_tree "$pid"' 'step_order_reap_ended ui_ended "${!UI_PIDS[@]}"' \
+    'files_digest() { step_order_files_digest "$@"; }' 'files_digest "${UI_BASE[@]}" | ui_base_files' \
+    '"$(step_order_patch_body "$patch" | md5sum | cut -d'; do
     grep -qF -e "$want" "$check" || fail "check-all.sh does not use $want"
   done
   local early build beside normal ui_plan_after ui_call queued with_build running defined
@@ -470,10 +588,13 @@ step_order_self_test() {
   fi
   # The ctest step's own crates' test build after the group beside
   # (mitcad#3025): the runner is told the group's state before it starts,
-  # and ctest -j waits for the group's end before it runs.
+  # and ctest -j waits for the group's end before it runs. The runner's run
+  # is test_step's command line (`runner=(...)`), not the corpus step's
+  # question of its memory need before it (`--memory-need`, a dry run,
+  # mitcad#4759), which starts no test.
   local told runner_run waits fallback_run
   told=$(line 'beside+=(--built-beside-phase "$CARGO_PHASE")')
-  runner_run=$(line '"$TESTRUN_BIN" --build "$BUILD" --schedule')
+  runner_run=$(line 'runner=("$TESTRUN_BIN" --build "$BUILD" --schedule')
   waits=$(line 'while step_order_beside_builds "$CARGO_PHASE" && bg_runs cargo-tests; do')
   fallback_run=$(line 'step "$name" ctest --preset dev -j')
   if [ -z "$told" ] || [ -z "$runner_run" ] || [ "$told" -ge "$runner_run" ]; then

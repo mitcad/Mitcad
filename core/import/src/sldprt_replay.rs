@@ -26,8 +26,11 @@ pub fn agrees(b: &BodyReport) -> bool {
 /// within the import's tolerance and that makes no other body is kept and
 /// counted as replayed. A replay the stored bodies replace is not, though
 /// its bodies, the file's own where they replaced the replay's, all match.
-pub fn not_kept(report: &DesignReport) -> Option<&'static str> {
-    let matched = !report.bodies.is_empty()
+/// A part of sketches only (`sketches_only`: it keeps no body and its
+/// history makes none) has no body to agree: its full replay is kept where
+/// it makes no body either.
+pub fn not_kept(report: &DesignReport, sketches_only: bool) -> Option<&'static str> {
+    let matched = (!report.bodies.is_empty() || sketches_only)
         && report.bodies.iter().all(agrees)
         && report.extra_bodies.is_empty();
     let replaced = report.replaced.as_ref();
@@ -71,6 +74,8 @@ mod tests {
             exact_retry: None,
             deviation: None,
             accepted_deviation: None,
+            seconds: None,
+            cleaned_faces: None,
         }
     }
 
@@ -121,7 +126,7 @@ mod tests {
     fn a_full_replay_is_kept() {
         let report = part(replayed(), vec![body(1, false), body(2, false)], None);
         assert_eq!(report.replay_result, ReplayResult::Matching);
-        assert_eq!(not_kept(&report), None);
+        assert_eq!(not_kept(&report, false), None);
     }
 
     /// The replayed body 2 differed and the last step brought the stored
@@ -145,7 +150,7 @@ mod tests {
         assert!(!report.counts().contains_key(&Outcome::Fallback));
         assert_eq!(report.replay_result, ReplayResult::Replaced);
         assert_eq!(
-            not_kept(&report),
+            not_kept(&report, false),
             Some("the replayed history does not give the stored bodies: they come in as stored")
         );
     }
@@ -157,7 +162,7 @@ mod tests {
         let report = part(items, vec![body(1, false), body(2, false)], None);
         assert_eq!(report.replay_result, ReplayResult::Replaced);
         assert_eq!(
-            not_kept(&report),
+            not_kept(&report, false),
             Some("features of the history could not be replayed: the stored bodies come in")
         );
     }
@@ -173,7 +178,7 @@ mod tests {
             i
         }));
         let report = part(items, vec![body(1, false)], None);
-        assert_eq!(not_kept(&report), None);
+        assert_eq!(not_kept(&report, false), None);
     }
 
     /// A full replay whose body lies past the tolerance, or that makes a
@@ -184,10 +189,33 @@ mod tests {
         far.max_deviation = Some(10.0 * DEFAULT_GEOMETRIC_TOLERANCE);
         let report = part(replayed(), vec![far], None);
         assert_eq!(report.replay_result, ReplayResult::Matching);
-        assert!(not_kept(&report).is_some());
+        assert!(not_kept(&report, false).is_some());
 
         let mut extra = part(replayed(), vec![body(1, false)], None);
         extra.extra_bodies.push("F2.b9 Body9".to_owned());
-        assert!(not_kept(&extra).is_some());
+        assert!(not_kept(&extra, false).is_some());
+    }
+
+    /// A part of sketches only keeps no body to compare: its full replay
+    /// is kept, not one that makes a body or where a sketch fell back; a
+    /// part with bodies still needs them.
+    #[test]
+    fn a_replay_of_sketches_only_is_kept() {
+        let sketches = vec![
+            item(0, "Sketch", Outcome::Parametric),
+            item(1, "Sketch", Outcome::Parametric),
+        ];
+        let report = part(sketches.clone(), Vec::new(), None);
+        assert_eq!(report.replay_result, ReplayResult::Matching);
+        assert_eq!(not_kept(&report, true), None);
+        assert!(not_kept(&report, false).is_some());
+
+        let mut extra = part(sketches.clone(), Vec::new(), None);
+        extra.extra_bodies.push("F2.b0 Body1".to_owned());
+        assert!(not_kept(&extra, true).is_some());
+
+        let mut fell = sketches;
+        fell[1].outcome = Outcome::Fallback;
+        assert!(not_kept(&part(fell, Vec::new(), None), true).is_some());
     }
 }

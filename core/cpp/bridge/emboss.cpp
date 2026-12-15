@@ -37,12 +37,16 @@ ConeOutput face_cone(const geometry::Shape& shape, rust::Str face) {
 
 std::shared_ptr<geometry::Shape> projected_emboss(rust::Str feature, const Frame& frame,
                                                   rust::Slice<const Region> regions, const geometry::Shape& body,
-                                                  rust::Str face, const EmbossProjection& projection) {
+                                                  rust::Str face, rust::Slice<const rust::String> more_faces,
+                                                  const EmbossProjection& projection) {
   geometry::EmbossProjectSpec spec;
   spec.feature = std::string(feature);
   spec.frame = to_geometry(frame);
   spec.regions = to_geometry(regions);
   spec.face = std::string(face);
+  for (const rust::String& name : more_faces) {
+    spec.more_faces.push_back(std::string(name));
+  }
   spec.direction = gp_Vec(projection.direction[0], projection.direction[1], projection.direction[2]);
   spec.depth = projection.depth;
   spec.taper = projection.taper;

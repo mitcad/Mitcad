@@ -10,6 +10,15 @@
 //! notch or the boundary of a trimmed face between two points is refused,
 //! saying so, rather than made off the face.
 //!
+//! The curve may run over several faces of the body (mitcad#4640, GitHub
+//! mitcad/Mitcad#1526): `face` and the further `faces`, joined into one
+//! through the edges they share. Each point then belongs to the chosen
+//! face nearest to it, and where the next point lies on another face the
+//! curve crosses the edge between them smoothly, with the same place,
+//! direction and curvature along the faces on both sides, found from the
+//! fit ([`Kernel::curve_on_faces`]); the pieces are one curve. A curve on
+//! one face leaves `faces` out and reads and writes as before.
+//!
 //! The face may be on a body of another component, linked as an
 //! Isoparametric Curve's face is (`links`, mitcad#2554): the body is read in
 //! its component and moved, with the points, into the feature's
@@ -68,6 +77,12 @@ pub const MAX_POINTS: usize = 200;
 pub struct CurveOnFaceDef<P = ParamId> {
     /// The face of a body the curve lies on.
     pub face: GeomRef,
+    /// The further faces the curve runs over (mitcad#4640), after `face`:
+    /// faces of the same body, joined with `face` into one through the
+    /// edges they share. Left out for a curve on one face, which reads and
+    /// writes as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub faces: Vec<GeomRef>,
     /// The fit points in order, in the coordinates of the face's body (the
     /// feature's component's, or with a link the linked component's): the
     /// curve runs through the face's point nearest to each.
@@ -103,6 +118,7 @@ impl<P> CurveOnFaceDef<P> {
     map_params! {
         CurveOnFaceDef {
             face: clone,
+            faces: clone,
             points: clone,
             links: clone,
             datum_links: clone,
@@ -486,10 +502,44 @@ pub(crate) fn check_points(points: &[Vec3]) -> Result<(), String> {
     Ok(())
 }
 
+/// The further faces of a curve on several faces checked (mitcad#4640):
+/// faces of the body of the first face (`body`), none chosen twice. Whether
+/// they meet at edges is the kernel's to tell
+/// ([`Kernel::curve_on_faces`]).
+pub(crate) fn check_faces(
+    body: Option<BodyUid>,
+    face: &GeomRef,
+    faces: &[GeomRef],
+) -> Result<(), String> {
+    if faces.is_empty() {
+        return Ok(());
+    }
+    if faces
+        .iter()
+        .any(|f| !matches!(f, GeomRef::Face { body: b, .. } if Some(*b) == body))
+    {
+        return Err(
+            "the faces of a curve on several faces must all be faces of one body: pick faces of \
+             the first face's body"
+                .to_owned(),
+        );
+    }
+    let all: Vec<&GeomRef> = std::iter::once(face).chain(faces).collect();
+    if all.iter().enumerate().any(|(i, f)| all[..i].contains(f)) {
+        return Err(
+            "a face of the curve on several faces is chosen twice: pick each face once".to_owned(),
+        );
+    }
+    Ok(())
+}
+
 impl FeatureInfo for CurveOnFaceDef {
     fn references(&self) -> References {
         let mut references = References::default();
         self.face.add_to(&mut references);
+        for face in &self.faces {
+            face.add_to(&mut references);
+        }
         self.start.add_references(&mut references);
         self.end.add_references(&mut references);
         references
@@ -498,6 +548,9 @@ impl FeatureInfo for CurveOnFaceDef {
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         check_points(&self.points)?;
         self.face.check(ctx, Want::Face)?;
+        for face in &self.faces {
+            face.check(ctx, Want::Face)?;
+        }
         self.start.check(ctx, Which::Start)?;
         self.end.check(ctx, Which::End)?;
         // Only the face's body is linked, and the body of an edge or a
@@ -506,6 +559,8 @@ impl FeatureInfo for CurveOnFaceDef {
             GeomRef::Face { body, .. } => Some(*body),
             _ => None,
         };
+        // Several faces (mitcad#4640): of the face's body, each once.
+        check_faces(face_body, &self.face, &self.faces)?;
         let ends = [&self.start, &self.end];
         if self.links.keys().any(|body| {
             Some(*body) != face_body && ends.iter().all(|end| end.body() != Some(*body))
@@ -554,23 +609,38 @@ impl<K: Kernel> Evaluate<K> for CurveOnFaceDef {
             }
         }
         let found = super::renamed::face_for(&mut *ctx, &shape, face)?;
+        // The further faces of a curve on several faces (mitcad#4640), of
+        // the same body.
+        let mut faces = Vec::new();
+        if !self.faces.is_empty() {
+            faces.push(found.clone());
+            for more in &self.faces {
+                let GeomRef::Face { face, .. } = more else {
+                    return Err("a curve on several faces needs faces of a body".to_owned());
+                };
+                faces.push(super::renamed::face_for(&mut *ctx, &shape, face)?);
+            }
+        }
         // Held ends (mitcad#4145): each at what it meets, the curve's own
         // end point picking the nearer end of a curve.
         let last = points.len() - 1;
         let start = self.start.resolve(&mut *ctx, Which::Start, points[0])?;
         let end = self.end.resolve(&mut *ctx, Which::End, points[last])?;
-        let curve = if start.is_none() && end.is_none() {
+        let free = start.is_none() && end.is_none();
+        let mut ends = [FaceCurveEnd::default(); 2];
+        if let Some((at, held)) = start {
+            points[0] = at;
+            ends[0] = held;
+        }
+        if let Some((at, held)) = end {
+            points[last] = at;
+            ends[1] = held;
+        }
+        let curve = if !faces.is_empty() {
+            ctx.kernel.curve_on_faces(&shape, &faces, &points, &ends)
+        } else if free {
             ctx.kernel.curve_on_face(&shape, &found, &points)
         } else {
-            let mut ends = [FaceCurveEnd::default(); 2];
-            if let Some((at, held)) = start {
-                points[0] = at;
-                ends[0] = held;
-            }
-            if let Some((at, held)) = end {
-                points[last] = at;
-                ends[1] = held;
-            }
             ctx.kernel
                 .curve_on_face_with_ends(&shape, &found, &points, &ends)
         }

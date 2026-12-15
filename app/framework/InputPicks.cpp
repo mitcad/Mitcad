@@ -6,79 +6,11 @@
 #include <QHash>
 #include <QListWidget>
 #include <QMouseEvent>
-#include <QSettings>
+#include <QWidget>
 
-#include <optional>
 #include <utility>
 
 namespace mitcad {
-namespace {
-
-const QString& shownKey() {
-  static const QString key = QStringLiteral("commandPanel/picksShown");
-  return key;
-}
-
-// Read from the settings once: every panel's refresh asks for it.
-std::optional<bool>& cachedShown() {
-  static std::optional<bool> shown;
-  return shown;
-}
-
-// The lists of target bodies' own state (mitcad#3545).
-const QString& targetShownKey() {
-  static const QString key = QStringLiteral("commandPanel/targetPicksShown");
-  return key;
-}
-
-std::optional<bool>& cachedTargetShown() {
-  static std::optional<bool> shown;
-  return shown;
-}
-
-} // namespace
-
-bool inputPicksShown() {
-  std::optional<bool>& shown = cachedShown();
-  if (!shown) {
-    const QSettings settings;
-    shown = settings.value(shownKey(), false).toBool();
-  }
-  return *shown;
-}
-
-void setInputPicksShown(bool shown) {
-  if (shown == inputPicksShown()) {
-    return;
-  }
-  cachedShown() = shown;
-  {
-    QSettings settings;
-    settings.setValue(shownKey(), shown);
-  }
-  emit InputPicksState::instance().shownChanged(shown);
-}
-
-bool targetPicksShown() {
-  std::optional<bool>& cached = cachedTargetShown();
-  if (!cached) {
-    const QSettings settings;
-    cached = settings.value(targetShownKey(), false).toBool();
-  }
-  return *cached;
-}
-
-void setTargetPicksShown(bool shown) {
-  if (shown == targetPicksShown()) {
-    return;
-  }
-  cachedTargetShown() = shown;
-  {
-    QSettings settings;
-    settings.setValue(targetShownKey(), shown);
-  }
-  emit InputPicksState::instance().targetShownChanged(shown);
-}
 
 QString targetScopeText(int count) {
   return count == 0 ? QObject::tr("All eligible bodies") : QObject::tr("%1 selected").arg(count);
@@ -94,11 +26,6 @@ QStringList targetPickRows(const QStringList& words) {
     rows << QStringLiteral("%1. %2").arg(i + 1).arg(words.at(i));
   }
   return rows;
-}
-
-InputPicksState& InputPicksState::instance() {
-  static InputPicksState state;
-  return state;
 }
 
 QStringList pickWords(const Selection& items, const std::function<QString(const SelectionItem&)>& text) {
@@ -189,6 +116,58 @@ void PickHoverWatch::update(int row) {
     m_row = row;
     m_hovered(row);
   }
+}
+
+FieldHoverWatch::FieldHoverWatch(QWidget* field, std::function<void(bool)> hovered)
+    : QObject(field), m_field(field), m_hovered(std::move(hovered)) {
+  // Moves without a button reach the button only with tracking on (and a
+  // test driver's enter only a widget that tracks the mouse).
+  field->setMouseTracking(true);
+  field->installEventFilter(this);
+}
+
+bool FieldHoverWatch::eventFilter(QObject* watched, QEvent* event) {
+  if (watched == m_field) {
+    switch (event->type()) {
+    case QEvent::Enter:
+      update(true);
+      break;
+    case QEvent::MouseMove:
+      update(m_field->rect().contains(static_cast<QMouseEvent*>(event)->position().toPoint()));
+      break;
+    case QEvent::Leave:
+    case QEvent::Hide:
+      update(false);
+      break;
+    default:
+      break;
+    }
+  }
+  return QObject::eventFilter(watched, event);
+}
+
+void FieldHoverWatch::update(bool on) {
+  if (on != m_on) {
+    m_on = on;
+    m_hovered(on);
+  }
+}
+
+Selection chainPicks(const Selection& own, const Selection& chains) {
+  if (own.isEmpty()) {
+    return {};
+  }
+  Selection picks = own;
+  const SelectionItem& first = own.first();
+  if (first.owner.isEmpty()) {
+    return picks;
+  }
+  for (const SelectionItem& item : chains) {
+    if (item.owner == first.owner && item.occurrence == first.occurrence && !picks.contains(item)) {
+      picks.append(item);
+    }
+  }
+  return picks;
 }
 
 } // namespace mitcad

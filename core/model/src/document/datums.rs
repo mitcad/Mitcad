@@ -123,8 +123,14 @@ impl<K: Kernel> Document<K> {
 
     /// Where the previewed construction plane or axis is drawn, as
     /// [`Self::datum_drawn`] gives the finished one: an edited feature at
-    /// its own display size where it has one.
-    pub fn preview_drawn(&self) -> Option<(DrawnExtent, DrawnSource)> {
+    /// its own display size where it has one. `pending` is the display size
+    /// the panel's Display Size gives instead (mitcad#4634): `Some(None)`
+    /// draws it fitted (the field cleared), `Some(Some(size))` at that size,
+    /// None at the edited feature's own.
+    pub fn preview_drawn(
+        &self,
+        pending: Option<Option<f64>>,
+    ) -> Option<(DrawnExtent, DrawnSource)> {
         let preview = self.preview.as_ref()?;
         let datum = preview.result.datums.get(&preview.uid).map(|d| d.value)?;
         let fitted = preview
@@ -132,13 +138,14 @@ impl<K: Kernel> Document<K> {
             .result(preview.uid)
             .and_then(|result| result.output.as_deref())
             .and_then(|output| output.drawn);
-        let stored = self.datum_display_size(preview.uid);
+        let stored = pending.unwrap_or_else(|| self.datum_display_size(preview.uid));
         drawn_at(&datum, fitted, stored)
     }
 
     /// Where the previewed Plane Along Path's path begins and ends as the
     /// plane reaches them (mitcad#3529), in the coordinates of its datum;
-    /// None for another feature or when the preview failed.
+    /// the previewed Point Along Path's alike (mitcad#4639). None for
+    /// another feature or when the preview failed.
     pub fn preview_path_limits(&self) -> Option<crate::features::construction::PathLimits> {
         let preview = self.preview.as_ref()?;
         let output = preview.result.result(preview.uid)?.output.as_deref()?;

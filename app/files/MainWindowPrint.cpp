@@ -1291,7 +1291,9 @@ CommandDef MainWindow::print3dCommand() {
   const auto pickBedFace = [this, panel, planBed](const SelectionItem& item, CommandState& state) {
     state.setItems(QStringLiteral("print_bed"), Selection());
     const DocumentSnapshot::Body body = m_snapshot.bodies.value(item.owner);
-    if (!isPrintBedFace(item, body.printBedFaces, bodyShape(item.owner)) || !body.printBedError.isEmpty()) {
+    const bool alreadySet =
+        isPrintBedFace(item, body.printBedFaces, bodyShape(item.owner)) && body.printBedError.isEmpty();
+    if (!alreadySet) {
       if (!canChangePrintSettings()) {
         showError(changeBlockedReason());
         return;
@@ -1304,10 +1306,16 @@ CommandDef MainWindow::print3dCommand() {
       }
       qInfo().noquote() << QStringLiteral("3D Print bed face set: %1 %2").arg(bodyName(item.owner), item.name);
     }
-    // Once planned (in the background, mitcad#1121): a piece kept for
-    // several print bed faces takes the body's at the occurrence picked,
-    // and is planned again so.
-    planBed(state, [this, panel, planBed, item] {
+    const QString message = alreadySet ? tr("%1: this face is already set as the print bed face.")
+                                       : tr("%1: this face is now the print bed face.");
+    const auto confirmPick = [this, text = message.arg(bodyName(item.owner))] {
+      m_session->runPendingPreview();
+      showStatus(text, NoticeLevel::Information);
+    };
+    // A piece kept for several print bed faces takes the body's at the
+    // occurrence picked (mitcad#857). Confirm after the final plan has
+    // refreshed the panel and the pick's preview has posted its hint.
+    planBed(state, [this, panel, planBed, item, confirmPick] {
       bool chose = false;
       for (const PrintBedAsk& ask : std::as_const(panel->bedAsks)) {
         for (const PrintBedFace& face : ask.faces) {
@@ -1320,8 +1328,10 @@ CommandDef MainWindow::print3dCommand() {
           }
         }
       }
-      if (chose && m_session) {
-        planBed(m_session->state(), {});
+      if (chose) {
+        planBed(m_session->state(), confirmPick);
+      } else {
+        confirmPick();
       }
     });
   };

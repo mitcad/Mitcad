@@ -129,3 +129,30 @@ mod text_width_4412_tests;
 // Property values that refer to parameters and other properties, filled
 // in wherever they are read (mitcad#4504).
 mod property_references_4504_tests;
+
+// A drawing's Paper Units, the unit its Drawing settings' paper lengths
+// are shown in (mitcad#4580).
+mod paper_units_4580_tests;
+
+// A shaded view drawn without its edges, its faces alone (mitcad#4621).
+mod shaded_edges_4621_tests;
+
+// A drawing table's own column widths, alignment, order and headers and
+// its rows' height (mitcad#4704).
+mod table_format_4704_tests;
+
+// A linked design's shaded view without its edges keeps its line work in
+// the DXF and the DWG (mitcad#4720).
+mod linked_shaded_edges_4720_tests;
+
+// The document's drawings held shared: undo steps and clones copy
+// pointers, set_drawing checks what changed (mitcad#4731).
+mod shared_drawings_4731_tests;
+
+// A drawing's sheets held shared: a command on one sheet copies only it,
+// model-wide passes copy only what they change (mitcad#4828).
+mod shared_sheets_4828_tests;
+
+// Own decimals of number and quantity properties and the design's
+// Thousands separator (mitcad#4791).
+mod property_formats_4791_tests;

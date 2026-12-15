@@ -1,0 +1,25 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The stress corpus' item S8631 as MitCad builds it (mitcad#4077, port patches 3739, 4043, 4044 and 4171). A plate 1 mm thick of a closed fitted spline through (500, 0), (379, 75.7), (0, 90), (-379, 75.7), (-500, 0), (-329, -65.7), (0, -110), (329, -65.7), closing at (500, 0), where the side has its seam. A notch 0.48 across and 0.5 deep (a Cylinder cut) centred on the outline 0.2401 along it from the closing point, its near side 1e-4 from the seam. Shell with the top removed, walls 0.2 inside, then the rim's two edges (the outer one on the side, the inner one on the wall's offset) rounded 0.1: a full round of the 0.2 rim. The rounding failed ('cannot meet the face beyond it': the rim's full round ending round the notch, and the carried end's corner below a rounding of 0.1). Now one body (geometry.port.4171 checks the full round against the hollow built by hand)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"type": "point", "at": [500.0, 0.0], "fixed": true, "id": "p1"},
+    {"type": "point", "at": [379.0, 75.7], "fixed": true, "id": "p2"},
+    {"type": "point", "at": [0.0, 90.0], "fixed": true, "id": "p3"},
+    {"type": "point", "at": [-379.0, 75.7], "fixed": true, "id": "p4"},
+    {"type": "point", "at": [-500.0, 0.0], "fixed": true, "id": "p5"},
+    {"type": "point", "at": [-329.0, -65.7], "fixed": true, "id": "p6"},
+    {"type": "point", "at": [0.0, -110.0], "fixed": true, "id": "p7"},
+    {"type": "point", "at": [329.0, -65.7], "fixed": true, "id": "p8"},
+    {"type": "fitted_spline", "points": ["p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "closed": true, "id": "c9"}]}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c9}"}],
+    "extent": {"type": "distance", "distance": 1.0}, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.5], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]},
+    "center": [499.97443718225014, 0.23873292279060757], "diameter": 0.48, "height": 0.5, "operation": "cut", "participants": ["F2.b0"]}},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "shell", "body": "F2.b0", "faces": ["F2:end(r{c9})"], "inside": 0.2, "outside": 0}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "fillet", "body": "F2.b0",
+    "edges": ["E{F2:side(c9)|F4:offset_cap(F2:end(r{c9}))}#0", "E{F4:offset(F2:side(c9))|F4:offset_cap(F2:end(r{c9}))}"], "radius": 0.1}},
+  {"expect": {"feature": "F5", "status": "ok"}},
+  {"expect": {"bodies": 1}}
+]

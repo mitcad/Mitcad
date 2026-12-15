@@ -186,6 +186,48 @@ void test_touching_regions() {
   CHECK(edge_names_unique(*wedge));
 }
 
+// A polygon c<first>.. through the points (sketch coordinates), one line
+// from each point to the next.
+Region polygon(const std::string& name, int first, const std::vector<gp_Pnt2d>& points) {
+  Region region;
+  region.name = name;
+  Loop loop;
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    Segment segment;
+    segment.name = "c" + std::to_string(first + static_cast<int>(i));
+    segment.start = points[i];
+    segment.end = points[(i + 1) % points.size()];
+    loop.segments.push_back(segment);
+  }
+  region.loops.push_back(loop);
+  return region;
+}
+
+// The tube's profile with its side at y = 0 along two sketch lines, one
+// ending where the other goes on along the same line (mitcad#4831: a
+// profile's side along a line that runs on past another's end, the region
+// taking a piece of each): revolved, the side is one face of one plane
+// holding both lines' names, as an extrusion's side is and as the bodies
+// stored in files keep it, not two pieces of the plane.
+void test_side_along_two_lines() {
+  RevolveSpec spec = tube(kPi / 2);
+  spec.regions = {polygon("r{c1,c2,c3,c4,c5}", 1,
+                          {gp_Pnt2d(10, 0), gp_Pnt2d(15, 0), gp_Pnt2d(20, 0), gp_Pnt2d(20, 30), gp_Pnt2d(10, 30)})};
+  const std::string first = face_name("F3", "side", "c1");
+  const std::string second = face_name("F3", "side", "c2");
+  const ShapePtr quarter = revolve(spec);
+  CHECK(near(volume(*quarter), kTube / 4));
+  CHECK(quarter->face_count() == 6);
+  CHECK(faces_named(*quarter, first) == 1 && faces_named(*quarter, second) == 1);
+  CHECK(quarter->find_faces(first) == quarter->find_faces(second));
+  CHECK(edge_names_unique(*quarter));
+  spec.angle1 = 2 * kPi;
+  const ShapePtr full = revolve(spec);
+  CHECK(near(volume(*full), kTube));
+  CHECK(full->face_count() == 4);
+  CHECK(full->find_faces(first) == full->find_faces(second));
+}
+
 } // namespace
 
 void revolve_tests() {
@@ -193,6 +235,7 @@ void revolve_tests() {
   guarded("test_axes", test_axes);
   guarded("test_to_object", test_to_object);
   guarded("test_touching_regions", test_touching_regions);
+  guarded("test_side_along_two_lines", test_side_along_two_lines);
 }
 
 } // namespace test

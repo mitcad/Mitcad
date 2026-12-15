@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: MIT
+# Cell Grid's ceiling timed in the application (mitcad#4869), run by
+# tools/cell-grid-timing.sh with MITCAD_LOG_TIMING=1 on the design
+# tools/ui-scripts/cell-grid-plate.json makes: a plate 320 x 180 x 10,
+# Sketch1 (F2) with two field rectangles and a circle nested in the left
+# one, Sketch2 (F3) with a keep-out rectangle across both inner edges.
+#   1. A new Cell Grid through the panel: both field regions, Sketch2's
+#      rectangle as a Keep-Out Profile, Size 6, Web 2, Depth 4, Keep-Out
+#      Edge Cells Trimmed (about 750 cells); OK, then Recompute All.
+#   2. Edited: Edge Cells Snapped; OK; Recompute All.
+#   3. Edited: Edge Cells Trimmed, Keep-Out Edge Cells Whole (about 820).
+#   4. Edited: Keep-Out Edge Cells Trimmed, Edge Cells Whole, Size 4.88
+#      (about 990 cells).
+#   5. Edited: Size 5.4, Edge Cells Snapped (up to about 985).
+#   6. Edited: Keep-Out Edge Cells Whole, Edge Cells Trimmed, Size 5.2
+#      (about 985).
+# Each step waits for its preview ("Preview Cell Grid: ok, remark: …"), its
+# OK ("Feature remark: …") and its Recompute All ("Recomputed <n>
+# feature(s) in <t> ms"); the "Timing" lines between them are the times.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. A new Cell Grid of about 700 cells through the panel.
+mark
+command solid.cell_grid
+wait-log '^Command Cell Grid started' 30
+wait-idle 30
+button '.*' clear_profiles
+wait-log '^Cell Grid Profiles: nothing$'
+mark
+click-pick 'profile F2/r\{c1\['
+wait-log '^Cell Grid Profiles: 1 profile '
+wait-idle 300
+mark
+click-pick 'profile F2/r\{c5\['
+wait-log '^Cell Grid Profiles: 2 profiles '
+wait-idle 300
+mark
+button '.*' select_keepouts
+wait-idle 30
+click-pick 'profile F3/r\{c1\['
+wait-log '^Cell Grid Keep-Out Profiles: 1 profile '
+wait-idle 300
+type-in '^Panel Cell Grid input size at ' '6 mm'
+wait-idle 300
+type-in '^Panel Cell Grid input web at ' '2 mm'
+wait-idle 300
+type-in '^Panel Cell Grid input depth at ' '4 mm'
+wait-idle 300
+mark
+qt-choice input_keepout_clip 'Trimmed'
+wait-log '^Preview Cell Grid: ok, remark: ' 300
+wait-idle 300
+mark
+button '^OK$'
+wait-log '^Feature remark: ' 300
+wait-idle 300
+mark
+command manage.recompute_all
+wait-log '^Recomputed [0-9]+ feature' 600
+wait-idle 600
+
+# 2. Snapped at the field's edges.
+mark
+dblclick-logged '^Timeline CellGrid1 at '
+wait-log 'Editing F4 with Cell Grid' 30
+wait-log '^Preview Cell Grid: ok' 300
+wait-idle 300
+mark
+qt-choice input_clip 'Snapped'
+wait-log '^Preview Cell Grid: ok, remark: ' 300
+wait-idle 300
+mark
+button '^OK$'
+wait-log '^Feature remark: ' 300
+wait-idle 300
+mark
+command manage.recompute_all
+wait-log '^Recomputed [0-9]+ feature' 600
+wait-idle 600
+
+# 3. Trimmed at the field's edges, Whole at the keep-outs.
+mark
+dblclick-logged '^Timeline CellGrid1 at '
+wait-log 'Editing F4 with Cell Grid' 30
+wait-log '^Preview Cell Grid: ok' 300
+wait-idle 300
+mark
+qt-choice input_clip 'Trimmed'
+wait-log '^Preview Cell Grid: ok, remark: ' 300
+wait-idle 300
+mark
+qt-choice input_keepout_clip 'Whole'
+wait-log '^Preview Cell Grid: ok, remark: ' 300
+wait-idle 300
+mark
+button '^OK$'
+wait-log '^Feature remark: ' 300
+wait-idle 300
+mark
+command manage.recompute_all
+wait-log '^Recomputed [0-9]+ feature' 600
+wait-idle 600
+
+# 4. About 1000 cells, Whole at the field's edges, Trimmed at the keep-outs.
+mark
+dblclick-logged '^Timeline CellGrid1 at '
+wait-log 'Editing F4 with Cell Grid' 30
+wait-log '^Preview Cell Grid: ok' 300
+wait-idle 300
+mark
+qt-choice input_keepout_clip 'Trimmed'
+wait-log '^Preview Cell Grid: ok, remark: ' 300
+wait-idle 300
+mark
+qt-choice input_clip 'Whole'
+wait-log '^Preview Cell Grid: ok, remark: ' 300
+wait-idle 300
+mark
+type-in '^Panel Cell Grid input size at ' '4.88 mm'
+wait-log '^Preview Cell Grid: ok, remark: ' 300
+wait-idle 300
+mark
+button '^OK$'
+wait-log '^Feature remark: ' 300
+wait-idle 300
+mark
+command manage.recompute_all
+wait-log '^Recomputed [0-9]+ feature' 600
+wait-idle 600
+
+# 5. About 1000 cells, Snapped at the field's edges.
+mark
+dblclick-logged '^Timeline CellGrid1 at '
+wait-log 'Editing F4 with Cell Grid' 30
+wait-log '^Preview Cell Grid: ok' 300
+wait-idle 300
+mark
+type-in '^Panel Cell Grid input size at ' '5.4 mm'
+wait-log '^Preview Cell Grid: ok, remark: ' 300
+wait-idle 300
+mark
+qt-choice input_clip 'Snapped'
+wait-log '^Preview Cell Grid: ok, remark: ' 300
+wait-idle 300
+mark
+button '^OK$'
+wait-log '^Feature remark: ' 300
+wait-idle 300
+mark
+command manage.recompute_all
+wait-log '^Recomputed [0-9]+ feature' 600
+wait-idle 600
+
+# 6. About 1000 cells, Trimmed at the field's edges, Whole at the keep-outs.
+mark
+dblclick-logged '^Timeline CellGrid1 at '
+wait-log 'Editing F4 with Cell Grid' 30
+wait-log '^Preview Cell Grid: ok' 300
+wait-idle 300
+mark
+qt-choice input_keepout_clip 'Whole'
+wait-log '^Preview Cell Grid: ok, remark: ' 300
+wait-idle 300
+mark
+qt-choice input_clip 'Trimmed'
+wait-log '^Preview Cell Grid: ok, remark: ' 300
+wait-idle 300
+mark
+type-in '^Panel Cell Grid input size at ' '5.2 mm'
+wait-log '^Preview Cell Grid: ok, remark: ' 300
+wait-idle 300
+mark
+button '^OK$'
+wait-log '^Feature remark: ' 300
+wait-idle 300
+mark
+command manage.recompute_all
+wait-log '^Recomputed [0-9]+ feature' 600
+wait-idle 600
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'
+quit

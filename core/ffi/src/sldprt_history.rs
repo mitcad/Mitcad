@@ -130,18 +130,16 @@ impl Document {
         read: &mitcad_sldprt::PartBodies,
         label: &str,
     ) -> (bool, Value) {
+        use mitcad_sldprt::history::{not_read, read_report};
         let part = match PartFile::open(path) {
             Ok(p) => p,
-            Err(e) => return (false, json!({"read": false, "reason": e.to_string()})),
+            Err(e) => return (false, not_read(&e.to_string())),
         };
         let chosen = configuration
             .and_then(|c| part.configuration(c))
             .or_else(|| part.active());
         let Some(chosen) = chosen else {
-            return (
-                false,
-                json!({"read": false, "reason": "the part keeps no configuration"}),
-            );
+            return (false, not_read("the part keeps no configuration"));
         };
         let name = path
             .file_stem()
@@ -152,37 +150,25 @@ impl Document {
         else {
             return (
                 false,
-                json!({"read": false,
-                       "reason": "the part keeps no feature tree for its configuration"}),
+                not_read("the part keeps no feature tree for its configuration"),
             );
         };
-        let counts: BTreeMap<&str, Value> = design
-            .counts()
-            .into_iter()
-            .map(|(k, (read, translated))| (k, json!({"read": read, "translated": translated})))
-            .collect();
-        let features: Vec<Value> = design
-            .features
-            .iter()
-            .map(|f| {
-                json!({"name": f.name, "kind": f.kind.name(), "translated": f.translated,
-                       "notes": f.notes})
-            })
-            .collect();
-        let mut value = json!({
-            "read": true,
-            "configuration": chosen.name,
-            "features": features,
-            "counts": counts,
-            "replayable": design.replayable(),
-            "replayed": false,
-        });
-        if !design.replayable() {
-            value["reason"] = json!(if design.last_modelling_item.is_none() {
-                "the history holds no feature that makes a body"
-            } else {
-                "features that change the bodies are not translated yet"
-            });
+        // The features read and, when they cannot be replayed, why
+        // (`read_report`, mitcad#4551).
+        let mut value = read_report(&design, &chosen.name);
+        // A part that keeps no body and whose history holds sketches only
+        // (a layout part): its sketches replay, and nothing is to compare.
+        let sketches_only = bodies.is_empty() && design.sketches_only();
+        value["sketches_only"] = json!(sketches_only);
+        if sketches_only {
+            value["replayable"] = json!(true);
+            if let Some(fields) = value.as_object_mut() {
+                fields.remove("reason");
+            }
+        } else if bodies.is_empty() {
+            value["reason"] = json!("the part keeps no body to compare its history with");
+            return (false, value);
+        } else if !design.replayable() {
             return (false, value);
         }
         let dump: mitcad_dump::Dump = match serde_json::from_value(design.dump.clone()) {
@@ -215,9 +201,18 @@ impl Document {
         );
         let mut states = Vec::new();
         // The imported body the history starts from: its imported
-        // feature's own bodies.
+        // feature's own bodies. Where the final bodies were read from those
+        // very streams (no partition keeps the part's bodies) and all were
+        // built, they are taken as they are, not read and built again
+        // (mitcad#4882: the stream was parsed and its bodies built twice).
         if let Some(base) = design.base_item {
-            match imported_shapes(&part, chosen.id) {
+            let imported =
+                if read.are_imported_features_of(chosen.id) && bodies.len() == read.bodies.len() {
+                    Ok(bodies.iter().map(|b| b.shape.clone()).collect())
+                } else {
+                    imported_shapes(&part, chosen.id)
+                };
+            match imported {
                 Ok(shapes) => states.push((
                     base,
                     stored(
@@ -270,7 +265,7 @@ impl Document {
             "replay_message": report.replay_message,
             "replaced": report.replaced,
         });
-        let reason = match not_kept(&report) {
+        let reason = match not_kept(&report, sketches_only) {
             None => {
                 value["replayed"] = json!(true);
                 return (true, value);

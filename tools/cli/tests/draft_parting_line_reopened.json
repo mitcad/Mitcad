@@ -1,0 +1,38 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#4618: the design draft_parting_line.json saved, opened again. Draft1 (from the curved parting line round the split side, 5 degrees) recomputes as saved; edited to 3 degrees it removes about 551 (the rulings leaning in less), within 1 percent of the volume; pulled from the bottom face (from it into the material: up, as the XY plane pulled) the same; from the Z axis the same; with Other Side the lower piece is drafted and the body grows by about 570 (the lower piece leans out going down); every result one valid solid with the pieces kept by name."},
+  {"expect": {"feature": "Draft1", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "volume": 20297.0, "tolerance": 0.01, "has_edge": "E{F1:side0#0|F1:side0#1}"}},
+  {"cmd": "recompute", "all": true},
+  {"expect": {"feature": "Draft1", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "volume": 20297.0, "tolerance": 0.01}},
+
+  {"comment": "3 degrees."},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "draft", "body": "F1.b0", "plane": "xy",
+    "angle": 0.05235987755982988, "parting_edges": ["E{F1:side0#0|F1:side0#1}"]}},
+  {"expect": {"feature": "Draft1", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "volume": 20655.0, "tolerance": 0.01, "has_face": "F1:side0#0"}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0"], "intersections": false},
+    "result": {"bodies": [{"valid": true}]}}},
+
+  {"comment": "Pulled from the bottom face into the material."},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "draft", "body": "F1.b0",
+    "plane": {"body": "F1.b0", "face": "F1:bottom"},
+    "angle": 0.05235987755982988, "parting_edges": ["E{F1:side0#0|F1:side0#1}"]}},
+  {"expect": {"feature": "Draft1", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "volume": 20655.0, "tolerance": 0.01}},
+
+  {"comment": "Pulled along the Z axis."},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "draft", "body": "F1.b0", "plane": "z",
+    "angle": 0.05235987755982988, "parting_edges": ["E{F1:side0#0|F1:side0#1}"]}},
+  {"expect": {"feature": "Draft1", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "volume": 20655.0, "tolerance": 0.01}},
+
+  {"comment": "Other Side: the piece below the line."},
+  {"cmd": "edit_feature", "uid": "F4", "def": {"type": "draft", "body": "F1.b0", "plane": "xy",
+    "angle": 0.05235987755982988, "parting_edges": ["E{F1:side0#0|F1:side0#1}"], "other_side": true}},
+  {"expect": {"feature": "Draft1", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "volume": 21776.0, "tolerance": 0.01, "has_face": "F1:side0#1"}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0"], "intersections": false},
+    "result": {"bodies": [{"valid": true}]}}}
+]

@@ -32,8 +32,14 @@ use crate::spatial::{
     SpatialPoint, SpatialSense, SpatialSketchDef, SpatialSketchStatus, SpatialSource,
     SpatialSplineEnd, SpatialTangentPull, SpatialText, check_curve,
 };
+// Mirror and patterns (mitcad#4707).
+use crate::spatial_pattern::{
+    SpatialLine, SpatialPattern, SpatialPatternCopy, SpatialPatternKind, copied_curve, copyable,
+};
 use crate::values::ValueInput;
 use crate::{ConstraintKind, Ref, SketchText, said};
+use mitcad_solver::SpatialMap;
+use std::collections::BTreeMap;
 // Refusals in words with the source's place, the ids for agents
 // (mitcad#1644).
 use mitcad_model_base::notice::{said_after, said_at};
@@ -472,7 +478,7 @@ impl<'a> SpatialEdit<'a> {
         curve.as_line().ok_or_else(|| {
             said(
                 "the curve is not a line",
-                format!("{} is a {}, not a line", curve_name(id), curve.type_name()),
+                format!("{} is not a line", curve_name(id)),
             )
         })
     }
@@ -837,13 +843,10 @@ impl<'a> SpatialEdit<'a> {
                 }
                 *kept = source;
             }
-            other => {
+            _ => {
                 return Err(said(
                     "Replace Reference takes an attachment or a point on a face",
-                    format!(
-                        "{id} is a {} relation, not an attachment or a point on a face",
-                        other.type_name()
-                    ),
+                    format!("{id} is not an attachment or a point on a face"),
                 ));
             }
         }
@@ -861,11 +864,7 @@ impl<'a> SpatialEdit<'a> {
         let SpatialCurveKind::Reference { projected, .. } = found.kind else {
             return Err(said(
                 "the curve is not a reference curve",
-                format!(
-                    "{} is a {}, not a reference curve",
-                    curve_name(curve),
-                    found.type_name()
-                ),
+                format!("{} is not a reference curve", curve_name(curve)),
             ));
         };
         if !source.is_curve() {
@@ -1054,12 +1053,58 @@ impl<'a> SpatialEdit<'a> {
         Ok(())
     }
 
+    /// Removes the relations and dimensions that name a control polygon
+    /// segment the sketch no longer has (mitcad#4706,
+    /// `crate::polygon_segments`): its two points no longer next to each
+    /// other in its spline's control list.
+    fn drop_lost_segments(&mut self) -> Result<(), String> {
+        let named: Vec<(ConstraintUid, Vec<crate::polygon_segments::SegmentRef>)> = self
+            .def
+            .constraints
+            .iter()
+            .map(|c| (c.id, c.kind.segments()))
+            .chain(
+                self.def
+                    .dimensions
+                    .iter()
+                    .map(|d| (d.id, d.kind.segments())),
+            )
+            .filter(|(_, segments)| !segments.is_empty())
+            // One this edit adds is not lost: check_definition refuses its
+            // segment in words when the spline has none such.
+            .filter(|(id, _)| {
+                !self.report.constraints.contains(id) && !self.report.dimensions.contains(id)
+            })
+            .collect();
+        let lost: Vec<ConstraintUid> = named
+            .into_iter()
+            .filter(|(_, segments)| {
+                let control_of = |curve: EntityUid| match self.def.curve(curve).map(|c| &c.kind) {
+                    Some(SpatialCurveKind::Spline { control, .. }) => Some(control.as_slice()),
+                    _ => None,
+                };
+                !crate::polygon_segments::lost_segments(segments.iter().copied(), control_of)
+                    .is_empty()
+            })
+            .map(|(id, _)| id)
+            .collect();
+        for id in lost {
+            self.drop_relation(id)?;
+        }
+        Ok(())
+    }
+
     /// Removes a relation or a dimension by its id, and nothing else.
     fn drop_relation(&mut self, id: ConstraintUid) -> Result<(), String> {
-        let before = self.def.constraints.len() + self.def.dimensions.len();
+        let count = |def: &SpatialSketchDef| {
+            def.constraints.len() + def.dimensions.len() + def.patterns.len()
+        };
+        let before = count(&self.def);
         self.def.constraints.retain(|c| c.id != id);
         self.def.dimensions.retain(|d| d.id != id);
-        if self.def.constraints.len() + self.def.dimensions.len() == before {
+        // A Mirror or pattern (mitcad#4707): its copies stay, unbound.
+        self.def.patterns.retain(|p| p.id != id);
+        if count(&self.def) == before {
             return Err(said(
                 "the relation or dimension does not exist",
                 format!("{id} does not exist"),
@@ -1183,6 +1228,8 @@ impl<'a> SpatialEdit<'a> {
     pub fn delete_curve(&mut self, id: EntityUid) -> Result<(), String> {
         let held = self.held_on_sketch_plane();
         self.delete_curve_only(id)?;
+        // An original's copies go with it (mitcad#4707).
+        self.prune_patterns()?;
         self.keep_held(&held)
     }
 
@@ -1210,8 +1257,17 @@ impl<'a> SpatialEdit<'a> {
     /// error names them. A relation that lists it with other points in a
     /// plane keeps the others (mitcad#1834).
     pub fn delete_point(&mut self, id: EntityUid, with_dependents: bool) -> Result<(), String> {
-        self.position(id)?;
         let held = self.held_on_sketch_plane();
+        self.delete_point_only(id, with_dependents)?;
+        // An original's copies go with it (mitcad#4707).
+        self.prune_patterns()?;
+        self.keep_held(&held)
+    }
+
+    /// [`Self::delete_point`] without the On Sketch Plane and pattern
+    /// bookkeeping.
+    fn delete_point_only(&mut self, id: EntityUid, with_dependents: bool) -> Result<(), String> {
+        self.position(id)?;
         let curves = self.def.curves_at(id);
         self.unbind(id)?;
         let relations = self.def.relations_of(id);
@@ -1243,7 +1299,7 @@ impl<'a> SpatialEdit<'a> {
             self.def.points.retain(|p| p.id != id);
             self.report.removed.push(point_name(id));
         }
-        self.keep_held(&held)
+        Ok(())
     }
 
     /// Pulls points toward local targets in the solve that finishes the
@@ -2724,6 +2780,9 @@ impl<'a> SpatialEdit<'a> {
     /// Checks the definition and the values. Returns the definition, the
     /// report and the drag's goals.
     pub fn finish(mut self) -> Result<(SpatialSketchDef, SpatialEditReport, SpatialGoals), String> {
+        // The relations and dimensions of control polygon segments the
+        // edit removed go with them (mitcad#4706).
+        self.drop_lost_segments()?;
         self.def.check_definition()?;
         // Driven dimensions get their reference parameters (mitcad#1661).
         let created = settle_spatial_references(
@@ -2815,4 +2874,345 @@ pub fn settle_spatial_references(
         }
     }
     Ok(created)
+}
+
+// Mirror, Rectangular Pattern and Circular Pattern (mitcad#4707,
+// [`crate::spatial_pattern`]).
+
+impl SpatialEdit<'_> {
+    /// Adds a Mirror or pattern of the points and curves `originals` (a
+    /// curve's points go with it): its distances and angles become
+    /// parameters of the sketch, and every instance gets its copies. The
+    /// solve that finishes the edit puts each copy at its original's image.
+    pub fn add_pattern(
+        &mut self,
+        kind: &SpatialPatternKind<ValueInput>,
+        originals: &[Ref],
+    ) -> Result<ConstraintUid, String> {
+        let mut picked: Vec<Ref> = Vec::new();
+        for r in originals {
+            match r {
+                Ref::Point(p) => {
+                    self.position(*p)?;
+                }
+                Ref::Curve(c) => {
+                    let curve = self.require_curve(*c)?;
+                    if !copyable(curve) {
+                        return Err(said(
+                            "Mirror and the patterns copy points, lines, arcs, circles and \
+                             splines",
+                            format!(
+                                "{} is a {}; Mirror and the patterns copy points, lines, arcs, \
+                                 circles and splines",
+                                curve_name(*c),
+                                curve.type_name()
+                            ),
+                        ));
+                    }
+                }
+                Ref::Mid(c) => {
+                    return Err(said(
+                        "Mirror and the patterns copy points and curves, not a midpoint",
+                        format!("{} is a midpoint", curve_name(*c)),
+                    ));
+                }
+            }
+            if !picked.contains(r) {
+                picked.push(*r);
+            }
+        }
+        if picked.is_empty() {
+            return Err("pick points or curves of the sketch to copy".to_owned());
+        }
+        let id = self.def.next_constraint();
+        let values = kind.clone().map_values(Some);
+        let kind = self.pattern_values(id, &values, &[])?;
+        self.def.patterns.push(SpatialPattern {
+            id,
+            kind,
+            originals: picked,
+            copies: Vec::new(),
+        });
+        self.sync_pattern(id)?;
+        self.report.constraints.push(id);
+        Ok(id)
+    }
+
+    /// Changes a Mirror's plane or a pattern's directions or axes, counts
+    /// and values (a value left None keeps its parameter): instances that
+    /// stay keep their copies, new ones get theirs, those gone take theirs
+    /// with them. A Mirror stays a Mirror, a pattern its kind.
+    pub fn edit_pattern(
+        &mut self,
+        id: ConstraintUid,
+        kind: &SpatialPatternKind<Option<ValueInput>>,
+    ) -> Result<(), String> {
+        let Some(old) = self.def.pattern(id).cloned() else {
+            return Err(said(
+                "the mirror or pattern does not exist",
+                format!("{id} is no mirror or pattern"),
+            ));
+        };
+        let same_kind = matches!(
+            (&old.kind, kind),
+            (
+                SpatialPatternKind::Mirror { .. },
+                SpatialPatternKind::Mirror { .. }
+            ) | (
+                SpatialPatternKind::Rectangular { .. },
+                SpatialPatternKind::Rectangular { .. }
+            ) | (
+                SpatialPatternKind::Circular { .. },
+                SpatialPatternKind::Circular { .. }
+            )
+        );
+        if !same_kind {
+            return Err(said(
+                "a mirror stays a mirror and a pattern its kind",
+                format!("{id} is a {}; it keeps its kind", old.type_name()),
+            ));
+        }
+        let olds: Vec<ParamId> = old.values().into_iter().copied().collect();
+        let kind = self.pattern_values(id, kind, &olds)?;
+        if let Some(pattern) = self.def.patterns.iter_mut().find(|p| p.id == id) {
+            pattern.kind = kind;
+        }
+        self.sync_pattern(id)
+    }
+
+    /// The parameters of a pattern's values: a new value given, or the old
+    /// parameter at its place kept (None).
+    fn pattern_values(
+        &mut self,
+        id: ConstraintUid,
+        kind: &SpatialPatternKind<Option<ValueInput>>,
+        old: &[ParamId],
+    ) -> Result<SpatialPatternKind<ParamId>, String> {
+        let pattern = SpatialPattern {
+            id,
+            kind: kind.clone(),
+            originals: Vec::new(),
+            copies: Vec::new(),
+        };
+        let slots = pattern.slots();
+        let mapped = pattern.map_value(&mut |slot: &str, value: &Option<ValueInput>| {
+            let before = slots
+                .iter()
+                .position(|s| s == slot)
+                .and_then(|i| old.get(i).copied());
+            match (value, before) {
+                (Some(value), before) => self.pattern_param(id, slot, value, before),
+                (None, Some(before)) => Ok(before),
+                (None, None) => Err(said(
+                    "a new direction or axis of a pattern needs its value",
+                    format!("{id}: {slot} needs a value"),
+                )),
+            }
+        })?;
+        Ok(mapped.kind)
+    }
+
+    /// A pattern value's parameter: `value`, `old` the value's own
+    /// parameter (kept as a user parameter when the value uses it, as a
+    /// dimension's is).
+    fn pattern_param(
+        &mut self,
+        id: ConstraintUid,
+        slot: &str,
+        value: &ValueInput,
+        old: Option<ParamId>,
+    ) -> Result<ParamId, String> {
+        let what = if slot.contains("angle") {
+            "pattern angle"
+        } else {
+            "pattern distance"
+        };
+        let comment = format!("{} {what}", self.owner_name);
+        let dimensions = &self.def.dimensions;
+        let patterns = &self.def.patterns;
+        let resolved = resolve_dimension_value(
+            self.params,
+            self.owner,
+            id,
+            slot,
+            &comment,
+            value,
+            old,
+            |p| {
+                dimensions.iter().any(|d| d.value == Some(p))
+                    || patterns
+                        .iter()
+                        .any(|q| q.id != id && q.values().contains(&&p))
+            },
+        )?;
+        self.report.parameters.extend(resolved.created);
+        if let Some((kept, note)) = resolved.kept {
+            self.report.notes.push(note);
+            self.report.kept.push(kept);
+        }
+        Ok(resolved.param)
+    }
+
+    /// Makes the copies of every instance of pattern `id` that it has not
+    /// got (where the originals' images are when the sketch's frame gives
+    /// the plane, directions and axes; elsewhere on the originals, for the
+    /// solve to move), and takes away those of instances that are gone.
+    fn sync_pattern(&mut self, id: ConstraintUid) -> Result<(), String> {
+        let Some(pattern) = self.def.pattern(id).cloned() else {
+            return Ok(());
+        };
+        let instances = pattern.instances();
+        let (points, curves) = pattern.patterned(&self.def);
+        let lines: Option<Vec<SpatialLine>> =
+            pattern.refs().iter().map(|r| r.frame_line()).collect();
+        let params = &*self.params;
+        let maps: BTreeMap<[u32; 3], SpatialMap> = lines
+            .and_then(|lines| {
+                pattern
+                    .maps(&lines, &mut |p| {
+                        params.value(*p).ok_or_else(|| "no value".to_owned())
+                    })
+                    .ok()
+            })
+            .map(|maps| maps.into_iter().collect())
+            .unwrap_or_default();
+        let mut gone: Vec<Ref> = Vec::new();
+        let mut copies: Vec<SpatialPatternCopy> = Vec::new();
+        for copy in &pattern.copies {
+            if instances.contains(&copy.index) {
+                copies.push(copy.clone());
+            } else {
+                gone.extend(copy.entities.values().copied());
+            }
+        }
+        for index in &instances {
+            let map = maps.get(index).copied().unwrap_or(SpatialMap::IDENTITY);
+            let k = match copies.iter().position(|c| c.index == *index) {
+                Some(k) => k,
+                None => {
+                    copies.push(SpatialPatternCopy {
+                        index: *index,
+                        entities: BTreeMap::new(),
+                    });
+                    copies.len() - 1
+                }
+            };
+            let mut point_map: BTreeMap<EntityUid, EntityUid> = BTreeMap::new();
+            for p in &points {
+                let existing = match copies[k].entities.get(&Ref::Point(*p)) {
+                    Some(Ref::Point(q)) if self.def.point(*q).is_some() => Some(*q),
+                    _ => None,
+                };
+                let q = match existing {
+                    Some(q) => q,
+                    None => {
+                        let at = map.apply(self.position(*p)?);
+                        let q = self.add_point(at)?;
+                        copies[k].entities.insert(Ref::Point(*p), Ref::Point(q));
+                        q
+                    }
+                };
+                point_map.insert(*p, q);
+            }
+            for c in &curves {
+                let exists = matches!(
+                    copies[k].entities.get(&Ref::Curve(*c)),
+                    Some(Ref::Curve(d)) if self.def.curve(*d).is_some()
+                );
+                if exists {
+                    continue;
+                }
+                let original = self.require_curve(*c)?.clone();
+                let new_id = self.def.next_entity();
+                let curve = copied_curve(&original, new_id, &map, &point_map).ok_or_else(|| {
+                    said(
+                        "Mirror and the patterns copy points, lines, arcs, circles and splines",
+                        format!("{} cannot be copied", curve_name(*c)),
+                    )
+                })?;
+                self.def.curves.push(curve);
+                self.report.curves.push(new_id);
+                copies[k]
+                    .entities
+                    .insert(Ref::Curve(*c), Ref::Curve(new_id));
+            }
+        }
+        if let Some(p) = self.def.patterns.iter_mut().find(|p| p.id == id) {
+            p.copies = copies;
+        }
+        self.delete_copies(&gone)
+    }
+
+    /// Deletes copies that their pattern no longer makes: curves, then
+    /// points with what uses them.
+    fn delete_copies(&mut self, gone: &[Ref]) -> Result<(), String> {
+        for r in gone {
+            if let Ref::Curve(c) = r
+                && self.def.curve(*c).is_some()
+            {
+                self.delete_curve_only(*c)?;
+            }
+        }
+        for r in gone {
+            if let Ref::Point(p) = r
+                && self.def.point(*p).is_some()
+            {
+                self.delete_point_only(*p, true)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// After a deletion: an original gone takes its copies with it, a copy
+    /// gone leaves its instance, and a Mirror or pattern with no original
+    /// left goes (mitcad#4707).
+    fn prune_patterns(&mut self) -> Result<(), String> {
+        for _ in 0..64 {
+            let mut gone: Vec<Ref> = Vec::new();
+            let mut removed: Vec<ConstraintUid> = Vec::new();
+            let mut kept: Vec<SpatialPattern> = Vec::new();
+            {
+                let def = &self.def;
+                let exists = |r: &Ref| match r {
+                    Ref::Point(p) => def.point(*p).is_some(),
+                    Ref::Curve(c) | Ref::Mid(c) => def.curve(*c).is_some(),
+                };
+                for pattern in &def.patterns {
+                    let mut p = pattern.clone();
+                    p.originals.retain(&exists);
+                    let (points, curves) = p.patterned(def);
+                    for copy in &mut p.copies {
+                        copy.entities.retain(|from, to| {
+                            if !exists(to) {
+                                return false;
+                            }
+                            let patterned = match from {
+                                Ref::Point(a) => points.contains(a),
+                                Ref::Curve(a) | Ref::Mid(a) => curves.contains(a),
+                            };
+                            if !patterned {
+                                gone.push(*to);
+                            }
+                            patterned
+                        });
+                    }
+                    p.copies.retain(|c| !c.entities.is_empty());
+                    if p.originals.is_empty() {
+                        removed.push(p.id);
+                    } else {
+                        kept.push(p);
+                    }
+                }
+            }
+            self.def.patterns = kept;
+            self.report
+                .removed
+                .extend(removed.iter().map(ToString::to_string));
+            if gone.is_empty() {
+                return Ok(());
+            }
+            self.delete_copies(&gone)?;
+        }
+        Ok(())
+    }
 }

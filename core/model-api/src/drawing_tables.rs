@@ -57,7 +57,7 @@ use mitcad_model::{BomStructure, Document, PartsListRow};
 use mitcad_model_drawing::annotate::ViewAnnotation;
 use mitcad_model_drawing::internal::hole_text;
 use mitcad_model_drawing::tables::{
-    Levels, TAG_TEXT, TableData, TableOrigin, TableSettings, TagStyle, compare_cells, header,
+    CellAlign, Levels, TAG_TEXT, TableData, TableOrigin, TableSettings, TagStyle, compare_cells,
 };
 use mitcad_model_drawing::{DecimalSeparator, Units};
 
@@ -83,9 +83,40 @@ pub(super) struct TableEdit {
     group_identical: Option<bool>,
     #[serde(default, deserialize_with = "present")]
     title: Option<Option<String>>,
+    /// Columns' own formatting by their keys (mitcad#4704): what is given
+    /// of a column changes, `null` for a column sets all of it back.
+    #[serde(default)]
+    column_formats: Option<BTreeMap<String, Option<ColumnFormatEdit>>>,
+    /// The body rows' least height, mm; `null`: Auto (mitcad#4704).
+    #[serde(default, deserialize_with = "present")]
+    row_height: Option<Option<f64>>,
+}
+
+/// A column's formatting as `table.column_formats` takes it (mitcad#4704):
+/// what is given changes; `null` sets `width` and `header` back to Auto
+/// and the column's own.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ColumnFormatEdit {
+    #[serde(default, deserialize_with = "present")]
+    width: Option<Option<f64>>,
+    #[serde(default)]
+    align: Option<CellAlign>,
+    #[serde(default, deserialize_with = "present")]
+    header: Option<Option<String>>,
 }
 
 impl TableEdit {
+    /// Whether it changes a column's width or the row height: those the
+    /// table's text height must fit (mitcad#4704, `tables::check_fit`).
+    pub(super) fn sizes(&self) -> bool {
+        self.row_height.is_some()
+            || self.column_formats.as_ref().is_some_and(|f| {
+                f.values()
+                    .any(|e| e.as_ref().is_some_and(|e| e.width.is_some()))
+            })
+    }
+
     /// The settings changed as it says.
     pub(super) fn apply(&self, table: &mut TableSettings) {
         if let Some(columns) = &self.columns {
@@ -117,6 +148,36 @@ impl TableEdit {
                 .as_ref()
                 .map(|t| t.trim().to_owned())
                 .filter(|t| !t.is_empty());
+        }
+        if let Some(formats) = &self.column_formats {
+            for (column, edit) in formats {
+                let column = column.trim().to_owned();
+                let Some(edit) = edit else {
+                    table.column_formats.remove(&column);
+                    continue;
+                };
+                let format = table.column_formats.entry(column.clone()).or_default();
+                if let Some(width) = edit.width {
+                    format.width = width;
+                }
+                if let Some(align) = edit.align {
+                    format.align = align;
+                }
+                if let Some(header) = &edit.header {
+                    // As typed, its case and accents kept; empty: the
+                    // column's own.
+                    format.header = header
+                        .as_ref()
+                        .map(|h| h.trim().to_owned())
+                        .filter(|h| !h.is_empty());
+                }
+                if format.is_unset() {
+                    table.column_formats.remove(&column);
+                }
+            }
+        }
+        if let Some(height) = self.row_height {
+            table.row_height = height;
         }
     }
 }
@@ -424,7 +485,6 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                 .title
                 .clone()
                 .unwrap_or_else(|| format!("HOLES ({})", units.symbol)),
-            header: columns.iter().map(|c| header(c.as_str())).collect(),
             rows: rows.into_iter().map(|(_, cells)| cells).collect(),
             // Below right of each hole, as the export tags them.
             tags: holes
@@ -437,7 +497,10 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                 })
                 .collect(),
             origin: Some(map.at(origin)),
-        };
+            ..TableData::default()
+        }
+        // Its columns' own widths, alignment and headers (mitcad#4704).
+        .formatted(Some(settings), &columns);
         Ok((data, warnings))
     }
 
@@ -741,11 +804,11 @@ impl<K: Kernel> DrawingTablesOps<K> for Document<K> {
                     .title
                     .clone()
                     .unwrap_or_else(|| "BILL OF MATERIALS".to_owned()),
-                header: columns.iter().map(|c| header(c.as_str())).collect(),
                 rows: rows.into_iter().map(|(_, cells)| cells).collect(),
-                tags: Vec::new(),
-                origin: None,
-            },
+                ..TableData::default()
+            }
+            // Its columns' own widths, alignment and headers (mitcad#4704).
+            .formatted(Some(settings), &columns),
         })
     }
 }

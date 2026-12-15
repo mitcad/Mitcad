@@ -9,6 +9,7 @@
 #include <exception>
 #include <functional>
 
+#include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonObject>
 
@@ -114,6 +115,9 @@ CommandDef fingerJointCommand(const CommandContext& context) {
   CommandDef def;
   def.id = QStringLiteral("sheet.finger_joint");
   def.name = QObject::tr("Finger Joint");
+  // Under its button: whole in English, the name's short form where it is
+  // longer than the room under an icon (mitcad#4842).
+  def.shortLabel = QCoreApplication::translate("RibbonLabel", "Finger Joint");
   def.icon = QStringLiteral("mortise-tenon");
   def.tooltip = QObject::tr("Alternating fingers along the edges where laser-cut plates meet");
   def.keywords = {QStringLiteral("box joint"), QStringLiteral("laser"), QStringLiteral("plywood"),

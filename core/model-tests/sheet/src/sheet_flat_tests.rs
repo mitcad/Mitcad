@@ -285,7 +285,12 @@ fn sheet_cut_refuses_sketches_off_the_fixed_panel_and_blocks_its_sheet() {
     let Some(FeatureStatus::Failed(message)) = doc.status(uid) else {
         panic!("a cut sketch across the sheet is refused");
     };
-    assert!(message.contains("not on a surface"), "{message}");
+    // A sketch on any plane parallel to the face is taken (mitcad#4772);
+    // this one stands square to it.
+    assert!(
+        message.contains("is not parallel to the face it cuts"),
+        "{message}"
+    );
     assert_eq!(
         query(&doc, json!({"query":"sheet_state","body":body}))["status"],
         "blocked"

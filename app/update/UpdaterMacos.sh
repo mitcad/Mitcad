@@ -142,13 +142,19 @@ else
 fi
 echo 'Update: atomically exchanging the old and new bundles'
 count=0
+previous=''
+wait_limit=300
+if [ "${MITCAD_TEST_UPDATE_WAIT_SHORT:-}" = 1 ]; then wait_limit=2; fi
 while :; do
-  "$work/mitcad-updater" --swap "$target" "$swap/new.app"
+  running=$("$work/mitcad-updater" --install-swap "$target" "$swap/new.app")
   result=$?
   [ "$result" -ne 0 ] || break
   [ "$result" -eq 3 ] || fail 'cannot atomically exchange the application bundles'
-  if [ "$count" -eq 0 ]; then echo 'Update: waiting for the installed application to close'; fi
-  [ "$count" -lt 300 ] || fail 'the installed application was still running after five minutes'
+  if [ "$running" != "$previous" ]; then
+    echo "Update: waiting for programs in the application bundle to quit: $running"
+    previous=$running
+  fi
+  [ "$count" -lt "$wait_limit" ] || fail "these programs are still running from the application bundle: $running"
   /bin/sleep 1
   count=$((count + 1))
 done

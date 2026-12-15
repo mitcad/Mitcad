@@ -4,7 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <utility>
 
+#include <QDebug>
 #include <QHash>
 #include <QJsonArray>
 #include <QSet>
@@ -663,12 +665,40 @@ gp_Ax3 toAx3(const geometry::Frame& frame) {
   return gp_Ax3(frame.origin, frame.normal(), frame.x_axis);
 }
 
-std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const QJsonObject& onFace) {
+std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const QJsonObject& onFace,
+                                                SketchShapeCache* cache) {
   std::vector<SketchEntityDisplay> result;
+  if (cache != nullptr) {
+    cache->built = 0;
+    cache->kept = 0;
+  }
   geometry::Frame frame;
   if (!sketchFrame(sketch, frame)) {
     return result;
   }
+  // An entity built before from the same signature (mitcad#4813): the
+  // signature has everything its shape is made from (its solved geometry,
+  // the frame, a curved face's), so the shape is the same. A drag's step
+  // changes a few of a sketch's entities; the rest are not built again.
+  QHash<QString, std::pair<QString, TopoDS_Shape>> next;
+  const auto reused = [cache](SketchEntityDisplay& display) {
+    if (cache == nullptr) {
+      return false;
+    }
+    const auto known = cache->shapes.constFind(display.id);
+    if (known == cache->shapes.cend() || known->first != display.signature || known->second.IsNull()) {
+      return false;
+    }
+    display.shape = known->second;
+    return true;
+  };
+  const auto remember = [cache, &next](const SketchEntityDisplay& display, bool kept) {
+    if (cache == nullptr) {
+      return;
+    }
+    next.insert(display.id, std::make_pair(display.signature, display.shape));
+    ++(kept ? cache->kept : cache->built);
+  };
   const QString uid = text(sketch, "uid");
   // A sketch on a cylindrical or conical face (mitcad#1768): its curves
   // drawn on the face, from the `sketch_surface` query's polylines, and
@@ -751,6 +781,7 @@ std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const
     display.reference = entity.value(QStringLiteral("reference")).toBool();
     display.constrained = entity.value(QStringLiteral("fully_constrained")).toBool();
     const QString type = text(entity, "type");
+    bool kept = false;
     try {
       if (type == QStringLiteral("point")) {
         if (!entity.contains(QStringLiteral("at")) ||
@@ -765,23 +796,37 @@ std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const
         display.signature += display.centre ? QStringLiteral(" centre")
                              : display.lone ? QStringLiteral(" lone")
                                             : QStringLiteral(" on curve");
-        const gp_Pnt2d at = point2(entity.value(QStringLiteral("at")));
-        display.shape =
-            BRepBuilderAPI_MakeVertex(surface ? surface->point(mitcad::sketch::V2{at.X(), at.Y()}) : frame.point(at))
-                .Vertex();
+        kept = reused(display);
+        if (!kept) {
+          const gp_Pnt2d at = point2(entity.value(QStringLiteral("at")));
+          display.shape =
+              BRepBuilderAPI_MakeVertex(surface ? surface->point(mitcad::sketch::V2{at.X(), at.Y()}) : frame.point(at))
+                  .Vertex();
+        }
       } else {
         const QJsonObject geometry = entity.value(QStringLiteral("geometry")).toObject();
         if (geometry.isEmpty()) {
           continue;
         }
         display.geometry = type;
-        display.shape = curveOnSketch(type, geometry, display.id);
+        kept = reused(display);
+        if (!kept) {
+          display.shape = curveOnSketch(type, geometry, display.id);
+        }
       }
-    } catch (const Standard_Failure&) {
+    } catch (const Standard_Failure& failure) {
+      // A curve the kernel cannot build: the sketch's recompute names it in
+      // its warnings (mitcad#4817); the log says which one is left out.
+      if (type != QStringLiteral("point")) {
+        const char* reason = failure.what();
+        qWarning().noquote() << QStringLiteral("Sketch %1: curve %2 is not shown: %3")
+                                    .arg(uid, display.id, QString::fromUtf8(reason ? reason : ""));
+      }
       continue;
     }
     if (!display.shape.IsNull()) {
       result.push_back(display);
+      remember(display, kept);
     }
   }
   // Texts as their glyph outlines (P3), one shape per text: a click picks
@@ -797,6 +842,11 @@ std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const
     display.id = text(t, "id");
     display.geometry = QStringLiteral("text");
     display.signature = QString::fromUtf8(compactJson(t)) + placed;
+    if (reused(display)) {
+      result.push_back(display);
+      remember(display, true);
+      continue;
+    }
     TopoDS_Compound compound;
     BRep_Builder builder;
     builder.MakeCompound(compound);
@@ -821,7 +871,11 @@ std::vector<SketchEntityDisplay> sketchEntities(const QJsonObject& sketch, const
     if (any) {
       display.shape = compound;
       result.push_back(display);
+      remember(display, false);
     }
+  }
+  if (cache != nullptr) {
+    cache->shapes = std::move(next); // the entities gone leave it
   }
   return result;
 }

@@ -169,3 +169,17 @@ mod split_face_side_4383_tests;
 // The flat patterns a file keeps in assets of their own, counted and kept
 // out of the design's bodies (mitcad#4318).
 mod flat_pattern_assets_4318_tests;
+// An extrusion whose profile's curve its sketch no longer has, where no
+// region gives the stored result: the stored bodies, and why (mitcad#4649).
+mod stale_profile_4649_tests;
+// A tapped hole whose bores the history widens to the thread's minor
+// diameter after the hole's state: the minor diameter (mitcad#4835).
+mod tapped_hole_widened_4835_tests;
+// Each replayed item's time in the report (mitcad#4796).
+mod item_seconds_4796_tests;
+// Past the history's last state, an item after one that fell back is not
+// tried against states that are not there (mitcad#4919).
+mod no_state_left_4919_tests;
+// A stored state with a face narrower than the geometric tolerance: taken
+// out before the next item runs on it, and its note says so (mitcad#4822).
+mod sliver_faces_4822_tests;

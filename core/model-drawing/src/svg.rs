@@ -9,7 +9,7 @@
 use std::f64::consts::{PI, TAU};
 use std::fmt::Write as _;
 
-use super::sheet::{Anchor, Item, Pen, Sheet, font_size};
+use super::sheet::{Anchor, Item, LineWidths, Pen, Sheet, font_size};
 use super::trim_number;
 
 fn n(v: f64) -> String {
@@ -42,12 +42,13 @@ fn escape(text: &str) -> String {
     out
 }
 
-/// A line's paint: its pen's width and dashes in the group's ink (black,
-/// or an annotation's own color, mitcad#3188).
-fn stroke(pen: Pen, ink: &str) -> String {
+/// A line's paint: its pen's width (by the sheet's Line Widths,
+/// mitcad#4683) and dashes in the group's ink (black, or an annotation's
+/// own color, mitcad#3188).
+fn stroke(pen: Pen, ink: &str, widths: &LineWidths) -> String {
     let mut s = format!(
         r#" fill="none" stroke="{ink}" stroke-width="{}" stroke-linecap="round" stroke-linejoin="round""#,
-        n(pen.width())
+        n(pen.width_in(widths))
     );
     if !pen.dashes().is_empty() {
         let dashes: Vec<String> = pen.dashes().iter().map(|d| n(*d)).collect();
@@ -104,7 +105,7 @@ pub fn write(sheet: &Sheet) -> String {
                         n(h - a[1]),
                         n(b[0]),
                         n(h - b[1]),
-                        stroke(*pen, ink)
+                        stroke(*pen, ink, &sheet.widths)
                     );
                 }
                 Item::Arc {
@@ -128,7 +129,7 @@ pub fn write(sheet: &Sheet) -> String {
                             at(*start),
                             at(start + PI),
                             at(*start),
-                            stroke(*pen, ink),
+                            stroke(*pen, ink, &sheet.widths),
                             r = n(*radius)
                         );
                     } else if end - start >= TAU - 1e-9 {
@@ -138,7 +139,7 @@ pub fn write(sheet: &Sheet) -> String {
                             n(center[0]),
                             n(h - center[1]),
                             n(*radius),
-                            stroke(*pen, ink)
+                            stroke(*pen, ink, &sheet.widths)
                         );
                     } else {
                         let at =
@@ -151,7 +152,7 @@ pub fn write(sheet: &Sheet) -> String {
                             r#"<path d="M {} A {r} {r} 0 {large} 0 {}"{}/>"#,
                             at(*start),
                             at(*end),
-                            stroke(*pen, ink),
+                            stroke(*pen, ink, &sheet.widths),
                             r = n(*radius)
                         );
                     }
@@ -170,7 +171,7 @@ pub fn write(sheet: &Sheet) -> String {
                         out,
                         r#"<{tag} points="{}"{}/>"#,
                         list.join(" "),
-                        stroke(*pen, ink)
+                        stroke(*pen, ink, &sheet.widths)
                     );
                 }
                 Item::Fill { points } => {

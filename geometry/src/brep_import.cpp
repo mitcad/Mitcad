@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <functional>
@@ -3590,9 +3592,138 @@ bool build_reusing(const Body& body, const reuse::BodyKeys& keys, const BuildOpt
   }
 }
 
+// Whether the import's trace is on (MITCAD_IMPORT_TRACE set).
+bool build_traced() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_IMPORT_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_IMPORT_TRACE") != nullptr;
+#endif
+  }();
+  return on;
+}
+
+// The edges healing projects onto a surface for their curve on it (the
+// built edges carry their 3D curves only: the stored bodies keep a curve
+// in a face's parameters for a tolerant edge alone), by the surface's
+// kind. Planes need none (OCCT computes it on the fly), cylinders, cones,
+// spheres and tori a closed-form projection per point; the others a search
+// of the whole surface for a point's first parameters (mitcad#4882).
+std::string projections_text(const TopoDS_Shape& shape) {
+  std::map<std::string, int> counts;
+  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(f.Current());
+    const GeomAbs_SurfaceType type = BRepAdaptor_Surface(face, false).GetType();
+    if (type == GeomAbs_Plane) {
+      continue;
+    }
+    std::string kind;
+    switch (type) {
+    case GeomAbs_Cylinder:
+    case GeomAbs_Cone:
+    case GeomAbs_Sphere:
+    case GeomAbs_Torus:
+      kind = "analytic";
+      break;
+    case GeomAbs_BSplineSurface:
+    case GeomAbs_BezierSurface:
+      kind = "spline";
+      break;
+    case GeomAbs_SurfaceOfExtrusion:
+      kind = "extrusion";
+      break;
+    case GeomAbs_SurfaceOfRevolution:
+      kind = "revolution";
+      break;
+    case GeomAbs_OffsetSurface:
+      kind = "offset";
+      break;
+    default:
+      kind = "other";
+      break;
+    }
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      double a = 0.0;
+      double b = 0.0;
+      if (!BRep_Tool::Degenerated(edge) && BRep_Tool::CurveOnSurface(edge, face, a, b).IsNull()) {
+        ++counts[kind];
+      }
+    }
+  }
+  std::string text;
+  for (const auto& [kind, count] : counts) {
+    text += (text.empty() ? "" : ", ") + std::to_string(count) + " onto " + kind + " surfaces";
+  }
+  return text.empty() ? "no projections" : text + " projected";
+}
+
+// What a body's build took, step by step, on stderr when the import's
+// trace is on (mitcad#4882: a part's stored bodies took minutes to build,
+// in healing's projections and in the volume integrals).
+class BuildTrace {
+public:
+  explicit BuildTrace(std::size_t faces) : m_on(build_traced()), m_faces(faces) {}
+  BuildTrace(const BuildTrace&) = delete;
+  BuildTrace& operator=(const BuildTrace&) = delete;
+
+  bool on() const { return m_on; }
+
+  // The time since the last mark, added to `step`'s.
+  void mark(const char* step) {
+    if (!m_on) {
+      return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    const double seconds = std::chrono::duration<double>(now - m_last).count();
+    m_last = now;
+    for (auto& [name, total] : m_steps) {
+      if (name == step) {
+        total += seconds;
+        return;
+      }
+    }
+    m_steps.emplace_back(step, seconds);
+  }
+
+  void note(std::string text) { m_notes.push_back(std::move(text)); }
+
+  ~BuildTrace() {
+    if (!m_on) {
+      return;
+    }
+    std::string text;
+    for (const auto& [name, seconds] : m_steps) {
+      char line[96];
+      std::snprintf(line, sizeof line, "%s%s %.2f s", text.empty() ? "" : ", ", name.c_str(), seconds);
+      text += line;
+    }
+    for (const std::string& n : m_notes) {
+      text += "; " + n;
+    }
+    std::fprintf(stderr, "brep build trace: a body of %zu stored faces: %s\n", m_faces, text.c_str());
+    std::fflush(stderr);
+  }
+
+private:
+  bool m_on;
+  std::size_t m_faces;
+  std::chrono::steady_clock::time_point m_last = std::chrono::steady_clock::now();
+  std::vector<std::pair<std::string, double>> m_steps;
+  std::vector<std::string> m_notes;
+};
+
 // build_body without its check of the memory.
 void build_into(const Body& body, const BuildOptions& options, BuildResult& result) {
   BuildReport& report = result.report;
+  BuildTrace trace(body.faces.size());
   try {
     // Large bodies keep and reuse what was healed (mitcad#181).
     const bool reusing = options.fix && !options.measure && body.faces.size() >= options.reuse_min_faces &&
@@ -3614,6 +3745,11 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
     // (The parts also tell which faces healing split, below.)
     TopoDS_Shape shape = build_topology(body, options, report, all_solid, nullptr, &parts);
     shape = apply_transform(shape, body.transform);
+    trace.mark("built");
+    if (options.fix && trace.on()) {
+      trace.note(projections_text(shape));
+      trace.mark("counted");
+    }
     if (options.fix) {
       // Two of ShapeFix's repairs leave some bodies invalid; they are
       // healed again without them when the first healing leaves them
@@ -3630,6 +3766,7 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
       const int built_faces = count_of(shape, TopAbs_FACE);
       Handle(ShapeBuild_ReShape) healed_by;
       shape = heal(shape, options, true, false, &healed_by);
+      trace.mark("healed");
       if (keep) {
         context = healed_by;
       }
@@ -3730,15 +3867,28 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
         }
       }
     }
+    trace.mark("checked and healed again");
     report.solid = all_solid && count_of(shape, TopAbs_SOLID) > 0;
     const TopoDS_Shape unoriented = shape;
+    bool area_measured = false;
     if (report.solid) {
-      if (options.measure) {
-        report.raw_volume = analysed_volume_of(shape);
-      }
       shape = oriented.IsNull() ? orient_solids(shape) : oriented;
       if (options.measure) {
-        report.volume = analysed_volume_of(shape);
+        // The volume before and after the solids are oriented, and the
+        // area, from one pass over the faces (each as its own integral
+        // gives it, mitcad#4882: three passes took a 225-face body over
+        // 30 s), and the centre as geometry::mass_properties takes it, so
+        // that the body is not integrated again once built.
+        const analysis::BodyMeasures measures = analysis::body_measures(unoriented, shape);
+        report.raw_volume = measures.raw_volume.Mass();
+        report.volume = measures.volume.Mass();
+        report.area = measures.surface.Mass();
+        const gp_Pnt centre =
+            report.volume > 0.0 ? measures.volume.CentreOfMass() : measures.surface.CentreOfMass();
+        report.centre = {centre.X(), centre.Y(), centre.Z()};
+        report.has_centre = true;
+        area_measured = true;
+        trace.mark("measured");
       }
     }
     if (!options.measure) {
@@ -3750,7 +3900,10 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
       }
       return;
     }
-    report.area = analysis::surface_properties(shape).Mass();
+    if (!area_measured) {
+      report.area = analysis::surface_properties(shape).Mass();
+      trace.mark("measured");
+    }
     Bnd_Box box;
     BRepBndLib::AddOptimal(shape, box, false, false);
     if (!box.IsVoid()) {
@@ -3766,6 +3919,7 @@ void build_into(const Body& body, const BuildOptions& options, BuildResult& resu
         note(report, "check: " + p);
       }
     }
+    trace.mark("boxed and checked");
     report.built = true;
     result.shape = shape;
   } catch (const Standard_OutOfMemory&) {

@@ -7,8 +7,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <typeinfo>
 #include <utility>
@@ -414,6 +416,79 @@ std::vector<std::vector<int>> thin_parts(const Shape& body, const std::set<int>&
     }
   }
   return parts;
+}
+
+// Whether two faces of the body share an edge.
+bool share_an_edge(const Shape& body, const EdgeFaces& edge_faces, int f, int g) {
+  for (TopExp_Explorer e(body.face(f), TopAbs_EDGE); e.More(); e.Next()) {
+    const int edge = body.edge_index(e.Current());
+    if (edge < 0) {
+      continue;
+    }
+    for (const int h : edge_faces.at(edge)) {
+      if (h == g) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// The plates of the thin parts (mitcad#4579): a pair of facing planar faces
+// (Thinness::pairs) one of which belongs to a part, the other belonging to it
+// too or, no wider than twice the wall (`narrow`), sharing an edge with one
+// of its faces, goes with the part: the other face joins it, and the pair is
+// in `of_part` (its index into `parts`), not in what is returned. A boss
+// under a face, narrower than twice the wall, whose side runs a hundredth
+// of a micrometre past the rim of the face it stands on has its top beyond
+// the rim as a sliver facing its bottom; a hole patterned into the face over
+// such a boss has its floor there. Before, the plate between them was cut
+// off first, which left the boss a sliver of a side the part did not hold,
+// and the boss could not be taken away. The pairs of no part are returned.
+std::vector<std::pair<int, int>> plates_of_parts(const Shape& body, const std::vector<std::pair<int, int>>& pairs,
+                                                 std::vector<std::vector<int>>& parts, double thickness,
+                                                 std::vector<std::pair<std::pair<int, int>, std::size_t>>& of_part) {
+  std::vector<std::pair<int, int>> left;
+  if (parts.empty()) {
+    return pairs;
+  }
+  const EdgeFaces edge_faces(body);
+  const auto part_of = [&](int f) -> std::optional<std::size_t> {
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+      if (std::find(parts[i].begin(), parts[i].end(), f) != parts[i].end()) {
+        return i;
+      }
+    }
+    return std::nullopt;
+  };
+  for (const std::pair<int, int>& pair : pairs) {
+    const std::optional<std::size_t> a = part_of(pair.first);
+    const std::optional<std::size_t> b = part_of(pair.second);
+    if (a && b) {
+      if (*a == *b) {
+        of_part.emplace_back(pair, *a);
+        continue;
+      }
+      left.push_back(pair);
+      continue;
+    }
+    if (!a && !b) {
+      left.push_back(pair);
+      continue;
+    }
+    const std::size_t index = a ? *a : *b;
+    const int other = a ? pair.second : pair.first;
+    const std::vector<int>& part = parts[index];
+    const bool borders = std::any_of(part.begin(), part.end(),
+                                     [&](int f) { return share_an_edge(body, edge_faces, f, other); });
+    if (!borders || !narrow(body.face(other), thickness)) {
+      left.push_back(pair);
+      continue;
+    }
+    parts[index].push_back(other);
+    of_part.emplace_back(pair, index);
+  }
+  return left;
 }
 
 // The part of the body standing at a vertex where the moved surfaces of the
@@ -1039,6 +1114,10 @@ bool all_planar(const TopoDS_Shape& shape) {
 // segmentation fault inside it would, for the tests.
 thread_local int cavity_offsets_run = 0;
 
+// What stopped the cavity of the shell being built in this thread
+// (cavity_stop, mitcad#4550).
+thread_local CavityStop cavity_stop_now;
+
 template <class Offset>
 bool kernel_offset_ran(Offset&& offset) {
   try {
@@ -1057,10 +1136,13 @@ bool kernel_offset_ran(Offset&& offset) {
     throw;
   } catch (const OSD_Signal& crash) {
     shell_trace(std::string("cavity: the inward offset crashed: ") + crash.what());
+    cavity_stop_now.offset = "crashes";
   } catch (const OSD_Exception& crash) {
     shell_trace(std::string("cavity: the inward offset crashed: ") + crash.what());
+    cavity_stop_now.offset = "crashes";
   } catch (const Standard_Failure& failure) {
     shell_trace(std::string("cavity: the inward offset raised ") + typeid(failure).name() + ": " + failure.what());
+    cavity_stop_now.offset = "fails";
   }
   return false;
 }
@@ -1099,6 +1181,7 @@ TopoDS_Shape offset_inside(const TopoDS_Shape& shape, double thickness, GeomAbs_
     }
     if (!maker.IsDone() || maker.Shape().IsNull()) {
       shell_trace("cavity: the inward offset failed (BRepOffset_Error " + std::to_string(static_cast<int>(maker.Error())) + ")");
+      cavity_stop_now.offset = "fails";
       return TopoDS_Shape();
     }
     const TopoDS_Shape piece = as_solid(maker.Shape());
@@ -1106,6 +1189,9 @@ TopoDS_Shape offset_inside(const TopoDS_Shape& shape, double thickness, GeomAbs_
       shell_trace(piece.IsNull()        ? "cavity: the inward offset closed no solid"
                   : !is_valid(piece)    ? "cavity: the inward offset is not valid"
                                         : "cavity: the inward offset is empty");
+      cavity_stop_now.offset = piece.IsNull()     ? "closes no solid"
+                               : !is_valid(piece) ? "is not valid"
+                                                  : "is empty";
       if (shell_tracing() && !piece.IsNull()) {
         shell_dump("cavity-offset", piece);
         try {
@@ -1122,6 +1208,7 @@ TopoDS_Shape offset_inside(const TopoDS_Shape& shape, double thickness, GeomAbs_
     const TopoDS_Shape inside = without_crossings(piece, history);
     if (inside.IsNull()) {
       shell_trace("cavity: the inward offset crosses itself everywhere");
+      cavity_stop_now.offset = "crosses itself everywhere";
       return TopoDS_Shape();
     }
     steps.push_back(history);
@@ -1980,11 +2067,28 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
       return true;
     };
 
+    // The thin parts (curved or tapered), with the plates that go with them
+    // (plates_of_parts, mitcad#4579).
+    std::vector<std::vector<int>> parts = thin_parts(body, thin.thin, removed, thickness);
+    std::vector<std::pair<std::pair<int, int>, std::size_t>> part_plates;
+    const std::vector<std::pair<int, int>> own_plates =
+        plates_of_parts(body, thin.pairs, parts, thickness, part_plates);
+    for (const auto& [pair, index] : part_plates) {
+      shell_trace("cavity: the plate " + named(std::vector<int>{pair.first, pair.second}) + " goes with the thin part " +
+                  named(parts[index]));
+    }
+
     // The body without its plates.
-    const std::vector<TopoDS_Shape> cut_off = plates(body, thin.pairs, thickness);
+    std::vector<TopoDS_Shape> cut_off = plates(body, own_plates, thickness);
     if (!cut_off.empty() && !cut_away(cut_off, TopoDS_Shape())) {
       shell_trace("cavity: the " + std::to_string(cut_off.size()) + " plates could not be cut off");
       return nullptr;
+    }
+    if (!cut_off.empty()) {
+      for (const auto& [f, g] : thin.pairs) {
+        cavity_stop_now.left_solid.insert(primary_name(body, f));
+        cavity_stop_now.left_solid.insert(primary_name(body, g));
+      }
     }
 
     // The other thin parts (curved or tapered) taken away, the faces round
@@ -2020,12 +2124,14 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
         return false;
       }
       shell_trace("cavity: the thin part " + named(faces) + " taken away");
+      for (const int f : faces) {
+        cavity_stop_now.left_solid.insert(primary_name(body, f));
+      }
       steps.push_back(history);
       trimmed = plain;
       taken_away.insert(faces.begin(), faces.end());
       return true;
     };
-    const std::vector<std::vector<int>> parts = thin_parts(body, thin.thin, removed, thickness);
     std::vector<int> every;
     for (const std::vector<int>& part : parts) {
       every.insert(every.end(), part.begin(), part.end());
@@ -2036,6 +2142,29 @@ ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const st
       }
     } else if (parts.size() == 1) {
       take_away(every);
+    }
+    // The plates of the parts that could not be taken away are cut off as
+    // before, and what is left of those parts taken away then (mitcad#4579).
+    {
+      std::vector<std::pair<int, int>> still;
+      std::set<std::size_t> again;
+      for (const auto& [pair, index] : part_plates) {
+        if (taken_away.count(pair.first) == 0 && taken_away.count(pair.second) == 0) {
+          still.push_back(pair);
+          again.insert(index);
+        }
+      }
+      const std::vector<TopoDS_Shape> late = plates(body, still, thickness);
+      if (!late.empty()) {
+        if (!cut_away(late, TopoDS_Shape())) {
+          shell_trace("cavity: the " + std::to_string(late.size()) + " plates could not be cut off");
+          return nullptr;
+        }
+        cut_off.insert(cut_off.end(), late.begin(), late.end());
+        for (const std::size_t index : again) {
+          take_away(parts[index]);
+        }
+      }
     }
 
     // (mitcad#4369) A part whose surface, moved the wall into the material,
@@ -2605,6 +2734,8 @@ struct WithoutThinParts {
   // The indices in it (without it: in the body) of the faces of a thin part
   // and those beside one (sharing an edge with one: the bore a thread runs
   // along, the faces round its mouth): the cuts along them are not filled.
+  // In it, a cut's wall that met a part only along a floor of its own cut
+  // is not among them (mitcad#4820).
   std::set<int> beside;
 };
 
@@ -2674,15 +2805,41 @@ WithoutThinParts without_thin_parts(const Shape& body, const std::set<int>& remo
     }
   }
   std::set<int> part_faces;
-  for (const std::vector<int>& part : thin_parts(body, thin.thin, removed, thickness)) {
+  // (mitcad#4579) With the plates that go with them, as in cavity_shell_of.
+  std::vector<std::vector<int>> parts = thin_parts(body, thin.thin, removed, thickness);
+  std::vector<std::pair<std::pair<int, int>, std::size_t>> part_plates;
+  plates_of_parts(body, thin.pairs, parts, thickness, part_plates);
+  for (const std::vector<int>& part : parts) {
     part_faces.insert(part.begin(), part.end());
   }
   if (part_faces.empty()) {
     return out;
   }
+  // (mitcad#4820) Each cut's walls with the cut's own floors: a wall that
+  // meets a part only along a floor of its own cut (a hole running under a
+  // boss's foot, the foot's piece over the hole closing it there) is not
+  // beside the part once the part is taken away. The cut is then a plain
+  // hole open at that end and is filled with the others. Before, such a
+  // hole was left unfilled; it lay nearer the body's side than the wall, so
+  // the inward offset of the body with the other cuts filled was invalid or
+  // failed (a pattern's last hole under one of two cylinders 0.00001 mm
+  // apart, on a ball's flat top, a cylinder's top and a half torus's flat
+  // face). The bore a modelled thread runs along meets its teeth
+  // themselves, not a floor, and stays beside them.
+  std::map<int, std::set<int>> own_floors;
+  for (const CylinderCut& cut : cuts) {
+    for (const int w : cut.walls) {
+      own_floors[w].insert(cut.floors.begin(), cut.floors.end());
+    }
+  }
+  const auto own_floor = [&](int wall, int g) {
+    const auto found = own_floors.find(wall);
+    return found != own_floors.end() && found->second.count(g) > 0;
+  };
   std::set<int> beside = part_faces;
+  std::set<int> beside_taken = part_faces;
   for (int f = 0; f < body.face_count(); ++f) {
-    for (TopExp_Explorer e(body.face(f), TopAbs_EDGE); e.More() && beside.count(f) == 0; e.Next()) {
+    for (TopExp_Explorer e(body.face(f), TopAbs_EDGE); e.More() && beside_taken.count(f) == 0; e.Next()) {
       const int edge = body.edge_index(e.Current());
       if (edge < 0) {
         continue;
@@ -2690,12 +2847,16 @@ WithoutThinParts without_thin_parts(const Shape& body, const std::set<int>& remo
       for (const int g : edge_faces.at(edge)) {
         if (part_faces.count(g) > 0) {
           beside.insert(f);
-          break;
+          if (!own_floor(f, g)) {
+            beside_taken.insert(f);
+            break;
+          }
         }
       }
     }
   }
-  // (Where they cannot be taken away: the body's own.)
+  // (Where they cannot be taken away: the body's own, every face beside
+  // them.)
   out.beside = beside;
   std::vector<TopoDS_Shape> faces;
   double area = 0.0;
@@ -2719,7 +2880,7 @@ WithoutThinParts without_thin_parts(const Shape& body, const std::set<int>& remo
   for (int f = 0; f < body.face_count(); ++f) {
     for (const TopoDS_Shape& image : face_images({history}, body.face(f), all)) {
       named.push_back({image, body.face_names(f)});
-      if (removed.count(f) > 0 || beside.count(f) > 0) {
+      if (removed.count(f) > 0 || beside_taken.count(f) > 0) {
         marked.emplace_back(image, removed.count(f) > 0);
       }
     }
@@ -2743,6 +2904,9 @@ WithoutThinParts without_thin_parts(const Shape& body, const std::set<int>& remo
   out.shape = std::move(shape);
   out.removed = std::move(removed_in);
   out.beside = std::move(beside_in);
+  for (const int f : part_faces) {
+    cavity_stop_now.left_solid.insert(primary_name(body, f));
+  }
   return out;
 }
 
@@ -3752,6 +3916,14 @@ std::string offset_crossing_error(const std::string& feature, const Shape& offse
   } catch (const Standard_Failure&) {
     return {};
   }
+}
+
+void clear_cavity_stop() {
+  cavity_stop_now = CavityStop();
+}
+
+const CavityStop& cavity_stop() {
+  return cavity_stop_now;
 }
 
 bool shell_tracing() {

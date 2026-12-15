@@ -709,6 +709,7 @@ fn edge_pick(s: &Shown, occurrence: Option<OccurrencePath>, edge: &EdgeName) -> 
         outline: None,
         extreme: None,
         bend: None,
+        crossing: None,
     }
 }
 

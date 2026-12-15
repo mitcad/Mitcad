@@ -149,3 +149,12 @@ the vertex), both contacts going on past the fan's end edges (no arc at
 either end), and an inner edge whose curve ends before it reaches the
 rounding (a bounded curve). Those go to `PerformIntersectionAtEnd` as
 before.
+
+### The fan along the far face (mitcad#4931)
+
+The cut, the growths and the dropped edges after the fan is found are
+`ChFi3d_EndOnFan` since port patch 4931, which also uses them for an end
+past a step narrower than the ball: there the fan's faces are the ones
+across the far face's edges from the vertex up to the arc its contact
+ends on, and those edges (not a face at the end) are dropped
+([opencascade-patch-tests.md](opencascade-patch-tests.md#4931)).

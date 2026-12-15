@@ -59,6 +59,9 @@ constexpr int kReservedMessageRole = Qt::UserRole + 4;
 // with Only conflicting shortcuts finds.
 constexpr int kConflictRole = Qt::UserRole + 5;
 constexpr int kConflictKeysRole = Qt::UserRole + 6;
+// A command's other words (CommandDef::keywords), which the search finds it
+// by as the command search does (mitcad#4632: "last command" finds Repeat).
+constexpr int kKeywordsRole = Qt::UserRole + 7;
 
 bool sameEverywhere(const ContextShortcuts& keys) {
   const QList<QKeySequence> values = keys.values();
@@ -309,6 +312,7 @@ void ShortcutDialog::build() {
     top->setText(kCommandColumn, def->name);
     top->setData(kCommandColumn, Qt::UserRole, def->id);
     top->setData(kCommandColumn, kContextsRole, shown);
+    top->setData(kCommandColumn, kKeywordsRole, def->keywords);
     top->setText(kContextColumn, contextText(shown));
     if (!single && keys.size() > 1) {
       for (auto it = keys.cbegin(); it != keys.cend(); ++it) {
@@ -526,6 +530,10 @@ void ShortcutDialog::filter() {
         top->setHidden(!keys.contains(conflictKey));
         continue;
       }
+    }
+    const QStringList keywords = top->data(kCommandColumn, kKeywordsRole).toStringList();
+    for (const QString& keyword : keywords) {
+      match = match || keyword.contains(needle, Qt::CaseInsensitive);
     }
     const ContextShortcuts keys = keysOf(top);
     for (auto it = keys.cbegin(); !match && it != keys.cend(); ++it) {

@@ -278,10 +278,11 @@ void offerAndBindingTests() {
   CHECK(threeFingerScrollOffer(QStringLiteral("windows"), false, true) == ThreeFingerOffer::Hidden);
   CHECK(threeFingerScrollOffer(QStringLiteral("windows"), true, false) == ThreeFingerOffer::SystemKeepsIt);
   CHECK(threeFingerScrollOffer(QStringLiteral("windows"), true, true) == ThreeFingerOffer::Offered);
-  // Linux as before (mitcad#3398), macOS and the tests' platform hidden.
+  // Linux as before (mitcad#3398), Cocoa raw contacts on macOS (mitcad#3622),
+  // and the tests' offscreen platform hidden.
   CHECK(threeFingerScrollOffer(QStringLiteral("xcb"), false, false) == ThreeFingerOffer::Offered);
   CHECK(threeFingerScrollOffer(QStringLiteral("wayland"), false, false) == ThreeFingerOffer::Offered);
-  CHECK(threeFingerScrollOffer(QStringLiteral("cocoa"), true, true) == ThreeFingerOffer::Hidden);
+  CHECK(threeFingerScrollOffer(QStringLiteral("cocoa"), false, false) == ThreeFingerOffer::Offered);
   CHECK(threeFingerScrollOffer(QStringLiteral("offscreen"), true, true) == ThreeFingerOffer::Hidden);
   CHECK(mitcad::currentThreeFingerScrollOffer() == ThreeFingerOffer::Hidden); // offscreen
   // The row bound to Orbit in a Custom table: what the slide's steps do in

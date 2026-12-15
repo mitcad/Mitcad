@@ -1,15 +1,24 @@
 # SPDX-License-Identifier: MIT
-# Preferences › Sketch › Show sketch points (mitcad#3625), the start after
-# sketch-show-points.mitcad-ui (which left it on), on the same
+# Preferences › Sketch › Show sketch points (mitcad#3625) and Show center
+# points (mitcad#4705), the start after sketch-show-points.mitcad-ui (which
+# left Show sketch points on and Show center points off), on the same
 # sketch-show-points.json:
 #   1. Kept across the restart: every sketch draws its point markers,
-#      Sketch1, Sketch2 and 3DSketch1, and Sketch1 opens with the Sketch
-#      Palette's Show points checked.
-#   2. Turned off in Preferences › Sketch while the sketch is open: saved
-#      off, the palette's Show points unchecked by it and no marker on a
-#      point on a curve drawn at once (the circle centre's marker and the
-#      lone points' crosses stay, mitcad#3669); finished, no sketch draws
-#      those markers.
+#      Sketch1, Sketch2 and 3DSketch1, the circle's centre too (Show points
+#      on draws every point), and Sketch1 opens with the Sketch Palette's
+#      Show points checked.
+#   2. Show sketch points turned off in Preferences › Sketch while the
+#      sketch is open: saved off, the palette's Show points unchecked by it
+#      and no marker on a point on a curve drawn at once, with Show center
+#      points off the circle's centre neither; the lone points' crosses
+#      stay (mitcad#3669).
+#   3. The hidden centre still works (mitcad#4705): the pointer over it
+#      shows its hover ball, the circle selected gets no centre marker over
+#      its highlight, and a new line's start snaps to it (the line starts at
+#      the circle's centre point). Finished, no sketch draws the markers of
+#      its points on curves, nor the centre's.
+#   4. Show center points turned on again outside sketch mode: the finished
+#      Sketch1's centre gets its marker at once.
 # Preferences is a dialog on Windows and Linux (applied with OK) and the
 # Settings window on macOS (applied as it changes).
 # Run by tools/ui-sketch-show-points-test.sh (Linux),
@@ -19,6 +28,7 @@
 expect-ever 'View area'
 wait-idle
 expect-setting sketch/showSketchPoints true
+expect-setting sketch/showCenterPoints false
 
 # 1. Kept: every point drawn, Sketch1 opens with Show points on.
 expect-ever '^Sketch point markers: [1-9][0-9]* drawn, 0 hidden \(centres 1, crosses 0\)$'
@@ -34,7 +44,8 @@ wait-idle
 expect-widget-property palettePoints checked true
 expect-sketch-point-markers F1 drawn
 
-# 2. Off in Preferences with the sketch open: the palette follows at once.
+# 2. Off in Preferences with the sketch open: the palette follows at once,
+#    and the centre is hidden with the other points on curves.
 mark
 command tools.preferences.sketch
 focus-dialog '^(Preferences|Settings)$'
@@ -43,20 +54,76 @@ focus-widget showSketchPoints
 expect-widget-property showSketchPoints checked true
 key space
 expect-widget-property showSketchPoints checked false
+expect-widget-property showCenterPoints checked false
 focus-widget preferencesSearch
 key Return
 focus-main
 wait-log '^Preferences: show sketch points off$'
 expect-setting sketch/showSketchPoints false
-wait-log '^Sketch point markers: 0 drawn, 4 hidden \(centres 1, crosses 3\)$'
+wait-log '^Sketch point markers: 0 drawn, 5 hidden \(centres 0, crosses 3\)$'
 wait-idle
 expect-widget-property palettePoints checked false
 expect-sketch-point-markers F1 hidden
+
+# 3. The hidden centre at (24, -5): its hover ball under the pointer, no
+#    marker over the selected circle's highlight, and a line's start snaps
+#    to it.
+capture-model-text centre '{"query":"sketch","uid":"F1"}' 'entities.type=circle.center'
+mark
+sketch-move 24 -5
+wait-log '^Sketch overlay: point markers over highlights; 0 curves, 1 point highlighted, 0 markers over them$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-show-points-centre-hover.png'
+mark
+sketch-click 27 -5
+wait-log '^Selected: 1 sketch curve'
+wait-log '^Sketch overlay: point markers over highlights; 1 curve, 0 points highlighted, 0 markers over them$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-show-points-centre-selected.png'
+mark
+# Off the axes, which a click selects (mitcad#899).
+sketch-click 25 5
+wait-log '^Selected: nothing'
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 24.3 -5.3
+sketch-click 24 10
+capture line '^Added line (c[0-9]+) from ' 20
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F1"}' 'entities.id=${line}.start' '^${centre}$'
+expect-no-log '^Sketch point markers: [1-9]'
+expect-no-log '^Sketch point markers: [0-9]+ drawn, [0-9]+ hidden \(centres [1-9]'
 mark
 command sketch.finish
 wait-log '^Sketch finished$'
+wait-log '^Sketch point markers: 0 drawn, [0-9]+ hidden \(centres 0, crosses 4\)$'
 wait-idle
 expect-sketch-point-markers F1 hidden
 expect-sketch-point-markers F2 hidden
 expect-sketch-point-markers F3 hidden
+
+# 4. Show center points on again with no sketch open: the finished
+#    Sketch1's centre drawn at once.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget showCenterPoints
+expect-widget-property showCenterPoints checked false
+key space
+expect-widget-property showCenterPoints checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: show center points on$'
+expect-setting sketch/showCenterPoints true
+wait-log '^Sketch point markers: 0 drawn, [0-9]+ hidden \(centres 1, crosses 4\)$'
+wait-idle
+expect-sketch-point-markers F1 hidden
 expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

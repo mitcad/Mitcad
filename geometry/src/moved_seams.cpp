@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -27,8 +29,12 @@
 #include <Geom_Plane.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_SurfaceOfRevolution.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
 #include <Precision.hxx>
 #include <ShapeBuild_ReShape.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
@@ -79,6 +85,43 @@ constexpr double kOnAxis = 1e-6;
 
 // At most this many faces of one body have their seams moved.
 constexpr int kMostFaces = 8;
+
+// (mitcad#4662) Whether `edge` is a seam of `face`: the face uses it twice,
+// once each way, on p-curves a turn apart in u. BRep_Tool::IsClosed alone
+// holds too for an edge between two faces on one surface (the faces Offset
+// Face's cell and the body leave on one torus): OCCT then keeps the two
+// faces' p-curves on that surface as a pair, and the edge, a rim between
+// them, is no seam of either.
+bool is_seam(const TopoDS_Edge& edge, const TopoDS_Face& face) {
+  if (BRep_Tool::Degenerated(edge) || !BRepTools::IsReallyClosed(edge, face)) {
+    return false;
+  }
+  double first = 0.0;
+  double last = 0.0;
+  double other_first = 0.0;
+  double other_last = 0.0;
+  const occ::handle<Geom2d_Curve> one =
+      BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Oriented(TopAbs_FORWARD)), face, first, last);
+  const occ::handle<Geom2d_Curve> other =
+      BRep_Tool::CurveOnSurface(TopoDS::Edge(edge.Oriented(TopAbs_REVERSED)), face, other_first, other_last);
+  if (one.IsNull() || other.IsNull()) {
+    return false;
+  }
+  const double t = 0.5 * (first + last);
+  return std::abs(std::abs(one->Value(t).X() - other->Value(t).X()) - kTurn) < 1e-6;
+}
+
+// A seam edge of `face`: is_seam() where `strict` (the move from the
+// face's own edges near its seam, mitcad#4662), BRep_Tool::IsClosed as
+// before for the moves from a tool body and from lone edges along the
+// seam's line (mitcad#4417), whose bodies were shelled with it (the
+// stricter test lost the shell of a half-raised disc's lower top).
+bool seam_edge(const TopoDS_Edge& edge, const TopoDS_Face& face, bool strict) {
+  if (strict) {
+    return is_seam(edge, face);
+  }
+  return !BRep_Tool::Degenerated(edge) && BRep_Tool::IsClosed(edge, face);
+}
 
 // A face's surface round an axis: the surface (without the face's
 // location), its location, the axis in the surface's own coordinates, and
@@ -211,17 +254,10 @@ public:
 
   // The middle of the widest range of angles reached by nothing, with
   // kClearBins bins on each side of what is reached left out too; none
-  // where no bin stays free.
-  std::optional<double> clearest() const {
-    std::vector<bool> taken(kBins, false);
-    for (int i = 0; i < kBins; ++i) {
-      if (!m_taken[static_cast<std::size_t>(i)]) {
-        continue;
-      }
-      for (int k = -kClearBins; k <= kClearBins; ++k) {
-        taken[static_cast<std::size_t>(wrapped(i + k))] = true;
-      }
-    }
+  // where no bin stays free. (mitcad#4662) `clear` bins instead where
+  // given.
+  std::optional<double> clearest(int clear = kClearBins) const {
+    const std::vector<bool> taken = widened(clear);
     // The widest run of free bins, round the circle.
     int best_start = -1;
     int best_length = 0;
@@ -249,8 +285,38 @@ public:
     return std::fmod(middle, kTurn);
   }
 
+  // (mitcad#4662) The middle of the free bin (as clearest() counts them)
+  // nearest to the angle `wanted`; none where no bin stays free.
+  std::optional<double> nearest_free(double wanted) const {
+    const std::vector<bool> taken = widened(kClearBins);
+    const double width = kTurn / kBins;
+    const int at = wrapped(static_cast<int>(std::floor(wanted / width)));
+    for (int d = 0; d <= kBins / 2; ++d) {
+      for (const int i : {at + d, at - d}) {
+        if (!taken[static_cast<std::size_t>(wrapped(i))]) {
+          return (wrapped(i) + 0.5) * width;
+        }
+      }
+    }
+    return std::nullopt;
+  }
+
 private:
   static int wrapped(int i) { return ((i % kBins) + kBins) % kBins; }
+
+  // The bins reached, with `clear` on each side of each.
+  std::vector<bool> widened(int clear) const {
+    std::vector<bool> taken(kBins, false);
+    for (int i = 0; i < kBins; ++i) {
+      if (!m_taken[static_cast<std::size_t>(i)]) {
+        continue;
+      }
+      for (int k = -clear; k <= clear; ++k) {
+        taken[static_cast<std::size_t>(wrapped(i + k))] = true;
+      }
+    }
+    return taken;
+  }
 
   void mark(double from, double length) {
     const double width = kTurn / kBins;
@@ -300,6 +366,19 @@ bool mark_tool(const Round& round, const TopoDS_Shape& tool, const Bnd_Box& regi
     if (!reach.along(round, edge_points(TopoDS::Edge(it.Current())))) {
       return false;
     }
+  }
+  // (mitcad#4662) Vertices of no edge of the tool (the ends of edges near
+  // a seam that edges_near_seam takes alone).
+  for (TopExp_Explorer it(tool, TopAbs_VERTEX, TopAbs_EDGE); it.More(); it.Next()) {
+    const gp_Pnt point = BRep_Tool::Pnt(TopoDS::Vertex(it.Current()));
+    if (region.IsOut(point)) {
+      continue;
+    }
+    const std::optional<double> a = round.angle(point);
+    if (!a) {
+      return false;
+    }
+    reach.point(*a);
   }
   // The faces' parameter grids: a face that bulges past its edges about
   // the axis is reached all over.
@@ -368,96 +447,220 @@ struct Layout {
   std::vector<TopoDS_Wire> holes;
 };
 
-// The layout of a face (forward) that goes once round its axis: one wire
-// with seam edges whose other edges make two loops, each going once round
-// in u, the other way from the other; its other wires without seams.
-// None for any other face (a degenerate edge at a pole, a seam in pieces
-// apart, a loop that turns back).
-std::optional<Layout> layout_of(const TopoDS_Face& face) {
-  Layout layout;
-  bool outline = false;
-  for (TopoDS_Iterator it(face); it.More(); it.Next()) {
-    if (it.Value().ShapeType() != TopAbs_WIRE) {
+// The runs of an outline's edges (`order`, as the wire explorer gives
+// them) between its seam edges, from the edge after a seam edge; none
+// where no seam edge is followed by another edge. Seams as seam_edge()
+// tells them with `strict`.
+std::optional<std::vector<std::vector<TopoDS_Edge>>> seam_runs(const std::vector<TopoDS_Edge>& order,
+                                                               const TopoDS_Face& face, bool strict) {
+  const std::size_t n = order.size();
+  std::size_t start = n;
+  for (std::size_t i = 0; i < n && start == n; ++i) {
+    if (seam_edge(order[i], face, strict) && !seam_edge(order[(i + 1) % n], face, strict)) {
+      start = (i + 1) % n;
+    }
+  }
+  if (start == n) {
+    return std::nullopt;
+  }
+  std::vector<std::vector<TopoDS_Edge>> runs;
+  std::vector<TopoDS_Edge> run;
+  for (std::size_t k = 0; k < n; ++k) {
+    const TopoDS_Edge& edge = order[(start + k) % n];
+    if (seam_edge(edge, face, strict)) {
+      if (!run.empty()) {
+        runs.push_back(run);
+        run.clear();
+      }
+      continue;
+    }
+    run.push_back(edge);
+  }
+  if (!run.empty()) {
+    runs.push_back(run);
+  }
+  return runs;
+}
+
+// Sets `layout`'s loops to `runs` where they are two, each going once round
+// in u, the other way from the other; false otherwise.
+// With `why`, says why not (for a trace).
+bool two_loops(const std::vector<std::vector<TopoDS_Edge>>& runs, const TopoDS_Face& face, Layout& layout,
+               std::string* why = nullptr) {
+  const auto refuse = [why](const std::string& reason) {
+    if (why != nullptr) {
+      *why = reason;
+    }
+    return false;
+  };
+  if (runs.size() != 2) {
+    return refuse(std::to_string(runs.size()) + " loops");
+  }
+  Loop loops[2];
+  for (std::size_t r = 0; r < 2; ++r) {
+    double du = 0.0;
+    for (const TopoDS_Edge& edge : runs[r]) {
+      gp_Pnt2d a;
+      gp_Pnt2d b;
+      if (!pcurve_ends(edge, face, a, b)) {
+        return refuse("an edge without a curve on the face");
+      }
+      du += b.X() - a.X();
+    }
+    if (std::abs(std::abs(du) - kTurn) > 1e-6) {
+      return refuse("a loop of " + std::to_string(runs[r].size()) + " goes " + std::to_string(du / kTurn) +
+                    " turns round");
+    }
+    loops[r].edges = runs[r];
+    loops[r].direction = du > 0.0 ? 1 : -1;
+  }
+  if (loops[0].direction == loops[1].direction) {
+    return refuse("both loops go round the same way");
+  }
+  layout.loops[0] = loops[0];
+  layout.loops[1] = loops[1];
+  return true;
+}
+
+// (mitcad#4662) The outline's edges other than its seam edges (`order`, as
+// the face uses them), chained end to end into closed loops: each edge
+// followed by the one that starts where it ends. None where an edge has no
+// such follower or more than one (two loops touching at a vertex).
+std::optional<std::vector<std::vector<TopoDS_Edge>>> chains_of(const std::vector<TopoDS_Edge>& rest);
+
+std::optional<std::vector<std::vector<TopoDS_Edge>>> chained(const std::vector<TopoDS_Edge>& order,
+                                                             const TopoDS_Face& face, bool strict) {
+  std::vector<TopoDS_Edge> rest;
+  for (const TopoDS_Edge& edge : order) {
+    if (!seam_edge(edge, face, strict)) {
+      rest.push_back(edge);
+    }
+  }
+  return chains_of(rest);
+}
+
+// (mitcad#4662) `rest` (edges as their faces use them) chained end to end
+// into closed loops, as chained() chains a face's edges.
+std::optional<std::vector<std::vector<TopoDS_Edge>>> chains_of(const std::vector<TopoDS_Edge>& rest) {
+  std::vector<bool> used(rest.size(), false);
+  std::vector<std::vector<TopoDS_Edge>> loops;
+  for (std::size_t first = 0; first < rest.size(); ++first) {
+    if (used[first]) {
+      continue;
+    }
+    used[first] = true;
+    std::vector<TopoDS_Edge> loop{rest[first]};
+    const TopoDS_Vertex begin = TopExp::FirstVertex(rest[first], true);
+    TopoDS_Vertex end = TopExp::LastVertex(rest[first], true);
+    if (begin.IsNull() || end.IsNull()) {
       return std::nullopt;
     }
+    while (!end.IsSame(begin)) {
+      std::size_t next = rest.size();
+      for (std::size_t k = 0; k < rest.size(); ++k) {
+        if (TopExp::FirstVertex(rest[k], true).IsSame(end)) {
+          if (next != rest.size() || used[k]) {
+            return std::nullopt;
+          }
+          next = k;
+        }
+      }
+      if (next == rest.size()) {
+        return std::nullopt;
+      }
+      used[next] = true;
+      loop.push_back(rest[next]);
+      end = TopExp::LastVertex(rest[next], true);
+      if (end.IsNull()) {
+        return std::nullopt;
+      }
+    }
+    // No other edge starts where the loop does.
+    for (std::size_t k = 0; k < rest.size(); ++k) {
+      if (!used[k] && TopExp::FirstVertex(rest[k], true).IsSame(begin)) {
+        return std::nullopt;
+      }
+    }
+    loops.push_back(loop);
+  }
+  return loops;
+}
+
+// The layout of a face (forward) that goes once round its axis: one wire
+// with seam edges whose other edges make two loops, each going once round
+// in u, the other way from the other (between the seam's two sides, or
+// end to end where the seam is in pieces); its other wires without seams.
+// None for any other face (a degenerate edge at a pole, a loop that turns
+// back, two loops touching at a vertex); with `why`, it says why (for a
+// trace). Seams as seam_edge() tells them with `strict`.
+std::optional<Layout> layout_of(const TopoDS_Face& face, bool strict, std::string* why = nullptr) {
+  const auto refuse = [why](const std::string& reason) {
+    if (why != nullptr) {
+      *why = reason;
+    }
+    return std::optional<Layout>();
+  };
+  Layout layout;
+  // The wires with seam edges, and all their edges as the face uses them.
+  std::vector<TopoDS_Wire> outlines;
+  std::vector<TopoDS_Edge> outline_edges;
+  for (TopoDS_Iterator it(face); it.More(); it.Next()) {
+    if (it.Value().ShapeType() != TopAbs_WIRE) {
+      return refuse("a part of it is no wire");
+    }
     const TopoDS_Wire& wire = TopoDS::Wire(it.Value());
-    int count = 0;
+    std::vector<TopoDS_Edge> edges;
     bool seam = false;
     for (TopoDS_Iterator e(wire); e.More(); e.Next()) {
       const TopoDS_Edge& edge = TopoDS::Edge(e.Value());
       if (BRep_Tool::Degenerated(edge)) {
-        return std::nullopt;
+        return refuse("a degenerate edge (a pole)");
       }
-      seam = seam || BRep_Tool::IsClosed(edge, face);
-      ++count;
+      seam = seam || seam_edge(edge, face, strict);
+      edges.push_back(edge);
     }
     if (!seam) {
       layout.holes.push_back(wire);
       continue;
     }
-    if (outline) {
-      return std::nullopt;
-    }
-    outline = true;
+    outlines.push_back(wire);
+    outline_edges.insert(outline_edges.end(), edges.begin(), edges.end());
+  }
+  if (outlines.empty()) {
+    return refuse("no wire with a seam");
+  }
+  std::string runs_why;
+  if (outlines.size() == 1) {
     std::vector<TopoDS_Edge> order;
-    for (BRepTools_WireExplorer w(wire, face); w.More(); w.Next()) {
+    for (BRepTools_WireExplorer w(outlines.front(), face); w.More(); w.Next()) {
       order.push_back(w.Current());
     }
-    if (static_cast<int>(order.size()) != count) {
-      return std::nullopt;
-    }
-    const std::size_t n = order.size();
-    // From the edge after a seam edge, the runs of the other edges.
-    std::size_t start = n;
-    for (std::size_t i = 0; i < n && start == n; ++i) {
-      if (BRep_Tool::IsClosed(order[i], face) && !BRep_Tool::IsClosed(order[(i + 1) % n], face)) {
-        start = (i + 1) % n;
-      }
-    }
-    if (start == n) {
-      return std::nullopt;
-    }
-    std::vector<std::vector<TopoDS_Edge>> runs;
-    std::vector<TopoDS_Edge> run;
-    for (std::size_t k = 0; k < n; ++k) {
-      const TopoDS_Edge& edge = order[(start + k) % n];
-      if (BRep_Tool::IsClosed(edge, face)) {
-        if (!run.empty()) {
-          runs.push_back(run);
-          run.clear();
+    if (order.size() == outline_edges.size()) {
+      if (std::optional<std::vector<std::vector<TopoDS_Edge>>> runs = seam_runs(order, face, strict)) {
+        if (two_loops(*runs, face, layout, &runs_why)) {
+          return layout;
         }
-        continue;
+      } else {
+        runs_why = "no seam edge followed by another edge";
       }
-      run.push_back(edge);
+    } else {
+      runs_why = "the wire explorer runs " + std::to_string(order.size()) + " of " +
+                 std::to_string(outline_edges.size());
     }
-    if (!run.empty()) {
-      runs.push_back(run);
-    }
-    if (runs.size() != 2) {
-      return std::nullopt;
-    }
-    for (std::size_t r = 0; r < 2; ++r) {
-      double du = 0.0;
-      for (const TopoDS_Edge& edge : runs[r]) {
-        gp_Pnt2d a;
-        gp_Pnt2d b;
-        if (!pcurve_ends(edge, face, a, b)) {
-          return std::nullopt;
-        }
-        du += b.X() - a.X();
-      }
-      if (std::abs(std::abs(du) - kTurn) > 1e-6) {
-        return std::nullopt;
-      }
-      layout.loops[r].edges = runs[r];
-      layout.loops[r].direction = du > 0.0 ? 1 : -1;
-    }
-    if (layout.loops[0].direction == layout.loops[1].direction) {
-      return std::nullopt;
-    }
+  } else {
+    runs_why = std::to_string(outlines.size()) + " wires with seams";
   }
-  if (!outline) {
-    return std::nullopt;
+  // (mitcad#4662) A seam that a cut-out splits into pieces (the cut-out's
+  // edge crossing the seam's line between them, in one outline or two):
+  // the other edges are not two runs between the seam's two sides, but
+  // they still close into two loops end to end.
+  const std::optional<std::vector<std::vector<TopoDS_Edge>>> chains = chained(outline_edges, face, strict);
+  if (!chains) {
+    return refuse(runs_why + "; the edges do not chain end to end");
+  }
+  std::string chains_why;
+  if (!two_loops(*chains, face, layout, &chains_why)) {
+    return refuse(runs_why + "; chained: " + chains_why);
   }
   return layout;
 }
@@ -631,17 +834,90 @@ std::vector<TopoDS_Edge> arranged(const Loop& loop, std::size_t crossed, const S
   return out;
 }
 
+// (mitcad#4662) The mean direction about the axis of the edges of `tool`,
+// as an angle; none where they go round it evenly or lie on it.
+std::optional<double> mean_angle(const Round& round, const TopoDS_Shape& tool) {
+  double c = 0.0;
+  double s = 0.0;
+  int counted = 0;
+  const auto add = [&](const gp_Pnt& point) {
+    if (const std::optional<double> a = round.angle(point)) {
+      c += std::cos(*a);
+      s += std::sin(*a);
+      ++counted;
+    }
+  };
+  for (TopExp_Explorer it(tool, TopAbs_EDGE); it.More(); it.Next()) {
+    for (const gp_Pnt& point : edge_points(TopoDS::Edge(it.Current()))) {
+      add(point);
+    }
+  }
+  // Vertices of no edge, as mark_tool counts them.
+  for (TopExp_Explorer it(tool, TopAbs_VERTEX, TopAbs_EDGE); it.More(); it.Next()) {
+    add(BRep_Tool::Pnt(TopoDS::Vertex(it.Current())));
+  }
+  if (counted == 0 || std::hypot(c, s) < 0.5 * counted) {
+    return std::nullopt;
+  }
+  double a = std::atan2(s, c);
+  if (a < 0.0) {
+    a += kTurn;
+  }
+  return a;
+}
+
+// The surface of `round` turned by `theta` about its axis, so that
+// turned(u, v) = surface(u + theta, v) (checked over v0..v1); null where it
+// cannot be.
+occ::handle<Geom_Surface> turned_by(const Round& round, double theta, double v0, double v1) {
+  for (const double sign : {1.0, -1.0}) {
+    const occ::handle<Geom_Surface> candidate =
+        occ::down_cast<Geom_Surface>(round.surface->Rotated(round.axis, sign * theta));
+    if (candidate.IsNull()) {
+      continue;
+    }
+    bool same = true;
+    for (int i = 0; i < 8 && same; ++i) {
+      for (int j = 0; j <= 2 && same; ++j) {
+        const double u = kTurn * i / 8.0;
+        const double v = v0 + (v1 - v0) * j / 2.0;
+        same = candidate->Value(u, v).Distance(round.surface->Value(u + theta, v)) <= Precision::Confusion();
+      }
+    }
+    if (same) {
+      return candidate;
+    }
+  }
+  return occ::handle<Geom_Surface>();
+}
+
 // The face of `own` (index `f`) with its seam moved away from the tool
 // body (see the header), the whole of `own` rebuilt so; null where it
-// cannot be.
-ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& tool) {
+// cannot be. The seam goes to the middle of the widest range of angles the
+// tool body and the face's holes leave free, or with `quarter_turn` to the
+// free angle nearest a quarter turn from the tool's mean direction. Where
+// it cannot be and `why` is given, `why` says why (for a trace). The
+// quarter turn is the move from the face's own edges near its seam, whose
+// seams are told strictly (seam_edge()).
+ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& tool, bool quarter_turn = false,
+                  std::string* why = nullptr) {
+  const auto refuse = [why](const char* reason) {
+    if (why != nullptr) {
+      *why = reason;
+    }
+    return ShapePtr();
+  };
   const TopoDS_Face face = TopoDS::Face(own.face(f).Oriented(TopAbs_FORWARD));
   const std::optional<Round> round = round_of(face);
   if (!round) {
-    return nullptr;
+    return refuse("its surface does not go round an axis");
   }
-  const std::optional<Layout> layout = layout_of(face);
+  std::string layout_why;
+  const std::optional<Layout> layout = layout_of(face, quarter_turn, why != nullptr ? &layout_why : nullptr);
   if (!layout) {
+    if (why != nullptr) {
+      *why = "its outline is not two loops round the axis (" + layout_why + ")";
+    }
     return nullptr;
   }
   same_parameter(*layout);
@@ -652,12 +928,12 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
   region.Enlarge(kNearSeam);
   Reach reach;
   if (!mark_tool(*round, tool.occt(), region, reach)) {
-    return nullptr;
+    return refuse("the edges near it reach the axis");
   }
   for (const TopoDS_Wire& hole : layout->holes) {
     for (TopExp_Explorer it(hole, TopAbs_EDGE); it.More(); it.Next()) {
       if (!reach.along(*round, edge_points(TopoDS::Edge(it.Current())))) {
-        return nullptr;
+        return refuse("a hole of it reaches the axis");
       }
     }
   }
@@ -670,9 +946,20 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
       }
     }
   }
-  const std::optional<double> theta = reach.clearest();
+  std::optional<double> theta;
+  if (quarter_turn) {
+    if (const std::optional<double> mean = mean_angle(*round, tool.occt())) {
+      theta = reach.nearest_free(std::fmod(*mean + kTurn / 4.0, kTurn));
+    }
+  }
   if (!theta) {
-    return nullptr;
+    theta = reach.clearest();
+  }
+  if (!theta) {
+    return refuse("no angle is free");
+  }
+  if (why != nullptr) {
+    *why = "the seam turned by " + std::to_string(*theta * 360.0 / kTurn) + " degrees";
   }
   // The surface turned by theta: turned(u, v) = surface(u + theta, v).
   double u0 = 0.0;
@@ -680,28 +967,9 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
   double v0 = 0.0;
   double v1 = 0.0;
   BRepTools::UVBounds(face, u0, u1, v0, v1);
-  occ::handle<Geom_Surface> turned;
-  for (const double sign : {1.0, -1.0}) {
-    const occ::handle<Geom_Surface> candidate =
-        occ::down_cast<Geom_Surface>(round->surface->Rotated(round->axis, sign * *theta));
-    if (candidate.IsNull()) {
-      continue;
-    }
-    bool same = true;
-    for (int i = 0; i < 8 && same; ++i) {
-      for (int j = 0; j <= 2 && same; ++j) {
-        const double u = kTurn * i / 8.0;
-        const double v = v0 + (v1 - v0) * j / 2.0;
-        same = candidate->Value(u, v).Distance(round->surface->Value(u + *theta, v)) <= Precision::Confusion();
-      }
-    }
-    if (same) {
-      turned = candidate;
-      break;
-    }
-  }
+  const occ::handle<Geom_Surface> turned = turned_by(*round, *theta, v0, v1);
   if (turned.IsNull()) {
-    return nullptr;
+    return refuse("its surface cannot be turned");
   }
   // Where the loops cross the new seam: their edges split there.
   std::optional<Crossing> crossings[2];
@@ -709,17 +977,17 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
   for (std::size_t r = 0; r < 2; ++r) {
     crossings[r] = crossing_of(layout->loops[r], face, *theta);
     if (!crossings[r]) {
-      return nullptr;
+      return refuse("a loop does not cross the new seam's angle once");
     }
     splits[r] = split_at(layout->loops[r].edges[crossings[r]->index], crossings[r]->t);
     if (!splits[r]) {
-      return nullptr;
+      return refuse("a loop's edge cannot be split at the new seam");
     }
   }
   const double va = crossings[0]->uv.Y();
   const double vb = crossings[1]->uv.Y();
   if (std::abs(va - vb) <= Precision::PConfusion()) {
-    return nullptr;
+    return refuse("the loops cross the new seam at one height");
   }
   BRep_Builder builder;
   // The new seam: the turned surface's line at u = 0, from the lower of
@@ -743,13 +1011,13 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
   {
     BRepExtrema_DistShapeShape distance(seam, tool.occt());
     if (!distance.IsDone() || (distance.NbSolution() > 0 && distance.Value() <= kNearSeam)) {
-      return nullptr;
+      return refuse("the new seam comes near the edges");
     }
   }
   for (const TopoDS_Wire& hole : layout->holes) {
     BRepExtrema_DistShapeShape distance(seam, hole);
     if (!distance.IsDone() || (distance.NbSolution() > 0 && distance.Value() <= kNearSeam)) {
-      return nullptr;
+      return refuse("the new seam comes near a hole");
     }
   }
   // The face on the turned surface: the first loop from its split vertex
@@ -764,14 +1032,14 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
   for (const std::vector<TopoDS_Edge>* edges : {&first, &second}) {
     for (const TopoDS_Edge& edge : *edges) {
       if (!move_pcurve(edge, face, made, *theta)) {
-        return nullptr;
+        return refuse("an edge's curve on the face cannot be moved");
       }
     }
   }
   for (const TopoDS_Wire& hole : layout->holes) {
     for (TopExp_Explorer it(hole, TopAbs_EDGE); it.More(); it.Next()) {
       if (!move_pcurve(TopoDS::Edge(it.Current()), face, made, *theta)) {
-        return nullptr;
+        return refuse("a hole's curve on the face cannot be moved");
       }
     }
   }
@@ -803,7 +1071,7 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
     builder.Add(made, hole);
   }
   if (!BRepCheck_Analyzer(made, true, true).IsValid()) {
-    return nullptr;
+    return refuse("the rebuilt face is invalid");
   }
   // The face replaced, and the split edges by their pieces wherever else
   // they bound a face.
@@ -820,7 +1088,7 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
   reshape->Replace(face, made);
   const TopoDS_Shape result = reshape->Apply(own.occt());
   if (result.IsNull() || !BRepCheck_Analyzer(result, true, true).IsValid()) {
-    return nullptr;
+    return refuse("the rebuilt body is invalid");
   }
   FaceNamer namer(result);
   namer.carry(*reshape->History(), own);
@@ -829,7 +1097,7 @@ ShapePtr moved_in(const Shape& own, int f, const Shape& target, const Shape& too
   namer.set_unified(target.unified());
   ShapePtr out = namer.shape();
   if (out->face_count() != target.face_count()) {
-    return nullptr;
+    return refuse("the rebuilt body has another number of faces");
   }
   out->copy_notes(target);
   return out;
@@ -855,7 +1123,7 @@ std::vector<int> seams_near(const Shape& target, const Shape& tool) {
     bool reached = false;
     for (TopExp_Explorer it(face, TopAbs_EDGE); it.More() && !reached; it.Next()) {
       const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
-      if (BRep_Tool::Degenerated(edge) || !BRep_Tool::IsClosed(edge, face)) {
+      if (!seam_edge(edge, face, false)) {
         continue;
       }
       BRepExtrema_DistShapeShape distance(edge, tool.occt());
@@ -906,6 +1174,9 @@ ShapePtr seams_moved_from_lone_edges(const Shape& body) {
   // How far (mm) a point of an edge may lie from the seam's line and still
   // count as on it: the boolean leaves the cut's edge on the line itself.
   constexpr double kOnLine = 1e-4;
+  // How far along the axis (mm) such an edge must run: ten times as far as
+  // its points may lie off the line (mitcad#4918).
+  constexpr double kAlongLine = 10.0 * kOnLine;
   BRep_Builder builder;
   TopoDS_Compound lone;
   builder.MakeCompound(lone);
@@ -921,20 +1192,30 @@ ShapePtr seams_moved_from_lone_edges(const Shape& body) {
       bool seam = false;
       for (TopExp_Explorer it(face, TopAbs_EDGE); it.More() && !seam; it.Next()) {
         const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
-        seam = !BRep_Tool::Degenerated(edge) && BRep_Tool::IsClosed(edge, face);
+        seam = seam_edge(edge, face, false);
       }
       if (!seam) {
         continue;
       }
       for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
         const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
-        if (BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, face)) {
+        if (BRep_Tool::Degenerated(edge) || seam_edge(edge, face, false)) {
           continue;
         }
         // Every point of the edge off the axis on the line at u = 0, which
         // is the seam's (round_of: a point's angle is its u).
         int counted = 0;
         bool along = true;
+        // (mitcad#4918) How far the edge runs along the axis: an edge along
+        // the line, not a speck of an edge across it. A boss whose rim
+        // touches a closed side at the side's closing point keeps, of its
+        // foot circle, an arc under a tenth of a micrometre long from its
+        // seam's end to that point: every point of it lies within kOnLine
+        // of the line, and the boss's seam was turned to the far side for
+        // it; the kernel's Rounded wall of that body came out invalid, of
+        // the body as it is valid.
+        double low = std::numeric_limits<double>::max();
+        double high = std::numeric_limits<double>::lowest();
         for (const gp_Pnt& point : edge_points(edge)) {
           const std::optional<double> a = round->angle(point);
           if (!a) {
@@ -947,9 +1228,12 @@ ShapePtr seams_moved_from_lone_edges(const Shape& body) {
             along = false;
             break;
           }
+          const double height = gp_Vec(round->axis.Location(), local).Dot(gp_Vec(round->axis.Direction()));
+          low = std::min(low, height);
+          high = std::max(high, height);
           ++counted;
         }
-        if (along && counted >= 2) {
+        if (along && counted >= 2 && high - low > kAlongLine) {
           builder.Add(lone, edge);
           ++found;
         }
@@ -962,6 +1246,477 @@ ShapePtr seams_moved_from_lone_edges(const Shape& body) {
     return nullptr;
   }
   return seams_moved_from(body, Shape(lone));
+}
+
+namespace {
+
+// (mitcad#4662) The edges of the body's face `f` (when it goes once round an
+// axis and has a seam) that come within `distance` of its seam: an edge
+// sharing no vertex with the seam that comes so near it, and an edge
+// joining two pieces of a seam that a cut-out splits; of an edge that
+// comes near only at one end (of the ends not on the seam), that end
+// alone, as a vertex: the edge's far part is no part of what is near (a
+// rim edge from a notch's corner just beside the seam runs round the
+// whole axis to the notch's other corner). A null shape where there are
+// none. `about` gets a line on the face for a trace.
+TopoDS_Shape edges_near_seam(const Shape& body, int f, double distance, std::string& about) {
+  const TopoDS_Face face = TopoDS::Face(body.face(f).Oriented(TopAbs_FORWARD));
+  {
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+    about = "face " + std::to_string(f) + " (" + (surface.IsNull() ? "no surface" : surface->DynamicType()->Name()) +
+            ")";
+  }
+  if (!round_of(face)) {
+    about += ": not round an axis";
+    return TopoDS_Shape();
+  }
+  ShapeMap edges;
+  TopExp::MapShapes(face, TopAbs_EDGE, edges);
+  BRep_Builder builder;
+  TopoDS_Compound seams;
+  builder.MakeCompound(seams);
+  std::vector<TopoDS_Edge> seam_edges;
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges.FindKey(i));
+    if (is_seam(edge, face)) {
+      seam_edges.push_back(edge);
+      builder.Add(seams, edge);
+    }
+  }
+  about += ": " + std::to_string(seam_edges.size()) + " seam edges of " + std::to_string(edges.Extent());
+  if (seam_edges.empty()) {
+    return TopoDS_Shape();
+  }
+  // The piece of the seam a vertex ends, or -1.
+  const auto piece_of = [&](const TopoDS_Vertex& vertex) {
+    for (std::size_t s = 0; s < seam_edges.size(); ++s) {
+      for (TopExp_Explorer it(seam_edges[s], TopAbs_VERTEX); it.More(); it.Next()) {
+        if (it.Current().IsSame(vertex)) {
+          return static_cast<int>(s);
+        }
+      }
+    }
+    return -1;
+  };
+  const auto within = [&](const TopoDS_Shape& shape) {
+    BRepExtrema_DistShapeShape measured(shape, seams);
+    return measured.IsDone() && measured.NbSolution() > 0 && measured.Value() <= distance;
+  };
+  TopoDS_Compound found;
+  builder.MakeCompound(found);
+  int count = 0;
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const TopoDS_Edge& edge = TopoDS::Edge(edges.FindKey(i));
+    if (BRep_Tool::Degenerated(edge) || is_seam(edge, face)) {
+      continue;
+    }
+    TopoDS_Vertex v0;
+    TopoDS_Vertex v1;
+    TopExp::Vertices(edge, v0, v1);
+    if (v0.IsNull() || v1.IsNull()) {
+      continue;
+    }
+    const int p0 = piece_of(v0);
+    const int p1 = piece_of(v1);
+    bool reached = false;
+    if (p0 < 0 && p1 < 0) {
+      // Both ends off the seam: the edge where it comes near it; but where
+      // an end of it is what comes near, only that end (a rim edge that
+      // ends at a notch's corner beside the seam runs on all round the
+      // axis, and its whole length would leave the moved seam no angle).
+      if (within(edge)) {
+        const bool near0 = within(v0);
+        const bool near1 = within(v1);
+        if (near0 != near1) {
+          builder.Add(found, near0 ? v0 : v1);
+          ++count;
+          continue;
+        }
+        reached = true;
+      }
+    } else if (p0 >= 0 && p1 >= 0) {
+      reached = p0 != p1;
+    } else if (within(p0 < 0 ? v0 : v1)) {
+      // Its other end comes near the seam: that end.
+      builder.Add(found, p0 < 0 ? v0 : v1);
+      ++count;
+      continue;
+    }
+    if (reached) {
+      builder.Add(found, edge);
+      ++count;
+    }
+  }
+  about += ", " + std::to_string(count) + " near it";
+  if (count == 0) {
+    return TopoDS_Shape();
+  }
+  return found;
+}
+
+using Ancestors =
+    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
+
+// Whether the two lists hold the same two faces.
+bool same_two_faces(const NCollection_List<TopoDS_Shape>& a, const NCollection_List<TopoDS_Shape>& b) {
+  if (a.Extent() != 2 || b.Extent() != 2 || a.First().IsSame(a.Last())) {
+    return false;
+  }
+  return (a.First().IsSame(b.First()) && a.Last().IsSame(b.Last())) ||
+         (a.First().IsSame(b.Last()) && a.Last().IsSame(b.First()));
+}
+
+// (mitcad#4662) `moved` (a body whose face had its seam moved) with the
+// edges joined that meet at `ends` (the old seam's vertices), where two
+// edges between the same two faces meet there and continue each other
+// (OCCT's ShapeUpgrade_UnifySameDomain on edges, splines concatenated,
+// every other vertex kept); `moved` itself where none is joined or the
+// joined body is not valid. With the seam gone, such a vertex only splits
+// the rim: beside a notch it leaves a rim edge shorter than the wall
+// between it and the notch's corner, which the kernel's offset of the
+// notch's wall swallows, and the closed offset failed on it as it failed
+// with the seam there. The same body with the seam built elsewhere has
+// one rim edge there. `about` says what was done, for a trace.
+ShapePtr joined_at(const ShapePtr& moved, const std::vector<TopoDS_Vertex>& ends, std::string& about) {
+  const TopoDS_Shape& shape = moved->occt();
+  Ancestors vertex_edges;
+  TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_VERTEX, TopAbs_EDGE, vertex_edges);
+  Ancestors edge_faces;
+  TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, edge_faces);
+  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> keep;
+  int joining = 0;
+  for (int v = 1; v <= vertex_edges.Extent(); ++v) {
+    const TopoDS_Shape& vertex = vertex_edges.FindKey(v);
+    bool join = std::any_of(ends.begin(), ends.end(), [&](const TopoDS_Vertex& end) { return end.IsSame(vertex); });
+    if (join) {
+      const NCollection_List<TopoDS_Shape>& edges = vertex_edges(v);
+      join = edges.Extent() == 2 && !edges.First().IsSame(edges.Last()) &&
+             !BRep_Tool::Degenerated(TopoDS::Edge(edges.First())) &&
+             !BRep_Tool::Degenerated(TopoDS::Edge(edges.Last()));
+      if (join) {
+        const NCollection_List<TopoDS_Shape>* a = edge_faces.Seek(edges.First());
+        const NCollection_List<TopoDS_Shape>* b = edge_faces.Seek(edges.Last());
+        join = a != nullptr && b != nullptr && same_two_faces(*a, *b);
+      }
+    }
+    if (join) {
+      ++joining;
+    } else {
+      keep.Add(vertex);
+    }
+  }
+  if (joining == 0) {
+    about += "; no edges to join at the old seam's ends";
+    return moved;
+  }
+  ShapeUpgrade_UnifySameDomain unify(shape, true, false, true);
+  unify.KeepShapes(keep);
+  unify.Build();
+  const TopoDS_Shape& joined = unify.Shape();
+  ShapeMap before;
+  TopExp::MapShapes(shape, TopAbs_EDGE, before);
+  ShapeMap after;
+  if (!joined.IsNull()) {
+    TopExp::MapShapes(joined, TopAbs_EDGE, after);
+  }
+  if (joined.IsNull() || after.Extent() == before.Extent() || !is_valid(joined)) {
+    about += "; the edges at the old seam's ends not joined";
+    return moved;
+  }
+  FaceNamer namer(joined);
+  namer.carry(*unify.History(), *moved);
+  namer.finish();
+  namer.set_valid(true); // checked above
+  namer.set_unified(moved->unified());
+  ShapePtr out = namer.shape();
+  if (out->face_count() != moved->face_count()) {
+    about += "; the edges at the old seam's ends not joined (the faces changed)";
+    return moved;
+  }
+  out->copy_notes(*moved);
+  about += "; " + std::to_string(before.Extent() - after.Extent()) + " edges joined at the old seam's ends";
+  return out;
+}
+
+// (mitcad#4662) How far (mm) a point of an edge may lie from a surface's
+// line at u = 0 and still count as on it.
+constexpr double kOnSeamLine = 1e-4;
+
+// Whether two faces lie on one surface: the same surface at the same
+// location.
+bool on_one_surface(const TopoDS_Face& a, const TopoDS_Face& b) {
+  TopLoc_Location at_a;
+  TopLoc_Location at_b;
+  const occ::handle<Geom_Surface>& one = BRep_Tool::Surface(a, at_a);
+  const occ::handle<Geom_Surface>& other = BRep_Tool::Surface(b, at_b);
+  return !one.IsNull() && one == other && at_a.IsEqual(at_b);
+}
+
+bool has_seam(const TopoDS_Face& face) {
+  for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+    if (is_seam(TopoDS::Edge(it.Current()), face)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Whether every point of `edge` off the axis lies on the line at u = 0 of
+// `round`'s surface.
+bool along_seam_line(const Round& round, const TopoDS_Edge& edge) {
+  int counted = 0;
+  for (const gp_Pnt& point : edge_points(edge)) {
+    const std::optional<double> a = round.angle(point);
+    if (!a) {
+      continue;
+    }
+    const gp_Pnt local =
+        round.location.IsIdentity() ? point : point.Transformed(round.location.Transformation().Inverted());
+    if (std::min(*a, kTurn - *a) * round.radial(local).Magnitude() > kOnSeamLine) {
+      return false;
+    }
+    ++counted;
+  }
+  return counted >= 2;
+}
+
+// (mitcad#4662) `own` (a working copy of `target` with p-curves of its
+// own, whose edges this gives p-curves on the new face) with the first two
+// faces made one that lie on one surface round an axis, have no seam, the
+// same orientation, and meet only along the surface's line at u = 0: the
+// surface's period split them there, not an edge of the design. Offset
+// Face's cell, cut by a notch through its whole height beside the torus's
+// seam, leaves its band so: a face that goes round all but the notch and a
+// strip between the notch and the line, narrower than the wall (0.1 mm),
+// which the closed offset swallows; the same body built with its seam a
+// quarter turn away has the one face. The face is rebuilt on the surface
+// turned to an angle neither face reaches (the notch's), the edges they
+// share left out, and the edges that met at those edges' ends joined
+// where two between the same two faces meet there (joined_at). Null where
+// there is no such pair or the merge fails; `about` says what was done.
+ShapePtr merged_at_seam_line(const Shape& own, const Shape& target, std::string& about) {
+  const TopoDS_Shape& shape = own.occt();
+  Ancestors edge_faces;
+  TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, edge_faces);
+  BRep_Builder builder;
+  for (int e = 1; e <= edge_faces.Extent(); ++e) {
+    const NCollection_List<TopoDS_Shape>& faces = edge_faces(e);
+    if (faces.Extent() != 2) {
+      continue;
+    }
+    const TopoDS_Face a = TopoDS::Face(faces.First());
+    const TopoDS_Face b = TopoDS::Face(faces.Last());
+    if (a.IsSame(b) || a.Orientation() != b.Orientation() || !on_one_surface(a, b)) {
+      continue;
+    }
+    const TopoDS_Face af = TopoDS::Face(a.Oriented(TopAbs_FORWARD));
+    const TopoDS_Face bf = TopoDS::Face(b.Oriented(TopAbs_FORWARD));
+    const std::optional<Round> round = round_of(af);
+    if (!round || has_seam(af) || has_seam(bf)) {
+      continue;
+    }
+    // Every edge the two faces share, along the line.
+    ShapeMap shared;
+    std::vector<TopoDS_Vertex> ends;
+    bool along = true;
+    for (int k = 1; k <= edge_faces.Extent() && along; ++k) {
+      if (!same_two_faces(edge_faces(k), faces)) {
+        continue;
+      }
+      const TopoDS_Edge& edge = TopoDS::Edge(edge_faces.FindKey(k));
+      along = along_seam_line(*round, edge);
+      shared.Add(edge);
+      for (TopExp_Explorer v(edge, TopAbs_VERTEX); v.More(); v.Next()) {
+        ends.push_back(TopoDS::Vertex(v.Current()));
+      }
+    }
+    if (!along) {
+      continue;
+    }
+    about = "two faces on one surface split at its seam's line";
+    const auto refuse = [&about](const char* reason) {
+      about += std::string(": not merged: ") + reason;
+      return ShapePtr();
+    };
+    // Their other edges, each with the face whose p-curve it takes.
+    std::vector<TopoDS_Edge> kept;
+    std::vector<TopoDS_Face> from;
+    for (const TopoDS_Face& face : {af, bf}) {
+      for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+        if (shared.Contains(it.Current())) {
+          continue;
+        }
+        if (BRep_Tool::Degenerated(TopoDS::Edge(it.Current()))) {
+          return refuse("a degenerate edge");
+        }
+        kept.push_back(TopoDS::Edge(it.Current()));
+        from.push_back(face);
+      }
+    }
+    // An angle neither face reaches, where the new face's surface starts.
+    Bnd_Box region;
+    BRepBndLib::Add(af, region);
+    BRepBndLib::Add(bf, region);
+    region.Enlarge(kNearSeam);
+    TopoDS_Compound both;
+    builder.MakeCompound(both);
+    builder.Add(both, af);
+    builder.Add(both, bf);
+    Reach reach;
+    if (!mark_tool(*round, both, region, reach)) {
+      return refuse("they reach the axis");
+    }
+    const std::optional<double> theta = reach.clearest(0);
+    if (!theta) {
+      return refuse("they go all round");
+    }
+    double v0 = 0.0;
+    double v1 = 0.0;
+    for (const TopoDS_Face& face : {af, bf}) {
+      double fu0 = 0.0;
+      double fu1 = 0.0;
+      double fv0 = 0.0;
+      double fv1 = 0.0;
+      BRepTools::UVBounds(face, fu0, fu1, fv0, fv1);
+      v0 = face.IsSame(af) ? fv0 : std::min(v0, fv0);
+      v1 = face.IsSame(af) ? fv1 : std::max(v1, fv1);
+    }
+    const occ::handle<Geom_Surface> turned = turned_by(*round, *theta, v0, v1);
+    if (turned.IsNull()) {
+      return refuse("the surface cannot be turned");
+    }
+    TopoDS_Face made;
+    builder.MakeFace(made, turned, round->location, std::max(BRep_Tool::Tolerance(af), BRep_Tool::Tolerance(bf)));
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+      if (!move_pcurve(kept[i], from[i], made, *theta)) {
+        return refuse("an edge's curve on the face cannot be moved");
+      }
+    }
+    const std::optional<std::vector<std::vector<TopoDS_Edge>>> wires = chains_of(kept);
+    if (!wires) {
+      return refuse("their other edges do not close end to end");
+    }
+    for (const std::vector<TopoDS_Edge>& edges : *wires) {
+      TopoDS_Wire wire;
+      builder.MakeWire(wire);
+      for (const TopoDS_Edge& edge : edges) {
+        builder.Add(wire, edge);
+      }
+      wire.Closed(true);
+      builder.Add(made, wire);
+    }
+    if (!BRepCheck_Analyzer(made, true, true).IsValid()) {
+      return refuse("the merged face is invalid");
+    }
+    made.Orientation(TopAbs_FORWARD);
+    const occ::handle<ShapeBuild_ReShape> reshape = new ShapeBuild_ReShape;
+    reshape->Replace(af, made);
+    reshape->Remove(bf);
+    const TopoDS_Shape result = reshape->Apply(shape);
+    if (result.IsNull() || !BRepCheck_Analyzer(result, true, true).IsValid()) {
+      return refuse("the body with them merged is invalid");
+    }
+    FaceNamer namer(result);
+    namer.carry(*reshape->History(), own);
+    // The strip's names go with it into the merged face.
+    for (int f = 0; f < own.face_count(); ++f) {
+      if (own.face(f).IsSame(b)) {
+        namer.add(made, own.face_names(f), -1);
+      }
+    }
+    namer.finish();
+    namer.set_valid(true); // checked above
+    namer.set_unified(target.unified());
+    ShapePtr out = namer.shape();
+    if (out->face_count() + 1 != target.face_count()) {
+      return refuse("the body with them merged has another number of faces");
+    }
+    out->copy_notes(target);
+    about += ": merged on the surface turned by " + std::to_string(*theta * 360.0 / kTurn) + " degrees";
+    return joined_at(out, ends, about);
+  }
+  return nullptr;
+}
+
+} // namespace
+
+ShapePtr seams_moved_from_near_edges(const Shape& body, double distance, std::string* trace) {
+  if (!(distance > 0.0)) {
+    return nullptr;
+  }
+  ShapePtr current;
+  const Shape* at = &body;
+  // First the faces that the surface's period alone split at its seam's
+  // line made one, a pair at a time.
+  for (int round = 0; round < kMostFaces; ++round) {
+    std::string about;
+    ShapePtr merged;
+    try {
+      OCC_CATCH_SIGNALS
+      const ShapePtr own = working_copy(*at);
+      own_pcurves(own->occt());
+      merged = merged_at_seam_line(*own, *at, about);
+    } catch (const Standard_Failure& failure) {
+      about += std::string("; the kernel failed: ") + failure.what();
+      merged = nullptr;
+    }
+    if (trace != nullptr && !about.empty()) {
+      *trace += "seam line: round " + std::to_string(round) + ", " + about + "\n";
+    }
+    if (!merged) {
+      break;
+    }
+    current = merged;
+    at = current.get();
+  }
+  // One face at a time, as seams_moved_from does.
+  for (int round = 0; round < kMostFaces; ++round) {
+    ShapePtr next;
+    try {
+      OCC_CATCH_SIGNALS
+      for (int f = 0; f < at->face_count() && !next; ++f) {
+        std::string about;
+        const TopoDS_Shape reaching = edges_near_seam(*at, f, distance, about);
+        if (!reaching.IsNull()) {
+          const ShapePtr own = working_copy(*at);
+          own_pcurves(own->occt());
+          // The old seam's vertices (of the copy, which the moved body
+          // keeps).
+          std::vector<TopoDS_Vertex> ends;
+          const TopoDS_Face old = TopoDS::Face(own->face(f).Oriented(TopAbs_FORWARD));
+          for (TopExp_Explorer e(old, TopAbs_EDGE); e.More(); e.Next()) {
+            const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+            if (!is_seam(edge, old)) {
+              continue;
+            }
+            for (TopExp_Explorer v(edge, TopAbs_VERTEX); v.More(); v.Next()) {
+              ends.push_back(TopoDS::Vertex(v.Current()));
+            }
+          }
+          std::string why;
+          next = moved_in(*own, f, *at, Shape(reaching), true, &why);
+          about += next ? std::string("; ") + why : "; not moved: " + why;
+          if (next) {
+            next = joined_at(next, ends, about);
+          }
+        }
+        if (trace != nullptr) {
+          *trace += "seam move: round " + std::to_string(round) + ", " + about + "\n";
+        }
+      }
+    } catch (const Standard_Failure& failure) {
+      if (trace != nullptr) {
+        *trace += std::string("seam move: the kernel failed: ") + failure.what() + "\n";
+      }
+      next = nullptr;
+    }
+    if (!next) {
+      break;
+    }
+    current = next;
+    at = current.get();
+  }
+  return current;
 }
 
 } // namespace mitcad::geometry::detail

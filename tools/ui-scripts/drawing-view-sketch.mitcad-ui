@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Line and Arc follow what they snap to, and Hatch (mitcad#3323) on
 # drawing-view-sketch.json: a plate 40 x 30 (F2.b0, its length the
-# parameter length) with a hole at (20, 15), seen in Drawing1's top view at
-# 1:1, the model's (x, y) on the sheet at (130 + x, 135 + y).
+# parameter length) with a hole at (20, 15) and a second of 4 mm the
+# parameter pitch (10) right of it, at (30, 15), seen in Drawing1's top view
+# at 1:1, the model's (x, y) on the sheet at (130 + x, 135 + y).
 #   1. Line (the Geometry group), drawn In the View Clicked: a click near
 #      the plate's corner at (0, 0) and one near its corner at (40, 30),
 #      each snapped; the command keeps the snaps' picks as `refs`.
@@ -10,7 +11,15 @@
 #      (60, 30), its first stays on (0, 0).
 #   3. Hatch with Angle 135°: a click inside the plate, left of the hole,
 #      hatches the plate's outline without the hole.
-#   4. Export PDF writes the sheet.
+#   4. Circle (mitcad#4685): a pitch circle about the first hole's centre
+#      through the second's, both snapped: a whole arc that keeps both.
+#   5. Line from the second hole's quadrant below its centre (mitcad#4685:
+#      Line, Arc, Circle and Rectangle snap to quadrants) to a free point.
+#   6. The pitch made 15: the circle follows the second hole (radius 15),
+#      the line's end its quadrant.
+#   7. Rectangle On the Sheet: four lines from two corners, undone in one
+#      step and redone.
+#   8. Export PDF writes the sheet.
 # Run by tools/ui-drawing-view-sketch-test.sh (Linux) and
 # tools/ui-windows-drawing-view-sketch-test.ps1 (Windows).
 wait-idle
@@ -59,7 +68,79 @@ key Escape
 wait-log '^Drawing tool: selection'
 wait-idle
 
-# 4. Exported as PDF.
+# 4. A pitch circle about the first hole's centre through the second's.
+mark
+command drawing.circle
+wait-log '^Drawing tool: Circle'
+drawing-sheet-click 150.3 150.3
+wait-log '^Drawing point 1 at 150[.]0,150[.]0 [(]snapped[)]$'
+drawing-sheet-click 160.3 150.2
+wait-log '^Drawing point 2 at 160[.]0,150[.]0 [(]snapped[)]$'
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"arc")(?=.*"refs":\[\{"body":"F2[.]b0")(?=.*"point":"center".*"point":"center".*"point":"center")'
+wait-log '^Drawing circle 3 about 150[.]00,150[.]00, radius 10[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 5. A line from the second hole's quadrant below its centre to the
+# plate's corner at (0, 0).
+mark
+command drawing.line
+wait-log '^Drawing tool: Line'
+drawing-sheet-click 160.2 147.8
+wait-log '^Drawing point snapped to .*"extreme"'
+wait-log '^Drawing point 1 at 160[.]0,148[.]0 [(]snapped[)]$'
+drawing-sheet-click 130.4 135.4
+wait-log '^Drawing point 2 at 130[.]0,135[.]0 [(]snapped[)]$'
+wait-log '^Drawing line 4 from 160[.]00,148[.]00 to 130[.]00,135[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 6. The pitch made 15: the circle and the line follow the second hole.
+mark
+model-command '{"cmd":"set_parameter","name":"pitch","value":15}'
+wait-log '^Drawing circle 3 about 150[.]00,150[.]00, radius 15[.]00$'
+wait-log '^Drawing line 4 from 165[.]00,148[.]00 to 130[.]00,135[.]00$'
+expect-no-log '^Drawing annotations drawn: .*broken'
+wait-idle
+
+# 7. A rectangle on the sheet: four lines in one undo step.
+mark
+command drawing.rectangle
+wait-log '^Drawing tool: Rectangle'
+qt-choice drawingOption_attach 'On the Sheet'
+wait-log '^Drawing option attach: sheet$'
+drawing-sheet-click 40 40
+wait-log '^Drawing point 1 at (39|40)[.][0-9],(39|40)[.][0-9]$'
+drawing-sheet-click 80 70
+wait-log '^Drawing point 2 at (79|80)[.][0-9],(69|70)[.][0-9]$'
+wait-log '^Drawing command: (?=.*"type":"rectangle")(?!.*"view":)(?!.*"refs":)'
+# Around from the first corner, each side along the sheet's x or y (a
+# free click lands within a pixel of where it is asked).
+wait-log '^Drawing line 5 from (?:39|40)[.][0-9]{2},((?:39|40)[.][0-9]{2}) to (?:79|80)[.][0-9]{2},\1$'
+wait-log '^Drawing line 6 from ((?:79|80)[.][0-9]{2}),(?:39|40)[.][0-9]{2} to \1,(?:69|70)[.][0-9]{2}$'
+wait-log '^Drawing line 7 from (?:79|80)[.][0-9]{2},((?:69|70)[.][0-9]{2}) to (?:39|40)[.][0-9]{2},\1$'
+wait-log '^Drawing line 8 from ((?:39|40)[.][0-9]{2}),(?:69|70)[.][0-9]{2} to \1,(?:39|40)[.][0-9]{2}$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+mark
+command edit.undo
+wait-log '^Drawing annotations drawn: (?=.*4 = line)(?!.*5 = line)(?!.*8 = line)'
+wait-idle
+mark
+command edit.redo
+wait-log '^Drawing annotations drawn: (?=.*5 = line)(?=.*8 = line)'
+wait-idle
+
+# 8. Exported as PDF.
 mark
 command drawing.export_pdf
 focus-dialog '^Export Drawing$'

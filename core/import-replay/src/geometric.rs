@@ -179,6 +179,49 @@ impl Side {
     }
 }
 
+/// Whether a result whose new faces (`ours`) and the file's (`theirs`)
+/// deviate so, with the faces' `verdict` ([`judge`]), lies on its state
+/// within the geometric tolerance: every new face of each side on the
+/// other, not even a corner patch off, and the faces agree.
+pub(crate) fn lies_on(ours: &[Deviation], theirs: &[Deviation], verdict: Option<&Verdict>) -> bool {
+    let on = |faces: &[Deviation]| faces.iter().all(|f| !f.off());
+    on(ours) && on(theirs) && matches!(verdict, Some(Verdict::Agrees(_)))
+}
+
+/// Whether the faces a result added close within the geometric tolerance:
+/// none of their edges is wider than [`tolerance`] (`widest`, mm, the
+/// largest tolerance of an edge of the faces the change added; None where
+/// the kernel does not tell). An edge the geometry kernel left off its
+/// faces is widened to cover the gap, and the faces sampled on each side
+/// then lie on the file's while the body between them does not: a lid's
+/// last rounding whose end beside the rim's rounding was built wrongly, an
+/// edge of 1.67 mm tolerance there, its new faces each within 0.01 mm of
+/// the file's, its volume 5.3e-5 below the file's (mitcad#4837). Such a
+/// result does not lie on its state ([`lies_on`]).
+pub(crate) fn closes_within(widest: Option<f64>) -> bool {
+    widest.is_none_or(|w| w <= tolerance())
+}
+
+/// An item's change and the file's as the faces each changed bound them
+/// ([`crate::Importer::changed_faces`]), mm³, with the slack their edges
+/// leave on both sides and the widest edge the item's change added (mm,
+/// None where the kernel does not tell).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ChangedFaces {
+    pub ours: f64,
+    pub theirs: f64,
+    pub slack: f64,
+    pub widest: Option<f64>,
+}
+
+impl ChangedFaces {
+    /// How far the item's change is from the file's beyond what the
+    /// changed faces' edge tolerances leave open, mm³.
+    fn off(&self) -> f64 {
+        ((self.ours - self.theirs).abs() - self.slack).max(0.0)
+    }
+}
+
 /// The verdict on a result whose new faces (`ours`, measured against the
 /// file's state) and the file's new faces (`theirs`, measured against the
 /// result) deviate so, while the volume it changes is `volume` mm³ off the
@@ -218,6 +261,46 @@ pub(crate) fn judge(ours: &[Deviation], theirs: &[Deviation], volume: f64) -> Op
             "its main faces lie on the file's within {tolerance}; only corner faces differ: {what}"
         )
     }))
+}
+
+/// Whether the faces are asked about an item's result whose change is `off`
+/// the file's ([`history::Change::difference`]): beyond
+/// [`history::UNSETTLED`], where the volumes do not settle it, and for a
+/// result that came within the tolerance of its state only loosely, an
+/// approximation the item made itself (`loose`, its relative distance):
+/// the volumes of a body some thousand mm³ large let a rounding pass
+/// whatever its faces are (mitcad#4830). Its corner patches may differ as
+/// [`judge`] lets them (the file's corners are its own approximations);
+/// a main face off is another result.
+pub(crate) fn faces_asked(off: f64, loose: Option<f64>) -> bool {
+    off > history::UNSETTLED || loose.is_some()
+}
+
+/// The faces' verdict on a result the volumes settle (within
+/// [`history::UNSETTLED`]) but that came within the tolerance of its state
+/// only loosely ([`faces_asked`]): [`judge`] without a volume to account
+/// for, and without the faces on bodies the other side's item left as they
+/// were. The volumes settle those bodies: a face off there by whole
+/// millimetres while the bodies' volumes agree within some thousandths of a
+/// per cent is how its body was paired with the other side's, not its
+/// result (a revolve, a thread and roundings that each had one of the
+/// file's faces 0.2-4.3 mm off on such a body, the bodies 0.001-0.06 %
+/// off, mitcad#4830). None when nothing else is left to measure.
+pub(crate) fn settled(ours: &[Deviation], theirs: &[Deviation]) -> Option<Verdict> {
+    let paired = |faces: &[Deviation]| -> Vec<Deviation> {
+        faces.iter().filter(|f| !f.alone).copied().collect()
+    };
+    judge(&paired(ours), &paired(theirs), 0.0)
+}
+
+/// Why a result that the volumes take (within [`history::UNSETTLED`]) but
+/// that came within the tolerance of its state only `loose`ly (relative)
+/// is not the file's: its faces say `why` ([`judge`]).
+pub(crate) fn loosely_by_volume(loose: f64, why: &str) -> String {
+    format!(
+        "its result comes close to the file's by volume only ({:.4} % off), and {why}",
+        100.0 * loose
+    )
 }
 
 /// The new faces of one side, each with the shape to measure it against
@@ -457,6 +540,29 @@ pub(crate) fn measure<K: Kernel>(
         // before the item were already apart there (the replay's and the
         // file's state they stand for).
         let points = OFF_POINTS.with(|o| std::mem::take(&mut *o.borrow_mut()));
+        // The faces the result has that the bodies before did not (by their
+        // names), with their surfaces and areas: which edge's rounding or
+        // which face's piece lies off (mitcad#4304: a rounding run on along
+        // an edge of the bodies before the item had none of, named after
+        // the faces it touched).
+        if !points.is_empty() {
+            let old: std::collections::BTreeSet<Vec<String>> = before
+                .iter()
+                .filter_map(|b| kernel.faces(&b.2).ok())
+                .flatten()
+                .map(|f| f.names)
+                .collect();
+            for (i, b) in after.iter().enumerate() {
+                for f in kernel.faces(&b.2).unwrap_or_default() {
+                    if !old.contains(&f.names) {
+                        trace!(
+                            "  geometric check: the result's body {i} has a new {} face of {:.4} mm²: {:?}",
+                            f.surface, f.area, f.names
+                        );
+                    }
+                }
+            }
+        }
         let nearest = |bodies: &[Body<K::Shape>], p: [f64; 3]| {
             bodies
                 .iter()
@@ -480,6 +586,57 @@ pub(crate) fn measure<K: Kernel>(
     Ok((a, b))
 }
 
+/// The folder [`crate::Importer::dump_item`] writes to: `MITCAD_IMPORT_DUMP`
+/// with `MITCAD_IMPORT_TRACE`, else none.
+fn dump_folder() -> Option<std::path::PathBuf> {
+    if !tracing() {
+        return None;
+    }
+    std::env::var_os("MITCAD_IMPORT_DUMP").map(std::path::PathBuf::from)
+}
+
+thread_local! {
+    /// The number the trace gives the item being replayed (`item N: …`),
+    /// for the dump's file names (mitcad#4933: two items of one name in
+    /// different components wrote the same files, the later one's left).
+    static DUMP_ITEM: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Sets the number of the item being replayed for the dump's file names
+/// ([`crate::Importer::dump_item`]); None: no item.
+pub(crate) fn set_dump_item(number: Option<usize>) {
+    DUMP_ITEM.with(|c| c.set(number));
+}
+
+/// The dump's file name stem for an item: the trace's item number and its
+/// name, characters other than ASCII letters and digits as `_`.
+fn dump_stem(name: &str) -> String {
+    let item: String = name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    match DUMP_ITEM.with(|c| c.get()) {
+        Some(n) => format!("{n}-{item}"),
+        None => item,
+    }
+}
+
+/// Writes each shape as the kernel's B-rep data, `<stem>.<which>.<n>.bin`
+/// in `dir`; a shape that cannot be written is left out.
+fn dump_shapes<K: Kernel>(
+    kernel: &K,
+    dir: &std::path::Path,
+    stem: &str,
+    which: &str,
+    shapes: &[K::Shape],
+) {
+    for (n, shape) in shapes.iter().enumerate() {
+        if let Ok(data) = kernel.brep_data(shape) {
+            let _ = std::fs::write(dir.join(format!("{stem}.{which}.{n}.bin")), data);
+        }
+    }
+}
+
 /// The file's states an item's change is checked against: the state the
 /// bodies before it stand for (None: no bodies) and the item's state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -495,6 +652,10 @@ pub struct Taken {
     pub off: Option<f64>,
     /// The faces' verdict, where they were asked.
     pub faces: Option<String>,
+    /// Whether the faces, where they were asked, found the result on its
+    /// state: every new face on each side within the geometric tolerance,
+    /// not even a corner patch off ([`lies_on`]).
+    pub on_state: bool,
 }
 
 impl<K: crate::ImportKernel> crate::Importer<'_, K> {
@@ -508,6 +669,16 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
     /// ([`crate::Importer::geometric`], with the replay's bodies `before` it
     /// and the file's `states`), and where they cannot be asked, the
     /// volumes within [`history::CHANGE`]. Err: why it is not.
+    ///
+    /// `loose`: how far (relative, [`Sig::distance`]) the result came from
+    /// its state where that is an approximation the item made itself
+    /// ([`crate::introduced`]). Such a result is not taken by its volume
+    /// alone: its faces are asked too, within [`history::UNSETTLED`] as
+    /// well ([`faces_asked`]), and a main face off the file's beyond the
+    /// geometric tolerance refuses it (mitcad#4830: a rounding 6.3e-5 off
+    /// its state in a body of 8071 mm³, its ends at chamfered corners
+    /// 0.1 mm off the file's, was taken by volume alone).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn change_check(
         &mut self,
         name: &str,
@@ -516,13 +687,45 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
         current: &[Sig],
         before: &[(BodyUid, K::Shape)],
         states: Option<States>,
+        loose: Option<f64>,
     ) -> Result<Taken, String> {
+        if let Some(states) = states {
+            self.dump_item(name, before, states);
+        }
         let off = history::own_difference(own, target, current);
         let (Some(o), Some(change)) = (off, own) else {
-            return Ok(Taken { off, faces: None });
+            return Ok(Taken {
+                off,
+                faces: None,
+                on_state: false,
+            });
         };
+        let unasked = Taken {
+            off,
+            faces: None,
+            on_state: false,
+        };
+        if !faces_asked(o, loose) {
+            return Ok(unasked);
+        }
         if o <= history::UNSETTLED {
-            return Ok(Taken { off, faces: None });
+            // The volumes settle it; the faces are asked for their own
+            // distances (no volume for them to account for: the file's
+            // roundings stored as splines lie a thin layer off within any
+            // tolerance, mitcad#138), on the bodies the volumes do not
+            // settle alone ([`settled`]).
+            let Some(loose) = loose else {
+                return Ok(unasked);
+            };
+            return match states.and_then(|s| self.faces_verdict(name, before, s, 0.0, true)) {
+                Some((Verdict::Differs(why), _)) => Err(loosely_by_volume(loose, &why)),
+                Some((Verdict::Agrees(why), on_state)) => Ok(Taken {
+                    off,
+                    faces: Some(why),
+                    on_state,
+                }),
+                None => Ok(unasked),
+            };
         }
         // How far its change is from the file's: as the faces each side
         // changed bound them, where the kernel tells (a face the change
@@ -531,10 +734,7 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
         // shape, mitcad#235), less what the changed faces' edge tolerances
         // leave open; else by the bodies' volumes.
         let changed = states.and_then(|s| self.changed_faces(name, before, s));
-        let volume = changed.map_or_else(
-            || change.difference_volume(current),
-            |(ours, theirs, slack)| ((ours - theirs).abs() - slack).max(0.0),
-        );
+        let volume = changed.map_or_else(|| change.difference_volume(current), |c| c.off());
         // Beyond DIFFERENT by the bodies' volumes, unless the changed faces'
         // edge tolerances leave the volumes that open: a stored rounding is
         // the file's approximation of its surface, its edges up to their
@@ -544,23 +744,39 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
         // rolling ball of its radius removes 20.6; a corner rounding of
         // 0.11 mm³ in the file, 0.14 in the replay, its faces' slack
         // 100 mm³, mitcad#235). The faces then decide.
-        let open = changed.is_some_and(|(ours, theirs, _)| {
-            volume <= history::DIFFERENT * ours.abs().max(theirs.abs())
-        });
+        let open = changed
+            .is_some_and(|c| volume <= history::DIFFERENT * c.ours.abs().max(c.theirs.abs()));
         if o > history::DIFFERENT && !open {
             return Err(crate::changes_otherwise(&change, current));
         }
         let verdict = states.and_then(|s| self.geometric(name, before, s, volume));
+        // (Not on its state where an edge it added is wider than the
+        // tolerance: its faces do not close there, [`closes_within`].)
+        let widest = changed.and_then(|c| c.widest);
+        if let Some((_, true)) = &verdict
+            && !closes_within(widest)
+        {
+            trace!(
+                "{name}: an edge it added has a tolerance of {:.3e} mm, wider than the geometric \
+                 tolerance: its faces do not close on its state there",
+                widest.unwrap_or_default()
+            );
+        }
         match verdict {
-            Some(Verdict::Agrees(why)) => Ok(Taken {
+            Some((Verdict::Agrees(why), on_state)) => Ok(Taken {
                 off,
                 faces: Some(why),
+                on_state: on_state && closes_within(widest),
             }),
-            Some(Verdict::Differs(why)) => Err(format!(
+            Some((Verdict::Differs(why), _)) => Err(format!(
                 "{}; {why}",
                 crate::changes_otherwise(&change, current)
             )),
-            None if o <= history::CHANGE => Ok(Taken { off, faces: None }),
+            None if o <= history::CHANGE => Ok(Taken {
+                off,
+                faces: None,
+                on_state: false,
+            }),
             None => Err(crate::changes_otherwise(&change, current)),
         }
     }
@@ -569,14 +785,16 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
     /// them ([`mitcad_model::Kernel::changed_volume`]): the replay's bodies
     /// `before` the item to the document's now, and the file's state the
     /// bodies before it stand for to its state; with the slack the changed
-    /// faces' edges leave on both sides, mm³. None where the kernel or a
-    /// state cannot tell.
+    /// faces' edges leave on both sides, mm³, and the widest edge the
+    /// item's change added
+    /// ([`mitcad_model::Kernel::changed_volume_and_widest_edge`], where the
+    /// kernel tells). None where the kernel or a state cannot tell.
     fn changed_faces(
         &mut self,
         name: &str,
         before: &[(BodyUid, K::Shape)],
         states: States,
-    ) -> Option<(f64, f64, f64)> {
+    ) -> Option<ChangedFaces> {
         let kernel = self.doc.kernel();
         let after: Vec<K::Shape> = crate::body_scope::bodies(self.doc)
             .iter()
@@ -584,7 +802,15 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
             .collect();
         let ours_before: Vec<&K::Shape> = before.iter().map(|(_, s)| s).collect();
         let ours_after: Vec<&K::Shape> = after.iter().collect();
-        let (ours, our_slack) = kernel.changed_volume(&ours_before, &ours_after).ok()?;
+        let (ours, our_slack, widest) =
+            match kernel.changed_volume_and_widest_edge(&ours_before, &ours_after) {
+                Ok((volume, slack, widest)) => (volume, slack, Some(widest)),
+                Err(KernelError::Unsupported(_)) => {
+                    let (volume, slack) = kernel.changed_volume(&ours_before, &ours_after).ok()?;
+                    (volume, slack, None)
+                }
+                Err(_) => return None,
+            };
         let mut state = |index: usize| -> Option<Vec<K::Shape>> {
             let bodies = self.oracle.state(kernel, index).ok()?;
             Some(bodies.iter().map(|(b, _)| b.shape.clone()).collect())
@@ -601,7 +827,12 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
             "{name}: by the faces each changed, {ours:.4} mm³ against the file's {theirs:.4} \
              (slack {our_slack:.4} and {their_slack:.4})"
         );
-        Some((ours, theirs, our_slack + their_slack))
+        Some(ChangedFaces {
+            ours,
+            theirs,
+            slack: our_slack + their_slack,
+            widest,
+        })
     }
 
     /// How the item at `at` in the report was taken by its change.
@@ -620,20 +851,110 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
             .collect()
     }
 
+    /// For traces (`MITCAD_IMPORT_DUMP`, a folder, with
+    /// `MITCAD_IMPORT_TRACE`): the bodies an item's result is checked with,
+    /// each written as the kernel's B-rep data
+    /// (`<number>-<item>.<which>.<n>.bin`, the number the trace's
+    /// `item N: …` line gives it; read by DRAW's `binrestore`): the
+    /// replay's bodies `before` it and now, and the file's states before
+    /// and after it, so that the item's operation can be run again on the
+    /// file's own state (mitcad#4865). Each definition checked writes them
+    /// again: the files hold the last one checked, and `replay-after` is the
+    /// document's bodies, which a definition evaluated ahead on a worker is
+    /// not yet in; the bodies the item ends with are [`Self::dump_taken`]'s.
+    /// Nothing is written without the variable; a body that cannot be
+    /// written or a state not rebuilt is left out.
+    pub(crate) fn dump_item(&mut self, name: &str, before: &[(BodyUid, K::Shape)], states: States) {
+        let Some(dir) = dump_folder() else {
+            return;
+        };
+        if std::fs::create_dir_all(&dir).is_err() {
+            return;
+        }
+        let kernel = self.doc.kernel();
+        let mut state = |index: Option<usize>| -> Vec<K::Shape> {
+            index
+                .and_then(|i| self.oracle.state(kernel, i).ok())
+                .map(|bodies| bodies.iter().map(|(b, _)| b.shape.clone()).collect())
+                .unwrap_or_default()
+        };
+        let sets = [
+            ("state-before", state(states.before)),
+            ("state-after", state(Some(states.after))),
+            (
+                "replay-before",
+                before.iter().map(|(_, s)| s.clone()).collect(),
+            ),
+            (
+                "replay-after",
+                crate::body_scope::bodies(self.doc)
+                    .iter()
+                    .map(|b| b.shape.clone())
+                    .collect(),
+            ),
+        ];
+        let stem = dump_stem(name);
+        for (which, shapes) in &sets {
+            dump_shapes(kernel, &dir, &stem, which, shapes);
+        }
+        trace!("{name}: its bodies written to {}", dir.display());
+    }
+
+    /// For traces ([`Self::dump_item`]'s folder): the bodies the item ends
+    /// with, the document's once it is replayed, as
+    /// `<number>-<item>.taken.<n>.bin`, written only for an item whose
+    /// definitions were checked (its `state-after` files are there), so
+    /// that the result taken can be set beside the file's state after it
+    /// (mitcad#4933).
+    pub(crate) fn dump_taken(&mut self, name: &str) {
+        let Some(dir) = dump_folder() else {
+            return;
+        };
+        let stem = dump_stem(name);
+        if !dir.join(format!("{stem}.state-after.0.bin")).exists() {
+            return;
+        }
+        let shapes: Vec<K::Shape> = crate::body_scope::bodies(self.doc)
+            .iter()
+            .map(|b| b.shape.clone())
+            .collect();
+        dump_shapes(self.doc.kernel(), &dir, &stem, "taken", &shapes);
+        trace!(
+            "{name}: the bodies it ends with written to {}",
+            dir.display()
+        );
+    }
+
     /// The faces' verdict on the item's result (the document's bodies now)
     /// against its state: the result's new faces against the state, the
     /// state's against the result (`before`: the replay's bodies before the
     /// item, [`crate::Importer::body_shapes`]; `volume`: how far its change
-    /// is from the file's, mm³, [`judge`]). None when it cannot be told (a
-    /// state not rebuilt, a kernel that does not list new faces, nothing to
-    /// measure).
+    /// is from the file's, mm³, [`judge`]), with whether the result lies on
+    /// its state by its faces, not even a corner patch off ([`lies_on`]).
+    /// None when it cannot be told (a state not rebuilt, a kernel that does
+    /// not list new faces, nothing to measure).
     pub(crate) fn geometric(
         &mut self,
         name: &str,
         before: &[(BodyUid, K::Shape)],
         states: States,
         volume: f64,
-    ) -> Option<Verdict> {
+    ) -> Option<(Verdict, bool)> {
+        self.faces_verdict(name, before, states, volume, false)
+    }
+
+    /// [`crate::Importer::geometric`]; for a result the volumes settle
+    /// where `settled_by_volume` ([`settled`]: the faces on bodies the other side's
+    /// item left as they were are not judged; whether it lies on its state
+    /// still asks all of them).
+    fn faces_verdict(
+        &mut self,
+        name: &str,
+        before: &[(BodyUid, K::Shape)],
+        states: States,
+        volume: f64,
+        settled_by_volume: bool,
+    ) -> Option<(Verdict, bool)> {
         let clock = std::time::Instant::now();
         let kernel = self.doc.kernel();
         let measured = |uid: BodyUid, shape: &K::Shape| {
@@ -667,7 +988,11 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
                 return None;
             }
         };
-        let verdict = judge(&ours, &theirs, volume);
+        let verdict = if settled_by_volume {
+            settled(&ours, &theirs)
+        } else {
+            judge(&ours, &theirs, volume)
+        };
         if tracing() {
             // The new faces' area and the faces off (area:distance), the
             // largest first.
@@ -699,7 +1024,8 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
                 list(&theirs)
             );
         }
-        verdict
+        let on = lies_on(&ours, &theirs, verdict.as_ref());
+        verdict.map(|v| (v, on))
     }
 
     /// Whether the item's result (the document's bodies now) is its state
@@ -721,8 +1047,9 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
         current: &[Sig],
     ) -> bool {
         let clock = std::time::Instant::now();
-        let volume = match self.changed_faces(name, before, states) {
-            Some((ours, theirs, slack)) => ((ours - theirs).abs() - slack).max(0.0),
+        let changed = self.changed_faces(name, before, states);
+        let volume = match changed {
+            Some(c) => c.off(),
             None => own.map_or(0.0, |o| o.difference_volume(current)),
         };
         let kernel = self.doc.kernel();
@@ -754,9 +1081,9 @@ impl<K: crate::ImportKernel> crate::Importer<'_, K> {
         let Ok((ours, theirs)) = measure(kernel, &before, &after, &reference, &target) else {
             return false;
         };
-        let on = |faces: &[Deviation]| faces.iter().all(|f| !f.off());
         let verdict = judge(&ours, &theirs, volume);
-        let agrees = on(&ours) && on(&theirs) && matches!(verdict, Some(Verdict::Agrees(_)));
+        let agrees = lies_on(&ours, &theirs, verdict.as_ref())
+            && closes_within(changed.and_then(|c| c.widest));
         trace!(
             "{name}: faces on its state within {} mm: {agrees}, the change {volume:.4} mm³ off: \
              {verdict:?} ({} and {} new faces, in {:.2} s)",
@@ -1310,5 +1637,163 @@ mod tests {
             judge(&ours, &theirs, 0.5),
             Some(Verdict::Differs(why)) if why.contains("0.001 mm")
         ));
+    }
+
+    /// A result evaluated ahead goes into the document before its change
+    /// check wherever its faces are asked, a loose match within UNSETTLED by
+    /// volume too (mitcad#4959: a rounding 1.9e-5 off its state, its change
+    /// the file's by volume, was measured without its faces in the document,
+    /// not settled by them, and the import waited 60 s on another
+    /// definition before taking it).
+    #[test]
+    fn a_result_evaluated_ahead_goes_in_where_its_faces_are_asked() {
+        let within = Some(0.0);
+        let rel = history::RELATIVE;
+        let loose = crate::loose_distance(Some(1.9e-5), 0.0, rel);
+        assert_eq!(loose, Some(1.9e-5));
+        assert!(crate::faces_asked_ahead(within, loose));
+        assert!(crate::faces_asked_ahead(
+            Some(0.2 * history::UNSETTLED),
+            loose
+        ));
+        assert!(crate::faces_asked_ahead(
+            Some(2.0 * history::UNSETTLED),
+            None
+        ));
+        // Exact, or as close as the bodies before it: taken by volume, it
+        // stays on its worker until it is taken.
+        let exact = crate::loose_distance(Some(5e-6), 0.0, rel);
+        assert!(!crate::faces_asked_ahead(within, exact));
+        let carried = crate::loose_distance(Some(1.9e-5), 1.5e-5, rel);
+        assert!(!crate::faces_asked_ahead(within, carried));
+        // No change to measure: nothing asked.
+        assert!(!crate::faces_asked_ahead(None, loose));
+    }
+
+    #[test]
+    fn a_result_taken_loosely_by_volume_is_measured_by_its_faces() {
+        // A rounding whose change is the file's within UNSETTLED by volume
+        // (mitcad#4830): an exact result, or one as close as the bodies
+        // before it were, is taken by volume; one the item itself made only
+        // loosely (6.3e-5 off its state) has its faces asked.
+        let off = 0.2 * history::UNSETTLED;
+        assert!(!faces_asked(off, None));
+        assert!(faces_asked(off, Some(6.3e-5)));
+        assert!(faces_asked(2.0 * history::UNSETTLED, None));
+        let rel = history::RELATIVE;
+        assert_eq!(crate::loose_distance(Some(6.3e-5), 0.0, rel), Some(6.3e-5));
+        assert_eq!(crate::loose_distance(Some(5e-6), 0.0, rel), None);
+        assert_eq!(crate::loose_distance(Some(6.3e-5), 5e-5, rel), None);
+        assert_eq!(crate::loose_distance(None, 0.0, rel), None);
+        // An item that follows MitCad's own rule for its surfaces (a loft
+        // along rails, its volume 0.24 % off the file's) keeps the volume
+        // rule: its faces differ from the file's by design.
+        let conventions = history::CONVENTIONS;
+        assert_eq!(crate::loose_distance(Some(2.4e-3), 0.0, conventions), None);
+        // Asked without a volume to account for (the volumes settled it):
+        // its main faces on the file's, its end at a corner 0.1 mm off,
+        // agree (the file's corners are approximations of its own)...
+        let ours = [face(102.0, 0.0), face(48.4, 0.0), face(1.5, 0.1)];
+        let theirs = [face(102.2, 0.0), face(48.7, 0.0), face(1.1, 0.1)];
+        assert!(matches!(
+            judge(&ours, &theirs, 0.0),
+            Some(Verdict::Agrees(why)) if why.contains("corner")
+        ));
+        // ...a main face 0.1 mm off refuses it, in words.
+        let ours = [face(102.0, 0.1), face(48.4, 0.0), face(1.5, 0.0)];
+        match judge(&ours, &theirs, 0.0) {
+            Some(Verdict::Differs(why)) => {
+                let text = loosely_by_volume(6.3e-5, &why);
+                assert!(text.contains("by volume only (0.0063 % off)"), "{text}");
+                assert!(text.contains("0.100 mm off"), "{text}");
+            }
+            v => panic!("{v:?}"),
+        }
+        // One of the file's faces 4.3 mm off on a body the replay's item
+        // left as it was, the volumes 0.001 % apart: the volumes settle
+        // that body, the faces the item made decide (a revolve, a thread
+        // and roundings refused so, mitcad#4830)...
+        let ours = [face(102.0, 0.0), face(48.4, 0.0)];
+        let theirs = [face(102.2, 0.0), face(48.7, 0.0), stray(8.0, 4.254)];
+        assert!(matches!(
+            judge(&ours, &theirs, 0.0),
+            Some(Verdict::Differs(_))
+        ));
+        assert!(matches!(settled(&ours, &theirs), Some(Verdict::Agrees(_))));
+        assert!(!lies_on(&ours, &theirs, settled(&ours, &theirs).as_ref()));
+        // ...its own main face off still refuses it, and nothing else to
+        // measure leaves it to the volumes.
+        let ours = [face(102.0, 0.1), face(48.4, 0.0)];
+        assert!(matches!(settled(&ours, &theirs), Some(Verdict::Differs(_))));
+        assert_eq!(settled(&[stray(5.0, 1.0)], &[stray(5.0, 1.0)]), None);
+    }
+
+    /// A result on its state by its faces (mitcad#4841: a fillet or chamfer
+    /// that does is taken without a closer definition looked for): every
+    /// new face of each side within the tolerance. Corner patches off agree
+    /// but do not lie on it; faces that differ neither.
+    #[test]
+    fn on_its_state_only_with_no_face_off() {
+        let lies = |ours: &[Deviation], theirs: &[Deviation]| {
+            lies_on(ours, theirs, judge(ours, theirs, 0.0).as_ref())
+        };
+        // A chamfer's 23 new faces each side within the tolerance.
+        let ours = [face(380.0, 0.004), face(10.0, 0.0), face(6.0, 0.002)];
+        let theirs = [face(380.0, 0.004), face(10.0, 0.001), face(6.0, 0.0)];
+        assert!(lies(&ours, &theirs));
+        // A rounding's corner patches 0.04 mm off: it agrees, but is not on
+        // its state.
+        let ours = [face(160.0, 0.001), face(2.6, 0.02), face(0.7, 0.04)];
+        let theirs = [face(160.0, 0.002), face(2.4, 0.03)];
+        assert!(matches!(
+            judge(&ours, &theirs, 0.0),
+            Some(Verdict::Agrees(_))
+        ));
+        assert!(!lies(&ours, &theirs));
+        // A main face off: it differs.
+        let ours = [face(100.0, 0.15)];
+        assert!(!lies(&ours, &ours));
+        // No verdict: nothing measured.
+        assert!(!lies_on(&[], &[], None));
+    }
+
+    /// The dump's files carry the trace's item number, so that items of
+    /// one name in different components keep their own (mitcad#4933).
+    #[test]
+    fn dump_names_carry_the_item_number() {
+        set_dump_item(Some(38));
+        assert_eq!(dump_stem("Fillet11"), "38-Fillet11");
+        assert_eq!(dump_stem("Fillet 11 (1)"), "38-Fillet_11__1_");
+        set_dump_item(None);
+        assert_eq!(dump_stem("Fillet11"), "Fillet11");
+    }
+
+    /// The faces a result added close within the geometric tolerance only
+    /// where none of their edges is wider (mitcad#4837: a lid's last
+    /// rounding with an edge of 1.67 mm tolerance at its end, its new faces
+    /// each within 0.01 mm of the file's, is not on its state); the
+    /// micrometres of a walked or stored face's edges are; where the kernel
+    /// does not tell, nothing is held against the result. And the change
+    /// beyond its slack.
+    #[test]
+    fn faces_close_only_without_a_widened_edge() {
+        assert!(closes_within(Some(1.0e-7)));
+        assert!(closes_within(Some(2.08e-3)));
+        assert!(closes_within(Some(tolerance())));
+        assert!(!closes_within(Some(1.67)));
+        assert!(!closes_within(Some(0.011)));
+        assert!(closes_within(None));
+        let changed = ChangedFaces {
+            ours: -51.4797,
+            theirs: -50.1935,
+            slack: 13.8197,
+            widest: Some(1.67),
+        };
+        assert_eq!(changed.off(), 0.0);
+        let changed = ChangedFaces {
+            slack: 0.5,
+            ..changed
+        };
+        assert!((changed.off() - 0.7862).abs() < 1e-9);
     }
 }

@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # mitcad#1268: New Design with the Projects dock hidden, in the Docked
 # layout, after tools/ui-scripts/projects-naming.mitcad-ui (the project Shop
-# at ${MITCAD_TEST_SHOP} has Design1 to Design4, Plate and Gear): the dock
-# is shown for the name, the proposed name is taken with Enter, and the
-# dock is hidden again. All designs are synthetic.
+# at ${MITCAD_TEST_SHOP} has Design1 to Design4, Plate, Gear and Bracket):
+# the dock is shown for the name, the proposed name is taken with Enter, and
+# the dock is hidden again. All designs are synthetic.
 wait-idle
 expect-ever '^Projects tree: Shop \(cloud' 30
 # The check at the opening fetches first: over before the steps.
@@ -25,4 +25,46 @@ wait-log '^New Design: made .*/Design5\.mitcad in ' 30
 wait-log '^Projects panel: hidden again after naming$' 30
 expect-widget-property projectsDock visible false
 expect-file '${MITCAD_TEST_SHOP}/Design5.mitcad'
+
+# mitcad#4613: New Design from the Start page, which hides the docks. The
+# dock hidden by the user: the design view is back first, the dock shown
+# for the name in sight, and Esc makes nothing and hides it again.
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-idle
+mark
+command file.new_design
+wait-log '^Start page left by New Design in a project$' 10
+wait-log '^Start page hidden$' 10
+wait-log '^Projects panel: shown for naming$' 10
+expect-widget-property projectsDock visible true
+wait-log '^Projects panel: naming a new design in Shop: Design6$' 30
+wait-log '^Projects panel: name editor on Shop \(new\): "Design6", focused, all selected, in sight$' 10
+key Escape
+wait-log '^Projects panel: new design cancelled$' 10
+wait-log '^Projects panel: hidden again after naming$' 30
+expect-widget-property projectsDock visible false
+expect-no-log '^New Design: made '
+# The dock shown (the reported case): it comes back with the design view,
+# takes the name and stays shown after Esc.
+mark
+command view.projects
+wait-log '^Projects panel: shown$' 10
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-idle
+expect-widget-property projectsDock visible false
+mark
+command file.new_design
+wait-log '^Start page left by New Design in a project$' 10
+wait-log '^Projects panel: name editor on Shop \(new\): "Design6", focused, all selected, in sight$' 30
+expect-widget-property projectsDock visible true
+key Escape
+wait-log '^Projects panel: new design cancelled$' 10
+sleep 500
+expect-widget-property projectsDock visible true
+expect-no-log '^Projects panel: (shown for naming|hidden again after naming|hidden)$'
+expect-never 'Projects panel: the name editor was not in sight'
 expect-never 'TestDriver: FAIL'

@@ -12,12 +12,22 @@ set_target_properties(mitcad-translations PROPERTIES AUTOMOC OFF AUTOUIC OFF AUT
 if(BUILD_TESTING)
   add_test(NAME repo.translations
            COMMAND mitcad-translations check "${PROJECT_SOURCE_DIR}/app/translations/languages.txt")
+  # It reads every catalogue beside the list: declared, so that the scoped
+  # check's fingerprint (tools/ctest-fingerprints.py) counts the folder and a
+  # change of a .ts file alone runs the test (mitcad#4815).
+  set_tests_properties(repo.translations PROPERTIES
+                       REQUIRED_FILES "${PROJECT_SOURCE_DIR}/app/translations")
   # The scan and the pseudo-language on planted catalogues.
   add_test(NAME repo.translations-self-test COMMAND mitcad-translations --self-test)
   # Every message template of core/'s Rust sources is in the generated list
   # app/framework/ModelMessageTemplates.cpp, and so in the model_<code>.ts
   # files, and none that is gone (mitcad#1284).
   add_test(NAME repo.model-messages COMMAND mitcad-translations messages "${PROJECT_SOURCE_DIR}")
+  # Its command names only the checkout's root, which counts for no
+  # fingerprint: it declares what it reads, core/'s sources and the two
+  # generated lists (mitcad#4815).
+  set_tests_properties(repo.model-messages PROPERTIES REQUIRED_FILES
+                       "${PROJECT_SOURCE_DIR}/core;${PROJECT_SOURCE_DIR}/app/framework/ModelMessageTemplates.cpp;${PROJECT_SOURCE_DIR}/app/framework/ModelMessagePluralTemplates.h")
   # Every text the command walk looked up (app/translations/lookups.tsv) is
   # translated in its context in every catalogue (mitcad#2755,
   # docs/translations.md "The lookup check"): a scan without a build.

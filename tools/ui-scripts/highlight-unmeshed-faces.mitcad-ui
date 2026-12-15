@@ -5,6 +5,8 @@
 # (MITCAD_TEST_DISPLAY_MESH_FAIL=cylinder). The timeline's hover of
 # Extrude1 highlights its three faces and its selection the body, the side
 # left unfilled and not meshed by the view; the window keeps answering.
+# Then the body is hidden and Extrude1 hovered again: the side is still
+# left unfilled (mitcad#4652).
 wait-idle 30
 expect-viewport
 command view.fit
@@ -28,5 +30,22 @@ expect-log '^View highlight faces without a mesh left unfilled: 1$'
 # The selected body hovered in the view.
 hover-logged '^Body F2\.b0 at '
 wait-idle 30
+# The body hidden (mitcad#4652): the timeline's hover still takes
+# Extrude1's faces from it, and the side is still left unfilled, not
+# meshed by the view, though the view no longer shows the body.
+mark
+focus-widget modelView
+key V
+wait-log '^Visibility Root/Bodies/Body1: hidden' 20
+wait-log '^Bodies shown: none$' 20
+wait-idle 30
 key Escape
 expect-selection 0 0
+mark
+hover-logged '^Timeline Extrude1 at '
+expect-timeline-hover F2
+expect-log '^Timeline hover highlighted: F2 3$'
+expect-log '^View highlight faces without a mesh left unfilled: 1$'
+timeline-leave
+expect-timeline-hover none
+expect-log '^Timeline hover highlighted: none$'

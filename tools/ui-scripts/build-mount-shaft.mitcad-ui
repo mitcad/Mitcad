@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: MIT
+# Mount Component with a round mount face: a shaft into a hole
+# (mitcad#4605), on build-mount-shaft.json with the profile library the
+# runner makes (the side-middle test's 20x40 profile, which only makes the
+# Build tab's Mount Component available): Rod (F2.b0), a cylinder 12 across
+# and 60 long standing at x = 0, y = 80 from z = 20 to 80; Block (F3.b0),
+# no Build part, with a blind hole 12.1 across and 15 deep opening at
+# x = 20 along -X (its axis at y = 160, z = 50, its bottom at x = 5). Seen
+# from the isometric view (from +X, -Y, +Z).
+#   1. Mount Component; a click on the rod: it has no mount setup, so
+#      Mount Face takes the next click; a click on its round face: a shaft
+#      into a hole. The rows of a mount on a profile hide (Mount Holes,
+#      Profile Side, From, Offset, Profile Hole, the profile's Depth,
+#      Screws, Washer, Nut, Count, Spacing) and the shaft's show (Hole, Depth, Joint,
+#      Flip, Clearance).
+#   2. The pointer over the block's flat face: the rod's ghost stands with
+#      its tip there; over the hole's round wall: the ghost goes into the
+#      hole. A click there picks the hole (its wall, or its rim where the
+#      view puts the click within an edge's reach, as in Windows' smaller
+#      window): Ø12 into Ø12.1, flush, no warning.
+#   3. Depth 10 and Mount: the rod goes 10 into the hole along -X (from
+#      x = 10 to 70), one shaft mount listed by the model, the block not
+#      cut; the timeline shows it as one cell holding its joint.
+#   4. A click on the mount's cell opens Mount Component on the shaft mount
+#      with its depth; Depth 5 and Mount: the rod 5 into the hole; one
+#      undo brings back the depth 10.
+#   5. The cell's list: the joint and the rod.
+# Run by tools/ui-windows-build-mount-shaft-test.ps1 and its macOS twin.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+capture-model-number volume0 '{"query": "properties", "bodies": ["F3.b0"]}' total.volume
+
+# 1. The rod, then its round face: a shaft into a hole.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-view-point 4.243,75.757,50
+wait-log '^Mount Component: .* needs its mount setup' 30
+wait-idle
+mark
+click-view-point 4.243,75.757,50
+wait-log '^Mount Component: a round mount face: a shaft into a hole$' 30
+wait-log '^Panel Mount Component input mount_holes at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Mount Component input side at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Mount Component input offset at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Mount Component input hole at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Mount Component input depth at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Mount Component input screws at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Mount Component input washer at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Mount Component input nut at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Mount Component input count at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Mount Component input spacing at [-0-9,]+ [(]hidden[)]$' 30
+wait-log '^Panel Mount Component input shaft_hole at [-0-9,]+$' 30
+wait-log '^Panel Mount Component input shaft_depth at [-0-9,]+$' 30
+wait-log '^Panel Mount Component input shaft_joint at [-0-9,]+$' 30
+wait-log '^Panel Mount Component input clearance at [-0-9,]+$' 30
+wait-log '^Message band: hint Mount Component: Click a hole to put the shaft in' 30
+wait-idle
+
+# 2. The ghost follows the pointer, into the hole under it; the click.
+mark
+move-view-point 20,150,40
+wait-log '^Mount Component: before the hole.s click: shaft Rod at the pointer$' 30
+wait-idle
+mark
+move-view-point 17,164.278,45.722
+wait-log '^Mount Component: before the hole.s click: shaft Rod into a hole Ø12.1 under the pointer, depth 0, revolute, 0 warning[(]s[)]$' 30
+wait-idle
+mark
+click-view-point 17,164.278,45.722
+wait-log '^Mount Component: the shaft.s hole picked [(](cylinder|circle)[)]$' 30
+wait-log '^Inspect Mount Component: shaft Rod into a hole Ø12.1, depth 0, revolute, 0 warning[(]s[)]$' 30
+wait-idle
+
+# 3. Depth 10, Mount.
+mark
+type-in '^Panel Mount Component input shaft_depth at ' '10'
+wait-log '^Inspect Mount Component: shaft Rod into a hole Ø12.1, depth 10, revolute, 0 warning[(]s[)]$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Component: C2 mounted as a shaft, 0 warning[(]s[)]$' 60
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.name' '^Rod$'
+expect-model-text '{"query": "build_mounts"}' 'mounts.0.mount.kind' '^shaft$'
+capture-model-number xmin '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.min.0
+expect-near ${xmin} 10
+capture-model-number xmax '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.max.0
+expect-near ${xmax} 70
+capture-model-number ymid '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.min.1
+expect-near ${ymid} 154
+capture-model-number volume1 '{"query": "properties", "bodies": ["F3.b0"]}' total.volume
+expect-near ${volume1} ${volume0}
+wait-log '^Timeline mounts: Rod [(]1 features[)]$' 30
+
+# 4. The cell edits the shaft mount; Depth 5; one undo takes it back.
+sleep 600
+mark
+click-logged '^Timeline mount Rod at '
+wait-log '^Timeline mount Rod clicked: edit the mount$' 30
+wait-log '^Mount Component: editing the shaft mount of C2 [(]depth 10 mm, revolute, hole shown[)]$' 30
+wait-idle
+mark
+type-in '^Panel Mount Component input shaft_depth at ' '5'
+wait-log '^Inspect Mount Component: shaft Rod into a hole Ø12.1, depth 5, revolute, 0 warning[(]s[)]$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Component: C2 mounted again as a shaft, 0 warning[(]s[)]$' 60
+wait-idle 30
+capture-model-number xmin2 '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.min.0
+expect-near ${xmin2} 15
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+mark
+command edit.undo
+wait-idle 30
+capture-model-number xmin3 '{"query": "properties", "bodies": ["F2.b0"]}' total.bbox.min.0
+expect-near ${xmin3} 10
+
+# 5. The cell's list: the joint and the rod.
+timeline-leave
+wait-idle
+sleep 600
+mark
+hover-logged '^Timeline mount Rod at '
+wait-log '^Mount list shown for Mount Rod: Joint: [^,]+, Component: Rod$' 30
+expect-never 'TestDriver: FAIL'

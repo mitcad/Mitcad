@@ -1,0 +1,15 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. Sheet Cut Type Profiles on two faces through the UI (mitcad#4772, GitHub #1634; the model's side in cli.sheet_cut_parallel): the U-channel of cli.sheet_cut_straight_symmetric, t = 2, r = 3, K = 0.3, back reference, the 35 x 20 web (x=-30..5, z=-2..0), a 25 mm flange F4 (its wall x=8..10, z=3..28) and a 20 mm flange F5 (its wall x=-35..-33, z=3..23), 1800 + 1400 + 160 pi; the construction plane Plane1 (F6) at x=-12.5, between the walls, and on it the sketch F7 of a 10 x 3 rectangle at y=8..11, z=0..10, which crosses each wall's tangent line (z=3) into its bend."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"back","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[-30,0],"width":35,"height":20},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":25},"position":"edge"}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c4[c3,c1]"}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":20},"position":"edge"}},
+  {"expect":{"feature":"F5","status":"ok","bodies":1,"body":"F3.b0","volume":3702.654824574367,"min":[-35,0,-2],"max":[10,20,28]}},
+  {"cmd":"add_feature","def":{"type":"construction_plane","definition":{"type":"offset","plane":"yz","distance":-12.5}}},
+  {"cmd":"sketch.create","plane":"F6"},
+  {"cmd":"sketch.add_rectangle","sketch":"F7","corner":[-10,8],"width":10,"height":3},
+  {"expect":{"sketch":"F7","regions":["r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"]}},
+  {"cmd":"set_flat_pattern","body":"F3.b0","stationary":{"feature":"F3","slot":0},"x_axis":{"type":"panel_x"},"reference_side":"front"}
+]

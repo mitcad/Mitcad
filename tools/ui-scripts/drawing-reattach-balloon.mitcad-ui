@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MIT
+# A balloon re-attached to another component (mitcad#4574) on
+# drawing-reattach-balloon.json: Drawing1's top view at 1:1 (the model's
+# (x, y) on the sheet at (85 + x, 130 + y)) with a Bill of Materials
+# (annotation 1: Component1 item 1, Component2 item 2) and its balloons 2
+# and 3, and balloon 4 on Component1's lower edge, item 1.
+#   1. Balloon 4's right-click menu, Re-attach...: one pick, a click on
+#      Component2's upper edge; one edit with its picks, one undo step; it
+#      shows item 2, and the status bar says so.
+#   2. Undo: item 1 again.
+# Run by tools/ui-drawing-reattach-balloon-test.sh (Linux).
+expect-ever 'View area' 30
+wait-idle
+# The browser opens folded or expanded by the layout's height, and a row
+# logged before it folds is stale: the rows folded by Collapse All, then
+# the Drawings folder opened to reach Drawing1's row.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Drawings at '
+wait-log '^Browser Root/Drawings/Drawing1 at ' 20
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-log '^Drawing annotations drawn: 1 = 1 Component1 x2; 2 Component2 x1 [|] 2 = [12] [|] 3 = [12] [|] 4 = 1$'
+wait-idle
+
+# 1. Balloon 4 to Component2.
+mark
+click-logged '^Drawing annotation 4 at '
+wait-log '^Drawing annotation 4 selected'
+wait-idle
+capture-undo-depth start
+mark
+context-menu-logged '^Drawing annotation 4 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach: annotation 4 from pick 1 of 1 on view 1$'
+wait-log '^Drawing Re-attach asks pick 1 of 1 of annotation 4: marked$'
+wait-idle
+mark
+drawing-sheet-click 90 170
+wait-log '^Drawing Re-attach pick 1 of annotation 4: '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":4[,}])(?=.*"picks")'
+wait-log '^Drawing annotations drawn: .*[|] 4 = 2$'
+wait-log '^Drawing Re-attach: balloon 4 shows item 2$'
+wait-log '^Status [a-z]+: Balloon 4 is re-attached and now shows item 2[.]$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
+
+# 2. Undo: item 1 again, in one step.
+mark
+key ctrl+z
+wait-log '^Drawing annotations drawn: .*[|] 4 = 1$'
+wait-idle
+expect-undo-depth ${start} 0
+expect-never 'TestDriver: FAIL'

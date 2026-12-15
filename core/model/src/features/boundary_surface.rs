@@ -11,9 +11,11 @@
 //! may be a point) and `v` crossing them (none, or two or more: a Coons
 //! patch of two each way, a Gordon surface through more). Each curve is a
 //! chain of sketch curves, a chain of a body's edges (named, or free edges
-//! of openings) or a point; a network's curves may also be the curve of a
-//! feature that makes one (a Blend Curve, an Intersection Curve, ...,
-//! mitcad#3909), one continuous curve each. The bodies are not changed.
+//! of openings) or a point; a curve may also be the curve of a feature
+//! that makes one (a Blend Curve, an Intersection Curve, ..., one
+//! continuous curve each): a network's (mitcad#3909), a loop's boundary
+//! curve, met at G0, or a loop's guide (mitcad#4714). The bodies are not
+//! changed.
 //!
 //! A loop of sketch curves only may use portions of its curves
 //! (mitcad#3212, `curve_loop.rs`): where an end of a curve lies on another
@@ -22,9 +24,19 @@
 //! each cut curve's `portions` choose the one to keep.
 //!
 //! A loop may have `guides` (mitcad#2526): sketch curves inside it that
-//! the filled face runs through (a bowl's depth inside its rim). The loop
-//! alone bounds the face; the guides neither bound nor split it, and each
-//! of their curves is a guide of its own (they need not join).
+//! the filled face runs through (a bowl's depth inside its rim), or the
+//! curves of curve features (mitcad#4714). The loop alone bounds the face;
+//! the guides neither bound nor split it, and each of their sketch curves
+//! is a guide of its own (they need not join); a curve feature's curve is
+//! one continuous guide.
+//!
+//! The outer curves of a network (the first and the last one way, and of
+//! the crossing curves when there are any) may meet a face with G1 or G2
+//! (mitcad#4571, GitHub mitcad/Mitcad#1516): a chain of edges the face
+//! beside it (its `face` where an edge lies between two faces), sketch
+//! curves or a feature's curve the face `to_face` names, a face of a solid
+//! or of a surface body that runs along the curve. An inner curve stays
+//! G0: the surface runs through it on both sides.
 
 use std::marker::PhantomData;
 
@@ -32,7 +44,7 @@ use mitcad_model_base::curves::{join_tolerance, join_tolerance_of};
 use serde::{Deserialize, Serialize};
 
 use super::curve_loop::{self, CurvePortion, Piece};
-use super::face_refs::kernel_error;
+use super::face_refs::{add_faces, check_faces, kernel_error};
 use super::mapping::map_params;
 use super::path::{self, SketchCurves};
 use super::sheet_edges::{self, OpeningEdgesRef, ResolvedChain};
@@ -44,7 +56,7 @@ use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
 use crate::surface_modelling::{
-    BodyEdges, BoundaryCurve, BoundaryCurves, BoundarySpec, OpeningEdges,
+    BodyEdges, BoundaryCurve, BoundaryCurves, BoundarySpec, CurveFace, OpeningEdges,
 };
 use crate::surfaces::PatchContinuity;
 use crate::sweeps::PathCurve;
@@ -64,8 +76,9 @@ pub struct BoundarySurfaceDef<P = ParamId> {
     /// The network's curves crossing `u`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub v: Vec<BoundaryCurveRef>,
-    /// A loop's guide curves inside it (mitcad#2526): sketch curves the
-    /// face runs through, neither bounding nor splitting it.
+    /// A loop's guide curves inside it (mitcad#2526): sketch curves, or a
+    /// curve feature's curve (mitcad#4714), the face runs through, neither
+    /// bounding nor splitting it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub guides: Vec<BoundaryCurveRef>,
     #[serde(skip)]
@@ -74,7 +87,8 @@ pub struct BoundarySurfaceDef<P = ParamId> {
 
 /// One curve of a boundary surface: sketch curves (`sketch`, `curves`,
 /// `chain`), a body's edges (`body`, `edges`, `openings`, `face`), the
-/// curve of a `feature` (a network's only, mitcad#3909) or a `point`.
+/// curve of a `feature` (a network's, mitcad#3909; a loop's boundary curve
+/// or guide, mitcad#4714) or a `point`.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BoundaryCurveRef {
@@ -108,13 +122,29 @@ pub struct BoundaryCurveRef {
     pub point: Option<[f64; 3]>,
     /// The curve of a feature that makes one (`FeatureDef::makes_curve`:
     /// a Blend Curve, an Intersection Curve, ...; mitcad#3909), as a
-    /// path's `{"feature": "F5"}` names it: a curve of a network.
+    /// path's `{"feature": "F5"}` names it: a curve of a network, or a
+    /// boundary curve (at G0) or a guide of a loop (mitcad#4714).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature: Option<FeatureUid>,
     /// How a boundary loop meets the face beside the edges (or the
-    /// sketch's plane along sketch curves).
+    /// sketch's plane along sketch curves); how an outer curve of a
+    /// network meets the face beside its edges or its `to_face`
+    /// (mitcad#4571).
     #[serde(default, skip_serializing_if = "PatchContinuity::is_g0")]
     pub continuity: PatchContinuity,
+    /// The face an outer curve of a network that is sketch curves or a
+    /// feature's curve meets with its `continuity` (mitcad#4571): a face of
+    /// a solid or of a surface body that runs along the curve.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_face: Option<CurveFaceRef>,
+}
+
+/// A face of a body (mitcad#4571): the face a curve of a network meets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CurveFaceRef {
+    pub body: BodyUid,
+    pub face: FaceName,
 }
 
 impl<P> BoundarySurfaceDef<P> {
@@ -140,6 +170,62 @@ impl<P> BoundarySurfaceDef<P> {
     }
 }
 
+/// What a curve is to the surface, for the words that refuse a feature's
+/// curve in it (mitcad#4714: a person reads which input it is).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Role {
+    /// A curve of a network, one way or crossing.
+    Network,
+    /// A boundary curve of a loop.
+    Boundary,
+    /// A guide curve inside a loop.
+    Guide,
+}
+
+impl Role {
+    /// The role as a person reads it in a refusal's detail.
+    fn words(self) -> &'static str {
+        match self {
+            Role::Network => "a curve of a network",
+            Role::Boundary => "a boundary curve of a loop",
+            Role::Guide => "a guide curve of a loop",
+        }
+    }
+
+    fn makes_no_curve(self) -> &'static str {
+        match self {
+            Role::Network => "a curve of the network is a feature that makes no curve",
+            Role::Boundary => "a boundary curve of the loop is a feature that makes no curve",
+            Role::Guide => "a guide curve of the loop is a feature that makes no curve",
+        }
+    }
+
+    fn has_no_curve(self) -> &'static str {
+        match self {
+            Role::Network => "a curve of the network has no curve",
+            Role::Boundary => "a boundary curve of the loop has no curve",
+            Role::Guide => "a guide curve of the loop has no curve",
+        }
+    }
+
+    fn not_continuous(self) -> &'static str {
+        match self {
+            Role::Network => {
+                "a curve of the network is not one continuous curve: its pieces do not join end \
+                 to end"
+            }
+            Role::Boundary => {
+                "a boundary curve of the loop is not one continuous curve: its pieces do not join \
+                 end to end"
+            }
+            Role::Guide => {
+                "a guide curve of the loop is not one continuous curve: its pieces do not join \
+                 end to end"
+            }
+        }
+    }
+}
+
 impl BoundaryCurveRef {
     fn sketch_curves(&self) -> Option<SketchCurves> {
         self.sketch.map(|sketch| SketchCurves {
@@ -150,7 +236,7 @@ impl BoundaryCurveRef {
         })
     }
 
-    fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+    fn check(&self, ctx: &CheckContext<'_>, role: Role) -> Result<(), String> {
         let kinds = usize::from(self.sketch.is_some())
             + usize::from(self.body.is_some())
             + usize::from(self.point.is_some())
@@ -162,16 +248,18 @@ impl BoundaryCurveRef {
                     .to_owned(),
             );
         }
-        // A Blend Curve's, an Intersection Curve's, ... (mitcad#3909).
+        // A Blend Curve's, an Intersection Curve's, ... (mitcad#3909; in a
+        // loop too, mitcad#4714).
         if let Some(feature) = self.feature {
             let entry = ctx.feature(feature)?;
             if !entry.def.makes_curve() {
                 return Err(crate::notice::said(
-                    "a curve of the network is a feature that makes no curve",
+                    role.makes_no_curve(),
                     format!(
-                        "{} ({feature}) makes no curve: a curve of a network names a feature \
-                         that makes one, such as a blend curve or an intersection curve",
-                        entry.name
+                        "{} ({feature}) makes no curve: {} names a feature that makes one, such \
+                         as a blend curve or an intersection curve",
+                        entry.name,
+                        role.words()
                     ),
                 ));
             }
@@ -200,6 +288,19 @@ impl BoundaryCurveRef {
                 return Err("a boundary point has no continuity".to_owned());
             }
         }
+        // The face a network's sketch curve or feature's curve meets
+        // (mitcad#4571); edges meet the face beside them.
+        if let Some(to_face) = &self.to_face {
+            if self.sketch.is_none() && self.feature.is_none() {
+                return Err(
+                    "a face to meet is picked for sketch curves or a feature's curve; edges meet \
+                     the face beside them"
+                        .to_owned(),
+                );
+            }
+            ctx.body(to_face.body)?;
+            check_faces(ctx, std::slice::from_ref(&to_face.face), "face")?;
+        }
         Ok(())
     }
 }
@@ -224,6 +325,11 @@ impl FeatureInfo for BoundarySurfaceDef {
                     &curve.face,
                 );
             }
+            // The face a network's curve meets (mitcad#4571).
+            if let Some(to_face) = &curve.to_face {
+                references.body(to_face.body);
+                add_faces(&mut references, std::slice::from_ref(&to_face.face));
+            }
         }
         references
     }
@@ -235,24 +341,42 @@ impl FeatureInfo for BoundarySurfaceDef {
                     .to_owned(),
             );
         }
-        for guide in &self.guides {
-            if guide.sketch.is_none()
-                || guide.body.is_some()
-                || guide.point.is_some()
-                || guide.feature.is_some()
-            {
-                return Err("a guide curve of a boundary loop is sketch curves".to_owned());
+        for (i, guide) in self.guides.iter().enumerate() {
+            // Sketch curves, or a curve feature's curve (mitcad#4714).
+            if guide.body.is_some() || guide.point.is_some() {
+                return Err(
+                    "a guide curve of a boundary loop is sketch curves or a curve feature's curve"
+                        .to_owned(),
+                );
             }
-            if guide.curves.is_empty() {
+            if guide.sketch.is_some() && guide.curves.is_empty() {
                 return Err("a guide curve of a boundary loop needs its curves".to_owned());
             }
-            if !guide.continuity.is_g0() {
+            if !guide.continuity.is_g0() || guide.to_face.is_some() {
                 return Err(
                     "a guide curve has no continuity: the surface runs through it".to_owned(),
                 );
             }
             if !guide.portions.is_empty() {
                 return Err("a guide curve is taken whole: it keeps no portions".to_owned());
+            }
+            if let Some(feature) = guide.feature {
+                let name = ctx.feature(feature)?.name.clone();
+                if self.boundary.iter().any(|b| b.feature == Some(feature)) {
+                    return Err(crate::notice::said(
+                        "a curve feature is both a boundary curve and a guide curve of the loop",
+                        format!(
+                            "{name} ({feature}) is both a boundary curve and a guide curve of \
+                             the loop"
+                        ),
+                    ));
+                }
+                if self.guides[..i].iter().any(|g| g.feature == Some(feature)) {
+                    return Err(crate::notice::said(
+                        "a curve feature is a guide curve of the loop more than once",
+                        format!("{name} ({feature}) is a guide curve of the loop more than once"),
+                    ));
+                }
             }
             for curve in &guide.curves {
                 if self
@@ -277,11 +401,42 @@ impl FeatureInfo for BoundarySurfaceDef {
             if self.boundary.iter().any(|c| c.point.is_some()) {
                 return Err("a boundary loop is made of curves, not points".to_owned());
             }
-            // A feature's curve is a network's (mitcad#3909).
-            if self.boundary.iter().any(|c| c.feature.is_some()) {
+            // A curve feature's curve bounds the loop as a whole curve the
+            // surface runs through (mitcad#4714): it has no face beside it
+            // and no plane, so no continuity, and it is listed once.
+            for (i, curve) in self.boundary.iter().enumerate() {
+                let Some(feature) = curve.feature else {
+                    continue;
+                };
+                let name = &ctx.feature(feature)?.name;
+                if !curve.continuity.is_g0() {
+                    return Err(crate::notice::said(
+                        "a curve feature's curve in a boundary loop has no continuity: the \
+                         surface runs through it",
+                        format!(
+                            "the curve of {name} ({feature}) in the loop has no continuity: the \
+                             surface runs through it"
+                        ),
+                    ));
+                }
+                if self.boundary[..i]
+                    .iter()
+                    .any(|c| c.feature == Some(feature))
+                {
+                    return Err(crate::notice::said(
+                        "a curve feature is a boundary curve of the loop more than once",
+                        format!(
+                            "{name} ({feature}) is a boundary curve of the loop more than once"
+                        ),
+                    ));
+                }
+            }
+            // A loop meets the faces beside its edges or its sketches'
+            // planes (mitcad#4571).
+            if self.all().any(|c| c.to_face.is_some()) {
                 return Err(
-                    "a boundary loop is made of sketch curves and edges; a feature's curve is a \
-                     curve of a network"
+                    "a face to meet is for an outer curve of a network; a boundary loop meets the \
+                     faces beside its edges or its sketches' planes"
                         .to_owned(),
                 );
             }
@@ -295,12 +450,9 @@ impl FeatureInfo for BoundarySurfaceDef {
             if self.v.len() == 1 {
                 return Err("the crossing curves must be two or more".to_owned());
             }
-            if self.all().any(|c| !c.continuity.is_g0()) {
-                return Err(
-                    "continuity is for the curves of a boundary loop; a network runs through its curves"
-                        .to_owned(),
-                );
-            }
+            // The outer curves may meet a face (mitcad#4571).
+            check_network_continuity(&self.u)?;
+            check_network_continuity(&self.v)?;
             if self.all().any(|c| !c.portions.is_empty()) {
                 return Err(
                     "portions to keep are for the curves of a boundary loop; a network runs through \
@@ -321,8 +473,14 @@ impl FeatureInfo for BoundarySurfaceDef {
                 return Err("the crossing curves cannot be points".to_owned());
             }
         }
-        for curve in self.all() {
-            curve.check(ctx)?;
+        for curve in self.u.iter().chain(&self.v) {
+            curve.check(ctx, Role::Network)?;
+        }
+        for curve in &self.boundary {
+            curve.check(ctx, Role::Boundary)?;
+        }
+        for curve in &self.guides {
+            curve.check(ctx, Role::Guide)?;
         }
         Ok(())
     }
@@ -332,6 +490,47 @@ impl FeatureInfo for BoundarySurfaceDef {
     }
 }
 
+/// The continuity of a network's curves of one way (mitcad#4571): only the
+/// first and the last may meet a face with G1 or G2, as the surface runs
+/// through an inner curve on both sides; sketch curves and a feature's
+/// curve with G1 or G2 name the face they meet, and a face goes with G1 or
+/// G2. Refused in words (the curve by number for agents).
+fn check_network_continuity(curves: &[BoundaryCurveRef]) -> Result<(), String> {
+    let last = curves.len().saturating_sub(1);
+    for (i, curve) in curves.iter().enumerate() {
+        let outer = i == 0 || i == last;
+        let met = !curve.continuity.is_g0() || curve.to_face.is_some();
+        if met && !outer {
+            return Err(crate::notice::said(
+                "an inner curve of a network has no continuity: the surface runs through it on \
+                 both sides; only the first and the last curve of each way meet a face",
+                format!(
+                    "curve {} of {} of a way of the network is an inner curve: it has no \
+                     continuity and no face to meet",
+                    i + 1,
+                    curves.len()
+                ),
+            ));
+        }
+        let picked = curve.sketch.is_some() || curve.feature.is_some();
+        if picked && !curve.continuity.is_g0() && curve.to_face.is_none() {
+            return Err(
+                "a sketch curve or a feature's curve of a network meets a face with its \
+                 continuity: pick the face it meets"
+                    .to_owned(),
+            );
+        }
+        if curve.to_face.is_some() && curve.continuity.is_g0() {
+            return Err(
+                "a face to meet goes with G1 or G2: a curve of a network with G0 runs through \
+                 the curve only"
+                    .to_owned(),
+            );
+        }
+    }
+    Ok(())
+}
+
 /// A boundary curve with its inputs read.
 enum Read<S> {
     Curves {
@@ -339,14 +538,33 @@ enum Read<S> {
         origin: [f64; 3],
         normal: [f64; 3],
         continuity: PatchContinuity,
+        /// The face a network's curve meets (mitcad#4571): its body's
+        /// shape and the face's name on it.
+        face: Option<(S, FaceName)>,
     },
     Edges(ResolvedChain<S>, PatchContinuity),
     Point([f64; 3]),
 }
 
+/// The face a network's curve meets (mitcad#4571), resolved against its
+/// body (a solid or a surface body).
+fn read_face<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    to_face: &Option<CurveFaceRef>,
+) -> Result<Option<(K::Shape, FaceName)>, String> {
+    let Some(to_face) = to_face else {
+        return Ok(None);
+    };
+    let shape = ctx.surface_body(to_face.body)?;
+    let face = ctx.face_on(to_face.body, &shape, &to_face.face)?;
+    Ok(Some((shape, face)))
+}
+
+/// A curve of a network read (a loop's are read by [`read_loop`]).
 fn read<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     curve: &BoundaryCurveRef,
+    role: Role,
 ) -> Result<Read<K::Shape>, String> {
     if let Some(point) = curve.point {
         return Ok(Read::Point(point));
@@ -357,13 +575,16 @@ fn read<K: Kernel>(
         return Ok(Read::Edges(chain, curve.continuity));
     }
     if let Some(feature) = curve.feature {
-        // A network's curve (mitcad#3909): a network runs through its
-        // curves (G0), so no plane goes with it; the kernel takes one.
+        // A network's curve (mitcad#3909) or a loop's (mitcad#4714, always
+        // G0 there): no plane goes with it (the kernel takes one); a
+        // network's outer one with G1 or G2 meets its face (mitcad#4571).
+        let chain = one_feature_curve(ctx, feature, role)?;
         return Ok(Read::Curves {
-            chain: one_feature_curve(ctx, feature)?,
+            chain,
             origin: [0.0; 3],
             normal: [0.0, 0.0, 1.0],
-            continuity: PatchContinuity::G0,
+            continuity: curve.continuity,
+            face: read_face(ctx, &curve.to_face)?,
         });
     }
     let curves = curve
@@ -375,23 +596,26 @@ fn read<K: Kernel>(
         origin: frame.origin,
         normal: frame.normal(),
         continuity: curve.continuity,
+        face: read_face(ctx, &curve.to_face)?,
     })
 }
 
 /// The curve of `feature` (a Blend Curve, an Intersection Curve, ...;
-/// mitcad#3909) as one curve of a network: its pieces in order along it,
+/// mitcad#3909) as one curve of a network, or as one boundary curve or
+/// guide of a loop (`role`, mitcad#4714): its pieces in order along it,
 /// as a path takes them, each joined end to end to the next; refused in
-/// words where they break (a person reads that a curve of the network is
-/// not one curve, agents which feature's pieces).
+/// words where they break (a person reads which input is not one curve,
+/// agents which feature's pieces).
 fn one_feature_curve<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     feature: FeatureUid,
+    role: Role,
 ) -> Result<Vec<PathCurve>, String> {
     let pieces = ctx.feature_curve(feature)?.as_ref().clone();
     let name = ctx.feature_name(feature);
     if pieces.is_empty() {
         return Err(crate::notice::said(
-            "a curve of the network has no curve",
+            role.has_no_curve(),
             format!("the curve of {name} has no pieces"),
         ));
     }
@@ -407,8 +631,7 @@ fn one_feature_curve<K: Kernel>(
         };
         if !joined {
             return Err(crate::notice::said(
-                "a curve of the network is not one continuous curve: its pieces do not join \
-                 end to end",
+                role.not_continuous(),
                 format!(
                     "the curve of {name} is not one continuous curve: {} and {} do not join \
                      end to end",
@@ -429,7 +652,7 @@ fn read_loop<K: Kernel>(
     curve: &BoundaryCurveRef,
 ) -> Result<Vec<Read<K::Shape>>, String> {
     let Some(curves) = curve.sketch_curves() else {
-        return Ok(vec![read(ctx, curve)?]);
+        return Ok(vec![read(ctx, curve, Role::Boundary)?]);
     };
     let (frame, pieces) = curves.curves(ctx)?;
     if pieces.is_empty() {
@@ -455,6 +678,7 @@ fn read_runs<S>(
                 origin: frame.origin,
                 normal: frame.normal(),
                 continuity,
+                face: None,
             })
         })
         .collect()
@@ -510,14 +734,19 @@ fn read_cut_loop<K: Kernel>(
 
 /// A loop's guide curves read (mitcad#2526): each entry's sketch curves
 /// as they are listed, not joined (each curve is a guide of its own), on
-/// its sketch's plane; a guide has no continuity.
+/// its sketch's plane; a curve feature's curve as one continuous curve
+/// (mitcad#4714), refused in words where its pieces break; a guide has no
+/// continuity.
 fn read_guide<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     guide: &BoundaryCurveRef,
 ) -> Result<Read<K::Shape>, String> {
+    if guide.feature.is_some() {
+        return read(ctx, guide, Role::Guide);
+    }
     let curves = guide
         .sketch_curves()
-        .ok_or("a guide curve of a boundary loop is sketch curves")?;
+        .ok_or("a guide curve of a boundary loop is sketch curves or a curve feature's curve")?;
     let (frame, pieces) = curves.curves(ctx)?;
     if pieces.is_empty() {
         return Err("a guide curve of a boundary loop needs its curves".to_owned());
@@ -527,6 +756,7 @@ fn read_guide<K: Kernel>(
         origin: frame.origin,
         normal: frame.normal(),
         continuity: PatchContinuity::G0,
+        face: None,
     })
 }
 
@@ -722,11 +952,13 @@ fn curves_of<'a, S>(
                 origin,
                 normal,
                 continuity,
+                face,
             } => BoundaryCurve::Curves {
                 chain,
                 origin: *origin,
                 normal: *normal,
                 continuity: *continuity,
+                face: face.as_ref().map(|(body, face)| CurveFace { body, face }),
             },
             Read::Edges(chain, continuity) => BoundaryCurve::Edges {
                 edges: BodyEdges {
@@ -811,7 +1043,7 @@ impl<K: Kernel> Evaluate<K> for BoundarySurfaceDef {
         let read_all = |ctx: &mut EvalContext<'_, K>, curves: &[BoundaryCurveRef]| {
             curves
                 .iter()
-                .map(|c| read(ctx, c))
+                .map(|c| read(ctx, c, Role::Network))
                 .collect::<Result<Vec<_>, _>>()
         };
         // The loop's chains, each with its sketch's name (for messages).
@@ -827,8 +1059,11 @@ impl<K: Kernel> Evaluate<K> for BoundarySurfaceDef {
             }
         } else {
             for curve in &self.boundary {
+                // The sketch's name, or the curve feature's (mitcad#4714),
+                // for the words that name where the loop does not close.
                 let name = curve
                     .sketch
+                    .or(curve.feature)
                     .map(|s| ctx.feature_name(s))
                     .unwrap_or_default();
                 for r in read_loop(ctx, curve)? {

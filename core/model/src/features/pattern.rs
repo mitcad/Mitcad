@@ -3367,6 +3367,17 @@ fn repeat_inner_elements<K: Kernel>(
                     }
                 }
             }
+            // The copies go in timeline order, whatever the order of
+            // `features` (mitcad#4910): a copy where the timeline made it,
+            // at the latest of its feature and the patterns that put it
+            // there. A cut picked before the join it cuts into cuts the
+            // join's copy, as the two features did, instead of reaching
+            // nothing before that copy is there.
+            {
+                let timeline = &ctx.env.features;
+                let position = |uid: FeatureUid| timeline.iter().position(|f| f.uid == uid);
+                places.sort_by_key(|p| place_features(p).filter_map(position).max());
+            }
             if let Some(rows) = &rows {
                 places.retain(|p| !place_features(p).any(|f| rows.builds_nowhere(f)));
                 if places.is_empty() {

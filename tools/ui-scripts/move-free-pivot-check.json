@@ -1,0 +1,13 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The design tools/ui-scripts/move-free-pivot.mitcad-ui saved (mitcad#4926): the three Free Moves reopen and recompute; Move1 keeps Pivot Point with Point1 (F3), so that Point1 moved to the origin turns Body1 about the origin instead."},
+  {"expect":{"feature":"Move1","status":"ok"}},
+  {"expect":{"feature":"Move2","status":"ok"}},
+  {"expect":{"feature":"Move3","status":"ok"}},
+  {"expect":{"query":{"query":"feature","uid":"F6"},"result":{"name":"Move1",
+    "def":{"type":"move","bodies":["F2.b0"],"transform":{"type":"free_values","pivot_kind":"point","pivot_point":"F3"}}}}},
+  {"cmd":"edit_feature","uid":"F3","def":{"type":"construction_point",
+    "definition":{"type":"coordinates","frame":"origin","x":0,"y":0,"z":0}}},
+  {"expect":{"feature":"Move1","status":"ok"}},
+  {"expect":{"feature":"Move2","status":"ok"}}
+]

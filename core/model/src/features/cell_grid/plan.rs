@@ -43,6 +43,24 @@
 //!   feature intersects the cells with the field's prism); a trimmed piece
 //!   smaller than [`MIN_TRIMMED`] of a cell is left out. No margin.
 //!
+//! # Keep-outs and their edge cells (mitcad#4775)
+//! Beside the loops nested in the field, explicit keep-out regions
+//! ([`KeepOuts`], the feature's Keep-Out Profiles) are kept clear wherever
+//! they lie: a point is in the field when it is inside an odd number of the
+//! field's loops and in no keep-out region. A keep-out region may cross the
+//! field's edges and come from another sketch in the field's plane
+//! ([`PlaneMap`]). The edges of every keep-out (a loop at an odd depth in
+//! the field, or a keep-out region's loop) take the keep-outs' edge mode
+//! (`GridSpec::keepout_clip`), the other edges the field's (`clip`), so
+//! that the keep-outs can be treated apart from the field's boundary:
+//! - a cell an edge of a `whole` kind crosses is left out;
+//! - else a cell an edge of a `snap` kind crosses becomes the largest
+//!   piece that only edges of a `free` kind still cross;
+//! - a cell (or piece) only edges of a `free` kind cross is trimmed.
+//!
+//! The margin is kept from the edges whose mode is not `free`. With one
+//! mode for both, this is the plain rule above.
+//!
 //! Cells are listed column by column (`i`, then `j`); more than
 //! [`MAX_CELLS`] are refused with the count.
 
@@ -54,8 +72,9 @@ use serde::{Deserialize, Serialize};
 use crate::profile::{ProfileLoop, ProfileRegion, SegmentGeometry};
 use crate::topo::RegionKey;
 
-/// The most cells one Cell Grid cuts.
-pub const MAX_CELLS: usize = 250;
+/// The most cells one Cell Grid cuts (mitcad#4775: from 250, so that a
+/// plate of about 700 hexagons is one feature).
+pub const MAX_CELLS: usize = 1000;
 /// The most sides of a polygon cell.
 pub const MAX_SIDES: u32 = 64;
 /// The smallest cell size and web, mm.
@@ -135,8 +154,55 @@ pub struct GridSpec {
     /// A cell's centre sits here.
     pub anchor: [f64; 2],
     pub clip: CellClip,
-    /// The least clearance from a cell to every edge (not with `free`).
+    /// What happens to a cell a keep-out's edge crosses (mitcad#4775): the
+    /// loops nested in the field at an odd depth and the explicit keep-out
+    /// regions; `clip` for designs that do not tell them apart.
+    pub keepout_clip: CellClip,
+    /// The least clearance from a cell to every edge whose mode is not
+    /// `free`.
     pub margin: f64,
+}
+
+/// A rigid motion of the plane, maybe mirrored (mitcad#4775): a point `p`
+/// of a keep-out sketch lies at `origin + p[0] x + p[1] y` in the field's
+/// sketch.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlaneMap {
+    pub origin: [f64; 2],
+    pub x: [f64; 2],
+    pub y: [f64; 2],
+}
+
+impl PlaneMap {
+    /// The keep-outs drawn in the field's own sketch.
+    pub const IDENTITY: Self = Self {
+        origin: [0.0, 0.0],
+        x: [1.0, 0.0],
+        y: [0.0, 1.0],
+    };
+
+    fn apply(&self, p: [f64; 2]) -> [f64; 2] {
+        [
+            self.origin[0] + p[0] * self.x[0] + p[1] * self.y[0],
+            self.origin[1] + p[0] * self.x[1] + p[1] * self.y[1],
+        ]
+    }
+}
+
+impl Default for PlaneMap {
+    fn default() -> Self {
+        Self::IDENTITY
+    }
+}
+
+/// The explicit keep-outs of a grid (mitcad#4775, the feature's Keep-Out
+/// Profiles): profile regions, each kept clear as drawn (its own loops
+/// nest: a region's hole is not kept clear), in the coordinates `map`
+/// takes into the field's sketch.
+#[derive(Debug, Clone, Default)]
+pub struct KeepOuts {
+    pub regions: Vec<ProfileRegion>,
+    pub map: PlaneMap,
 }
 
 /// What a planned cell is of its whole cell.
@@ -148,7 +214,8 @@ pub enum Piece {
     Half,
     /// A hexagon's corner triangle.
     Sixth,
-    /// A whole cell the field's prism trims (`free`).
+    /// A cell the field's prism trims (`free`): a whole cell, or a snapped
+    /// piece where the field's and the keep-outs' modes differ.
     Trimmed,
 }
 
@@ -204,52 +271,83 @@ impl Plan {
 
 /// The cells of the grid `spec` in the field of `loops` (see the module).
 pub fn plan(loops: &[ProfileLoop], spec: &GridSpec) -> Result<Plan, String> {
+    plan_with(loops, &KeepOuts::default(), spec)
+}
+
+/// [`plan`] with explicit keep-outs (mitcad#4775; see the module).
+pub fn plan_with(
+    loops: &[ProfileLoop],
+    keepouts: &KeepOuts,
+    spec: &GridSpec,
+) -> Result<Plan, String> {
     check(spec)?;
-    let field = Field::new(loops)?;
+    let field = Field::new(loops, keepouts)?;
     if field.area <= TOL {
-        return Err("the profiles enclose no area to fill with cells".to_owned());
+        if field.keepouts.is_empty() {
+            return Err("the profiles enclose no area to fill with cells".to_owned());
+        }
+        return Err("the keep-out profiles cover the whole field".to_owned());
     }
     let lattice = Lattice::new(spec);
     let candidates = lattice.candidates(&field, spec)?;
     let cell_area = lattice.cell_area();
     let index = EdgeIndex::new(&field.edges, lattice.pitch());
+    // The edge mode of the field's edges (0) and of the keep-outs' (1).
+    let mode = |kind: usize| {
+        if kind == 1 {
+            spec.keepout_clip
+        } else {
+            spec.clip
+        }
+    };
+    let kinds = |crossed: [bool; 2]| (0..2).filter(move |k| crossed[*k]).map(mode);
     let mut cells = Vec::new();
     for (i, j) in candidates {
         let outline = lattice.outline(i, j, spec);
-        if field.fits(&index, &outline, spec.margin) {
-            cells.push(PlannedCell {
-                index: [i, j],
-                piece: Piece::Whole,
-                area: cell_area,
-                outline,
-            });
+        let crossed = field.crossed(&index, &outline, spec);
+        if crossed == [false; 2] {
+            if field.inside(outline.inner_point()) {
+                cells.push(PlannedCell {
+                    index: [i, j],
+                    piece: Piece::Whole,
+                    area: cell_area,
+                    outline,
+                });
+            }
             continue;
         }
-        match spec.clip {
-            CellClip::Whole => {}
-            CellClip::Snap => {
-                if let Some((piece, outline)) = lattice
-                    .pieces(&outline)
-                    .into_iter()
-                    .find(|(_, piece)| field.fits(&index, piece, spec.margin))
-                {
+        if kinds(crossed).any(|m| m == CellClip::Whole) {
+            continue;
+        }
+        // Snapped pieces where a snapped kind of edge crosses the cell, else
+        // the cell itself, to trim.
+        let tries = if kinds(crossed).any(|m| m == CellClip::Snap) {
+            lattice.pieces(&outline)
+        } else {
+            vec![(Piece::Whole, outline)]
+        };
+        for (piece, candidate) in tries {
+            let crossed = field.crossed(&index, &candidate, spec);
+            if crossed == [false; 2] {
+                if field.inside(candidate.inner_point()) {
                     cells.push(PlannedCell {
                         index: [i, j],
                         piece,
-                        area: outline.area(),
-                        outline,
+                        area: candidate.area(),
+                        outline: candidate,
                     });
+                    break;
                 }
-            }
-            CellClip::Free => {
-                let area = field.overlap(&outline);
+            } else if kinds(crossed).all(|m| m == CellClip::Free) {
+                let area = field.overlap(&candidate);
                 if area >= MIN_TRIMMED * cell_area {
                     cells.push(PlannedCell {
                         index: [i, j],
                         piece: Piece::Trimmed,
                         area,
-                        outline,
+                        outline: candidate,
                     });
+                    break;
                 }
             }
         }
@@ -276,7 +374,7 @@ pub fn plan(loops: &[ProfileLoop], spec: &GridSpec) -> Result<Plan, String> {
 /// The field of `loops` as regions to sweep (a trimming prism): each loop
 /// at an even depth with the loops right inside it as its holes.
 pub fn field_regions(loops: &[ProfileLoop]) -> Result<Vec<ProfileRegion>, String> {
-    let field = Field::new(loops)?;
+    let field = Field::new(loops, &KeepOuts::default())?;
     let mut regions = Vec::new();
     for (k, outer) in field.sources.iter().enumerate() {
         let depth = field.depths[k];
@@ -365,7 +463,9 @@ pub fn check(spec: &GridSpec) -> Result<(), String> {
             spec.margin
         ));
     }
-    if spec.clip == CellClip::Free && spec.margin > 0.0 {
+    // With the keep-outs' own mode the margin is kept from their edges (or
+    // the field's) where that mode is not free (mitcad#4775).
+    if spec.clip == CellClip::Free && spec.keepout_clip == CellClip::Free && spec.margin > 0.0 {
         return Err(
             "trimmed edge cells follow the field's edges as drawn, so they keep no margin: set \
              the margin to 0, or choose whole or snapped edge cells"
@@ -467,6 +567,11 @@ struct Edge {
     a: [f64; 2],
     b: [f64; 2],
     bulge: f64,
+    /// An edge of a keep-out (mitcad#4775): of a loop at an odd depth in
+    /// the field or of an explicit keep-out region.
+    keepout: bool,
+    /// What it bounds: 0 the field's loops, `1 + r` keep-out region `r`.
+    group: usize,
 }
 
 impl Edge {
@@ -487,41 +592,68 @@ struct Field {
     sources: Vec<ProfileLoop>,
     /// How many other loops enclose each loop.
     depths: Vec<usize>,
+    /// The explicit keep-out regions (mitcad#4775), each as its distinct
+    /// loops' closed polygons in the field's coordinates.
+    keepouts: Vec<Vec<Vec<[f64; 2]>>>,
+    /// The field's edges, then the keep-out regions'.
     edges: Vec<Edge>,
     area: f64,
     min: [f64; 2],
     max: [f64; 2],
 }
 
+/// A loop flattened: its points, its chords' bulges and the profile loop
+/// it is.
+type FlatLoop<'a> = (Vec<[f64; 2]>, Vec<f64>, &'a ProfileLoop);
+
+/// The distinct loops of `loops` (a loop listed again by the same segments
+/// is one), flattened.
+fn distinct_loops<'a>(
+    loops: impl IntoIterator<Item = &'a ProfileLoop>,
+) -> Result<Vec<FlatLoop<'a>>, String> {
+    let mut seen: Vec<BTreeSet<String>> = Vec::new();
+    let mut out = Vec::new();
+    for profile_loop in loops {
+        let keys: BTreeSet<String> = profile_loop
+            .segments
+            .iter()
+            .map(|s| s.key.to_string())
+            .collect();
+        if seen.contains(&keys) {
+            continue;
+        }
+        seen.push(keys);
+        let (points, bulges) = flatten_loop(profile_loop)?;
+        if points.len() < 3 {
+            continue;
+        }
+        out.push((points, bulges, profile_loop));
+    }
+    Ok(out)
+}
+
+/// The edges of a closed polygon.
+fn polygon_edges(points: &[[f64; 2]], bulges: &[f64], keepout: bool, group: usize) -> Vec<Edge> {
+    let n = points.len();
+    (0..n)
+        .map(|k| Edge {
+            a: points[k],
+            b: points[(k + 1) % n],
+            bulge: bulges.get(k).copied().unwrap_or(0.0),
+            keepout,
+            group,
+        })
+        .collect()
+}
+
 impl Field {
-    fn new(loops: &[ProfileLoop]) -> Result<Self, String> {
-        let mut seen: Vec<BTreeSet<String>> = Vec::new();
+    fn new(loops: &[ProfileLoop], keepouts: &KeepOuts) -> Result<Self, String> {
         let mut polygons = Vec::new();
+        let mut chord_bulges = Vec::new();
         let mut sources = Vec::new();
-        let mut edges = Vec::new();
-        for profile_loop in loops {
-            let keys: BTreeSet<String> = profile_loop
-                .segments
-                .iter()
-                .map(|s| s.key.to_string())
-                .collect();
-            if seen.contains(&keys) {
-                continue;
-            }
-            seen.push(keys);
-            let (points, bulges) = flatten_loop(profile_loop)?;
-            if points.len() < 3 {
-                continue;
-            }
-            let n = points.len();
-            for k in 0..n {
-                edges.push(Edge {
-                    a: points[k],
-                    b: points[(k + 1) % n],
-                    bulge: bulges[k],
-                });
-            }
+        for (points, bulges, profile_loop) in distinct_loops(loops)? {
             polygons.push(points);
+            chord_bulges.push(bulges);
             sources.push(profile_loop.clone());
         }
         let depths: Vec<usize> = (0..polygons.len())
@@ -534,55 +666,129 @@ impl Field {
                     .count()
             })
             .collect();
-        let area = polygons
-            .iter()
-            .zip(&depths)
-            .map(|(polygon, depth)| {
-                let a = polygon_area(polygon).abs();
-                if depth % 2 == 0 { a } else { -a }
-            })
-            .sum();
+        let mut edges = Vec::new();
+        for (k, polygon) in polygons.iter().enumerate() {
+            edges.extend(polygon_edges(
+                polygon,
+                &chord_bulges[k],
+                depths[k] % 2 == 1,
+                0,
+            ));
+        }
+        // The keep-out regions in the field's coordinates: a rigid motion
+        // keeps the chords' bulges.
+        let mut regions = Vec::new();
+        for region in &keepouts.regions {
+            let mut region_loops = Vec::new();
+            for (points, bulges, _) in distinct_loops(&region.loops)? {
+                let points: Vec<[f64; 2]> = points.iter().map(|p| keepouts.map.apply(*p)).collect();
+                edges.extend(polygon_edges(&points, &bulges, true, 1 + regions.len()));
+                region_loops.push(points);
+            }
+            if !region_loops.is_empty() {
+                regions.push(region_loops);
+            }
+        }
         let (min, max) = bounds_of(polygons.iter().flatten());
-        Ok(Self {
+        let mut field = Self {
             loops: polygons,
             sources,
             depths,
+            keepouts: regions,
             edges,
-            area,
+            area: 0.0,
             min,
             max,
-        })
+        };
+        let area = if field.keepouts.is_empty() {
+            field
+                .loops
+                .iter()
+                .zip(&field.depths)
+                .map(|(polygon, depth)| {
+                    let a = polygon_area(polygon).abs();
+                    if depth % 2 == 0 { a } else { -a }
+                })
+                .sum()
+        } else {
+            // The keep-outs may cross the field's edges: the area where
+            // the field is, strip by strip.
+            let segments: Vec<Segment> = field.edges.iter().map(Segment::of).collect();
+            let events = segments
+                .iter()
+                .flat_map(|s| [s.a[1], s.b[1]])
+                .chain(crossings(&segments, None))
+                .collect();
+            area_where(&segments, events, field.keepouts.len() + 1, &|odd| {
+                field.member(odd)
+            })
+        };
+        field.area = area;
+        Ok(field)
     }
 
-    /// Whether `p` lies in the field: inside an odd number of loops.
+    /// Whether `p` lies in the field: inside an odd number of loops, and
+    /// in no keep-out region.
     fn inside(&self, p: [f64; 2]) -> bool {
         self.loops.iter().filter(|l| encloses(l, p)).count() % 2 == 1
+            && !self
+                .keepouts
+                .iter()
+                .any(|region| region.iter().filter(|l| encloses(l, p)).count() % 2 == 1)
     }
 
-    /// Whether the cell (or piece) lies in the field with `margin` to every
-    /// edge.
-    fn fits(&self, index: &EdgeIndex, cell: &Outline, margin: f64) -> bool {
-        if !self.inside(cell.inner_point()) {
-            return false;
-        }
+    /// Whether a point is in the field by the parity of the loops of each
+    /// group around it ([`Edge::group`]); a group past the keep-outs is the
+    /// cell's.
+    fn member(&self, odd: &[bool]) -> bool {
+        let keepouts = self.keepouts.len();
+        odd[0]
+            && !odd[1..=keepouts].iter().any(|v| *v)
+            && odd.get(keepouts + 1).copied().unwrap_or(true)
+    }
+
+    /// Which kinds of edge, the field's (0) and the keep-outs' (1), go into
+    /// the cell (or piece), or come closer to it than the margin where
+    /// their mode keeps one.
+    fn crossed(&self, index: &EdgeIndex, cell: &Outline, spec: &GridSpec) -> [bool; 2] {
+        let margin = |keepout: bool| {
+            let mode = if keepout {
+                spec.keepout_clip
+            } else {
+                spec.clip
+            };
+            if mode == CellClip::Free {
+                0.0
+            } else {
+                spec.margin
+            }
+        };
         let (min, max) = cell.bounds();
-        let reach = margin + TOL;
+        let reach = spec.margin + TOL;
+        let mut crossed = [false; 2];
         index.near(
             [min[0] - reach, min[1] - reach],
             [max[0] + reach, max[1] + reach],
             |k| {
                 let edge = &self.edges[k];
-                if cell.penetrated_by(edge) {
-                    return false;
+                let kind = usize::from(edge.keepout);
+                if !crossed[kind] {
+                    let margin = margin(edge.keepout);
+                    crossed[kind] = cell.penetrated_by(edge)
+                        || (margin > 0.0 && cell.distance_to(edge) - edge.bulge < margin - TOL);
                 }
-                margin <= 0.0 || cell.distance_to(edge) - edge.bulge >= margin - TOL
+                !(crossed[0] && crossed[1])
             },
-        )
+        );
+        crossed
     }
 
     /// The area of the cell inside the field.
     fn overlap(&self, cell: &Outline) -> f64 {
         let clip = cell.polygon_for_clipping();
+        if !self.keepouts.is_empty() {
+            return self.overlap_with_keepouts(&clip);
+        }
         self.loops
             .iter()
             .zip(&self.depths)
@@ -593,6 +799,165 @@ impl Field {
             .sum::<f64>()
             .max(0.0)
     }
+
+    /// [`Field::overlap`] with keep-out regions (mitcad#4775), which may
+    /// cross the field's edges: the area where the cell and the field are,
+    /// strip by strip across the cell's height, with every edge that spans
+    /// a strip (for the loops' parity) and the events of the edges that
+    /// reach the cell's box.
+    fn overlap_with_keepouts(&self, clip: &[[f64; 2]]) -> f64 {
+        let (min, max) = bounds_of(clip.iter());
+        let cell_group = self.keepouts.len() + 1;
+        let mut segments: Vec<Segment> = self
+            .edges
+            .iter()
+            .filter(|e| e.a[1].max(e.b[1]) >= min[1] && e.a[1].min(e.b[1]) <= max[1])
+            .map(Segment::of)
+            .collect();
+        let n = clip.len();
+        segments.extend((0..n).map(|k| Segment {
+            a: clip[k],
+            b: clip[(k + 1) % n],
+            group: cell_group,
+        }));
+        let reaches = |s: &Segment| {
+            s.a[0].max(s.b[0]) >= min[0]
+                && s.a[0].min(s.b[0]) <= max[0]
+                && s.a[1].max(s.b[1]) >= min[1]
+                && s.a[1].min(s.b[1]) <= max[1]
+        };
+        let near: Vec<Segment> = segments.iter().filter(|s| reaches(s)).copied().collect();
+        let events = near
+            .iter()
+            .flat_map(|s| [s.a[1], s.b[1]])
+            .chain(crossings(&near, Some((min, max))))
+            .filter(|y| (min[1]..=max[1]).contains(y))
+            .chain([min[1], max[1]])
+            .collect();
+        area_where(&segments, events, cell_group + 1, &|odd| self.member(odd))
+    }
+}
+
+/// A segment of a boundary and the group of loops it belongs to
+/// ([`Edge::group`]).
+#[derive(Debug, Clone, Copy)]
+struct Segment {
+    a: [f64; 2],
+    b: [f64; 2],
+    group: usize,
+}
+
+impl Segment {
+    fn of(edge: &Edge) -> Self {
+        Self {
+            a: edge.a,
+            b: edge.b,
+            group: edge.group,
+        }
+    }
+}
+
+/// The heights at which segments of different groups cross (within the
+/// box, when one is given), found by a sweep along x.
+fn crossings(segments: &[Segment], within: Option<([f64; 2], [f64; 2])>) -> Vec<f64> {
+    let mut order: Vec<usize> = (0..segments.len()).collect();
+    let low = |s: &Segment| s.a[0].min(s.b[0]);
+    let high = |s: &Segment| s.a[0].max(s.b[0]);
+    order.sort_by(|&p, &q| low(&segments[p]).total_cmp(&low(&segments[q])));
+    let mut out = Vec::new();
+    for (k, &p) in order.iter().enumerate() {
+        let s = &segments[p];
+        let reach = high(s);
+        for &q in &order[k + 1..] {
+            let t = &segments[q];
+            if low(t) > reach {
+                break;
+            }
+            if s.group == t.group
+                || s.a[1].max(s.b[1]) < t.a[1].min(t.b[1])
+                || t.a[1].max(t.b[1]) < s.a[1].min(s.b[1])
+            {
+                continue;
+            }
+            let d = sub(s.b, s.a);
+            let e = sub(t.b, t.a);
+            let denominator = cross(d, e);
+            if denominator.abs() < 1e-300 {
+                continue;
+            }
+            let w = sub(t.a, s.a);
+            let u = cross(w, e) / denominator;
+            let v = cross(w, d) / denominator;
+            if !((0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v)) {
+                continue;
+            }
+            let point = lerp(s.a, s.b, u);
+            if within.is_none_or(|(min, max)| {
+                (min[0]..=max[0]).contains(&point[0]) && (min[1]..=max[1]).contains(&point[1])
+            }) {
+                out.push(point[1]);
+            }
+        }
+    }
+    out
+}
+
+/// The area where `member` holds of the parities of the groups of loops
+/// around a point (exact for polygons): between two neighbouring `events`
+/// no two segments cross, so each strip is cut by the segments into
+/// trapezoids whose width at the strip's middle gives their area. The
+/// events must hold every segment's ends' heights and the heights where
+/// segments cross, within the part of the plane that counts.
+fn area_where(
+    segments: &[Segment],
+    mut events: Vec<f64>,
+    groups: usize,
+    member: &dyn Fn(&[bool]) -> bool,
+) -> f64 {
+    events.retain(|y| y.is_finite());
+    events.sort_by(f64::total_cmp);
+    events.dedup_by(|a, b| (*a - *b).abs() <= 1e-12);
+    let mut order: Vec<usize> = (0..segments.len()).collect();
+    let low = |s: &Segment| s.a[1].min(s.b[1]);
+    order.sort_by(|&p, &q| low(&segments[p]).total_cmp(&low(&segments[q])));
+    let mut next = 0;
+    let mut active: Vec<usize> = Vec::new();
+    let mut hits: Vec<(f64, usize)> = Vec::new();
+    let mut odd = vec![false; groups];
+    let mut area = 0.0;
+    for pair in events.windows(2) {
+        let (y0, y1) = (pair[0], pair[1]);
+        let height = y1 - y0;
+        if height <= 0.0 {
+            continue;
+        }
+        let y = (y0 + y1) / 2.0;
+        while next < order.len() && low(&segments[order[next]]) < y {
+            active.push(order[next]);
+            next += 1;
+        }
+        active.retain(|&k| segments[k].a[1].max(segments[k].b[1]) > y);
+        hits.clear();
+        for &k in &active {
+            let s = &segments[k];
+            if (s.a[1] > y) != (s.b[1] > y) {
+                let x = s.a[0] + (y - s.a[1]) / (s.b[1] - s.a[1]) * (s.b[0] - s.a[0]);
+                hits.push((x, s.group));
+            }
+        }
+        hits.sort_by(|p, q| p.0.total_cmp(&q.0));
+        odd.iter_mut().for_each(|v| *v = false);
+        for pair in hits.windows(2) {
+            let (x, group) = pair[0];
+            if let Some(v) = odd.get_mut(group) {
+                *v = !*v;
+            }
+            if pair[1].0 > x && member(&odd) {
+                area += (pair[1].0 - x) * height;
+            }
+        }
+    }
+    area
 }
 
 /// Crossing-number test of `p` against a closed polygon.

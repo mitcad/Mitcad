@@ -431,6 +431,7 @@ fn a_cancel_from_another_thread_cuts_the_delay_short() {
         job.join().unwrap()
     });
     assert_eq!(result, Err(ModelError::Cancelled));
+    // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the test delay of 60 s.
     assert!(start.elapsed() < limit, "{:?}", start.elapsed());
     assert_eq!(value(&b.doc, "d3"), 20.0);
     // Extrude1 returned after the cancel, so it is evaluated again.

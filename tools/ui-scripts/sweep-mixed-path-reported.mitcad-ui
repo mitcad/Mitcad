@@ -1,0 +1,198 @@
+# SPDX-License-Identifier: MIT
+# Sweep's Path of curves from different sources (mitcad#4568, MitCad Cloud
+# feedback report 1802) on the reported design: in Component1:1, Sketch1
+# (F2) holds a 40 mm arc, HelixCurve1 (F3) and BlendCurve1 (F4) from the
+# arc's end to the helix's start; Sketch2 (F6) holds the 5 mm circle at the
+# arc's start. The curve features are drawn as 'Curve F4 in O1 at x,y'.
+#   1. Sweep, Single Path, Profiles the newest profile (Sketch2's circle):
+#      the arc (its Browser row), BlendCurve1 and HelixCurve1 clicked into
+#      Path with Chain Selection on: the panel says to join them with
+#      Composite Curve and keeps the three in Path; Cancel.
+#   2. Sweep again, the curve features first: BlendCurve1 and HelixCurve1
+#      (two curve features), Chain Selection off, then the arc: the same
+#      words each time; Cancel.
+#   3. Composite Curve of the arc, BlendCurve1 and HelixCurve1, the arc
+#      first: previewed, OK adds CompositeCurve1 (F7).
+#   4. Sketch1, BlendCurve1 and HelixCurve1 hidden, so that the composite
+#      is clicked alone; Sweep with CompositeCurve1 as its one Path pick:
+#      previewed, OK adds the spring (F8), which computes.
+# The Browser is folded (Collapse All) and opened down to Component1:1's
+# sketches before each command that takes the arc from its row.
+# Run by tools/ui-sweep-mixed-path-reported-test.sh in the Floating and the
+# Docked layout.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+expect-ever '^Curve F3 in O1 at ' 30
+expect-ever '^Curve F4 in O1 at ' 30
+expect-ever '^Browser Root at ' 30
+
+# 1. The arc first.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-idle
+wait-log '^Browser arrow Root/Component1:1 at ' 20
+click-logged '^Browser arrow Root/Component1:1 at '
+wait-log '^Browser arrow Root/Component1:1/Sketches at ' 20
+wait-idle
+# Collapse All folded the Sketches folder too: opened to show Sketch1.
+mark
+click-logged '^Browser arrow Root/Component1:1/Sketches at '
+wait-log '^Browser Root/Component1:1/Sketches/Sketch1 at ' 20
+wait-idle
+mark
+command solid.sweep
+wait-log '^Command Sweep started' 30
+# The sketches' curve rows come with the command: Sketch1 gets its arrow.
+wait-log '^Browser arrow Root/Component1:1/Sketches/Sketch1 at ' 20
+wait-idle 30
+mark
+click-logged '^Panel Sweep input path at '
+wait-idle 30
+mark
+click-logged '^Browser arrow Root/Component1:1/Sketches/Sketch1 at '
+wait-log '^Browser Root/Component1:1/Sketches/Sketch1/Arc 1 at ' 20
+wait-idle 30
+mark
+click-logged '^Browser Root/Component1:1/Sketches/Sketch1/Arc 1 at '
+wait-log '^Sweep Path: 1 sketch curve' 20
+wait-idle 120
+mark
+click-logged '^Curve F4 in O1 at '
+wait-log '^Sweep Path: (?=.*1 sketch curve)(?=.*1 feature)' 20
+wait-log '^Preview Sweep: not built: Curves of different sketches, bodies or curve features are not one path: join them with Composite Curve ' 30
+# The panel logs its error when the text changes: here, at the second source.
+wait-log '^Panel Sweep error: Curves of different sketches, bodies or curve features are not one path: join them with Composite Curve ' 30
+wait-idle 60
+mark
+click-logged '^Curve F3 in O1 at '
+wait-log '^Sweep Path: (?=.*1 sketch curve)(?=.*2 features)' 20
+wait-log '^Preview Sweep: not built: Curves of different sketches, bodies or curve features are not one path: join them with Composite Curve ' 30
+# The same message stays in the panel's box (not logged again, not gone).
+expect-no-log 'Panel Sweep message: error gone'
+expect-no-log 'Select curves of one sketch|Select one intersection curve'
+wait-idle 60
+key Escape
+wait-log '^Command Sweep cancelled' 30
+wait-idle 30
+
+# 2. The curve features first, then the arc.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-idle
+wait-log '^Browser arrow Root/Component1:1 at ' 20
+click-logged '^Browser arrow Root/Component1:1 at '
+wait-log '^Browser arrow Root/Component1:1/Sketches at ' 20
+wait-idle
+# Collapse All folded the Sketches folder too: opened to show Sketch1.
+mark
+click-logged '^Browser arrow Root/Component1:1/Sketches at '
+wait-log '^Browser Root/Component1:1/Sketches/Sketch1 at ' 20
+wait-idle
+mark
+command solid.sweep
+wait-log '^Command Sweep started' 30
+wait-log '^Browser arrow Root/Component1:1/Sketches/Sketch1 at ' 20
+wait-idle 30
+mark
+click-logged '^Panel Sweep input path at '
+wait-idle 30
+mark
+click-logged '^Curve F4 in O1 at '
+wait-log '^Sweep Path: 1 feature' 20
+wait-idle 120
+mark
+click-logged '^Curve F3 in O1 at '
+wait-log '^Sweep Path: 2 features' 20
+wait-log '^Preview Sweep: not built: Curves of different sketches, bodies or curve features are not one path: join them with Composite Curve ' 30
+# The panel logs its error when the text changes: here, at the second source.
+wait-log '^Panel Sweep error: Curves of different sketches, bodies or curve features are not one path: join them with Composite Curve ' 30
+wait-idle 60
+mark
+click-logged '^Panel Sweep input chain at '
+wait-log '^Sweep: Chain Selection = off$' 20
+wait-log '^Preview Sweep: not built: Curves of different sketches, bodies or curve features are not one path: join them with Composite Curve ' 30
+wait-idle 60
+expect-ever '^Browser arrow Root/Component1:1/Sketches/Sketch1 at ' 20
+mark
+click-logged '^Browser arrow Root/Component1:1/Sketches/Sketch1 at '
+wait-log '^Browser Root/Component1:1/Sketches/Sketch1/Arc 1 at ' 20
+wait-idle 30
+mark
+click-logged '^Browser Root/Component1:1/Sketches/Sketch1/Arc 1 at '
+wait-log '^Sweep Path: (?=.*1 sketch curve)(?=.*2 features)' 20
+wait-log '^Preview Sweep: not built: Curves of different sketches, bodies or curve features are not one path: join them with Composite Curve ' 30
+# The same message stays in the panel's box (not logged again, not gone).
+expect-no-log 'Panel Sweep message: error gone'
+expect-no-log 'Select curves of one sketch|Select one intersection curve'
+wait-idle 60
+key Escape
+wait-log '^Command Sweep cancelled' 30
+wait-idle 30
+
+# 3. Composite Curve of the three, the arc first.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-idle
+wait-log '^Browser arrow Root/Component1:1 at ' 20
+click-logged '^Browser arrow Root/Component1:1 at '
+wait-log '^Browser arrow Root/Component1:1/Sketches at ' 20
+wait-idle
+# Collapse All folded the Sketches folder too: opened to show Sketch1.
+mark
+click-logged '^Browser arrow Root/Component1:1/Sketches at '
+wait-log '^Browser Root/Component1:1/Sketches/Sketch1 at ' 20
+wait-idle
+mark
+command solid.composite_curve
+wait-log '^Command Composite Curve started' 30
+wait-log '^Browser arrow Root/Component1:1/Sketches/Sketch1 at ' 20
+wait-idle 30
+mark
+click-logged '^Browser arrow Root/Component1:1/Sketches/Sketch1 at '
+wait-log '^Browser Root/Component1:1/Sketches/Sketch1/Arc 1 at ' 20
+wait-idle 30
+mark
+click-logged '^Browser Root/Component1:1/Sketches/Sketch1/Arc 1 at '
+wait-log '^Preview Composite Curve: ok' 30
+wait-idle 30
+mark
+click-logged '^Curve F4 in O1 at '
+wait-log '^Preview Composite Curve: ok' 30
+wait-idle 30
+mark
+click-logged '^Curve F3 in O1 at '
+wait-log '^Preview Composite Curve: ok' 30
+wait-log '^Panel Composite Curve note: Length [0-9.]+ mm . open$' 30
+wait-idle 30
+mark
+key Return
+wait-log 'Added composite curve of 3 pick[(]s[)]' 30
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F7"}' 'status' '^ok$'
+
+# 4. The composite as the one Path pick.
+model-command '{"cmd":"set_feature_visible","uid":"F2","visible":false}'
+model-command '{"cmd":"set_feature_visible","uid":"F3","visible":false}'
+model-command '{"cmd":"set_feature_visible","uid":"F4","visible":false}'
+wait-idle 60
+mark
+command solid.sweep
+wait-log '^Command Sweep started' 30
+wait-idle 30
+mark
+click-logged '^Panel Sweep input path at '
+wait-idle 30
+expect-ever '^Curve F7 in O1 at ' 30
+mark
+click-logged '^Curve F7 in O1 at '
+wait-log '^Sweep Path: 1 feature' 20
+wait-log '^Preview Sweep: ok' 300
+wait-idle 300
+mark
+key Return
+wait-log '^Added sweep ' 300
+wait-idle 300
+expect-model-text '{"query":"feature","uid":"F8"}' 'status' '^ok$'
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -9,3 +9,5 @@
 # position, which a later one replaces, skipped); the file stores no
 # bodies of its own.
 parametric: #1,#3,#4,#5,#8,#10,#11,#13,#14
+check memory: 2494
+check time: 26

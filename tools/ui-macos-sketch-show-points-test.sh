@@ -6,7 +6,7 @@
 # check-all sources: app/sketch/Sketch3dController.cpp app/sketch/Sketch3dController.hpp app/sketch/Sketch3dTools.cpp
 # check-all sources: app/framework/TestDriver.cpp app/framework/ModelShapes.cpp core/sketch tools/cli
 # check-all sources: tools/ui-scripts/sketch-show-points.mitcad-ui tools/ui-scripts/sketch-show-points-restart.mitcad-ui
-# check-all sources: tools/ui-scripts/sketch-show-points.json
+# check-all sources: tools/ui-scripts/sketch-show-points.json app/sketch/PointMarkers.cpp app/sketch/PointMarkers.hpp
 # Sketch point markers (mitcad#1705, mitcad#1764; off by default since
 # mitcad#3625) in the Qt frontend on macOS, where Preferences is the
 # Settings window: the shared steps of tools/ui-sketch-show-points-test.sh
@@ -51,6 +51,7 @@ ui_expect_log '0 markers over them' 'a hidden end point shows under the pointer'
 ui_expect_log 'Show points on' 'the palette draws the points'
 ui_expect_log 'Sketch Sketch1 opens with Show points on' 'the palette holds for the session'
 ui_expect_log 'Preferences: show sketch points on' 'the preference turned on in the Settings window'
+ui_expect_log 'Preferences: show center points off' 'Show center points turned off; with Show points on every point stays drawn'
 ui_expect_log 'TestDriver: done' 'Show points off by default, the palette for the session, the preference'
 ui_expect_no_log 'TestDriver: FAIL' 'all assertions passed (first start)'
 ui_expect_no_log 'OCCT view event failed:' 'no OCCT view event failed (first start)'
@@ -60,6 +61,7 @@ MITCAD_TEST_INPUT=$here/ui-scripts/sketch-show-points-restart.mitcad-ui \
   ui_run_app sketch-show-points-restart --ui=qt --chrome=docked --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/points.mitcad"
 ui_expect_log 'Sketch Sketch1 opens with Show points on' 'the preference on is the start state after a restart'
 ui_expect_log 'Preferences: show sketch points off' 'the preference turned off'
+ui_expect_log 'Preferences: show center points on' 'Show center points turned on again: the finished sketch draws its centre'
 ui_expect_log 'TestDriver: done' 'kept across the restart; off hides the markers at once'
 ui_expect_no_log 'TestDriver: FAIL' 'all assertions passed (second start)'
 ui_expect_no_log 'OCCT view event failed:' 'no OCCT view event failed (second start)'

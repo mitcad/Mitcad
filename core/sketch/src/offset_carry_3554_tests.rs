@@ -96,7 +96,10 @@ fn a_post_on_an_offsets_corner_stays_on_its_side_when_the_source_moves_past_it()
     });
     edit.add_constraint(ConstraintKind::Vertical { line: post });
     edit.add_dimension(
-        DimensionKind::Distance { a: corner, b: top },
+        DimensionKind::Distance {
+            a: crate::Ref::Point(corner),
+            b: crate::Ref::Point(top),
+        },
         Some(&ValueInput::Number(2.0)),
         false,
         None,

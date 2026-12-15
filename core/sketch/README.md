@@ -6,21 +6,24 @@ regions, projections, offsets, patterns, equal spacing, text (fonts,
 shaping, QR codes), SVG and DXF drawings, and the edits the sketch
 commands make (`SketchEdit`). It sits below the model's core, on
 `mitcad-model-base`, `mitcad-expr`, `mitcad-solver`, `mitcad-dxf` and
-`mitcad-vec3`.
+`mitcad-vec3`, and on `mitcad-geom2d` (mitcad#4730,
+[README](../geom2d/README.md)) for the plain 2D geometry: curves,
+intersections, conics, Extend to Meet's meeting points, offsets and the
+corner fillet's circle, re-exported here under their old paths.
 
 | Module | What it holds |
 |---|---|
 | `lib.rs` | Entities, constraints, dimensions, projections, texts and their file forms |
 | `def` | The sketch feature's definition (`SketchDef`, `SketchPlane`, `FrameDef`), its checks and solve, and its evaluated output (`SketchOutput`) |
-| `geometry`, `intersect`, `regions` | 2D curves, their intersections (a touching pair one point where their tangents are parallel, mitcad#3744), the profile regions |
+| `geometry`, `intersect`, `regions` | 2D curves and their intersections (a touching pair one point where their tangents are parallel, mitcad#3744; both `mitcad-geom2d`'s, re-exported), the profile regions |
 | `solve` | The solve and its status |
 | `edit`, `modify`, `tools`, `points`, `cleanup`, `stale`, `convert`, `axes` | Sketch edits (`SketchEdit`) |
-| `fillet` | The tangent circle of a sketch fillet at a corner of a circular arc with a line or an arc (mitcad#1192), of a conic (mitcad#2255) or of an elliptical arc (mitcad#3233) |
-| `conic` | Conic curves (mitcad#2236): the rational quadratic of two ends, a shoulder point and Rho, its pieces for Trim, Break and Extend, the Conic Curve tool and a conic's Rho (`SketchEdit::set_conic_rho`) |
+| `fillet` | The tangent circle of a sketch fillet at a corner of a circular arc with a line or an arc (mitcad#1192), of a conic (mitcad#2255) or of an elliptical arc (mitcad#3233): `mitcad-geom2d`'s `fillet`, used by `modify` |
+| `conic` | Conic curves (mitcad#2236): the rational quadratic of two ends, a shoulder point and Rho and its pieces for Trim, Break and Extend (`mitcad-geom2d`'s `conic`, re-exported), the Conic Curve tool and a conic's Rho (`SketchEdit::set_conic_rho`) |
 | `equation` | Equation curves (mitcad#2237): formulas of the design's parameters kept beside the fit point spline whose fixed points they place, placed again before every solve; Equation Curve and Edit Equation Curve |
 | `project` | Model geometry and other sketches' curves and points (`ProjectionSource`, `SketchEntityRef`, mitcad#904) projected into the sketch; linked projections that follow their sources |
 | `datum_project` | Construction planes, axes and points as sketch references (`ProjectionSource::Datum`, mitcad#3238): the guide lines and points Project and Intersect make of a datum on the sketch's plane |
-| `offset`, `pattern`, `spacing` | Offsets, patterns, equal spacing |
+| `offset`, `pattern`, `spacing` | Offsets (their records, constraints and ids; the chain's offset curves are computed by `mitcad-geom2d`'s `offset`), patterns, equal spacing |
 | `text`, `fonts`, `code`, `svg`, `dxf` | Texts, font files, QR codes, SVG and DXF drawings |
 | `text_overlap` | A glyph's overlapping strokes merged into the outline of the area the font fills, before the profile arrangement (mitcad#3465): every letter one region with its counters as holes |
 | `point_file`, `point_fit`, `bspline` | Insert Points (mitcad#2232): x y coordinates of a point file and airfoils (Selig, Lednicer) into the sketch, the least-squares cubic spline fit, the cubic B-spline basis it shares with the mesh tools' surface fit |
@@ -35,6 +38,8 @@ commands make (`SketchEdit`). It sits below the model's core, on
 | `offset_construction` | Offset's Maintain Source Construction Mode (mitcad#3835, `SketchOffset::keep_construction`): each result made takes its source curves' construction flag (with those `merged` into it; a corner arc both joined results' sources'), a result kept when the offset is made again keeps its flag (`MadeFlags`, taken at `tear_down`); an all-construction copy of an automatic outline loop leaves its profiles as they were (`SketchEdit::offset_cornered_keeping`, `offset_both_sides_keeping`) |
 | `to_curve` | Convert to Curve (mitcad#3633, mitcad#4133): a path of joined lines, arcs, elliptical arcs, open splines and conics replaced by a cubic spline fitted with `point_fit` (`fit_with`, its `EndTangents` for Tangent ends and kept corners); `ConvertOptions`: Keep Originals, Maximum Control Points, Keep Sharp Corners (`corner_stretches`) and end conditions |
 | `round_coincident` | A `coincident` of a point with a circle, an arc, an ellipse or an elliptical arc (mitcad#4497, `SketchEdit::place_on_round`, called by `sketch.add_constraint`): the sketch first solved with the curve held still (a fix the definition does not keep) and the point dragged toward where it stood, that solution the start of the edit's solve; the point at the nearest place on the curve its other constraints allow, the curve and its offsets as they were; a curve a derived offset computes is `offset_hold`'s |
+| `kernel_splines` | Stored splines in the form the geometry kernel builds (mitcad#4817): `settle` makes a spline whose knots the kernel does not take (Insert DXF before mitcad#4682) what Insert DXF makes now (`dxf_spline`'s `kernel_pieces`: joined where its pieces meet, split where they do not, extra end knots dropped), keeping the sketch's own points, when a design loads; `kernel_form_problem` says in words why the kernel refuses a spline's knots, for the recompute's warning |
+| `spatial_pattern` | Mirror and patterns in a 3D sketch (mitcad#4707, commands.md "Mirror and patterns in a 3D sketch"): `SpatialPattern` records in `SpatialSketchDef::patterns` (a mirror plane, up to three directions or two axes, each `{"frame"}` or `{"reference"}`, the originals and each instance's copies); the instances' rigid maps (`SpatialMap`), the copies made and kept by `SpatialEdit::add_pattern` / `edit_pattern`, and the bindings `SpatialModel::build_with` adds (the solver's `Image`, `ImageNormal`, `ImageTangent`) with each copy started at its original's image |
 
 The model re-exports the crate as `mitcad_model::sketch` and the
 definition as `mitcad_model::features::sketch`, so code above the model

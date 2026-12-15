@@ -992,6 +992,30 @@ Check the internet connection and open the tutorial again.</source>
         <translation>長さ</translation>
     </message>
     <message>
+        <source>Total length</source>
+        <translation>合計長さ</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>面積</translation>
+    </message>
+    <message>
+        <source>Total area</source>
+        <translation>合計面積</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>体積</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>直径</translation>
+    </message>
+    <message>
+        <source>Minimum distance</source>
+        <translation>最小距離</translation>
+    </message>
+    <message>
         <source>Low</source>
         <translation>低</translation>
     </message>
@@ -1512,6 +1536,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>ポリプロピレン中空板5 mm</translation>
     </message>
     <message>
+        <source>As Edge Cells</source>
+        <translation>端部のセルと同じ</translation>
+    </message>
+    <message>
         <source>Metric</source>
         <translation>メートル法</translation>
     </message>
@@ -1534,6 +1562,26 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Tangent to Face</source>
         <translation>面に接する</translation>
+    </message>
+    <message>
+        <source>Straight (RAA)</source>
+        <translation>平目 (RAA)</translation>
+    </message>
+    <message>
+        <source>Diagonal Left (RBL)</source>
+        <translation>左斜め (RBL)</translation>
+    </message>
+    <message>
+        <source>Diagonal Right (RBR)</source>
+        <translation>右斜め (RBR)</translation>
+    </message>
+    <message>
+        <source>Crossed, Raised Points (RGE)</source>
+        <translation>交差、凸点 (RGE)</translation>
+    </message>
+    <message>
+        <source>Crossed, Sunken Points (RGV)</source>
+        <translation>交差、凹点 (RGV)</translation>
     </message>
     <message>
         <source>New Body</source>
@@ -1952,6 +2000,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>独立: 指定の長さ</translation>
     </message>
     <message>
+        <source>Turns freely</source>
+        <translation>自由に回転</translation>
+    </message>
+    <message>
         <source>End A</source>
         <translation>A端</translation>
     </message>
@@ -2328,6 +2380,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>角度</translation>
     </message>
     <message>
+        <source>Placement Sketch</source>
+        <translation>配置スケッチ</translation>
+    </message>
+    <message>
         <source>From Two Edges</source>
         <translation>2つのエッジから</translation>
     </message>
@@ -2632,6 +2688,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>座標系から座標系へ</translation>
     </message>
     <message>
+        <source>Component Origin</source>
+        <translation>コンポーネントの原点</translation>
+    </message>
+    <message>
+        <source>Point</source>
+        <translation>点</translation>
+    </message>
+    <message>
         <source>Free Move</source>
         <translation>自由移動</translation>
     </message>
@@ -2666,6 +2730,30 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Adjust</source>
         <translation>調整</translation>
+    </message>
+    <message>
+        <source>Sketch YZ Plane</source>
+        <translation>スケッチYZ平面</translation>
+    </message>
+    <message>
+        <source>Sketch ZX Plane</source>
+        <translation>スケッチZX平面</translation>
+    </message>
+    <message>
+        <source>Sketch XY Plane</source>
+        <translation>スケッチXY平面</translation>
+    </message>
+    <message>
+        <source>Sketch X Axis</source>
+        <translation>スケッチX軸</translation>
+    </message>
+    <message>
+        <source>Sketch Y Axis</source>
+        <translation>スケッチY軸</translation>
+    </message>
+    <message>
+        <source>Sketch Z Axis</source>
+        <translation>スケッチZ軸</translation>
     </message>
     <message>
         <source>Extent</source>
@@ -2961,7 +3049,7 @@ Check the internet connection and open the tutorial again.</source>
     </message>
     <message>
         <source>Perpendicular</source>
-        <translation>垂直</translation>
+        <translation>直角</translation>
     </message>
     <message>
         <source>Centerline</source>
@@ -3970,6 +4058,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Separate Pieces</source>
         <translation>個別の構成片</translation>
+    </message>
+    <message>
+        <source>Fixed Plane</source>
+        <translation>固定平面</translation>
+    </message>
+    <message>
+        <source>Parting Line</source>
+        <translation>パーティングライン</translation>
     </message>
     <message>
         <source>Grid</source>
@@ -5035,6 +5131,13 @@ Check the internet connection and open the tutorial again.</source>
     </message>
 </context>
 <context>
+    <name>DrawingRibbonLabel</name>
+    <message>
+        <source>Finish</source>
+        <translation>表面性状</translation>
+    </message>
+</context>
+<context>
     <name>DrawingStaleView</name>
     <message numerus="yes">
         <source>%n body(s) not shown</source>
@@ -5519,6 +5622,30 @@ Check the internet connection and open the tutorial again.</source>
         <translation>円弧の中心、始点、終点の順にクリック (反時計回り)</translation>
     </message>
     <message>
+        <source>Circle</source>
+        <translation>円</translation>
+    </message>
+    <message>
+        <source>Draws a circle on the sheet or in a view, outside the design</source>
+        <translation>デザインとは別に、シートまたはビューに円を描く</translation>
+    </message>
+    <message>
+        <source>Click the circle&apos;s center, then a point on it</source>
+        <translation>円の中心をクリックし、続けて円周上の点をクリック</translation>
+    </message>
+    <message>
+        <source>Rectangle</source>
+        <translation>長方形</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle on the sheet or in a view, outside the design</source>
+        <translation>デザインとは別に、シートまたはビューに長方形を描く</translation>
+    </message>
+    <message>
+        <source>Click two opposite corners of the rectangle</source>
+        <translation>長方形の対角の2点をクリック</translation>
+    </message>
+    <message>
         <source>Hatch</source>
         <translation>ハッチング</translation>
     </message>
@@ -5801,6 +5928,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Bend Notes</source>
         <translation>曲げ注記</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>反転</translation>
     </message>
     <message>
         <source>Projected View</source>
@@ -6099,6 +6230,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>Y形突合せ</translation>
     </message>
     <message>
+        <source>Bevel Butt with Broad Root Face (Left Chamfer)</source>
+        <translation>ルート面の広いレ形突合せ (左面取り)</translation>
+    </message>
+    <message>
+        <source>Bevel Butt with Broad Root Face (Right Chamfer)</source>
+        <translation>ルート面の広いレ形突合せ (右面取り)</translation>
+    </message>
+    <message>
         <source>U Butt</source>
         <translation>U形突合せ</translation>
     </message>
@@ -6188,6 +6327,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A section view shows no hidden edges</source>
         <translation>断面ビューでは隠れエッジを表示しません</translation>
+    </message>
+    <message>
+        <source>Draws the view&apos;s edges over its shaded faces</source>
+        <translation>ビューのエッジをシェーディング面の上に描画します</translation>
+    </message>
+    <message>
+        <source>Only a shaded view can leave out its edges</source>
+        <translation>エッジを省略できるのはシェーディングのビューだけです</translation>
     </message>
 </context>
 <context>
@@ -11607,6 +11754,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>1つのボディのエッジを選択してください。</translation>
     </message>
     <message>
+        <source>Curves of different sketches, bodies or curve features are not one path: join them with Composite Curve (the Solid tab&apos;s Create › Curves), then pick that one curve here.</source>
+        <translation>異なるスケッチ、ボディ、曲線フィーチャーの曲線は1つのパスではありません。複合曲線(ソリッドタブの作成 › 曲線)で結合してから、その1本の曲線をここで選択してください。</translation>
+    </message>
+    <message>
         <source>Select curves of one sketch.</source>
         <translation>1つのスケッチの曲線を選択してください。</translation>
     </message>
@@ -11808,6 +11959,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Pick both parts inside the component the joint is in.</source>
         <translation>接合部があるコンポーネント内で両方の部品を指定してください。</translation>
+    </message>
+    <message>
+        <source>A pick lies outside the component that keeps the parameter. Pick only what that component holds, or activate a component that holds every pick.</source>
+        <translation>指定した項目が、パラメーターを保持するコンポーネントの外にあります。そのコンポーネントが保持するものだけを指定するか、指定した項目をすべて保持するコンポーネントをアクティブにしてください。</translation>
+    </message>
+    <message>
+        <source>The two picks lie in different placements of the component that keeps the parameter. Pick both in one placement.</source>
+        <translation>指定した2つの項目が、パラメーターを保持するコンポーネントの異なるオカレンスにあります。両方を同じオカレンスで指定してください。</translation>
     </message>
     <message>
         <source>Offset Plane</source>
@@ -12068,6 +12227,26 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>A solid body, of this component or another</source>
         <translation>このコンポーネントまたは別のコンポーネントのソリッドボディ</translation>
+    </message>
+    <message>
+        <source>Display Size</source>
+        <translation>表示サイズ</translation>
+    </message>
+    <message>
+        <source>How large the plane is drawn, its square&apos;s side. Empty: fitted to what it is made from.</source>
+        <translation>平面を描画する大きさ (正方形の一辺)。空欄の場合は作成元に合わせます。</translation>
+    </message>
+    <message>
+        <source>How long the axis is drawn. Empty: fitted to what it is made from.</source>
+        <translation>軸を描画する長さ。空欄の場合は作成元に合わせます。</translation>
+    </message>
+    <message>
+        <source>%1 × %2</source>
+        <translation>%1 × %2</translation>
+    </message>
+    <message>
+        <source>Enter a display size greater than zero and no larger than one kilometer.</source>
+        <translation>表示サイズは0より大きく、1キロメートル以下の値を入力してください。</translation>
     </message>
     <message>
         <source>A frame and plane: at 0 mm Offset, through Origin with Z Axis as its normal</source>
@@ -13014,6 +13193,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>配置範囲は1つのスケッチのプロファイル。内部ループ内には配置しない</translation>
     </message>
     <message>
+        <source>Keep-Out Profiles</source>
+        <translation>進入禁止プロファイル</translation>
+    </message>
+    <message>
+        <source>Profiles in the field&apos;s plane kept clear as drawn</source>
+        <translation>領域の平面上にあり、描いたとおりに空けておくプロファイル</translation>
+    </message>
+    <message>
         <source>A polygon cell&apos;s sides, 3 to 64</source>
         <translation>多角形セルの辺の数。3から64</translation>
     </message>
@@ -13059,6 +13246,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>エッジが横切るセル。除外、セルの輪郭に沿って切り取り、またはトリム</translation>
     </message>
     <message>
+        <source>Keep-Out Edge Cells</source>
+        <translation>進入禁止の端部のセル</translation>
+    </message>
+    <message>
+        <source>Cells the edges of keep-outs and of loops in the field cross</source>
+        <translation>進入禁止プロファイルと領域内のループのエッジが横切るセル</translation>
+    </message>
+    <message>
         <source>Margin</source>
         <translation>余白</translation>
     </message>
@@ -13075,16 +13270,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>面</translation>
     </message>
     <message>
-        <source>The face to emboss: planar, wrapped (cylinder, cone) or projected; none: sketch plane</source>
-        <translation>エンボスする面。平らな面、ラップする面 (円筒または円すい)、または投影先。未指定ならスケッチ平面</translation>
-    </message>
-    <message>
         <source>Method</source>
         <translation>方法</translation>
     </message>
     <message>
         <source>Emboss raises the areas that closed curves bound: click inside one. For a wall along a curve, use Thin Extrude or Web.</source>
         <translation>「エンボス」は閉じた曲線で囲まれた領域を盛り上げます。領域の内側をクリックしてください。曲線に沿った壁には「薄肉押し出し」または「ウェブ」を使用してください。</translation>
+    </message>
+    <message>
+        <source>The face to emboss, or faces of one body to project onto; none: sketch plane</source>
+        <translation>エンボスする面、または投影先とする1つのボディの面。指定なし: スケッチ平面</translation>
     </message>
     <message>
         <source>Wrap keeps the profiles&apos; lengths around the face; Projection projects them onto it</source>
@@ -13103,8 +13298,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>盛り上げ/へこみ</translation>
     </message>
     <message>
-        <source>Out of the material (joined) or into it (cut)</source>
-        <translation>材料の外向き (接合) または内向き (切り取り)</translation>
+        <source>Select faces of one body.</source>
+        <translation>1つのボディの面を選択してください。</translation>
     </message>
     <message>
         <source>Along Axis</source>
@@ -13129,6 +13324,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Profiles of one sketch; click a text&apos;s outline for the whole text</source>
         <translation>1つのスケッチのプロファイル。テキストの輪郭をクリックするとテキスト全体を選択します</translation>
+    </message>
+    <message>
+        <source>Raised and joined, sunk and cut, or raised as a new body or component</source>
+        <translation>盛り上げて接合、凹ませて切り取り、または新しいボディやコンポーネントとして盛り上げ</translation>
     </message>
     <message>
         <source>Rotation</source>
@@ -13719,16 +13918,8 @@ Check the internet connection and open the tutorial again.</source>
         <translation>抜き勾配</translation>
     </message>
     <message>
-        <source>Tilts faces about where they meet a fixed plane</source>
-        <translation>固定平面との交線を支点として面を傾ける</translation>
-    </message>
-    <message>
         <source>Plane</source>
         <translation>平面</translation>
-    </message>
-    <message>
-        <source>The fixed plane: its normal is the pull direction</source>
-        <translation>固定平面。その法線が抜き方向になる</translation>
     </message>
     <message>
         <source>Faces</source>
@@ -13759,12 +13950,72 @@ Check the internet connection and open the tutorial again.</source>
         <translation>固有の肉厚を指定する面はシェル化するボディに属している必要があります。</translation>
     </message>
     <message>
+        <source>Tilts faces about a fixed plane or drafts them from a parting line</source>
+        <translation>固定平面を中心に面を傾けるか、パーティングラインから抜き勾配を付けます</translation>
+    </message>
+    <message>
+        <source>The plane the faces turn about; its normal is the pull direction unless one is given</source>
+        <translation>面が回転する基準の平面。抜き方向を指定しない場合は、この平面の法線が抜き方向になります</translation>
+    </message>
+    <message>
+        <source>The direction to draft along: a plane&apos;s normal, an edge&apos;s direction or a round face&apos;s axis</source>
+        <translation>勾配をつける方向: 平面の法線、エッジの方向、または円形面の軸</translation>
+    </message>
+    <message>
+        <source>A plane&apos;s normal, an edge&apos;s direction or a round face&apos;s axis; none: the plane&apos;s normal</source>
+        <translation>平面の法線、エッジの方向、または円形の面の軸。未指定の場合は平面の法線</translation>
+    </message>
+    <message>
+        <source>Fixed Edges</source>
+        <translation>固定エッジ</translation>
+    </message>
+    <message>
+        <source>A straight edge on each face that the face turns about instead of the plane</source>
+        <translation>平面の代わりに、面が回転する基準となる各面上の直線エッジ</translation>
+    </message>
+    <message>
+        <source>Parting Line</source>
+        <translation>パーティングライン</translation>
+    </message>
+    <message>
+        <source>The edges the faces beside them are drafted from, curved ones too</source>
+        <translation>隣接する面に抜き勾配を付ける基準となる辺(曲線も可)</translation>
+    </message>
+    <message>
         <source>Draft Sides</source>
         <translation>抜き勾配の側</translation>
     </message>
     <message>
         <source>Flip Pull Direction</source>
         <translation>抜き方向を反転</translation>
+    </message>
+    <message>
+        <source>Other Side</source>
+        <translation>反対側</translation>
+    </message>
+    <message>
+        <source>Draft the faces on the other side of the parting line</source>
+        <translation>パーティングラインの反対側の面に抜き勾配を付けます</translation>
+    </message>
+    <message>
+        <source>Select the pull direction.</source>
+        <translation>抜き方向を選択してください。</translation>
+    </message>
+    <message>
+        <source>Fixed Edges: pick one straight edge on each face.</source>
+        <translation>固定エッジ: 各面につき直線のエッジを1つ選択してください。</translation>
+    </message>
+    <message>
+        <source>Draft Sides: a draft about fixed edges drafts one side.</source>
+        <translation>抜き勾配の側: 固定エッジを基準にした抜き勾配は、片側にだけ勾配を付けます。</translation>
+    </message>
+    <message>
+        <source>Select the plane.</source>
+        <translation>平面を選択してください。</translation>
+    </message>
+    <message>
+        <source>Select the plane or a pull direction.</source>
+        <translation>平面または抜き方向を選択してください。</translation>
     </message>
     <message>
         <source>Offset Face</source>
@@ -14071,16 +14322,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>接線の重み</translation>
     </message>
     <message>
-        <source>0.1 to 2: how far the curvature continuous rounding keeps to the faces before it turns</source>
-        <translation>0.1～2。曲率連続の丸めが曲がり始めるまで元の面に沿う距離</translation>
-    </message>
-    <message>
         <source>Add Set</source>
         <translation>セットを追加</translation>
     </message>
     <message>
         <source>Set %1</source>
         <translation>セット%1</translation>
+    </message>
+    <message>
+        <source>0.1 to 2: how far the rounding keeps to the faces before it turns; tangent at 1: circular</source>
+        <translation>0.1〜2：曲がる前に丸めが面に沿う長さ。1で接線連続（円形）</translation>
     </message>
     <message>
         <source>Mid Radii</source>
@@ -15047,10 +15298,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>コンポーネントを取り付け</translation>
     </message>
     <message>
-        <source>Puts any component on a profile and cuts its holes into the profile</source>
-        <translation>任意のコンポーネントをプロファイルに取り付け、プロファイルにその穴を開けます</translation>
-    </message>
-    <message>
         <source>In the design: click it; From Library… and From Web… bring one in first</source>
         <translation>デザイン内: クリックして選択。ライブラリから… とWebから… は先に取り込みます</translation>
     </message>
@@ -15061,10 +15308,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Mount Face</source>
         <translation>取り付け面</translation>
-    </message>
-    <message>
-        <source>Its flat face that lies on the profile; only when it has no mount setup yet</source>
-        <translation>プロファイルに接する平らな面。取り付け設定がまだない場合のみ</translation>
     </message>
     <message>
         <source>Mount Holes</source>
@@ -15087,8 +15330,84 @@ Check the internet connection and open the tutorial again.</source>
         <translation>取り付け穴をクリックします</translation>
     </message>
     <message>
+        <source>A shaft of Ø%1 mm into a hole of Ø%2 mm</source>
+        <translation>Ø%1 mmの軸をØ%2 mmの穴へ</translation>
+    </message>
+    <message>
+        <source>Into a hole of Ø%1 mm</source>
+        <translation>Ø%1 mmの穴へ</translation>
+    </message>
+    <message>
+        <source>Its end flush with the hole&apos;s mouth</source>
+        <translation>端を穴の入口と面一にする</translation>
+    </message>
+    <message>
+        <source>Its end %1 mm into the hole</source>
+        <translation>端を穴の中へ%1 mm入れる</translation>
+    </message>
+    <message>
+        <source>Its end %1 mm out of the hole</source>
+        <translation>端を穴から%1 mm出す</translation>
+    </message>
+    <message>
+        <source>Rigid in the hole</source>
+        <translation>穴に固定</translation>
+    </message>
+    <message>
+        <source>Turns freely about its axis</source>
+        <translation>軸まわりに自由に回転</translation>
+    </message>
+    <message>
+        <source>Click a hole to put the shaft in: its round face or its rim</source>
+        <translation>軸を入れる穴をクリック: 円形の面またはその縁</translation>
+    </message>
+    <message>
+        <source>Click the hole the shaft goes into.</source>
+        <translation>軸を入れる穴をクリックしてください。</translation>
+    </message>
+    <message>
+        <source>Puts a component on a profile, cutting its holes, or a shaft into a hole</source>
+        <translation>コンポーネントをプロファイルに取り付けて穴を開ける、または軸を穴に取り付けます</translation>
+    </message>
+    <message>
+        <source>Click the flat face that lies on the profile, or a round face for a shaft</source>
+        <translation>プロファイルに接する平らな面、軸の場合は円形の面をクリック</translation>
+    </message>
+    <message>
+        <source>Its flat face that lies on the profile, or a round face: a shaft into a hole</source>
+        <translation>プロファイルに接する平らな面、または円形の面 (軸を穴へ取り付ける場合)</translation>
+    </message>
+    <message>
         <source>Its holes on that face: a rim, a hole&apos;s wall or a slot&apos;s edge; same-size holes are marked</source>
         <translation>その面にある穴: 縁または穴の壁面、長穴はいずれかのエッジ。同じサイズの穴にマークが付きます</translation>
+    </message>
+    <message>
+        <source>Click a hole: its round face or its rim.</source>
+        <translation>穴をクリックしてください: 円形の面またはその縁。</translation>
+    </message>
+    <message>
+        <source>The hole the shaft goes into: its round face or its rim</source>
+        <translation>軸を入れる穴: 円形の面またはその縁</translation>
+    </message>
+    <message>
+        <source>How far its end goes into the hole past the mouth; 0: flush</source>
+        <translation>端が入口を越えて穴の中へ入る距離; 0: 面一</translation>
+    </message>
+    <message>
+        <source>Turns freely about its axis, or Rigid at the Angle</source>
+        <translation>軸まわりに自由に回転、または「角度」で固定</translation>
+    </message>
+    <message>
+        <source>Its turn about its axis</source>
+        <translation>軸まわりの回転</translation>
+    </message>
+    <message>
+        <source>The round face&apos;s other end into the hole</source>
+        <translation>円形の面のもう一方の端を穴の中へ</translation>
+    </message>
+    <message>
+        <source>How much smaller than the hole the shaft may be without a warning</source>
+        <translation>警告なしで、軸が穴よりどれだけ小さくてよいか</translation>
     </message>
     <message>
         <source>Click a side of the profile, not its end.</source>
@@ -15113,6 +15432,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>End for end along the profile</source>
         <translation>プロファイルに沿って端と端を入れ替え</translation>
+    </message>
+    <message>
+        <source>How many to mount along the side, this one first; each copy has its own holes</source>
+        <translation>辺に沿って取り付ける数(これが最初)。各コピーに独自の穴があります</translation>
+    </message>
+    <message>
+        <source>From one to the next along the profile, away from the end From names</source>
+        <translation>プロファイルに沿って次のものまで、開始位置が示す端から離れる向き</translation>
     </message>
     <message>
         <source>Profile Hole</source>
@@ -15190,9 +15517,19 @@ Check the internet connection and open the tutorial again.</source>
         <source>Pick the component&apos;s mount face.</source>
         <translation>コンポーネントの取り付け面を指定してください。</translation>
     </message>
+    <message numerus="yes">
+        <source>%n copy(ies) after it along the side, %1 apart, each with its own holes.</source>
+        <translation>
+            <numerusform>この後に辺に沿って %n 個のコピー、間隔 %1、各コピーに独自の穴。</numerusform>
+        </translation>
+    </message>
     <message>
         <source>The component is mounted; its screws were left out: %1</source>
         <translation>コンポーネントを取り付けました。ねじは省略されました: %1</translation>
+    </message>
+    <message>
+        <source>The component is mounted; its copies were not made: %1</source>
+        <translation>コンポーネントは取り付けられましたが、そのコピーは作成されませんでした: %1</translation>
     </message>
     <message>
         <source>Click one of its holes on that face: all holes of its size are marked</source>
@@ -15391,6 +15728,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>印刷形状</translation>
     </message>
     <message>
+        <source>Not here: further holes go on the same face</source>
+        <translation>ここでは不可: 追加の穴は同じ面に作ります</translation>
+    </message>
+    <message>
         <source>%1 in</source>
         <translation>%1 in</translation>
     </message>
@@ -15442,9 +15783,43 @@ Check the internet connection and open the tutorial again.</source>
         <source>How far above the hole&apos;s circle the flat roof is printed, so that its bridge sags onto it</source>
         <translation>穴の円よりどれだけ上に平らな天井面を印刷するか。ブリッジがたわんで円に接するように設定</translation>
     </message>
+    <message numerus="yes">
+        <source>%n holes; %1 + click on the face adds one or takes one out</source>
+        <translation>
+            <numerusform>穴 %n 個。%1 + 面をクリックすると穴を追加または削除します</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 + click on the face adds another hole</source>
+        <translation>%1 + 面をクリックすると穴をもう1つ追加します</translation>
+    </message>
+    <message>
+        <source>Holes</source>
+        <translation>穴</translation>
+    </message>
+    <message>
+        <source>Hole %1</source>
+        <translation>穴 %1</translation>
+    </message>
+    <message>
+        <source>Add Hole</source>
+        <translation>穴を追加</translation>
+    </message>
+    <message>
+        <source>Take out</source>
+        <translation>取り除く</translation>
+    </message>
+    <message>
+        <source>Next hole</source>
+        <translation>次の穴</translation>
+    </message>
     <message>
         <source>The screw the hole is for; it sizes the hole and its recesses</source>
         <translation>穴に通すねじ。穴径と座ぐり・皿穴の寸法を決める</translation>
+    </message>
+    <message>
+        <source>The last hole is not on its face; click the face again</source>
+        <translation>最後の穴が面上にありません。もう一度面をクリックしてください</translation>
     </message>
     <message>
         <source>Threads on cylindrical faces: cosmetic, or modeled into the geometry</source>
@@ -16683,6 +17058,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>How far a mirrored point may lie from the body and still match</source>
         <translation>ミラーした点がボディからどれだけ離れていても一致とみなすか</translation>
+    </message>
+    <message>
+        <source>Thousands separator</source>
+        <translation>桁区切り</translation>
+    </message>
+    <message>
+        <source>Group the digits of property values from 1000 up in title blocks and bills of materials</source>
+        <translation>プロパティ値の数字を1000以上で区切って、図面枠と部品表に表示します</translation>
     </message>
     <message>
         <source>Physical Properties</source>
@@ -19005,6 +19388,10 @@ Check the internet connection and open the tutorial again.</source>
         <translation>見つからないボディ</translation>
     </message>
     <message>
+        <source>Select the pivot point: a vertex, a point or a circle&apos;s center.</source>
+        <translation>ピボット点を指定してください: 頂点、点、または円の中心。</translation>
+    </message>
+    <message>
         <source>Along</source>
         <translation>沿う</translation>
     </message>
@@ -19115,6 +19502,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Move Object</source>
         <translation>オブジェクトを移動</translation>
+    </message>
+    <message>
+        <source>What the angles turn about and the distances move from</source>
+        <translation>角度の回転中心、および移動距離の基準になる点</translation>
+    </message>
+    <message>
+        <source>A vertex, a point or a circle&apos;s center</source>
+        <translation>頂点、点、または円の中心</translation>
     </message>
     <message>
         <source>Create Copy</source>
@@ -19367,18 +19762,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Copies left out, by number (2, 5): click the dots in the view</source>
         <translation>省くコピーを番号で指定 (2, 5)。ビュー上の点をクリック</translation>
-    </message>
-    <message>
-        <source>A mounted component repeats along its profile only: leave Direction 2 empty.</source>
-        <translation>取り付け済みのコンポーネントはプロファイルに沿ってのみ繰り返されます。方向2は空のままにしてください。</translation>
-    </message>
-    <message>
-        <source>A mounted component repeats by the distance from one to the next: choose Spacing.</source>
-        <translation>取り付け済みのコンポーネントは隣り合うものの距離で繰り返されます。間隔を選択してください。</translation>
-    </message>
-    <message>
-        <source>Repeat Mounted Component</source>
-        <translation>取り付け済みコンポーネントを繰り返し</translation>
     </message>
     <message>
         <source>Pattern Mounted Component</source>
@@ -20971,6 +21354,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>板材の厚み方向にプロファイルを切り取るか、平らな面を平面までトリム</translation>
     </message>
     <message>
+        <source>The flat face the sketch lies on or is parallel to; a second face is cut too</source>
+        <translation>スケッチが載る、またはスケッチと平行な平らな面。2つ目の面も切り取られます</translation>
+    </message>
+    <message>
+        <source>How far the cut reaches along the sketch&apos;s normal; Symmetric: through all on both sides</source>
+        <translation>スケッチの法線方向にカットが届く距離。対称: 両側とも貫通</translation>
+    </message>
+    <message>
         <source>The plane the faces are trimmed to</source>
         <translation>面のトリム先の平面</translation>
     </message>
@@ -20985,6 +21376,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Flat faces whose free ends are trimmed, such as flange walls</source>
         <translation>自由端をトリムする平らな面(フランジの壁など)</translation>
+    </message>
+    <message>
+        <source>Select two faces of one sheet.</source>
+        <translation>1枚の板材の2つの面を選択してください。</translation>
     </message>
     <message>
         <source>%1, bend %2</source>
@@ -21839,10 +22234,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>切り取る板金ボディ、またはその面</translation>
     </message>
     <message>
-        <source>How far the cut reaches along the sketch&apos;s normal: All, or a Distance</source>
-        <translation>スケッチの法線方向に切り取る範囲。「すべて」または「距離」</translation>
-    </message>
-    <message>
         <source>On: cuts against the sketch&apos;s normal</source>
         <translation>オン: スケッチの法線と逆方向に切り取る</translation>
     </message>
@@ -21959,10 +22350,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>板材の切り取り</translation>
     </message>
     <message>
-        <source>The flat face the sketch lies on</source>
-        <translation>スケッチがある平らな面</translation>
-    </message>
-    <message>
         <source>Across Bends</source>
         <translation>曲げをまたぐ</translation>
     </message>
@@ -22035,8 +22422,116 @@ Check the internet connection and open the tutorial again.</source>
         <translation>中心点</translation>
     </message>
     <message>
+        <source>only while a 3D sketch is edited</source>
+        <translation>3Dスケッチの編集中のみ</translation>
+    </message>
+    <message>
+        <source>Points and curves of the 3D sketch; a curve&apos;s points go with it</source>
+        <translation>3Dスケッチの点と曲線(曲線上の点は曲線とともに移動します)</translation>
+    </message>
+    <message>
+        <source>No 3D sketch is being edited.</source>
+        <translation>編集中の3Dスケッチはありません。</translation>
+    </message>
+    <message>
+        <source>Mirrored copies of 3D sketch geometry across a plane, kept symmetric</source>
+        <translation>3Dスケッチのジオメトリを平面に対してミラーコピーし、対称を保ちます</translation>
+    </message>
+    <message>
+        <source>A plane or a planar face; none: the sketch plane chosen below</source>
+        <translation>平面または平らな面。なし: 下で選んだスケッチ平面</translation>
+    </message>
+    <message>
+        <source>Sketch Plane</source>
+        <translation>スケッチ平面</translation>
+    </message>
+    <message>
+        <source>The plane of the sketch&apos;s own frame the copies are mirrored across</source>
+        <translation>コピーをミラーする、スケッチ自身のフレームの平面</translation>
+    </message>
+    <message>
+        <source>Copies of 3D sketch geometry along up to three directions</source>
+        <translation>3Dスケッチのジオメトリを最大3方向にコピーします</translation>
+    </message>
+    <message>
+        <source>Direction %1</source>
+        <translation>方向%1</translation>
+    </message>
+    <message>
+        <source>An axis, a straight edge or another sketch&apos;s line; none: the sketch axis chosen below</source>
+        <translation>軸、直線エッジ、または別のスケッチの線。なし: 下で選んだスケッチ軸</translation>
+    </message>
+    <message>
+        <source>Sketch Axis %1</source>
+        <translation>スケッチ軸%1</translation>
+    </message>
+    <message>
+        <source>Quantity %1</source>
+        <translation>数量%1</translation>
+    </message>
+    <message>
+        <source>The instances along the direction, the original included</source>
+        <translation>方向に沿ったインスタンス(元のものを含む)</translation>
+    </message>
+    <message>
+        <source>Distance Type %1</source>
+        <translation>距離タイプ%1</translation>
+    </message>
+    <message>
+        <source>Spacing: copy to copy; Extent: first copy to last</source>
+        <translation>間隔: コピー間の距離; 範囲: 最初のコピーから最後のコピーまで</translation>
+    </message>
+    <message>
+        <source>Spacing %1</source>
+        <translation>間隔%1</translation>
+    </message>
+    <message>
+        <source>Symmetric %1</source>
+        <translation>対称%1</translation>
+    </message>
+    <message>
+        <source>Copies on both sides of the original (an odd quantity)</source>
+        <translation>元の両側へコピー(奇数の数量)</translation>
+    </message>
+    <message>
+        <source>Copies the other way along the direction</source>
+        <translation>方向に沿って逆向きにコピーします</translation>
+    </message>
+    <message>
+        <source>The quantity must be at least 1.</source>
+        <translation>数量は1以上にしてください。</translation>
+    </message>
+    <message>
         <source>The quantity must be at least 2.</source>
         <translation>数量は2以上にしてください。</translation>
+    </message>
+    <message>
+        <source>Copies of 3D sketch geometry around an axis, and again around a second one</source>
+        <translation>3Dスケッチのジオメトリを軸の周りにコピーし、さらに2本目の軸の周りにもコピーします</translation>
+    </message>
+    <message>
+        <source>An axis, an edge, another sketch&apos;s line or a cylinder; none: the sketch axis below</source>
+        <translation>軸、エッジ、別のスケッチの線、または円柱。なし: 下のスケッチ軸</translation>
+    </message>
+    <message>
+        <source>Sketch Axis</source>
+        <translation>スケッチ軸</translation>
+    </message>
+    <message>
+        <source>A second axis the copies turn about again; none: the sketch axis chosen below</source>
+        <translation>コピーをさらに回転させる2本目の軸。なし: 下で選んだスケッチ軸</translation>
+    </message>
+    <message>
+        <source>Sketch Axis 2</source>
+        <translation>スケッチ軸2</translation>
+    </message>
+    <message>
+        <source>The instances about the second axis, the first ones included; 1: none</source>
+        <translation>2本目の軸の周りのインスタンス(最初のものを含む); 1: なし</translation>
+    </message>
+    <message>
+        <source>Copies on both sides about the second axis, the angle centered</source>
+        <translation>2本目の軸の周りで両側にコピー(角度は中央基準)</translation>
     </message>
     <message>
         <source>One Direction: copies along the direction; Symmetric: on both sides (an odd quantity)</source>
@@ -22223,6 +22718,26 @@ Check the internet connection and open the tutorial again.</source>
         <translation>選んだエッジ、面、頂点、曲線、軸、点がそれぞれすぐに投影されます</translation>
     </message>
     <message>
+        <source>Project the Face&apos;s Edges into a Sketch on a Face</source>
+        <translation>面のエッジを面上のスケッチに投影</translation>
+    </message>
+    <message>
+        <source>The next sketch on a planar face starts with the face&apos;s outline; also in Preferences</source>
+        <translation>平面上の次のスケッチは面の輪郭から始まります。環境設定でも設定できます</translation>
+    </message>
+    <message>
+        <source>The type of the next picks and of a new face sketch&apos;s outline; Construction bounds no profile</source>
+        <translation>次の選択と新しい面スケッチの輪郭のタイプ。構築はプロファイルを囲みません</translation>
+    </message>
+    <message>
+        <source>Project: the next picks are construction geometry (X).</source>
+        <translation>投影: 次の選択は構築ジオメトリになります (X)。</translation>
+    </message>
+    <message>
+        <source>Project: the next picks are normal geometry (X).</source>
+        <translation>投影: 次の選択は通常のジオメトリになります (X)。</translation>
+    </message>
+    <message>
         <source>Project with Options…</source>
         <translation>オプション付きで投影…</translation>
     </message>
@@ -22313,6 +22828,38 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>The edge on the curve that takes the place of the gone source; the pointer over a row shows it</source>
         <translation>失われた投影元に代わる曲線のエッジ。行にポインターを合わせると表示されます</translation>
+    </message>
+    <message>
+        <source>Project Sketch Again</source>
+        <translation>スケッチを再投影</translation>
+    </message>
+    <message>
+        <source>Brings a projected earlier sketch up to date, or follows another in its place</source>
+        <translation>投影済みの前のスケッチを最新の状態にするか、代わりに別のスケッチに追従します</translation>
+    </message>
+    <message>
+        <source>Projected Sketch</source>
+        <translation>投影スケッチ</translation>
+    </message>
+    <message>
+        <source>The earlier sketch projected whole into this one</source>
+        <translation>このスケッチに全体を投影した前のスケッチ</translation>
+    </message>
+    <message>
+        <source>Replacement</source>
+        <translation>置き換え先</translation>
+    </message>
+    <message>
+        <source>An earlier sketch to follow instead; empty: the projected sketch as it is now</source>
+        <translation>代わりに追従する前のスケッチ。空欄の場合は現在の投影スケッチ</translation>
+    </message>
+    <message>
+        <source>%1 (%2 of %3)</source>
+        <translation>%1(%3個中%2個目)</translation>
+    </message>
+    <message>
+        <source>This sketch projects no earlier sketch as a whole</source>
+        <translation>このスケッチは、前のスケッチを全体として投影していません</translation>
     </message>
     <message>
         <source>Turns off, or on again, whether projected geometry follows its source</source>
@@ -23699,12 +24246,12 @@ Check the internet connection and open the tutorial again.</source>
         <translation>1つ以上のボディのボディ全体、面、エッジ（任意のコンポーネント）</translation>
     </message>
     <message>
-        <source>Sketch curves round the loop, of one sketch or several, 3D sketches too</source>
-        <translation>単一または複数のスケッチのループを構成する曲線。3Dスケッチも可</translation>
-    </message>
-    <message>
         <source>The surface leaves the curves of planar sketches along their sketch&apos;s plane</source>
         <translation>サーフェスは平面スケッチの曲線からスケッチ平面に沿って伸びます</translation>
+    </message>
+    <message>
+        <source>Sketch curves or curve features inside the loop that the surface runs through, not bounding it</source>
+        <translation>サーフェスが通る、ループの内側のスケッチ曲線または曲線フィーチャー(ループの境界にはなりません)</translation>
     </message>
     <message>
         <source>Boundary Edges</source>
@@ -24007,6 +24554,14 @@ Check the internet connection and open the tutorial again.</source>
         <translation>断面のもう一方の端を結んで、ロフトのねじれを解消します</translation>
     </message>
     <message>
+        <source>A loft has a centerline or rails, not both: remove the rails or clear the centerline.</source>
+        <translation>ロフトに指定できるのは中心線またはレールのどちらか一方です。レールを削除するか、中心線をクリアしてください。</translation>
+    </message>
+    <message>
+        <source>A loft of sketch curves or edges has no centerline: clear the centerline, or select profiles and faces.</source>
+        <translation>スケッチ曲線またはエッジのロフトには中心線を指定できません。中心線をクリアするか、プロファイルと面を選択してください。</translation>
+    </message>
+    <message>
         <source>Join the edges&apos; other ends, to untwist the blend</source>
         <translation>エッジの反対側の端同士をつなぎ、ブレンドのねじれを解消します</translation>
     </message>
@@ -24027,6 +24582,22 @@ Check the internet connection and open the tutorial again.</source>
         <translation>各チェーンの独自の連続性は1行だけで指定します。</translation>
     </message>
     <message>
+        <source>Pick a curve of Curves One Way or Crossing Curves in each Own Continuity row.</source>
+        <translation>「独自の連続性」の各行で、「一方向の曲線」または「交差曲線」の曲線を指定してください。</translation>
+    </message>
+    <message>
+        <source>Give each curve its own continuity in one row only.</source>
+        <translation>各曲線の独自の連続性は1行だけで指定してください。</translation>
+    </message>
+    <message>
+        <source>Pick a face beside the edge, of the edge&apos;s body.</source>
+        <translation>エッジの隣にある、エッジと同じボディの面を指定してください。</translation>
+    </message>
+    <message>
+        <source>Pick the face that the curve meets.</source>
+        <translation>曲線が接する面を指定してください。</translation>
+    </message>
+    <message>
         <source>Boundary Surface</source>
         <translation>境界サーフェス</translation>
     </message>
@@ -24039,16 +24610,16 @@ Check the internet connection and open the tutorial again.</source>
         <translation>境界曲線</translation>
     </message>
     <message>
+        <source>Sketch curves round the loop, 3D sketches too, or whole curve features such as blend curves</source>
+        <translation>ループの周囲のスケッチ曲線(3Dスケッチも可)、またはブレンド曲線などの曲線フィーチャー全体</translation>
+    </message>
+    <message>
         <source>Tangent to Sketch Plane</source>
         <translation>スケッチ平面に接する</translation>
     </message>
     <message>
         <source>Guide Curves</source>
         <translation>ガイド曲線</translation>
-    </message>
-    <message>
-        <source>Sketch curves inside the loop that the surface runs through, without bounding or splitting it</source>
-        <translation>ループ内でサーフェスが通るスケッチ曲線。境界を作らず、面も分割しない</translation>
     </message>
     <message>
         <source>Portions to Keep</source>
@@ -24113,6 +24684,34 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>None, or two or more sketch curves, edges or curve features crossing every curve one way</source>
         <translation>なし、またはすべての曲線を一方向に横切る2本以上のスケッチ曲線、エッジ、曲線フィーチャー</translation>
+    </message>
+    <message>
+        <source>Curve</source>
+        <translation>曲線</translation>
+    </message>
+    <message>
+        <source>The first or the last of Curves One Way or of Crossing Curves</source>
+        <translation>「一方向の曲線」または「交差曲線」の最初または最後の曲線</translation>
+    </message>
+    <message>
+        <source>The face the curve meets: beside an edge, or along a sketch curve or curve feature</source>
+        <translation>曲線が接する面。エッジの隣、またはスケッチ曲線や曲線フィーチャーに沿った面</translation>
+    </message>
+    <message>
+        <source>How the surface meets the face along this curve</source>
+        <translation>この曲線に沿ってサーフェスが面と接する際のつながり方</translation>
+    </message>
+    <message>
+        <source>Add Curve</source>
+        <translation>曲線を追加</translation>
+    </message>
+    <message>
+        <source>Curve %1</source>
+        <translation>曲線%1</translation>
+    </message>
+    <message>
+        <source>Outer curves that meet a face tangent or with curvature</source>
+        <translation>面に接線連続または曲率連続で接する外側の曲線</translation>
     </message>
     <message>
         <source>Select two curves or more one way.</source>
@@ -24243,10 +24842,6 @@ Check the internet connection and open the tutorial again.</source>
         <translation>ビューでスケッチの曲線を指定してください。</translation>
     </message>
     <message>
-        <source>Select one intersection curve or helix curve.</source>
-        <translation>交線またはらせん曲線を1本選択してください。</translation>
-    </message>
-    <message>
         <source>%1.</source>
         <translation>%1.</translation>
     </message>
@@ -24353,6 +24948,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>How far the takeoff reaches: 1 leaves at about the pace the sections are apart (0 to 10)</source>
         <translation>立ち上がりの影響範囲。1では断面の間隔を基準に立ち上がります(0から10)</translation>
+    </message>
+    <message>
+        <source>A closed loft takes no start or end condition: choose Free, or clear Closed.</source>
+        <translation>閉じたロフトには開始条件も終了条件も指定できません。「自由」を選ぶか、「閉じる」をオフにしてください。</translation>
+    </message>
+    <message>
+        <source>A ruled loft takes no start or end condition: choose Free, or clear Ruled.</source>
+        <translation>線織ロフトには開始条件も終了条件も指定できません。「自由」を選ぶか、「線織」をオフにしてください。</translation>
     </message>
     <message>
         <source>Loft</source>
@@ -24483,18 +25086,12 @@ Check the internet connection and open the tutorial again.</source>
         <translation>面上の曲線</translation>
     </message>
     <message>
-        <source>A free curve through points picked on a face, lying on the face</source>
-        <translation>面上で指定した点を通り、面上にある自由曲線</translation>
+        <source>A free curve on one face or several that meet, through points picked on them</source>
+        <translation>1つの面、または接している複数の面の上に、その上で選んだ点を通る自由曲線を作成します</translation>
     </message>
     <message>
-        <source>The face the curve lies on, and the points it runs through, clicked on it</source>
-        <translation>曲線が乗る面と、面上をクリックして指定した通過点</translation>
-    </message>
-    <message numerus="yes">
-        <source>1 face, %n point(s)</source>
-        <translation>
-            <numerusform>1 面、%n 点</numerusform>
-        </translation>
+        <source>One face, or several of one body meeting at edges, the curve lies on; click its points on them</source>
+        <translation>曲線を置く1つの面、またはエッジで接する同一ボディの複数の面。その上で点をクリックしてください</translation>
     </message>
     <message>
         <source>How the start meets another curve: at its end, along it, or with its curvature too</source>
@@ -24539,6 +25136,10 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>Click the face at two points or more where the curve runs.</source>
         <translation>曲線が通る位置で面を2点以上クリックしてください。</translation>
+    </message>
+    <message>
+        <source>Pick faces of one body: the curve lies on faces that meet at edges.</source>
+        <translation>1つのボディの面を選択してください。曲線はエッジで接する面の上に置かれます。</translation>
     </message>
     <message>
         <source>Offset Curve</source>
@@ -26333,6 +26934,34 @@ Check the internet connection and open the tutorial again.</source>
         <translation>有効%1個、無効%2個、未作成%3個</translation>
     </message>
     <message>
+        <source>The bodies only: the part&apos;s feature history was not read.</source>
+        <translation>ボディのみ: 部品のフィーチャー履歴は読み込まれませんでした。</translation>
+    </message>
+    <message>
+        <source>The bodies only: the part&apos;s feature history was not read: %1.</source>
+        <translation>ボディのみ: 部品のフィーチャー履歴は読み込まれませんでした: %1。</translation>
+    </message>
+    <message>
+        <source>%1 %2 of %3</source>
+        <translation>%1 %3個中%2個</translation>
+    </message>
+    <message>
+        <source>The part&apos;s feature history came in, its replay giving the stored bodies.&lt;br&gt;Features read (translated of read): %1.</source>
+        <translation>部品のフィーチャー履歴を取り込み、再生により保存済みのボディが得られました。&lt;br&gt;読み込んだフィーチャー (変換済み/読み込み済み): %1。</translation>
+    </message>
+    <message>
+        <source>The bodies only: the part&apos;s feature history is not used: %1.&lt;br&gt;Features read (translated of read): %2.</source>
+        <translation>ボディのみ: 部品のフィーチャー履歴は使用しません: %1。&lt;br&gt;読み込んだフィーチャー (変換済み/読み込み済み): %2。</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;Not translated:</source>
+        <translation>&lt;br&gt;未変換:</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;&amp;nbsp;&amp;nbsp;and %1 more not translated</source>
+        <translation>&lt;br&gt;&amp;nbsp;&amp;nbsp;ほか%1個が未変換</translation>
+    </message>
+    <message>
         <source>%1 bodies, the shapes FreeCAD stored (the history was not imported).</source>
         <translation>FreeCADに保存された形状から%1個のボディをインポートしました。履歴はインポートしていません。</translation>
     </message>
@@ -26407,10 +27036,6 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (assembly, %2)&lt;br&gt;%3; %4 sub-assemblies, %5 occurrences placed.&lt;br&gt;Checked against the file: %6 of %7 parts&apos; bodies lie within the boxes it stores for them.&lt;br&gt;The parts&apos; bodies only: their feature history is not imported.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt;(アセンブリ、%2)&lt;br&gt;%3。サブアセンブリ%4個、配置したオカレンス%5個。&lt;br&gt;ファイルとの照合: 部品%7個のうち%6個のボディが、ファイルに保存されたボックス内にあります。&lt;br&gt;部品のボディのみ: フィーチャー履歴はインポートされません。</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file, one base feature: %5.&lt;br&gt;The bodies only: the part&apos;s feature history is not imported.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt;(部品、%2、コンフィギュレーション%3)&lt;br&gt;ファイルに保存されたボディ%4個、ベースフィーチャー1個: %5。&lt;br&gt;ボディのみ: 部品のフィーチャー履歴はインポートされません。</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2, view %3, from %4)&lt;br&gt;%5 products: %6.&lt;br&gt;%7 bodies, %8 features, %9 type shapes as components; %10 storey planes, %11 grid axes.&lt;br&gt;Checked against the file: %12 of %13 element volumes agree with its quantities.</source>
@@ -26551,6 +27176,14 @@ Check the internet connection and open the tutorial again.</source>
     <message>
         <source>What comes in:</source>
         <translation>取り込む内容:</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file: %5.&lt;br&gt;%6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;(部品、%2、コンフィギュレーション%3)&lt;br&gt;ファイルに保存されたボディ%4個: %5。&lt;br&gt;%6</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file, one base feature: %5.&lt;br&gt;%6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt;(部品、%2、コンフィギュレーション%3)&lt;br&gt;ファイルに保存されたボディ%4個、ベースフィーチャー1つ: %5。&lt;br&gt;%6</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies. %6</source>
@@ -28484,7 +29117,7 @@ Kept together, the components get: %2</source>
     </message>
     <message>
         <source>Perpendicular</source>
-        <translation>垂直</translation>
+        <translation>直角</translation>
     </message>
     <message>
         <source>%1 not added: %2</source>
@@ -28863,8 +29496,12 @@ Kept together, the components get: %2</source>
         <translation>分断: 曲線をクリックすると、クリック位置の周囲の曲線が交差する位置、または点がある位置で分断します。</translation>
     </message>
     <message>
-        <source>Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or vertex (projected onto the sketch plane), a sketch axis or the origin, or a Fit Point Spline&apos;s handle, then right-click for Driven.</source>
-        <translation>スケッチ寸法: スケッチの線分、円、円弧、点、ボディのエッジや頂点(スケッチ平面に投影)、スケッチ軸、原点、または通過点スプラインのハンドルを指定してください。右クリックで従動寸法に切り替えます。</translation>
+        <source>Arc Length</source>
+        <translation>円弧長</translation>
+    </message>
+    <message>
+        <source>Arc Angle</source>
+        <translation>円弧角度</translation>
     </message>
     <message>
         <source>the body geometry could not be projected</source>
@@ -28889,6 +29526,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>pick a line or a spline handle</source>
         <translation>線分またはスプラインハンドルを指定</translation>
+    </message>
+    <message>
+        <source>it does not take a control polygon segment</source>
+        <translation>制御ポリゴンのセグメントは指定できません</translation>
+    </message>
+    <message>
+        <source>pick a line or a control polygon segment</source>
+        <translation>線または制御ポリゴンのセグメントを指定してください</translation>
     </message>
     <message>
         <source>there is no sketch geometry there</source>
@@ -28923,6 +29568,10 @@ Kept together, the components get: %2</source>
         <translation>スケッチ軸は指定できません</translation>
     </message>
     <message>
+        <source>Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or vertex (projected onto the sketch plane), a sketch axis or the origin, a Fit Point Spline&apos;s handle or a control polygon segment, then right-click for Driven.</source>
+        <translation>スケッチ寸法: スケッチの線、円、円弧、点、またはボディのエッジ、頂点(スケッチ平面に投影)、スケッチの軸または原点、通過点スプラインのハンドル、制御ポリゴンのセグメントを指定し、右クリックで従動にします。</translation>
+    </message>
+    <message>
         <source>pick a point or curve of the sketch too: body edges and vertices stay where the body has them</source>
         <translation>スケッチの点または曲線も指定してください。ボディのエッジと頂点は元の位置にとどまります</translation>
     </message>
@@ -28943,8 +29592,16 @@ Kept together, the components get: %2</source>
         <translation>スプラインが垂直になるのは線分に対してのみです: 線分を選択してください</translation>
     </message>
     <message>
+        <source>%1 added: the midpoints of the two curves coincide.</source>
+        <translation>%1を追加しました。2つの曲線の中点が一致します。</translation>
+    </message>
+    <message>
         <source>%1 added.</source>
         <translation>%1を追加しました。</translation>
+    </message>
+    <message>
+        <source>a point and a line or arc, or two lines or arcs</source>
+        <translation>点と線分または円弧、あるいは2つの線分または円弧</translation>
     </message>
     <message>
         <source>two lines, two circles or arcs, or two spline handles</source>
@@ -29075,10 +29732,6 @@ Kept together, the components get: %2</source>
         <translation>線分または円弧を指定</translation>
     </message>
     <message>
-        <source>pick a point</source>
-        <translation>点を指定</translation>
-    </message>
-    <message>
         <source>pick a curve of the first one&apos;s kind</source>
         <translation>最初の曲線と同じ種類の曲線を指定</translation>
     </message>
@@ -29113,10 +29766,6 @@ Kept together, the components get: %2</source>
     <message>
         <source>a line or a spline handle, or two points or midpoints</source>
         <translation>線分かスプラインハンドル、または点か中点2つ</translation>
-    </message>
-    <message>
-        <source>a point and a line or arc</source>
-        <translation>点と、線分または円弧</translation>
     </message>
     <message>
         <source>an entity</source>
@@ -31297,8 +31946,8 @@ Kept together, the components get: %2</source>
         <translation>MitCadと同じ場所にレンダリング用の実行ファイルがありません</translation>
     </message>
     <message>
-        <source>Rendered frames use the render settings of Render Image</source>
-        <translation>フレームのレンダリングには「画像をレンダリング」の設定を使用します</translation>
+        <source>Rendered, or the view&apos;s style in a rendered view: rendered as Render Image does</source>
+        <translation>レンダリング表示、またはレンダリング表示のビューのスタイル: 「画像をレンダリング」と同じようにレンダリングされます</translation>
     </message>
     <message>
         <source>St&amp;yle:</source>
@@ -31313,8 +31962,8 @@ Kept together, the components get: %2</source>
         <translation>部品を追従</translation>
     </message>
     <message>
-        <source>Follow the parts moves and zooms evenly from the first frame&apos;s fit to the last&apos;s</source>
-        <translation>部品の追従は、最初のフレームのフィットから最後のフレームのフィットまで均等に移動とズームを行います</translation>
+        <source>Follow the parts keeps the moving parts in the frame</source>
+        <translation>部品を追従すると、動く部品がフレーム内に収まります</translation>
     </message>
     <message>
         <source>Framin&amp;g:</source>
@@ -31423,6 +32072,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Could not export the animation at frame %1: %2</source>
         <translation>フレーム %1 でアニメーションをエクスポートできませんでした：%2</translation>
+    </message>
+    <message>
+        <source>Framing the parts…</source>
+        <translation>部品をフレームに合わせています…</translation>
     </message>
     <message>
         <source>Could not follow the parts: no body is shown.</source>
@@ -33645,6 +34298,146 @@ Kept together, the components get: %2</source>
         <source>threads per inch</source>
         <translation>1インチあたりのねじ山数</translation>
     </message>
+    <message>
+        <source>Measured Parameter</source>
+        <translation>測定パラメーター</translation>
+    </message>
+    <message>
+        <source>A value measured in the design, kept in a read-only parameter later features use</source>
+        <translation>デザインで測定した値を、後続のフィーチャーが使う読み取り専用のパラメーターに保持します</translation>
+    </message>
+    <message>
+        <source>What is measured: one pick, or several edges or faces for a total</source>
+        <translation>測定対象: 1つの指定、または合計を求める複数のエッジや面</translation>
+    </message>
+    <message>
+        <source>What the distance or the angle is measured to</source>
+        <translation>距離または角度の測定先</translation>
+    </message>
+    <message>
+        <source>Which value of the picks the parameter keeps</source>
+        <translation>パラメーターが保持する、指定の値</translation>
+    </message>
+    <message>
+        <source>Pick what to measure</source>
+        <translation>測定対象を指定</translation>
+    </message>
+    <message>
+        <source>Pick what the distance or the angle is measured to</source>
+        <translation>距離または角度の測定先を指定</translation>
+    </message>
+    <message>
+        <source>Sketch curves, fixed planes and frames cannot be measured here</source>
+        <translation>スケッチ曲線、固定平面、フレームはここでは測定できません</translation>
+    </message>
+    <message>
+        <source>Make a measured parameter from a value of Measure</source>
+        <translation>測定の値から測定パラメーターを作成します</translation>
+    </message>
+    <message>
+        <source>Parameter %1, read-only</source>
+        <translation>パラメーター%1、読み取り専用</translation>
+    </message>
+    <message>
+        <source>Parameter %1 = %2, read-only</source>
+        <translation>パラメーター%1 = %2、読み取り専用</translation>
+    </message>
+    <message>
+        <source>Make Parameter</source>
+        <translation>パラメーターを作成</translation>
+    </message>
+    <message>
+        <source>Type a name for the parameter.</source>
+        <translation>パラメーターの名前を入力してください。</translation>
+    </message>
+    <message>
+        <source>Make Parameter…</source>
+        <translation>パラメーターを作成…</translation>
+    </message>
+    <message>
+        <source>Fixed Plane tilts faces about a plane; Parting Line drafts them from edges of the body</source>
+        <translation>固定平面は平面を中心に面を傾け、パーティングラインはボディの辺から抜き勾配を付けます</translation>
+    </message>
+    <message>
+        <source>Knurl</source>
+        <translation>ローレット</translation>
+    </message>
+    <message>
+        <source>A knurled grip on the round side of a shaft: straight, diagonal or crossed</source>
+        <translation>軸の丸い側面のローレット加工: 平目、斜め、または交差</translation>
+    </message>
+    <message>
+        <source>Round sides of shafts: cylindrical faces on the outside</source>
+        <translation>軸の丸い側面: 外側の円筒面</translation>
+    </message>
+    <message>
+        <source>The grooves along the axis, winding left or right, or both crossing</source>
+        <translation>軸に沿った溝。左ねじれ、右ねじれ、または両方を交差させる</translation>
+    </message>
+    <message>
+        <source>Across the grooves; the teeth are rounded to close round the face</source>
+        <translation>溝と交差する方向。歯は丸められ、面を一周して閉じる</translation>
+    </message>
+    <message>
+        <source>Custom Pitch</source>
+        <translation>カスタムピッチ</translation>
+    </message>
+    <message>
+        <source>Measured From</source>
+        <translation>測定の起点</translation>
+    </message>
+    <message>
+        <source>The end of the face the offset is measured from</source>
+        <translation>オフセットを測る面の端</translation>
+    </message>
+    <message>
+        <source>Profile %1 is a point the panel cannot pick.</source>
+        <translation>プロファイル%1は、パネルでは指定できない点です。</translation>
+    </message>
+    <message>
+        <source>Section %1 is a point the panel cannot pick.</source>
+        <translation>断面%1は、パネルでは指定できない点です。</translation>
+    </message>
+    <message>
+        <source>Profile %1 is a profile of curves the panel cannot show: its curves are chained differently or keep only portions of curves.</source>
+        <translation>プロファイル%1は、パネルでは表示できない曲線のプロファイルです。曲線のつなぎ方が異なるか、曲線の一部だけが使われています。</translation>
+    </message>
+    <message>
+        <source>Section %1 is a profile of curves, which the panel cannot show.</source>
+        <translation>断面%1は曲線のプロファイルで、パネルでは表示できません。</translation>
+    </message>
+    <message>
+        <source>Section %1 is a chain of edges the panel cannot show.</source>
+        <translation>断面%1は、パネルでは表示できないエッジのチェーンです。</translation>
+    </message>
+    <message>
+        <source>Section %1 holds sketch curves the panel cannot show.</source>
+        <translation>断面%1には、パネルでは表示できないスケッチ曲線が含まれています。</translation>
+    </message>
+    <message>
+        <source>Profile %1 is an input the panel cannot show.</source>
+        <translation>プロファイル%1は、パネルでは表示できない入力です。</translation>
+    </message>
+    <message>
+        <source>Section %1 is an input the panel cannot show.</source>
+        <translation>断面%1は、パネルでは表示できない入力です。</translation>
+    </message>
+    <message>
+        <source>Rail %1 is a path of fixed geometry, which the panel cannot pick.</source>
+        <translation>レール%1は固定ジオメトリのパスで、パネルでは指定できません。</translation>
+    </message>
+    <message>
+        <source>Rail %1 holds curves or edges the panel cannot show.</source>
+        <translation>レール%1には、パネルでは表示できない曲線またはエッジが含まれています。</translation>
+    </message>
+    <message>
+        <source>The centerline is a path of fixed geometry, which the panel cannot pick.</source>
+        <translation>中心線は固定ジオメトリのパスで、パネルでは指定できません。</translation>
+    </message>
+    <message>
+        <source>The centerline holds curves or edges the panel cannot show.</source>
+        <translation>中心線には、パネルでは表示できない曲線またはエッジが含まれています。</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -33787,6 +34580,142 @@ Kept together, the components get: %2</source>
 <context>
     <name>RibbonLabel</name>
     <message>
+        <source>Add Light</source>
+        <translation>光源を追加</translation>
+    </message>
+    <message>
+        <source>3D Roughing</source>
+        <translation>3D粗加工</translation>
+    </message>
+    <message>
+        <source>Turn Roughing</source>
+        <translation>粗旋削</translation>
+    </message>
+    <message>
+        <source>Gear Drive</source>
+        <translation>歯車伝動</translation>
+    </message>
+    <message>
+        <source>Midplane</source>
+        <translation>中間平面</translation>
+    </message>
+    <message>
+        <source>Offset Curve</source>
+        <translation>オフセット曲線</translation>
+    </message>
+    <message>
+        <source>Casework</source>
+        <translation>箱物</translation>
+    </message>
+    <message>
+        <source>Finger Joint</source>
+        <translation>指継ぎ</translation>
+    </message>
+    <message>
+        <source>End Cap</source>
+        <translation>端部キャップ</translation>
+    </message>
+    <message>
+        <source>Cut List</source>
+        <translation>カットリスト</translation>
+    </message>
+    <message>
+        <source>Rotate 90°</source>
+        <translation>90°回転</translation>
+    </message>
+    <message>
+        <source>Base View</source>
+        <translation>ベースビュー</translation>
+    </message>
+    <message>
+        <source>Explode</source>
+        <translation>分解</translation>
+    </message>
+    <message>
+        <source>Revolve</source>
+        <translation>回転</translation>
+    </message>
+    <message>
+        <source>Fix/Unfix</source>
+        <translation>固定/固定解除</translation>
+    </message>
+    <message>
+        <source>Contour</source>
+        <translation>輪郭加工</translation>
+    </message>
+    <message>
+        <source>Patch</source>
+        <translation>パッチ</translation>
+    </message>
+    <message>
+        <source>Timber</source>
+        <translation>木材</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>外観</translation>
+    </message>
+    <message>
+        <source>Rendered</source>
+        <translation>レンダリング</translation>
+    </message>
+    <message>
+        <source>Units</source>
+        <translation>単位</translation>
+    </message>
+    <message>
+        <source>Plates</source>
+        <translation>プレート</translation>
+    </message>
+    <message>
+        <source>Joint</source>
+        <translation>ジョイント</translation>
+    </message>
+    <message>
+        <source>Chamfer</source>
+        <translation>面取り</translation>
+    </message>
+    <message>
+        <source>Coincident</source>
+        <translation>一致</translation>
+    </message>
+    <message>
+        <source>Parallel</source>
+        <translation>平行</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>接線</translation>
+    </message>
+    <message>
+        <source>Connector</source>
+        <translation>接続具</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>反転</translation>
+    </message>
+    <message>
+        <source>Welds</source>
+        <translation>溶接</translation>
+    </message>
+    <message>
+        <source>Save Shot</source>
+        <translation>ショットを保存</translation>
+    </message>
+    <message>
+        <source>Look Through</source>
+        <translation>カメラで見る</translation>
+    </message>
+    <message>
+        <source>Pick Up</source>
+        <translation>外観を取得</translation>
+    </message>
+    <message>
+        <source>Bead</source>
+        <translation>ビード</translation>
+    </message>
+    <message>
         <source>Mount</source>
         <translation>取り付け</translation>
     </message>
@@ -33812,7 +34741,7 @@ Kept together, the components get: %2</source>
     </message>
     <message>
         <source>New Setup</source>
-        <translation>新しいセットアップ</translation>
+        <translation>新セットアップ</translation>
     </message>
     <message>
         <source>Auto Constrain</source>
@@ -33840,7 +34769,7 @@ Kept together, the components get: %2</source>
     </message>
     <message>
         <source>Send to Slicer</source>
-        <translation>スライサーに送信</translation>
+        <translation>スライサーへ</translation>
     </message>
     <message>
         <source>Offset</source>
@@ -34559,6 +35488,74 @@ Kept together, the components get: %2</source>
         <source>Close-up of the points under the pointer</source>
         <translation>ポインター下の点の拡大表示</translation>
     </message>
+    <message>
+        <source>%1: unavailable</source>
+        <translation>%1: 利用できません</translation>
+    </message>
+    <message>
+        <source>%1: unavailable (%2)</source>
+        <translation>%1: 利用できません (%2)</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>質量</translation>
+    </message>
+    <message>
+        <source>no material</source>
+        <translation>材料なし</translation>
+    </message>
+    <message>
+        <source>a body has no material</source>
+        <translation>ボディに材料がありません</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>材料</translation>
+    </message>
+    <message>
+        <source>Mixed</source>
+        <translation>混在</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>なし</translation>
+    </message>
+    <message>
+        <source>Total length</source>
+        <translation>合計長さ</translation>
+    </message>
+    <message>
+        <source>Total length of edges</source>
+        <translation>エッジの合計長さ</translation>
+    </message>
+    <message>
+        <source>Total length of curves</source>
+        <translation>曲線の合計長さ</translation>
+    </message>
+    <message>
+        <source>Total area</source>
+        <translation>合計面積</translation>
+    </message>
+    <message>
+        <source>Total area of faces</source>
+        <translation>面の合計面積</translation>
+    </message>
+    <message>
+        <source>Total area of profiles</source>
+        <translation>プロファイルの合計面積</translation>
+    </message>
+    <message>
+        <source>Total area of bodies</source>
+        <translation>ボディの合計面積</translation>
+    </message>
+    <message>
+        <source>Total volume</source>
+        <translation>合計体積</translation>
+    </message>
+    <message>
+        <source>Total mass</source>
+        <translation>合計質量</translation>
+    </message>
 </context>
 <context>
     <name>SelectionKind</name>
@@ -35092,6 +36089,18 @@ Kept together, the components get: %2</source>
         <translation>スプライン長</translation>
     </message>
     <message>
+        <source>Select a control polygon segment and a line, an arc or circle (its normal) or another segment.</source>
+        <translation>制御ポリゴンのセグメントと、線、円弧または円(その法線)、または別のセグメントを選択してください。</translation>
+    </message>
+    <message>
+        <source>Select a control polygon segment and a line or another segment.</source>
+        <translation>制御ポリゴンのセグメントと、線または別のセグメントを選択してください。</translation>
+    </message>
+    <message>
+        <source>A control polygon segment takes Length, Delta X, Y and Z, Angle, Parallel, Perpendicular, Equal and the axis alignments.</source>
+        <translation>制御ポリゴンのセグメントには、長さ、ΔX・ΔY・ΔZ、角度、平行、直角、等しい、軸との整列を使えます。</translation>
+    </message>
+    <message>
         <source>%1 and %2 are coincident already</source>
         <translation>%1と%2はすでに一致しています</translation>
     </message>
@@ -35170,6 +36179,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Select points attached to a source, or a reference curve with points on it.</source>
         <translation>参照元にアタッチされた点、または点がある参照曲線を選択してください。</translation>
+    </message>
+    <message>
+        <source>Select one control polygon segment: its true length.</source>
+        <translation>制御ポリゴンのセグメントを1つ選択してください: その実長です。</translation>
+    </message>
+    <message>
+        <source>Select one control polygon segment: the signed offset from its first point to its second.</source>
+        <translation>制御ポリゴンのセグメントを1つ選択してください: 始点から終点までの符号付きオフセットです。</translation>
     </message>
     <message>
         <source>Select one line: its true length.</source>
@@ -35356,12 +36373,24 @@ Kept together, the components get: %2</source>
         <translation>法線方向</translation>
     </message>
     <message>
+        <source>Segment axis alignment</source>
+        <translation>セグメントの軸整列</translation>
+    </message>
+    <message>
+        <source>Segment direction alignment</source>
+        <translation>セグメントの方向整列</translation>
+    </message>
+    <message>
         <source>Offset</source>
         <translation>オフセット</translation>
     </message>
     <message>
         <source>In-plane dimension</source>
         <translation>平面内の寸法</translation>
+    </message>
+    <message>
+        <source>Segment Length</source>
+        <translation>セグメントの長さ</translation>
     </message>
     <message>
         <source>Dimension</source>
@@ -35609,7 +36638,7 @@ Kept together, the components get: %2</source>
     </message>
     <message>
         <source>Perpendicular</source>
-        <translation>垂直</translation>
+        <translation>直角</translation>
     </message>
     <message>
         <source>Angle</source>
@@ -36664,6 +37693,13 @@ Kept together, the components get: %2</source>
     </message>
 </context>
 <context>
+    <name>WeldLabel</name>
+    <message>
+        <source>Bead</source>
+        <translation>溶接ビード</translation>
+    </message>
+</context>
+<context>
     <name>WhereUsedDimension</name>
     <message>
         <source>Angle</source>
@@ -36736,6 +37772,14 @@ Kept together, the components get: %2</source>
     <message>
         <source>Radius</source>
         <translation>半径</translation>
+    </message>
+    <message>
+        <source>Segment angle</source>
+        <translation>セグメントの角度</translation>
+    </message>
+    <message>
+        <source>Segment length</source>
+        <translation>セグメントの長さ</translation>
     </message>
     <message>
         <source>Spacing</source>
@@ -36922,7 +37966,7 @@ Kept together, the components get: %2</source>
     </message>
     <message>
         <source>Draft</source>
-        <translation>下書き</translation>
+        <translation>抜き勾配</translation>
     </message>
     <message>
         <source>Draft Angle</source>
@@ -38207,6 +39251,10 @@ Kept together, the components get: %2</source>
         <translation>プロパティを追加</translation>
     </message>
     <message>
+        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
+        <translation>自動: 質量、面積、体積はデザインの小数桁数、その他の値はある桁数だけ表示します</translation>
+    </message>
+    <message>
         <source>Level</source>
         <translation>レベル</translation>
     </message>
@@ -38225,6 +39273,10 @@ Kept together, the components get: %2</source>
     <message>
         <source>Value</source>
         <translation>値</translation>
+    </message>
+    <message>
+        <source>Decimals</source>
+        <translation>小数点以下の桁数</translation>
     </message>
 </context>
 <context>
@@ -40051,6 +41103,14 @@ Kept together, the components get: %2</source>
         <translation>展開形状の図面を作成…</translation>
     </message>
     <message>
+        <source>Project Sketch Again</source>
+        <translation>スケッチを再投影</translation>
+    </message>
+    <message>
+        <source>Keep Screen Size</source>
+        <translation>画面サイズを保持</translation>
+    </message>
+    <message>
         <source>New Point Cloud Deviation</source>
         <translation>点群偏差を作成</translation>
     </message>
@@ -40323,6 +41383,10 @@ Kept together, the components get: %2</source>
         <translation>展開</translation>
     </message>
     <message>
+        <source>Edit Hole Positions</source>
+        <translation>穴の位置を編集</translation>
+    </message>
+    <message>
         <source>Re-attach…</source>
         <translation>再アタッチ…</translation>
     </message>
@@ -40437,6 +41501,22 @@ Kept together, the components get: %2</source>
     <message>
         <source>Component: %1</source>
         <translation>コンポーネント: %1</translation>
+    </message>
+    <message>
+        <source>Set: the first of %1, mounted by a pattern</source>
+        <translation>セット: %1 の最初のもの、パターンで取り付け</translation>
+    </message>
+    <message>
+        <source>Set: the first of %1, %2 apart</source>
+        <translation>セット: %1 の最初のもの、間隔 %2</translation>
+    </message>
+    <message>
+        <source>Set: copy %1 of %2 of %3, mounted by a pattern</source>
+        <translation>セット: %3 の %2 個中 %1 番目のコピー、パターンで取り付け</translation>
+    </message>
+    <message>
+        <source>Set: copy %1 of %2 of %3, %4 apart</source>
+        <translation>セット: %3 の %2 個中 %1 番目のコピー、間隔 %4</translation>
     </message>
     <message>
         <source>Mount setup: %1</source>
@@ -52233,6 +53313,14 @@ Inserts the saved design.</source>
         <translation>印刷ベッド上の配置を計算中</translation>
     </message>
     <message>
+        <source>%1: this face is already set as the print bed face.</source>
+        <translation>%1：この面はすでに印刷ベッド面に設定されています。</translation>
+    </message>
+    <message>
+        <source>%1: this face is now the print bed face.</source>
+        <translation>%1：この面を印刷ベッド面に設定しました。</translation>
+    </message>
+    <message>
         <source>Bed Face</source>
         <translation>ベッド面</translation>
     </message>
@@ -53410,7 +54498,7 @@ Name:</source>
     </message>
     <message>
         <source>Simulate</source>
-        <translation>シミュレーション</translation>
+        <translation>シミュレート</translation>
     </message>
     <message>
         <source>Plays a setup&apos;s toolpaths back with the tool drawn where it is</source>
@@ -55725,6 +56813,10 @@ Name:</source>
         <translation>製造</translation>
     </message>
     <message>
+        <source>Edit Hole Positions</source>
+        <translation>穴の位置を編集</translation>
+    </message>
+    <message>
         <source>Open Cage as Form</source>
         <translation>ケージをフォームとして開く</translation>
     </message>
@@ -55827,6 +56919,10 @@ Name:</source>
     <message>
         <source>Transparent</source>
         <translation>透明</translation>
+    </message>
+    <message>
+        <source>Keep Screen Size</source>
+        <translation>画面サイズを保持</translation>
     </message>
     <message>
         <source>Selectable</source>
@@ -56338,6 +57434,14 @@ Name:</source>
         <translation>先にスケッチを終了してください：%1</translation>
     </message>
     <message>
+        <source>%1: finish what is open first.</source>
+        <translation>%1: 先に現在の操作を終了してください。</translation>
+    </message>
+    <message>
+        <source>%1 is not available in this sketch.</source>
+        <translation>%1はこのスケッチでは使用できません。</translation>
+    </message>
+    <message>
         <source>Command canceled.</source>
         <translation>コマンドをキャンセルしました。</translation>
     </message>
@@ -56412,6 +57516,14 @@ Name:</source>
         <translation>「正対表示」を使うには、先に平面、平らな面、スケッチのいずれかを選択してください。</translation>
     </message>
     <message>
+        <source>Measuring…</source>
+        <translation>計測中…</translation>
+    </message>
+    <message>
+        <source>No totals: more than %1 items are selected</source>
+        <translation>合計なし: 選択項目が%1個を超えています</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;No command&lt;/b&gt;&lt;br&gt;Press S to search for a command, or right-click the selection for the commands that fit it.</source>
         <translation>&lt;b&gt;コマンドなし&lt;/b&gt;&lt;br&gt;Sキーでコマンドを検索できます。選択項目を右クリックすると、その項目に使えるコマンドが表示されます。</translation>
     </message>
@@ -56430,8 +57542,16 @@ Name:</source>
         <translation>計測値を取得できません</translation>
     </message>
     <message>
+        <source>Mass and material unavailable</source>
+        <translation>質量と材料は利用できません</translation>
+    </message>
+    <message>
         <source>Maximum distance: largest nearest-face gap in either direction</source>
         <translation>最大距離：各面から相手の面への最短距離のうち、両方向を通じた最大値</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Between faces&lt;/b&gt;</source>
+        <translation>&lt;b&gt;面間&lt;/b&gt;</translation>
     </message>
     <message>
         <source>&lt;b&gt;Between faces&lt;/b&gt;&lt;br&gt;Measurements unavailable</source>
@@ -59499,6 +60619,18 @@ Delete all the same? Those changes are lost.</source>
         <translation>スケッチをキャンセルし、%1への変更を取り消しました。「やり直し」でその変更を復元できます。</translation>
     </message>
     <message>
+        <source>Brings the canceled sketch work back as Finish Sketch would have left it</source>
+        <translation>キャンセルしたスケッチ作業を、スケッチを終了した場合の状態に戻します</translation>
+    </message>
+    <message>
+        <source>The canceled sketch cannot be brought back here: the design changed after it was canceled.</source>
+        <translation>キャンセルしたスケッチはここでは戻せません: キャンセル後にデザインが変更されました。</translation>
+    </message>
+    <message>
+        <source>Finish the open sketch or command first; Redo then brings back the canceled sketch.</source>
+        <translation>先に開いているスケッチまたはコマンドを終了してください。やり直しでキャンセルしたスケッチが戻ります。</translation>
+    </message>
+    <message>
         <source>Published Parameters</source>
         <translation>公開パラメーター</translation>
     </message>
@@ -60400,6 +61532,62 @@ Delete all the same? Those changes are lost.</source>
     <message>
         <source>Shows the design of the tab on the left</source>
         <translation>左のタブのデザインを表示します</translation>
+    </message>
+    <message>
+        <source>none of its tools applies here</source>
+        <translation>このコンテキストでは使用できるツールがありません</translation>
+    </message>
+    <message>
+        <source>Cycle Lines</source>
+        <translation>線を順に切り替え</translation>
+    </message>
+    <message>
+        <source>Starts the Lines tools in turn, the first one when none runs</source>
+        <translation>線ツールを順に開始します。実行中のツールがなければ最初のツールを開始します</translation>
+    </message>
+    <message>
+        <source>Cycle Rectangles</source>
+        <translation>長方形を順に切り替え</translation>
+    </message>
+    <message>
+        <source>Starts the Rectangles tools in turn, the first one when none runs</source>
+        <translation>長方形ツールを順に開始します。実行中のツールがなければ最初のツールを開始します</translation>
+    </message>
+    <message>
+        <source>Cycle Circles</source>
+        <translation>円を順に切り替え</translation>
+    </message>
+    <message>
+        <source>Starts the Circles tools in turn, the first one when none runs</source>
+        <translation>円ツールを順に開始します。実行中のツールがなければ最初のツールを開始します</translation>
+    </message>
+    <message>
+        <source>Cycle Arcs</source>
+        <translation>円弧を順に切り替え</translation>
+    </message>
+    <message>
+        <source>Starts the Arcs tools in turn, the first one when none runs</source>
+        <translation>円弧ツールを順に開始します。実行中のツールがなければ最初のツールを開始します</translation>
+    </message>
+    <message>
+        <source>only while a line, rectangle, circle or arc tool is on</source>
+        <translation>線、長方形、円、円弧のいずれかのツールの実行中のみ</translation>
+    </message>
+    <message>
+        <source>Next Sketch Tool</source>
+        <translation>次のスケッチツール</translation>
+    </message>
+    <message>
+        <source>Starts the next tool of the family of the tool that runs</source>
+        <translation>実行中のツールと同じグループの次のツールを開始します</translation>
+    </message>
+    <message>
+        <source>Previous Sketch Tool</source>
+        <translation>前のスケッチツール</translation>
+    </message>
+    <message>
+        <source>Starts the previous tool of the family of the tool that runs</source>
+        <translation>実行中のツールと同じグループの前のツールを開始します</translation>
     </message>
 </context>
 <context>
@@ -62647,6 +63835,14 @@ Click for this session&apos;s messages.</source>
         <translation>name = valueで、この入力欄に固有のパラメーターに名前を付けます。</translation>
     </message>
     <message>
+        <source>This is the value&apos;s own parameter: a value cannot use itself.</source>
+        <translation>これは値自身のパラメーターです: 値は自分自身を参照できません。</translation>
+    </message>
+    <message>
+        <source>The design has no such parameter now.</source>
+        <translation>デザインにそのようなパラメーターは現在ありません。</translation>
+    </message>
+    <message>
         <source>Insert Parameter…</source>
         <translation>パラメーターを挿入…</translation>
     </message>
@@ -62872,6 +64068,10 @@ Click for this session&apos;s messages.</source>
         <translation>単位のない数値には「数値」、文字列には「テキスト」を選びます</translation>
     </message>
     <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters tab to put it on the form. A model parameter is moved to User Parameters first.</source>
+        <translation>公開されたパラメーターはまだありません。「ユーザーパラメーター」タブでパラメーターの★をクリックすると、フォームに追加されます。モデルパラメーターは、先にユーザーパラメーターに移動されます。</translation>
+    </message>
+    <message>
         <source>Where Used…</source>
         <translation>使用箇所…</translation>
     </message>
@@ -63006,12 +64206,16 @@ Click for this session&apos;s messages.</source>
         <translation>使用されていないユーザーパラメーターを削除します</translation>
     </message>
     <message>
-        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters or Model Parameters tab to put it on the form.</source>
-        <translation>公開されたパラメーターはまだありません。「ユーザーパラメーター」または「モデルパラメーター」タブでパラメーターの★をクリックすると、フォームに追加されます。</translation>
-    </message>
-    <message>
         <source>&amp;Edit Formula…</source>
         <translation>数式を編集(&amp;E)…</translation>
+    </message>
+    <message>
+        <source>Only user parameters are published: move it to User Parameters first (its context menu)</source>
+        <translation>公開できるのはユーザーパラメーターだけです。先にユーザーパラメーターに移動してください(コンテキストメニュー)</translation>
+    </message>
+    <message>
+        <source>Only user parameters are published</source>
+        <translation>公開できるのはユーザーパラメーターだけです</translation>
     </message>
     <message>
         <source>Uses %1</source>
@@ -63178,6 +64382,16 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>%1: will be refused: %2</source>
         <translation>%1：値が拒否されます：%2</translation>
+    </message>
+    <message>
+        <source>Move %1 to User Parameters</source>
+        <translation>%1をユーザーパラメーターに移動</translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n Parameter(s) to User Parameters</source>
+        <translation>
+            <numerusform>%n個のパラメーターをユーザーパラメーターに移動</numerusform>
+        </translation>
     </message>
     <message>
         <source>User parameters groups User Parameters alone; All parameters groups both tabs</source>
@@ -63705,6 +64919,10 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Each sketch opens with it; the box here changes the open sketch only.</source>
         <translation>各スケッチはこの値で開きます。ここのボックスは開いているスケッチだけを変更します。</translation>
+    </message>
+    <message>
+        <source>The next sketch on a planar face starts with the face&apos;s outline; the box here changes the setting itself.</source>
+        <translation>平面上の次のスケッチは面の輪郭から始まります。ここのチェックボックスで設定そのものを変更します。</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -64267,6 +65485,21 @@ Click for this session&apos;s messages.</source>
     </message>
 </context>
 <context>
+    <name>mitcad::PropertyDecimalsDialog</name>
+    <message>
+        <source>Decimals of %1</source>
+        <translation>%1の小数点以下の桁数</translation>
+    </message>
+    <message>
+        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
+        <translation>自動: 質量、面積、体積はデザインの小数桁数、その他の値はある桁数だけ表示します</translation>
+    </message>
+    <message>
+        <source>Decimals</source>
+        <translation>小数点以下の桁数</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::PropertyFormEditor</name>
     <message>
         <source>Text</source>
@@ -64519,6 +65752,22 @@ Click for this session&apos;s messages.</source>
         <translation>設計から求めた値も含む: 体積、面積、質量、長さ、厚さ</translation>
     </message>
     <message>
+        <source>Decimals</source>
+        <translation>小数点以下の桁数</translation>
+    </message>
+    <message>
+        <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
+        <translation>質量、体積、面積の小数点以下の桁数。図面枠用にデザインと一緒に保存されます</translation>
+    </message>
+    <message>
+        <source>Thousands separator</source>
+        <translation>桁区切り</translation>
+    </message>
+    <message>
+        <source>Group the digits of property values from 1000 up in title blocks and bills of materials</source>
+        <translation>プロパティ値の数字を1000以上で区切って、図面枠と部品表に表示します</translation>
+    </message>
+    <message>
         <source>Property</source>
         <translation>プロパティ</translation>
     </message>
@@ -64595,6 +65844,10 @@ Click for this session&apos;s messages.</source>
         <translation>%1を基にした固有の種類</translation>
     </message>
     <message>
+        <source>Its own decimals: %1</source>
+        <translation>独自の小数点以下の桁数: %1</translation>
+    </message>
+    <message>
         <source>Edit</source>
         <translation>編集</translation>
     </message>
@@ -64665,6 +65918,14 @@ Click for this session&apos;s messages.</source>
     <message>
         <source>Another part of the project has the number %1: give this part another one.</source>
         <translation>プロジェクトの別の部品に番号%1が付いています。この部品には別の番号を付けてください。</translation>
+    </message>
+    <message>
+        <source>Decimals…</source>
+        <translation>小数点以下の桁数…</translation>
+    </message>
+    <message>
+        <source>Only a number or quantity stored on this level has decimals of its own</source>
+        <translation>このレベルに保存された数値または数量だけが独自の小数点以下の桁数を持ちます</translation>
     </message>
 </context>
 <context>
@@ -66602,7 +67863,7 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     </message>
     <message>
         <source>Render All</source>
-        <translation>すべてレンダリング</translation>
+        <translation>全レンダリング</translation>
     </message>
     <message>
         <source>Search appearances</source>
@@ -67161,6 +68422,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>フィードバック</translation>
     </message>
     <message>
+        <source>the design is still being computed; send the report without it, or preview the report again once the computation has ended</source>
+        <translation>デザインはまだ計算中です。レポートをデザインなしで送信するか、計算の終了後にレポートをもう一度プレビューしてください</translation>
+    </message>
+    <message>
         <source>the design cannot be read here</source>
         <translation>このデザインをここでは読み取れません</translation>
     </message>
@@ -67175,6 +68440,18 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>The debug log is %1: drag it into the form to attach it.</source>
         <translation>デバッグログは%1にあります。フォームにドラッグして添付してください。</translation>
+    </message>
+    <message>
+        <source>The imported file is copied to %1, open in your file manager. It is larger than the 25 MB an issue takes: e-mail it to %2 and write its name in the issue.</source>
+        <translation>インポートしたファイルを%1にコピーし、ファイルマネージャーで開きました。課題に添付できる25 MBを超えているため、%2にメールで送り、ファイル名を課題に書いてください。</translation>
+    </message>
+    <message>
+        <source>The imported file is copied to %1, open in your file manager: drag it into the form to attach it, or e-mail it to %2 and write its name in the issue.</source>
+        <translation>インポートしたファイルを%1にコピーし、ファイルマネージャーで開きました。フォームにドラッグして添付するか、%2にメールで送り、ファイル名を課題に書いてください。</translation>
+    </message>
+    <message>
+        <source>Could not copy the imported file: it can no longer be read.</source>
+        <translation>インポートしたファイルをコピーできませんでした。もう読み取れません。</translation>
     </message>
     <message>
         <source>Could not make the design&apos;s zip: %1</source>
@@ -67468,6 +68745,10 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
     <message>
         <source>Copy</source>
         <translation>コピー</translation>
+    </message>
+    <message>
+        <source>Make Parameter…</source>
+        <translation>パラメーターを作成…</translation>
     </message>
 </context>
 <context>
@@ -71860,8 +73141,136 @@ What is not sent within %n second(s) is sent the next time the project opens.</s
         <translation>ビューキューブ(&amp;O):</translation>
     </message>
     <message>
+        <source>Light sources</source>
+        <translation>光源</translation>
+    </message>
+    <message>
+        <source>Preview of the light sources</source>
+        <translation>光源のプレビュー</translation>
+    </message>
+    <message>
+        <source>A sphere and a box lit as the 3D view lights shaded bodies</source>
+        <translation>3Dビューがシェーディングされたボディを照らすのと同じように照らした、球と直方体</translation>
+    </message>
+    <message>
+        <source>Horizontal Angle</source>
+        <translation>水平角度</translation>
+    </message>
+    <message>
+        <source>Vertical Angle</source>
+        <translation>垂直角度</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>色</translation>
+    </message>
+    <message>
+        <source>Intensity</source>
+        <translation>強度</translation>
+    </message>
+    <message>
         <source> %</source>
         <translation> %</translation>
+    </message>
+    <message>
+        <source>Main light</source>
+        <translation>メインライト</translation>
+    </message>
+    <message>
+        <source>Main Light Color</source>
+        <translation>メインライトの色</translation>
+    </message>
+    <message>
+        <source>The strongest light, which shapes the faces</source>
+        <translation>面の見え方を決める、最も強い光</translation>
+    </message>
+    <message>
+        <source>Backlight</source>
+        <translation>バックライト</translation>
+    </message>
+    <message>
+        <source>Backlight Color</source>
+        <translation>バックライトの色</translation>
+    </message>
+    <message>
+        <source>A light from behind the model that brings out its outline and faces turned away</source>
+        <translation>モデルの後ろから当てる光。輪郭と、背を向けた面を際立たせます</translation>
+    </message>
+    <message>
+        <source>Fill light</source>
+        <translation>フィルライト</translation>
+    </message>
+    <message>
+        <source>Fill Light Color</source>
+        <translation>フィルライトの色</translation>
+    </message>
+    <message>
+        <source>A weaker light from the other side that lifts the shadows of the main light</source>
+        <translation>反対側から当てる弱い光。メインライトの影を明るくします</translation>
+    </message>
+    <message>
+        <source>%1, horizontal angle</source>
+        <translation>%1、水平角度</translation>
+    </message>
+    <message>
+        <source>Where the light comes from around the view: 0° from the viewer, positive from the right</source>
+        <translation>ビューの周囲のどこから光が来るか。視点側が0°で、右側が正</translation>
+    </message>
+    <message>
+        <source>%1, vertical angle</source>
+        <translation>%1、垂直角度</translation>
+    </message>
+    <message>
+        <source>How high the light comes from: 0° level with the view, positive from above</source>
+        <translation>光が来る高さ。ビューと同じ高さが0°で、上側が正</translation>
+    </message>
+    <message>
+        <source>%1, color</source>
+        <translation>%1、色</translation>
+    </message>
+    <message>
+        <source>The color of the light</source>
+        <translation>光の色</translation>
+    </message>
+    <message>
+        <source>%1, intensity</source>
+        <translation>%1、強度</translation>
+    </message>
+    <message>
+        <source>How strong the light is; the lights together set how bright the faces are</source>
+        <translation>光の強さ。すべての光の合計で面の明るさが決まります</translation>
+    </message>
+    <message>
+        <source>The color of the light that reaches every face alike</source>
+        <translation>すべての面に同じように届く光の色</translation>
+    </message>
+    <message>
+        <source>Ambient light</source>
+        <translation>環境光</translation>
+    </message>
+    <message>
+        <source>Light that reaches every face alike, so that no face is black</source>
+        <translation>すべての面に同じように届く光。黒くなる面をなくします</translation>
+    </message>
+    <message>
+        <source>Ambient light, color</source>
+        <translation>環境光、色</translation>
+    </message>
+    <message>
+        <source>Ambient light, intensity</source>
+        <translation>環境光、強度</translation>
+    </message>
+    <message>
+        <source>How strong the light that reaches every face is</source>
+        <translation>すべての面に届く光の強さ</translation>
+    </message>
+    <message>
+        <source>Ambient Light Color</source>
+        <translation>環境光の色</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>プレビュー</translation>
     </message>
     <message>
         <source>Anaglyph 3D: how far apart the eyes are; more gives more depth</source>
@@ -72228,6 +73637,7 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
     <message>
         <source>Off</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: none.</extracomment>
         <translation>オフ</translation>
     </message>
     <message>
@@ -72463,6 +73873,38 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>フィーチャーが使用したスケッチを非表示(&amp;H):</translation>
     </message>
     <message>
+        <source>Alt or Shift</source>
+        <translation>AltまたはShift</translation>
+    </message>
+    <message>
+        <source>Alt</source>
+        <translation>Alt</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>The key that pauses Line extensions and Point alignment while a sketch tool draws</source>
+        <translation>スケッチツールで描画中に「線分の延長線」と「点配列」を一時停止するキー</translation>
+    </message>
+    <message>
+        <source>Pause align&amp;ment hints with:</source>
+        <translation>整列ヒントを一時停止するキー(&amp;M):</translation>
+    </message>
+    <message>
+        <source>The color of construction curves in sketches</source>
+        <translation>スケッチ内の構築曲線の色</translation>
+    </message>
+    <message>
+        <source>Construction Curve Color</source>
+        <translation>構築曲線の色</translation>
+    </message>
+    <message>
+        <source>Construction curve color:</source>
+        <translation>構築曲線の色:</translation>
+    </message>
+    <message>
         <source>How wide projected curves are drawn; Thin is as wide as other curves</source>
         <translation>投影曲線を描画する太さ。「薄い」は他の曲線と同じ太さです</translation>
     </message>
@@ -72497,6 +73939,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Show s&amp;ketch points</source>
         <translation>スケッチ点を表示(&amp;T)</translation>
+    </message>
+    <message>
+        <source>Show center points</source>
+        <translation>中心点を表示</translation>
+    </message>
+    <message>
+        <source>With Show points off, also draw circle, arc and ellipse center points; hidden ones still snap</source>
+        <translation>「点を表示」がオフのとき、円、円弧、楕円の中心点も描画; 非表示の点にもスナップ</translation>
     </message>
     <message>
         <source>Show A&amp;utoselect after sketching</source>
@@ -72597,6 +74047,59 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>2x</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: two samples per pixel.</extracomment>
+        <translation>2x</translation>
+    </message>
+    <message>
+        <source>4x</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: four samples per pixel.</extracomment>
+        <translation>4x</translation>
+    </message>
+    <message>
+        <source>8x</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: eight samples per pixel.</extracomment>
+        <translation>8x</translation>
+    </message>
+    <message>
+        <source>Four samples, or none with Intel graphics on Windows</source>
+        <translation>4サンプル(WindowsのIntelグラフィックスでは無効)</translation>
+    </message>
+    <message>
+        <source>Jagged edges, the fastest drawing</source>
+        <translation>エッジがギザギザになりますが、描画は最速です</translation>
+    </message>
+    <message>
+        <source>Set by the environment variable %1</source>
+        <translation>環境変数 %1 で設定されています</translation>
+    </message>
+    <message>
+        <source>Smooths the 3D view&apos;s edges; more samples look smoother but draw slower</source>
+        <translation>3Dビューのエッジを滑らかにします。サンプル数が多いほど滑らかですが、描画は遅くなります</translation>
+    </message>
+    <message>
+        <source>Anti-aliasing:</source>
+        <translation>アンチエイリアス:</translation>
+    </message>
+    <message>
+        <source>Glass</source>
+        <extracomment>The orientation cube&apos;s style: its see-through faces with a sheen.</extracomment>
+        <translation>ガラス</translation>
+    </message>
+    <message>
+        <source>Plain</source>
+        <extracomment>The orientation cube&apos;s style: one solid color with lines along the faces&apos; edges.</extracomment>
+        <translation>プレーン</translation>
+    </message>
+    <message>
+        <source>Glass: see-through faces; Plain: one solid color with lines along the faces&apos; edges</source>
+        <translation>ガラス: 面が透けて見える; プレーン: 面のエッジに沿った線のある単色</translation>
+    </message>
+    <message>
+        <source>Style:</source>
+        <translation>スタイル:</translation>
     </message>
     <message>
         <source>The orientation cube&apos;s size, with its arrows and Home button</source>
@@ -73224,6 +74727,7 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
     <message>
         <source>Auto</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: the usual choice for this computer&apos;s graphics.</extracomment>
         <translation>自動</translation>
     </message>
     <message>
@@ -73243,8 +74747,60 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>警告の位置:</translation>
     </message>
     <message>
+        <source>Lines</source>
+        <translation>行</translation>
+    </message>
+    <message>
+        <source>Which lines the selection card shows of the selected items, and their totals</source>
+        <translation>選択カードに表示する、選択項目の行とその合計</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>コンポーネント</translation>
+    </message>
+    <message>
+        <source>Body</source>
+        <translation>ボディ</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>面積</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>体積</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>質量</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>材料</translation>
+    </message>
+    <message>
+        <source>Totals</source>
+        <translation>合計</translation>
+    </message>
+    <message>
+        <source>Selection card:</source>
+        <translation>選択カード:</translation>
+    </message>
+    <message>
         <source>Origin &amp;planes:</source>
         <translation>原点平面(&amp;P):</translation>
+    </message>
+    <message>
+        <source>The color of the origin planes and construction planes in the view</source>
+        <translation>ビュー内の原点平面と構築平面の色</translation>
+    </message>
+    <message>
+        <source>Plane Color</source>
+        <translation>平面の色</translation>
+    </message>
+    <message>
+        <source>Plane color:</source>
+        <translation>平面の色:</translation>
     </message>
     <message>
         <source>A design with unsaved changes is saved or asked about first, as when MitCad quits.</source>
@@ -75432,6 +76988,22 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>部品表構成で「通常」や「購入品」などを選び、その種類のコンポーネントだけを表示します</translation>
     </message>
     <message>
+        <source>Clear &amp;Filters</source>
+        <translation>フィルターを解除(&amp;F)</translation>
+    </message>
+    <message>
+        <source>Shows every row of the list again</source>
+        <translation>一覧のすべての行をもう一度表示します</translation>
+    </message>
+    <message>
+        <source>Filters the rows by this column: text anywhere in it, * and ? as wildcards</source>
+        <translation>この列で行を絞り込みます。列内のどこかに含まれる文字列で指定でき、*と?はワイルドカードです</translation>
+    </message>
+    <message>
+        <source>Filtered by “%1”</source>
+        <translation>“%1”で絞り込み中</translation>
+    </message>
+    <message>
         <source>Assign &amp;Missing Part Numbers</source>
         <translation>不足している部品番号を割り当て(&amp;M)</translation>
     </message>
@@ -75542,6 +77114,36 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Weld</source>
         <translation>溶接</translation>
+    </message>
+    <message>
+        <source>Shown for the rows under it that match the filters</source>
+        <translation>フィルターに一致する、その下の行について表示されます</translation>
+    </message>
+    <message>
+        <source>Sorted A-Z: a click sorts Z-A</source>
+        <translation>A-Zでソート済み: クリックするとZ-Aでソート</translation>
+    </message>
+    <message>
+        <source>Sorted Z-A: a click shows the list&apos;s own order</source>
+        <translation>Z-Aでソート済み: クリックすると一覧本来の順序で表示</translation>
+    </message>
+    <message>
+        <source>Not sorted: a click sorts A-Z by this column</source>
+        <translation>未ソート: クリックするとこの列でA-Zにソート</translation>
+    </message>
+    <message numerus="yes">
+        <source>Showing %1 of %n row(s)</source>
+        <translation>
+            <numerusform>%n行中%1行を表示</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Shows the rows with this text in the column; * and ? are wildcards</source>
+        <translation>この列にこの文字列を含む行を表示します。*と?はワイルドカードです</translation>
+    </message>
+    <message>
+        <source>Filter %1</source>
+        <translation>%1のフィルター</translation>
     </message>
     <message>
         <source>New Cut Sheet</source>
@@ -76406,6 +78008,18 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>簡易表題欄</translation>
     </message>
     <message>
+        <source>The Sheet&apos;s (%1)</source>
+        <translation>シートの (%1)</translation>
+    </message>
+    <message>
+        <source>The unit of the lengths below on every sheet; The Sheet&apos;s follows the sheet&apos;s Units</source>
+        <translation>以下の長さの単位(すべてのシート共通)。「シートの」はシートの単位に従います</translation>
+    </message>
+    <message>
+        <source>Paper Units</source>
+        <translation>用紙の単位</translation>
+    </message>
+    <message>
         <source>Automatic</source>
         <translation>自動</translation>
     </message>
@@ -76414,16 +78028,8 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>小数点以下の桁数</translation>
     </message>
     <message>
-        <source>The letters&apos; height of the drawing&apos;s dimensions and annotations without their own, mm</source>
-        <translation>高さを個別指定していない寸法と注釈の文字高さ（mm）</translation>
-    </message>
-    <message>
         <source>A text height is a size in millimeters, not %1.</source>
         <translation>文字の高さはmm単位で指定してください。%1は無効です。</translation>
-    </message>
-    <message>
-        <source>A text height is more than 0 and at most 100 mm.</source>
-        <translation>文字の高さは0より大きく、100 mm以下にしてください。</translation>
     </message>
     <message>
         <source>Text Height (mm)</source>
@@ -76576,30 +78182,6 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>中心線の線種</translation>
     </message>
     <message>
-        <source>How much further every end of the center marks and centerlines added by hand reaches, mm</source>
-        <translation>手動で追加したセンターマークと中心線の各端をどれだけ延長するか (mm)</translation>
-    </message>
-    <message>
-        <source>A center line&apos;s extra reach is from -100 to 100 mm.</source>
-        <translation>中心線の追加延長は -100～100 mm です。</translation>
-    </message>
-    <message>
-        <source>Center Line Reach (mm)</source>
-        <translation>中心線の延長 (mm)</translation>
-    </message>
-    <message>
-        <source>How far a section&apos;s letter stands behind its arrow on the cutting line, mm</source>
-        <translation>断面の文字を切断線上で矢印からどれだけ後ろに置くか (mm)</translation>
-    </message>
-    <message>
-        <source>A section letter&apos;s gap is from 0 to 100 mm.</source>
-        <translation>断面文字の間隔は 0～100 mm です。</translation>
-    </message>
-    <message>
-        <source>Section Letter Gap (mm)</source>
-        <translation>断面文字の間隔 (mm)</translation>
-    </message>
-    <message>
         <source>New section views cut only along their line, not across the whole view</source>
         <translation>新しい断面ビューはビュー全体ではなく、線に沿ってのみ切断します</translation>
     </message>
@@ -76614,6 +78196,14 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Show Dimension Drag Box</source>
         <translation>寸法のドラッグ枠を表示</translation>
+    </message>
+    <message>
+        <source>The step of the grid that views and annotations snap to: one of the list or any typed</source>
+        <translation>ビューと注記がスナップするグリッドの間隔: リストの値または入力した任意の値</translation>
+    </message>
+    <message>
+        <source>A drawing&apos;s grid step is from %1 to %2.</source>
+        <translation>図面のグリッド間隔は %1 から %2 までです。</translation>
     </message>
     <message>
         <source>Hidden: it and its annotations are not on the sheet.</source>
@@ -76846,12 +78436,76 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>ビュー%1が最新ではありません: %2</translation>
     </message>
     <message>
+        <source>The letters&apos; height of the drawing&apos;s dimensions and annotations without their own, %1</source>
+        <translation>個別の指定がない図面の寸法と注記の文字の高さ、%1</translation>
+    </message>
+    <message>
+        <source>A text height is a length (%1), not %2.</source>
+        <translation>文字の高さは長さ (%1) で指定します。%2 は使えません。</translation>
+    </message>
+    <message>
+        <source>A text height is more than 0 and at most %1.</source>
+        <translation>文字の高さは 0 より大きく、最大 %1 です。</translation>
+    </message>
+    <message>
+        <source>Text Height (%1)</source>
+        <translation>文字の高さ (%1)</translation>
+    </message>
+    <message>
         <source>Component keeps the view&apos;s orientation when the assembly moves or turns the component</source>
         <translation>アセンブリがコンポーネントを移動または回転しても、コンポーネントはビューの方向を保ちます</translation>
     </message>
     <message>
         <source>Only a single component or subassembly is oriented in its own axes</source>
         <translation>自身の軸で方向を決められるのは、単一のコンポーネントまたはサブアセンブリだけです</translation>
+    </message>
+    <message>
+        <source>How much further every end of the center marks and centerlines added by hand reaches, %1</source>
+        <translation>手で追加した中心マークと中心線の各端がさらに伸びる長さ、%1</translation>
+    </message>
+    <message>
+        <source>A center line&apos;s extra reach is from %1 to %2.</source>
+        <translation>中心線の追加の延長は %1 から %2 です。</translation>
+    </message>
+    <message>
+        <source>Center Line Reach (%1)</source>
+        <translation>中心線の延長 (%1)</translation>
+    </message>
+    <message>
+        <source>How far every extension line stands off the edge, corner or center mark it starts from, %1</source>
+        <translation>各寸法補助線が、始点のエッジ、角、中心マークから離れる距離、%1</translation>
+    </message>
+    <message>
+        <source>An extension line&apos;s gap is from %1 to %2.</source>
+        <translation>寸法補助線の間隔は %1 から %2 です。</translation>
+    </message>
+    <message>
+        <source>Extension Line Gap (%1)</source>
+        <translation>寸法補助線の間隔 (%1)</translation>
+    </message>
+    <message>
+        <source>How far a section&apos;s letter stands behind its arrow on the cutting line, %1</source>
+        <translation>切断線上で断面の文字が矢印の後ろに離れる距離、%1</translation>
+    </message>
+    <message>
+        <source>A section letter&apos;s gap is from %1 to %2.</source>
+        <translation>断面の文字の間隔は %1 から %2 です。</translation>
+    </message>
+    <message>
+        <source>Section Letter Gap (%1)</source>
+        <translation>断面の文字の間隔 (%1)</translation>
+    </message>
+    <message>
+        <source>The letters&apos; height of the views&apos; labels and of the section and detail letters, %1</source>
+        <translation>ビューのラベル、断面と詳細の文字の高さ、%1</translation>
+    </message>
+    <message>
+        <source>A view label&apos;s height is from %1 to %2.</source>
+        <translation>ビューラベルの高さは %1 から %2 です。</translation>
+    </message>
+    <message>
+        <source>View Label Height (%1)</source>
+        <translation>ビューラベルの高さ (%1)</translation>
     </message>
     <message>
         <source>Linked View %1</source>
@@ -76930,6 +78584,34 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>センターマークの端</translation>
     </message>
     <message>
+        <source>Intersection of two edges of %1</source>
+        <translation>%1の2つのエッジの交点</translation>
+    </message>
+    <message>
+        <source>Intersection of two circles of %1</source>
+        <translation>%1の2つの円の交点</translation>
+    </message>
+    <message>
+        <source>Intersection of edge and circle of %1</source>
+        <translation>%1のエッジと円の交点</translation>
+    </message>
+    <message>
+        <source>Intersection of edge of %1 and edge of %2</source>
+        <translation>%1のエッジと%2のエッジの交点</translation>
+    </message>
+    <message>
+        <source>Intersection of edge of %1 and circle of %2</source>
+        <translation>%1のエッジと%2の円の交点</translation>
+    </message>
+    <message>
+        <source>Intersection of circle of %1 and edge of %2</source>
+        <translation>%1の円と%2のエッジの交点</translation>
+    </message>
+    <message>
+        <source>Intersection of circle of %1 and circle of %2</source>
+        <translation>%1の円と%2の円の交点</translation>
+    </message>
+    <message>
         <source>Line of Edge Extension</source>
         <translation>エッジ延長の線</translation>
     </message>
@@ -76998,32 +78680,60 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>小数点記号</translation>
     </message>
     <message>
-        <source>How far every extension line stands off the edge, corner or center mark it starts from, mm</source>
-        <translation>各寸法補助線が、起点となる辺・角・中心マークからどれだけ離れるか、mm</translation>
+        <source>ISO 128</source>
+        <translation>ISO 128</translation>
     </message>
     <message>
-        <source>An extension line&apos;s gap is from 0 to 10 mm.</source>
-        <translation>寸法補助線の間隔は 0～10 mm です。</translation>
+        <source>ASME Y14.2</source>
+        <translation>ASME Y14.2</translation>
     </message>
     <message>
-        <source>Extension Line Gap (mm)</source>
-        <translation>寸法補助線の間隔 (mm)</translation>
+        <source>Custom</source>
+        <translation>カスタム</translation>
     </message>
     <message>
-        <source>The letters&apos; height of the views&apos; labels and of the section and detail letters, mm</source>
-        <translation>ビューのラベルと、断面・詳細の文字の高さ (mm)</translation>
+        <source>The widths of the drawing&apos;s thin, thick and extra thick lines</source>
+        <translation>図面の細線、太線、極太線の線幅</translation>
     </message>
     <message>
-        <source>A view label&apos;s height is from 1.8 to 20 mm.</source>
-        <translation>ビューのラベルの高さは1.8～20 mmです。</translation>
+        <source>Line Widths</source>
+        <translation>線幅</translation>
     </message>
     <message>
-        <source>View Label Height (mm)</source>
-        <translation>ビューのラベルの高さ (mm)</translation>
+        <source>A line&apos;s width is from %1 to %2.</source>
+        <translation>線の幅は%1から%2までです。</translation>
     </message>
     <message>
-        <source>The step of the grid that views and annotations snap to</source>
-        <translation>ビューと注釈がスナップするグリッドの間隔</translation>
+        <source>The width of thin lines: dimensions, hidden edges, center lines, %1</source>
+        <translation>細線の幅: 寸法、隠れエッジ、中心線、%1</translation>
+    </message>
+    <message>
+        <source>Thin Line Width (%1)</source>
+        <translation>細線の幅 (%1)</translation>
+    </message>
+    <message>
+        <source>The width of thick lines: visible edges, %1</source>
+        <translation>太線の幅: 可視エッジ、%1</translation>
+    </message>
+    <message>
+        <source>Thick Line Width (%1)</source>
+        <translation>太線の幅 (%1)</translation>
+    </message>
+    <message>
+        <source>The width of extra thick lines chosen with Edit Line, %1</source>
+        <translation>「線を編集」で選ぶ極太線の幅、%1</translation>
+    </message>
+    <message>
+        <source>Extra Thick Line Width (%1)</source>
+        <translation>極太線の幅 (%1)</translation>
+    </message>
+    <message>
+        <source>Show the blank from the other side of the body&apos;s Seen From</source>
+        <translation>ボディの「見る方向」とは反対側からブランクを表示します</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>反転</translation>
     </message>
     <message>
         <source>New placements are not checked yet: review Shows or use Update from Model.</source>
@@ -77056,6 +78766,54 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Placement</source>
         <translation>配置</translation>
+    </message>
+    <message>
+        <source>Edges</source>
+        <translation>エッジ</translation>
+    </message>
+    <message>
+        <source>Draws the view&apos;s threads by the drawing convention; off, as their edges show them</source>
+        <translation>ビューのねじを図面の慣例どおりに描画。オフ: エッジとして表示</translation>
+    </message>
+    <message>
+        <source>Thread Symbols</source>
+        <translation>ねじ記号</translation>
+    </message>
+    <message>
+        <source>Takes its parent&apos;s breaks across the axis both views share, so that they stay in line</source>
+        <translation>両方のビューが共有する軸方向で親ビューの破断を引き継ぎ、位置をそろえます</translation>
+    </message>
+    <message>
+        <source>Inherit Break</source>
+        <translation>破断を継承</translation>
+    </message>
+    <message>
+        <source>Where the band taken out starts, model millimeters from the view&apos;s origin</source>
+        <translation>取り除く帯の開始位置。ビューの原点からのモデル上のミリメートルで指定します</translation>
+    </message>
+    <message>
+        <source>Where the band taken out ends, model millimeters from the view&apos;s origin</source>
+        <translation>取り除く帯の終了位置。ビューの原点からのモデル上のミリメートルで指定します</translation>
+    </message>
+    <message>
+        <source>A break&apos;s side is a place in millimeters, not %1.</source>
+        <translation>破断の端はミリメートル単位の位置で指定します。%1は使えません。</translation>
+    </message>
+    <message>
+        <source>Break Start (mm)</source>
+        <translation>破断の開始 (mm)</translation>
+    </message>
+    <message>
+        <source>Break End (mm)</source>
+        <translation>破断の終了 (mm)</translation>
+    </message>
+    <message>
+        <source>Break %1 Start (mm)</source>
+        <translation>破断%1の開始 (mm)</translation>
+    </message>
+    <message>
+        <source>Break %1 End (mm)</source>
+        <translation>破断%1の終了 (mm)</translation>
     </message>
     <message>
         <source>Depth Value</source>
@@ -77106,6 +78864,14 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>その部分断面があるビューで境界を描き直します。</translation>
     </message>
     <message>
+        <source>Both sides of the band are at the same place: click the other side elsewhere.</source>
+        <translation>帯の両側が同じ場所にあります。もう一方の側を別の場所でクリックしてください。</translation>
+    </message>
+    <message>
+        <source>The edge is on the middle of the detail: click the edge elsewhere.</source>
+        <translation>エッジが詳細の中央にあります。エッジを別の場所でクリックしてください。</translation>
+    </message>
+    <message>
         <source>Nothing round there: click a circle, an arc or a rounded face.</source>
         <translation>丸いものがありません。円、円弧、または丸みのある面をクリックしてください。</translation>
     </message>
@@ -77142,12 +78908,32 @@ Signing out also signs out the other Codex programs on this computer that use th
         </translation>
     </message>
     <message>
+        <source>Re-attach %1 %2: click the edge, circle or corner for pick %3 of %4 (Enter: keep it, Esc: cancel)</source>
+        <translation>%1 %2を再アタッチ: 指定%3/%4のエッジ、円、またはコーナーをクリックしてください(Enter: そのまま、Esc: キャンセル)</translation>
+    </message>
+    <message>
         <source>Re-attach %1 %2: click the edge, circle or corner it should use (Esc: cancel)</source>
         <translation>%1 %2 を再アタッチ: 使用するエッジ、円、または角をクリックしてください(Escキーでキャンセル)</translation>
     </message>
     <message>
+        <source>Balloon %1 is re-attached; no Bill of Materials lists what it points at.</source>
+        <translation>バルーン%1を再アタッチしました。指す対象を載せた部品表はありません。</translation>
+    </message>
+    <message>
+        <source>Balloon %1 is re-attached and now shows item %2.</source>
+        <translation>バルーン%1を再アタッチしました。現在は項目%2を表示しています。</translation>
+    </message>
+    <message>
         <source>Click on the view the annotation is on.</source>
         <translation>注釈があるビューをクリックしてください。</translation>
+    </message>
+    <message>
+        <source>An angle takes a straight edge or line there: click one of the view.</source>
+        <translation>ここでは角度に直線エッジまたは線が必要です。ビュー上のいずれかをクリックしてください。</translation>
+    </message>
+    <message>
+        <source>It takes a circle, an arc or a rounded face: click one of the view.</source>
+        <translation>円、円弧、または丸みのある面が必要です。ビュー上のいずれかをクリックしてください。</translation>
     </message>
     <message>
         <source>Re-attach…</source>
@@ -77452,6 +79238,62 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Title</source>
         <translation>タイトル</translation>
+    </message>
+    <message>
+        <source>The shown columns in their order on the sheet</source>
+        <translation>表示する列をシート上の順序で並べたもの</translation>
+    </message>
+    <message>
+        <source>Move Up</source>
+        <translation>上へ移動</translation>
+    </message>
+    <message>
+        <source>Move Down</source>
+        <translation>下へ移動</translation>
+    </message>
+    <message>
+        <source>Column Order</source>
+        <translation>列の順序</translation>
+    </message>
+    <message>
+        <source>Empty: the column&apos;s own header</source>
+        <translation>空: 列自身の見出し</translation>
+    </message>
+    <message>
+        <source>Column Header</source>
+        <translation>列の見出し</translation>
+    </message>
+    <message>
+        <source>Auto: as wide as its widest text; with a width its texts wrap</source>
+        <translation>自動: 最も幅の広いテキストの幅。幅を指定するとテキストは折り返されます</translation>
+    </message>
+    <message>
+        <source>Column Width (mm)</source>
+        <translation>列の幅 (mm)</translation>
+    </message>
+    <message>
+        <source>Where the column&apos;s header and cells sit in their cells</source>
+        <translation>列の見出しとセルがセル内で配置される位置</translation>
+    </message>
+    <message>
+        <source>Alignment</source>
+        <translation>配置</translation>
+    </message>
+    <message>
+        <source>A column width is a size in millimeters, not %1.</source>
+        <translation>列の幅はミリメートル単位の大きさで指定します。%1 は使えません。</translation>
+    </message>
+    <message>
+        <source>Auto: as high as its texts; a row of more lines is taller</source>
+        <translation>自動: テキストの高さ。行数の多い行は高くなります</translation>
+    </message>
+    <message>
+        <source>A row height is a size in millimeters, not %1.</source>
+        <translation>行の高さはミリメートル単位の大きさで指定します。%1 は使えません。</translation>
+    </message>
+    <message>
+        <source>Row Height (mm)</source>
+        <translation>行の高さ (mm)</translation>
     </message>
     <message>
         <source>%1 Items Selected</source>
@@ -79725,6 +81567,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>範囲全体(&amp;E)</translation>
     </message>
     <message>
+        <source>The i&amp;mported file</source>
+        <translation>インポートしたファイル(&amp;M)</translation>
+    </message>
+    <message>
         <source>The screenshot came out empty, so it is not attached. Try again, or send the report without it.</source>
         <translation>スクリーンショットが空だったため、添付されていません。もう一度試すか、スクリーンショットなしでレポートを送信してください。</translation>
     </message>
@@ -79827,6 +81673,26 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>The pasted picture; drag on it to crop</source>
         <translation>貼り付けた画像。ドラッグして切り抜き</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation>見つかりません</translation>
+    </message>
+    <message>
+        <source>The file the design was imported from is no longer where it was</source>
+        <translation>デザインのインポート元のファイルが元の場所にありません</translation>
+    </message>
+    <message>
+        <source>The file the design was imported from, as it is, private</source>
+        <translation>デザインのインポート元のファイル。そのままの状態で、非公開</translation>
+    </message>
+    <message>
+        <source>The file the design came from</source>
+        <translation>デザインの元になったファイル</translation>
+    </message>
+    <message>
+        <source>The file the design was imported from, in the design&apos;s zip or beside it</source>
+        <translation>デザインのzipの中またはその隣にある、インポート元のファイル</translation>
     </message>
     <message>
         <source>To MitCad Cloud without an account</source>
@@ -80200,6 +82066,34 @@ Signing out also signs out the other Codex programs on this computer that use th
         <translation>イシューに添付できる上限の25 MBを超えています。%1にメールで送り、ファイル名をイシューに記載してください。</translation>
     </message>
     <message>
+        <source>Imported file (the file the design came from)</source>
+        <translation>インポートしたファイル(デザインの元になったファイル)</translation>
+    </message>
+    <message>
+        <source>Imported file (the file the design came from, to attach or e-mail)</source>
+        <translation>インポートしたファイル(デザインの元になったファイル。添付またはメール送信用)</translation>
+    </message>
+    <message>
+        <source>%1 is no longer where the design was imported from, so it cannot go with the report.</source>
+        <translation>%1がデザインのインポート元にもうないため、レポートに含められません。</translation>
+    </message>
+    <message>
+        <source>%1, %2. It is sent as it is, byte for byte; names in it are not masked.</source>
+        <translation>%1、%2。バイト単位でそのまま送信されます。中の名前はマスクされません。</translation>
+    </message>
+    <message>
+        <source>%1, %2. It goes into the design&apos;s zip as it is; names in it are not masked.</source>
+        <translation>%1、%2。そのままデザインのzipに入ります。中の名前はマスクされません。</translation>
+    </message>
+    <message>
+        <source>%1, %2. Send copies it into a folder and opens it, to attach it to the issue or e-mail it; names in it are not masked.</source>
+        <translation>%1、%2。「送信」がフォルダーにコピーして開くので、課題に添付するかメールで送ってください。中の名前はマスクされません。</translation>
+    </message>
+    <message>
+        <source>The imported file is always private, as the design</source>
+        <translation>インポートしたファイルは、デザインと同じく常に非公開です</translation>
+    </message>
+    <message>
         <source>Session logs</source>
         <translation>セッションログ</translation>
     </message>
@@ -80238,6 +82132,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>%1 keeps reports private.</source>
         <translation>%1はレポートを非公開にしています。</translation>
+    </message>
+    <message>
+        <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. The imported file goes only into a folder Send opens, which you attach or e-mail yourself.</source>
+        <translation>「送信」を押すと、このレポートが入力された状態で%1の課題フォームがブラウザーで開きます。そこでフォームを送信するまで、何も送信されません。課題は公開されます。インポートしたファイルは「送信」が開くフォルダーに入るだけで、添付またはメール送信はご自身で行います。</translation>
     </message>
     <message>
         <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. Your design and its files are never attached.</source>
@@ -81010,6 +82908,10 @@ Signing out also signs out the other Codex programs on this computer that use th
         <source>Pasted: %1.</source>
         <translation>貼り付けました: %1。</translation>
     </message>
+    <message>
+        <source>Control polygon segment of %1</source>
+        <translation>%1 の制御ポリゴンのセグメント</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::sketch::Sketch3dPalette</name>
@@ -81044,10 +82946,6 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Comb the selected curves, else the splines, with their inflection points</source>
         <translation>選択した曲線の曲率コームと変曲点を表示します。選択していない場合はスプラインが対象です</translation>
-    </message>
-    <message>
-        <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
-        <translation>「スケッチ」タブの点、線、円弧、スプラインを空間に描けます。「スケッチフィレット」で線の角を丸められます。一致、接線、等しい、固定、中点、スケッチ寸法や、上の平行、垂直、角度、対称、同心、曲率、平面上などの拘束と寸法を選択項目に適用できます。「線を揃える方向」で線をスケッチまたはデザインの軸のX、Y、Zに沿わせます。ほかの2Dスケッチツールは3Dスケッチでは使えません。点、曲線、接線ハンドルはドラッグして移動できます。</translation>
     </message>
     <message>
         <source>Place points on the XY plane through the anchor</source>
@@ -81362,6 +83260,10 @@ Signing out also signs out the other Codex programs on this computer that use th
     <message>
         <source>Rotate</source>
         <translation>回転</translation>
+    </message>
+    <message>
+        <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); Mirror, Rectangular Pattern and Circular Pattern copy the selection across a plane, along directions or around axes; the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
+        <translation>スケッチタブの点、線、円弧、スプラインは空間内に描画され、「スケッチフィレット」は線の角を丸めます。「一致」、「接線」、「等しい」、「固定」、「中点」、「スケッチ寸法」は選択に適用されます。「線を揃える方向」は線をスケッチまたはデザインのX、Y、Z軸に沿わせます。上の拘束と寸法(「平行」、「直角」、「角度」、「対称」、「同心」、「曲率」、「平面上」など)も使えます。「ミラー」、「矩形パターン」、「円形状パターン」は選択を平面に対して、方向に沿って、または軸の周りにコピーします。その他の2Dスケッチツールは3Dスケッチには適用されません。点、曲線、または接線ハンドルをドラッグすると移動できます。</translation>
     </message>
     <message>
         <source>Type an angle and press Enter to rotate the plane about the manipulator&apos;s %1 axis</source>

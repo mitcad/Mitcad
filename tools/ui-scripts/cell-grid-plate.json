@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A plate of about 700 hexagons for tools/cell-grid-timing.sh (mitcad#4869, after mitcad#4775): Box1 (F1, F1.b0), 320 x 180 x 10 about the origin, its top face F1:top at z 10; Sketch1 (F2) on that face (the model origin projected onto it, x along X) with two field rectangles of 145 x 160, (-150, -80) to (-5, 80) and (5, -80) to (150, 80), and a circle of diameter 40 about (-77, 0) nested in the left one; Sketch2 (F3) on the same face with a keep-out rectangle from (-20, -30) to (20, 30), across both inner edges. Hexagons of size 6 and web 2 fill about 700 cells of it."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-160, -90], "length": 320, "width": 180, "height": 10, "operation": "new_body"}},
+  {"expect": {"body": "F1.b0", "volume": 576000}},
+  {"cmd": "sketch.create", "plane": {"face": "F1:top", "body": "F1.b0"}},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [-150, -80], "width": 145, "height": 160},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [5, -80], "width": 145, "height": 160},
+  {"cmd": "sketch.add_circle", "sketch": "F2", "center": [-77, 0], "diameter": 40},
+  {"cmd": "sketch.create", "plane": {"face": "F1:top", "body": "F1.b0"}},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [-20, -30], "width": 40, "height": 60}
+]

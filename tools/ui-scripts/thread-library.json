@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Thread sizes of one's own in the Thread Library window and the Thread and Hole panels (mitcad#4647, tools/ui-thread-library-test.sh): a shaft of 61 mm, 30 high (Sketch1 F1, Extrude1 F2), which no built-in ISO metric size has, and a block 150 x 150 x 20 beside it (Box1 F3) whose top face takes a tapped hole."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 61},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1}"}],
+    "extent": {"type": "distance", "distance": 30}, "operation": "new_body"}},
+  {"expect": {"feature": "Extrude1", "status": "ok", "body": "F2.b0", "has_face": "F2:side(c1)"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [60, -75],
+    "length": 150, "width": 150, "height": 20, "operation": "new_body"}},
+  {"expect": {"bodies": 2, "body": "F3.b0", "volume": 450000, "has_face": "F3:top"}}
+]

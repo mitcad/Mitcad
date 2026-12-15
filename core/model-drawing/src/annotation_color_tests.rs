@@ -86,6 +86,7 @@ fn sheet(red: Option<AnnotationColor>, blue: Option<AnnotationColor>) -> Sheet {
             laid(2, AnnotationType::Linear, &sides(), None),
             laid(3, AnnotationType::CenterMark, &[hole()], blue),
         ],
+        widths: Default::default(),
     }
 }
 

@@ -27,6 +27,7 @@ fn note_sheet(values: &[&str]) -> Sheet {
         height: 297.0,
         title: "Drawing1".to_owned(),
         groups: vec![group],
+        widths: Default::default(),
     }
 }
 

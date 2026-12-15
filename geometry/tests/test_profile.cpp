@@ -3,7 +3,10 @@
 
 #include <BRep_Tool.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -310,6 +313,70 @@ void test_holes_touching_each_other_at_a_corner() {
   CHECK(near(mass_properties(*extrude_feature(spec)).volume, 28.0));
 }
 
+// mitcad#4691: a region that tapers to a cusp where an arc of 15 touches a
+// circle of 100 from inside (the lobes of a disc's outline, as an imported
+// sketch has them): the arc reaches 2.5e-10 mm past the circle, so the two
+// cross some 1e-4 mm on each side of the vertex where they meet and stay
+// within OCCT's intersection tolerance beside it. The wire is valid with
+// the vertex's tolerance widened to cover that (not beyond 1e-3 mm), and
+// the face has the region's area.
+void test_a_loop_that_tapers_to_a_cusp() {
+  const double big = 100.0;
+  const double small = 15.0 + 2.5e-10;
+  const auto arc = [](const char* name, double x, double y, double radius, double from, double to) {
+    Segment s;
+    s.name = name;
+    s.kind = SegmentKind::Arc;
+    s.center = gp_Pnt2d(x, y);
+    s.radius = radius;
+    s.start_angle = from;
+    s.end_angle = to;
+    return s;
+  };
+  // The arc from its top down to where it touches the circle, the circle
+  // from there up to the arc's top's height, and back along that height.
+  const double top = std::asin(15.0 / big);
+  const Loop loop{{arc("c1[c3,c2]", -85.0, 0.0, small, kPi / 2.0, kPi),
+                   arc("c2[c1,c3]", 0.0, 0.0, big, kPi - top, kPi),
+                   line("c3[c2,c1]", -big * std::cos(top), 15.0, -85.0, small)}};
+  const Region cusp{"r{c1,c2,c3}", {loop}};
+  const ProfileFace profile = make_profile(Frame(), cusp);
+  double widest = 0.0;
+  for (TopExp_Explorer it(profile.face, TopAbs_VERTEX); it.More(); it.Next()) {
+    widest = std::max(widest, BRep_Tool::Tolerance(TopoDS::Vertex(it.Current())));
+  }
+  CHECK(widest > 1e-4 && widest <= 1e-3);
+  // Under the circle between heights 0 and 15, less the rectangle to the
+  // arc's centre and the arc's quarter disc.
+  const auto under = [](double radius, double height) {
+    return (height * std::sqrt(radius * radius - height * height) + radius * radius * std::asin(height / radius)) /
+           2.0;
+  };
+  const double area = under(big, 15.0) - 85.0 * 15.0 - kPi * 15.0 * 15.0 / 4.0;
+  CHECK(near(area_of(cusp), area, 1e-5));
+  ExtrudeFeatureSpec spec;
+  spec.feature = "F2";
+  spec.regions = {cusp};
+  spec.side1.distance = 3.0;
+  CHECK(near(mass_properties(*extrude_feature(spec)).volume, 3.0 * area, 1e-5));
+
+  // A cusp the wire check takes as it is keeps its vertex: a line along
+  // y = 12 that ends where it touches an arc of 12 about the origin
+  // tangentially, the arc round to the x axis, out to 15 and back along
+  // an arc of 15 (a ring's piece that runs into a wall; how wide that
+  // vertex is decides what a join with the wall makes of it).
+  const double rim = kPi - std::asin(12.0 / 15.0);
+  const Loop ring{{line("c4[c7,c5]", 15.0 * std::cos(rim), 12.0, 0.0, 12.0),
+                   arc("c5[c4,c6]", 0.0, 0.0, 12.0, kPi / 2.0, 2.0 * kPi), line("c6[c5,c7]", 12.0, 0.0, 15.0, 0.0),
+                   arc("c7[c6,c4]", 0.0, 0.0, 15.0, rim, 2.0 * kPi)}};
+  const ProfileFace tangent = make_profile(Frame(), Region{"r{c4,c5,c6,c7}", {ring}});
+  double tangent_widest = 0.0;
+  for (TopExp_Explorer it(tangent.face, TopAbs_VERTEX); it.More(); it.Next()) {
+    tangent_widest = std::max(tangent_widest, BRep_Tool::Tolerance(TopoDS::Vertex(it.Current())));
+  }
+  CHECK(tangent_widest < 1e-6);
+}
+
 } // namespace
 
 void profile_tests() {
@@ -323,6 +390,7 @@ void profile_tests() {
   test_segments_meeting_within_the_sketch_tolerance();
   test_invalid_profiles();
   test_a_circle_starts_where_its_rotation_says();
+  test_a_loop_that_tapers_to_a_cusp();
 }
 
 } // namespace test

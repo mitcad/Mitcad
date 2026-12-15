@@ -165,6 +165,10 @@ std::vector<NewFace> new_faces(const std::vector<const Shape*>& before, const Sh
 struct ChangedVolume {
   double volume = 0.0;
   double slack = 0.0;
+  // The largest tolerance of an edge of the faces the change added, mm (0
+  // when it added none): an edge left off its faces, its tolerance widened
+  // to cover the gap (mitcad#4837).
+  double widest = 0.0;
 };
 
 ChangedVolume changed_volume(const std::vector<TopoDS_Shape>& before, const std::vector<TopoDS_Shape>& after);

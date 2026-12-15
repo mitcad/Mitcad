@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Several holes by clicks on one face, kept as a placement sketch (mitcad#4777, GitHub mitcad/Mitcad#1639), the design of tools/ui-hole-placement-sketch-test.sh. All geometry is synthetic. F1: a box 60 x 40 x 20 on XY from the origin (F1.b0), its top face F1:top at z = 20, whose holes the test clicks at (15, 10), (45, 10), (45, 30) and (15, 30)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 60, "width": 40, "height": 20, "operation": "new_body"}},
+  {"expect": {"bodies": 1, "body": "F1.b0", "volume": 48000, "has_face": "F1:top"}}
+]

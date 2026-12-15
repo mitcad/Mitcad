@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: MIT
+# Make Parameter… in Measure while a sub-component is active (mitcad#4787)
+# on tools/ui-scripts/measured-parameter-active.json: Frame (O1) with the
+# box F1 (40 x 20 x 10) and Pin (O1/O2, in Frame) with the box F2
+# (30 x 10 x 10); the root's own box F3. Run by
+# tools/ui-measured-parameter-active-test.sh. From the top:
+#   1. Frame activated; three top edges of its box: Total length 100 mm
+#      made total_length1, added to Frame's timeline as MeasuredParameter1
+#      (F4) with the picks as Frame reads them (no occurrence path); it
+#      holds and follows frame_length (50: 120 mm);
+#   2. an edge of Pin's box, which Frame reaches through Pin: Length 30 mm
+#      made length1 (F5), its pick's path O2 from Frame; it holds and
+#      follows pin_length (35: 35 mm);
+#   3. Edit Feature on MeasuredParameter1 opens its panel with its three
+#      edges; OK keeps the picks as they were;
+#   4. an edge of the root's box, which Frame cannot reach: Make
+#      Parameter… is refused with the reason, nothing is added.
+wait-idle
+model-command '{"cmd":"activate_component","component":"Frame"}'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Three top edges of Frame's box, their Total length as a parameter.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'edge F1[.]b0/E[{]F1:side0[|]F1:top[}] in O1 at ' ctrl
+wait-log '^Measure Selection 1: 1 edge'
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side1[|]F1:top[}] in O1 at ' ctrl
+wait-log '^Measure Selection 1: 2 edges'
+mark
+click-pick 'edge F1[.]b0/E[{]F1:side2[|]F1:top[}] in O1 at ' ctrl
+wait-log '^Measure Selection 1: 3 edges'
+wait-log '^Panel Measure result Selection 1: 3 edges: Total length = 100 mm$'
+wait-idle
+mark
+context-menu-logged '^Panel Measure result 1 Total length at ' 'Make Parameter…'
+wait-log '^Panel Measure result 1 Total length: Make Parameter…$'
+focus-dialog '^Make Parameter$'
+key Return
+focus-main
+wait-log '^Make Parameter: total_length1 = [0-9.e+-]+ mm added as F4$' 60
+wait-idle 60
+key Escape
+expect-log '^Command Measure cancelled$'
+wait-idle
+expect-model-text '{"query":"feature","uid":"F4"}' 'component' '^C1$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.picks.0.occurrence' '^null$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.picks.2.occurrence' '^null$'
+expect-model-parameter total_length1 100 reference
+model-command '{"cmd":"set_parameter","name":"frame_length","value":50}'
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F4"}' 'status' '^ok$'
+expect-model-parameter total_length1 120 reference
+
+# 2. An edge of Pin's box, reached through Pin: its Length as a parameter.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'edge F2[.]b0/E[{]F2:side0[|]F2:top[}] in O1/O2 at '
+wait-log '^Measure Selection 1: 1 edge'
+wait-log '^Panel Measure result .*\bLength = 30 mm'
+wait-idle
+mark
+context-menu-logged '^Panel Measure result 1 Length at ' 'Make Parameter…'
+wait-log '^Panel Measure result 1 Length: Make Parameter…$'
+focus-dialog '^Make Parameter$'
+key Return
+focus-main
+wait-log '^Make Parameter: length1 = [0-9.e+-]+ mm added as F5$' 60
+wait-idle 60
+key Escape
+expect-log '^Command Measure cancelled$'
+wait-idle
+expect-model-text '{"query":"feature","uid":"F5"}' 'component' '^C1$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.picks.0.occurrence' '^O2$'
+expect-model-parameter length1 30 reference
+model-command '{"cmd":"set_parameter","name":"pin_length","value":35}'
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F5"}' 'status' '^ok$'
+expect-model-parameter length1 35 reference
+
+# 3. Edit Feature shows the three edges and keeps them on OK.
+mark
+context-menu-logged '^Timeline MeasuredParameter1 at ' 'Edit Feature'
+wait-log '^Editing F4 with Measured Parameter$' 30
+wait-log '^Measured Parameter Selection 1: 3 edges' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F4$' 60
+wait-idle 30
+expect-no-log '^Panel Measured Parameter error: '
+expect-model-text '{"query":"feature","uid":"F4"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.picks.1.occurrence' '^null$'
+expect-model-parameter total_length1 120 reference
+
+# 4. An edge of the root's box: outside Frame, refused with the reason.
+mark
+command inspect.measure
+expect-log '^Command Measure started'
+click-pick 'edge F3[.]b0/E[{]F3:side0[|]F3:top[}] at '
+wait-log '^Measure Selection 1: 1 edge'
+wait-log '^Panel Measure result .*\bLength = 20 mm'
+wait-idle
+mark
+context-menu-logged '^Panel Measure result 1 Length at ' 'Make Parameter…'
+wait-log '^Panel Measure result 1 Length: Make Parameter…$'
+wait-log '^Make Parameter: refused: A pick lies outside the component that keeps the parameter[.]'
+expect-no-log '^Make Parameter: length2'
+key Escape
+wait-idle
+expect-model-parameter length2 absent

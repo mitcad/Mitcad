@@ -262,7 +262,15 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                         tapers: thread.tapers(),
                         undercut,
                     };
-                    let walls: Vec<FaceName> = (0..def.count())
+                    // A hole on every point of its sketch (mitcad#4777):
+                    // one wall per point.
+                    let count = def.count_with(|sketch| {
+                        match self.feature(sketch).map(|entry| &entry.def) {
+                            Some(FeatureDef::Sketch(def)) => Some(def),
+                            _ => None,
+                        }
+                    });
+                    let walls: Vec<FaceName> = (0..count)
                         .map(|i| hole_face(entry.uid, i, "wall"))
                         .collect();
                     for body in self.bodies() {
@@ -599,6 +607,25 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             };
             thread["internal"] = json!(cylinder.internal);
             thread["radius"] = json!(cylinder.radius);
+            // A tapering thread's diameters where it starts and its gauge
+            // plane (mitcad#4653): a drawing's lines start from those, and
+            // a dimension of them measures the major diameter there.
+            if let Some(taper) = data.taper.filter(|_| of.tapers) {
+                let (start_major, start_minor) = of
+                    .profile
+                    .0
+                    .or_else(|| {
+                        data.taper_start(cylinder.internal)
+                            .map(|(major, minor, _)| (major, minor))
+                    })
+                    .unwrap_or((data.major, data.minor));
+                let (gauge_length, gauge_major) =
+                    gauge_plane(&taper, cylinder.internal, start_major);
+                thread["start_major_diameter"] = json!(start_major);
+                thread["start_minor_diameter"] = json!(start_minor);
+                thread["gauge_length"] = json!(gauge_length);
+                thread["gauge_major_diameter"] = json!(gauge_major);
+            }
             thread["start"] = json!(at(from));
             thread["end"] = json!(at(to));
         }
@@ -668,6 +695,22 @@ fn profile_diameters(of: &ThreadOf<'_>, data: &ThreadData, internal: bool) -> (f
     } else {
         (major - 2.0 * radial, minor - 2.0 * radial)
     }
+}
+
+/// A tapering thread's gauge plane (mitcad#4653): how far from where it
+/// starts it lies and the thread's major diameter there, for a thread whose
+/// major diameter is `start_major` where it starts. It is where the pitch
+/// diameter is the internal thread's at its opening: ISO 7-1's gauge plane
+/// (its major diameter there the size's gauge diameter), NPT's hand-tight
+/// plane (E1). So at an internal thread's opening, where it starts, and
+/// along an external one, which grows from its small end, ISO 7-1's gauge
+/// length or NPT's L1 from there.
+fn gauge_plane(taper: &thread_table::Taper, internal: bool, start_major: f64) -> (f64, f64) {
+    if internal || taper.per_length <= 0.0 {
+        return (0.0, start_major);
+    }
+    let length = ((taper.internal_start - taper.external_start) / taper.per_length).max(0.0);
+    (length, start_major + taper.per_length * length)
 }
 
 /// Whether a modelled thread's crest lies off the face's cylinder (by more

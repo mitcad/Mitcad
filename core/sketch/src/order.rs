@@ -175,8 +175,8 @@ mod tests {
         def.dimensions.push(Dimension::new(
             ConstraintUid(1),
             DimensionKind::Distance {
-                a: EntityUid(2),
-                b: EntityUid(2),
+                a: Ref::Point(EntityUid(2)),
+                b: Ref::Point(EntityUid(2)),
             },
             None,
         ));

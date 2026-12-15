@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: MIT
+# Send Feedback with the imported file (mitcad#4670), an import with
+# errors: the application started with --open of test_exchange's test
+# assembly (--write-iam), one of whose files is missing, so that its
+# Import Report has an error row:
+#   1. The Import Report closed; the window noted the file it came from,
+#      with errors.
+#   2. Send Feedback: The design and The imported file start on.
+#   3. Send puts the file into the design's zip (the wrapper compares it
+#      byte for byte).
+# Run by tools/ui-feedback-imported-test.sh (Linux) and
+# tools/ui-windows-feedback-imported-test.ps1 (Windows).
+wait-log '^Import report verdict: top\.iam: error: ' 300
+focus-dialog '^Import Report$' 30
+key Escape
+wait-idle 30
+focus-main
+expect-ever '^Imported from a \.iam file, errors yes$'
+
+# 2. The form: both on.
+mark
+command help.send_feedback
+focus-dialog '^Send Feedback$'
+wait-log '^Send Feedback: the form shows$'
+expect-ever '^Feedback imported file: \.iam file, on, the import had errors, design on$'
+expect-widget-property feedbackImported visible true
+expect-widget-property feedbackImported checked true
+expect-widget-property feedbackDesign checked true
+focus-widget feedbackSummary
+type Assembly import
+
+# 3. The preview and Send.
+mark
+button '^Preview$'
+focus-dialog '^Review Report$' 30
+wait-log "^Feedback form: kind bug, summary 'Assembly import', .*design on"
+wait-log '^Report section design: Bug-Assembly-import-'
+wait-log '^Report section imported: [0-9]+ bytes$'
+mark
+button '^Send$'
+wait-log "^Report sent: 'Bug: Assembly import'" 60
+wait-log '^Report imported file: in the design zip, \.iam file, [0-9]+ bytes$'
+wait-log '^Report design zip shown: ' 60
+focus-dialog '^Report$' 30
+key Return
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

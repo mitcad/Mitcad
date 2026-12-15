@@ -5,6 +5,7 @@
 #include "../view/MouseGestureGuide.hpp"
 #include "../platform/PrecisionTouchpad.hpp"
 #include "../view/NavigationPreferences.hpp"
+#include "../sketch/SketchPreferences.hpp" // Pause alignment hints with (mitcad#4771)
 #include "GlassCard.hpp"
 #include "MenuBarReveal.hpp"
 
@@ -22,6 +23,7 @@
 #include <QComboBox>
 #include <QMouseEvent>
 #include <QKeyEvent>
+#include <QLineEdit>
 #include <QNativeGestureEvent>
 #include <QMenu>
 #include <QMenuBar>
@@ -30,6 +32,7 @@
 #include <QPushButton>
 #include <QSlider>
 #include <QTabWidget>
+#include <QTouchEvent>
 #include <QWheelEvent>
 #include <QWindow>
 
@@ -80,6 +83,10 @@ void TestDriver::testNavigationControls(const QString& mode) {
     if (!check(editor != nullptr, QStringLiteral("navigation row has no action editor"))) return;
     if (!navigationBindingAllowed(binding) &&
         !check(!editor->isEnabled(), QStringLiteral("reserved selection binding can be edited"))) return;
+    if (binding.input == NavigationInput::ThreeFingerScroll &&
+        QGuiApplication::platformName() == QLatin1String("cocoa") &&
+        !check(!table->isRowHidden(row) && editor->isEnabled(),
+               QStringLiteral("the macOS three-finger scroll row cannot be set"))) return;
     if (binding.input == NavigationInput::MiddleButton && binding.modifiers == Qt::NoModifier) middle = row;
   }
   if (!check(middle >= 0, QStringLiteral("middle-button navigation row is missing"))) return;
@@ -1182,8 +1189,20 @@ void TestDriver::testDeviceScroll() {
 // press (Shift + click is still a click) and a scroll end it; plain moves
 // and the other schemes leave the camera; an Alt drag and a two-finger
 // scroll still navigate in the scheme. Physical input is the checklist's.
-void TestDriver::testPointerMoveNavigation() {
+//
+// `mode` sketch-tool (mitcad#4771, GitHub mitcad/Mitcad#1539): a 2D sketch
+// tool runs (the script started it, and may have clicked its first point):
+// with Pause alignment hints with at Alt or Shift no gesture starts; at Alt,
+// Shift pans and Ctrl + Shift zooms, also with the tool's value field
+// taking the keyboard, while Alt pauses the hints and moves nothing; at
+// Shift, Alt orbits and Shift moves nothing. The tool stays, the setting
+// and the camera are put back.
+void TestDriver::testPointerMoveNavigation(const QString& mode) {
   auto* window = qobject_cast<MainWindow*>(m_main.data());
+  if (!mode.isEmpty() && mode != QLatin1String("sketch-tool")) {
+    fail(m_line, QStringLiteral("expect-pointer-move-navigation takes no argument or sketch-tool"));
+    return;
+  }
   if (!window || window->modelBusy()) {
     fail(m_line, QStringLiteral("pointer move navigation requires an idle document"));
     return;
@@ -1260,6 +1279,133 @@ void TestDriver::testPointerMoveNavigation() {
     return ok;
   };
   const Qt::KeyboardModifiers zoomKeys = Qt::ControlModifier | Qt::ShiftModifier; // Command + Shift on macOS
+
+  if (mode == QLatin1String("sketch-tool")) {
+    // Pause alignment hints with (mitcad#4771) while a 2D sketch tool runs.
+    struct Moved {
+      NavigationAction action = NavigationAction::None; // the gesture the keys started
+      bool moved = false;
+      bool turned = false;
+    };
+    // Three moves with `keys`, then one without, which ends a gesture.
+    const auto moveWith = [state, moveTo, frame, sameCamera, turned, gesture](Qt::KeyboardModifiers keys) {
+      const CameraState before = state->view->camera();
+      moveTo({}, keys);
+      moveTo({30, 15}, keys);
+      Moved result;
+      result.action = gesture();
+      moveTo({60, 30}, keys);
+      frame();
+      const CameraState after = state->view->camera();
+      result.moved = !sameCamera(before, after);
+      result.turned = turned(before, after);
+      moveTo({60, 30}, Qt::NoModifier);
+      frame();
+      return result;
+    };
+    const auto keysName = [zoomKeys](Qt::KeyboardModifiers keys) {
+      return keys == zoomKeys ? QStringLiteral("Ctrl + Shift")
+             : keys == Qt::KeyboardModifiers(Qt::AltModifier) ? QStringLiteral("Alt")
+                                                               : QStringLiteral("Shift");
+    };
+    const auto pauses = [](Qt::KeyboardModifier key) { return sketch::pausesAlignmentHints(key); };
+    const auto originalKey = std::make_shared<sketch::HintPauseKey>(sketch::hintPauseKey());
+    // Alt or Shift, the default: both keys pause the hints and no gesture
+    // starts, as before the setting.
+    queue([state, use, moveWith, keysName, pauses, held, check, zoomKeys] {
+      if (!check(state->view->sketchHintKeyNavigation(),
+                 QStringLiteral("expect-pointer-move-navigation sketch-tool needs a 2D sketch tool running"))) {
+        return;
+      }
+      sketch::saveHintPauseKey(sketch::HintPauseKey::AltOrShift);
+      use(NavigationScheme::PointerMove);
+      if (!check(pauses(Qt::AltModifier) && pauses(Qt::ShiftModifier),
+                 QStringLiteral("with Alt or Shift chosen, Alt and Shift did not both pause the alignment hints"))) {
+        return;
+      }
+      for (const Qt::KeyboardModifiers keys : {Qt::KeyboardModifiers(Qt::ShiftModifier),
+                                               Qt::KeyboardModifiers(Qt::AltModifier), zoomKeys}) {
+        const Moved moved = moveWith(keys);
+        if (!check(moved.action == NavigationAction::None && !moved.moved && held(Aspect_VKeyMouse_NONE),
+                   QStringLiteral("with Alt or Shift chosen, %1 + pointer move moved the view while a sketch tool "
+                                  "ran").arg(keysName(keys)))) {
+          return;
+        }
+      }
+    });
+    // Alt: Shift pans and Ctrl + Shift zooms, also with the tool's value
+    // field taking the keyboard (the Line tool's after its first point);
+    // Alt pauses the hints and moves nothing.
+    auto fieldFocused = std::make_shared<bool>(false);
+    queue([state, use, moveWith, pauses, held, check, zoomKeys, fieldFocused] {
+      sketch::saveHintPauseKey(sketch::HintPauseKey::Alt);
+      use(NavigationScheme::PointerMove);
+      for (QLineEdit* field : state->view->findChildren<QLineEdit*>()) {
+        if (field->isVisible() && field->isEnabled()) {
+          field->setFocus(Qt::OtherFocusReason);
+          *fieldFocused = QApplication::focusWidget() == field;
+          break;
+        }
+      }
+      const QString focused = *fieldFocused ? QStringLiteral(" (its value field taking the keyboard)") : QString();
+      if (!check(pauses(Qt::AltModifier) && !pauses(Qt::ShiftModifier),
+                 QStringLiteral("with Alt chosen, Shift paused the alignment hints or Alt did not"))) {
+        return;
+      }
+      const Moved panned = moveWith(Qt::ShiftModifier);
+      if (!check(panned.action == NavigationAction::Pan && panned.moved && !panned.turned &&
+                     held(Aspect_VKeyMouse_NONE),
+                 QStringLiteral("with Alt chosen, Shift + pointer move did not pan while a sketch tool ran%1: "
+                                "gesture %2").arg(focused).arg(static_cast<int>(panned.action)))) {
+        return;
+      }
+      const Moved paused = moveWith(Qt::AltModifier);
+      if (!check(paused.action == NavigationAction::None && !paused.moved,
+                 QStringLiteral("with Alt chosen, Alt + pointer move moved the view while a sketch tool ran"))) {
+        return;
+      }
+      const Moved zoomed = moveWith(zoomKeys);
+      if (!check(zoomed.action == NavigationAction::Zoom && zoomed.moved,
+                 QStringLiteral("with Alt chosen, Ctrl + Shift + pointer move did not zoom while a sketch tool "
+                                "ran%1").arg(focused))) {
+        return;
+      }
+      check(state->view->sketchHintKeyNavigation(), QStringLiteral("the sketch tool ended during the gestures"));
+    });
+    // Shift: Alt orbits, Shift pauses the hints and moves nothing.
+    queue([state, use, moveWith, pauses, held, check] {
+      sketch::saveHintPauseKey(sketch::HintPauseKey::Shift);
+      use(NavigationScheme::PointerMove);
+      if (!check(!pauses(Qt::AltModifier) && pauses(Qt::ShiftModifier),
+                 QStringLiteral("with Shift chosen, Alt paused the alignment hints or Shift did not"))) {
+        return;
+      }
+      const Moved orbited = moveWith(Qt::AltModifier);
+      if (!check(orbited.action == NavigationAction::Orbit && orbited.turned && held(Aspect_VKeyMouse_NONE),
+                 QStringLiteral("with Shift chosen, Alt + pointer move did not orbit while a sketch tool ran: "
+                                "gesture %1").arg(static_cast<int>(orbited.action)))) {
+        return;
+      }
+      const Moved paused = moveWith(Qt::ShiftModifier);
+      if (!check(paused.action == NavigationAction::None && !paused.moved,
+                 QStringLiteral("with Shift chosen, Shift + pointer move moved the view while a sketch tool ran"))) {
+        return;
+      }
+      check(state->view->sketchHintKeyNavigation(), QStringLiteral("the sketch tool ended during the gestures"));
+    });
+    queue([state, originalKey, fieldFocused] {
+      QObject::disconnect(state->picked);
+      sketch::saveHintPauseKey(*originalKey);
+      state->view->setNavigation(state->original);
+      state->view->setCamera(state->camera);
+      state->view->settleCamera();
+      qInfo().noquote() << QStringLiteral("Pointer move navigation in a sketch tool: Alt or Shift moved nothing; "
+                                          "Alt chosen: Shift panned%1, Ctrl + Shift zoomed, Alt paused the hints; "
+                                          "Shift chosen: Alt orbited, Shift paused the hints")
+                               .arg(*fieldFocused ? QStringLiteral(" with the value field focused") : QString());
+    });
+    return;
+  }
 
   // The other schemes bind no pointer move: every move is the hover.
   for (const auto scheme : {NavigationScheme::MiddlePan, NavigationScheme::Trackpad}) {
@@ -2064,7 +2210,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-navigation-gesture-state", 0, 0, TestDriver::kIdle},
     {"expect-drag-zoom", 0, 0, TestDriver::kIdle},
     {"expect-device-scroll", 0, 0, TestDriver::kIdle},
-    {"expect-pointer-move-navigation", 0, 0, TestDriver::kIdle}, // mitcad#2784
+    {"expect-pointer-move-navigation", 0, 1, TestDriver::kIdle}, // mitcad#2784; sketch-tool: mitcad#4771
     {"view-navigation", 1, 1, TestDriver::kIdle},
     {"expect-navigation-controls", 1, 1, TestDriver::kIdle},
     // The visible Navigation page's tab by its title (mitcad#2678).
@@ -2078,6 +2224,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A Windows precision touchpad's three-finger slide from its reports
     // (mitcad#3624).
     {"expect-touchpad-three-finger-navigation", 0, 0, TestDriver::kIdle},
+    {"expect-macos-three-finger-navigation", 0, 0, TestDriver::kIdle}, // mitcad#3622
     // The left and the right button together (mitcad#3864).
     {"expect-left-right-navigation", 0, 0, TestDriver::kIdle},
     // The orientation cube's Pan and Zoom controls, and the default
@@ -2103,7 +2250,7 @@ void TestDriver::runNavigationStep(const QString& name, const QStringList& a, in
   } else if (name == QLatin1String("expect-navigation-gesture-state")) {
     testNavigationGestureState();
   } else if (name == QLatin1String("expect-pointer-move-navigation")) {
-    testPointerMoveNavigation();
+    testPointerMoveNavigation(a.value(0));
   } else if (name == QLatin1String("view-navigation")) {
     setViewNavigation(a.at(0));
   } else if (name == QLatin1String("expect-middle-right-navigation")) {
@@ -2140,6 +2287,8 @@ void TestDriver::runNavigationStep(const QString& name, const QStringList& a, in
     testThreeFingerNavigation(); // mitcad#3398
   } else if (name == QLatin1String("expect-touchpad-three-finger-navigation")) {
     testTouchpadThreeFingerNavigation(); // mitcad#3624
+  } else if (name == QLatin1String("expect-macos-three-finger-navigation")) {
+    testTouchpadThreeFingerNavigation(true);
   } else if (name == QLatin1String("expect-left-right-navigation")) {
     testLeftRightNavigation(); // mitcad#3864
   } else if (name == QLatin1String("expect-cube-navigate-controls")) {
@@ -2302,9 +2451,9 @@ void TestDriver::testThreeFingerNavigation() {
 // holds the view's drag and orbits, and a finger lifting lets the drag up;
 // two fingers sliding and three resting fingers' jitter leave the camera,
 // and so does a slide while the row is unassigned. Application events, a
-// frame after each scan; the decoding is plain C++, so every platform runs
-// it.
-void TestDriver::testTouchpadThreeFingerNavigation() {
+// frame after each scan. The macOS fixture delivers Qt's raw touchpad
+// contacts to the widget instead (mitcad#3622), including cancellation.
+void TestDriver::testTouchpadThreeFingerNavigation(bool rawMacContacts) {
   auto* window = qobject_cast<MainWindow*>(m_main.data());
   if (!window || window->modelBusy()) {
     fail(m_line, QStringLiteral("touchpad three-finger navigation requires an idle document"));
@@ -2319,6 +2468,7 @@ void TestDriver::testTouchpadThreeFingerNavigation() {
     TouchpadFrameAssembler frames;
     ThreeFingerTracker tracker;
     quint64 stamp = 0;
+    bool macSequence = false;
   };
   auto state = std::make_shared<State>();
   state->view = &window->viewer();
@@ -2345,6 +2495,7 @@ void TestDriver::testTouchpadThreeFingerNavigation() {
     state->before = state->view->camera();
     state->frames.reset();
     state->tracker.reset();
+    state->macSequence = false;
   };
   const auto finger = [](int id, double x, double y, bool tip) {
     TouchpadContact contact;
@@ -2360,8 +2511,36 @@ void TestDriver::testTouchpadThreeFingerNavigation() {
     return std::vector<TouchpadContact>{finger(11, 20.0 + dx, 30.0 + dy, true), finger(12, 35.0 + dx, 28.0 + dy, true),
                                         finger(13, 50.0 + dx, 31.0 + dy, thirdDown)};
   };
-  // One scan of `contacts` in reports of two slots, a frame after it.
-  const auto scan = [state, finger](const std::vector<TouchpadContact>& contacts) {
+  const auto macTouch = [state](QEvent::Type type, const std::vector<TouchpadContact>& contacts) {
+    static const QPointingDevice trackpad(QStringLiteral("Test trackpad"), -1, QInputDevice::DeviceType::TouchPad,
+                                         QPointingDevice::PointerType::Finger,
+                                         QInputDevice::Capability::Position | QInputDevice::Capability::MouseEmulation,
+                                         5, 0);
+    QList<QEventPoint> points;
+    const QPointF origin = state->view->mapToGlobal(state->at);
+    constexpr double pointsPerMillimeter = 72.0 / 25.4;
+    for (const auto& contact : contacts) {
+      const auto phase = !contact.tip ? QEventPoint::State::Released
+                         : type == QEvent::TouchBegin ? QEventPoint::State::Pressed
+                                                     : QEventPoint::State::Updated;
+      const QPointF delta = QPointF(contact.x - 20.0, contact.y - 30.0) * pointsPerMillimeter;
+      points.emplace_back(contact.id, phase, state->at + delta, origin + delta);
+    }
+    QTouchEvent event(type, &trackpad, Qt::NoModifier, points);
+    event.setTimestamp(++state->stamp);
+    QCoreApplication::sendEvent(state->view, &event);
+  };
+  // A scan of contacts as Cocoa touch points or reports of two slots, then
+  // render the motion that the event queued.
+  const auto scan = [state, finger, rawMacContacts, macTouch](const std::vector<TouchpadContact>& contacts) {
+    if (rawMacContacts) {
+      const QEvent::Type type = contacts.empty() ? QEvent::TouchEnd
+                                : state->macSequence ? QEvent::TouchUpdate : QEvent::TouchBegin;
+      macTouch(type, contacts);
+      state->macSequence = !contacts.empty();
+      state->view->grabFramebuffer();
+      return;
+    }
     std::size_t first = 0;
     do {
       TouchpadReport report;
@@ -2407,19 +2586,27 @@ void TestDriver::testTouchpadThreeFingerNavigation() {
     scan({});
   });
   // Two fingers sliding and three resting fingers' jitter: the camera stays.
-  queue([state, use, finger, three, scan, sameCamera, held, check] {
+  queue([state, use, finger, three, scan, sameCamera, held, check, rawMacContacts] {
     use(NavigationAction::Orbit);
     for (int step = 0; step <= 8; ++step) {
       scan({finger(11, 20.0 + 2.0 * step, 30.0, true), finger(12, 35.0 + 2.0 * step, 28.0, true)});
     }
     scan({});
+    if (rawMacContacts) {
+      for (int step = 0; step <= 8; ++step) {
+        auto four = three(2.0 * step, 0.8 * step, true);
+        four.push_back(finger(14, 65.0 + 2.0 * step, 33.0 + 0.8 * step, true));
+        scan(four);
+      }
+      scan({});
+    }
     for (int step = 0; step < 12; ++step) {
       const double shake = step % 2 == 0 ? 0.4 : -0.4;
       scan(three(shake, -shake, true));
     }
     scan({});
     check(sameCamera(state->before, state->view->camera()) && held(Aspect_VKeyMouse_NONE),
-          QStringLiteral("two fingers or resting fingers' jitter on the touchpad moved the view"));
+          QStringLiteral("a different finger count or resting fingers' jitter on the touchpad moved the view"));
   });
   // Unassigned: the slide leaves the camera.
   queue([state, use, three, scan, sameCamera, held, check] {
@@ -2431,12 +2618,36 @@ void TestDriver::testTouchpadThreeFingerNavigation() {
     check(sameCamera(state->before, state->view->camera()) && held(Aspect_VKeyMouse_NONE),
           QStringLiteral("an unassigned touchpad three-finger slide moved the view"));
   });
-  queue([state] {
+  if (rawMacContacts) {
+    queue([state, use, three, scan, macTouch, sameCamera, held, check] {
+      use(NavigationAction::Orbit);
+      for (int step = 0; step <= 4; ++step) {
+        scan(three(2.0 * step, 0.8 * step, true));
+      }
+      if (!check(held(Aspect_VKeyMouse_LeftButton),
+                 QStringLiteral("raw macOS contacts did not begin an orbit before cancellation"))) return;
+      macTouch(QEvent::TouchCancel, {});
+      state->view->grabFramebuffer();
+      const CameraState cancelled = state->view->camera();
+      // These contacts are from the cancelled sequence, so they cannot
+      // restart the drag without a new TouchBegin.
+      scan(three(24.0, 8.0, true));
+      scan({});
+      check(held(Aspect_VKeyMouse_NONE) && sameCamera(cancelled, state->view->camera()),
+            QStringLiteral("cancelled raw macOS contacts left or restarted the drag"));
+    });
+  }
+  queue([state, rawMacContacts] {
     state->view->setNavigation(state->original);
     state->view->setCamera(state->camera);
     state->view->settleCamera();
-    qInfo() << "Touchpad three-finger navigation: decoded reports orbited with Orbit bound and let the drag up as "
-               "a finger lifted; two fingers, resting fingers' jitter and the unassigned row left the camera";
+    if (rawMacContacts) {
+      qInfo() << "macOS three-finger navigation: raw contacts orbited, lifted or cancelled cleanly; "
+                 "other finger counts, jitter and the unassigned row left the camera";
+    } else {
+      qInfo() << "Touchpad three-finger navigation: decoded reports orbited with Orbit bound and let the drag up as "
+                 "a finger lifted; two fingers, resting fingers' jitter and the unassigned row left the camera";
+    }
   });
 }
 

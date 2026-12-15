@@ -44,7 +44,10 @@ fn moved_across() -> (SketchDef, SketchDef, EntityUid, Parameters) {
     });
     edit.add_constraint(ConstraintKind::Horizontal { line: drawn });
     edit.add_dimension(
-        DimensionKind::Distance { a: start, b: point },
+        DimensionKind::Distance {
+            a: crate::Ref::Point(start),
+            b: crate::Ref::Point(point),
+        },
         Some(&ValueInput::Number(0.2)),
         false,
         None,

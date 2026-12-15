@@ -10,12 +10,21 @@
 #      way (fractions 1, 0.43, 0), frame 24 the design exploded (all 1).
 #   2. Explode1 rendered, the camera turning 90 degrees about Z and the
 #      framing following the parts: 3 s at 2 fps are 6 frames of 160 x 120,
-#      each turned 18 degrees on, the target and the height going from the
-#      first frame's fit to the last frame's by the same amounts each frame,
-#      the scene written again from each frame's pose.
+#      each turned 18 degrees on, the bodies fitted at both ends and at the
+#      two step ends between (frames 2.67 and 4.33), every frame holding its
+#      posed parts (mitcad#4581), the scene written again from each frame's
+#      pose.
 #   3. Swing in the view's style: steps 0 to 20 in 21 frames, the first at
 #      step 0 (Joint1 at 0), the last at step 20 (Joint1 at 90 degrees).
 #   4. Swing rendered in 5 frames: steps 0, 5, 10, 15 and 20.
+#   5. Out and back (mitcad#4581, GitHub mitcad/Mitcad#1591): Explode2 in
+#      the view's style, in perspective, in a tall frame, the camera still,
+#      following the parts: 16 frames, fitted at both ends (one fit, the knob
+#      down) and where the knob is highest (1 s, frame 8.50); every frame
+#      holds the parts, the frames on the way up the same move apart, and
+#      the frames around the top higher than the ends.
+#   6. Swing2 (out and back) rendered, turning 90 degrees, following the
+#      parts: 11 frames fitted at both ends, every frame holding the parts.
 # After each export the design is shown as it was and its revision and
 # unmodified state are the ones it had before.
 # The harness chooses what is saved, by what the machine has:
@@ -37,7 +46,7 @@ mark
 command view.export_turntable
 focus-dialog '^Export Turntable$'
 wait-log '^Turntable dialog opened: '
-wait-log '^Turntable dialog animate: [a-z]+, 1 exploded view[(]s[)], 1 motion stud[(]ies[)]$'
+wait-log '^Turntable dialog animate: [a-z]+, 2 exploded view[(]s[)], 2 motion stud[(]ies[)]$'
 qt-choice turntableOutput "${TURNTABLE_OUTPUT}"
 qt-choice turntableAnimate 'Exploded View'
 qt-choice turntableContent 'Explode1'
@@ -118,25 +127,24 @@ wait-log '^Turntable started: 6 frames of 90 deg about z through .*, step 18[.]0
 wait-log '^Turntable animation: design revision [0-9]+, unmodified, before the export$'
 capture before '^Turntable animation: design revision ([0-9]+), unmodified, before the export$'
 wait-log '^Turntable render scene: written at each frame, worker '
-wait-log '^Turntable framing: follow the parts, target [(][-0-9., ]+[)] to [(][-0-9., ]+[)], height [0-9.]+ to [0-9.]+ mm$' 60
+wait-log '^Turntable framing fit at frame 2[.]67, 1[.]00 s: target [(][-0-9., ]+[)], height [0-9.]+ mm$' 60
+wait-log '^Turntable framing fit at frame 4[.]33, 2[.]00 s: target [(][-0-9., ]+[)], height [0-9.]+ mm$' 60
+wait-log '^Turntable framing: follow the parts, 4 fits, target [(][-0-9., ]+[)] to [(][-0-9., ]+[)], height [0-9.]+ to [0-9.]+ mm, enlarged at (no frame|[0-9]+ of 6 frames [(]frames [0-9]+ to [0-9]+[)] by up to [0-9.]+ mm)$' 60
 wait-log '^Turntable render scene of frame 1: 3 bodies$' 60
-wait-log '^Turntable frame 1 of 6: explode Explode1 at 0[.]00 s, target [(][-0-9., ]+[)], height [0-9.]+ mm$' 120
+wait-log '^Turntable frame 1 of 6: explode Explode1 at 0[.]00 s, target [(][-0-9., ]+[)], height [0-9.]+ mm, fit [0-9.]+ mm, enlarged by [0-9.]+ mm, parts [0-9.]+ % of the frame$' 120
 # Each rendered frame goes on once its worker has exited (mitcad#4556,
 # GitHub mitcad/Mitcad#1588: the next frame's job file in the same folder).
 wait-log '^Turntable frame 1 of 6: render worker exited [0-9]+ ms after its image$' 120
 wait-log '^Turntable frame 2 of 6: render job written, worker started$' 120
-wait-log '^Turntable frame 2 of 6: explode Explode1 at 0[.]60 s, target .*, moved [0-9.]+ mm, height -?[0-9.]+ mm$' 120
+wait-log '^Turntable frame 2 of 6: explode Explode1 at 0[.]60 s, target .*, parts [0-9.]+ % of the frame, moved [0-9.]+ mm, height change -?[0-9.]+ mm$' 120
 wait-log '^Turntable frame 2 of 6: render worker exited [0-9]+ ms after its image$' 120
 wait-log '^Turntable frame 6 of 6: camera direction [(][-0-9., ]+[)], step 18[.]00 deg$' 300
-wait-log '^Turntable frame 6 of 6: explode Explode1 at 3[.]00 s, target .*, moved [0-9.]+ mm, height -?[0-9.]+ mm$' 300
+wait-log '^Turntable frame 6 of 6: explode Explode1 at 3[.]00 s, target .*, parts [0-9.]+ % of the frame, moved [0-9.]+ mm, height change -?[0-9.]+ mm$' 300
 wait-log '^Turntable frame 6 of 6: render worker exited [0-9]+ ms after its image$' 120
 expect-no-log '^Turntable frame [0-9]+ of 6: camera direction [(][-0-9., ]+[)], step (?!-$)(?!18[.]00 deg$)'
-capture moved2 '^Turntable frame 2 of 6: explode Explode1 at .*, moved ([0-9.]+) mm, height -?[0-9.]+ mm$'
-capture moved6 '^Turntable frame 6 of 6: explode Explode1 at .*, moved ([0-9.]+) mm, height -?[0-9.]+ mm$'
-capture grown2 '^Turntable frame 2 of 6: explode Explode1 at .*, moved [0-9.]+ mm, height (-?[0-9.]+) mm$'
-capture grown6 '^Turntable frame 6 of 6: explode Explode1 at .*, moved [0-9.]+ mm, height (-?[0-9.]+) mm$'
-expect-near ${moved6} ${moved2} 0 0.002
-expect-near ${grown6} ${grown2} 0 0.002
+# Every frame holds its posed parts: they fill at most 1 / (1 + 2 margin)
+# of it (90.9 %), whatever the frame's place between the fits.
+expect-no-log '^Turntable frame [0-9]+ of 6: explode .*, parts (9[1-9]|[1-9][0-9][0-9]+)[.][0-9] % of the frame'
 wait-log '^Turntable frames saved .*explode-rendered-frames: 6 frames, 160 x 120$'
 expect-files ${MITCAD_TEST_WORK}/explode-rendered-frames 'frame-*.png' 6
 wait-log '^Turntable done: 6 frames' 180
@@ -237,4 +245,123 @@ capture after '^Turntable animation: design revision ([0-9]+), unmodified, after
 expect-near ${after} ${before} 0 0
 expect-no-log '^Turntable failed'
 expect-no-log '^Turntable video differs'
+wait-idle
+
+# 5. Explode2 out and back in perspective, a tall frame, following the parts
+#    (mitcad#4581): both ends have one fit, the knob's top at 1 s needs more.
+mark
+command view.perspective
+wait-log '^Camera perspective$'
+command view.iso
+command view.fit
+wait-idle
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: '
+qt-choice turntableOutput "${TURNTABLE_OUTPUT}"
+qt-choice turntableAnimate 'Exploded View'
+qt-choice turntableContent 'Explode2'
+qt-choice turntableFraming 'Follow the parts'
+qt-choice turntableStyle "The view's visual style"
+qt-choice turntableSize 'Custom'
+focus-widget turntableWidth
+key ctrl+a
+type 120
+focus-widget turntableHeight
+key ctrl+a
+type 160
+focus-widget turntableFps
+key ctrl+a
+type 8
+focus-widget turntablePath
+key ctrl+a
+type "${MITCAD_TEST_WORK}/explode-back${TURNTABLE_EXT}"
+mark
+button '^Export$' turntableExport
+wait-log '^Turntable dialog: (mp4[+]frames|frames), 16 frames of 0 deg about z at 8 fps, 120 x 160, view style, '
+wait-log '^Turntable dialog: animate explode Explode2 from 0 to 2, camera turn off, framing follow the parts$'
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, before the export$'
+capture before '^Turntable animation: design revision ([0-9]+), unmodified, before the export$'
+wait-log '^Turntable framing fit at frame 8[.]50, 1[.]00 s: target [(][-0-9., ]+[)], height [0-9.]+ mm$' 60
+wait-log '^Turntable framing: follow the parts, 3 fits, target [(][-0-9., ]+[)] to [(][-0-9., ]+[)], height [0-9.]+ to [0-9.]+ mm, enlarged at ' 60
+wait-log '^Turntable frame 16 of 16: explode Explode2 at 2[.]00 s, target .*, parts [0-9.]+ % of the frame, moved [0-9.]+ mm, height change -?[0-9.]+ mm$' 120
+expect-no-log '^Turntable frame [0-9]+ of 16: explode .*, parts (9[1-9]|[1-9][0-9][0-9]+)[.][0-9] % of the frame'
+# The ends: one fit, one height.
+capture height1 '^Turntable frame 1 of 16: explode Explode2 at 0[.]00 s, target [(][-0-9., ]+[)], height ([0-9.]+) mm, '
+capture height16 '^Turntable frame 16 of 16: explode Explode2 at 2[.]00 s, target [(][-0-9., ]+[)], height ([0-9.]+) mm, '
+expect-near ${height16} ${height1} 1e-6 0.002
+# Around the knob's top the frame is higher than at the ends.
+capture height9 '^Turntable frame 9 of 16: explode Explode2 at 1[.]07 s, target [(][-0-9., ]+[)], height ([0-9.]+) mm, '
+expect-less ${height1} ${height9}
+# On the way up, before the fit at the top, the target moves by the same
+# amount each frame.
+capture moved2 '^Turntable frame 2 of 16: explode Explode2 at .*, moved ([0-9.]+) mm, height change -?[0-9.]+ mm$'
+capture moved3 '^Turntable frame 3 of 16: explode Explode2 at .*, moved ([0-9.]+) mm, height change -?[0-9.]+ mm$'
+expect-near ${moved3} ${moved2} 0 0.002
+wait-log '^Turntable frames saved .*explode-back-frames: 16 frames, 120 x 160$'
+expect-files ${MITCAD_TEST_WORK}/explode-back-frames 'frame-*.png' 16
+wait-log '^Turntable done: 16 frames' 180
+wait-log '^Turntable pose: the design shown as it was$' 30
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, after the export$' 30
+capture after '^Turntable animation: design revision ([0-9]+), unmodified, after the export$'
+expect-near ${after} ${before} 0 0
+expect-no-log '^Turntable failed'
+expect-no-log '^Turntable video differs'
+wait-idle
+
+# 6. Swing2 out and back rendered, turning 90 degrees, following the parts.
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: '
+qt-choice turntableOutput "${TURNTABLE_OUTPUT}"
+qt-choice turntableAnimate 'Motion Study'
+wait-log '^Turntable dialog: animate = study$'
+qt-choice turntableContent 'Swing2'
+button '^Turn the camera too$' turntableTurn
+wait-log '^Turntable dialog: turn = on$'
+qt-choice turntableAxis 'Z axis of the design'
+focus-widget turntableAngle
+key ctrl+a
+type 90
+qt-choice turntableFraming 'Follow the parts'
+qt-choice turntableStyle 'Rendered'
+qt-choice turntableSize 'Custom'
+focus-widget turntableWidth
+key ctrl+a
+type 160
+focus-widget turntableHeight
+key ctrl+a
+type 120
+focus-widget turntableFrames
+key ctrl+a
+type 11
+focus-widget turntablePath
+key ctrl+a
+type "${MITCAD_TEST_WORK}/study-back-rendered${TURNTABLE_EXT}"
+mark
+button '^Export$' turntableExport
+wait-log '^Turntable dialog: (mp4[+]frames|frames), 11 frames of 90 deg about z at [0-9.]+ fps, 160 x 120, rendered, '
+wait-log '^Turntable dialog: animate study Swing2 from 0 to 20, camera turn on, framing follow the parts$'
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, before the export$'
+capture before '^Turntable animation: design revision ([0-9]+), unmodified, before the export$'
+wait-log '^Turntable pose: study Swing2 at step 10[.]00 from 8[.]00: [A-Z0-9.]+ rz 1[.]5708$' 60
+wait-log '^Turntable framing: follow the parts, 2 fits, target [(][-0-9., ]+[)] to [(][-0-9., ]+[)], height [0-9.]+ to [0-9.]+ mm, enlarged at ' 60
+wait-log '^Turntable frame 11 of 11: camera direction [(][-0-9., ]+[)], step 9[.]00 deg$' 300
+wait-log '^Turntable frame 11 of 11: study Swing2 at step 20[.]00, target .*, parts [0-9.]+ % of the frame, moved [0-9.]+ mm, height change -?[0-9.]+ mm$' 300
+expect-no-log '^Turntable frame [0-9]+ of 11: study .*, parts (9[1-9]|[1-9][0-9][0-9]+)[.][0-9] % of the frame'
+wait-log '^Turntable frames saved .*study-back-rendered-frames: 11 frames, 160 x 120$'
+expect-files ${MITCAD_TEST_WORK}/study-back-rendered-frames 'frame-*.png' 11
+wait-log '^Turntable done: 11 frames' 180
+wait-log '^Turntable pose: the design shown as it was$' 30
+wait-log '^Turntable animation: design revision [0-9]+, unmodified, after the export$' 30
+capture after '^Turntable animation: design revision ([0-9]+), unmodified, after the export$'
+expect-near ${after} ${before} 0 0
+expect-no-log '^Turntable failed'
+expect-no-log '^Turntable video differs'
+wait-idle
+mark
+command view.orthographic
+wait-log '^Camera orthographic$'
 wait-idle

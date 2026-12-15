@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Cell Grid's planning on its own (mitcad#2238): counts by edge mode,
 //! keep-outs and their margin, grids that line up, each shape's area, and
-//! the refusals.
+//! the refusals; keep-out profiles, the keep-outs' own edge mode and a
+//! plate of about 700 hexagons (mitcad#4775).
 
 use std::f64::consts::PI;
 
@@ -54,6 +55,7 @@ fn hexagons(clip: CellClip) -> GridSpec {
         angle: 0.0,
         anchor: [0.0, 0.0],
         clip,
+        keepout_clip: clip,
         margin: 0.0,
     }
 }
@@ -277,6 +279,7 @@ fn each_shapes_cell_area_matches_its_formula() {
             angle: 0.2,
             anchor: [0.5, -0.25],
             clip: CellClip::Whole,
+            keepout_clip: CellClip::Whole,
             margin: 0.0,
         };
         let plan = plan(&[rectangle(1, [-30.0, -30.0], [30.0, 30.0])], &spec).unwrap();
@@ -355,22 +358,36 @@ fn the_refusals_are_in_words() {
             .unwrap_err()
             .starts_with("no cell of size 70 mm fits in the field")
     );
-    // Too small for the field: about 6000 / 2.6 cells.
+    // Too small for the field: 6000 / (sqrt(3) / 2) = 6928 cells by its
+    // area, over 4 x 1000 (mitcad#4775).
     let mut spec = hexagons(CellClip::Whole);
-    spec.size = 1.0;
+    spec.size = 0.5;
+    spec.web = 0.5;
+    let error = plan(&plate(), &spec).unwrap_err();
+    assert_eq!(
+        error,
+        "the grid would have about 6928 cells, more than the 1000 one Cell Grid cuts: use \
+         larger cells or a smaller field"
+    );
+    // Over the cap, under 4000 by the area (1732): counted, about 57
+    // columns of 29 or 30.
+    let mut spec = hexagons(CellClip::Whole);
+    spec.size = 1.5;
     spec.web = 0.5;
     let error = plan(&plate(), &spec).unwrap_err();
     assert!(
-        error.starts_with("the grid would have about ")
-            && error.contains("cells, more than the 250 one Cell Grid cuts"),
+        error.starts_with("the grid has ")
+            && error.ends_with(
+                " cells, more than the 1000 one Cell Grid cuts: use larger cells or a smaller \
+                 field"
+            ),
         "{error}"
     );
-    // Over the cap by a few: counted.
+    // 265 cells, refused before mitcad#4775, are one grid now.
     let mut spec = hexagons(CellClip::Whole);
     spec.size = 4.0;
     spec.web = 1.0;
-    let error = plan(&plate(), &spec).unwrap_err();
-    assert!(error.starts_with("the grid has "), "{error}");
+    assert_eq!(plan(&plate(), &spec).unwrap().cells.len(), 265);
     let mut spec = hexagons(CellClip::Whole);
     spec.shape = CellShape::Polygon;
     spec.sides = 2;
@@ -389,4 +406,322 @@ fn the_refusals_are_in_words() {
     }
     let error = plan(&[open], &hexagons(CellClip::Whole)).unwrap_err();
     assert!(error.contains("is not closed"), "{error}");
+}
+
+// Keep-out profiles, their own edge mode and the larger cap (mitcad#4775).
+
+/// A profile region of one loop.
+fn region(outline: ProfileLoop) -> ProfileRegion {
+    ProfileRegion {
+        key: RegionKey::new(outline.segments.iter().map(|s| s.key.clone())).unwrap(),
+        loops: vec![outline],
+    }
+}
+
+/// Keep-out regions drawn in the field's own sketch.
+fn keep(regions: Vec<ProfileRegion>) -> KeepOuts {
+    KeepOuts {
+        regions,
+        map: PlaneMap::IDENTITY,
+    }
+}
+
+/// The least distance from `center` to the polygon cell's outline.
+fn to_point(cell: &PlannedCell, center: [f64; 2]) -> f64 {
+    let points = corners(cell);
+    let n = points.len();
+    (0..n)
+        .map(|k| point_segment(center, points[k], points[(k + 1) % n]))
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// Whether the polygon cell overlaps the box from `min` to `max` (more
+/// than touching it).
+fn overlaps_box(cell: &PlannedCell, min: [f64; 2], max: [f64; 2]) -> bool {
+    let points = corners(cell);
+    let inside = |p: &[f64; 2]| {
+        p[0] > min[0] + 1e-9 && p[0] < max[0] - 1e-9 && p[1] > min[1] + 1e-9 && p[1] < max[1] - 1e-9
+    };
+    points.iter().any(inside)
+        || [min, [max[0], min[1]], max, [min[0], max[1]]]
+            .iter()
+            .any(|q| encloses(points, *q) && to_point(cell, *q) > 1e-9)
+}
+
+/// The cells of two plans as the same: index, piece and outline, and the
+/// open areas within `tolerance`.
+fn assert_same_cells(a: &Plan, b: &Plan, tolerance: f64, what: &str) {
+    assert_eq!(a.cells.len(), b.cells.len(), "{what}");
+    for (p, q) in a.cells.iter().zip(&b.cells) {
+        assert_eq!((p.index, p.piece), (q.index, q.piece), "{what}");
+        assert_eq!(p.outline, q.outline, "{what}: {:?}", p.index);
+        assert!(
+            (p.area - q.area).abs() < tolerance,
+            "{what}: {:?} {} {}",
+            p.index,
+            p.area,
+            q.area
+        );
+    }
+    assert!((a.open_area - b.open_area).abs() < tolerance * a.cells.len() as f64);
+}
+
+/// A plate like the report's: two field rectangles side by side (145 x 160
+/// each, 10 apart), a circle nested in the left one, and a keep-out profile
+/// across both inner edges; hexagons of size 6 and web 2 (43343 mm² of
+/// field, 782 cells by its area): about 700 cells in one grid, whole,
+/// snapped or trimmed, none in a keep-out or past the field.
+#[test]
+fn a_plate_of_about_700_hexagons_with_keep_outs_is_one_grid() {
+    let fields = vec![
+        rectangle(1, [-150.0, -80.0], [-5.0, 80.0]),
+        rectangle(5, [5.0, -80.0], [150.0, 80.0]),
+        circle(9, [-77.0, 0.0], 20.0),
+    ];
+    let (low, high) = ([-20.0, -30.0], [20.0, 30.0]);
+    let clear = keep(vec![region(rectangle(20, low, high))]);
+    let field_area = 2.0 * 145.0 * 160.0 - PI * 400.0 - 2.0 * 15.0 * 60.0;
+    let mut counts = Vec::new();
+    for clip in [CellClip::Whole, CellClip::Snap, CellClip::Free] {
+        let mut spec = hexagons(clip);
+        spec.size = 6.0;
+        spec.web = 2.0;
+        let plan = plan_with(&fields, &clear, &spec).unwrap();
+        assert!(
+            (plan.field_area - field_area).abs() < 0.01,
+            "{clip:?}: {}",
+            plan.field_area
+        );
+        assert!(count(&plan, Piece::Whole) >= 600, "{clip:?}");
+        assert!(
+            (600..=MAX_CELLS).contains(&plan.cells.len()),
+            "{clip:?}: {}",
+            plan.cells.len()
+        );
+        for cell in &plan.cells {
+            if cell.piece == Piece::Trimmed {
+                assert!(cell.area > 0.0 && cell.area <= plan.cell_area + 1e-9);
+                continue;
+            }
+            for p in corners(cell) {
+                let left = p[0] >= -150.0 - 1e-9 && p[0] <= -5.0 + 1e-9;
+                let right = p[0] >= 5.0 - 1e-9 && p[0] <= 150.0 + 1e-9;
+                assert!(
+                    (left || right) && p[1].abs() <= 80.0 + 1e-9,
+                    "{clip:?}: {:?}",
+                    cell.index
+                );
+            }
+            assert!(!overlaps_box(cell, low, high), "{clip:?}: {:?}", cell.index);
+            assert!(
+                to_point(cell, [-77.0, 0.0]) >= 20.0 - 1e-6,
+                "{clip:?}: {:?}",
+                cell.index
+            );
+        }
+        assert!(plan.open_area < plan.field_area);
+        counts.push(plan.cells.len());
+    }
+    // Snapped and trimmed edge cells add to the whole ones.
+    assert!(counts[0] < counts[1] && counts[0] < counts[2], "{counts:?}");
+}
+
+/// A keep-out profile inside the field keeps the cells out as the same
+/// loop nested in the field does, in every edge mode, with the same open
+/// areas (the keep-out's way of measuring them is exact for polygons too).
+#[test]
+fn a_keep_out_profile_inside_the_field_is_a_nested_loop() {
+    let disc = circle(9, [5.0, 3.0], 12.0);
+    let mut nested = plate();
+    nested.push(disc.clone());
+    let clear = keep(vec![region(disc)]);
+    for clip in [CellClip::Whole, CellClip::Snap, CellClip::Free] {
+        let spec = hexagons(clip);
+        let a = plan(&nested, &spec).unwrap();
+        let b = plan_with(&plate(), &clear, &spec).unwrap();
+        assert!((a.field_area - b.field_area).abs() < 1e-6, "{clip:?}");
+        assert_same_cells(&a, &b, 1e-6, &format!("{clip:?}"));
+    }
+}
+
+/// The keep-outs' own edge mode: snapped at the plate's edges and whole at
+/// the keep-out, trimmed at one and whole at the other; the margin kept
+/// from the edges that do not trim.
+#[test]
+fn the_keep_outs_take_their_own_edge_mode() {
+    let center = [5.0, 3.0];
+    let radius = 12.0;
+    let mut field = plate();
+    field.push(circle(9, center, radius));
+    let with = |clip: CellClip, keepout_clip: CellClip, margin: f64| {
+        let mut spec = hexagons(clip);
+        spec.keepout_clip = keepout_clip;
+        spec.margin = margin;
+        plan(&field, &spec).unwrap()
+    };
+    let wholes = |plan: &Plan| -> Vec<[i64; 2]> {
+        plan.cells
+            .iter()
+            .filter(|c| c.piece == Piece::Whole)
+            .map(|c| c.index)
+            .collect()
+    };
+    // A cell the circle's edge may cross: its centre within the circle's
+    // radius and the cell's reach (4.619).
+    let near = |c: &PlannedCell| length(sub(c.outline.inner_point(), center)) < radius + 6.0;
+    let whole = with(CellClip::Whole, CellClip::Whole, 0.0);
+    let snapped = with(CellClip::Snap, CellClip::Snap, 0.0);
+    let at_edges = with(CellClip::Snap, CellClip::Whole, 0.0);
+    assert_eq!(wholes(&at_edges), wholes(&whole));
+    assert_eq!(wholes(&snapped), wholes(&whole));
+    let pieces = |plan: &Plan, keep: &dyn Fn(&PlannedCell) -> bool| -> Vec<([i64; 2], Piece)> {
+        plan.cells
+            .iter()
+            .filter(|c| c.piece != Piece::Whole && keep(c))
+            .map(|c| (c.index, c.piece))
+            .collect()
+    };
+    assert_eq!(pieces(&at_edges, &|c| near(c)), Vec::new());
+    assert_eq!(
+        pieces(&at_edges, &|_| true),
+        pieces(&snapped, &|c| !near(c))
+    );
+    assert!(!pieces(&snapped, &|c| near(c)).is_empty());
+
+    // Trimmed at the keep-out only, and at the plate's edges only (its 24
+    // trimmed cells, as without the circle).
+    let inside = with(CellClip::Whole, CellClip::Free, 0.0);
+    assert!(count(&inside, Piece::Trimmed) > 0);
+    assert!(
+        inside
+            .cells
+            .iter()
+            .all(|c| c.piece != Piece::Trimmed || near(c))
+    );
+    let outside = with(CellClip::Free, CellClip::Whole, 0.0);
+    assert_eq!(count(&outside, Piece::Trimmed), 24);
+    assert!(
+        outside
+            .cells
+            .iter()
+            .all(|c| c.piece == Piece::Whole || !near(c))
+    );
+    for cell in outside.cells.iter().filter(|c| c.piece == Piece::Whole) {
+        assert!(to_point(cell, center) >= radius - 1e-6, "{:?}", cell.index);
+    }
+
+    // A margin with trimmed edge cells at the plate is kept from the whole
+    // keep-out.
+    let margin = 1.5;
+    let kept = with(CellClip::Free, CellClip::Whole, margin);
+    assert_eq!(count(&kept, Piece::Trimmed), 24);
+    for cell in &kept.cells {
+        assert!(
+            to_point(cell, center) >= radius + margin - 1e-6,
+            "{:?}",
+            cell.index
+        );
+    }
+    assert!(kept.cells.len() <= outside.cells.len());
+}
+
+/// Keep-outs drawn in another sketch of the field's plane, turned and
+/// mirrored: mapped into the field's coordinates they keep the cells out
+/// as the same keep-out drawn in the field's sketch, also where it crosses
+/// the plate's top edge.
+#[test]
+fn keep_outs_of_another_sketch_are_mapped_into_the_field() {
+    // (u, v) of the other sketch is (10 + v, 5 + u) of the field's.
+    let map = PlaneMap {
+        origin: [10.0, 5.0],
+        x: [0.0, 1.0],
+        y: [1.0, 0.0],
+    };
+    let drawn = KeepOuts {
+        regions: vec![region(rectangle(20, [15.0, -40.0], [40.0, -2.0]))],
+        map,
+    };
+    let (low, high) = ([-30.0, 20.0], [8.0, 45.0]);
+    let same = keep(vec![region(rectangle(20, low, high))]);
+    for clip in [CellClip::Whole, CellClip::Snap, CellClip::Free] {
+        let spec = hexagons(clip);
+        let a = plan_with(&plate(), &drawn, &spec).unwrap();
+        let b = plan_with(&plate(), &same, &spec).unwrap();
+        // 6000 less the keep-out's 38 x 10 inside the plate.
+        assert!((a.field_area - 5620.0).abs() < 1e-6, "{}", a.field_area);
+        assert_same_cells(&a, &b, 1e-6, &format!("{clip:?}"));
+        for cell in a.cells.iter().filter(|c| c.piece != Piece::Trimmed) {
+            assert!(!overlaps_box(cell, low, high), "{clip:?}: {:?}", cell.index);
+        }
+        if clip == CellClip::Free {
+            assert!(count(&a, Piece::Trimmed) > 0);
+            for cell in &a.cells {
+                assert!(cell.area <= a.cell_area + 1e-9);
+            }
+        }
+    }
+}
+
+/// Squares and circles with a keep-out profile across the plate's edge:
+/// whole and snapped cells stay clear of it, trimmed ones keep only their
+/// part in the field.
+#[test]
+fn squares_and_circles_keep_clear_of_a_keep_out_profile() {
+    let (low, high) = ([20.0, -40.0], [36.0, 10.0]);
+    let clear = keep(vec![region(rectangle(20, low, high))]);
+    for shape in [CellShape::Square, CellShape::Circle] {
+        let mut counts = Vec::new();
+        for clip in [CellClip::Whole, CellClip::Snap, CellClip::Free] {
+            let mut spec = hexagons(clip);
+            spec.shape = shape;
+            let plan = plan_with(&plate(), &clear, &spec).unwrap();
+            // 6000 less the keep-out's 16 x 40 inside the plate.
+            assert!(
+                (plan.field_area - 5360.0).abs() < 1e-6,
+                "{shape:?} {clip:?}"
+            );
+            for cell in &plan.cells {
+                match (&cell.outline, cell.piece) {
+                    (_, Piece::Trimmed) => {
+                        assert!(cell.area > 0.0 && cell.area <= plan.cell_area + 1e-9)
+                    }
+                    (Outline::Circle { center, radius }, _) => {
+                        // Its centre's distance to the box, 0 inside it.
+                        let dx = (low[0] - center[0]).max(center[0] - high[0]).max(0.0);
+                        let dy = (low[1] - center[1]).max(center[1] - high[1]).max(0.0);
+                        assert!(
+                            dx.hypot(dy) >= radius - 1e-9,
+                            "{shape:?} {clip:?}: {:?}",
+                            cell.index
+                        );
+                    }
+                    (Outline::Polygon { .. }, _) => {
+                        assert!(
+                            !overlaps_box(cell, low, high),
+                            "{shape:?} {clip:?}: {:?}",
+                            cell.index
+                        );
+                    }
+                }
+            }
+            counts.push(plan.cells.len());
+        }
+        assert!(counts[0] < counts[2], "{shape:?}: {counts:?}");
+        if shape == CellShape::Square {
+            assert!(counts[0] < counts[1], "{counts:?}");
+        } else {
+            // Circles have no snapped pieces.
+            assert_eq!(counts[0], counts[1]);
+        }
+    }
+}
+
+/// Keep-outs over the whole field leave nothing to fill: refused in words.
+#[test]
+fn keep_outs_over_the_whole_field_are_refused() {
+    let all = keep(vec![region(rectangle(20, [-60.0, -40.0], [60.0, 40.0]))]);
+    assert_eq!(
+        plan_with(&plate(), &all, &hexagons(CellClip::Whole)).unwrap_err(),
+        "the keep-out profiles cover the whole field"
+    );
 }

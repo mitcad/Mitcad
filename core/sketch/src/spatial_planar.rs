@@ -40,6 +40,7 @@ use crate::offset::SketchOffset;
 use crate::parameters::ParamId;
 use crate::pattern::{Binding, SketchPattern};
 use crate::placement::SketchPlacement;
+use crate::polygon_segments::SegmentTo;
 use crate::profile::SketchFrame;
 use crate::project::{self, Projected};
 use crate::solve::Solved;
@@ -835,6 +836,22 @@ fn flatten<P: Clone>(
         notes: Vec::new(),
         reference_curves: Vec::new(),
     };
+    // Mirrors and patterns of the 3D sketch (mitcad#4707) bind in space:
+    // their copies stay as the sketch's own geometry, no longer bound.
+    if strict {
+        for pattern in &def.patterns {
+            flat.dropped.push(pattern.id);
+            flat.notes.push(crate::said(
+                "the copies of a mirror or pattern stay where they are, no longer bound to \
+                 their originals",
+                format!(
+                    "{} ({}): its copies stay where they are, no longer bound to their originals",
+                    pattern.id,
+                    pattern.type_name()
+                ),
+            ));
+        }
+    }
 
     // Points.
     let mut in_plane: BTreeSet<EntityUid> = BTreeSet::new();
@@ -1278,6 +1295,44 @@ fn flatten<P: Clone>(
                     continue;
                 }
             },
+            // Control polygon segments (mitcad#4706): the planar sketch's
+            // own segment relations.
+            SpatialConstraintKind::SegmentAlign { segment, axis, .. } => match axis {
+                SpatialAxis::X => ConstraintKind::SegmentHorizontal { segment: *segment },
+                SpatialAxis::Y => ConstraintKind::SegmentVertical { segment: *segment },
+                SpatialAxis::Z => {
+                    off_plane(
+                        &mut flat,
+                        "an alignment keeps a control polygon segment along the sketch's normal",
+                        format!("{} keeps {segment} along z", c.id),
+                    );
+                    continue;
+                }
+            },
+            SpatialConstraintKind::SegmentParallel { segment, to }
+            | SpatialConstraintKind::SegmentPerpendicular { segment, to }
+            | SpatialConstraintKind::SegmentEqual { segment, to } => {
+                if let SegmentTo::Curve(curve) = to
+                    && !lines(def, &[*curve])
+                {
+                    flat.dropped.push(c.id);
+                    continue;
+                }
+                let (segment, to) = (*segment, *to);
+                match &c.kind {
+                    SpatialConstraintKind::SegmentParallel { .. } => {
+                        ConstraintKind::SegmentParallel { segment, to }
+                    }
+                    SpatialConstraintKind::SegmentPerpendicular { .. } => {
+                        ConstraintKind::SegmentPerpendicular { segment, to }
+                    }
+                    _ => ConstraintKind::SegmentEqual { segment, to },
+                }
+            }
+            SpatialConstraintKind::SegmentAlignAlong { .. } => {
+                flat.dropped.push(c.id);
+                continue;
+            }
             SpatialConstraintKind::PointOn { point, curve } => ConstraintKind::Coincident {
                 point: Ref::Point(*point),
                 entity: Ref::Curve(*curve),
@@ -1429,15 +1484,32 @@ fn flatten<P: Clone>(
         }
         let kind = match &d.kind {
             SpatialDimensionKind::Length { line } => DimensionKind::Length { line: *line },
+            // Control polygon segments (mitcad#4706).
+            SpatialDimensionKind::SegmentLength { segment } => {
+                DimensionKind::SegmentLength { segment: *segment }
+            }
+            SpatialDimensionKind::SegmentAngle { segment, to } => {
+                if let SegmentTo::Curve(curve) = to
+                    && !lines(def, &[*curve])
+                {
+                    flat.dropped.push(d.id);
+                    continue;
+                }
+                DimensionKind::SegmentAngle {
+                    segment: *segment,
+                    to: *to,
+                    reverse: false,
+                }
+            }
             SpatialDimensionKind::Offset { a, b, axis } => match axis {
                 SpatialAxis::X => DimensionKind::HorizontalDistance {
-                    a: *a,
-                    b: *b,
+                    a: Ref::Point(*a),
+                    b: Ref::Point(*b),
                     signed: true,
                 },
                 SpatialAxis::Y => DimensionKind::VerticalDistance {
-                    a: *a,
-                    b: *b,
+                    a: Ref::Point(*a),
+                    b: Ref::Point(*b),
                     signed: true,
                 },
                 SpatialAxis::Z => {

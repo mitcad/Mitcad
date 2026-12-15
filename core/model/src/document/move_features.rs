@@ -124,6 +124,7 @@ fn has_origins(def: &FeatureDef) -> bool {
             | FeatureDef::ConstraintSet(_)
             | FeatureDef::BoundLength(_)
             | FeatureDef::EdgeFrame(_)
+            | FeatureDef::MeasuredParameter(_)
     )
 }
 
@@ -1226,6 +1227,21 @@ fn follow_references(
                 bound.from.geometry = from.geometry;
                 bound.to.occurrence = to.occurrence;
                 bound.to.geometry = to.geometry;
+            }
+            // A Measured Parameter's picks (mitcad#4708), as a bound
+            // length's.
+            FeatureDef::MeasuredParameter(measured) => {
+                for p in measured.all_picks_mut() {
+                    let mut origin = JointOrigin {
+                        occurrence: p.occurrence.clone(),
+                        geometry: p.geometry.clone(),
+                        direction: None,
+                        frame_override: None,
+                    };
+                    follow_origin(&mut origin, component, &ends_in_source, moved, occurrence);
+                    p.occurrence = origin.occurrence;
+                    p.geometry = origin.geometry;
+                }
             }
             // An edge frame's edge and face (mitcad#1814): one path.
             FeatureDef::EdgeFrame(edge) => {

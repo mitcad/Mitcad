@@ -20,6 +20,7 @@
 
 class QAction;
 class QActionGroup;
+class QDialog;
 class QMenu;
 class QSettings;
 class QWidget;
@@ -86,6 +87,9 @@ struct ViewSettings {
   // 150, the letters stretched vertically only; any other value reads as
   // 100.
   int cubeLabelHeight = 100;
+  // The orientation cube's style (mitcad#4774, `view/cubeStyle` by its id,
+  // "glass" or "plain"): Glass by default; any other value reads as Glass.
+  CubeStyle cubeStyle = CubeStyle::Glass;
   // The navigation bar at the bottom of the view (mitcad#1086,
   // `view/navigationBar`): shown by default.
   bool navigationBar = true;
@@ -151,9 +155,10 @@ struct ViewSettings {
     KeyFocalLengths = 1u << 17, // the perspective's and Anaglyph 3D's
     KeySketchesThroughBodies = 1u << 18,
     KeySelectionThroughBodies = 1u << 19,
+    KeyCubeStyle = 1u << 20, // mitcad#4774
   };
   using Keys = unsigned;
-  static constexpr Keys kAllKeys = (1u << 20) - 1u;
+  static constexpr Keys kAllKeys = (1u << 21) - 1u;
   // Writes the keys of `keys` (every key by default) to the user's
   // settings, or to `store`.
   void save(Keys keys = kAllKeys) const;
@@ -357,6 +362,19 @@ private:
   // light.
   void applyShadedBrightness();
   void applyShadedBrightness(int darkLevel);
+  // Preferences' Light sources to the view (mitcad#4698): the saved ones, or
+  // `lighting` while Preferences shows others.
+  void applyLighting();
+  void applyLighting(const ViewLighting& lighting);
+  // Display's Light sources section (mitcad#4698, view/ViewLighting.hpp):
+  // the lights' controls and their Preview, the view lit with each change
+  // (put back on Cancel). Without a `dialog` (the Settings window) each
+  // change is saved as it is made and `saved` called; with one its OK saves
+  // the lighting shown. `darkBrightnessShown` is set to a function that
+  // takes the Brightness in Dark Preferences shows, for the Preview. Logs
+  // "Preferences: light sources <describe>" when saved.
+  QWidget* lightSourcesSection(QWidget* host, QDialog* dialog, const std::function<void()>& saved,
+                               std::function<void(int)>& darkBrightnessShown);
   void setBackground(ViewSettings::Background background);
   void setGridShown(bool shown);
   void syncChecks();

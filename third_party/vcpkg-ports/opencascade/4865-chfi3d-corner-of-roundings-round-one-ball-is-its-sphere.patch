@@ -1,0 +1,323 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The corner of roundings at a vertex of more than three edges whose
+sections there all lie on one ball is that ball's sphere (mitcad#4865,
+follow-up of mitcad#4830).
+
+Where every edge at a vertex of two sides and two chamfers (a box's corner
+whose two bottom edges are chamfered alike, the chamfers meeting in a
+mitre) is rounded with one radius, one ball touches all four faces, and
+each rounding ends at its section through that ball's centre: an arc of a
+great circle of the ball, along which the rounding touches it. The exact
+corner is the ball's sphere bounded by those four arcs, as the corner of
+three roundings of one radius is (ChFi3d_FilBuilder::PerformThreeCorner).
+A vertex of more than three edges goes to
+ChFi3d_Builder::PerformMoreThreeCorner, which filled the corner with a
+plate held G1 to the sections and approximated it as a B-spline: 0.309 mm²
+against the sphere's 0.308 at a radius of 0.5, and in the designs of the
+`.f3d` import whose stored bodies have the sphere there, B-spline corners
+up to 0.2 mm off the file's.
+
+New: CornerSphere, tried after the plate is built where the corner is not
+a plane (CornerPlane, patch 2306). It takes the corner where every border
+of the plate is an arc of one circle size about one centre (the circle
+through its ends and middle, the same for all borders within the 3d
+approximation tolerance, and nine points of each within that tolerance of
+the sphere): the sphere about that centre is the corner's surface. Its
+axes put the borders round the middle of its equator (u = pi, v = 0), away
+from its seam and its poles; the borders' curves on it are their 3d curves
+projected onto it (GeomProjLib::Curve2d), over the ranges of the plate's
+curves, and replace the plate's curves everywhere the corner's face is
+stored (ParametrePlate, PlateOrientation and the curves' interferences on
+the corner). Anything else (a border that is not such an arc, as where one
+edge at the vertex is left sharp, a border reaching within 0.1 of the
+sphere's seam or poles, a projection off the 3d curve beyond the
+tolerance) keeps the plate as before.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+index 94c22583..12d6bac3 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_CnCrn.cxx
+@@ -62,6 +62,14 @@
+ #include <ChFiDS_ChamfSpine.hxx>
+ #include <Geom_Plane.hxx>
+ #include <Geom_RectangularTrimmedSurface.hxx>
++#include <Geom_SphericalSurface.hxx>
++#include <GeomProjLib.hxx>
++#include <gce_MakeCirc.hxx>
++#include <gp.hxx>
++#include <gp_Ax3.hxx>
++#include <gp_Circ.hxx>
++#include <Standard_ErrorHandler.hxx>
++#include <Standard_Failure.hxx>
+ #include <GProp_PEquation.hxx>
+ #include <gp_Pln.hxx>
+ #include <NCollection_Array1.hxx>
+@@ -1224,7 +1232,7 @@ static void RemoveSurfData(const ChFiDS_StripeMap& myVDataMap,
+ //=================================================================================================
+ 
+ static void ParametrePlate(const int                          n3d,
+-                           const GeomPlate_BuildPlateSurface& PSurf,
++                           const occ::handle<NCollection_HArray1<occ::handle<Geom2d_Curve>>>& theCurves,
+                            const occ::handle<Geom_Surface>&   Surf,
+                            const gp_Pnt&                      point,
+                            const double                       apperror,
+@@ -1236,14 +1244,14 @@ static void ParametrePlate(const int                          n3d,
+   bool   trouve = false;
+   for (ip = 1; ip <= n3d && !trouve; ip++)
+   {
+-    par = PSurf.Curves2d()->Value(ip)->FirstParameter();
+-    PSurf.Curves2d()->Value(ip)->D0(par, uv);
++    par = theCurves->Value(ip)->FirstParameter();
++    theCurves->Value(ip)->D0(par, uv);
+     Surf->D0(uv.X(), uv.Y(), P1);
+     trouve = P1.IsEqual(point, apperror);
+     if (!trouve)
+     {
+-      par = PSurf.Curves2d()->Value(ip)->LastParameter();
+-      PSurf.Curves2d()->Value(ip)->D0(par, uv);
++      par = theCurves->Value(ip)->LastParameter();
++      theCurves->Value(ip)->D0(par, uv);
+       Surf->D0(uv.X(), uv.Y(), P1);
+       trouve = P1.IsEqual(point, apperror);
+     }
+@@ -1610,6 +1618,153 @@ static occ::handle<Geom_Plane> CornerPlane(const GeomPlate_BuildPlateSurface& th
+   return aPlane;
+ }
+ 
++//=======================================================================
++// function : CornerSphere
++// purpose  : The ball a corner of roundings closes round (mitcad#4865):
++//           where every border of the plate (the 3d curves theCurves of
++//           theDStr, over the ranges of thePlate's curves on it) is an arc
++//           of one circle size about one centre, each a rounding's section
++//           through the centre of a ball that touches every face round the
++//           vertex (a great circle of that ball, along which the rounding
++//           touches it), all within theTol, the ball's sphere is the
++//           corner's surface: tangent to each rounding along its section,
++//           as the corner of three roundings of one radius is. A plate
++//           between those sections is a spline up to a fraction of the
++//           radius off the ball (at four edges rounded alike at a vertex
++//           of two sides and two chamfers, 0.2 mm at a radius of 0.5).
++//           The sphere's axes put the borders round its equator's middle,
++//           away from its seam and poles, and thePCurves get the borders'
++//           curves on it, projected, theError the largest distance of
++//           their points from the 3d curves'. Null otherwise.
++//=======================================================================
++
++static occ::handle<Geom_SphericalSurface> CornerSphere(
++  const TopOpeBRepDS_DataStructure&                             theDStr,
++  const GeomPlate_BuildPlateSurface&                            thePlate,
++  const NCollection_Array1<int>&                                theCurves,
++  const double                                                  theTol,
++  occ::handle<NCollection_HArray1<occ::handle<Geom2d_Curve>>>& thePCurves,
++  double&                                                       theError)
++{
++  const occ::handle<NCollection_HArray1<occ::handle<Geom2d_Curve>>>& aPlateCurves =
++    thePlate.Curves2d();
++  if (aPlateCurves.IsNull() || aPlateCurves->Length() < 3)
++  {
++    return occ::handle<Geom_SphericalSurface>();
++  }
++  const int aLower = aPlateCurves->Lower(), aUpper = aPlateCurves->Upper();
++  if (aLower < theCurves.Lower() || aUpper > theCurves.Upper())
++  {
++    return occ::handle<Geom_SphericalSurface>();
++  }
++  // Each border: an arc through its ends and middle; one centre and radius.
++  const int                  aNbSamples = 8;
++  gp_Pnt                     aCentre;
++  double                     aRadius = -1.;
++  gp_XYZ                     aMean(0., 0., 0.);
++  int                        aNbPoints = 0;
++  NCollection_Array1<double> aFirst(aLower, aUpper), aLast(aLower, aUpper);
++  for (int k = aLower; k <= aUpper; k++)
++  {
++    const occ::handle<Geom_Curve>& aC = theDStr.Curve(theCurves.Value(k)).Curve();
++    if (aC.IsNull() || aPlateCurves->Value(k).IsNull())
++    {
++      return occ::handle<Geom_SphericalSurface>();
++    }
++    aFirst.SetValue(k, aPlateCurves->Value(k)->FirstParameter());
++    aLast.SetValue(k, aPlateCurves->Value(k)->LastParameter());
++    const gp_Pnt aP1 = aC->Value(aFirst.Value(k));
++    const gp_Pnt aP2 = aC->Value((aFirst.Value(k) + aLast.Value(k)) / 2.);
++    const gp_Pnt aP3 = aC->Value(aLast.Value(k));
++    if (aP1.Distance(aP3) <= theTol || aP1.Distance(aP2) <= theTol)
++    {
++      return occ::handle<Geom_SphericalSurface>();
++    }
++    gce_MakeCirc aCirc(aP1, aP2, aP3);
++    if (!aCirc.IsDone())
++    {
++      return occ::handle<Geom_SphericalSurface>();
++    }
++    const gp_Circ aArc = aCirc.Value();
++    if (aRadius < 0.)
++    {
++      aCentre = aArc.Location();
++      aRadius = aArc.Radius();
++    }
++    else if (std::abs(aArc.Radius() - aRadius) > theTol
++             || aArc.Location().Distance(aCentre) > theTol)
++    {
++      return occ::handle<Geom_SphericalSurface>();
++    }
++    for (int s = 0; s <= aNbSamples; s++)
++    {
++      const double aT =
++        aFirst.Value(k) + (aLast.Value(k) - aFirst.Value(k)) * double(s) / double(aNbSamples);
++      const gp_Pnt aP = aC->Value(aT);
++      if (std::abs(aP.Distance(aCentre) - aRadius) > theTol)
++      {
++        return occ::handle<Geom_SphericalSurface>();
++      }
++      aMean += aP.XYZ();
++      aNbPoints++;
++    }
++  }
++  if (aRadius <= theTol)
++  {
++    return occ::handle<Geom_SphericalSurface>();
++  }
++  // The axes: the borders' middle direction at u = pi on the equator.
++  gp_Vec aOut(aCentre.XYZ(), aMean / double(aNbPoints));
++  if (aOut.Magnitude() <= theTol)
++  {
++    return occ::handle<Geom_SphericalSurface>();
++  }
++  const gp_Dir aMid(aOut);
++  gp_Dir       aAxis = aMid.IsParallel(gp::DZ(), 0.1) ? gp::DX() : gp::DZ();
++  aAxis            = gp_Dir(aMid.Crossed(aAxis));
++  occ::handle<Geom_SphericalSurface> aSphere =
++    new Geom_SphericalSurface(gp_Ax3(aCentre, aAxis, aMid.Reversed()), aRadius);
++  // The borders' curves on it, within its parameters' middle.
++  thePCurves = new NCollection_HArray1<occ::handle<Geom2d_Curve>>(aLower, aUpper);
++  theError   = 0.;
++  for (int k = aLower; k <= aUpper; k++)
++  {
++    const occ::handle<Geom_Curve>& aC   = theDStr.Curve(theCurves.Value(k)).Curve();
++    double                         aTol = theTol;
++    occ::handle<Geom2d_Curve>      aPC;
++    try
++    {
++      OCC_CATCH_SIGNALS
++      aPC = GeomProjLib::Curve2d(aC, aFirst.Value(k), aLast.Value(k), aSphere, aTol);
++    }
++    catch (const Standard_Failure&)
++    {
++      aPC.Nullify();
++    }
++    if (aPC.IsNull())
++    {
++      return occ::handle<Geom_SphericalSurface>();
++    }
++    for (int s = 0; s <= aNbSamples; s++)
++    {
++      const double aT =
++        aFirst.Value(k) + (aLast.Value(k) - aFirst.Value(k)) * double(s) / double(aNbSamples);
++      const gp_Pnt2d aUV = aPC->Value(aT);
++      if (aUV.X() < 0.1 || aUV.X() > 2. * M_PI - 0.1 || std::abs(aUV.Y()) > M_PI / 2. - 0.1)
++      {
++        return occ::handle<Geom_SphericalSurface>();
++      }
++      theError = std::max(theError, aSphere->Value(aUV.X(), aUV.Y()).Distance(aC->Value(aT)));
++    }
++    thePCurves->SetValue(k, aPC);
++  }
++  if (theError > theTol)
++  {
++    return occ::handle<Geom_SphericalSurface>();
++  }
++  return aSphere;
++}
++
+ //=======================================================================
+ // function : PerformMoreThreeCorner
+ // purpose  : Process case of a top with n edges.
+@@ -4325,12 +4480,28 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+     // (Sections of chamfers in one plane: that plane, as above.)
+     const occ::handle<Geom_Plane> cornerplane =
+       planarcorner ? CornerPlane(PSurf, sectionends, tolapp3d) : occ::handle<Geom_Plane>();
++    // The borders' curves on the corner's surface: the plate's, or on the
++    // ball's sphere those projected onto it (CornerSphere).
++    occ::handle<NCollection_HArray1<occ::handle<Geom2d_Curve>>> platecurves = PSurf.Curves2d();
++    occ::handle<NCollection_HArray1<occ::handle<Geom2d_Curve>>> spherecurves;
++    double                                                      sphereerror = 0.;
++    const occ::handle<Geom_SphericalSurface>                    cornersphere =
++      cornerplane.IsNull()
++                           ? CornerSphere(DStr, PSurf, indcurve3d, tolapp3d, spherecurves, sphereerror)
++                           : occ::handle<Geom_SphericalSurface>();
+     if (!cornerplane.IsNull())
+     {
+       Surf          = cornerplane;
+       surferror     = std::max(PSurf.G0Error(), Precision::Confusion());
+       plateapperror = surferror * coef;
+     }
++    else if (!cornersphere.IsNull())
++    {
++      Surf          = cornersphere;
++      platecurves   = spherecurves;
++      surferror     = std::max(sphereerror, Precision::Confusion());
++      plateapperror = surferror * coef;
++    }
+     else
+     {
+       int                            nbcarreau = 9;
+@@ -4457,7 +4628,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+     orsurfdata = Fd->Orientation();
+     //     if (scal>0) orplate=orsurfdata;
+     //     else  orplate=TopAbs::Reverse(orsurfdata);
+-    orplate = PlateOrientation(Surf, PSurf.Curves2d(), SumFaceNormalAtV1);
++    orplate = PlateOrientation(Surf, platecurves, SumFaceNormalAtV1);
+ 
+     //  creation of solidinterderence for Plate
+     occ::handle<TopOpeBRepDS_SolidSurfaceInterference> SSI =
+@@ -4535,8 +4706,8 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+           double                    par2 = p.Value(icplus, ic);
+           BCurv1.D0(par1, ptic);
+           BCurv2.D0(par2, pticplus);
+-          ParametrePlate(n3d, PSurf, Surf, ptic, apperror, UV1);
+-          ParametrePlate(n3d, PSurf, Surf, pticplus, apperror, UV2);
++          ParametrePlate(n3d, platecurves, Surf, ptic, apperror, UV1);
++          ParametrePlate(n3d, platecurves, Surf, pticplus, apperror, UV2);
+           double             to3d = 1.e-3, to2d = 1.e-6, tolreached;
+           ChFiDS_CommonPoint CP1, CP2;
+           CP1.SetArc(1.e-3, TopoDS::Edge(Evive.Value(ic)), par1, TopAbs_FORWARD);
+@@ -4606,7 +4777,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+ 
+         // calculate surfaceinterference
+         Interfc =
+-          ChFi3d_FilCurveInDS(indcurve3d.Value(n3d), Isurf, PSurf.Curves2d()->Value(n3d), orien);
++          ChFi3d_FilCurveInDS(indcurve3d.Value(n3d), Isurf, platecurves->Value(n3d), orien);
+         DStr.ChangeSurfaceInterferences(Isurf).Append(Interfc);
+         regular.SetCurve(indcurve3d.Value(n3d));
+         regular.SetS1(Isurf, false);
+@@ -4666,7 +4837,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+             }
+             Interfc = ChFi3d_FilCurveInDS(indcurve3d.Value(n3d),
+                                           Isurf,
+-                                          PSurf.Curves2d()->Value(n3d),
++                                          platecurves->Value(n3d),
+                                           orien);
+             DStr.ChangeSurfaceInterferences(Isurf).Append(Interfc);
+             if (Order.Value(n3d) == 1)
+@@ -4701,7 +4872,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+             }
+             Interfc = ChFi3d_FilCurveInDS(indcurve3d.Value(n3d),
+                                           Isurf,
+-                                          PSurf.Curves2d()->Value(n3d),
++                                          platecurves->Value(n3d),
+                                           orien);
+             DStr.ChangeSurfaceInterferences(Isurf).Append(Interfc);
+             if (Order.Value(n3d) == 1)
+@@ -4730,7 +4901,7 @@ void ChFi3d_Builder::PerformMoreThreeCorner(const int Jndex, const int nconges)
+           TopOpeBRepDS_Curve& tcourb1 = DStr.ChangeCurve(indcurve3d.Value(n3d));
+           tcourb1.Tolerance(tcourb1.Tolerance() + apperror);
+           Interfc =
+-            ChFi3d_FilCurveInDS(indcurve3d.Value(n3d), Isurf, PSurf.Curves2d()->Value(n3d), orien);
++            ChFi3d_FilCurveInDS(indcurve3d.Value(n3d), Isurf, platecurves->Value(n3d), orien);
+           DStr.ChangeSurfaceInterferences(Isurf).Append(Interfc);
+         }
+       }

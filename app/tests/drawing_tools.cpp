@@ -60,6 +60,7 @@ int drawingToolsTests() {
                               QStringLiteral("Break"), QStringLiteral("Dimension"), QStringLiteral("Ordinate"),
                               QStringLiteral("Baseline"), QStringLiteral("Model Items"), QStringLiteral("Center Mark"),
                               QStringLiteral("Centerline"), QStringLiteral("Line"), QStringLiteral("Arc"),
+                              QStringLiteral("Circle"), QStringLiteral("Rectangle"),
                               QStringLiteral("Hatch"),
                               QStringLiteral("Center Pattern"), QStringLiteral("Edge Extension"),
                               QStringLiteral("Text"), QStringLiteral("Note"), QStringLiteral("Hole Callout"),
@@ -80,7 +81,7 @@ int drawingToolsTests() {
     // Hatch (mitcad#3323) is drawn by a click as Text is.
     CHECK(tool.iconOnly == (picking || tool.id == QStringLiteral("drawing.text") ||
                             tool.id == QStringLiteral("drawing.hatch") || tool.pick == SheetPick::ViewThenPlace ||
-                            tool.pick == SheetPick::Segment || tool.pick == SheetPick::ArcPoints));
+                            drawsOutside(tool.pick)));
     groups << toolGroup(tool);
   }
   // The bar's groups (mitcad#725): Create, Geometry, Dimensions, Text,
@@ -89,8 +90,8 @@ int drawingToolsTests() {
   // (mitcad#1406); Text with Hole Callout after Note (mitcad#2054); Symbols
   // with Weld Symbol and Propose Welds (mitcad#2350) and Edge Break Symbol
   // (mitcad#3793); Tables with Bend Table (mitcad#3124); Geometry with
-  // Hatch (mitcad#3323).
-  CHECK(groups.count(0) == 6 && groups.count(1) == 7 && groups.count(2) == 4 && groups.count(3) == 3 &&
+  // Hatch (mitcad#3323), Circle and Rectangle (mitcad#4685).
+  CHECK(groups.count(0) == 6 && groups.count(1) == 9 && groups.count(2) == 4 && groups.count(3) == 3 &&
         groups.count(4) == 6 && groups.count(5) == 4);
   CHECK(toolGroupName(0) == QStringLiteral("Create") && toolGroupName(1) == QStringLiteral("Geometry") &&
         toolGroupName(2) == QStringLiteral("Dimensions") && toolGroupName(3) == QStringLiteral("Text") &&
@@ -156,6 +157,12 @@ int drawingToolsTests() {
   CHECK(command.value(QStringLiteral("scale")).toString() == QStringLiteral("1:2"));
   CHECK(command.value(QStringLiteral("sheet")).toInt() == 1);
   CHECK(command.value(QStringLiteral("style")).toObject().value(QStringLiteral("shaded")).toBool());
+  // Edges (mitcad#4621): on unless turned off.
+  CHECK(command.value(QStringLiteral("style")).toObject().value(QStringLiteral("edges")).toBool());
+  options.insert(QStringLiteral("edges"), QStringLiteral("false"));
+  command = base->command(QStringLiteral("D1"), 1, picks(0, {QPointF(10, 20)}), options);
+  CHECK(command.value(QStringLiteral("style")).toObject().value(QStringLiteral("shaded")).toBool());
+  CHECK(command.value(QStringLiteral("style")).toObject().value(QStringLiteral("edges")) == QJsonValue(false));
   // Nothing without a point.
   CHECK(base->command(QStringLiteral("D1"), 0, ToolPicks(), none).isEmpty());
   // What it shows, by its Shows choice (mitcad#725): a body of the
@@ -259,6 +266,14 @@ int drawingToolsTests() {
     CHECK(command.value(QStringLiteral("sheet")).toInt() == 1);
     CHECK(command.value(QStringLiteral("subject")).toObject().value(QStringLiteral("bend_notes")) ==
           QJsonValue(false));
+    // Flip at placement (mitcad#4781): off by default (no `flipped`), on
+    // as the subject's `flipped`.
+    CHECK(!command.value(QStringLiteral("subject")).toObject().contains(QStringLiteral("flipped")));
+    command = flatTool->command(QStringLiteral("D1"), 0, picks(0, {QPointF(150, 150)}),
+                                {{QStringLiteral("subject"), QStringLiteral("flat:F2.b0")},
+                                 {QStringLiteral("flipped"), QStringLiteral("true")}});
+    CHECK(command.value(QStringLiteral("subject")).toObject().value(QStringLiteral("flipped")) == QJsonValue(true));
+    CHECK(!command.value(QStringLiteral("subject")).toObject().contains(QStringLiteral("bend_notes")));
     CHECK(flatTool->command(QStringLiteral("D1"), 0, picks(0, {QPointF(150, 150)}), none).isEmpty());
     CHECK(flatTool->command(QStringLiteral("D1"), 0, picks(0, {QPointF(150, 150)}),
                             {{QStringLiteral("subject"), QStringLiteral("body:F2.b0")}})
@@ -562,6 +577,21 @@ int drawingToolsTests() {
   const QJsonObject changed = command.value(QStringLiteral("style")).toObject();
   CHECK(changed.value(QStringLiteral("hidden_lines")).toBool() && changed.value(QStringLiteral("tangent_edges")).toBool());
   CHECK(!changed.value(QStringLiteral("shaded")).toBool());
+  // Edges (mitcad#4621): on where the style leaves it out, turned off
+  // with the rest of the style kept.
+  CHECK(changed.value(QStringLiteral("edges")) == QJsonValue(true));
+  const QJsonObject shadedStyle{{QStringLiteral("shaded"), true}, {QStringLiteral("tangent_edges"), true}};
+  const QJsonObject edgesOff =
+      viewEdit(QStringLiteral("D1"), 4, QStringLiteral("edges"), QStringLiteral("false"), shadedStyle)
+          .value(QStringLiteral("style"))
+          .toObject();
+  CHECK(edgesOff.value(QStringLiteral("edges")) == QJsonValue(false));
+  CHECK(edgesOff.value(QStringLiteral("shaded")).toBool() && edgesOff.value(QStringLiteral("tangent_edges")).toBool());
+  const QJsonObject edgesKept{{QStringLiteral("shaded"), true}, {QStringLiteral("edges"), false}};
+  CHECK(viewEdit(QStringLiteral("D1"), 4, QStringLiteral("hidden_lines"), QStringLiteral("true"), edgesKept)
+            .value(QStringLiteral("style"))
+            .toObject()
+            .value(QStringLiteral("edges")) == QJsonValue(false));
   command = viewEdit(QStringLiteral("D1"), 4, QStringLiteral("scale"), QStringLiteral("auto"), style);
   CHECK(command.value(QStringLiteral("scale")).toString() == QStringLiteral("parent"));
   command = viewEdit(QStringLiteral("D1"), 4, QStringLiteral("scale"), QStringLiteral("fit"), style);
@@ -582,6 +612,12 @@ int drawingToolsTests() {
   // A Flat Pattern view's bend notes (mitcad#2280).
   command = viewEdit(QStringLiteral("D1"), 5, QStringLiteral("bend_notes"), QStringLiteral("false"), style);
   CHECK(command.value(QStringLiteral("bend_notes")) == QJsonValue(false));
+  // And its Flip (mitcad#4696): on and off, as the model's `flipped`.
+  command = viewEdit(QStringLiteral("D1"), 5, QStringLiteral("flipped"), QStringLiteral("true"), style);
+  CHECK(command.value(QStringLiteral("flipped")) == QJsonValue(true));
+  CHECK(!command.contains(QStringLiteral("flip")));
+  command = viewEdit(QStringLiteral("D1"), 5, QStringLiteral("flipped"), QStringLiteral("false"), style);
+  CHECK(command.value(QStringLiteral("flipped")) == QJsonValue(false));
   command = viewEdit(QStringLiteral("D1"), 4, QStringLiteral("radius"), QStringLiteral("12.5"), style);
   CHECK(command.value(QStringLiteral("radius")).toDouble() == 12.5);
   CHECK(viewEdit(QStringLiteral("D1"), 4, QStringLiteral("radius"), QStringLiteral("big"), style).isEmpty());
@@ -632,6 +668,15 @@ int drawingToolsTests() {
   command = viewEdit(QStringLiteral("D1"), 2, QStringLiteral("model_annotations"), QStringLiteral("true"), style);
   CHECK(command.value(QStringLiteral("cmd")).toString() == QStringLiteral("edit_drawing_view"));
   CHECK(command.value(QStringLiteral("model_annotations")) == QJsonValue(true));
+  // Thread Symbols (mitcad#4690): the view's own flag, its style left
+  // as it is.
+  command = viewEdit(QStringLiteral("D1"), 2, QStringLiteral("thread_symbols"), QStringLiteral("false"), style);
+  CHECK(command.value(QStringLiteral("cmd")).toString() == QStringLiteral("edit_drawing_view"));
+  CHECK(command.value(QStringLiteral("view")).toInt() == 2);
+  CHECK(command.value(QStringLiteral("thread_symbols")) == QJsonValue(false));
+  CHECK(!command.contains(QStringLiteral("style")));
+  command = viewEdit(QStringLiteral("D1"), 2, QStringLiteral("thread_symbols"), QStringLiteral("true"), style);
+  CHECK(command.value(QStringLiteral("thread_symbols")) == QJsonValue(true));
 
   // Model Items (mitcad#1406): no picks, its two check boxes on; the views
   // it works on are the picks' ids, none: all the sheet's.
@@ -1035,6 +1080,23 @@ int drawingToolsTests() {
   CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("extension_gap"), QStringLiteral("-1")).isEmpty());
   CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("extension_gap"), QStringLiteral("10.5")).isEmpty());
   CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("extension_gap"), QStringLiteral("wide")).isEmpty());
+  // The drawing's Line Widths (mitcad#4683): a set by its key, Custom's
+  // widths 0.05 to 2 mm, empty for ISO 128's.
+  command = drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("line_widths"), QStringLiteral("asme_y14_2"));
+  CHECK(command.value(QStringLiteral("cmd")).toString() == QStringLiteral("edit_drawing"));
+  CHECK(command.value(QStringLiteral("line_widths")).toString() == QStringLiteral("asme_y14_2"));
+  command = drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("line_widths"), QStringLiteral("custom"));
+  CHECK(command.value(QStringLiteral("line_widths")).toString() == QStringLiteral("custom"));
+  CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("line_widths"), QStringLiteral("asme")).isEmpty());
+  command = drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("thick_width"), QStringLiteral("0.5"));
+  CHECK(command.value(QStringLiteral("thick_width")).toDouble() == 0.5);
+  command = drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("thin_width"), QString());
+  CHECK(command.value(QStringLiteral("thin_width")).isNull() && command.contains(QStringLiteral("thin_width")));
+  command = drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("extra_thick_width"), QStringLiteral("2"));
+  CHECK(command.value(QStringLiteral("extra_thick_width")).toDouble() == 2.0);
+  CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("thin_width"), QStringLiteral("0.01")).isEmpty());
+  CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("thick_width"), QStringLiteral("2.5")).isEmpty());
+  CHECK(drawingDefaultsEdit(QStringLiteral("D1"), QStringLiteral("extra_thick_width"), QStringLiteral("wide")).isEmpty());
   // Width and Pattern, two choices that combine (mitcad#1447); Extra Thick
   // right after Thick (mitcad#1402).
   CHECK(widthChoices().size() == 3 && widthChoices().first().first == QStringLiteral("thin"));

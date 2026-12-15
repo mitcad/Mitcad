@@ -25,6 +25,8 @@
 #include <BRepGProp.hxx>
 #include <BRepLib_CheckCurveOnSurface.hxx>
 #include <BRep_Builder.hxx>
+#include <BRep_CurveRepresentation.hxx>
+#include <BRep_TEdge.hxx>
 #include <BRep_TVertex.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
@@ -40,7 +42,9 @@
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Iterator.hxx>
 #include <TopoDS_Vertex.hxx>
 #include <gp_Pnt2d.hxx>
@@ -807,6 +811,55 @@ void require_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kep
 }
 
 ChecksWhereChanged checks_where_changed() { return {g_local_checks.load(), g_local_faces.load()}; }
+
+namespace {
+
+// Each edge of the face and its curves on the face's surface (both of a
+// seam's), by identity, in the face's order: what FaceCurves compares. The
+// curves are read as the edge stores them; none is made (an edge on a
+// plane may store none, which OCCT makes anew on every request).
+std::vector<const void*> curves_on(const TopoDS_Face& face) {
+  std::vector<const void*> curves;
+  TopLoc_Location located;
+  const occ::handle<Geom_Surface>& surface = BRep_Tool::Surface(face, located);
+  for (TopExp_Explorer x(face, TopAbs_EDGE); x.More(); x.Next()) {
+    const TopoDS_Shape& edge = x.Current();
+    curves.push_back(edge.TShape().get());
+    const TopLoc_Location on = located.Predivided(edge.Location());
+    const auto* stored = static_cast<const BRep_TEdge*>(edge.TShape().get());
+    for (const occ::handle<BRep_CurveRepresentation>& curve : stored->Curves()) {
+      if (!curve->IsCurveOnSurface(surface, on)) {
+        continue;
+      }
+      curves.push_back(curve->PCurve().get());
+      curves.push_back(curve->IsCurveOnClosedSurface() ? curve->PCurve2().get() : nullptr);
+    }
+  }
+  return curves;
+}
+
+} // namespace
+
+FaceCurves::FaceCurves(const TopoDS_Shape& shape) {
+  ShapeMap faces;
+  TopExp::MapShapes(shape, TopAbs_FACE, faces);
+  m_faces.reserve(static_cast<std::size_t>(faces.Extent()));
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    m_faces.emplace_back(faces(i), curves_on(TopoDS::Face(faces(i))));
+  }
+}
+
+int FaceCurves::add_kept(ShapeMap& kept) const {
+  int left = 0;
+  for (const auto& [face, curves] : m_faces) {
+    if (curves_on(TopoDS::Face(face)) == curves) {
+      kept.Add(face);
+    } else {
+      ++left;
+    }
+  }
+  return left;
+}
 
 namespace {
 

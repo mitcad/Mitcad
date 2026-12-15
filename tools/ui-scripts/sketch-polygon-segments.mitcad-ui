@@ -1,0 +1,219 @@
+# SPDX-License-Identifier: MIT
+# Control polygon segments of control-point splines picked in the
+# constraint tools and Sketch Dimension (mitcad#4706, GitHub
+# mitcad/Mitcad#1584), on sketch-polygon-segments.json's Sketch1: the cubic
+# c5 by p1 (-30, -20, fixed), p2 (-20, 0), p3 (0, 0), p4 (10, -20, fixed),
+# the Degree 1 spline c12 by p13 (-35, 0, fixed), p14 (-33, 12), p15 (-25,
+# 12, fixed); dof 6.
+#   1. Horizontal/Vertical: a click on c12's first span, where the Degree 1
+#      spline lies on its segment, picks the segment (the tool takes no
+#      spline): vertical, p14 to x = -35 (dof 5). A click on the middle of
+#      c5's span p2-p3 (5 mm above the curve, on the sketch's X axis,
+#      which gives way to the span): horizontal (dof 4).
+#   2. Equal: c5's first and last spans, each drawn solid as it is picked
+#      (dof 3).
+#   3. Sketch Dimension: the span p2-p3, 20.00 offered, 25 typed: the span
+#      grows symmetrically, p2 to (-22.5, 0), p3 to (2.5, 0), the spline
+#      with it (dof 2).
+#   4. Undo takes the length back (dof 3), Redo brings it again (dof 2).
+#   5. Sketch Dimension: the first and the last span, Driven from the
+#      right-click menu, placed below: a driven segment angle (dof 2).
+#   6. mitcad#4836, with the fixed upright line c18 from (-28, 16) to
+#      (-28, 24): Perpendicular on c12's second span picks the spline, a
+#      second click there the span, a third the spline; the spline at
+#      right angles to c18 (dof 1, undone), then the span (dof 1).
+#   7. mitcad#4836: Insert Point on c5's middle; the spans follow the new
+#      control order, and after Undo the old one.
+# The clicks stay within x -35..30 mm, y -25..20 mm and below y 12 mm
+# right of x 20 mm, off the orientation cube in the test's window. Run by
+# tools/ui-sketch-polygon-segments-test.sh (Linux), in the Docked and the
+# Floating layout.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^6$'
+
+# 1. One span alone: Horizontal/Vertical, on a Degree 1 spline too.
+mark
+command sketch.constraint.horizontal_vertical
+wait-log '^Sketch tool Horizontal/Vertical$' 10
+sketch-click -34 6
+wait-log '^Added constraint segment_vertical k[0-9]+ on c12:p13-p14$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_vertical.segment '^c12:p13-p14$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^5$'
+mark
+sketch-click -10 0
+wait-log '^Added constraint segment_horizontal k[0-9]+ on c5:p2-p3$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_horizontal.segment '^c5:p2-p3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^4$'
+key Escape
+wait-log '^Sketch tool ended: Horizontal/Vertical$' 10
+
+# 2. Two spans equal, each shown solid when picked.
+mark
+command sketch.constraint.equal
+wait-log '^Sketch tool Equal$' 10
+sketch-click -25 -10
+wait-log '^Sketch control polygon segments shown: (.*; )?c5:p1-p2 picked' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-polygon-segments-picked.png'
+sketch-click 5 -10
+wait-log '^Added constraint segment_equal k[0-9]+ on c5:p1-p2, c5:p3-p4$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_equal.to '^c5:p3-p4$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^3$'
+key Escape
+wait-log '^Sketch tool ended: Equal$' 10
+
+# 3. A driving length reshapes the spline.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$' 10
+sketch-click -10 0
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click -10 8
+wait-log '^Sketch value editor at .* with 20[.]00' 10
+key ctrl+a
+type 25
+key Return
+wait-log '^Added dimension k[0-9]+ segment_length d[0-9]+ = 25 mm$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=segment_length.segment '^c5:p2-p3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^2$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p2.at.0 '^-22[.](4999|5)'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p3.at.0 '^2[.](4999|5)'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-polygon-segments-length.png'
+
+# 4. Undo and Redo of the driving length.
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=segment_length.segment '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^3$'
+command edit.redo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=segment_length.segment '^c5:p2-p3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^2$'
+
+# 5. A driven angle between two spans.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$' 10
+sketch-click -26.25 -10
+sketch-click 6.25 -10
+sketch-move -10 -15
+# The tool logs its preview only after a menu choice (logPreview), so the
+# Driven choice below is the first preview line.
+sketch-click -10 -15 right
+wait-log '^Context menu: .*Driven' 10
+popup 'Driven'
+wait-log '^Sketch Dimension preview: segment_angle( reverse)? [(]' 10
+sketch-click -10 -15
+wait-log '^Added driven dimension k[0-9]+ segment_angle( reverse)? = ' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=segment_angle.to '^c5:p3-p4$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^2$'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-polygon-segments.png'
+
+# 6. mitcad#4836: a Degree 1 spline under a tool that takes both the spline
+#    and its segment. Perpendicular picks c12 at its second span (p14 at
+#    (-35, 12) since step 1, so the span is level); a second click on the
+#    same spot swaps that pick for the segment lying there, a third gives
+#    the spline back. With the upright line c18: the spline at right angles
+#    where c18 crosses it (undone), then the segment at right angles.
+mark
+command sketch.constraint.perpendicular
+wait-log '^Sketch tool Perpendicular$' 10
+sketch-click -30 12
+wait-idle
+# Apart, so that no two clicks on the spot are read as a double-click.
+sleep 500
+sketch-click -30 12
+wait-log '^Perpendicular pick c12 swapped for c12:p14-p15 lying on it$' 10
+wait-log '^Sketch control polygon segments shown: (.*; )?c12:p14-p15 picked' 10
+sleep 500
+sketch-click -30 12
+wait-log '^Perpendicular pick c12:p14-p15 swapped for c12 lying on it$' 10
+sketch-click -28 20
+wait-log '^Added constraint perpendicular k[0-9]+ on c12, c18$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=perpendicular.a '^c1[28]$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_perpendicular.segment '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^1$'
+key Escape
+wait-log '^Sketch tool ended: Perpendicular$' 10
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=perpendicular.a '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^2$'
+mark
+command sketch.constraint.perpendicular
+wait-log '^Sketch tool Perpendicular$' 10
+sketch-click -30 12
+wait-idle
+sleep 500
+sketch-click -30 12
+wait-log '^Perpendicular pick c12 swapped for c12:p14-p15 lying on it$' 10
+sketch-click -28 20
+wait-log '^Added constraint segment_perpendicular k[0-9]+ on c12:p14-p15, c18$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_perpendicular.segment '^c12:p14-p15$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_perpendicular.to '^c18$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=perpendicular.a '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dof '^1$'
+key Escape
+wait-log '^Sketch tool ended: Perpendicular$' 10
+
+# 7. mitcad#4836: the segments follow the spline's control order. A
+#    double-click on c5's middle (-10, -5) inserts a control point between
+#    p2 and p3 (the shape kept: p2 to (-26.25, -10), the new point at
+#    (-10, 0), p3 to (6.25, -10)); the span p2-p3 is gone with its level
+#    and its length, and Equal finds the new span from p2 to the new point
+#    under the pointer. Undo brings back the order p1, p2, p3, p4 and the
+#    span p2-p3 with them.
+mark
+sketch-dblclick -10 -5
+wait-log '^Double-click on c5: Insert Point$' 10
+wait-log '^Inserted point p[0-9]+ into c5 at ' 20
+capture NEW '^Inserted point (p[0-9]+) into c5 at '
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c5.control.1 '^p2$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c5.control.2 '^${NEW}$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c5.control.3 '^p3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_horizontal.segment '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=segment_length.segment '^null$'
+mark
+command sketch.constraint.equal
+wait-log '^Sketch tool Equal$' 10
+sketch-move -18.125 -5
+wait-log '^Sketch control polygon segments shown: (.*; )?c5:p2-${NEW} hover' 10
+key Escape
+wait-log '^Sketch tool ended: Equal$' 10
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c5.control.2 '^p3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=segment_horizontal.segment '^c5:p2-p3$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=segment_length.segment '^c5:p2-p3$'
+mark
+command sketch.constraint.equal
+wait-log '^Sketch tool Equal$' 10
+sketch-move -15 0
+wait-log '^Sketch control polygon segments shown: (.*; )?c5:p2-p3 hover' 10
+key Escape
+wait-log '^Sketch tool ended: Equal$' 10
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

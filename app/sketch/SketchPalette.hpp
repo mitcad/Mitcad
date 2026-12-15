@@ -283,7 +283,9 @@ private:
 // the platform's OK/Cancel order as a command panel's OK and Cancel
 // (QDialogButtonBox): capsules in the Floating layout, Finish Sketch the
 // prominent one, tool buttons with their icons in the Docked one; each
-// follows its command's action. The buttons are named `<prefix>Finish` and
+// follows its command's action. The two are kept apart by kKeptApartGap
+// (12 px, mitcad#4622), logged `Sketch footer <prefix> gap <px>` as they are
+// laid out. The buttons are named `<prefix>Finish` and
 // `<prefix>Cancel`, the box `<prefix>FinishButtons`. Null (and both
 // buttons null) without the Finish Sketch command; `cancel` stays null
 // without Cancel Sketch's.

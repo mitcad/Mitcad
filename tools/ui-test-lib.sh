@@ -171,8 +171,37 @@ ui_cleanup() {
     ui_stop_app
   done
   [ -n "$UI_XVFB_PID" ] && kill "$UI_XVFB_PID" 2> /dev/null
+  ui_keep_crash_reports "$status"
   rm -rf "$UI_CONFIG" "$UI_DATA" "$UI_CACHE"
   ui_drop_logs "$status"
+}
+
+# ui_keep_crash_reports status: a failed test's crash reports (mitcad#4881).
+# The app's crash handler writes them into the test's own data folder
+# (<UI_DATA>/…/crashes/crash-<time>-<pid>.crash, the import and model
+# workers' there too), which ui_cleanup removes. With MITCAD_UI_LOG_DIR
+# (check-all gives every UI test one) each is copied there as
+# ui-<name>.crash (ui-<name>.<n>.crash for the n-th), its place printed;
+# without that folder its stack is printed, as the report is gone after the
+# test. A passed test's reports (a test of the crash reports) are left.
+ui_keep_crash_reports() {
+  [ "$1" != 0 ] || return 0
+  local report name kept n=0
+  name=$(basename "$0" .sh)
+  name=${name%-test}
+  while IFS= read -r report; do
+    n=$((n + 1))
+    if [ -n "${MITCAD_UI_LOG_DIR:-}" ]; then
+      kept=$MITCAD_UI_LOG_DIR/$name.crash
+      [ "$n" = 1 ] || kept=$MITCAD_UI_LOG_DIR/$name.$n.crash
+      if cp -f "$report" "$kept" 2> /dev/null; then
+        echo "the crash report: $kept"
+        continue
+      fi
+    fi
+    echo "the crash report (removed with the test's data folder):"
+    sed -n '/^signal: /p; /^stack:$/,/^actions:$/p' "$report" | head -n 40
+  done < <(find "$UI_DATA" "$UI_CONFIG" "$UI_CACHE" -type f -name 'crash-*.crash' 2> /dev/null | sort)
 }
 
 # trap: the shell's trap, which notes the test's exit status in
@@ -936,7 +965,7 @@ ui_workspace() {
 # toolGroup() (app/drawings/DrawingTools.cpp) sorts the tools.
 ui_drawing_tool_group() {
   case "$1" in
-  "Center Mark" | Centerline | Line | Arc | "Center Pattern" | "Edge Extension") echo DRAWING/GEOMETRY ;;
+  "Center Mark" | Centerline | Line | Arc | Circle | Rectangle | Hatch | "Center Pattern" | "Edge Extension") echo DRAWING/GEOMETRY ;;
   Dimension | Ordinate | Baseline | "Model Items") echo DRAWING/DIMENSIONS ;;
   Text | Note | "Hole Callout") echo DRAWING/TEXT ;;
   "Datum Label" | "Feature Control Frame" | "Surface Finish") echo DRAWING/SYMBOLS ;;

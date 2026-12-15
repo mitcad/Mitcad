@@ -26,7 +26,8 @@ use serde::{Deserialize, Serialize};
 
 use super::components::{file_label, followed_link};
 use super::{DocState, Document, ModelError, invalid};
-use crate::drawing::def::{Drawing, DrawingUid};
+use crate::drawing::def::DrawingUid;
+use crate::drawing::shared::SharedDrawing;
 use crate::ids::ComponentUid;
 use crate::kernel::Kernel;
 
@@ -191,7 +192,7 @@ fn offered(state: &DocState) -> Vec<SourceDrawing> {
         .drawings
         .iter()
         .filter(|d| d.cut_sheet.is_none() && assembly.exists(d.component))
-        .map(|d: &Drawing| SourceDrawing {
+        .map(|d: &SharedDrawing| SourceDrawing {
             uid: d.uid,
             name: d.name.clone(),
             component: assembly.name(d.component),

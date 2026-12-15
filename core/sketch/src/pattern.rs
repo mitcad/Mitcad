@@ -181,10 +181,27 @@ fn guide_shape(
         _ => {
             return Err(crate::said(
                 "a guide curve is a line, a circle or an arc",
-                format!("the guide is a {}", kind.type_name()),
+                not_a_guide(kind),
             ));
         }
     })
+}
+
+/// What a guide of `kind` is that no guide is, a whole message for each
+/// kind (mitcad#4840).
+fn not_a_guide(kind: &EntityKind) -> &'static str {
+    match kind {
+        EntityKind::Point { .. } => "the guide is a point",
+        // Not asked: a guide takes them.
+        EntityKind::Line { .. } | EntityKind::Circle { .. } | EntityKind::Arc { .. } => {
+            "the guide is a line, a circle or an arc"
+        }
+        EntityKind::Ellipse { .. } => "the guide is an ellipse",
+        EntityKind::EllipticalArc { .. } => "the guide is an elliptical arc",
+        EntityKind::Spline { .. } => "the guide is a spline",
+        EntityKind::FittedSpline { .. } => "the guide is a fitted spline",
+        EntityKind::Conic { .. } => "the guide is a conic",
+    }
 }
 
 /// The points of `entities`: the points among them and the points of
@@ -1504,7 +1521,7 @@ impl SketchEdit<'_> {
                 .entity(r.uid())
                 .ok_or_else(|| format!("{r} does not exist"))?;
             if e.is_point() != r.is_point() {
-                return Err(format!("{r} is a {}", e.kind.type_name()));
+                return Err(r.wrong_kind());
             }
             if copies.contains(&r.uid()) {
                 return Err(format!(
@@ -1782,7 +1799,7 @@ impl SketchEdit<'_> {
             .ok_or_else(|| refuse(format!("{dimension} is no dimension of the sketch")))?;
         let curve = match d.kind {
             DimensionKind::Radius { curve } | DimensionKind::Diameter { curve } => curve,
-            _ => return Err(refuse(format!("{dimension} is a {}", d.kind.type_name()))),
+            _ => return Err(refuse(format!("{dimension} is not a radius or a diameter"))),
         };
         if d.value.is_none() {
             return Err(refuse(format!("{dimension} is driven")));

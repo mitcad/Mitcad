@@ -86,6 +86,9 @@ enum class RoundsFor { Draft, Offset };
 // faces carrying its tangent chain traces its steps (offset_carried.cpp).
 void offset_carried_trace(const std::string& line);
 
+// Whether offset_carried_trace writes (MITCAD_IMPORT_TRACE is set).
+bool offset_carried_traced();
+
 // The chain grown from `faces` through smooth edges into the faces `runs`
 // takes (indices, the faces included), and the faces beyond its smooth
 // edges it does not take (indices): draft_rounds' growth with a test of
@@ -127,5 +130,19 @@ std::vector<int> drafted_chain(const Shape& body, const std::vector<int>& faces,
 // the same rule). One direction (two for a planar patch, linear both
 // ways); none for any other face.
 std::vector<gp_Dir> bspline_extrusion_directions(const TopoDS_Face& face);
+
+// How far the faces beside a removal of roundings may be extended so that
+// none of the small roundings among `beside` (the faces beside the removed
+// ones) closes on itself (mitcad#4843): `extension`, shortened to 0.9 of
+// the length that would grow each face on a cylinder, or on a torus round
+// its tube, spanning less than a half turn round that section, to a whole
+// turn (radius times the turn it lacks, over two: it grows by the length
+// each way). The geometry kernel grows such a face by the extension round
+// its section as well as along it, and turns a face grown to a whole turn
+// into the whole surface, which the trim of the gap then dropped: on a
+// reported plate the rounding of 2 along a chamfer's foot (0.42 of a half
+// turn) grown by 15 mm left the chamfer running down to the floor; just
+// short of a whole turn its arc ended loose in the side walls it crosses.
+double unwrapped_extension(const std::vector<TopoDS_Shape>& beside, double extension);
 
 } // namespace mitcad::geometry::detail

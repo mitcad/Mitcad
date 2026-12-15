@@ -691,9 +691,10 @@ public:
   // (SketchOverlay::paintAxes); the origin's ring and dot, the "Sketch
   // origin at" text and the design origin mark stay. The axes still snap
   // and are still picked; one under the pointer, snapped onto, selected or
-  // held by a tool is drawn while it is. Not in the design: on at each
-  // start, and a change holds for the rest of the session in every
-  // document window (sessionShowAxes, SketchPreferences.hpp).
+  // held by a tool is drawn while it is. Not in the design: saved in the
+  // settings (showSketchAxes, SketchPreferences.hpp, on when nothing is
+  // saved, mitcad#4630), and a change holds at once in every document
+  // window and at the next start.
   bool showAxes() const { return m_showAxes; }
   void setShowAxes(bool on);
   // Curvature comb (mitcad#2520): the combs of the selected curves of this
@@ -742,6 +743,21 @@ public:
   // for none. A tool that picks handles takes them (SketchTool::picksHandles).
   std::vector<HandleTip> toolHandleTips() const;
   QString handleAt(const QPointF& screen) const;
+  // The control polygon segment (`c7:p3-p4`, mitcad#4706) of an editable
+  // Control Point Spline nearest a screen position within a curve's pick
+  // distance, empty for none; `pixels` gets its distance.
+  QString segmentAt(const QPointF& screen, double* pixels = nullptr) const;
+  // What a tool that picks segments (SketchTool::picksSegments) takes at
+  // `screen` where `entity` is the pick without segments: a point, a
+  // midpoint or a handle stays; a segment nearer than the curve, or one
+  // lying on its own spline (Degree 1, a straight stretch) where the tool
+  // does not take the spline (`takesCurve` false), is the segment; else
+  // the curve. A second click on the spline where they lie on each other
+  // takes the segment instead (overlappingSegment).
+  QString segmentOr(const QPointF& screen, const QString& entity, bool takesCurve) const;
+  // The segment of the spline `curve` that lies on it under `screen`
+  // (within a pixel of the curve there), empty for none.
+  QString overlappingSegment(const QPointF& screen, const QString& curve) const;
   bool showProfiles() const { return m_showProfiles; }
   void setShowProfiles(bool on);
   // The bodies shown cut at the sketch plane, without what is in front of
@@ -1524,6 +1540,13 @@ private:
   QSet<QString> m_revealedIds;
   QString m_pointerAnnotation;
   bool m_pointerOut = false;
+  // A crowded row's compact mark under the pointer (mitcad#4575): its row's
+  // point or curve and its symbols' ids (SketchOverlay::Hit's row and
+  // members), and those of the mark the rest is running for (empty while
+  // it runs for a curve or point).
+  QString m_pointerRow;
+  QStringList m_pointerRowMembers;
+  QStringList m_revealCandidateMembers;
   QTimer m_revealTimer;
   QTimer m_revealLinger;
   // The step list's reveal (mitcad#3647), its linger and its last log line.

@@ -106,8 +106,8 @@ fn arc_offset(
     let param = span.map(|span| {
         edit.add_dimension(
             DimensionKind::HorizontalDistance {
-                a: EntityUid(1),
-                b: EntityUid(3),
+                a: crate::Ref::Point(EntityUid(1)),
+                b: crate::Ref::Point(EntityUid(3)),
                 signed: false,
             },
             Some(&ValueInput::Number(span)),

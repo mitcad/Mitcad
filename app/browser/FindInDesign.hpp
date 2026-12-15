@@ -9,6 +9,7 @@
 #include <QVector>
 
 #include "DocumentSnapshot.hpp"
+#include "NameMatcher.hpp"
 
 namespace mitcad {
 
@@ -57,18 +58,7 @@ struct FindOptions {
 // (mitcad#496).
 bool isPropertySearch(const QString& text);
 
-// A name filter: the text as a case-insensitive substring, with `*` (any
-// characters) and `?` (one character) as wildcards.
-class NameMatcher {
-public:
-  explicit NameMatcher(const QString& text);
-  bool matches(const QString& name) const;
-
-private:
-  QString m_text;
-  bool m_wildcards = false;
-  QRegularExpression m_pattern;
-};
+// The name filter of the search: NameMatcher (NameMatcher.hpp).
 
 // The components (occurrences) and bodies whose names match, from the
 // model's snapshot of names (not from the browser's rows, so branches that

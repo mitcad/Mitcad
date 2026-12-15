@@ -1,0 +1,116 @@
+# SPDX-License-Identifier: MIT
+# A drawing's Paper Units (mitcad#4580, GitHub #1598) on
+# drawing-paper-units.json: a design in inches, Drawing1 with Sheet1 (Units
+# The Design's) and Sheet2 (Units mm), its grid 12.7 mm (0.5 in, not among
+# the choices), no other paper length and no Paper Units of its own.
+#   1. Sheet1, nothing selected: Paper Units The Sheet's (in); Text Height,
+#      Center Line Reach, Extension Line Gap, Section Letter Gap and View
+#      Label Height in inches with the defaults' sizes as placeholders, the
+#      Grid 0.5 in.
+#   2. 0.05 in Extension Line Gap (in) sends 1.27 mm; -0.1 in Center Line
+#      Reach (in) sends -2.54 mm; 6 mm typed in View Label Height (in)
+#      sends 6 mm, shown as 0.23622 in.
+#   3. View Label Height focused and left without an edit: no command, its
+#      6 mm kept.
+#   4. Sheet2 shown: The Sheet's (mm), the same lengths in mm (1.27, -2.54,
+#      6, 12.7 mm).
+#   5. Paper Units Inches (in) on Sheet2: one edit_drawing, Sheet2 in inches;
+#      Sheet1 in inches too (Inches (in)), nothing else sent.
+#   6. On Sheet2 again: Undo puts The Sheet's (mm) back, Redo Inches; The
+#      Sheet's (mm) chosen sends paper_units null; the lengths and the grid
+#      unchanged throughout.
+#   7. Extension Line Gap cleared: null sent, its placeholder the default.
+# Run by tools/ui-drawing-paper-units-test.sh (Linux), in the Floating and
+# the Docked layout.
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 2'
+wait-log '^Drawing paper lengths: Paper Units=The Sheet.s [(]in[)]; Text Height [(]in[)]=\[0[.]137795\]; Center Line Reach [(]in[)]=\[0\]; Extension Line Gap [(]in[)]=\[0[.]03937\]; Section Letter Gap [(]in[)]=\[0[.]059055\]; View Label Height [(]in[)]=\[0[.]19685\]; Grid=0[.]5.in$'
+wait-log '^Drawings card Drawing1/Sheet2 at '
+wait-idle
+expect-widget-property drawingDefaultExtensionGap placeholderText 0.03937
+
+# 2. Lengths typed in inches (and one in mm) go to the model in paper mm.
+mark
+qt-type-now drawingDefaultExtensionGap '0.05'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"extension_gap":1[.]27[,}])'
+wait-log '^Drawing paper lengths: (?=.*; Extension Line Gap [(]in[)]=0[.]05;)'
+wait-idle
+mark
+qt-type-now drawingDefaultCenterReach '-0.1'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"center_reach":-2[.]54[,}])'
+wait-log '^Drawing paper lengths: (?=.*; Center Line Reach [(]in[)]=-0[.]1;)'
+wait-idle
+mark
+qt-type-now drawingDefaultLabelHeight '6 mm'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"label_height":6[,}])'
+wait-log '^Drawing paper lengths: (?=.*; View Label Height [(]in[)]=0[.]23622;)'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-widget-property drawingDefaultLabelHeight text 0.23622
+
+# 3. A rounded value focused and left without an edit: nothing sent.
+mark
+focus-widget drawingDefaultLabelHeight
+key Tab
+wait-idle
+expect-no-log '^Drawing command: .*"label_height"'
+expect-widget-property drawingDefaultLabelHeight text 0.23622
+
+# 4. Sheet2, Units mm: the same lengths in mm.
+mark
+click-logged '^Drawings card Drawing1/Sheet2 at '
+wait-log '^Drawing sheet 2 shown$'
+wait-log '^Drawing paper lengths: Paper Units=The Sheet.s [(]mm[)]; Text Height [(]mm[)]=\[3[.]5\]; Center Line Reach [(]mm[)]=-2[.]54; Extension Line Gap [(]mm[)]=1[.]27; Section Letter Gap [(]mm[)]=\[1[.]5\]; View Label Height [(]mm[)]=6; Grid=12[.]7.mm$'
+wait-idle
+
+# 5. Paper Units Inches (in) on Sheet2: every sheet of the drawing.
+mark
+qt-choice drawingDefaultPaperUnits 'Inches (in)'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"paper_units":"in")'
+wait-log '^Drawing paper lengths: Paper Units=Inches [(]in[)]; Text Height [(]in[)]=\[0[.]137795\]; Center Line Reach [(]in[)]=-0[.]1; Extension Line Gap [(]in[)]=0[.]05; Section Letter Gap [(]in[)]=\[0[.]059055\]; View Label Height [(]in[)]=0[.]23622; Grid=0[.]5.in$'
+wait-idle
+expect-no-log '^Drawing command: .*"(?:grid|label_height|extension_gap|center_reach|text_height)"'
+mark
+click-logged '^Drawings card Drawing1/Sheet1 at '
+wait-log '^Drawing sheet 1 shown$'
+wait-log '^Drawing paper lengths: Paper Units=Inches [(]in[)]; (?=.*; Extension Line Gap [(]in[)]=0[.]05;)(?=.*; Grid=0[.]5.in$)'
+wait-idle
+expect-widget-property drawingDefaultPaperUnits currentText 'Inches (in)'
+
+# 6. Undone and redone on Sheet2; The Sheet's chosen again sends null.
+mark
+click-logged '^Drawings card Drawing1/Sheet2 at '
+wait-log '^Drawing sheet 2 shown$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Drawing paper lengths: Paper Units=The Sheet.s [(]mm[)]; (?=.*; Extension Line Gap [(]mm[)]=1[.]27;)(?=.*; Grid=12[.]7.mm$)'
+wait-idle
+mark
+command edit.redo
+wait-log '^Drawing paper lengths: Paper Units=Inches [(]in[)]; (?=.*; Extension Line Gap [(]in[)]=0[.]05;)'
+wait-idle
+mark
+qt-choice drawingDefaultPaperUnits "The Sheet's (mm)"
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"paper_units":null)'
+wait-log '^Drawing paper lengths: Paper Units=The Sheet.s [(]mm[)]; (?=.*; Center Line Reach [(]mm[)]=-2[.]54;)(?=.*; View Label Height [(]mm[)]=6;)(?=.*; Grid=12[.]7.mm$)'
+wait-idle
+expect-no-log '^Drawing command: .*"(?:grid|label_height|extension_gap|center_reach|text_height)"'
+
+# 7. A length cleared goes back to its default.
+mark
+focus-widget drawingDefaultExtensionGap
+key ctrl+a
+key Delete
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"extension_gap":null)'
+wait-log '^Drawing paper lengths: (?=.*; Extension Line Gap [(]mm[)]=\[1\];)'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-no-log '^Drawing closed'
+expect-never 'TestDriver: FAIL'

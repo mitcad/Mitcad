@@ -6,7 +6,7 @@
 # check-all sources: app/sketch/Sketch3dController.cpp app/sketch/Sketch3dController.hpp app/sketch/Sketch3dTools.cpp
 # check-all sources: app/framework/TestDriver.cpp app/framework/ModelShapes.cpp core/sketch tools/cli
 # check-all sources: tools/ui-scripts/sketch-show-points.mitcad-ui tools/ui-scripts/sketch-show-points-restart.mitcad-ui
-# check-all sources: tools/ui-scripts/sketch-show-points.json
+# check-all sources: tools/ui-scripts/sketch-show-points.json app/sketch/PointMarkers.cpp app/sketch/PointMarkers.hpp
 # Sketch point markers (mitcad#1705, GitHub mitcad/Mitcad#262; mitcad#1764,
 # GitHub mitcad/Mitcad#290; off by default since mitcad#3625) through the
 # real UI, on a design that mitcad-cli makes
@@ -19,7 +19,12 @@
 # for the rest of the session; Preferences › Sketch › Show sketch points
 # turned on with a sketch open checks the palette's box again at once.
 # Second start (sketch-show-points-restart.mitcad-ui): kept, every marker
-# drawn and the palette checked; turned off in Preferences, none.
+# drawn and the palette checked; turned off in Preferences, none. Show
+# center points (mitcad#4705): turned off on the first start (no change
+# while Show points is on); on the second, with Show points off the
+# circle's centre is hidden yet hovers, gets no marker over its selected
+# circle and takes a new line's snap; turned on again, the finished
+# sketch draws it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-show-points-test.sh
@@ -63,11 +68,13 @@ ui_expect_log 'TestDriver: sketch F2 point markers: 0 drawn,' 'another shown ske
 ui_expect_log 'Show points on' 'the palette draws the points'
 ui_expect_log 'Sketch Sketch1 opens with Show points on' 'the palette holds for the session'
 ui_expect_log 'Preferences: show sketch points on' 'the preference turned on in Preferences › Sketch'
+ui_expect_log 'Preferences: show center points off' 'Show center points turned off; with Show points on every point stays drawn'
 ui_expect_log 'TestDriver: done' 'Show points off by default, the palette for the session, the preference'
 
 echo "=== Second start"
 run sketch-show-points-restart
 ui_expect_log 'Sketch Sketch1 opens with Show points on' 'the preference on is the start state after a restart'
 ui_expect_log 'Preferences: show sketch points off' 'the preference turned off'
+ui_expect_log 'Preferences: show center points on' 'Show center points turned on again: the finished sketch draws its centre'
 ui_expect_log 'TestDriver: done' 'kept across the restart; off hides the markers at once'
 ui_finish 'UI sketch show points'

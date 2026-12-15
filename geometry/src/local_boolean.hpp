@@ -131,4 +131,10 @@ bool set_leave_out_clear_faces(bool on);
 // opposite directions. Throws like require_valid otherwise.
 void require_valid_near(const TopoDS_Shape& result, const TopoDS_Shape& changed, const char* operation);
 
+// require_valid_near without OCCT's checker on the changed faces: the shell
+// around them closed and consistently oriented only, for faces checked
+// already (a thread's whole faces, which detail::join_surface_pieces
+// checks as it joins them).
+void require_closed_near(const TopoDS_Shape& result, const TopoDS_Shape& changed, const char* operation);
+
 } // namespace mitcad::geometry::detail

@@ -31,6 +31,13 @@ struct CompareOptions {
   // none lies farther than this from the other shape, mm (0: never). Of
   // nearly coincident shapes they are slow and say little more.
   double booleans_above = 0.0;
+  // B's faces narrower than this, mm (their area at most this times their
+  // box's diagonal, as the .f3d import counts a stored body's slivers), and
+  // the vertices and edges on such faces only, give B no sample points (0:
+  // every face does). A sliver's points measure its length, not its
+  // width: a needle a stored body keeps sticks out of a body that has the
+  // same volume (mitcad#5063).
+  double b_sliver_width = 0.0;
 };
 
 // Distances of sample points of one shape from the surface of the other.
@@ -72,6 +79,15 @@ Comparison compare(const TopoDS_Shape& a, const TopoDS_Shape& b,
 // distance for. Each face's and edge's projection is set up once for all
 // the points (compare's sampling, mitcad#2595: a B-spline face of many
 // spans set up for every point took minutes for a few hundred points).
+// A face of a periodic surface whose curves run over more than one period
+// (a wall winding round a cylinder, its curves whole turns off the
+// surface's range) is found on each turn, where BRepExtrema_DistShapeShape
+// finds it on one turn only and measures to its edges on the others
+// (mitcad#4604). On a free-form face (a spline, an offset or a swept
+// surface) a point whose projection the gradient search does not find is
+// measured from the face's own points and a descent on the surface from
+// the nearest of them, so a point lying on a spline face measures as on it
+// (mitcad#4866); the distance never reads less than the true one.
 std::vector<std::optional<double>> surface_distances(const std::vector<gp_Pnt>& points,
                                                      const TopoDS_Shape& shape);
 

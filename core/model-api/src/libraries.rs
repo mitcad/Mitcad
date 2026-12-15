@@ -389,6 +389,20 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
                         properties.insert(key.clone(), json!(text));
                     }
                     value["properties"] = Value::Object(properties);
+                    // The same without thousands separators while the
+                    // design groups digits (mitcad#4791): what the CSV
+                    // export writes.
+                    if self.thousands_separator() {
+                        let plain: serde_json::Map<String, Value> = keys
+                            .iter()
+                            .map(|key| {
+                                let text =
+                                    self.component_property_text_plain(row.component, &row, key);
+                                (key.clone(), json!(text))
+                            })
+                            .collect();
+                        value["properties_plain"] = Value::Object(plain);
+                    }
                 }
                 value
             })
@@ -722,6 +736,14 @@ fn add_body_values<K: Kernel>(
                 value["properties"] = json!({});
             }
             value["properties"][key.as_str()] = json!(text);
+            // Ungrouped for the CSV export (mitcad#4791).
+            if doc.thousands_separator() {
+                if !value["properties_plain"].is_object() {
+                    value["properties_plain"] = json!({});
+                }
+                value["properties_plain"][key.as_str()] =
+                    json!(doc.owner_property_text_plain(owner, key));
+            }
         }
     }
 }

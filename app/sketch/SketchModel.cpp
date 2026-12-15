@@ -18,7 +18,9 @@ const char* const kRefFields[] = {"point", "entity", "line", "curve", "arc",
                                   "ellipse", "a", "b", "axis", "circle",
                                   // A spline's tangent handle and what a
                                   // handle relation refers to (mitcad#3619).
-                                  "handle", "to"};
+                                  // A control polygon segment
+                                  // (mitcad#4706), before what it relates to.
+                                  "handle", "segment", "to"};
 
 V2 v2(const QJsonValue& value) {
   const QJsonArray xy = value.toArray();
@@ -44,6 +46,11 @@ QStringList refsOf(const QJsonObject& object) {
       const QStringList handle = text.split(QLatin1Char(':'));
       if (handle.size() == 3 && (handle[2] == QStringLiteral("after") || handle[2] == QStringLiteral("before"))) {
         refs << handle[0] << handle[1];
+      } else if (const QStringList span = handle.value(1).split(QLatin1Char('-'));
+                 handle.size() == 2 && span.size() == 2) {
+        // A control polygon segment (`c7:p3-p4`, mitcad#4706) names its
+        // spline and its two control points.
+        refs << handle[0] << span[0] << span[1];
       } else if (text.size() > 1 && (text.startsWith(QLatin1Char('p')) || text.startsWith(QLatin1Char('c')))) {
         refs << text;
       }
@@ -614,6 +621,29 @@ std::vector<SuccessorData> SketchModel::successors() const {
   return out;
 }
 
+std::vector<std::pair<QString, QString>> SketchModel::projectedSketches() const {
+  std::vector<std::pair<QString, QString>> out;
+  for (const ProjectionData& projection : projections) {
+    // Another sketch's curve is "F5/c3" (load); "F5/curve" is an
+    // Intersection Curve's, "F5/datum" a datum's, a point "F5/p4".
+    const QStringList parts = projection.source.split(QLatin1Char('/'));
+    if (parts.size() != 2 || !parts[0].startsWith(QLatin1Char('F')) || parts[1].size() < 2 ||
+        !parts[1].startsWith(QLatin1Char('c'))) {
+      continue;
+    }
+    bool number = false;
+    parts[1].mid(1).toInt(&number);
+    if (!number) {
+      continue;
+    }
+    const std::pair<QString, QString> entry{parts[0], projection.occurrence};
+    if (std::find(out.begin(), out.end(), entry) == out.end()) {
+      out.push_back(entry);
+    }
+  }
+  return out;
+}
+
 const PointData* SketchModel::point(const QString& id) const {
   for (const PointData& p : points) {
     if (p.id == id) {
@@ -776,6 +806,47 @@ std::optional<SketchModel::HandlePick> SketchModel::handle(const QString& id) co
       return std::nullopt;
     }
     return HandlePick{c->id, h.point, after, h.at, *tip};
+  }
+  return std::nullopt;
+}
+
+QString SketchModel::segmentId(const QString& curve, const QString& a, const QString& b) {
+  return QStringLiteral("%1:%2-%3").arg(curve, a, b);
+}
+
+std::vector<SketchModel::SegmentPick> SketchModel::segmentsOf(const CurveData& c) const {
+  std::vector<SegmentPick> out;
+  if (c.type != QStringLiteral("spline")) {
+    return out;
+  }
+  for (int i = 0; i + 1 < c.points.size(); ++i) {
+    const PointData* a = point(c.points[i]);
+    const PointData* b = point(c.points[i + 1]);
+    if (a == nullptr || b == nullptr || a->id == b->id) {
+      continue;
+    }
+    out.push_back({c.id, a->id, b->id, a->at, b->at});
+  }
+  return out;
+}
+
+std::optional<SketchModel::SegmentPick> SketchModel::segment(const QString& id) const {
+  const int colon = id.indexOf(QLatin1Char(':'));
+  if (colon <= 0) {
+    return std::nullopt;
+  }
+  const QStringList span = id.mid(colon + 1).split(QLatin1Char('-'));
+  if (span.size() != 2) {
+    return std::nullopt;
+  }
+  const CurveData* c = curve(id.left(colon));
+  if (c == nullptr) {
+    return std::nullopt;
+  }
+  for (const SegmentPick& s : segmentsOf(*c)) {
+    if (s.a == span[0] && s.b == span[1]) {
+      return s;
+    }
   }
   return std::nullopt;
 }

@@ -2255,6 +2255,66 @@ QString sldprtCounts(const QJsonObject& report) {
   return QObject::tr("%1 valid, %2 not valid, %3 not built").arg(valid).arg(notValid).arg(notBuilt);
 }
 
+// What became of a .sldprt part's feature history (`report.history`,
+// mitcad#4551), as HTML: kept, or why not; the features read by kind
+// (translated of read), and the ones not translated with their notes, at
+// most 10, as the text report's history lines list them.
+QString sldprtHistory(const QJsonObject& report) {
+  const QJsonValue value = report.value(QStringLiteral("history"));
+  if (!value.isObject()) {
+    return QObject::tr("The bodies only: the part's feature history was not read.");
+  }
+  const QJsonObject history = value.toObject();
+  const QString reason = mitcad::modelMessage(history.value(QStringLiteral("reason")).toString()).toHtmlEscaped();
+  if (!history.value(QStringLiteral("read")).toBool()) {
+    return QObject::tr("The bodies only: the part's feature history was not read: %1.").arg(reason);
+  }
+  QStringList kinds;
+  const QJsonObject counts = history.value(QStringLiteral("counts")).toObject();
+  for (auto it = counts.begin(); it != counts.end(); ++it) {
+    const QJsonObject count = it.value().toObject();
+    kinds << QObject::tr("%1 %2 of %3")
+                 .arg(mitcad::modelMessage(it.key()))
+                 .arg(count.value(QStringLiteral("translated")).toInt())
+                 .arg(count.value(QStringLiteral("read")).toInt());
+  }
+  const QString read = kinds.isEmpty() ? QObject::tr("none") : kinds.join(QStringLiteral(", ")).toHtmlEscaped();
+  if (history.value(QStringLiteral("replayed")).toBool()) {
+    return QObject::tr("The part's feature history came in, its replay giving the stored bodies.<br>Features "
+                       "read (translated of read): %1.")
+        .arg(read);
+  }
+  QString text = QObject::tr("The bodies only: the part's feature history is not used: %1.<br>Features read "
+                             "(translated of read): %2.")
+                     .arg(reason, read);
+  QStringList missing;
+  int notTranslated = 0;
+  for (const QJsonValue& entry : history.value(QStringLiteral("features")).toArray()) {
+    const QJsonObject feature = entry.toObject();
+    if (feature.value(QStringLiteral("translated")).toBool()) {
+      continue;
+    }
+    if (++notTranslated > 10) {
+      continue;
+    }
+    QStringList notes;
+    for (const QJsonValue& note : feature.value(QStringLiteral("notes")).toArray()) {
+      notes << mitcad::modelMessage(note.toString());
+    }
+    missing << QStringLiteral("%1: %2").arg(feature.value(QStringLiteral("name")).toString(),
+                                            notes.join(QStringLiteral("; ")))
+                   .toHtmlEscaped();
+  }
+  if (!missing.isEmpty()) {
+    text += QObject::tr("<br>Not translated:") + QStringLiteral("<br>&nbsp;&nbsp;") +
+            missing.join(QStringLiteral("<br>&nbsp;&nbsp;"));
+  }
+  if (notTranslated > missing.size()) {
+    text += QObject::tr("<br>&nbsp;&nbsp;and %1 more not translated").arg(notTranslated - missing.size());
+  }
+  return text;
+}
+
 // A drawing's entities taken, by type (a .3dm model's objects likewise).
 QString dwgCounts(const QJsonObject& report) {
   const QJsonObject taken = report.value(QStringLiteral("taken")).toObject();
@@ -2742,12 +2802,16 @@ void showImportReport(QWidget* parent, const QString& file, const QJsonObject& r
                 .arg(design.value(QStringLiteral("occurrences")).toObject().value(QStringLiteral("placed")).toInt())
                 .arg(design.value(QStringLiteral("boxes")).toObject().value(QStringLiteral("agree")).toInt())
                 .arg(design.value(QStringLiteral("boxes")).toObject().value(QStringLiteral("compared")).toInt())
+      // A part: with its feature history kept, or its bodies as one base
+      // feature and why the history is not (mitcad#4551).
       : isSldprtImport(result)
-          ? QObject::tr("<b>%1</b> (part, %2, configuration %3)<br>%4 bodies stored in the file, one base feature: "
-                        "%5.<br>The bodies only: the part's feature history is not imported.")
+          ? (design.value(QStringLiteral("history")).toObject().value(QStringLiteral("replayed")).toBool()
+                 ? QObject::tr("<b>%1</b> (part, %2, configuration %3)<br>%4 bodies stored in the file: %5.<br>%6")
+                 : QObject::tr("<b>%1</b> (part, %2, configuration %3)<br>%4 bodies stored in the file, one base "
+                               "feature: %5.<br>%6"))
                 .arg(file.toHtmlEscaped(), field("container", QString()), field("configuration", QString()))
                 .arg(bodies)
-                .arg(importCounts(result).toHtmlEscaped())
+                .arg(importCounts(result).toHtmlEscaped(), sldprtHistory(design))
       : isIfcImport(result)
           ? QObject::tr("<b>%1</b> (%2, view %3, from %4)<br>%5 products: %6.<br>%7 bodies, %8 features, %9 type "
                         "shapes as components; %10 storey planes, %11 grid axes.<br>Checked against the file: %12 of "

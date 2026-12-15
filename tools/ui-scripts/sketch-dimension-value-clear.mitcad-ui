@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: MIT
+# Sketch Dimension's value kept off the second pick (mitcad#4689, GitHub
+# mitcad/Mitcad#1552), on sketch-dimension-value-clear.json (Sketch1: a
+# free line from (0, 0) to (60, 0), a free point at (30, 15)):
+#   1. The line picked, the pointer over empty space below it: the value
+#      stays on the pointer (no move logged), and the click there places
+#      the line's length, added with its value.
+#   2. The line picked, the pointer on the point: the value box moves off
+#      it and off the pointer; the click picks the point, and a click on
+#      empty space places the point's distance from the line.
+#   3. The line picked, Driven from the tool's menu, the pointer 16 px left
+#      of the point (not on it, but the box covers it): the box moves off
+#      it, and the click places the value where the box was drawn, off the
+#      pointer: a driven length of 60.
+#   4. The point picked first: no preview until the second pick, and no
+#      move.
+# Run by tools/ui-sketch-dimension-value-clear-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+mark
+wheel 50 50 -3
+wait-idle
+wait-log '^Sketch view '
+
+# 1. Over empty space: on the pointer, placed there.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 10 0
+wait-log '^Sketch Dimension prompt: click where the value goes'
+mark
+sketch-move 30 -30
+wait-idle
+sketch-click 30 -30
+wait-log '^Sketch value editor at '
+expect-no-log '^Sketch Dimension preview moved off the pointer'
+expect-no-log '^Sketch Dimension value placed off the pointer'
+key Return
+wait-log '^Added dimension k[0-9]+ length '
+wait-idle
+
+# 2. The point under the pointer: the box moves off it; the click picks it.
+mark
+sketch-click 10 0
+wait-log '^Sketch Dimension prompt: click where the value goes'
+mark
+sketch-move 30 15
+wait-log '^Sketch Dimension preview moved off the pointer: p[0-9]+ \([0-9]+ px\)$'
+mark
+sketch-click 30 15
+wait-log '^Sketch Dimension prompt: click where the value goes'
+expect-no-log '^Sketch value editor at '
+sketch-move 50 30
+wait-log '^Sketch Dimension preview back on the pointer$'
+sketch-click 50 30
+wait-log '^Sketch value editor at '
+key Return
+wait-log '^Added dimension k[0-9]+ point_line_distance '
+wait-idle
+
+# 3. The point under the box beside the pointer: the click places the value
+# where the box was drawn.
+mark
+sketch-click 10 0
+wait-log '^Sketch Dimension prompt: click where the value goes'
+sketch-click -20 20 right
+wait-log '^Context menu: Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Driven'
+wait-log '^Sketch Dimension: driven$'
+mark
+sketch-pixels move 30 15 -16 0
+wait-log '^Sketch Dimension preview moved off the pointer: p[0-9]+ \([0-9]+ px\)$'
+sketch-pixels click 30 15 -16 0
+wait-log '^Sketch Dimension value placed off the pointer, where its box was drawn \([0-9]+ px from the pointer\)$'
+wait-log '^Added driven dimension k[0-9]+ length = 60[.]00$'
+wait-idle
+
+# 4. A point first: no preview, nothing moved.
+mark
+sketch-click 30 15
+wait-log '^Sketch Dimension prompt: pick another point or curve'
+sketch-move 40 1
+wait-idle
+expect-no-log '^Sketch Dimension preview moved off the pointer'
+key Escape
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

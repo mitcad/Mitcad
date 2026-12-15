@@ -43,7 +43,17 @@ void MainWindow::connectTurntableContent() {
     std::vector<TurntableContentItem> items;
     for (const QJsonValue& value : m_snapshot.explodeViews) {
       const QJsonObject view = value.toObject();
-      items.push_back({view.value(QStringLiteral("name")).toString(), view.value(QStringLiteral("seconds")).toDouble()});
+      TurntableContentItem item{view.value(QStringLiteral("name")).toString(),
+                                view.value(QStringLiteral("seconds")).toDouble(), {}};
+      // Its steps run one after another: each ends at the sum of its
+      // seconds and the earlier ones' (mitcad#4581, Follow the parts fits
+      // the bodies there).
+      double end = 0.0;
+      for (const QJsonValue& step : view.value(QStringLiteral("steps")).toArray()) {
+        end += step.toObject().value(QStringLiteral("seconds")).toDouble(1.0);
+        item.marks.push_back(end);
+      }
+      items.push_back(std::move(item));
     }
     return items;
   };
@@ -51,7 +61,8 @@ void MainWindow::connectTurntableContent() {
     std::vector<TurntableContentItem> items;
     for (const QJsonValue& value : m_snapshot.motionStudies) {
       const QJsonObject study = value.toObject();
-      items.push_back({study.value(QStringLiteral("name")).toString(), study.value(QStringLiteral("steps")).toDouble()});
+      items.push_back(
+          {study.value(QStringLiteral("name")).toString(), study.value(QStringLiteral("steps")).toDouble(), {}});
     }
     return items;
   };

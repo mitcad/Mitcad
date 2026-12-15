@@ -5,7 +5,7 @@
 # check-all sources: app/sketch/Sketch3dController.cpp app/sketch/Sketch3dController.hpp app/sketch/Sketch3dTools.cpp
 # check-all sources: app/framework/TestDriver.cpp app/framework/ModelShapes.cpp core/sketch tools/cli
 # check-all sources: tools/ui-scripts/sketch-show-points.mitcad-ui tools/ui-scripts/sketch-show-points-restart.mitcad-ui
-# check-all sources: tools/ui-scripts/sketch-show-points.json
+# check-all sources: tools/ui-scripts/sketch-show-points.json app/sketch/PointMarkers.cpp app/sketch/PointMarkers.hpp
 # Sketch point markers (mitcad#1705, mitcad#1764; off by default since
 # mitcad#3625) in the build VM, as tools/ui-sketch-show-points-test.sh on
 # Linux: the shared steps on the design that mitcad-cli makes
@@ -62,12 +62,14 @@ Ui-ExpectLog 'TestDriver: sketch F2 point markers: 0 drawn,' 'another shown sket
 Ui-ExpectLog 'Show points on' 'the palette draws the points'
 Ui-ExpectLog 'Sketch Sketch1 opens with Show points on' 'the palette holds for the session'
 Ui-ExpectLog 'Preferences: show sketch points on' 'the preference turned on in Preferences > Sketch'
+Ui-ExpectLog 'Preferences: show center points off' 'Show center points turned off; with Show points on every point stays drawn'
 Ui-ExpectLog 'TestDriver: done' 'Show points off by default, the palette for the session, the preference'
 
 Write-Host '=== Second start'
 Run-Script 'sketch-show-points-restart'
 Ui-ExpectLog 'Sketch Sketch1 opens with Show points on' 'the preference on is the start state after a restart'
 Ui-ExpectLog 'Preferences: show sketch points off' 'the preference turned off'
+Ui-ExpectLog 'Preferences: show center points on' 'Show center points turned on again: the finished sketch draws its centre'
 Ui-ExpectLog 'TestDriver: done' 'kept across the restart; off hides the markers at once'
 Ui-StopApp
 Write-Host 'PASS: sketch show points'

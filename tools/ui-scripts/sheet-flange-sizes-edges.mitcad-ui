@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MIT
+# A flange on several edges shows its Angle and Length in the view
+# (mitcad#4727, MitCad Cloud report #1877; app/COMMANDS.md "Flange's sizes
+# as dimensions in the view"), on sheet-flange-sizes-edges.json: the
+# 100 x 60 sheet F3.b0 (3 mm, bend radius 1 mm) and SheetFlange1 F4 on its
+# edges y = 0 (first) and x = 100 as the reported flange (Inside, -90
+# degrees, Inner Length 22). On the first edge the bend starts
+# (R + T) tan 45 = 4 mm in from it, at y = 4, the wall's inner surface at
+# y = 3; the second edge's would be at x = 96. (The first edge is drawn at
+# the view's lower left, clear of the Floating layout's panel on the right,
+# so that the Length's knob can be dragged. The Length is made 12 mm before
+# the drag: Fit puts the 22 mm wall's tip at the view's bottom, under the
+# message band's hint, which would take the press.)
+#   1. SheetFlange1 edited: Angle -90 and Length 22 show in the view with
+#      the panel's values, on the first edge: the Angle's ring on the
+#      bend's axis (y = 4) within the edge, the Length's dimension on the
+#      wall's inner surface (y = 3). No offsets or relief (their fields
+#      are hidden for several edges).
+#   2. Length typed 12: its value reads 12, its line still on the wall's
+#      inner surface; Angle typed -60: its value reads -60, its ring on the
+#      bend's axis, now (R + T) tan 30 = 2.3094 mm in from the edge
+#      (y = 2.3094), still on the first edge. Length's knob dragged: the
+#      panel's value is the one dragged to, the preview follows it and the
+#      Length is still measured from where it was. Esc.
+# Run by tools/ui-sheet-flange-sizes-edges-test.sh (Linux), once in the
+# Floating and once in the Docked layout.
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+
+# 1. The flange edited: its Angle and Length on its first edge.
+mark
+dblclick-logged '^Timeline SheetFlange1 at '
+wait-log '^Editing F4 with Flange$'
+wait-log '^Preview Flange: ok' 30
+wait-idle
+wait-log '^Value box Flange length at [0-9]+,[0-9]+: 22 mm$' 30
+wait-log '^Value box Flange angle at [0-9]+,[0-9]+: -90' 30
+capture y '^Handle world Flange length: origin [-0-9.]+,([-0-9.]+),'
+expect-near ${y} 3 0 0.001
+capture y '^Handle world Flange length: origin .*, knob [-0-9.]+,([-0-9.]+),'
+expect-near ${y} 3 0 0.001
+capture y '^Handle world Flange angle: center [-0-9.]+,([-0-9.]+),'
+expect-near ${y} 4 0 0.001
+capture x '^Handle world Flange angle: center ([-0-9.]+),'
+expect-less 0 ${x}
+expect-less ${x} 96
+expect-no-log '^Handle world Flange (start|end|relief_width|relief_depth):'
+
+# 2. The panel's values changed: the dimensions follow.
+mark
+type-in '^Panel Flange input length at ' '12'
+wait-log '^Preview Flange: ok' 30
+wait-idle
+wait-log '^Value box Flange length at [0-9]+,[0-9]+: 12 mm$' 30
+capture y '^Handle world Flange length: origin [-0-9.]+,([-0-9.]+),'
+expect-near ${y} 3 0 0.001
+capture y '^Handle world Flange length: origin .*, knob [-0-9.]+,([-0-9.]+),'
+expect-near ${y} 3 0 0.001
+mark
+type-in '^Panel Flange input angle at ' '-60'
+wait-log '^Preview Flange: ok' 30
+wait-idle
+wait-log '^Value box Flange angle at [0-9]+,[0-9]+: -60' 30
+# The bend now starts (R + T) tan 30 = 2.3094 mm in from the edge (Inside).
+capture y '^Handle world Flange angle: center [-0-9.]+,([-0-9.]+),'
+expect-near ${y} 2.309401 0 0.001
+capture x '^Handle world Flange angle: center ([-0-9.]+),'
+expect-less 0 ${x}
+expect-less ${x} 96
+capture ly '^Handle world Flange length: origin [-0-9.]+,([-0-9.]+),'
+# The Length's knob dragged: the panel takes the value dragged to and the
+# preview is computed with it; the Length still measured from where it was.
+mark
+drag-from '^Manipulator Flange length at ' 0 40
+wait-log '^Manipulator Flange length dragged to [0-9]' 30
+capture dragged '^Manipulator Flange length dragged to ([0-9.]+)$'
+expect-less 0 ${dragged}
+wait-log '^Preview Flange: ok' 30
+wait-idle
+capture shown '^Value box Flange length at [0-9]+,[0-9]+: ([0-9.]+) mm$'
+expect-near ${shown} ${dragged} 0 0.05
+capture y '^Handle world Flange length: origin [-0-9.]+,([-0-9.]+),'
+expect-near ${y} ${ly} 0 0.001
+mark
+key Escape
+wait-log '^Command Flange cancelled$'
+wait-idle
+expect-never 'Failed features: [^n]'

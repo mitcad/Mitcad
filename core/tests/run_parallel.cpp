@@ -149,13 +149,25 @@ int self_test(const std::string& self) {
   // it always starts.
   {
     const std::uint64_t gib = 1ull << 30;
-    CHECK(mitcad::runs::may_start(2, 20 * gib, 6 * gib, 3 * gib));
+    const std::uint64_t mib = 1ull << 20;
+    using Room = mitcad::runs::MemoryRoom;
+    CHECK(mitcad::runs::may_start(2, Room{20 * gib, 0}, 6 * gib, 3 * gib));
     // An agent's build took the memory: 8 GiB available, 6 reserved.
-    CHECK(!mitcad::runs::may_start(2, 8 * gib, 6 * gib, 3 * gib));
-    CHECK(!mitcad::runs::may_start(1, 5 * gib, 6 * gib, 1));
-    CHECK(mitcad::runs::may_start(0, 1 * gib, 6 * gib, 3 * gib));
-    CHECK(mitcad::runs::may_start(2, 8 * gib, 0, 3 * gib));
-    CHECK(mitcad::runs::may_start(2, 0, 6 * gib, 3 * gib));
+    CHECK(!mitcad::runs::may_start(2, Room{8 * gib, 0}, 6 * gib, 3 * gib));
+    CHECK(!mitcad::runs::may_start(1, Room{5 * gib, 0}, 6 * gib, 1));
+    CHECK(mitcad::runs::may_start(0, Room{1 * gib, 0}, 6 * gib, 3 * gib));
+    CHECK(mitcad::runs::may_start(2, Room{8 * gib, 0}, 0, 3 * gib));
+    CHECK(mitcad::runs::may_start(2, Room{0, 0}, 6 * gib, 3 * gib));
+    // The test's own limit holds the peak without the reserve (mitcad#4837):
+    // a cluster node's test scope of 4 GiB with 4076 MiB left takes a
+    // second design of 2 GiB beside a node reserve of 2 GiB, the node
+    // having 6 GiB free; not with less than its peak left in the scope,
+    // nor with the node's free memory under the reserve and the peak.
+    CHECK(mitcad::runs::may_start(1, Room{6 * gib, 4076 * mib}, 2 * gib, 2 * gib));
+    CHECK(!mitcad::runs::may_start(1, Room{6 * gib, 1500 * mib}, 2 * gib, 2 * gib));
+    CHECK(!mitcad::runs::may_start(1, Room{3 * gib, 4076 * mib}, 2 * gib, 2 * gib));
+    CHECK(!mitcad::runs::may_start(1, Room{0, 1}, 2 * gib, 2 * gib));
+    CHECK(mitcad::runs::may_start(1, Room{0, 4076 * mib}, 2 * gib, 2 * gib));
   }
 
   // In the commands' order whatever order they end in, the heaviest
@@ -190,6 +202,69 @@ int self_test(const std::string& self) {
   CHECK((order == std::vector<std::size_t>{0, 1, 2, 3, 4, 5}));
   CHECK(sum == 15.0);
   CHECK(largest == 5.0);
+
+  // Each child's row is in the record (MITCAD_CORPUS_RECORD) before its
+  // result is reported (mitcad#4837): a test ended by its timeout after a
+  // child keeps that child's time and peak for its profile.
+  {
+    const std::string record = "parallel-runs-record.tsv";
+    std::ofstream(record, std::ios::binary | std::ios::trunc).close();
+#ifdef _WIN32
+    _putenv_s("MITCAD_CORPUS_RECORD", record.c_str());
+#else
+    setenv("MITCAD_CORPUS_RECORD", record.c_str(), 1);
+#endif
+    std::vector<std::string> keys;
+    for (std::size_t i = 0; i < commands.size(); ++i) {
+      keys.push_back("file-" + std::to_string(i));
+    }
+    const auto rows_of = [&record]() {
+      std::ifstream in(record, std::ios::binary);
+      std::vector<std::string> rows;
+      std::string row;
+      while (std::getline(in, row)) {
+        rows.push_back(row);
+      }
+      return rows;
+    };
+    const auto row_of = [](const std::vector<std::string>& rows, const std::string& key) {
+      const auto found = std::find_if(rows.begin(), rows.end(),
+                                      [&key](const std::string& row) { return row.rfind(key + "\t", 0) == 0; });
+      return found == rows.end() ? std::string() : *found;
+    };
+    std::vector<bool> recorded_before;
+    mitcad::runs::run_all(
+        commands, settings,
+        [&](std::size_t i, const mitcad::runs::Outcome&) {
+          const std::vector<std::string> rows = rows_of();
+          recorded_before.push_back(rows.size() >= i + 1 && contains(row_of(rows, keys[i]), "\tok"));
+        },
+        weights, keys);
+    CHECK(recorded_before.size() == commands.size());
+    CHECK(std::all_of(recorded_before.begin(), recorded_before.end(), [](bool b) { return b; }));
+    CHECK(rows_of().size() == commands.size());
+
+    // A child that ends while one before it in the commands' order still
+    // runs is recorded as it ends, not when its turn to be reported comes
+    // (mitcad#4837): its row is in the record before the longer one ends.
+    std::ofstream(record, std::ios::binary | std::ios::trunc).close();
+    bool short_first = false;
+    mitcad::runs::run_all(
+        {{self, "--test-child", "sleep", "3"}, {self, "--test-child", "print", "1"}}, settings,
+        [&](std::size_t i, const mitcad::runs::Outcome&) {
+          const std::vector<std::string> rows = rows_of();
+          if (i == 0) {
+            short_first = rows.size() == 2 && rows[0].rfind("short\t", 0) == 0 && rows[1].rfind("long\t", 0) == 0;
+          }
+        },
+        {2.0, 1.0}, {"long", "short"});
+#ifdef _WIN32
+    _putenv_s("MITCAD_CORPUS_RECORD", "");
+#else
+    unsetenv("MITCAD_CORPUS_RECORD");
+#endif
+    CHECK(short_first);
+  }
 
   // A reserve larger than any machine's memory holds every child beside
   // another back: they run one at a time, and all of them (mitcad#872).

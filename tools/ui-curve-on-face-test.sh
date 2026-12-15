@@ -8,7 +8,8 @@
 # tools/ui-macos-curve-on-face-test.sh) on a block that mitcad-cli makes
 # (tools/ui-scripts/curve-on-face.json). Fit points clicked on its top, one
 # taken out by a click on it and another added; OK adds the curve on the
-# top; reopened with its points.
+# top; reopened with its points. A second curve over the front side and the
+# top, two faces of the block (mitcad#4640).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-curve-on-face-test.sh
@@ -34,5 +35,6 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'curve-on-face driver timed out';
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Curve on Face: point 2 taken out, 2 left' 'a click on a point took it out'
 ui_expect_log 'Added curve on face through 3 points' 'the curve was added through its three points'
+ui_expect_log 'Added curve on 2 faces through 3 points' 'a curve over two faces was added (mitcad#4640)'
 ui_expect_log 'TestDriver: done' 'Curve on Face (mitcad#3532): every step of the script'
 ui_finish 'UI curve-on-face'

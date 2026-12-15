@@ -78,7 +78,8 @@
 //! (a cut-out reaching the bend's edges, ends not cut square across the
 //! sheet), or a face beside a flat face that is not square to it (an edge
 //! cut at a slant of more than [`LEAN_DEGREES`], a hole drilled at an
-//! angle, a countersink).
+//! angle, a countersink). A sheet's side faces are normal to it, so such a
+//! body stays refused (mitcad#4668, see [`LEAN_DEGREES`]).
 
 use super::*;
 use crate::features::sheet::SheetRulesDef;
@@ -1528,6 +1529,19 @@ fn not_the_strip<K: Kernel>(
 /// bent part (a cut sketched on a wall and made through the whole part) are
 /// cut square to the sheet; a face leaning further (a bevelled or
 /// chamfered edge) keeps the body from converting.
+///
+/// The limit stays (mitcad#4668, an end of a bent leg sawn on one plane
+/// 12.5 degrees off square across both flanges and the bend): a sheet's
+/// side faces are its charts' regions swept through the thickness, normal
+/// to the material (a [`crate::sheet::SheetPlanarPatch`] has one region and
+/// no angle for its edges), and a cut whose walls are not normal is only an
+/// overlay on the solid ([`crate::sheet::SheetOverlayKind::Straight`]),
+/// which the Flat Pattern refuses
+/// ([`crate::sheet::SheetState::overlay_said`]). Cutting such an end square
+/// instead would leave the sheet a wedge of up to the thickness times the
+/// lean's tangent short of the body (0.22 of the thickness at 12.5 degrees),
+/// so the body is refused, naming the face, rather than converted to a
+/// sheet that is not it.
 pub(super) const LEAN_DEGREES: f64 = 5.0;
 
 /// The faces beside the sheet's flat faces that lean off square to them by

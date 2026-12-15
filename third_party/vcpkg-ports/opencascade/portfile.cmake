@@ -538,6 +538,25 @@ vcpkg_from_github(
         4526-chfi3d-slot-floor-rounding-through-round-posts.patch
         4482-brepoffset-arc-join-face-vanishing-beside-a-tube-dropped.patch
         4548-chfi3d-slot-full-round-meeting-at-a-point-inside-the-face-it-opens-onto.patch
+        4665-chfi3d-rounding-pieces-at-walls-crossing-at-a-small-angle-meet-where-they-cross.patch
+        4663-brepoffset-concave-crease-of-a-fraction-of-a-degree-closed-by-its-offsets.patch
+        4585-chfi3d-two-roundings-meeting-on-one-resting-ball.patch
+        4644-brepcheck-several-growths-checked-to-the-end-and-offset-inner-shells-against-the-outer-alone.patch
+        4650-chfi3d-arm-full-rounds-of-two-chains-parting-at-the-centre.patch
+        4657-brepoffset-arc-join-tubes-crossing-the-strips-of-a-curved-or-spline-cap.patch
+        4679-chfi3d-walked-pieces-of-an-open-rounding-about-an-axis-are-tori.patch
+        4764-brepoffset-thick-solid-huge-spline-extrusion-seam-curves-apart.patch
+        4807-brepoffset-closed-offset-of-a-half-torus-notched-half-a-turn-from-its-seam.patch
+        4570-chfi3d-onsame-end-met-where-the-opposite-contact-crosses-the-prolonged-edge.patch
+        4726-brepmesh-long-thin-faces-delaunay-search.patch
+        4821-chfi3d-three-roundings-crossing-once-past-a-consumed-tip.patch
+        4024-chfi3d-walk-past-an-end-where-a-contact-lost-its-face-goes-on-twice-the-radius.patch
+        4431-brepoffset-arc-join-faces-at-a-removed-face-past-its-plane.patch
+        4865-chfi3d-corner-of-roundings-round-one-ball-is-its-sphere.patch
+        4702-chfi3d-chain-past-a-wall-corner-of-any-angle-tighter-than-the-ball-vertex-blend.patch
+        4260-brepoffset-thick-solid-by-arcs-of-a-notched-surface-of-extrusion.patch
+        4863-chfi3d-three-roundings-crossing-in-the-piece-before-the-end-piece.patch
+        4931-chfi3d-rounding-rolls-on-past-a-narrow-step-at-its-end.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

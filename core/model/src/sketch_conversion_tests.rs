@@ -732,3 +732,152 @@ fn a_3d_path_keeps_its_direction_back_in_2d() {
     assert_eq!(swept_path(&doc, sweep), forward);
     places(&doc);
 }
+
+/// mitcad#4724: a slot positioned from its centre line's middle and sized
+/// tip to tip (dimensions from midpoints, mitcad#4587) converts with the
+/// same geometry, freedom and dimension values, each midpoint a point held
+/// there; the driven distance measures the same; one Undo takes it back to
+/// the planar sketch with its midpoint dimensions.
+#[test]
+fn a_slot_with_midpoint_dimensions_converts_and_undo_takes_it_back() {
+    use crate::features::ValueInput;
+    use crate::sketch::DimensionKind;
+    use crate::sketch::tools::SlotMode;
+    let mut doc = Document::new(MockKernel::default());
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let ((centre_line, arcs, reach), _) = doc
+        .edit_sketch(sketch, "Add Slot", |e| {
+            let origin = e.add_point([0.0, 0.0]);
+            e.def.entity_mut(origin).expect("the point").fixed = true;
+            let curves = e.slot(
+                SlotMode::CenterToCenter {
+                    a: PointInput::At([10.0, 5.0]),
+                    b: PointInput::At([30.0, 5.0]),
+                },
+                6.0,
+                false,
+            )?;
+            let centre_line = e
+                .def
+                .entities
+                .iter()
+                .rev()
+                .find(|x| x.construction && matches!(x.kind, EntityKind::Line { .. }))
+                .map(|x| x.id)
+                .expect("the slot's centre line");
+            // The outline: top, the arc at b, bottom, the arc at a.
+            let arcs = [curves[3], curves[1]];
+            let number = |v: f64| ValueInput::Number(v);
+            e.add_dimension(
+                DimensionKind::Diameter { curve: arcs[1] },
+                Some(&number(6.0)),
+                false,
+                None,
+            )?;
+            e.add_dimension(
+                DimensionKind::Distance {
+                    a: Ref::Mid(arcs[0]),
+                    b: Ref::Mid(arcs[1]),
+                },
+                Some(&number(40.0)),
+                false,
+                None,
+            )?;
+            e.add_dimension(
+                DimensionKind::HorizontalDistance {
+                    a: Ref::Point(origin),
+                    b: Ref::Mid(centre_line),
+                    signed: false,
+                },
+                Some(&number(25.0)),
+                false,
+                None,
+            )?;
+            e.add_dimension(
+                DimensionKind::VerticalDistance {
+                    a: Ref::Point(origin),
+                    b: Ref::Mid(centre_line),
+                    signed: false,
+                },
+                Some(&number(10.0)),
+                false,
+                None,
+            )?;
+            let reach = e.add_dimension(
+                DimensionKind::Distance {
+                    a: Ref::Point(origin),
+                    b: Ref::Mid(centre_line),
+                },
+                None,
+                true,
+                None,
+            )?;
+            Ok((centre_line, arcs, reach))
+        })
+        .unwrap();
+    let FeatureDef::Sketch(planar) = doc.feature(sketch).unwrap().def.clone() else {
+        panic!("a planar sketch");
+    };
+    let before = (*doc.sketch_output(sketch).unwrap().solved).clone();
+    let middle = |curve: EntityUid| {
+        let m = before.curves[&curve].middle().expect("a line or an arc");
+        [m[0], m[1], 0.0]
+    };
+    assert!(
+        (before.status.driven[&reach] - 25.0f64.hypot(10.0)).abs() < TOL,
+        "{:?}",
+        before.status
+    );
+
+    let converted = doc.convert_sketch_to_spatial(sketch).unwrap();
+    assert_eq!(type_of(&doc, sketch), "spatial_sketch");
+    assert_eq!(status(&doc, sketch), FeatureStatus::Ok);
+    assert_eq!(
+        converted.status.dof, before.status.dof,
+        "{:?}",
+        converted.status
+    );
+    assert!(converted.status.redundant.is_empty());
+    // The same places, and one point at each midpoint measured from.
+    for (id, at) in &before.points {
+        assert!(
+            near(point(&doc, sketch, *id), [at[0], at[1], 0.0]),
+            "p{}",
+            id.0
+        );
+    }
+    let mut curves: Vec<EntityUid> = converted.midpoints.iter().map(|m| m.1).collect();
+    let mut expected = vec![centre_line, arcs[0], arcs[1]];
+    curves.sort();
+    expected.sort();
+    assert_eq!(curves, expected);
+    for (made, curve, _) in &converted.midpoints {
+        assert!(near(point(&doc, sketch, *made), middle(*curve)));
+    }
+    // The tips 40 apart, the middle at (25, 10).
+    let at = |curve: EntityUid| {
+        let made = converted.midpoints.iter().find(|m| m.1 == curve).unwrap().0;
+        point(&doc, sketch, made)
+    };
+    assert!((mitcad_vec3::distance(at(arcs[0]), at(arcs[1])) - 40.0).abs() < TOL);
+    assert!(near(at(centre_line), [25.0, 10.0, 0.0]));
+    // Every dimension with its value and state; the driven one the same.
+    let def = doc.spatial_sketch_def(sketch).unwrap().clone();
+    for d in &planar.dimensions {
+        let kept = def.dimension(d.id).unwrap();
+        assert_eq!(kept.value, d.value, "{}", d.id);
+        assert!(matches!(kept.kind, SpatialDimensionKind::InPlane { .. }));
+    }
+    let measured = converted.status.measured[&reach];
+    assert!((measured - before.status.driven[&reach]).abs() < TOL);
+
+    // One Undo takes it back, with the midpoint dimensions.
+    assert_eq!(doc.undo().as_deref(), Some("Convert Sketch1 to 3D Sketch"));
+    assert_eq!(doc.feature(sketch).unwrap().def, FeatureDef::Sketch(planar));
+    assert_eq!(status(&doc, sketch), FeatureStatus::Ok);
+    let again = &doc.sketch_output(sketch).unwrap().solved;
+    for (id, at) in &before.points {
+        let p = again.points[id];
+        assert!(near([p[0], p[1], 0.0], [at[0], at[1], 0.0]), "p{}", id.0);
+    }
+}

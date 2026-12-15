@@ -184,6 +184,7 @@ void launchStaged() {
   }
 #if !MITCAD_UPDATE_TEST_HOOKS
   environment.remove(QStringLiteral("MITCAD_TEST_UPDATE_COPY_GATE"));
+  environment.remove(QStringLiteral("MITCAD_TEST_UPDATE_WAIT_SHORT"));
 #endif
   process.setProcessEnvironment(environment);
 #ifdef __APPLE__

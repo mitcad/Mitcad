@@ -132,7 +132,7 @@ impl SketchEdit<'_> {
                 .entity(r.uid())
                 .ok_or_else(|| format!("{r} does not exist"))?;
             if e.is_point() != r.is_point() {
-                return Err(format!("{r} is a {}", e.kind.type_name()));
+                return Err(r.wrong_kind());
             }
             if !self.projected(e.id) {
                 if !e.is_point() && !self.offsets_making(&[e.id]).is_empty() {

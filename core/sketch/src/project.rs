@@ -2714,7 +2714,10 @@ fn distance_turned(def: &SketchDef, solved: &Solved) -> bool {
         .iter()
         .filter(|d| d.value.is_some())
         .any(|d| match d.kind {
-            DimensionKind::Distance { a, b } => {
+            DimensionKind::Distance {
+                a: Ref::Point(a),
+                b: Ref::Point(b),
+            } => {
                 let (Some(&a0), Some(&b0), Some(&a1), Some(&b1)) = (
                     stored.get(&a),
                     stored.get(&b),
@@ -2786,7 +2789,10 @@ pub(crate) fn follow_steps(def: &SketchDef, followed: &SketchDef) -> FollowSteps
         .iter()
         .filter(|d| d.value.is_some())
         .filter_map(|d| match d.kind {
-            DimensionKind::Distance { a, b } => Some(dist(*points.get(&a)?, *points.get(&b)?)),
+            DimensionKind::Distance {
+                a: Ref::Point(a),
+                b: Ref::Point(b),
+            } => Some(dist(*points.get(&a)?, *points.get(&b)?)),
             _ => None,
         })
         .filter(|d| *d > 1e-6)

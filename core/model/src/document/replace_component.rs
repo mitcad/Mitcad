@@ -1488,12 +1488,23 @@ impl<K: Kernel> Document<K> {
                 let paths = inner_map.paths(&state.assembly, old, new);
                 follow_renamed(state, &plan.renames, &paths)?;
                 // A view of a component inside it, too.
+                // A drawing, and a sheet of one, without such a path stays
+                // shared (mitcad#4828).
                 for drawing in &mut state.drawings {
-                    for path in drawing.occurrence_paths_mut() {
-                        if let Some(new_path) = repath(&path.0, &paths) {
-                            path.0 = new_path;
-                        }
-                    }
+                    crate::drawing::shared::Shared::change(drawing, |drawing| {
+                        drawing.change_sheets(|sheet| {
+                            let mut changed = false;
+                            for path in sheet.occurrence_paths_mut() {
+                                if let Some(new_path) = repath(&path.0, &paths)
+                                    && new_path != path.0
+                                {
+                                    path.0 = new_path;
+                                    changed = true;
+                                }
+                            }
+                            changed
+                        })
+                    });
                 }
                 // Its drawings are the replacement's now.
                 state.move_drawings(old, new);
@@ -2651,6 +2662,18 @@ fn origins_mut(def: &mut FeatureDef) -> Vec<OriginRefs<'_>> {
             .into_iter()
             .enumerate()
             .map(|(i, o)| OriginRefs::joint(format!("origin {}", i + 1), o))
+            .collect(),
+        // A Measured Parameter's picks (mitcad#4708).
+        FeatureDef::MeasuredParameter(measured) => measured
+            .all_picks_mut()
+            .enumerate()
+            .map(|(i, p)| {
+                OriginRefs::plain(
+                    format!("pick {}", i + 1),
+                    &mut p.occurrence,
+                    &mut p.geometry,
+                )
+            })
             .collect(),
         _ => Vec::new(),
     }

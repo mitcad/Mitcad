@@ -12,3 +12,5 @@
 # occurrences (inferred).
 parametric: #2,#5,#7,#9,#10,#12
 inferred: #2,#5,#7,#9,#10,#12
+check memory: 3212
+check time: 233

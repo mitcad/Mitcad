@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the shaft mount UI test (mitcad#4605; tools/ui-windows-build-mount-shaft-test.ps1): Upright (C1, Upright:1 O1, its derived part F1, its body F1.b0), the side-middle test library's 20x40 profile (LIBRARY_URL, replaced by the test) placed by BUILD standing at the origin, 100 long, so that Mount Component is offered. Rod (C2, Rod:1 O2): a cylinder 12 across and 60 long (F2.b0) along its z, placed at (0, 80, 20): its axis at x = 0, y = 80 from z = 20 to its tip at z = 80; no mount setup. Block (C3, Block:1 O3), no Build part: a box 30 x 30 x 20 (F3.b0) with a flat-bottomed blind hole 12.1 across and 15 deep (F4) from the middle of its top, turned so that its top faces +X: the box from x = 0 to 20, y = 145 to 175, z = 35 to 65; the hole's axis along x at y = 160, z = 50, from its mouth at x = 20 to its bottom at x = 5. All geometry is synthetic."},
+  {"cmd": "build_place", "part": {"library": "test-profiles", "url": "LIBRARY_URL", "rev": "HEAD", "component": "p-two-slot-test"},
+   "at": {"point": [0, 0, 0]}, "length": 100, "name": "Upright"},
+  {"cmd": "create_component", "name": "Rod", "transform": [[1, 0, 0, 0], [0, 1, 0, 80], [0, 0, 1, 20]]},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": {"type": "origin", "plane": "xy"},
+    "center": [0, 0], "diameter": 12, "height": 60, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Block", "transform": [[0, 0, 1, 0], [0, 1, 0, 160], [-1, 0, 0, 50]]},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [-15, -15], "length": 30, "width": 30, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "hole", "diameter": 12.1, "flat": true,
+    "placement": {"type": "face", "body": "F3.b0", "face": "F3:top", "points": [[0, 0, 20]]},
+    "extent": {"type": "distance", "depth": 15}}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 3}}
+]

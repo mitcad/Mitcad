@@ -81,6 +81,14 @@ std::vector<geometry::BoundaryCurve> curves_of(rust::Slice<const BoundaryData> i
       }
       const gp_Pnt origin(data.plane[0], data.plane[1], data.plane[2]);
       curve.plane = gp_Pln(origin, gp_Dir(data.plane[3], data.plane[4], data.plane[5]));
+      // The face a network's curve meets (mitcad#4571).
+      if (!data.face.empty()) {
+        if (data.face_body >= bodies.size()) {
+          throw std::invalid_argument("a curve's face's body is not given");
+        }
+        curve.face_body = bodies.items()[data.face_body].get();
+        curve.face = std::string(data.face);
+      }
       break;
     }
     case 1:

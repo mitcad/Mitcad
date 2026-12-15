@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#4587: Sketch1 on XY holds a straight slot between the free end arc centres p1 (10, 5) and p2 (30, 5), 6 wide (a driving diameter of the end arc around p2), its centre line dashed (construction) with its middle at (20, 5), its rounded ends' tips at (7, 5) and (33, 5); p1 and p2 are held level, so the slot can move and change its length only. A fixed point at (0, 0) to measure from and two fixed points that frame the view."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [10, 5]},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [30, 5]},
+  {"cmd": "sketch.slot", "sketch": "F1", "mode": "center_to_center", "a": "p1", "b": "p2", "width": 6},
+  {"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": {"type": "horizontal_points", "a": "p1", "b": "p2"}},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "diameter", "curve": "c4"}, "value": 6},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [0, 0], "fixed": true},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [-40, -30], "fixed": true},
+  {"cmd": "sketch.add_point", "sketch": "F1", "at": [70, 45], "fixed": true},
+  {"expect": {"feature": "F1", "status": "ok"}}
+]

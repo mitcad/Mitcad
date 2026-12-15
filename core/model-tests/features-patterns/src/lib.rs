@@ -58,3 +58,5 @@ mod faces_on_themselves_4476_tests;
 // Mirrors and patterns of Features copy the surface bodies of a standalone
 // Patch or Boundary Surface (mitcad#4557).
 mod surface_feature_copies_4557_tests;
+// A pattern's or mirror's copies of features in timeline order (mitcad#4910).
+mod timeline_order_4910_tests;

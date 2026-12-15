@@ -29,7 +29,11 @@
 #   5. Unchecked there, then Preferences › Sketch › Show sketch points
 #      turned on while the sketch is open: saved, the palette's Show points
 #      checked again by it and every marker drawn at once.
-# Left on, which the next start reads (sketch-show-points-restart.mitcad-ui).
+#   6. Preferences › Sketch › Show center points turned off (mitcad#4705,
+#      settings sketch/showCenterPoints, on by default) while Show points
+#      is on: saved, and every point is still drawn, the centre included.
+# Left on, and Show center points off, which the next start reads
+# (sketch-show-points-restart.mitcad-ui).
 # The counts are read from the view's own log line ("Sketch point markers:
 # <n> drawn, <m> hidden (centres <c>, crosses <k>)", every shown sketch's
 # points: a sketch edited rolls the timeline back to it, so the sketches
@@ -209,4 +213,26 @@ expect-sketch-point-markers F1 drawn
 expect-sketch-point-markers F2 drawn
 expect-sketch-point-markers F3 drawn
 expect-setting sketch/showSketchPoints true
+
+# 6. Preferences › Sketch › Show center points turned off (mitcad#4705)
+#    while Show points is on: saved, and every point is still drawn, the
+#    circle's centre included (Show points on draws them all).
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget showCenterPoints
+expect-widget-property showCenterPoints checked true
+key space
+expect-widget-property showCenterPoints checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: show center points off$'
+expect-setting sketch/showCenterPoints false
+wait-idle
+expect-sketch-point-markers F1 drawn
+expect-sketch-point-markers F2 drawn
+expect-sketch-point-markers F3 drawn
+expect-no-log '^Sketch point markers: [0-9]+ drawn, [1-9][0-9]* hidden'
 expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

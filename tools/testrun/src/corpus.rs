@@ -9,8 +9,9 @@
 //! such a history its children at once (`MITCAD_CORPUS_JOBS`) and their
 //! memory limit (`MITCAD_CORPUS_MEMORY`) from it: a long test more, a short
 //! one fewer, all of them within the cores and the memory budget
-//! (`allocate`). A corpus test without file history keeps what its caller
-//! set (tools/check-all.sh's fixed plan).
+//! (`allocate`). A corpus test without file history, or with fewer files
+//! than it declares (`demand_of`), keeps what its caller set
+//! (tools/check-all.sh's fixed plan).
 
 use std::collections::BTreeMap;
 
@@ -28,6 +29,9 @@ pub const RECORD: &str = "MITCAD_CORPUS_RECORD";
 /// to the rest of the machine; a child beside others starts only while
 /// the memory available exceeds it by the child's expected peak.
 pub const RESERVE: &str = "MITCAD_CORPUS_RESERVE";
+/// The files a corpus test imports, where its ctest ENVIRONMENT gives them
+/// (`MITCAD_CORPUS_COUNT=<n>`, the f3d.corpus_designs parts; mitcad#4837).
+pub const COUNT: &str = "MITCAD_CORPUS_COUNT";
 
 /// A file not run for this long leaves its test's profile (60 days).
 pub const FILE_AGE: u64 = 60 * 86_400;
@@ -37,6 +41,9 @@ pub const PARENT_MEMORY: u64 = 256 << 20;
 pub const DEFAULT_CHILD_LIMIT: u64 = 1536 << 20;
 /// The least memory predicted for a child.
 const CHILD_FLOOR: u64 = 64 << 20;
+/// The most cores a child is booked for (`child_cores`): a child's CPU
+/// time per second above this is taken for a measuring error.
+pub const CHILD_CORES_MAX: f64 = 8.0;
 
 /// A file's last run in its test.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -126,6 +133,31 @@ pub fn table(files: &BTreeMap<String, FileRun>) -> String {
         .collect()
 }
 
+/// The files a corpus test declares in its ctest ENVIRONMENT (`COUNT`).
+pub fn declared_count(environment: &[String]) -> Option<usize> {
+    environment.iter().find_map(|entry| {
+        entry
+            .strip_prefix(COUNT)?
+            .strip_prefix('=')?
+            .trim()
+            .parse()
+            .ok()
+    })
+}
+
+/// A corpus test's demand from its files: none without any, nor while
+/// they are fewer than the files it declares (mitcad#4837). A part ended
+/// by its timeout recorded only the designs that finished; planned by them
+/// it got as many children as it had recorded files (one with one), and
+/// its other designs ran one after another. Until its history has them
+/// all it keeps its caller's settings, as a test without one.
+pub fn demand_of(files: &BTreeMap<String, FileRun>, declared: Option<usize>) -> Option<Demand> {
+    if declared.is_some_and(|count| files.len() < count) {
+        return None;
+    }
+    Demand::of(files)
+}
+
 /// What a corpus test with recorded files asks of the machine.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Demand {
@@ -137,10 +169,14 @@ pub struct Demand {
     pub files: usize,
     /// Its largest file's peak, bytes (without a margin).
     pub peak: u64,
+    /// The cores one of its children keeps busy (`child_cores`, at least
+    /// one; mitcad#4839).
+    pub child_cores: f64,
 }
 
 impl Demand {
-    /// From a test's files; None without any.
+    /// From a test's files; None without any. Its children count one core
+    /// each until `with_child_cores` says more.
     pub fn of(files: &BTreeMap<String, FileRun>) -> Option<Demand> {
         if files.is_empty() {
             return None;
@@ -150,7 +186,17 @@ impl Demand {
             longest: files.values().map(|r| r.wall).fold(0.0, f64::max),
             files: files.len(),
             peak: files.values().map(|r| r.peak).max().unwrap_or(0),
+            child_cores: 1.0,
         })
+    }
+
+    /// The same demand with its children's cores (`child_cores`), never
+    /// below one nor above `CHILD_CORES_MAX`.
+    pub fn with_child_cores(self, cores: f64) -> Demand {
+        Demand {
+            child_cores: clamp_child_cores(cores),
+            ..self
+        }
     }
 
     /// Its wall time with `children` at once: its work shared out, never
@@ -183,29 +229,70 @@ pub struct Room {
     pub memory: u64,
 }
 
+/// The cores one child of a corpus test keeps busy, from its history
+/// (mitcad#4839): the p90 over its measured runs of the run's CPU time
+/// (its whole process tree) over its files' child-seconds (`Demand::work`,
+/// each file's last wall time), at least one core and at most
+/// `CHILD_CORES_MAX`; one core without files or measured runs. The plan
+/// counted one core a child, but an import child runs several threads: in
+/// the bundle checks of 14.12.2026 the f3d designs' children kept 3.5 cores
+/// busy, the dwg corpus's 3.1 and the iam and ipt corpora's 1.5 to 1.7, so
+/// those tests booked a third to two thirds of what they took, and four of
+/// them filled the node of `cli.taper_many_edges_reported` (one core,
+/// 500 s alone) with 12 to 14 busy threads: it took 575 to 659 s.
+pub fn child_cores(runs: &[crate::profile::Run], files: &BTreeMap<String, FileRun>) -> f64 {
+    let work: f64 = files.values().map(|r| r.wall).sum();
+    if !work.is_finite() || work <= 0.0 {
+        return 1.0;
+    }
+    let per_child: Vec<f64> = runs
+        .iter()
+        .filter(|r| r.result.measured() && r.cpu > 0.0 && r.wall > 0.0)
+        .map(|r| r.cpu / work)
+        .collect();
+    crate::profile::p90(&per_child).map_or(1.0, clamp_child_cores)
+}
+
+fn clamp_child_cores(cores: f64) -> f64 {
+    if cores.is_finite() {
+        cores.clamp(1.0, CHILD_CORES_MAX)
+    } else {
+        1.0
+    }
+}
+
 /// Each test's children at once. Every test starts with two (one with a
 /// single file); then a child at a time goes to the test that would end
 /// last (its predicted wall time), as long as one more shortens it (it has
 /// more files than children and its work shared out is longer than its
-/// longest file), the children together stay within the cores and the
-/// tests' predicted memory (`PARENT_MEMORY` and `child_memory` for each
-/// child) within the memory. So a long test gets more children, a short
-/// one fewer, and they end at about the same time.
+/// longest file), the children together stay within the cores (each child
+/// its test's `child_cores`, mitcad#4839) and the tests' predicted memory
+/// (`PARENT_MEMORY` and `child_memory` for each child) within the memory.
+/// So a long test gets more children, a short one fewer, and they end at
+/// about the same time.
 pub fn allocate(demands: &[Demand], child_memory: &[u64], room: Room) -> Vec<usize> {
     let mut children: Vec<usize> = demands.iter().map(|d| d.files.clamp(1, 2)).collect();
-    let mut cores: usize = children.iter().sum();
+    let mut cores: f64 = demands
+        .iter()
+        .zip(&children)
+        .map(|(d, &n)| n as f64 * d.child_cores)
+        .sum();
     let mut memory: u64 = child_memory
         .iter()
         .zip(&children)
         .map(|(m, n)| PARENT_MEMORY + *n as u64 * *m)
         .sum();
-    while cores < room.cores {
+    let room_cores = room.cores as f64 + 1e-9;
+    while cores < room_cores {
         // The test that would end last among those one more child shortens.
         let mut next: Option<usize> = None;
         for (i, d) in demands.iter().enumerate() {
             let n = children[i];
             let helps = n < d.files && d.wall(n + 1) < d.wall(n);
-            if !helps || memory + child_memory[i] > room.memory {
+            if !helps
+                || memory + child_memory[i] > room.memory
+                || cores + d.child_cores > room_cores
+            {
                 continue;
             }
             if next.is_none_or(|j| d.wall(n) >= demands[j].wall(children[j])) {
@@ -216,10 +303,57 @@ pub fn allocate(demands: &[Demand], child_memory: &[u64], room: Room) -> Vec<usi
             break;
         };
         children[i] += 1;
-        cores += 1;
+        cores += demands[i].child_cores;
         memory += child_memory[i];
     }
     children
+}
+
+/// A test's files' peaks, the largest first (`children_memory`).
+pub fn peaks(files: &BTreeMap<String, FileRun>) -> Vec<u64> {
+    let mut peaks: Vec<u64> = files.values().map(|r| r.peak).collect();
+    peaks.sort_unstable_by(|a, b| b.cmp(a));
+    peaks
+}
+
+/// A test's predicted memory with `children` at once (mitcad#4852): its
+/// parent (`PARENT_MEMORY`) and the `children` largest of its files' peaks
+/// (`peaks`, the largest first), each times the margin and at least
+/// `CHILD_FLOOR`. Its children at once import different files, so they
+/// never all take its largest file's peak: f3d.corpus_designs.1, a file of
+/// 3.2 GiB and one of 0.2 GiB in two children, was predicted at two times
+/// the largest, 8.3 GiB, against a measured 3.0 to 3.3 GiB, and no node
+/// gave that room in a check (`--node-only`). At least one child.
+pub fn children_memory(peaks: &[u64], children: usize, margin: f64) -> u64 {
+    peaks
+        .iter()
+        .take(children.max(1))
+        .fold(PARENT_MEMORY, |sum, &peak| {
+            sum.saturating_add(((peak as f64 * margin) as u64).max(CHILD_FLOOR))
+        })
+}
+
+/// A planned test's children within one host's room (mitcad#4802): a run
+/// whose corpus tests wait for nodes (`--node-only`) plans them on the
+/// machine of the runs, whose room is larger than a node's; a test planned
+/// past the smallest node's threads (each child `child_cores` of them,
+/// mitcad#4839) or memory (`children_memory` of its files' `peaks` with the
+/// `margin`, mitcad#4852) would fit no node and wait in vain. At least one
+/// child.
+pub fn fit_children(
+    children: usize,
+    peaks: &[u64],
+    margin: f64,
+    child_cores: f64,
+    room: Room,
+) -> usize {
+    let per_child = clamp_child_cores(child_cores);
+    let by_cores = ((room.cores as f64 + 1e-9) / per_child).floor() as usize;
+    let mut n = children.min(by_cores).max(1);
+    while n > 1 && children_memory(peaks, n, margin) > room.memory {
+        n -= 1;
+    }
+    n
 }
 
 #[cfg(test)]
@@ -229,12 +363,176 @@ mod tests {
     const MIB: u64 = 1 << 20;
     const GIB: u64 = 1 << 30;
 
+    #[test]
+    fn children_fit_one_node() {
+        // A node of 20 threads and 12 GiB for tests: 8 children of 2 GiB
+        // are cut to what its memory takes beside the parent, 5.
+        let node = Room {
+            cores: 20,
+            memory: 12 * GIB,
+        };
+        assert_eq!(fit_children(8, &[2 * GIB; 8], 1.0, 1.0, node), 5);
+        // Within it: unchanged; past its threads: its threads.
+        assert_eq!(fit_children(3, &[2 * GIB; 3], 1.0, 1.0, node), 3);
+        let small = Room {
+            cores: 4,
+            memory: 64 * GIB,
+        };
+        assert_eq!(fit_children(12, &[512 * MIB; 12], 1.0, 1.0, small), 4);
+        // Never below one child, even when one does not fit.
+        assert_eq!(fit_children(4, &[20 * GIB; 4], 1.0, 1.0, node), 1);
+        // Children of one large and several small files: the large one
+        // counts once (mitcad#4852), so all 4 fit where 4 times the
+        // largest would leave 2.
+        let mixed = [5 * GIB, GIB / 2, GIB / 2, GIB / 2];
+        assert_eq!(fit_children(4, &mixed, 1.0, 1.0, node), 4);
+    }
+
+    #[test]
+    fn children_take_their_largest_files_peaks_not_the_largest_each_time() {
+        // mitcad#4852: f3d.corpus_designs.1's two files, peaks of 3281 and
+        // 182 MiB, in two children with the margin of 1.25: its parent and
+        // 4101 + 227 MiB, 4585 MiB, where two times the largest gave the
+        // 8458 MiB no node had room for.
+        let mut files = BTreeMap::new();
+        for (key, peak) in [("small", 182 * MIB), ("large", 3281 * MIB)] {
+            files.insert(
+                key.to_owned(),
+                FileRun {
+                    wall: 1.0,
+                    peak,
+                    ..FileRun::default()
+                },
+            );
+        }
+        let peaks = peaks(&files);
+        assert_eq!(peaks, [3281 * MIB, 182 * MIB]);
+        let two = children_memory(&peaks, 2, 1.25);
+        assert_eq!(two.div_ceil(MIB), 256 + 4101 + 228);
+        assert!(two < 4600 * MIB);
+        // One child: the largest only; more children than files count
+        // each file once; a tiny file at least the floor.
+        assert_eq!(children_memory(&peaks, 1, 1.0), PARENT_MEMORY + 3281 * MIB);
+        assert_eq!(children_memory(&peaks, 5, 1.0), PARENT_MEMORY + 3463 * MIB);
+        assert_eq!(children_memory(&[MIB], 1, 1.0), PARENT_MEMORY + CHILD_FLOOR);
+        // No files: the parent alone.
+        assert_eq!(children_memory(&[], 3, 1.25), PARENT_MEMORY);
+    }
+
+    #[test]
+    fn children_of_several_cores_fit_one_node_by_their_cores() {
+        // mitcad#4839: children of 3.5 cores each on a node of 20 threads:
+        // five of them (17.5 cores), not twelve.
+        let node = Room {
+            cores: 20,
+            memory: 64 * GIB,
+        };
+        assert_eq!(fit_children(12, &[MIB; 12], 1.0, 3.5, node), 5);
+        // Exactly the threads: 4 children of 5 cores.
+        assert_eq!(fit_children(12, &[MIB; 12], 1.0, 5.0, node), 4);
+        // Less than a core counts as one; more than the node still one.
+        assert_eq!(fit_children(30, &[MIB; 30], 1.0, 0.4, node), 20);
+        assert_eq!(fit_children(3, &[MIB; 3], 1.0, 40.0, node), 2);
+        let tiny = Room {
+            cores: 4,
+            memory: 64 * GIB,
+        };
+        assert_eq!(fit_children(3, &[MIB; 3], 1.0, CHILD_CORES_MAX, tiny), 1);
+    }
+
+    fn run(result: crate::profile::ResultKind, wall: f64, cpu: f64) -> crate::profile::Run {
+        crate::profile::Run {
+            when: 0,
+            result,
+            wall,
+            cpu,
+            peak: 0,
+            load: 0.0,
+            limit: None,
+            beside: None,
+        }
+    }
+
+    #[test]
+    fn a_childs_cores_come_from_the_runs_cpu_over_the_files_seconds() {
+        use crate::profile::ResultKind::{NotRun, Passed, Timeout};
+        let mut files = BTreeMap::new();
+        for (key, wall) in [("a", 120.0), ("b", 80.0)] {
+            files.insert(
+                key.to_owned(),
+                FileRun {
+                    wall,
+                    peak: MIB,
+                    ..FileRun::default()
+                },
+            );
+        }
+        // 200 child-seconds: 700 s of CPU is 3.5 cores a child (the f3d
+        // designs' children on 14.12.2026), 300 s is 1.5.
+        let runs = [run(Passed, 230.0, 700.0), run(Passed, 240.0, 690.0)];
+        assert!((child_cores(&runs, &files) - 3.5).abs() < 0.01);
+        let runs = [run(Passed, 150.0, 300.0)];
+        assert!((child_cores(&runs, &files) - 1.5).abs() < 1e-9);
+        // The p90: one light run (a timeout whose children were not
+        // measured) does not lower it; a run that did not start counts
+        // nothing.
+        let runs = [
+            run(Passed, 230.0, 700.0),
+            run(Timeout, 302.0, 1.0),
+            run(NotRun, 0.0, 0.0),
+        ];
+        assert!(child_cores(&runs, &files) > 3.0);
+        // Children of less than a core count one; no history, no files or
+        // an absurd measurement count one or at most CHILD_CORES_MAX.
+        assert_eq!(child_cores(&[run(Passed, 300.0, 60.0)], &files), 1.0);
+        assert_eq!(child_cores(&[], &files), 1.0);
+        assert_eq!(child_cores(&runs, &BTreeMap::new()), 1.0);
+        assert_eq!(
+            child_cores(&[run(Passed, 10.0, 1.0e6)], &files),
+            CHILD_CORES_MAX
+        );
+        // A demand takes them within the same bounds.
+        let d = Demand::of(&files).unwrap();
+        assert_eq!(d.child_cores, 1.0);
+        assert_eq!(d.with_child_cores(3.5).child_cores, 3.5);
+        assert_eq!(d.with_child_cores(0.2).child_cores, 1.0);
+        assert_eq!(d.with_child_cores(f64::NAN).child_cores, 1.0);
+        assert_eq!(d.with_child_cores(100.0).child_cores, CHILD_CORES_MAX);
+    }
+
+    #[test]
+    fn children_of_several_cores_share_the_cores_by_their_cores() {
+        // mitcad#4839: a test whose children keep 3.5 cores busy gets
+        // fewer of them in 16 cores than one of a core a child.
+        let heavy = demand(1000.0, 1.0, 100, MIB).with_child_cores(3.5);
+        let room = Room {
+            cores: 16,
+            memory: 64 * GIB,
+        };
+        // 4 children are 14 cores; a fifth would be 17.5.
+        assert_eq!(allocate(&[heavy], &[MIB], room), [4]);
+        // Beside a test of one core a child, both get children and
+        // together they stay within the 16 cores (3 heavy and 5 light).
+        let light = demand(1000.0, 1.0, 100, MIB);
+        let n = allocate(&[heavy, light], &[MIB, MIB], room);
+        assert_eq!(n, [3, 5]);
+        assert!(n[0] as f64 * 3.5 + n[1] as f64 <= 16.0, "{n:?}");
+        // The first two children each test starts with are kept, even
+        // past the cores.
+        let tight = Room {
+            cores: 4,
+            memory: 64 * GIB,
+        };
+        assert_eq!(allocate(&[heavy], &[MIB], tight), [2]);
+    }
+
     fn demand(work: f64, longest: f64, files: usize, peak: u64) -> Demand {
         Demand {
             work,
             longest,
             files,
             peak,
+            child_cores: 1.0,
         }
     }
 
@@ -297,6 +595,35 @@ mod tests {
         assert!(!one_process(true, 0, 0));
         merge(&mut files, &[], 2000);
         assert!(files.is_empty());
+    }
+
+    #[test]
+    fn a_declared_count_waits_for_every_file() {
+        let environment = vec![
+            "OTHER=1".to_owned(),
+            "MITCAD_CORPUS_COUNTS=7".to_owned(),
+            "MITCAD_CORPUS_COUNT=3".to_owned(),
+        ];
+        assert_eq!(declared_count(&environment), Some(3));
+        assert_eq!(declared_count(&[]), None);
+        assert_eq!(declared_count(&["MITCAD_CORPUS_COUNT=x".to_owned()]), None);
+        let mut files = BTreeMap::new();
+        for key in ["a", "b"] {
+            files.insert(
+                key.to_owned(),
+                FileRun {
+                    wall: 30.0,
+                    peak: GIB,
+                    when: 0,
+                    ..FileRun::default()
+                },
+            );
+        }
+        // Two of three designs recorded (a part cut short): not planned.
+        assert_eq!(demand_of(&files, Some(3)), None);
+        assert_eq!(demand_of(&files, Some(2)), Demand::of(&files));
+        assert_eq!(demand_of(&files, None), Demand::of(&files));
+        assert_eq!(demand_of(&BTreeMap::new(), Some(0)), None);
     }
 
     #[test]

@@ -51,10 +51,26 @@
 // design's tab, the active design's panels) is shown as a window on the
 // screen, never minimized again: it has no minimize button and no task bar
 // entry to bring it back.
+//
+// A panel the system minimizes right after MitCad shows it (mitcad#4889,
+// GitHub mitcad/Mitcad#1668): GNOME on XWayland minimized the Browser 66 ms
+// after a design was opened again from the Start page, with no input. Qt
+// keeps the _NET_WM_STATE atoms it finds on an unmapped window when it maps
+// it (it only adds its own), so a hidden state the window manager left on
+// the window while it was shown and hidden again within milliseconds (the
+// Start page left, then the design's panel layout restored) came back with
+// the map, and a window mapped with _NET_WM_STATE_HIDDEN is minimized once
+// placed. Before each show by MitCad that state is dropped from the window;
+// a panel the system still minimizes shortly after such a show (while the
+// main window is not minimized) is shown again, once per show. And a panel
+// the system minimized on its own comes back when the main window is
+// restored from minimized, as those minimized with it do.
 
+#include <QElapsedTimer>
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QString>
 #include <Qt>
 
 class QAction;
@@ -107,6 +123,12 @@ public:
   // whether there was such a window; nothing for any other dock.
   static bool showAgain(QDockWidget* dock);
 
+  // How long after MitCad shows a floating panel a minimizing of its window
+  // by the system (the main window not minimized) is taken as the window
+  // manager's own and undone (mitcad#4889): 1000 ms. Returns the previous
+  // value; tests that minimize a panel as the system would later set 0.
+  static int setMinimizedAfterShowWindow(int milliseconds);
+
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
 
@@ -116,6 +138,8 @@ private:
   void apply();
   void own(bool beforeShow);
   void waitForOwner(QWidget* owner);
+  void watchOwnerState(QWidget* owner);
+  void bringBack(const QString& why);
   void lendShortcuts();
   void returnShortcuts();
 
@@ -125,6 +149,13 @@ private:
   // The main window's top-level window, watched until it has a native
   // window of its own.
   QPointer<QWidget> m_waitedOwner;
+  // The main window's top-level window that owns the panel's, watched for
+  // its restore from minimized (mitcad#4889).
+  QPointer<QWidget> m_stateOwner;
+  // Since MitCad last showed the panel's window (a Show not sent by the
+  // system); invalid once a minimize by the system after it was undone.
+  QElapsedTimer m_shownByMitCad;
+  bool m_bringingBack = false;
 };
 
 } // namespace mitcad

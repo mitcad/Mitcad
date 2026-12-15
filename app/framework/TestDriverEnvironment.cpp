@@ -126,6 +126,13 @@ namespace {
 const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-setting", 2, 2, TestDriver::kIdle},
     {"set-setting", 2, 2, TestDriver::kIdle},
+    // The settings store and keys this process reads, logged without a
+    // check (mitcad#3940).
+    {"log-settings", 0, -1, TestDriver::kPlain},
+#ifdef Q_OS_MACOS
+    // The next native save panel answered (mitcad#3940).
+    {"answer-save-panel", 1, 2, TestDriver::kPlain},
+#endif
     // The update tests' fake offer (mitcad#1890).
     {"update-fake-offer", 1, 1, TestDriver::kIdle},
     // The hang marker and the session log (mitcad#1896).
@@ -149,6 +156,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // on native Wayland; and the Start page declared opaque again, the
     // mistake that left it blank there (mitcad#4349, mitcad#4388).
     {"window-repaint", 0, 0, TestDriver::kPlain},
+    // Schedule a viewport frame even while a model job holds its callers
+    // (mitcad#3871); the script waits for Qt to present it.
+    {"view-repaint-now", 0, 0, TestDriver::kPlain},
     {"start-page-opaque", 1, 1, TestDriver::kPlain},
 };
 
@@ -167,6 +177,35 @@ void TestDriver::runEnvironmentStep(const QString& name, const QStringList& a, i
     // A saved QSettings value, as Preferences would save it (text).
     QSettings().setValue(a.at(0), a.at(1));
     qInfo().noquote() << QStringLiteral("TestDriver: setting %1 = %2").arg(a.at(0), a.at(1));
+  } else if (name == QLatin1String("log-settings")) {
+    // What this process reads of its settings (mitcad#3940): the store
+    // (on macOS the native one's plist names its domain), its status after
+    // a sync, and each key's value; no check, so that a run that lost its
+    // settings still goes on to its end.
+    QSettings settings;
+    settings.sync();
+    qInfo().noquote() << QStringLiteral("Settings store: %1 %2")
+                             .arg(settings.format() == QSettings::NativeFormat ? QStringLiteral("native")
+                                                                                : QStringLiteral("ini"),
+                                  settings.fileName());
+    qInfo().noquote() << QStringLiteral("Settings status: %1")
+                             .arg(settings.status() == QSettings::NoError       ? QStringLiteral("no error")
+                                  : settings.status() == QSettings::AccessError ? QStringLiteral("access error")
+                                                                                : QStringLiteral("format error"));
+    for (const QString& key : a) {
+      const QVariant value = settings.value(key);
+      qInfo().noquote() << QStringLiteral("Setting %1: %2")
+                               .arg(key, value.isValid() ? value.toString() : QStringLiteral("(absent)"));
+    }
+#ifdef Q_OS_MACOS
+  } else if (name == QLatin1String("answer-save-panel")) {
+    double limit = 30;
+    if (a.size() > 1 && (!toNumber(a.at(1), limit) || limit < 1 || limit > 600)) {
+      fail(line, QStringLiteral("answer-save-panel <path> [1..600 seconds], not '%1'").arg(a.at(1)));
+      return;
+    }
+    mac::answerSavePanel(a.at(0), static_cast<int>(limit));
+#endif
   } else if (name == QLatin1String("update-fake-offer")) {
     // The update offered from now on is the tests' fake one (mitcad#1890):
     // no request, "downloaded" in the seconds given, never installed.
@@ -251,6 +290,12 @@ void TestDriver::runEnvironmentStep(const QString& name, const QStringList& a, i
     }
     guard_command_memory(mib);
     qInfo().noquote() << QStringLiteral("TestDriver: command memory limit %1 MiB").arg(mib);
+  } else if (name == QLatin1String("view-repaint-now")) {
+    if (QWidget* view = viewer()) {
+      view->update();
+    } else {
+      fail(line, QStringLiteral("view-repaint-now: no viewport to update"));
+    }
   } else if (name == QLatin1String("window-repaint")) {
     // Through the window's paint watch (framework/PaintWatch.hpp), once its
     // earlier round has ended: the request then starts a round "after a

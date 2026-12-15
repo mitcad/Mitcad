@@ -40,7 +40,10 @@ QJsonObject cutTargetVisibility(const QJsonObject& components, const QJsonArray&
 // seen for the first time in an automatic scope starts unchecked when it is
 // hidden (its occurrence's light bulb or one above it off, or Isolate
 // shows none of its bodies: `excluded`), or only its hidden bodies do
-// (`excluded_bodies`); a row seen before keeps what the user chose. The
+// (`excluded_bodies`); a row seen before keeps what the user chose. In an
+// explicit scope (a new cut of its own component alone, mitcad#4588) an
+// included row seen for the first time does so too: hidden, it leaves
+// `included`, else its hidden bodies are excluded. The
 // rows and bodies of the report that are hidden get "hidden": true, for
 // the list. True when the scope changed.
 bool excludeHiddenCutTargets(QJsonObject& scope, QJsonObject& visibility, QJsonObject& report);
@@ -65,6 +68,10 @@ public:
   // For UI tests: "Cut target row C1@O1 at x,y" and "Cut target check C1@O1
   // at x,y" for each row in sight, in the window's coordinates.
   QStringList places() const;
+  // Select All and Select none, whose places the command panel logs with
+  // its inputs' (mitcad#4588).
+  const QWidget* selectAllButton() const;
+  const QWidget* selectNoneButton() const;
 
 signals:
   void scopeChanged(const QJsonObject& scope);

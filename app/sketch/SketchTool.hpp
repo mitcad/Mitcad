@@ -60,6 +60,9 @@ struct ToolPreview {
   // beside `marksAt`.
   QStringList marks;
   std::optional<V2> marksAt;
+  // Sketch Dimension's value moved off the pointer (mitcad#4689): the
+  // pointer, which `dimension`'s value box is joined to by a leader.
+  std::optional<V2> dimensionLeaderTo;
 
   void add(std::vector<V2> polyline, Style style = Style::Draw, bool closed = false) {
     paths.push_back({std::move(polyline), style, closed});
@@ -146,6 +149,11 @@ public:
   // Perpendicular, Equal): their tips are shown while it runs, on every
   // spline whose tangents can be held.
   virtual bool picksHandles() const { return false; }
+  // Whether it picks the control polygon segments of Control Point Splines
+  // (mitcad#4706: Sketch Dimension, Horizontal/Vertical, Parallel,
+  // Perpendicular, Equal) as line operands, through
+  // SketchController::segmentOr.
+  virtual bool picksSegments() const { return false; }
 
 protected:
   SketchController& m_c;

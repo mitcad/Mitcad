@@ -613,16 +613,88 @@ pub fn format_value_with_decimals(
     label: Option<&str>,
     decimals: Option<u8>,
 ) -> String {
+    format_value_fixed(
+        base,
+        value,
+        unit,
+        label,
+        decimals.filter(|_| is_physical_quantity(base)),
+    )
+}
+
+/// Whether a property of a type may have decimals of its own
+/// (mitcad#4791): a plain number or a quantity (length, area, volume,
+/// mass, angle), and own types based on them.
+pub fn takes_own_decimals(base: BaseType) -> bool {
+    base == BaseType::Number || base.is_quantity()
+}
+
+/// The decimals a value of type `base` is shown with (mitcad#4791): the
+/// property's `own` decimals when its type takes them, else the design's
+/// decimals of physical quantities (`design`) for a mass, area or volume,
+/// else none (the automatic text of [`format_value`]).
+pub fn shown_decimals(base: BaseType, own: Option<u8>, design: Option<u8>) -> Option<u8> {
+    own.filter(|_| takes_own_decimals(base))
+        .or_else(|| design.filter(|_| is_physical_quantity(base)))
+}
+
+/// A value as [`format_value`] writes it, except a number of a number or
+/// quantity type with exactly `decimals` decimals when they are given
+/// (mitcad#4791): a quantity rounded in the unit it is shown in, a plain
+/// number with its label. Text, whole numbers, yes/no and `decimals` None
+/// read as [`format_value`] gives them.
+pub fn format_value_fixed(
+    base: BaseType,
+    value: &PropertyValue,
+    unit: Option<DisplayUnit>,
+    label: Option<&str>,
+    decimals: Option<u8>,
+) -> String {
     match (value, unit, decimals) {
-        (PropertyValue::Number(n), Some(unit), Some(decimals)) if is_physical_quantity(base) => {
+        (PropertyValue::Number(n), Some(unit), Some(decimals)) if base.is_quantity() => {
             format!(
                 "{} {}",
                 fixed_decimals(unit.from_canonical(*n), usize::from(decimals)),
                 unit.symbol()
             )
         }
+        (PropertyValue::Number(n), _, Some(decimals)) if base == BaseType::Number => {
+            let number = fixed_decimals(*n, usize::from(decimals));
+            match label.filter(|l| !l.is_empty()) {
+                Some(label) => format!("{number} {label}"),
+                None => number,
+            }
+        }
         _ => format_value(base, value, unit, label),
     }
+}
+
+/// A text that starts with a number as MitCad writes it (`1234567.25 kg`,
+/// `-1234,5`, `98765`) with the digits of that number's whole part grouped
+/// by three with `mark` (mitcad#4791): `1,234,567.25 kg` with a comma.
+/// Only the leading number is grouped, and only from 1000 up; its
+/// decimals, its unit and a text that does not start with a number stay
+/// as they are.
+pub fn group_thousands(text: &str, mark: char) -> String {
+    let (sign, rest) = match text.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", text),
+    };
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if digits < 4 {
+        return text.to_owned();
+    }
+    let (whole, tail) = rest.split_at(digits);
+    let mut out = String::with_capacity(text.len() + digits / 3 * mark.len_utf8());
+    out.push_str(sign);
+    for (i, digit) in whole.chars().enumerate() {
+        if i > 0 && (digits - i) % 3 == 0 {
+            out.push(mark);
+        }
+        out.push(digit);
+    }
+    out.push_str(tail);
+    out
 }
 
 /// A type the design defines: a name, a standard type under it, optional
@@ -733,6 +805,11 @@ pub struct Property {
     /// A plain number's unit label (`W`, `kN/m2`): shown, not converted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
+    /// The decimals a number or quantity is shown with (0 to
+    /// [`MAX_PHYSICAL_DECIMALS`], mitcad#4791), over the design's; none
+    /// for the design's or the automatic text. Absent in older files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decimals: Option<u8>,
 }
 
 impl Property {
@@ -745,6 +822,7 @@ impl Property {
             source,
             imported: None,
             unit: None,
+            decimals: None,
         }
     }
 
@@ -977,6 +1055,9 @@ impl PropertyStore {
                         .map(|v| v.conform(base))
                         .transpose()
                         .map_err(error)?;
+                    if let Some(decimals) = property.decimals {
+                        check_own_decimals(base, decimals).map_err(error)?;
+                    }
                     properties.push(property);
                 }
                 group.properties = properties;
@@ -1000,6 +1081,24 @@ pub fn check_set_name(name: &str) -> Result<(), String> {
     if same_name(name, COMPUTED_SET) {
         return Err(format!(
             "the set {COMPUTED_SET} holds computed values, which are not stored"
+        ));
+    }
+    Ok(())
+}
+
+/// Why a property of type `base` cannot have `decimals` of its own
+/// (mitcad#4791), if it cannot: only numbers and quantities have them, 0
+/// to [`MAX_PHYSICAL_DECIMALS`].
+pub fn check_own_decimals(base: BaseType, decimals: u8) -> Result<(), String> {
+    if !takes_own_decimals(base) {
+        return Err(format!(
+            "only numbers and quantities have decimals of their own, not a {} value",
+            base.as_str()
+        ));
+    }
+    if decimals > MAX_PHYSICAL_DECIMALS {
+        return Err(format!(
+            "a property is shown with 0 to {MAX_PHYSICAL_DECIMALS} decimals, not {decimals}"
         ));
     }
     Ok(())
@@ -1200,5 +1299,133 @@ mod physical_decimals_tests {
                 None
             )
         );
+    }
+}
+
+#[cfg(test)]
+mod own_decimals_4791_tests {
+    use super::*;
+
+    fn mm() -> Option<DisplayUnit> {
+        Some(DisplayUnit::Geometric(Unit::MM))
+    }
+
+    #[test]
+    fn own_decimals_win_over_the_designs_for_numbers_and_quantities() {
+        assert_eq!(shown_decimals(BaseType::Length, Some(1), Some(3)), Some(1));
+        assert_eq!(shown_decimals(BaseType::Mass, Some(1), Some(3)), Some(1));
+        assert_eq!(shown_decimals(BaseType::Mass, None, Some(3)), Some(3));
+        // The design's decimals are of masses, areas and volumes only.
+        assert_eq!(shown_decimals(BaseType::Length, None, Some(3)), None);
+        assert_eq!(shown_decimals(BaseType::Number, Some(2), None), Some(2));
+        // Text, whole numbers, yes/no and dates have none.
+        for base in [
+            BaseType::Text,
+            BaseType::Integer,
+            BaseType::Boolean,
+            BaseType::Date,
+        ] {
+            assert_eq!(shown_decimals(base, Some(2), Some(3)), None);
+            assert!(check_own_decimals(base, 2).is_err());
+        }
+        assert!(check_own_decimals(BaseType::Angle, 6).is_ok());
+        assert!(check_own_decimals(BaseType::Length, 7).is_err());
+    }
+
+    #[test]
+    fn a_length_with_own_decimals_reads_so() {
+        let length = |value: f64, decimals| {
+            format_value_fixed(
+                BaseType::Length,
+                &PropertyValue::Number(value),
+                mm(),
+                None,
+                decimals,
+            )
+        };
+        assert_eq!(length(12.5, Some(1)), "12.5 mm");
+        assert_eq!(length(12.46, Some(1)), "12.5 mm");
+        assert_eq!(length(12.0, Some(1)), "12.0 mm");
+        // Without: as before.
+        assert_eq!(length(12.5, None), "12.5 mm");
+        // A plain number with its label.
+        assert_eq!(
+            format_value_fixed(
+                BaseType::Number,
+                &PropertyValue::Number(2.0),
+                None,
+                Some("kW"),
+                Some(2),
+            ),
+            "2.00 kW"
+        );
+        // A text stays as written.
+        assert_eq!(
+            format_value_fixed(
+                BaseType::Length,
+                &PropertyValue::Text("about 12".to_owned()),
+                mm(),
+                None,
+                Some(1),
+            ),
+            "about 12"
+        );
+    }
+
+    #[test]
+    fn thousands_are_grouped_in_the_leading_number_only() {
+        assert_eq!(group_thousands("1234.500 kg", ','), "1,234.500 kg");
+        assert_eq!(group_thousands("1234,500 kg", '.'), "1.234,500 kg");
+        assert_eq!(group_thousands("1234567", ','), "1,234,567");
+        assert_eq!(
+            group_thousands("-1234567.125 mm^2", ','),
+            "-1,234,567.125 mm^2"
+        );
+        assert_eq!(group_thousands("123456.7891 mm", ','), "123,456.7891 mm");
+        // Below 1000, and text that starts with no number, as they are.
+        assert_eq!(group_thousands("999.999 kg", ','), "999.999 kg");
+        assert_eq!(group_thousands("-999", ','), "-999");
+        assert_eq!(group_thousands("about 1234", ','), "about 1234");
+        assert_eq!(group_thousands("", ','), "");
+    }
+
+    #[test]
+    fn older_files_have_no_decimals_and_bad_ones_are_refused() {
+        let property: Property =
+            serde_json::from_value(json!({"key": "L", "type": "length", "value": 12.5})).unwrap();
+        assert_eq!(property.decimals, None);
+        assert!(
+            serde_json::to_value(&property)
+                .unwrap()
+                .get("decimals")
+                .is_none()
+        );
+        let owner = |decimals: Value, ty: &str, value: Value| OwnerProperties {
+            owner: PropertyOwner::Component(ComponentUid::ROOT),
+            sets: vec![PropertyGroup {
+                name: "Sizes".to_owned(),
+                properties: vec![
+                    serde_json::from_value(
+                        json!({"key": "L", "type": ty, "value": value, "decimals": decimals}),
+                    )
+                    .unwrap(),
+                ],
+            }],
+        };
+        let read = |decimals: Value, ty: &str, value: Value| {
+            PropertyStore::from_file(Vec::new(), vec![owner(decimals, ty, value)])
+        };
+        let store = read(json!(1), "length", json!(12.5)).unwrap();
+        assert_eq!(
+            store
+                .get(PropertyOwner::Component(ComponentUid::ROOT), "Sizes", "L")
+                .unwrap()
+                .decimals,
+            Some(1)
+        );
+        assert!(read(json!(7), "length", json!(12.5)).is_err());
+        // A whole number's value fits its type; its decimals do not.
+        assert!(read(Value::Null, "integer", json!(12)).is_ok());
+        assert!(read(json!(1), "integer", json!(12)).is_err());
     }
 }

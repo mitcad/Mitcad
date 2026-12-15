@@ -13,6 +13,7 @@
 # check-all sources: tools/ui-scripts/timeline-history-list-drag.mitcad-ui
 # check-all sources: tools/ui-scripts/timeline-history-list-planes.json
 # check-all sources: app/framework/TestDriverPointer.cpp app/projects/ProjectsPanel.cpp
+# check-all sources: app/MainWindowJobs.cpp
 # The timeline's History list (mitcad#2427, GitHub mitcad/Mitcad#581)
 # through the real UI, the shared input scripts
 # tools/ui-scripts/timeline-history-list.mitcad-ui (the Floating layout) and
@@ -81,6 +82,13 @@ run_script() {
 }
 
 run_script timeline-history-list floating
+# The marker drags with each set_marker job made 80 ms longer (mitcad#4934):
+# longer than the first 50 ms wait, so that each step's job is waited for as
+# a held drag's step is, without drawing ("Computing set_marker: waited for
+# without drawing (a timeline marker drag's step)"), and no progress dialog
+# ends the drag.
+export MITCAD_TEST_JOB_SLEEP_MS=set_marker=80
 run_script timeline-history-list-drag floating "$planes/timeline-history-list-planes.mitcad" 300
+unset MITCAD_TEST_JOB_SLEEP_MS
 run_script timeline-history-list-docked docked
 ui_finish 'UI Timeline history list'

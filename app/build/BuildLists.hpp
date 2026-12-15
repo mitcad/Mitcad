@@ -10,17 +10,22 @@
 // view (mitcad#1985), and the Sheet Metal list (`sheet_metal_list`), whose
 // parts' Flat Patterns go onto a cut sheet (mitcad#1980), and the Welds list
 // (`welds`, mitcad#2644). PDFs carry the design's name
-// and the date, with the same layout used for printing (mitcad#1089).
+// and the date, with the same layout used for printing (mitcad#1089). The
+// Bill of Materials sorts by a header's click and filters each column by a
+// header's filter button (mitcad#4627); Copy, Save and Print take its rows
+// as shown.
 
 #include <memory>
 
 #include <QDialog>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
 #include <QVector>
 
+#include "BomSortFilter.hpp"
 #include "CutListTables.hpp"
 #include "ListPages.hpp"
 #include "ListTables.hpp"
@@ -29,6 +34,7 @@
 class QCheckBox;
 class QComboBox;
 class QEvent;
+class QFrame;
 class QLabel;
 class QDoubleSpinBox;
 class QLineEdit;
@@ -45,6 +51,7 @@ class DocumentHost;
 
 namespace build {
 
+class BomHeader;
 class KerfSpinBox;
 
 // The cut list's, the Sheet Metal list's and the Welds list's tables:
@@ -134,8 +141,21 @@ private:
   void cellChanged(QTableWidgetItem* item);
   void readNumbering();
   void assignMissingNumbers();
-  // What the row's cell `column` sets (its {set, key}); empty when none.
+  // What the listed row's cell `column` sets (its {set, key}); empty when
+  // none. `row` is the row as listed (m_partRows), not its place on screen.
   QJsonObject targetOf(int row, int column) const;
+  // Sorting and quick filters (mitcad#4627, BomSortFilter.hpp): the Bill of
+  // Materials' rows shown in the table by the sort and the filters (the
+  // listed rows stay as listed); the listed row of a row on screen (-1 for
+  // none); each column's comparison; a header's click (Not sorted, A-Z,
+  // Z-A); a column's filter field opened under its header; every filter
+  // cleared.
+  void showParts(bool fit = false);
+  int listedRow(int shownRow) const;
+  QVector<BomColumnKind> partKinds() const;
+  void sortClicked(int column);
+  void openFilter(int column);
+  void clearFilters();
 
   const CommandContext& m_model;
   DocumentHost* m_host = nullptr;
@@ -192,6 +212,22 @@ private:
   QTableWidget* m_weldsTable = nullptr;
   QLabel* m_weldsTotal = nullptr;
   QVector<ListTable> m_welds;
+  // Sorting and quick filters of the Bill of Materials (mitcad#4627): its
+  // header; the column sorted by and its order, and each filtered column's
+  // text, by the columns' headings (kept while the list is read again; a
+  // column that is gone takes its sort or filter with it); the rows shown;
+  // how many are shown, with Clear Filters; the filter field and the
+  // heading it filters.
+  BomHeader* m_partsHeader = nullptr;
+  QString m_sortHeading;
+  BomOrder m_sortOrder = BomOrder::None;
+  QHash<QString, QString> m_filters;
+  BomShown m_shown;
+  QLabel* m_filterNote = nullptr;
+  QPushButton* m_clearFilters = nullptr;
+  QFrame* m_filterPopup = nullptr;
+  QLineEdit* m_filterField = nullptr;
+  QString m_filterHeading;
 };
 
 } // namespace build

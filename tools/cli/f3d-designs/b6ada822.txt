@@ -11,3 +11,4 @@
 # rounding (#12) come in with it, the pattern's inputs read: the
 # rolled-back rounding is repeated on the copies (mitcad#4026).
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12
+check time: 2

@@ -117,6 +117,22 @@ QString motionText(const QJsonObject& transform, const SlotValue& value) {
     }
     return QStringLiteral("up to an object");
   }
+  if (type == QStringLiteral("free_values")) {
+    // A free move by values (mitcad#4583): the turns about X, Y and Z that
+    // are not 0, then the distances.
+    const QString move = QStringLiteral("translate %1").arg(vectorText(transform.value(QStringLiteral("x")),
+                                                                       transform.value(QStringLiteral("y")),
+                                                                       transform.value(QStringLiteral("z")), value));
+    QStringList turns;
+    for (const char* axis : {"x", "y", "z"}) {
+      const QString turn = angleText(transform.value(QLatin1String(axis) + QStringLiteral("_angle")), value);
+      if (turn != QStringLiteral("0 deg")) {
+        turns << QStringLiteral("turn %1 about %2").arg(turn, QString::fromLatin1(axis).toUpper());
+      }
+    }
+    turns << move;
+    return turns.join(QStringLiteral(", "));
+  }
   if (type == QStringLiteral("free")) {
     // Rows of a rotation and a translation: the turn's angle from the
     // trace, and the translation.

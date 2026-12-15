@@ -11,7 +11,15 @@
 # are named by the first 8 hex digits of their SHA-256. Prints a line per
 # file; skipped without the corpus.
 #
-# cmake -DCLI=<mitcad-cli> -DWORK=<folder> -P ifc-corpus.cmake
+# cmake -DCLI=<mitcad-cli> -DWORK=<folder> [-DRUNNER=<mitcad_run_parallel>]
+#       -P ifc-corpus.cmake
+#
+# With RUNNER, each file is imported in a child process of its own (this
+# script with -DIFC_FILE=<file> -DID=<content id>), several at once, as
+# 3dm-corpus.cmake does (mitcad#4897: one after another the 107 files took
+# 250 to 400 s, one core busy); MITCAD_CORPUS_JOBS=1 imports them one after
+# another in this process. Either way the faceted twins are compared here,
+# from the reports the imports left in WORK.
 cmake_minimum_required(VERSION 3.24)
 
 # The limit of swept solids against their faceted twins (parts per million).
@@ -34,6 +42,75 @@ foreach(var CLI WORK)
     message(FATAL_ERROR "ifc-corpus.cmake needs -D${var}=...")
   endif()
 endforeach()
+
+# ifc_import(<file> <id>): imports one file into WORK/<id>.json (its
+# report) and WORK/<id>.txt (its lines) and prints its line. Sets
+# `file_error` in the caller's scope: empty when it passed, else why (the
+# import failed, or products of it did not build). A failed import leaves
+# no report, so that the twins' comparison does not read one.
+function(ifc_import file id)
+  set(report "${WORK}/${id}.json")
+  file(REMOVE "${report}")
+  execute_process(
+    COMMAND "${CLI}" import-ifc "${file}" --report "${report}"
+    RESULT_VARIABLE status
+    OUTPUT_FILE "${WORK}/${id}.txt"
+    ERROR_VARIABLE errors
+    TIMEOUT 1800)
+  if(NOT status EQUAL 0 OR NOT EXISTS "${report}")
+    file(REMOVE "${report}")
+    string(REGEX REPLACE "\n.*" "" first_error "${errors}")
+    message("${id} FAILED (${status})")
+    set(file_error "the import failed (${status}): ${first_error}" PARENT_SCOPE)
+    return()
+  endif()
+  file(READ "${report}" json)
+  string(JSON products LENGTH "${json}" products)
+  string(JSON schema GET "${json}" schema)
+  string(JSON volume GET "${json}" total_volume)
+  string(JSON outcomes GET "${json}" outcomes)
+  string(JSON count LENGTH "${outcomes}")
+  set(summary "")
+  set(failed 0)
+  set(partial 0)
+  if(count GREATER 0)
+    math(EXPR last "${count} - 1")
+    foreach(i RANGE ${last})
+      string(JSON key MEMBER "${outcomes}" ${i})
+      string(JSON n GET "${outcomes}" "${key}")
+      string(APPEND summary " ${n} ${key}")
+      if(key STREQUAL "failed")
+        set(failed ${n})
+      elseif(key STREQUAL "partial")
+        set(partial ${n})
+      endif()
+    endforeach()
+  endif()
+  string(JSON agree GET "${json}" quantities agree)
+  string(JSON compared GET "${json}" quantities compared)
+  message("${id} ${schema} ${products} products:${summary}; volume ${volume} mm3; quantities ${agree} of ${compared}")
+  set(found "")
+  if(failed GREATER 0 OR partial GREATER 0)
+    # The products that did not build, with why.
+    file(STRINGS "${WORK}/${id}.txt" lines REGEX "(: failed|: partial|not built:)")
+    list(LENGTH lines n)
+    if(n GREATER 12)
+      list(SUBLIST lines 0 12 lines)
+    endif()
+    string(REPLACE ";" "\n    " lines "${lines}")
+    set(found "${failed} failed, ${partial} partial\n    ${lines}")
+  endif()
+  set(file_error "${found}" PARENT_SCOPE)
+endfunction()
+
+# A child of the parallel run: one file.
+if(DEFINED IFC_FILE)
+  ifc_import("${IFC_FILE}" "${ID}")
+  if(NOT file_error STREQUAL "")
+    message(FATAL_ERROR "${ID}: ${file_error}")
+  endif()
+  return()
+endif()
 
 set(corpus "$ENV{MITCAD_IFC_CORPUS}")
 if(corpus STREQUAL "" OR NOT EXISTS "${corpus}/index.tsv")
@@ -58,6 +135,8 @@ endif()
 set(failures "")
 set(files 0)
 set(products_total 0)
+set(ids "")
+set(paths "")
 foreach(row IN LISTS rows)
   if(row STREQUAL "")
     continue()
@@ -70,65 +149,82 @@ foreach(row IN LISTS rows)
     continue()
   endif()
   string(SUBSTRING "${sha}" 0 8 id)
-  set(report "${WORK}/${id}.json")
-  file(REMOVE "${report}")
-  execute_process(
-    COMMAND "${CLI}" import-ifc "${corpus}/${path}" --report "${report}"
-    RESULT_VARIABLE status
-    OUTPUT_FILE "${WORK}/${id}.txt"
-    ERROR_VARIABLE errors
-    TIMEOUT 1800)
+  # (A file listed twice is imported once.)
+  if(id IN_LIST ids)
+    set(id_of_${path} "${id}")
+    continue()
+  endif()
+  list(APPEND ids "${id}")
+  list(APPEND paths "${path}")
+  set(id_of_${path} "${id}")
   math(EXPR files "${files} + 1")
-  if(NOT status EQUAL 0 OR NOT EXISTS "${report}")
-    string(REGEX REPLACE "\n.*" "" first_error "${errors}")
-    list(APPEND failures "${id}: the import failed (${status}): ${first_error}")
-    message("${id} FAILED (${status})")
+endforeach()
+
+if(files GREATER 0)
+  math(EXPR last_file "${files} - 1")
+  set(jobs "$ENV{MITCAD_CORPUS_JOBS}")
+  if(DEFINED RUNNER AND NOT jobs STREQUAL "1")
+    # Each file in a child process of its own; the runner prints their
+    # lines in this order and "FAILED <id>: ..." for a child that failed.
+    set(list "${WORK}/files.txt")
+    file(WRITE "${list}" "")
+    foreach(i RANGE ${last_file})
+      list(GET ids ${i} id)
+      list(GET paths ${i} path)
+      # (No report of an earlier run is read for a child that did not run.)
+      file(REMOVE "${WORK}/${id}.json")
+      file(APPEND "${list}" "${id}\t${CMAKE_COMMAND}\t-DCLI=${CLI}\t-DWORK=${WORK}\t-DIFC_FILE=${corpus}/${path}\t-DID=${id}\t-P\t${CMAKE_CURRENT_LIST_FILE}\n")
+    endforeach()
+    execute_process(COMMAND "${RUNNER}" "${list}" RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
+    # 0: every child passed, 1: some failed; anything else (the runner not
+    # built, or ended) is no pass.
+    if(NOT status MATCHES "^[01]$")
+      message(FATAL_ERROR "${RUNNER}: ${out}")
+    endif()
+    string(REGEX REPLACE "\n$" "" shown "${out}")
+    message("${shown}")
+    string(REGEX MATCHALL "(^|\n)FAILED [^:\n]*:" lines "${out}")
+    foreach(line IN LISTS lines)
+      string(REGEX REPLACE "^\n?FAILED ([^:\n]*):$" "\\1" name "${line}")
+      list(APPEND failures "${name}: see its lines above")
+    endforeach()
+  else()
+    foreach(i RANGE ${last_file})
+      list(GET ids ${i} id)
+      list(GET paths ${i} path)
+      ifc_import("${corpus}/${path}" "${id}")
+      if(NOT file_error STREQUAL "")
+        list(APPEND failures "${id}: ${file_error}")
+      endif()
+    endforeach()
+  endif()
+endif()
+
+# Each imported file's totals from its report (none for a failed import).
+foreach(id IN LISTS ids)
+  set(report "${WORK}/${id}.json")
+  if(NOT EXISTS "${report}")
     continue()
   endif()
   file(READ "${report}" json)
   string(JSON products LENGTH "${json}" products)
-  string(JSON schema GET "${json}" schema)
   string(JSON volume GET "${json}" total_volume)
   string(JSON area GET "${json}" total_area)
   string(JSON outcomes GET "${json}" outcomes)
   string(JSON count LENGTH "${outcomes}")
-  set(summary "")
-  set(failed 0)
-  set(partial 0)
+  math(EXPR products_total "${products_total} + ${products}")
+  set(all_parametric_${id} TRUE)
   if(count GREATER 0)
     math(EXPR last "${count} - 1")
     foreach(i RANGE ${last})
       string(JSON key MEMBER "${outcomes}" ${i})
-      string(JSON n GET "${outcomes}" "${key}")
-      string(APPEND summary " ${n} ${key}")
-      if(key STREQUAL "failed")
-        set(failed ${n})
-      elseif(key STREQUAL "partial")
-        set(partial ${n})
+      if(key MATCHES "^(stored|mesh|mixed)")
+        set(all_parametric_${id} FALSE)
       endif()
     endforeach()
   endif()
-  string(JSON agree GET "${json}" quantities agree)
-  string(JSON compared GET "${json}" quantities compared)
-  math(EXPR products_total "${products_total} + ${products}")
-  message("${id} ${schema} ${products} products:${summary}; volume ${volume} mm3; quantities ${agree} of ${compared}")
-  if(failed GREATER 0 OR partial GREATER 0)
-    # The products that did not build, with why.
-    file(STRINGS "${WORK}/${id}.txt" lines REGEX "(: failed|: partial|not built:)")
-    list(LENGTH lines n)
-    if(n GREATER 12)
-      list(SUBLIST lines 0 12 lines)
-    endif()
-    string(REPLACE ";" "\n    " lines "${lines}")
-    list(APPEND failures "${id}: ${failed} failed, ${partial} partial\n    ${lines}")
-  endif()
   set(volume_${id} "${volume}")
   set(area_${id} "${area}")
-  set(all_parametric_${id} TRUE)
-  if(summary MATCHES " (stored|mesh|mixed)")
-    set(all_parametric_${id} FALSE)
-  endif()
-  set(id_of_${path} "${id}")
 endforeach()
 
 # relative_ppm(a b out): |a - b| / b in parts per million, from the

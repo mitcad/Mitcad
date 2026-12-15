@@ -2558,13 +2558,12 @@ fn rib<K: Kernel>(im: &mut Importer<'_, '_, K>, f: &Feature, component: Componen
 
 /// A cell grid (formats 56 and 57; mitcad#2238): MitCad's `cell_grid` with
 /// the file's profiles, shape, sides, rows of dots, size, web, angle,
-/// anchor (fixed where its expressions put it now), edge cells, margin,
-/// depth (a symmetric one, the file's total, half to each side) or through
-/// all, direction and targets. What differs is a note: snapped edge cells
-/// are cut along the cells' own lines where the file also moves straight
-/// edges onto the lattice's lines; one edge mode for the field and its
-/// keep-outs; no snap inset; a margin only with whole cells, as the file
-/// has it.
+/// anchor (fixed where its expressions put it now), edge cells and the
+/// keep-outs' own (mitcad#4775), margin, depth (a symmetric one, the
+/// file's total, half to each side) or through all, direction and targets.
+/// What differs is a note: snapped edge cells are cut along the cells' own
+/// lines where the file also moves straight edges onto the lattice's lines;
+/// no snap inset; a margin only with whole cells, as the file has it.
 fn cell_grid<K: Kernel>(
     im: &mut Importer<'_, '_, K>,
     f: &Feature,
@@ -2611,10 +2610,13 @@ fn cell_grid<K: Kernel>(
                 .to_owned(),
         );
     }
+    // The keep-outs' own edge cells (mitcad#4775): the loops nested in the
+    // field, as the file's keep-outs are.
     if let Some(own) = g.keepout_clip.as_deref().filter(|own| *own != clip) {
-        notes.push(format!(
-            "the keep-outs' edge cells are {clip} as the field's, not {own}"
-        ));
+        if !matches!(own, "whole" | "snap" | "free") {
+            return Err(NotMapped::Failed(format!("keep-out edge cells `{own}`")));
+        }
+        def["keepout_clip"] = json!(own);
     }
     let nonzero = |e: &Option<k::Expr>| {
         e.as_ref().is_some_and(|e| {
@@ -2629,6 +2631,13 @@ fn cell_grid<K: Kernel>(
     if g.margin.is_some() {
         if clip == "whole" {
             def["margin"] = json!(im.slot(f, "/margin")?);
+            if nonzero(&g.margin) && g.keepout_clip.as_deref() == Some("snap") {
+                notes.push(
+                    "its margin is kept from the keep-outs' snapped edge cells too, not only from \
+                     the whole ones"
+                        .to_owned(),
+                );
+            }
         } else if nonzero(&g.margin) {
             notes.push(format!(
                 "its margin is left out: the file keeps one only with whole cells, not {clip}"

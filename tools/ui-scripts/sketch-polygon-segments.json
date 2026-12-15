@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#4706: the cubic Control Point Spline c5 by p1 (-30, -20, fixed), p2 (-20, 0), p3 (0, 0) and p4 (10, -20, fixed), its control polygon symmetric about x = -10; the Degree 1 spline c12 by p13 (-35, 0, fixed), p14 (-33, 12) and p15 (-25, 12, fixed), whose first span is nearly vertical. Two fixed points frame the view. p2, p3 and p14 are free: dof 6. mitcad#4836: the upright line c18 from p16 (-28, 16, fixed) to p17 (-28, 24, fixed), above c12's second span and crossing it where extended, for Perpendicular with the spline and with that span."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-30, -20], "fixed": true},
+      {"id": "p2", "type": "point", "at": [-20, 0]},
+      {"id": "p3", "type": "point", "at": [0, 0]},
+      {"id": "p4", "type": "point", "at": [10, -20], "fixed": true},
+      {"id": "c5", "type": "spline", "degree": 3, "control": ["p1", "p2", "p3", "p4"]},
+      {"id": "p8", "type": "point", "at": [-45, -35], "fixed": true},
+      {"id": "p9", "type": "point", "at": [45, 35], "fixed": true},
+      {"id": "p13", "type": "point", "at": [-35, 0], "fixed": true},
+      {"id": "p14", "type": "point", "at": [-33, 12]},
+      {"id": "p15", "type": "point", "at": [-25, 12], "fixed": true},
+      {"id": "c12", "type": "spline", "degree": 1, "control": ["p13", "p14", "p15"]},
+      {"id": "p16", "type": "point", "at": [-28, 16], "fixed": true},
+      {"id": "p17", "type": "point", "at": [-28, 24], "fixed": true},
+      {"id": "c18", "type": "line", "start": "p16", "end": "p17"}]}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "dof": 6, "constraints": []}}}
+]

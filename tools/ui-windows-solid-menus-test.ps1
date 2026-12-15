@@ -61,7 +61,7 @@ $assemble = ('New Component | Replace Component...' +
   ' | - | Let It Hang | - | Animate Joint | Motion Study... | Explode...').Replace('...', $e)
 # The menus by TAB/GROUP, the tabs in their order.
 $menus = [ordered]@{
-  'SOLID/MODIFY' = 'Press Pull | Fillet | Chamfer | Router Edge | Shell | Draft' +
+  'SOLID/MODIFY' = 'Press Pull | Fillet | Chamfer | Router Edge | Shell | Knurl | Draft' +
     ' | - | Offset Face | Move Face | Replace Face | Fill Cavity | Split Face | Delete Face' +
     ' | - | Combine | Split Body | Panelize | Scale | Convert Mesh' +
     ' | Mesh > [Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface' +
@@ -99,7 +99,7 @@ $menus = [ordered]@{
 }
 # The groups' own buttons, in the menus' order.
 $buttons = [ordered]@{
-  'SOLID/MODIFY' = 'solid.press_pull, solid.fillet, solid.chamfer, solid.shell'
+  'SOLID/MODIFY' = 'solid.press_pull, solid.fillet, solid.chamfer, solid.shell, solid.knurl'
   'SOLID/ASSEMBLE' = 'solid.new_component, assemble.joint, assemble.constraint_one'
   'SOLID/CONSTRUCT' = 'construct.offset_plane, construct.plane_angle, construct.midplane'
   'SOLID/INSPECT' = 'inspect.measure, inspect.section'

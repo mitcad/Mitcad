@@ -7,10 +7,17 @@
 // view (its seconds) or a motion study (its steps). This file is what the
 // export works out without the view: the kinds, a frame's time in the
 // played span, the frame counts a span suggests, and the framing that
-// follows the parts (the target and the view height going evenly from the
-// first frame's fit to the last frame's). The window gives the views and
+// follows the parts (below). The window gives the views and
 // studies and poses the bodies through TurntableContentHost. The unit tests
 // are in tests/turntable_animation.cpp.
+//
+// Follow the parts (mitcad#4581, GitHub mitcad/Mitcad#1591) fits the posed
+// bodies at several places of the frames (turntableFitPlaces: the span's
+// ends and an exploded view's step ends inside it, or every
+// kTurntableFitEvery frames of a study), goes linearly from each fit to the
+// next (turntableFramingAt), and widens a frame whose posed bodies that
+// framing does not hold (turntableHeightNeeded), smoothly over the frames
+// around it (turntableWidened).
 
 #include <functional>
 #include <optional>
@@ -67,11 +74,55 @@ constexpr double kTurntableFitMargin = 0.05;
 std::optional<TurntableFraming> turntableFit(const occ::handle<Graphic3d_Camera>& camera, const Bnd_Box& box,
                                              double aspect, bool anyDirection);
 
-// The framing of frame `index` (from 0) of `frames`: `first`'s at the first
-// frame, `last`'s at the last, the target and the height in even steps
-// between (never each frame's own fit, so that the camera does not jump).
-TurntableFraming turntableFramingAt(const TurntableFraming& first, const TurntableFraming& last, int index,
-                                    int frames);
+// A study is fitted every this many frames (its first and last frame too).
+constexpr int kTurntableFitEvery = 10;
+
+// A place Follow the parts fits the posed bodies at: `position` the frame
+// index (from 0; between two frames at an exploded view's step end),
+// `time` the played time there (seconds or a step).
+struct TurntableFitPlace {
+  double position = 0.0;
+  double time = 0.0;
+};
+
+// Where Follow the parts fits the bodies in `frames` frames played from
+// `from` to `to` (either way): the first and the last frame, and between
+// them an exploded view's `marks` inside the span (the times its steps end,
+// where its motion changes) or a study's every kTurntableFitEvery-th frame.
+// In the frames' order, no two at one place; one place for a single frame.
+std::vector<TurntableFitPlace> turntableFitPlaces(TurntableAnimate animate, double from, double to, int frames,
+                                                  const std::vector<double>& marks);
+
+// A fit made at a place of the frames.
+struct TurntableFitSample {
+  double position = 0.0;
+  TurntableFraming fit;
+};
+
+// The framing at `position` (a frame index) from `fits` in the frames'
+// order: between two neighbouring fits their target and height linearly
+// by the place, the first fit's before it and the last's after it (never
+// each frame's own fit, so that the camera does not jump). An empty
+// framing (height 0) without fits.
+TurntableFraming turntableFramingAt(const std::vector<TurntableFitSample>& fits, double position);
+
+// The least height a frame of `camera` (its direction, up and projection),
+// centred on `target` in `aspect`, must show at the target so that every
+// corner of `box` is inside it with turntableFit's margin. A perspective
+// frame takes the corners' depth into account: one nearer the eye than the
+// target needs more. 0 for a void box.
+double turntableHeightNeeded(const occ::handle<Graphic3d_Camera>& camera, const Bnd_Box& box, const gp_Pnt& target,
+                             double aspect);
+
+// A widened frame ramps over this many frames on each side.
+constexpr int kTurntableWidenFrames = 12;
+
+// The frames' `heights` widened where a frame `needed` more (each at least
+// its need): the shortfall at a frame is spread over kTurntableWidenFrames
+// frames on either side, falling linearly, so that the height rises and
+// falls smoothly around it; the first and the last frame keep their own
+// height when it holds their bodies (a ramp toward them ends there).
+std::vector<double> turntableWidened(const std::vector<double>& heights, const std::vector<double>& needed);
 
 // `camera` looking at the framing: its direction, up, projection and eye
 // distance kept (a perspective camera's distance set by the height), its
@@ -85,6 +136,9 @@ occ::handle<Graphic3d_Camera> turntableFramed(const occ::handle<Graphic3d_Camera
 struct TurntableContentItem {
   QString name;
   double span = 0.0;
+  // Where its motion changes inside the span: an exploded view's step ends
+  // (seconds from its start); none for a study (mitcad#4581).
+  std::vector<double> marks;
 };
 
 // What the window gives the export (MainWindowTurntable.cpp): its exploded

@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A construction plane's and axis's Display Size and Keep Screen Size (mitcad#4634), tools/ui-construction-display-size-test.sh: a slab 10000 x 10000 x 100 on XY from the origin (F1, a building's floor), Plane1 (F2) 200 mm above XY, Axis1 (F3) along Z, Plane2 (F4) 400 mm above XY left as it is."},
+  {"comment": "A placed component (mitcad#4768): Bracket:1 (O1) moved to (3000, 2000, 500) and turned 30 degrees about X, with Bracket Plane (F5) 2000 mm off its own XY and Bracket Axis (F6) along its own Y, so that in the design the plane's normal is (0, -0.5, 0.866) about (3000, 1000, 2232) and the axis runs along (0, 0.866, 0.5) through (3000, 2000, 500), apart on the screen. The root is active again at the end."},
+  {"cmd": "add_feature", "name": "Slab", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 10000, "width": 10000, "height": 100, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xy", "distance": 200}}},
+  {"cmd": "add_feature", "def": {"type": "construction_axis",
+    "definition": {"type": "two_planes", "plane1": "xz", "plane2": "yz"}}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xy", "distance": 400}}},
+  {"cmd": "create_component", "name": "Bracket",
+   "transform": {"translation": [3000, 2000, 500], "rotation": {"axis": [1, 0, 0], "angle": 0.5235987755982988}}},
+  {"cmd": "add_feature", "name": "Bracket Plane", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xy", "distance": 2000}}},
+  {"cmd": "add_feature", "name": "Bracket Axis", "def": {"type": "construction_axis",
+    "definition": {"type": "two_planes", "plane1": "xy", "plane2": "yz"}}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 1}},
+  {"expect": {"query": {"query": "components"}, "result": {"active": "C0",
+    "occurrences": [{"uid": "O1", "path": "Bracket:1"}]}}}
+]

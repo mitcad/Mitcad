@@ -1,0 +1,85 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A Flat Pattern view turned to its other side carries its annotations and details along (mitcad#4781) through OCCT: a flat sheet Face of 35 x 20 at x = -30..5 (t = 2) with a 4 mm hole at (-15, 10), its Flat Pattern seen from the front, one view of it whose origin lies at (150, 150) on the sheet at 1:1 (the blank at x 120..155, the hole at (135, 160)). On the blank's edges, picked where the view draws them: a horizontal dimension from its left to its right edge 25 above their middle, a note on its right edge with its text 20 right and 20 up of its arrow, a diameter of the hole with its text 10 left and 15 up of the centre; and a detail circle on the hole. Flipped, the blank lies at x 145..180 and the hole at (165, 160): every pick is found again on the other side with its value, the note's arrow and text and the diameter's text are mirrored onto the same features, the dimension line stays 25 above, the detail circle moves onto the hole. Undo and redo take them with the view, Flip off brings them back, and the body's Seen From changed to the back does the same as one undo step."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.3}, "reference_side": "front", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [-30, 0], "width": 35, "height": 20},
+  {"cmd": "sketch.add_circle", "sketch": "F2", "center": [-15, 10], "diameter": 4},
+  {"cmd": "add_feature", "def": {"type": "sheet_face", "rules": "F1", "profiles": [{"sketch": "F2", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1}},
+  {"cmd": "set_flat_pattern", "body": "F3.b0", "reference_side": "front"},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "subject": {"type": "flat_pattern", "body": "F3.b0"}, "at": [150, 150], "scale": "1:1"},
+  {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "place": [150, 150]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear", "along": "horizontal", "picks": [[120, 160], [155, 160]], "at": [137.5, 185]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "note", "text": "EDGE", "picks": [[155, 165]], "at": [175, 185]},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "diameter", "picks": [[137, 160]], "at": [125, 175]},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "detail", "parent": 1, "center": [135, 160], "radius": 6, "at": [150, 60]},
+  {"comment": "As placed: the blank seen from the front."},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "tolerance": 1e-6, "result": {"sheets": [{
+    "views": [
+      {"id": 1, "flat_pattern": {"flipped": false, "seen_from": "front"}},
+      {"id": 2, "circle": {"center": [135, 160], "radius": 6}}],
+    "annotations": [
+      {"id": 1, "type": "linear", "broken": false, "value": 35, "along": "horizontal", "line_offset": 25},
+      {"id": 2, "type": "note", "broken": false, "at": [5, 15], "text_offset": [20, 20]},
+      {"id": 3, "type": "diameter", "broken": false, "value": 4, "text_offset": [-10, 15]}]}]}}},
+  {"comment": "Flipped: the same picks on the other side, the places mirrored with the projection, the detail circle on the hole."},
+  {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "flipped": true},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "tolerance": 1e-6, "result": {"sheets": [{
+    "views": [
+      {"id": 1, "flat_pattern": {"flipped": true, "seen_from": "back"}},
+      {"id": 2, "circle": {"center": [165, 160], "radius": 6}}],
+    "annotations": [
+      {"id": 1, "type": "linear", "broken": false, "value": 35, "along": "horizontal", "line_offset": 25},
+      {"id": 2, "type": "note", "broken": false, "at": [-5, 15], "text_offset": [-20, 20]},
+      {"id": 3, "type": "diameter", "broken": false, "value": 4, "text_offset": [10, 15]}]}]}}},
+  {"cmd": "undo"},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "tolerance": 1e-6, "result": {"sheets": [{
+    "views": [
+      {"id": 1, "flat_pattern": {"flipped": false, "seen_from": "front"}},
+      {"id": 2, "circle": {"center": [135, 160]}}],
+    "annotations": [
+      {"id": 1, "broken": false, "value": 35, "line_offset": 25},
+      {"id": 2, "broken": false, "at": [5, 15], "text_offset": [20, 20]},
+      {"id": 3, "broken": false, "value": 4, "text_offset": [-10, 15]}]}]}}},
+  {"cmd": "redo"},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "tolerance": 1e-6, "result": {"sheets": [{
+    "views": [
+      {"id": 1, "flat_pattern": {"flipped": true, "seen_from": "back"}},
+      {"id": 2, "circle": {"center": [165, 160]}}],
+    "annotations": [
+      {"id": 1, "broken": false, "value": 35, "line_offset": 25},
+      {"id": 2, "broken": false, "at": [-5, 15], "text_offset": [-20, 20]},
+      {"id": 3, "broken": false, "value": 4, "text_offset": [10, 15]}]}]}}},
+  {"comment": "Flip off: everything where it was placed."},
+  {"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "flipped": false},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "tolerance": 1e-6, "result": {"sheets": [{
+    "views": [
+      {"id": 1, "flat_pattern": {"flipped": false, "seen_from": "front"}},
+      {"id": 2, "circle": {"center": [135, 160]}}],
+    "annotations": [
+      {"id": 1, "broken": false, "value": 35, "line_offset": 25},
+      {"id": 2, "broken": false, "at": [5, 15], "text_offset": [20, 20]},
+      {"id": 3, "broken": false, "value": 4, "text_offset": [-10, 15]}]}]}}},
+  {"comment": "The body's Seen From changed to the back: the view (not flipped) turns to the back and takes its annotations and its detail along; one undo step takes all of it back."},
+  {"cmd": "set_flat_pattern", "body": "F3.b0", "reference_side": "back"},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "tolerance": 1e-6, "result": {"sheets": [{
+    "views": [
+      {"id": 1, "flat_pattern": {"flipped": false, "seen_from": "back"}},
+      {"id": 2, "circle": {"center": [165, 160]}}],
+    "annotations": [
+      {"id": 1, "broken": false, "value": 35, "line_offset": 25},
+      {"id": 2, "broken": false, "at": [-5, 15], "text_offset": [-20, 20]},
+      {"id": 3, "broken": false, "value": 4, "text_offset": [10, 15]}]}]}}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "settings": {"reference_side": "back"}}}},
+  {"cmd": "undo"},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "settings": {"reference_side": "front"}}}},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "tolerance": 1e-6, "result": {"sheets": [{
+    "views": [
+      {"id": 1, "flat_pattern": {"flipped": false, "seen_from": "front"}},
+      {"id": 2, "circle": {"center": [135, 160]}}],
+    "annotations": [
+      {"id": 1, "broken": false, "value": 35, "line_offset": 25},
+      {"id": 2, "broken": false, "at": [5, 15], "text_offset": [20, 20]},
+      {"id": 3, "broken": false, "value": 4, "text_offset": [-10, 15]}]}]}}}
+]

@@ -14,7 +14,8 @@
 // a drag or a gesture, or pressed while a popup is open, opens no menu, and
 // a menu opened by the keys highlights its first entry without opening its
 // submenu (mitcad#4101); Alt+E's submenu opens in the same call as the ☰
-// menu (mitcad#4208).
+// menu (mitcad#4208); what Repeat can remember and in which environment
+// (mitcad#4632).
 #include "UnitTests.hpp"
 #include "framework/EnterRepeat.hpp"
 #include "framework/MenuBarReveal.hpp"
@@ -248,6 +249,85 @@ void repeatKeyTests() {
   CHECK(keys.takeKey().isEmpty());
 }
 
+// Repeat follows the environment shown (mitcad#4632, GitHub
+// mitcad/Mitcad#1487): what can be a last command, and whose it becomes.
+void repeatEnvironmentTests() {
+  using mitcad::repeatEnvironmentOf;
+  using mitcad::RepeatEnvironment;
+  using mitcad::repeatRemembers;
+  using mitcad::RepeatStart;
+
+  // The commands a user repeats: features, Create Sketch and the other
+  // commands without a panel, sketch tools, drawing tools.
+  CHECK(repeatRemembers(QStringLiteral("solid.extrude")));
+  CHECK(repeatRemembers(QStringLiteral("sketch.create")));
+  CHECK(repeatRemembers(QStringLiteral("sketch.line")));
+  CHECK(repeatRemembers(QStringLiteral("drawing.dimension")));
+  CHECK(repeatRemembers(QStringLiteral("make.cam_raster_finish"))); // a CAM operation, not an end
+  // Not the view, the files, the window, help and tools (Command Search,
+  // Recent Commands, Keyboard Shortcuts, Preferences), Undo, Redo, Repeat,
+  // a selection, an end of the environment, an export, a drawing setting.
+  CHECK(!repeatRemembers(QString()));
+  CHECK(!repeatRemembers(QStringLiteral("view.fit")));
+  CHECK(!repeatRemembers(QStringLiteral("file.save")));
+  CHECK(!repeatRemembers(QStringLiteral("window.next_tab")));
+  CHECK(!repeatRemembers(QStringLiteral("help.user_guide")));
+  CHECK(!repeatRemembers(QStringLiteral("tools.search")));
+  CHECK(!repeatRemembers(QStringLiteral("tools.recent")));
+  CHECK(!repeatRemembers(QStringLiteral("tools.shortcuts")));
+  CHECK(!repeatRemembers(QStringLiteral("tools.preferences")));
+  CHECK(!repeatRemembers(QStringLiteral("edit.undo")));
+  CHECK(!repeatRemembers(QStringLiteral("edit.redo")));
+  CHECK(!repeatRemembers(QStringLiteral("edit.repeat")));
+  CHECK(!repeatRemembers(QStringLiteral("edit.invert_selection")));
+  CHECK(!repeatRemembers(QStringLiteral("sketch.selection")));
+  CHECK(!repeatRemembers(QStringLiteral("sketch.finish")));
+  CHECK(!repeatRemembers(QStringLiteral("drawing.close")));
+  CHECK(!repeatRemembers(QStringLiteral("cut_sheet.close")));
+  CHECK(!repeatRemembers(QStringLiteral("assemble.finish_edit_in_place")));
+  CHECK(!repeatRemembers(QStringLiteral("drawing.export_pdf")));
+  CHECK(!repeatRemembers(QStringLiteral("drawing.snap_grid")));
+
+  // The 3D view: Extrude and Create Sketch are its last command.
+  RepeatStart start;
+  start.id = QStringLiteral("solid.extrude");
+  CHECK(repeatEnvironmentOf(start) == RepeatEnvironment::Model);
+  start.id = QStringLiteral("sketch.create");
+  CHECK(repeatEnvironmentOf(start) == RepeatEnvironment::Model);
+  start.id = QStringLiteral("view.fit");
+  CHECK(repeatEnvironmentOf(start) == RepeatEnvironment::None);
+
+  // An open drawing: its tools are its own; a model command never is,
+  // one that leaves the drawing first is the 3D view's; Edit Parameters,
+  // which stays over it, is nobody's.
+  RepeatStart drawing;
+  drawing.drawingOpen = true;
+  drawing.id = QStringLiteral("drawing.dimension");
+  drawing.drawingCommand = true;
+  CHECK(repeatEnvironmentOf(drawing) == RepeatEnvironment::Drawing);
+  drawing.id = QStringLiteral("drawing.close");
+  CHECK(repeatEnvironmentOf(drawing) == RepeatEnvironment::None);
+  drawing.id = QStringLiteral("solid.extrude");
+  drawing.drawingCommand = false;
+  drawing.leavesDrawing = true;
+  CHECK(repeatEnvironmentOf(drawing) == RepeatEnvironment::Model);
+  drawing.id = QStringLiteral("solid.parameters");
+  drawing.leavesDrawing = false;
+  CHECK(repeatEnvironmentOf(drawing) == RepeatEnvironment::None);
+
+  // A sketch keeps its own rule (tools, the SKETCH tab's panels): nothing
+  // here, and a model command run over it (Edit Parameters) is not the 3D
+  // view's either.
+  RepeatStart sketch;
+  sketch.sketchEditing = true;
+  sketch.sketchCommand = true;
+  sketch.id = QStringLiteral("sketch.line");
+  CHECK(repeatEnvironmentOf(sketch) == RepeatEnvironment::None);
+  sketch.sketchCommand = false;
+  sketch.id = QStringLiteral("solid.parameters");
+  CHECK(repeatEnvironmentOf(sketch) == RepeatEnvironment::None);
+}
+
 // Alt during a pointer gesture (mitcad#4101, GitHub mitcad/Mitcad#1407):
 // a move with a button held and Alt, a gesture's own call, and Alt pressed
 // while a popup is open leave Alt no longer alone (its release opens no
@@ -393,6 +473,7 @@ int menuBarTests() {
   entryTests();
   focusTests();
   repeatKeyTests();
+  repeatEnvironmentTests();
   gestureTests();
   firstEntryTests();
   submenuTests();

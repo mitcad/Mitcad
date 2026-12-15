@@ -625,6 +625,10 @@ impl<K: Kernel> Evaluate<K> for ConstructionPlaneDef {
 /// `length`, or the Length with Physical Distance), and `tangent`, the
 /// path's unit tangent there, the way the Distance grows (the plane's
 /// normal before Reverse Normal).
+///
+/// Point Along Path reports the same (mitcad#4639, GitHub
+/// mitcad/Mitcad#1524): `at` and `tangent` where the point is, for its
+/// Distance arrow along the path, and the path's ends for its markers.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct PathLimits {
     pub start: Vec3,
@@ -641,7 +645,7 @@ impl PathLimits {
     /// The limits with where the plane stands: at `value` (a fraction of
     /// the length, or a length in mm when `physical`), the path's tangent
     /// there `tangent`.
-    fn standing_at(self, value: f64, physical: bool, tangent: Vec3) -> PathLimits {
+    pub(crate) fn standing_at(self, value: f64, physical: bool, tangent: Vec3) -> PathLimits {
         PathLimits {
             at: if physical { value } else { value * self.length },
             tangent,
@@ -652,8 +656,9 @@ impl PathLimits {
 
 /// [`PathLimits`] of `path` through the same [`EvalContext::path_point`]
 /// the plane is made by: the path resolved alike (its chain's order, its
-/// stored direction, the occurrences it is linked from).
-fn path_limits<K: Kernel>(
+/// stored direction, the occurrences it is linked from). Point Along
+/// Path's too (mitcad#4639).
+pub(crate) fn path_limits<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     path: &PathRef,
 ) -> Result<PathLimits, String> {

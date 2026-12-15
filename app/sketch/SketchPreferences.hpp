@@ -62,10 +62,25 @@ void saveShowProfilesOnOpen(bool on);
 // projection, in the same undo step. Unsaved, off while
 // MITCAD_SKETCH_PROJECT_FACE is 0 (the UI test libraries set it, so that
 // their sketches on faces start empty as their steps expect).
+// Project's panel shows it too (mitcad#4700, GitHub mitcad/Mitcad#1617):
+// a change saved there or here tells SketchPreferenceNotifier
+// (projectFaceChanged), so that the other follows.
 bool projectFaceOnCreate();
 void saveProjectFaceOnCreate(bool on);
 // No saved value (Restore Defaults): the default above applies again.
 void resetProjectFaceOnCreate();
+
+// Project's Geometry Type (mitcad#4700, GitHub mitcad/Mitcad#1618,
+// settings "sketch/projectGeometryType": "normal" or "construction"),
+// Normal by default and for an unknown value: the type Project's panel
+// starts with (Construction also while the sketch's Construction (X) mode
+// is on as Project opens), saved when the panel's Geometry Type changes,
+// and the type of the face's outline a new sketch on a planar face gets
+// while projectFaceOnCreate is on (`sketch.create`'s
+// `project_face_construction`). Construction (X) pressed while Project
+// runs changes Project's type for that run only.
+bool projectAsConstruction();
+void saveProjectAsConstruction(bool on);
 
 // "Hide a sketch when a feature uses it" (mitcad#2393, mitcad#3414): the
 // choice and its setting in UsedSketchHiding.hpp. The model reads it for
@@ -166,6 +181,14 @@ signals:
   // Sketch Palette's Keep selection and an open Settings window's box show
   // it.
   void keepSelectionChanged(bool on);
+  // saveProjectFaceOnCreate or resetProjectFaceOnCreate changed it, or an
+  // import set it (mitcad#4700): an open Project panel's Project the
+  // Face's Edges into a Sketch on a Face and an open Preferences window's
+  // box show it.
+  void projectFaceChanged(bool on);
+  // saveShowCenterPoints changed it, or an import or Restore Defaults set
+  // it (mitcad#4705): every window's view draws the centres as it says.
+  void centerPointsChanged(bool on);
 };
 
 // "Hide planes while sketching" (mitcad#3315, GitHub mitcad/Mitcad#1118,
@@ -203,6 +226,18 @@ void followShowSketchPoints();
 bool sessionShowPoints();
 void setSessionShowPoints(bool on);
 
+// "Show center points" (mitcad#4705, GitHub mitcad/Mitcad#1568, settings
+// "sketch/showCenterPoints"), on by default: while Show points is off,
+// whether a circle's, arc's or ellipse's centre keeps its marker. Off, it is
+// drawn without one as the other points on curves (it still picks, hovers,
+// drags and snaps; OcctViewer::setSketchCentresShown), and the overlay
+// paints none over a highlighted curve. Show points on draws every point
+// whatever this says. No Sketch Palette box: only Preferences changes it.
+bool showCenterPoints();
+// Saves it; a change tells every window
+// (SketchPreferenceNotifier::centerPointsChanged).
+void saveShowCenterPoints(bool on);
+
 // "Show Autoselect after sketching" (mitcad#3797, settings
 // "sketch/showAutoselectAfterSketching"), on by default: whether the idle
 // selection card of the Floating layout and the Docked Command panel (and
@@ -225,16 +260,41 @@ void saveShowAutoselectAfterSketching(bool on);
 bool linkProjectionsByDefault();
 void saveLinkProjectionsByDefault(bool on);
 
-// The Sketch Palette's Show axes (mitcad#4352, GitHub mitcad/Mitcad#1503)
-// for this session: as the palette last set it, in any window; on at each
-// start (no preference saves it).
-bool sessionShowAxes();
-void setSessionShowAxes(bool on);
+// The Sketch Palette's Show axes (mitcad#4352, GitHub mitcad/Mitcad#1503;
+// saved since mitcad#4630, GitHub mitcad/Mitcad#1610, settings
+// "sketch/showAxes"), on when nothing is saved: as the palette last set it,
+// in any window and at the next start. Only the palette changes it
+// (SketchController::setShowAxes, which tells the other windows).
+bool showSketchAxes();
+void saveShowSketchAxes(bool on);
 
 // "Keep the selection after a constraint" (mitcad#4537, the setting and
 // what it does in KeepSelection.hpp): saves it; a change tells every
 // Sketch Palette and Preferences (SketchPreferenceNotifier::
 // keepSelectionChanged).
 void saveKeepSelectionAfterConstraint(bool on);
+
+// "Pause alignment hints with" (mitcad#4771, GitHub mitcad/Mitcad#1539,
+// settings "sketch/alignmentHintsPauseKey": "alt-or-shift", "alt" or
+// "shift"), Alt or Shift by default: the key that, held while a 2D sketch
+// tool runs, pauses the alignment hints (Line extensions and Point
+// alignment: no line or point is acquired, the cursor snaps to neither;
+// SketchController). With one key chosen, the other no longer pauses them,
+// and a Pointer move gesture without the chosen key navigates while the
+// tool runs (OcctViewer::pointerMoveAllowed). Dragging a point (Shift or
+// Alt: placed freely), the drawing sheet, 3D sketch tools and image
+// calibration keep both keys. Read each time it is needed, so a change in
+// Preferences applies at once.
+enum class HintPauseKey { AltOrShift, Alt, Shift };
+HintPauseKey hintPauseKey();
+void saveHintPauseKey(HintPauseKey choice);
+// "alt-or-shift", "alt", "shift": the setting's value, and the choice of
+// one (an unknown text is Alt or Shift).
+QString hintPauseKeyId(HintPauseKey choice);
+HintPauseKey hintPauseKeyOf(const QString& id);
+// The keys of `choice`: Alt, Shift, or both.
+Qt::KeyboardModifiers hintPauseKeys(HintPauseKey choice);
+// Whether `modifiers` hold a key that pauses the alignment hints now.
+bool pausesAlignmentHints(Qt::KeyboardModifiers modifiers);
 
 } // namespace mitcad::sketch

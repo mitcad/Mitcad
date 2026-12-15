@@ -4,7 +4,8 @@
 // per step, as PNG frames and an MP4 or WebM video made of them by the
 // FFmpeg program. The frames come from the view rendered offscreen
 // through the turned camera (OcctViewer::snapshotFrom, the view's visual
-// style), or from the render worker (Rendered: one final render a frame,
+// style), or from the render worker (Rendered, and the view's style while
+// the view shows a rendered picture, mitcad#4886: one final render a frame,
 // the scene written once). The progress dialog keeps the design as it is
 // until the frames are done; Cancel stops at the next frame or ends the
 // encoding. An exploded view or a motion study played in the frames
@@ -22,6 +23,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <QColor>
 #include <QDir>
@@ -46,6 +48,7 @@
 #include "render/RenderBatch.hpp"
 #include "render/RenderClient.hpp"
 #include "render/RenderDevice.hpp"
+#include "render/RenderMode.hpp"
 #include "render/ShownScene.hpp"
 #include "view/Turntable.hpp"
 #include "view/TurntableAnimation.hpp"
@@ -172,7 +175,14 @@ private:
     }
     QTimer::singleShot(0, this, [this] {
       m_host.whenIdle(this, [this] {
-        if (m_done || (m_played && !poseFrame())) {
+        if (m_done) {
+          return;
+        }
+        if (m_played && m_choice.followParts && m_framings.empty()) {
+          framingStep();
+          return;
+        }
+        if (m_played && !poseFrame()) {
           return;
         }
         if (m_choice.rendered) {
@@ -186,11 +196,10 @@ private:
 
   occ::handle<Graphic3d_Camera> cameraOf(int frame) const {
     const occ::handle<Graphic3d_Camera> turned = turntableCamera(m_start, m_axis, frame * m_step);
-    if (!m_firstFraming || !m_lastFraming) {
+    if (frame < 0 || static_cast<std::size_t>(frame) >= m_framings.size()) {
       return turned;
     }
-    return turntableFramed(turned, turntableFramingAt(*m_firstFraming, *m_lastFraming, frame, m_choice.frames),
-                           m_aspect);
+    return turntableFramed(turned, m_framings[static_cast<std::size_t>(frame)], m_aspect);
   }
 
   // An exploded view's seconds or a study's step, for the log.
@@ -201,13 +210,14 @@ private:
 
   double timeOf(int frame) const { return turntableContentTime(m_choice.from, m_choice.to, frame, m_choice.frames); }
 
-  // The shown bodies posed by the exploded view or the study at .
-  bool pose(double time, double previous) {
+  // The shown bodies posed by the exploded view or the study at `time`
+  // (for frame `frame` from 0, said in a failure).
+  bool pose(double time, double previous, int frame) {
     m_posed = true;
     QString error;
     if (!m_content.pose(m_choice.animate, m_choice.content, time, previous, &error)) {
       const bool study = m_choice.animate == TurntableAnimate::Study;
-      fail(QObject::tr("Could not export the animation at frame %1: %2").arg(m_frame + 1).arg(error),
+      fail(QObject::tr("Could not export the animation at frame %1: %2").arg(frame + 1).arg(error),
            QStringLiteral("%1 %2 not posed at %3: %4")
                .arg(turntableAnimateKey(m_choice.animate), m_choice.content, timeText(time, study), error));
       return false;
@@ -215,40 +225,139 @@ private:
     return true;
   }
 
-  // Follow the Parts: the fits of the last and the first frame's bodies,
-  // the frames' framing going evenly from one to the other.
-  bool prepareFraming() {
-    const int last = m_choice.frames - 1;
-    if (!pose(timeOf(last), timeOf(last))) {
-      return false;
+  // Follow the parts (mitcad#4581), before the first frame, one pose an
+  // idle turn: the bodies posed at each place an exploded view is fitted
+  // at (the span's ends and its step ends between, turntableFitPlaces),
+  // then at every frame in the frames' order as the export poses them (a
+  // study along its steps from the frame before, a contact stopping it as
+  // it would; its fits every kTurntableFitEvery frames from these poses),
+  // each frame's bodies box kept; then each frame's framing
+  // (finishFraming).
+  void framingStep() {
+    const bool study = m_choice.animate == TurntableAnimate::Study;
+    if (m_framingStep == 0) {
+      std::vector<double> marks;
+      if (!study && m_content.explodeViews) {
+        for (const TurntableContentItem& item : m_content.explodeViews()) {
+          if (item.name == m_choice.content) {
+            marks = item.marks;
+          }
+        }
+      }
+      m_fitPlaces = turntableFitPlaces(m_choice.animate, m_choice.from, m_choice.to, m_choice.frames, marks);
+      if (m_progress) {
+        m_progress->setLabelText(QObject::tr("Framing the parts…"));
+      }
     }
-    const std::optional<TurntableFraming> end =
-        turntableFit(turntableCamera(m_start, m_axis, last * m_step), m_viewer.bodiesBox(), m_aspect, m_choice.turn);
-    if (!pose(timeOf(0), timeOf(0))) {
-      return false;
+    const int placed = study ? 0 : static_cast<int>(m_fitPlaces.size());
+    if (m_framingStep < placed) {
+      const TurntableFitPlace& place = m_fitPlaces[static_cast<std::size_t>(m_framingStep)];
+      if (!pose(place.time, place.time, static_cast<int>(std::floor(place.position)))) {
+        return;
+      }
+      addFit(place, m_viewer.bodiesBox());
+    } else {
+      const int frame = m_framingStep - placed;
+      const double time = timeOf(frame);
+      if (!pose(time, frame == 0 ? time : timeOf(frame - 1), frame)) {
+        return;
+      }
+      const Bnd_Box box = m_viewer.bodiesBox();
+      m_boxes.push_back(box);
+      while (study && m_nextPlace < m_fitPlaces.size() &&
+             std::lround(m_fitPlaces[m_nextPlace].position) <= frame) {
+        addFit(m_fitPlaces[m_nextPlace], box);
+        ++m_nextPlace;
+      }
     }
-    const std::optional<TurntableFraming> begin =
-        turntableFit(m_start, m_viewer.bodiesBox(), m_aspect, m_choice.turn);
-    if (!begin || !end) {
+    ++m_framingStep;
+    if (m_framingStep >= placed + m_choice.frames && !finishFraming()) {
+      return;
+    }
+    next();
+  }
+
+  // The fit of the bodies `box` posed at `place`, seen along the camera
+  // turned there (with the turn on, from any side).
+  void addFit(const TurntableFitPlace& place, const Bnd_Box& box) {
+    const std::optional<TurntableFraming> fit =
+        turntableFit(turntableCamera(m_start, m_axis, place.position * m_step), box, m_aspect, m_choice.turn);
+    const bool study = m_choice.animate == TurntableAnimate::Study;
+    if (!fit) {
+      qDebug().noquote() << QStringLiteral("Turntable framing fit at frame %1, %2: no body shown")
+                                .arg(QString::number(place.position + 1.0, 'f', 2), timeText(place.time, study));
+      return;
+    }
+    m_fits.push_back({place.position, *fit});
+    qDebug().noquote() << QStringLiteral("Turntable framing fit at frame %1, %2: target %3, height %4 mm")
+                              .arg(QString::number(place.position + 1.0, 'f', 2), timeText(place.time, study),
+                                   vectorText(fit->target.XYZ(), 3), QString::number(fit->height, 'f', 3));
+  }
+
+  // Each frame's framing: the fits' target and height interpolated by the
+  // frame's place (turntableFramingAt), the height widened where the
+  // frame's posed bodies need more around that target, seen through the
+  // frame's own camera (turntableHeightNeeded, turntableWidened). The
+  // viewport frames and the rendered ones use it alike (cameraOf).
+  bool finishFraming() {
+    if (m_fits.empty()) {
       fail(QObject::tr("Could not follow the parts: no body is shown."), QStringLiteral("no shown body to frame"));
       return false;
     }
-    m_firstFraming = begin;
-    m_lastFraming = end;
-    qInfo().noquote() << QStringLiteral("Turntable framing: follow the parts, target %1 to %2, height %3 to %4 mm")
-                             .arg(vectorText(begin->target.XYZ(), 3), vectorText(end->target.XYZ(), 3),
-                                  QString::number(begin->height, 'f', 3), QString::number(end->height, 'f', 3));
+    const std::size_t count = m_boxes.size();
+    std::vector<TurntableFraming> interpolated;
+    m_fitHeights.clear();
+    m_needed.clear();
+    for (std::size_t frame = 0; frame < count; ++frame) {
+      const TurntableFraming framing = turntableFramingAt(m_fits, static_cast<double>(frame));
+      const occ::handle<Graphic3d_Camera> turned =
+          turntableCamera(m_start, m_axis, static_cast<double>(frame) * m_step);
+      interpolated.push_back(framing);
+      m_fitHeights.push_back(framing.height);
+      m_needed.push_back(turntableHeightNeeded(turned, m_boxes[frame], framing.target, m_aspect));
+    }
+    const std::vector<double> heights = turntableWidened(m_fitHeights, m_needed);
+    m_framings.clear();
+    int enlarged = 0;
+    int firstEnlarged = 0;
+    int lastEnlarged = 0;
+    double most = 0.0;
+    for (std::size_t frame = 0; frame < count; ++frame) {
+      m_framings.push_back(TurntableFraming{interpolated[frame].target, heights[frame]});
+      const double more = heights[frame] - m_fitHeights[frame];
+      if (more > 0.0) {
+        lastEnlarged = static_cast<int>(frame) + 1;
+        firstEnlarged = enlarged == 0 ? lastEnlarged : firstEnlarged;
+        ++enlarged;
+        most = std::max(most, more);
+      }
+    }
+    m_boxes.clear();
+    const TurntableFraming& first = m_framings.front();
+    const TurntableFraming& last = m_framings.back();
+    qInfo().noquote()
+        << QStringLiteral("Turntable framing: follow the parts, %1 fits, target %2 to %3, height %4 to %5 mm, %6")
+               .arg(static_cast<int>(m_fits.size()))
+               .arg(vectorText(first.target.XYZ(), 3), vectorText(last.target.XYZ(), 3),
+                    QString::number(first.height, 'f', 3), QString::number(last.height, 'f', 3),
+                    enlarged == 0 ? QStringLiteral("enlarged at no frame")
+                                  : QStringLiteral("enlarged at %1 of %2 frames (frames %3 to %4) by up to %5 mm")
+                                        .arg(enlarged)
+                                        .arg(static_cast<int>(count))
+                                        .arg(firstEnlarged)
+                                        .arg(lastEnlarged)
+                                        .arg(QString::number(most, 'f', 3)));
+    if (m_progress) {
+      m_progress->setLabelText(QObject::tr("Making the frames…"));
+    }
     return true;
   }
 
   // The frame's pose: the exploded view or the study at the frame's time,
   // a study along its steps from the frame before as its playback goes.
   bool poseFrame() {
-    if (m_choice.followParts && !m_firstFraming && !prepareFraming()) {
-      return false;
-    }
     const double time = timeOf(m_frame);
-    return pose(time, m_frame == 0 ? time : timeOf(m_frame - 1));
+    return pose(time, m_frame == 0 ? time : timeOf(m_frame - 1), m_frame);
   }
 
   // The frame's camera direction logged with its turn from the frame
@@ -266,17 +375,24 @@ private:
     if (!m_played) {
       return;
     }
-    // The animation's time, and with Follow the Parts the frame's target
-    // and height with their change from the frame before.
+    // The animation's time, and with Follow the parts the frame's target
+    // and height used, the fits' height there and how much more the posed
+    // bodies took, how much of the frame they fill (their extent over the
+    // height, at most 1 / (1 + 2 margin) = 90.9 %), and the change from
+    // the frame before.
     QString framed;
-    if (m_firstFraming && m_lastFraming) {
-      const TurntableFraming now = turntableFramingAt(*m_firstFraming, *m_lastFraming, m_frame, m_choice.frames);
-      framed = QStringLiteral(", target %1, height %2 mm")
-                   .arg(vectorText(now.target.XYZ(), 3), QString::number(now.height, 'f', 3));
-      if (m_frame > 0) {
-        const TurntableFraming before =
-            turntableFramingAt(*m_firstFraming, *m_lastFraming, m_frame - 1, m_choice.frames);
-        framed += QStringLiteral(", moved %1 mm, height %2 mm")
+    const std::size_t at = static_cast<std::size_t>(m_frame);
+    if (at < m_framings.size()) {
+      const TurntableFraming& now = m_framings[at];
+      const double fill =
+          now.height > 0.0 ? m_needed[at] / (1.0 + 2.0 * kTurntableFitMargin) / now.height * 100.0 : 0.0;
+      framed = QStringLiteral(", target %1, height %2 mm, fit %3 mm, enlarged by %4 mm, parts %5 % of the frame")
+                   .arg(vectorText(now.target.XYZ(), 3), QString::number(now.height, 'f', 3),
+                        QString::number(m_fitHeights[at], 'f', 3),
+                        QString::number(now.height - m_fitHeights[at], 'f', 3), QString::number(fill, 'f', 1));
+      if (at > 0) {
+        const TurntableFraming& before = m_framings[at - 1];
+        framed += QStringLiteral(", moved %1 mm, height change %2 mm")
                       .arg(QString::number(now.target.Distance(before.target), 'f', 3),
                            QString::number(now.height - before.height, 'f', 3));
       }
@@ -620,8 +736,17 @@ private:
   bool m_played = false;
   bool m_posed = false; // the bodies were posed: shown as they were at the end
   double m_aspect = 1.0;
-  std::optional<TurntableFraming> m_firstFraming; // Follow the Parts
-  std::optional<TurntableFraming> m_lastFraming;
+  // Follow the parts (mitcad#4581): the places fitted, the fits, the
+  // frames' bodies boxes while they are worked out, and then each frame's
+  // framing, the fits' height there and the height its bodies need.
+  std::vector<TurntableFitPlace> m_fitPlaces;
+  std::vector<TurntableFitSample> m_fits;
+  std::vector<Bnd_Box> m_boxes;
+  int m_framingStep = 0;
+  std::size_t m_nextPlace = 0;
+  std::vector<TurntableFraming> m_framings;
+  std::vector<double> m_fitHeights;
+  std::vector<double> m_needed;
 };
 
 // The selection's first item that can have an axis: a round face, a
@@ -665,10 +790,19 @@ void ViewController::exportTurntable() {
   if (!choice) {
     return;
   }
+  // The folder the frames' folder or the video is in, so that the next
+  // export proposes its own beside it, not inside it (mitcad#4886).
   rememberDialogFolder(DialogGroup::Export,
-                       choice->video.isEmpty() ? QDir(choice->framesFolder).filePath(QStringLiteral("frame"))
-                                               : choice->video);
-  const TurntableChoice chosen = *choice;
+                       choice->video.isEmpty() ? QDir::cleanPath(choice->framesFolder) : choice->video);
+  TurntableChoice chosen = *choice;
+  // The view's visual style while the view shows the rendered picture (the
+  // Rendered style or the Render workspace, mitcad#4886): that picture is
+  // of the view's camera only, so the frames are rendered as Rendered
+  // renders them, one render a frame through the turned camera.
+  if (!chosen.rendered && ((m_render != nullptr && m_render->isEnabled()) || m_viewer.showsRenderedImage())) {
+    chosen.rendered = true;
+    qInfo().noquote() << QStringLiteral("Turntable style: the view is rendered: the frames rendered by the render worker");
+  }
   // The view's shapes and the model are read only while no job runs.
   m_host.whenIdle(this, [this, chosen, axisItem] {
     // From where the view is going: a camera animation ended, a pending

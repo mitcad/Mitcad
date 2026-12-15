@@ -1,0 +1,166 @@
+# SPDX-License-Identifier: MIT
+# An arc's length and sweep with Sketch Dimension (mitcad#4709, GitHub
+# mitcad/Mitcad#1600), on sketch-arc-measures.json (Sketch1: arcs of radius
+# 10 with their centre and start fixed, c1 of 90 degrees about (0, 0), c5
+# of 180 degrees about (60, 0), c9 of 270 degrees about (120, 0), and a
+# circle c13 of radius 8 about (0, -40)), with no helper geometry:
+#   1. c1 selected first, then D: the right-click menu has Radius (current),
+#      Diameter, Arc Length and Arc Angle; Arc Length previews 15.71 (along
+#      the curve); 40 mm typed adds the driving arc length d1, which moves
+#      the end past 180 degrees; one undo step, Undo and Redo.
+#   2. c5 picked in Sketch Dimension: Arc Angle previews 180.00, the menu
+#      shows it current; 200 deg typed adds the driving sweep d2, across
+#      180 degrees; Undo and Redo.
+#   3. c9 picked twice: Arc Length and Driven add a driven arc length
+#      measuring 47.12, Arc Angle and Driven a driven sweep of 270.00.
+#   4. The next placement on an arc starts from its radius again; a circle
+#      offers Radius and Diameter only.
+# The saved design is checked by sketch-arc-measures-check.json (the
+# values, then d1 and d2 changed across 180 degrees and a driving sweep on
+# c9 that the driven ones follow).
+# Run by tools/ui-sketch-arc-measures-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+dblclick-logged 'Timeline Sketch1'
+wait-log '^Editing sketch F1 \(Sketch1\)'
+command view.fit
+wait-idle
+capture-undo-depth baseline
+
+# 1. Preselected: c1, then D. Arc Length, driving.
+sketch-click 8.66 5
+expect-selection 1 0
+mark
+key d
+wait-log '^Sketch Dimension prompt: click where the value goes'
+mark
+sketch-click 18 18 right
+wait-log '^Context menu: Center \(current\) [|] Tangent Near [|] Tangent Far [|] Radius \(current\) [|] Diameter [|] Arc Length [|] Arc Angle [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Arc Length'
+wait-log '^Sketch Dimension: arc length$'
+wait-log '^Sketch Dimension preview: arc_length 15[.]71$'
+mark
+sketch-click 18 18 right
+wait-log '^Context menu: .*Radius [|] Diameter [|] Arc Length \(current\) [|] Arc Angle [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Driving'
+wait-log '^Sketch Dimension: driving$'
+mark
+sketch-click 18 18
+wait-log '^Sketch value editor at '
+key ctrl+a
+type '40 mm'
+key Return
+wait-log '^Added dimension k[0-9]+ arc_length d1 = 40 mm$'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+expect-model-parameter d1 40 model
+expect-undo-depth ${baseline} 1
+command edit.undo
+wait-idle
+expect-model-parameter d1 absent model
+command edit.redo
+wait-idle
+expect-model-parameter d1 40 model
+expect-undo-depth ${baseline} 1
+screenshot '${MITCAD_TEST_WORK}/arc-length.png'
+
+# 2. Picked in Sketch Dimension: c5's Arc Angle, driving, across 180.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 65 8.66
+wait-log '^Sketch Dimension prompt: click where the value goes'
+mark
+sketch-click 60 22 right
+wait-log '^Context menu: .*[|] Radius \(current\) [|] Diameter [|] Arc Length [|] Arc Angle [|] Driving \(current\)'
+popup 'Arc Angle'
+wait-log '^Sketch Dimension: arc angle$'
+wait-log '^Sketch Dimension preview: arc_angle 180[.]00$'
+mark
+sketch-click 60 22 right
+wait-log '^Context menu: .*Radius [|] Diameter [|] Arc Length [|] Arc Angle \(current\) [|] Driving \(current\)'
+popup 'Driving'
+mark
+sketch-click 60 22
+wait-log '^Sketch value editor at '
+key ctrl+a
+type '200 deg'
+key Return
+wait-log '^Added dimension k[0-9]+ arc_angle d2 = 200 deg$'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+expect-model-parameter d2 3.490658503988659 model
+expect-undo-depth ${baseline} 2
+command edit.undo
+wait-idle
+expect-model-parameter d2 absent model
+command edit.redo
+wait-idle
+expect-model-parameter d2 3.490658503988659 model
+screenshot '${MITCAD_TEST_WORK}/arc-angle.png'
+
+# 3. Driven: c9's length along the curve and its sweep over 180.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 118.26 9.85
+wait-log '^Sketch Dimension prompt: click where the value goes'
+mark
+sketch-click 125 20 right
+wait-log '^Context menu: .*Arc Length [|] Arc Angle [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Arc Length'
+wait-log '^Sketch Dimension preview: arc_length 47[.]12$'
+mark
+sketch-click 125 20 right
+wait-log '^Context menu: .*Arc Length \(current\) [|] Arc Angle [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Driven'
+wait-log '^Sketch Dimension preview: arc_length [(]47[.]12[)]$'
+sketch-click 125 20
+wait-log '^Added driven dimension k[0-9]+ arc_length = 47[.]12$'
+mark
+sketch-click 118.26 9.85
+wait-log '^Sketch Dimension prompt: click where the value goes'
+mark
+sketch-click 105 -18 right
+wait-log '^Context menu: .*Arc Length [|] Arc Angle [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Arc Angle'
+wait-log '^Sketch Dimension preview: arc_angle 270[.]00$'
+mark
+sketch-click 105 -18 right
+wait-log '^Context menu: .*Arc Angle \(current\) [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Driven'
+wait-log '^Sketch Dimension preview: arc_angle [(]270[.]00[)]$'
+sketch-click 105 -18
+wait-log '^Added driven dimension k[0-9]+ arc_angle = 270[.]00$'
+screenshot '${MITCAD_TEST_WORK}/arc-driven.png'
+
+# 4. The next placement starts from the radius; a circle has no arc
+# measures.
+mark
+sketch-click 8.66 5
+wait-log '^Sketch Dimension prompt: click where the value goes'
+mark
+sketch-click 18 -8 right
+wait-log '^Context menu: .*[|] Radius \(current\) [|] Diameter [|] Arc Length [|] Arc Angle [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Cancel'
+wait-idle
+mark
+sketch-click 0 -32
+wait-log '^Sketch Dimension prompt: click where the value goes'
+mark
+sketch-click 15 -40 right
+wait-log '^Context menu: .*[|] Radius [|] Diameter \(current\) [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Cancel'
+wait-idle
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+command file.save
+wait-log '^Saved '
+expect-never 'Dimension not added|TestDriver: FAIL'

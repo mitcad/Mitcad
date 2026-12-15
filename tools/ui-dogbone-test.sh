@@ -45,6 +45,7 @@ ui_expect_new "Command Dogbone started" "the panel opened" 30
 ui_step "pick Body1"                       ui_click_logged "Browser Root/Bodies/Body1"
 ui_expect_new "Dogbone Corners: 1 body [body F1.b0]" "the block picked" 30
 ui_expect_new "Preview Dogbone: ok" "the reliefs previewed" 30
+ui_expect_log "Preview Dogbone tool drawn as: cut" "the reliefs drawn as a cut, red (mitcad#4891)"
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return

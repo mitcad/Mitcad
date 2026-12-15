@@ -219,6 +219,63 @@ void centrePointTest() {
   CHECK(same(stays.x(), 0.0) && same(stays.y(), 0.0));
 }
 
+// mitcad#4575: a small circle's row of three symbols between two close
+// lines that run past it on both sides finds no place nearby, so it
+// collapses into its first symbol in a frame, which fits between the
+// lines, clear of the circle, its centre and the row's displaced place.
+// The same row with room keeps its symbols, as does a single symbol, and
+// a mark with no room either keeps the displaced row.
+void compactRowTest() {
+  const std::vector<QPointF> small = circle(10.0);
+  const std::vector<QPointF> centre{QPointF(0.0, 0.0)};
+  const std::vector<QPointF> left = line(QPointF(-14.0, -200.0), QPointF(-14.0, 200.0));
+  const std::vector<QPointF> right = line(QPointF(14.0, -200.0), QPointF(14.0, 200.0));
+  const std::vector<GlyphCurve> crowded{glyphCurve(small), glyphCurve(centre), glyphCurve(left),
+                                        glyphCurve(right)};
+  const QPointF up(0.0, -1.0);
+  // Three symbols 14 px above the circle's top, centred on it.
+  const double step = glyphRowStep(QPointF(1.0, 0.0));
+  std::vector<QRectF> symbols;
+  for (int i = -1; i <= 1; ++i) {
+    symbols.push_back(symbolAt(QPointF(i * step, -10.0 - kBeside)));
+  }
+  const QRectF row = symbols.front().united(symbols.back());
+  const QRectF mark = symbolAt(QPointF(0.0, -10.0 - kBeside))
+                          .adjusted(-kGlyphMarkFrame, -kGlyphMarkFrame, kGlyphMarkFrame, kGlyphMarkFrame);
+
+  const GlyphRowPlace full = glyphRowPlace(row, up, {}, {}, crowded, small);
+  CHECK(!full.nearby);
+  const QPointF sameOffset = glyphRowOffset(row, up, {}, {}, crowded, small);
+  CHECK(same(sameOffset.x(), full.offset.x()) && same(sameOffset.y(), full.offset.y()));
+  const std::optional<QPointF> offset = compactMarkOffset(full, symbols, mark, up, {}, {}, crowded, small);
+  CHECK(offset.has_value());
+  if (offset) {
+    const QRectF at = mark.translated(*offset);
+    CHECK(std::hypot(offset->x(), offset->y()) <= kGlyphMoveLimit);
+    for (const GlyphCurve& curve : crowded) {
+      CHECK(rectDistance(at, curve.outline) > kGlyphCurveClearance);
+    }
+    // Apart from each symbol of the displaced row, which the reveal draws,
+    // so that each keeps its own click.
+    for (const QRectF& symbol : symbols) {
+      CHECK(!pickBounds(at).intersects(pickBounds(symbol.translated(full.offset))));
+    }
+  }
+  // A single symbol is never collapsed.
+  CHECK(!compactMarkOffset(full, {symbols.front()}, mark, up, {}, {}, crowded, small).has_value());
+  // Without the lines the row fits nearby and keeps its symbols.
+  const std::vector<GlyphCurve> sparse{glyphCurve(small), glyphCurve(centre)};
+  const GlyphRowPlace roomy = glyphRowPlace(row, up, {}, {}, sparse, small);
+  CHECK(roomy.nearby);
+  CHECK(!compactMarkOffset(roomy, symbols, mark, up, {}, {}, sparse, small).has_value());
+  // A dimension's text over the gap between the lines leaves the mark no
+  // place nearby either: the displaced row is kept.
+  const std::vector<QRectF> text{QRectF(-30.0, -120.0, 60.0, 85.0)};
+  const GlyphRowPlace covered = glyphRowPlace(row, up, text, {}, crowded, small);
+  CHECK(!covered.nearby);
+  CHECK(!compactMarkOffset(covered, symbols, mark, up, text, {}, crowded, small).has_value());
+}
+
 void slantedRowTest() {
   const double diagonal = std::sqrt(0.5);
   for (const QPointF& along : {QPointF(1.0, 0.0), QPointF(0.0, 1.0), QPointF(diagonal, diagonal),
@@ -240,6 +297,7 @@ int sketchGlyphRowsTests() {
   blockedTests();
   crowdedRowsTest();
   centrePointTest();
+  compactRowTest();
   slantedRowTest();
   return failures;
 }

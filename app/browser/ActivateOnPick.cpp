@@ -32,7 +32,7 @@ const QVector<ActivatingCommand>& activatingCommands() {
       {QStringLiteral("solid.fillet"), {QStringLiteral("edges"), QStringLiteral("body")}},
       {QStringLiteral("solid.chamfer"), {QStringLiteral("edges"), QStringLiteral("body")}},
       {QStringLiteral("solid.shell"), {QStringLiteral("faces")}},
-      {QStringLiteral("solid.draft"), {QStringLiteral("faces")}},
+      {QStringLiteral("solid.draft"), {QStringLiteral("faces"), QStringLiteral("fixed_edges")}},
       {QStringLiteral("solid.offset_face"), {QStringLiteral("faces")}},
       {QStringLiteral("solid.replace_face"), {QStringLiteral("faces")}},
       {QStringLiteral("solid.split_face"), {QStringLiteral("faces")}},

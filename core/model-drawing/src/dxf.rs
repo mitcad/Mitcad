@@ -26,7 +26,7 @@
 use mitcad_dxf::{Drawing, Geometry, Layer, Linetype, Point2, Text, Units};
 
 use super::P2;
-use super::sheet::{Anchor, Group, Item, Pen, Sheet, text_width};
+use super::sheet::{Anchor, Group, Item, LineWidths, Pen, Sheet, text_width};
 use super::svg_image::{self, Shape};
 use super::template::ImageKind;
 use mitcad_model::drawing::annotate_def::AnnotationColor;
@@ -56,11 +56,11 @@ fn colour_index(rgb: [f64; 3]) -> i16 {
     best.0
 }
 
-/// The layer of a title block image's lines of this colour index and
-/// width (mm), `IMAGE_<colour index>_<weight>`, added when it is new.
-fn image_layer(out: &mut Drawing, colour: i16, width: f64) -> String {
+/// The standard line weight nearest a width (mm), hundredths of a
+/// millimetre (the only weights a DXF or DWG file takes).
+fn line_weight(width: f64) -> i16 {
     let hundredths = width * 100.0;
-    let weight = LINE_WEIGHTS
+    LINE_WEIGHTS
         .iter()
         .copied()
         .min_by(|a, b| {
@@ -68,7 +68,13 @@ fn image_layer(out: &mut Drawing, colour: i16, width: f64) -> String {
                 .abs()
                 .total_cmp(&(f64::from(*b) - hundredths).abs())
         })
-        .unwrap_or(13);
+        .unwrap_or(13)
+}
+
+/// The layer of a title block image's lines of this colour index and
+/// width (mm), `IMAGE_<colour index>_<weight>`, added when it is new.
+fn image_layer(out: &mut Drawing, colour: i16, width: f64) -> String {
+    let weight = line_weight(width);
     let name = format!("IMAGE_{colour}_{weight}");
     if out.layer(&name).is_none() {
         let mut layer = Layer::new(name.clone());
@@ -168,9 +174,9 @@ fn colour(pen: Pen) -> i16 {
 /// The layer of a group's lines of a pen, or of its texts (`pen` None):
 /// the pen's own layer and `TEXT`, or a colored annotation's layer
 /// ([`annotation_layer`], mitcad#3188).
-fn layer_for(out: &mut Drawing, group: &Group, pen: Option<Pen>) -> String {
+fn layer_for(out: &mut Drawing, widths: &LineWidths, group: &Group, pen: Option<Pen>) -> String {
     match group.color {
-        Some(color) => annotation_layer(out, group.class, color, pen),
+        Some(color) => annotation_layer(out, widths, group.class, color, pen),
         None => pen.map_or("TEXT", Pen::layer).to_owned(),
     }
 }
@@ -186,6 +192,7 @@ fn layer_for(out: &mut Drawing, group: &Group, pen: Option<Pen>) -> String {
 /// the color with the pen's line.
 fn annotation_layer(
     out: &mut Drawing,
+    widths: &LineWidths,
     class: &str,
     color: AnnotationColor,
     pen: Option<Pen>,
@@ -201,7 +208,7 @@ fn annotation_layer(
         layer.color = color.index();
         if let Some(pen) = pen {
             layer.linetype = pen.line_type().to_owned();
-            layer.lineweight = Some((pen.width() * 100.0).round() as i16);
+            layer.lineweight = Some(line_weight(pen.width_in(widths)));
         }
         out.layers.push(layer);
     }
@@ -225,9 +232,10 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
         let mut layer = Layer::new(pen.layer());
         layer.color = colour(pen);
         layer.linetype = pen.line_type().to_owned();
-        // Hundredths of a millimetre: 13, 18, 35, 50, 70, all of them
-        // standard weights.
-        layer.lineweight = Some((pen.width() * 100.0).round() as i16);
+        // Hundredths of a millimetre: ISO 128's 13, 18, 35, 50, 70 and
+        // ASME Y14.2's 30, 60, 120 are standard weights; a Custom width
+        // takes the nearest one (mitcad#4683).
+        layer.lineweight = Some(line_weight(pen.width_in(&sheet.widths)));
         out.layers.push(layer);
         if !pen.dashes().is_empty() && !out.linetypes.iter().any(|l| l.name == pen.line_type()) {
             out.linetypes.push(Linetype::of_dashes(
@@ -243,7 +251,7 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
         for item in &group.items {
             match item {
                 Item::Line { pen, a, b } => {
-                    let layer = layer_for(&mut out, group, Some(*pen));
+                    let layer = layer_for(&mut out, &sheet.widths, group, Some(*pen));
                     out.push(
                         layer,
                         Geometry::Line {
@@ -267,7 +275,7 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
                     } else {
                         Geometry::arc(p(*center), *radius, *start, *end)
                     };
-                    let layer = layer_for(&mut out, group, Some(*pen));
+                    let layer = layer_for(&mut out, &sheet.widths, group, Some(*pen));
                     out.push(layer, geometry);
                 }
                 Item::Polyline {
@@ -281,7 +289,7 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
                     } else {
                         count.saturating_sub(1)
                     };
-                    let layer = layer_for(&mut out, group, Some(*pen));
+                    let layer = layer_for(&mut out, &sheet.widths, group, Some(*pen));
                     for i in 0..segments {
                         out.push(
                             &layer,
@@ -295,7 +303,7 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
                 Item::Fill { points } => {
                     // An arrowhead's outline: narrow, in its annotation's
                     // color (mitcad#3188).
-                    let layer = layer_for(&mut out, group, Some(Pen::Thin));
+                    let layer = layer_for(&mut out, &sheet.widths, group, Some(Pen::Thin));
                     for i in 0..points.len() {
                         out.push(
                             &layer,
@@ -353,7 +361,7 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
                         Anchor::End => text_width(text, *height),
                     };
                     let position = [at[0] - shift * angle.cos(), at[1] - shift * angle.sin()];
-                    let layer = layer_for(&mut out, group, None);
+                    let layer = layer_for(&mut out, &sheet.widths, group, None);
                     out.push(
                         layer,
                         Geometry::Text(Text {

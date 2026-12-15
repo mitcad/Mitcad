@@ -3,7 +3,7 @@
 # check-all sources: app/framework/CommandSession.cpp app/framework/CommandSession.hpp
 # check-all sources: app/framework/ManipulatorOverlay.cpp app/framework/ManipulatorOverlay.hpp
 # check-all sources: app/framework/CommandPanel.cpp app/framework/CommandPresenter.hpp
-# check-all sources: app/framework/ParameterField.cpp tools/cli
+# check-all sources: app/framework/ParameterField.cpp tools/cli tools/ui-scripts/handle-field-focus.json
 # Numeric handles and their panel fields (mitcad#3828, GitHub
 # mitcad/Mitcad#1322 and #1325) through the real UI, on a design that
 # mitcad-cli makes: a 40 x 40 x 20 mm box (F1, body F1.b0), a plane 20 mm
@@ -63,19 +63,7 @@ WORK=$(mktemp -d "$ROOT/build/ui-handle-field-focus.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 
 TOP_FRONT='E{F1:side0|F1:top}'
-cat > "$WORK/design.json" << EOF
-[
-  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
-    "length": 40, "width": 40, "height": 20, "operation": "new_body"}},
-  {"cmd": "add_feature", "def": {"type": "construction_plane",
-    "definition": {"type": "offset", "plane": "xy", "distance": 20}}},
-  {"cmd": "sketch.create", "plane": "F2"},
-  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [10, 15], "width": 20, "height": 10},
-  {"cmd": "add_named_view", "name": "Home", "eye": [80, -120, 100], "target": [20, 20, 20], "up": [0, 0, 1],
-    "height": 90}
-]
-EOF
-"$CLI" run "$WORK/design.json" --save "$WORK/design.mitcad" > "$WORK/cli.log" 2>&1 ||
+"$CLI" run "$ROOT/tools/ui-scripts/handle-field-focus.json" --save "$WORK/design.mitcad" > "$WORK/cli.log" 2>&1 ||
   { cat "$WORK/cli.log"; ui_fail "mitcad-cli"; }
 
 no_new() {
@@ -165,7 +153,7 @@ handles() {
   ui_expect_new "Preview Extrude: ok" "12 mm previewed" 30
   ui_wait_idle
 
-  ui_step "Offset start"                   ui_choose "Panel Extrude input start" 1
+  ui_step "Offset start"                   ui_click_logged "Panel Extrude input start=offset"
   ui_expect_log "Manipulator Extrude start_offset at " "Offset has an arrow" > /dev/null
   ui_wait_idle
   ui_focus_main
@@ -174,7 +162,7 @@ handles() {
   typed_at_handle Extrude start_offset "4" "Extrude Offset: 4 = 4 mm" "4 mm"
   ui_wait_idle
 
-  ui_step "Two Sides"                      ui_choose "Panel Extrude input direction" 1
+  ui_step "Two Sides"                      ui_click_logged "Panel Extrude input direction=two_sides"
   ui_expect_log "Manipulator Extrude distance2 at " "Distance 2 has an arrow" > /dev/null
   ui_wait_idle
   ui_focus_main

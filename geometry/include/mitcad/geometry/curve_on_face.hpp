@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-// Curves on faces (mitcad#3532): a free curve through points on a face and
-// a curve offset from a source curve along a face, each a 3D curve that
-// lies on the face's surface. Lengths are millimetres. The shape and the
-// curves are left as they are.
+// Curves on faces (mitcad#3532): a free curve through points on a face (or
+// on several faces meeting at edges, mitcad#4640) and a curve offset from a
+// source curve along a face, each a 3D curve that lies on the faces'
+// surfaces. Lengths are millimetres. The shape and the curves are left as
+// they are.
 
 #include <string>
 #include <vector>
@@ -61,6 +62,32 @@ struct CurveOnFaceEnd {
 // without held ends otherwise.
 ModelCurve curve_on_face(const Shape& shape, const std::string& face, const std::vector<gp_Pnt>& points,
                          const CurveOnFaceEnd& start, const CurveOnFaceEnd& end);
+
+// The curve on several faces of `shape` (mitcad#4640): `faces` the faces'
+// names, connected faces of the body, each sharing an edge with another of
+// them (one name: curve_on_face above with its ends). Each point belongs to
+// the chosen face nearest to it (on a tie, the face of the point before)
+// and is taken to that face's nearest point; consecutive points on one face
+// make a run. Where two runs meet, the curve crosses an edge the two faces
+// share, at the edge's point nearest to a provisional spline through all
+// the points (chord-length spaced) between the run's last point and the
+// next run's first; a point within 0.01 mm of that place is the crossing
+// itself. There the curve runs as the provisional spline does, its
+// direction and curvature laid into the first face's tangent plane (the
+// average of the two faces' views, carried across the edge) and on the
+// next face carried over the edge as the faces would be unfolded about it
+// (the same on faces that meet smoothly, folded over a sharp edge). Each
+// run is fitted in its face's surface parameters as curve_on_face with held
+// ends: Curvature at each crossing, `start` and `end` at the curve's own
+// ends. The pieces meet at each crossing in one place, one direction and
+// the same curvature along the faces (the geodesic curvature; across the
+// faces each bends as its face does, so on faces that meet smoothly and
+// bend alike, coplanar ones, the curve is smooth to curvature), and are
+// joined into one 3D B-spline. Throws, in words with the places, for faces
+// that do not meet at edges, two points one after the other on faces that
+// share no edge, and as curve_on_face with held ends otherwise.
+ModelCurve curve_on_faces(const Shape& shape, const std::vector<std::string>& faces,
+                          const std::vector<gp_Pnt>& points, const CurveOnFaceEnd& start, const CurveOnFaceEnd& end);
 
 // The curve `distance` mm from the chain `source` (curves end to end, each
 // running along it) measured along the face `face` of `shape` (the piece

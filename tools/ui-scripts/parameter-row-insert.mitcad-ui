@@ -1,0 +1,203 @@
+# SPDX-License-Identifier: MIT
+# A parameter's row clicked in Edit Parameters goes into the sketch's value
+# field (mitcad#4577, GitHub mitcad/Mitcad#1593), on parameter-row-insert.json
+# (peg_od = 10 mm in the group Pegs, ratio = 2, tilt = 30 deg; Sketch1: a
+# circle of radius 10 about the origin without a dimension; a construction
+# line's length dimension, the model parameter d1 = 12 mm), in the layout
+# the runner chose (Floating, Docked), Edit Parameters open beside the
+# sketch from Sketch › Modify:
+#   1. Sketch Dimension on the circle, placed: its value editor, 20 typed
+#      and selected. In Edit Parameters, Search `peg_od` leaves only its
+#      row; a double-click on its Name opens the name's editor and puts
+#      nothing in, the value's 20 kept (mitcad#4719); after Esc in that
+#      editor a click puts peg_od in place of the value, once, the editor staying
+#      open; Enter adds the diameter driven by peg_od itself (a value that
+#      is one parameter's name makes no parameter of its own: no d2).
+#      peg_od changed to 12 mm in the table; that click, with no value
+#      field waiting, puts nothing in.
+#   2. The Circle tool's Diameter field: peg_od's row in its group, clicked
+#      without a search, goes in; ` / ` typed; ratio found by Search goes in
+#      after it: peg_od / ratio, and Enter adds a circle of diameter 6.
+#   3. A model parameter: d1's row goes into the next circle's Diameter;
+#      Enter adds a circle of diameter 12.
+#   4. tilt, an angle, as the whole value of a length field: refused with
+#      its reason under the table, the field's 8 left as it was; Enter adds
+#      a circle of diameter 8.
+#   5. The tool's field gone (Esc): a click on a row puts nothing in.
+# Run by tools/ui-parameter-row-insert-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+mark
+command sketch.parameters
+wait-log '^Parameters dialog opened$'
+wait-log '^Parameters during sketch Sketch1'
+focus-main
+wait-idle
+
+# 1. A placed diameter's value editor, the value selected.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 0 -10
+wait-log '^Sketch Dimension prompt: click where the value goes'
+sketch-click -18 -18
+wait-log '^Sketch value editor at '
+# A known value, selected (mitcad#4719: its text checked below).
+type 20
+key ctrl+a
+focus-dialog '^Parameters$'
+focus-widget parametersFilter
+type peg_od
+expect-parameter-cell peg_od 0 '^peg_od$' visible
+expect-parameter-cell ratio 0 '^ratio$' hidden
+expect-parameter-cell tilt 0 '^tilt$' hidden
+# A double-click on peg_od's Name while the value waits (mitcad#4719): the
+# cell's rename editor, the value's text as it was, nothing inserted. Esc
+# ends the rename; then a single click puts peg_od in, once.
+mark
+dblclick-parameter peg_od 0
+wait-log '^Editing parameter peg_od name$'
+wait-log '^Parameter row peg_od not inserted: a double-click$'
+wait-idle
+expect-no-log '^Parameter row inserted peg_od'
+expect-no-log '^Sketch value editor closed$'
+focus-main
+expect-widget-property sketchValueEditor text 20
+focus-dialog '^Parameters$'
+key Escape
+wait-idle
+expect-no-log '^Parameter peg_od name: '
+expect-no-log '^Parameter row inserted peg_od'
+focus-main
+expect-widget-property sketchValueEditor text 20
+focus-dialog '^Parameters$'
+mark
+click-parameter peg_od 0
+wait-log '^Parameter row peg_od clicked for '
+wait-log '^Parameter row inserted peg_od into [^:]*: peg_od$'
+expect-no-log '^Sketch value editor closed$'
+mark
+wait-idle
+expect-no-log '^Parameter row inserted peg_od'
+focus-main
+expect-widget-property sketchValueEditor text peg_od
+key Return
+wait-log '^Added dimension k[0-9]+ diameter peg_od = peg_od$'
+wait-idle
+expect-model-parameter d2 absent model
+expect-model-parameter d1 12 model
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+# peg_od changed later: the diameter follows. No value field waits: the
+# click only selects the row.
+mark
+focus-dialog '^Parameters$'
+click-parameter peg_od 2
+key F2
+wait-log '^Editing parameter peg_od expression$'
+key ctrl+a
+type '12 mm'
+key Return
+wait-log '^Parameter peg_od expression: 12 mm = '
+wait-idle
+expect-model-parameter peg_od 12
+expect-no-log '^Parameter row peg_od clicked'
+focus-widget parametersFilter
+key ctrl+a
+key Delete
+wait-idle
+
+# 2. The Circle tool's Diameter: a grouped user parameter by browsing, an
+#    operand typed, a number found by Search.
+focus-main
+mark
+command sketch.circle
+wait-log '^Sketch tool '
+sketch-click 30 -10
+wait-log '^Sketch field diameter at '
+focus-dialog '^Parameters$'
+expect-parameter-cell peg_od 0 '^peg_od$' visible
+mark
+click-parameter peg_od 0
+wait-log '^Parameter row inserted peg_od into sketch diameter: peg_od$'
+focus-main
+type ' / '
+focus-dialog '^Parameters$'
+focus-widget parametersFilter
+type rat
+expect-parameter-cell ratio 0 '^ratio$' visible
+expect-parameter-cell peg_od 0 '^peg_od$' hidden
+mark
+click-parameter ratio 0
+wait-log '^Parameter row inserted ratio into sketch diameter: peg_od / ratio$'
+focus-main
+key Return
+wait-log '^Added circle, diameter 6 mm at '
+wait-idle
+
+# 3. A model parameter of the sketch: d1.
+focus-dialog '^Parameters$'
+focus-widget parametersFilter
+key ctrl+a
+type d1
+focus-main
+mark
+sketch-click -30 10
+wait-log '^Sketch field diameter at '
+focus-dialog '^Parameters$'
+expect-parameter-cell d1 0 '^d1$' visible
+mark
+click-parameter d1 0
+wait-log '^Parameter row inserted d1 into sketch diameter: d1$'
+focus-main
+key Return
+wait-log '^Added circle, diameter 12 mm at '
+wait-idle
+
+# 4. An angle as the whole value of a length: refused, the field kept. The
+#    centre is clear of the curves, the dimension texts and the view's own
+#    controls (the orientation cube covers the upper right of Docked's
+#    smaller view).
+mark
+sketch-click -10 20
+wait-log '^Sketch field diameter at '
+type 8
+key ctrl+a
+focus-dialog '^Parameters$'
+focus-widget parametersFilter
+key ctrl+a
+type tilt
+expect-parameter-cell tilt 0 '^tilt$' visible
+mark
+click-parameter tilt 0
+wait-log '^Parameter row tilt refused for sketch diameter: An angle: this field takes a length$'
+expect-widget-property parametersMessage text 'An angle: this field takes a length'
+expect-no-log '^Parameter row inserted tilt'
+focus-main
+expect-widget-property sketchField_diameter text 8
+key Return
+wait-log '^Added circle, diameter 8 mm at '
+wait-idle
+
+# 5. No value field any more: nothing goes in.
+key Escape
+wait-idle
+focus-dialog '^Parameters$'
+mark
+click-parameter tilt 0
+wait-idle
+expect-no-log '^Parameter row tilt clicked'
+button '^OK$'
+focus-main
+wait-log '^Parameters closed: back to Sketch1$'
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'

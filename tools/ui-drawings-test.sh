@@ -721,8 +721,9 @@ grep -q "Drawing closed" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "Esc 
 ui_mark
 settled "Drawing annotation 4"
 ui_step "right-click the note"             ui_click_logged "Drawing annotation 4" 3
-# Hide takes it off the sheet, kept (mitcad#2620).
-ui_expect_new "Context menu: Edit Text… | Hide | Delete" "the note's menu"
+# Hide takes it off the sheet, kept (mitcad#2620); Re-attach… gives it
+# another pick (mitcad#4574).
+ui_expect_new "Context menu: Edit Text… | Re-attach… | Hide | Delete" "the note's menu"
 ui_step "choose Edit Text…"                ui_menu_choose "Edit Text…"
 ui_expect_new "Note dialog opened: Note 4" "the note's text in its dialog"
 ui_focus_dialog '^Note$'
@@ -745,6 +746,13 @@ ui_expect_new "Context menu: Edit Line… | Projected View | Section View | Deta
 ui_step "choose Shaded"                    ui_menu_choose "Shaded"
 ui_expect_new '"shaded":true' "the view shaded"
 no_refusal
+# A shaded view's menu offers Edges after Shaded (mitcad#4621); an
+# unshaded one's, above, does not.
+ui_expect_new "Drawing sheet drawn: 4 views" "the shaded view drawn"
+ui_mark
+ui_step "right-click the shaded view's top edge" shifted_click "Drawing view 2" 0 19.5 3
+ui_expect_new "| Hidden Edges | Tangent Edges | Shaded | Edges | Center Marks | Hide View | Delete View" "the shaded view's menu offers Edges"
+ui_step "Esc"                              ui_key Escape
 ui_mark
 ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
 ui_expect_new "Drawing sheet drawn: 4 views" "not shaded again"
@@ -784,7 +792,9 @@ ui_step "where the table goes"             sheet_click 25 85
 ui_expect_new '"type":"hole_table"' "a hole table asked for"
 ui_expect_new "5 = A1 20 15 Ø10 THRU" "the hole tagged A1 and listed from the view's corner"
 ui_expect_new "Drawing annotation 5 selected" "the table selected, its panel shown"
-ui_expect_new "Drawing panel drawingTableTags at" "its settings in the panel"
+# Tags is in the panel; in the narrow panel it may be below the fold (the
+# fields scroll: Column Order spans the panel under its label, mitcad#4758).
+ui_expect_new "Drawing panel drawingTableTags " "its settings in the panel"
 no_refusal
 
 echo "--- Another sheet shown: the tool's picks stay behind; an earlier sheet deleted (mitcad#759)"

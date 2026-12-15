@@ -28,6 +28,13 @@
 #      view, the same place for the same view (mitcad#1179); a
 #      click on the width dimension inserts width, depth and d5 are typed
 #      by name; the tooltip follows.
+#   7. A new Extrude on two rectangles, the first one's width labelled over
+#      the second (mitcad#4699): Manual Profile Selection on, the first
+#      picked, a click into Distance
+#      shows the labels, the Profiles button hides them at once, a click
+#      where the width's label was picks the second profile (no name goes
+#      in), a click into Distance shows them again and a click on the
+#      width's label inserts d1.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-dimension-names-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -215,5 +222,77 @@ Ui-ExpectNew 'Extrude Distance: 2*width+depth+d5 = 115' 'the distance follows al
 Ui-ExpectNew 'Panel Extrude tooltip distance: d6 = 2*width+depth+d5' 'the tooltip shows the expression'
 Ui-ExpectNew '115 mm (Extrude2 distance)' 'with its value and comment'
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
+
+Write-Host '--- No labels while Profiles takes the picks (mitcad#4699)'
+# A second design: two 40 x 25 rectangles side by side, the first one's
+# width k5 (d1) written in the middle of the second one, so that its label
+# lies over the second profile.
+$rect = 'r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}'
+$picksScript = Join-Path $work 'picks.json'
+$picksDesign = Join-Path $work 'picks.mitcad'
+Set-Content -Encoding ascii $picksScript @'
+[
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 25},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [60, 0], "width": 40, "height": 25},
+  {"cmd": "sketch.set_dimension_text", "sketch": "F1", "dimension": "k5", "text": [80, 12]}
+]
+'@
+$made = & $cli run $picksScript --save $picksDesign
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $picksDesign)) { Ui-Fail "mitcad-cli (two rectangles): $($made -join ' / ')" }
+Ui-StartApp 'picks' @('--open', $picksDesign)
+Ui-ExpectLog 'picks.mitcad' 'the second design opened'
+Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
+Ui-Mark
+Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
+Ui-ExpectNew "Pick profile F1/$rect at" 'the first rectangle can be picked' 30
+# Extrude takes the sketch's outline itself (both rectangles): Manual
+# Profile Selection empties Profiles, so that each click below adds one.
+Ui-WaitIdle
+Ui-Mark
+Ui-Step 'Manual Profile Selection on'    { Ui-ClickLogged 'Panel Extrude input manual_profiles' }
+Ui-ExpectNew 'Extrude Manual Profile Selection on: Profiles hold 0 of F1' 'Profiles emptied'
+Ui-WaitIdle
+Ui-Step 'pick the first rectangle'       { Ui-ClickPick "profile F1/$rect" }
+Ui-ExpectNew 'Extrude Profiles: 1 profile' 'the first profile picked'
+Ui-WaitIdle
+Ui-Mark
+Ui-Step 'click into the distance'        { Ui-ClickLogged 'Panel Extrude input distance' }
+Ui-ExpectNew 'Parameter labels for Extrude: Sketch1 k5 d1' 'the click showed the names to pick'
+Ui-ExpectNew 'Parameter label Sketch1 k5 d1 at' 'the width is labelled over the second rectangle'
+Ui-Mark
+Ui-Step 'press the Profiles button'      { Ui-ClickLogged 'Panel Extrude input profiles' }
+Ui-ExpectNew 'Parameter labels for Extrude hidden' 'the labels went as Profiles took the picks'
+Ui-WaitIdle
+if (Ui-LogLines | Select-Object -Skip $script:UiMark | Where-Object { $_.Contains('Parameter labels for Extrude:') }) {
+  Ui-Fail 'the labels came back while Profiles takes the picks'
+}
+Write-Host 'ok   no labels while Profiles takes the picks'
+Ui-Mark
+Ui-Step 'pick where the width''s label was' { Ui-ClickLogged 'Parameter label Sketch1 k5 d1' }
+Ui-ExpectNew 'Extrude Profiles: 2 profiles' 'the second profile picked under the hidden label'
+Ui-WaitIdle
+if (Ui-LogLines | Select-Object -Skip $script:UiMark |
+    Where-Object { $_ -match 'Parameter label picked|Panel Extrude input distance: inserted|Parameter labels for Extrude:' }) {
+  Ui-Fail 'the click went to a label, not to the profile'
+}
+Write-Host 'ok   the click picked the profile, no name went in'
+Ui-Mark
+Ui-Step 'click into the distance again'  { Ui-ClickLogged 'Panel Extrude input distance' }
+Ui-ExpectNew 'Parameter labels for Extrude: Sketch1 k5 d1' 'the click showed the names again'
+Ui-ExpectNew 'Parameter label Sketch1 k5 d1 at' 'the width is labelled again'
+Ui-Step 'type 2* into the distance'      { Ui-TypeIn 'Panel Extrude input distance' '2*' }
+Ui-ExpectNew 'Extrude Distance: 2*' 'the typed text evaluated'
+Ui-Mark
+Ui-Step 'click the width''s label'       { Ui-ClickLogged 'Parameter label Sketch1 k5 d1' }
+Ui-ExpectNew 'Parameter label picked: d1 (Sketch1 k5)' 'the width''s label picked'
+Ui-ExpectNew 'Panel Extrude input distance: inserted d1, now 2*d1' 'd1 inserted into the field'
+Ui-ExpectNew 'Extrude Distance: 2*d1 = 80' 'the distance follows the width'
+if (Ui-LogLines | Select-Object -Skip $script:UiMark | Where-Object { $_.Contains('Extrude Profiles: 3 profiles') }) {
+  Ui-Fail 'the label click reached the view'
+}
+Ui-Mark
+Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
+Ui-ExpectNew 'Command Extrude cancelled' 'Extrude cancelled'
 
 Ui-Finish 'UI Windows dimension names test'

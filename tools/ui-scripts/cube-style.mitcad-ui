@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: MIT
+# The orientation cube's Style (mitcad#4774, GitHub mitcad/Mitcad#1638),
+# Preferences > Display > Style, on a new design with the cube's places
+# logged (MITCAD_LOG_ORIENTATION_CUBE=1). The view's pictures go to
+# ${MITCAD_TEST_WORK} as <layout>-<background>-<style>.png
+# (MITCAD_TEST_CHROME is the layout); the unit test view_cube_label.cpp
+# checks the Plain face itself (one opaque colour, lines along its edges).
+#   1. Glass (the default) over a white background, the picture taken.
+#   2. Plain in Preferences, then Cancel: the view takes it at once, and
+#      Cancel puts Glass back, the view as in 1, nothing saved.
+#   3. Plain, OK: saved (`view/cubeStyle plain`), the cube drawn anew.
+#   4. A dark background: Plain follows it (another picture than over the
+#      white one).
+#   5. The hover in Plain: a face, an edge and a corner each light up in
+#      the accent (the picture changes under the pointer).
+#   6. Glass again, OK: saved; over the white background the view is as
+#      in 1.
+#   7. Plain once more: a click on the cube's top face still turns the
+#      view to Top; then Glass again with OK, for the next layout's run.
+# Run by tools/ui-cube-style-test.sh (Linux, the Floating and the Docked
+# layout) and tools/ui-windows-cube-style-test.ps1 (Windows, Floating).
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Orientation cube front at ' 30
+expect-ever '^Orientation cube top at ' 30
+expect-ever '^Orientation cube front-top at ' 30
+expect-ever '^Orientation cube front-right-top at ' 30
+
+# 1. Glass, the default, over a white background.
+mark
+command view.environment.white
+wait-log '^Background #ffffff #ffffff$'
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-glass.png'
+
+# 2. Plain at once, Cancel puts Glass back.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesCubeStyle currentIndex 0
+qt-choice preferencesCubeStyle Plain
+wait-log '^Orientation cube style plain$'
+key Escape
+wait-log '^Orientation cube style glass$'
+focus-main
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-glass.png' same
+
+# 3. Plain, saved with OK.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesCubeStyle currentIndex 0
+qt-choice preferencesCubeStyle Plain
+wait-log '^Orientation cube style plain$'
+key Return
+wait-log '^Preferences: orientation cube style plain$'
+focus-main
+wait-idle
+expect-setting view/cubeStyle plain
+expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-glass.png' changed
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-plain.png'
+
+# 4. Plain over a dark background.
+mark
+command view.environment.dark
+wait-log '^Background #'
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-plain.png' changed
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-dark-plain.png'
+
+# 5. The hover on a face, an edge and a corner.
+mark
+hover-logged '^Orientation cube top at '
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-dark-plain.png' changed
+hover-logged '^Orientation cube front-top at '
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-dark-plain.png' changed
+hover-logged '^Orientation cube front-right-top at '
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-dark-plain.png' changed
+view-pointer move 25 60 none
+wait-idle
+
+# 6. Glass again: the view as in 1.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesCubeStyle currentIndex 1
+qt-choice preferencesCubeStyle Glass
+wait-log '^Orientation cube style glass$'
+key Return
+wait-log '^Preferences: orientation cube style glass$'
+focus-main
+wait-idle
+expect-setting view/cubeStyle glass
+mark
+command view.environment.white
+wait-log '^Background #ffffff #ffffff$'
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-light-glass.png' same
+
+# 7. A face click in Plain still turns the view; Glass again after it.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeStyle Plain
+wait-log '^Orientation cube style plain$'
+key Return
+wait-log '^Preferences: orientation cube style plain$'
+focus-main
+wait-idle
+expect-ever '^Orientation cube top at ' 30
+mark
+click-logged '^Orientation cube top at '
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeStyle Glass
+key Return
+wait-log '^Preferences: orientation cube style glass$'
+focus-main
+wait-idle
+expect-setting view/cubeStyle glass
+expect-never 'OCCT view event failed|TestDriver: FAIL'

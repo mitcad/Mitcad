@@ -1,21 +1,31 @@
 # SPDX-License-Identifier: MIT
-# The Sketch Palette's Show axes after a restart (mitcad#4352): the first
-# start (sketch-show-axes.mitcad-ui) left it unchecked; this start opens
-# Sketch1 of sketch-show-axes.json with it checked and its x and y lines
-# drawn, as nothing saves the choice.
+# The Sketch Palette's Show axes after a restart (mitcad#4352; saved since
+# mitcad#4630, GitHub mitcad/Mitcad#1610): the first start
+# (sketch-show-axes.mitcad-ui) left it unchecked; this start opens Sketch1
+# of sketch-show-axes.json with it still unchecked and its x and y lines
+# hidden, the saved choice. Checked again: the lines drawn and the choice
+# saved, which the next start reads (sketch-show-axes-reopen.mitcad-ui).
 # Run by tools/ui-sketch-show-axes-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
+expect-setting sketch/showAxes false
 mark
 dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F1 \(Sketch1\)'
-expect-log '^Sketch Sketch1 opens with Show axes on$'
+expect-log '^Sketch Sketch1 opens with Show axes off$'
+wait-log '^Sketch axes drawn: origin at -?[0-9]+,-?[0-9]+ (in|outside) the view; x axis hidden; y axis hidden$'
 command view.fit
 wait-idle
+expect-widget-property paletteAxes checked false
+screenshot '${MITCAD_TEST_WORK}/sketch-show-axes-restart-off.png'
+mark
+button '^Show axes$' paletteAxes
+wait-log '^Show axes on$'
 wait-log '^Sketch axes drawn: origin at -?[0-9]+,-?[0-9]+ in the view; x axis -?[0-9]+,-?[0-9]+ to -?[0-9]+,-?[0-9]+; y axis -?[0-9]+,-?[0-9]+ to '
+wait-idle
 expect-widget-property paletteAxes checked true
-expect-no-log '^Sketch hidden axes drawn: '
-screenshot '${MITCAD_TEST_WORK}/sketch-show-axes-restart.png'
+expect-setting sketch/showAxes true
+screenshot '${MITCAD_TEST_WORK}/sketch-show-axes-restart-on.png'
 mark
 command sketch.finish
 wait-log '^Sketch finished'

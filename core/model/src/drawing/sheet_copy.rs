@@ -570,7 +570,7 @@ impl Drawing {
             linked: Vec::new(),
             notes: Vec::new(),
             sketch: Vec::new(),
-            ..source.clone()
+            ..DrawingSheet::clone(&source)
         };
         let at = index + 1;
         let views: Vec<u32> = source.views.iter().map(|v| v.id).collect();
@@ -580,7 +580,7 @@ impl Drawing {
             .map(|n| n.id)
             .chain(source.sketch.iter().map(SketchItem::id))
             .collect();
-        self.sheets.insert(at, sheet);
+        self.sheets.insert(at, sheet.into());
         // Linked designs' views (mitcad#3661) copied at their places with
         // fresh ids, which are of the drawing's views' kind.
         for linked in &source.linked {

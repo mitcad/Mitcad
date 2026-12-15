@@ -14,14 +14,17 @@
 #include <dlfcn.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <vector>
 
 #include <QCoreApplication>
 #include <QAction>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QHash>
 #include <QIconEngine>
@@ -303,6 +306,132 @@ bool systemMenuBarMatches(QMenuBar& bar, const QStringList& expected, QString& e
   }
   error = QStringLiteral("application menu: [%1]").arg(applicationTitles.join(QStringLiteral(", ")));
   return about && settings && quit;
+}
+
+namespace {
+
+// The answer answerSavePanel armed last (one at a time).
+NSTimer* savePanelAnswer = nil;
+
+// The save panel shown now: the modal one, else a visible one (a sheet).
+NSSavePanel* shownSavePanel() {
+  const auto isSavePanel = [](NSWindow* window) {
+    return [window isKindOfClass:[NSSavePanel class]] && ![window isKindOfClass:[NSOpenPanel class]];
+  };
+  NSWindow* modal = NSApp.modalWindow;
+  if (modal != nil && isSavePanel(modal)) return (NSSavePanel*)modal;
+  for (NSWindow* window in NSApp.windows) {
+    if (window.visible && isSavePanel(window)) return (NSSavePanel*)window;
+  }
+  return nil;
+}
+
+// A folder as the panel holds it, its links resolved (/var is
+// /private/var).
+QString resolvedFolder(NSURL* url) {
+  return url == nil ? QString() : QDir::cleanPath(QString::fromNSString(url.URLByResolvingSymlinksInPath.path));
+}
+
+// A modal session stopped from a timer ends only at its next event
+// (NSApplication's stopModal): an event of no meaning wakes its loop.
+void wakeModalLoop() {
+  NSEvent* wake = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
+                                     location:NSZeroPoint
+                                modifierFlags:0
+                                    timestamp:0
+                                 windowNumber:0
+                                      context:nil
+                                      subtype:0
+                                        data1:0
+                                        data2:0];
+  [NSApp postEvent:wake atStart:NO];
+}
+
+} // namespace
+
+void answerSavePanel(const QString& path, int seconds) {
+  // Invalidated only: a timer is not released while its block may run.
+  [savePanelAnswer invalidate];
+  const QFileInfo target(path);
+  NSURL* folder = [NSURL fileURLWithPath:target.absolutePath().toNSString() isDirectory:YES];
+  NSString* name = target.fileName().toNSString();
+  NSString* baseName = target.completeBaseName().toNSString();
+  const QString wanted = resolvedFolder(folder);
+  const QString shownPath = target.absoluteFilePath();
+  NSDate* deadline = [NSDate dateWithTimeIntervalSinceNow:std::max(1, seconds)];
+  __block bool shown = false;
+  __block int ticks = 0;
+  // Ticks since Save was clicked; -1 before.
+  __block int saved = -1;
+  qInfo().noquote() << QStringLiteral("Native save panel answer armed: %1").arg(shownPath);
+  NSTimer* timer = [NSTimer timerWithTimeInterval:0.2 repeats:YES block:^(NSTimer* fired) {
+    NSSavePanel* panel = shownSavePanel();
+    const bool late = deadline.timeIntervalSinceNow < 0;
+    if (saved >= 0) {
+      // After Save: the panel closes and its modal session ends.
+      ++saved;
+      if (panel == nil) {
+        qInfo().noquote() << QStringLiteral("Native save panel closed after Save");
+        [fired invalidate];
+      } else if (saved == 5 && NSApp.modalWindow == panel) {
+        // Its own Save did not end the session: ended as Save would.
+        qInfo().noquote() << QStringLiteral("Native save panel still open 1 s after Save: its session ended with OK");
+        [NSApp stopModalWithCode:NSModalResponseOK];
+        wakeModalLoop();
+      } else if (saved >= 15) {
+        qInfo().noquote() << QStringLiteral("Native save panel not answered: still open 3 s after Save; canceled");
+        [fired invalidate];
+        if (NSApp.modalWindow == panel) {
+          [NSApp abortModal];
+        } else {
+          [panel cancel:nil];
+        }
+        wakeModalLoop();
+      }
+      return;
+    }
+    if (panel == nil) {
+      if (late) {
+        qInfo().noquote() << QStringLiteral("Native save panel not answered: no save panel was shown");
+        [fired invalidate];
+      }
+      return;
+    }
+    const QString folderNow = resolvedFolder(panel.directoryURL);
+    NSString* nameNow = panel.nameFieldStringValue;
+    if (!shown) {
+      shown = true;
+      qInfo().noquote() << QStringLiteral("Native save panel shown: %1, modal %2, folder %3, name %4")
+                               .arg(QString::fromNSString(NSStringFromClass([panel class])),
+                                    NSApp.modalWindow == panel ? QStringLiteral("yes") : QStringLiteral("no"),
+                                    folderNow, QString::fromNSString(nameNow));
+    }
+    // The name with its extension, or without it while the panel hides it.
+    if (folderNow == wanted && ([nameNow isEqualToString:name] || [nameNow isEqualToString:baseName])) {
+      qInfo().noquote() << QStringLiteral("Native save panel answered: %1").arg(shownPath);
+      saved = 0;
+      [panel ok:nil];
+      wakeModalLoop();
+      return;
+    }
+    if (late) {
+      qInfo().noquote() << QStringLiteral("Native save panel not answered: it showed folder %1, name %2, not %3; "
+                                          "canceled")
+                               .arg(folderNow, QString::fromNSString(nameNow), shownPath);
+      [fired invalidate];
+      [panel cancel:nil];
+      return;
+    }
+    // Asked again each second: a remote panel takes the folder in its own
+    // time.
+    if (ticks++ % 5 == 0) {
+      panel.directoryURL = folder;
+      panel.nameFieldStringValue = name;
+    }
+  }];
+  savePanelAnswer = timer;
+  // The common modes include AppKit's modal panel mode (runModal).
+  [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
 }
 
 #ifdef MITCAD_MAC_UI

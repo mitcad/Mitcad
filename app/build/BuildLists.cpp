@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <functional>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <utility>
@@ -21,12 +23,16 @@
 #include <QFont>
 #include <QFontMetrics>
 #include <QFormLayout>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QHeaderView>
+#include <QHelpEvent>
 #include <QJsonArray>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QPageLayout>
 #include <QPageSize>
 #include <QPainter>
@@ -34,12 +40,16 @@
 #include <QPrinter>
 #include <QPushButton>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QStandardPaths>
 #include <QSettings>
 #include <QSaveFile>
+#include <QStyle>
+#include <QStyleOptionHeader>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTimer>
+#include <QToolTip>
 #include <QVBoxLayout>
 #include <QtLogging>
 
@@ -47,6 +57,7 @@
 #include "../framework/Command.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/Icons.hpp"
 #include "../framework/IdleCall.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
@@ -96,7 +107,9 @@ QString countText(const QJsonValue& value) {
   return value.toString();
 }
 
-void fill(QTableWidget* table, const ListTable& list) {
+// The table's columns and rows; `fit` sizes the columns to them (not when
+// the Bill of Materials is only sorted or filtered again, mitcad#4627).
+void fill(QTableWidget* table, const ListTable& list, bool fit = true) {
   table->clear();
   table->setColumnCount(static_cast<int>(list.columns.size()));
   table->setHorizontalHeaderLabels(list.columns);
@@ -109,11 +122,18 @@ void fill(QTableWidget* table, const ListTable& list) {
       table->setItem(r, c, item);
     }
   }
-  table->resizeColumnsToContents();
+  if (fit) {
+    table->resizeColumnsToContents();
+  }
 }
 
-QTableWidget* newTable(const QString& name) {
+// A list's table; with `header`, that header (the Bill of Materials',
+// mitcad#4627) in place of the table's own.
+QTableWidget* newTable(const QString& name, QHeaderView* header = nullptr) {
   auto* table = new QTableWidget;
+  if (header != nullptr) {
+    table->setHorizontalHeader(header);
+  }
   table->setObjectName(name);
   table->setEditTriggers(QAbstractItemView::NoEditTriggers);
   table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -171,6 +191,162 @@ public:
 
 private:
   QString m_unit = QStringLiteral("mm");
+};
+
+// The Bill of Materials' header (mitcad#4627): a click on a column's name
+// sorts by it (the dialog keeps the state and sets the sort indicator),
+// the filter button at the column's right end opens its quick filter; the
+// button of a filtered column is highlighted, and its tooltip says the
+// filter.
+class BomHeader : public QHeaderView {
+public:
+  explicit BomHeader(QWidget* parent = nullptr) : QHeaderView(Qt::Horizontal, parent) {
+    setSectionsClickable(true);
+    setHighlightSections(false);
+  }
+
+  std::function<void(int)> onFilter;
+  // A filter button's tooltip.
+  std::function<QString(int)> filterTip;
+
+  void setFiltered(const QVector<bool>& filtered) {
+    m_filtered = filtered;
+    viewport()->update();
+  }
+
+  // The filter button of a column, in the viewport's coordinates; empty
+  // while the column is too narrow for it.
+  QRect filterRect(int section) const {
+    const int width = sectionSize(section);
+    if (section < 0 || isSectionHidden(section) || width < 2 * kStrip) {
+      return {};
+    }
+    const int right = sectionViewportPosition(section) + width;
+    return QRect(right - kStrip + kMargin, (viewport()->height() - kButton) / 2, kButton, kButton);
+  }
+
+protected:
+  void paintSection(QPainter* painter, const QRect& rect, int logicalIndex) const override {
+    if (!rect.isValid()) {
+      return;
+    }
+    if (rect.width() < 2 * kStrip) {
+      QHeaderView::paintSection(painter, rect, logicalIndex);
+      return;
+    }
+    // The name and the sort indicator left of the button's strip.
+    const QRect label = rect.adjusted(0, 0, -kStrip, 0);
+    painter->save();
+    QHeaderView::paintSection(painter, label, logicalIndex);
+    painter->restore();
+    // The strip: the section's own background, without a name.
+    QStyleOptionHeader option;
+    initStyleOption(&option);
+    initStyleOptionForIndex(&option, logicalIndex);
+    option.rect = rect;
+    option.text.clear();
+    option.icon = QIcon();
+    option.sortIndicator = QStyleOptionHeader::None;
+    painter->save();
+    painter->setClipRect(QRect(label.right(), rect.top(), rect.right() - label.right() + 1, rect.height()));
+    style()->drawControl(QStyle::CE_HeaderSection, &option, painter, this);
+    painter->restore();
+    // The button: highlighted while its column is filtered.
+    const QRect button(rect.right() + 1 - kStrip + kMargin, rect.top() + (rect.height() - kButton) / 2, kButton,
+                       kButton);
+    if (m_filtered.value(logicalIndex)) {
+      painter->save();
+      painter->setRenderHint(QPainter::Antialiasing);
+      QColor tint = palette().color(QPalette::Highlight);
+      tint.setAlphaF(0.3f);
+      painter->setPen(Qt::NoPen);
+      painter->setBrush(tint);
+      painter->drawRoundedRect(QRectF(button), 3.0, 3.0);
+      painter->restore();
+    }
+    themeIcon(QStringLiteral("filter")).paint(painter, button.adjusted(2, 2, -2, -2), Qt::AlignCenter);
+  }
+
+  // The name, the filter button's strip, and the sort indicator's room in
+  // the sorted column only: Qt keeps that room in every column while the
+  // indicator is shown, which made the list wider than its window.
+  QSize sectionSizeFromContents(int logicalIndex) const override {
+    QSize size = QHeaderView::sectionSizeFromContents(logicalIndex);
+    if (isSortIndicatorShown() && logicalIndex != sortIndicatorSection() && model() != nullptr) {
+      QStyleOptionHeader option;
+      initStyleOption(&option);
+      option.section = logicalIndex;
+      option.text = model()->headerData(logicalIndex, orientation(), Qt::DisplayRole).toString();
+      QFont bold = font();
+      bold.setBold(true);
+      option.fontMetrics = QFontMetrics(bold);
+      option.sortIndicator = QStyleOptionHeader::None;
+      const int plain = style()->sizeFromContents(QStyle::CT_HeaderSection, &option, QSize(), this).width();
+      option.sortIndicator = QStyleOptionHeader::SortDown;
+      const int sorted = style()->sizeFromContents(QStyle::CT_HeaderSection, &option, QSize(), this).width();
+      size.rwidth() -= std::max(0, sorted - plain);
+    }
+    size.rwidth() += kStrip;
+    return size;
+  }
+
+  void mousePressEvent(QMouseEvent* event) override {
+    m_pressedFilter = filterAt(event->position().toPoint());
+    if (m_pressedFilter >= 0 && event->button() == Qt::LeftButton) {
+      event->accept();
+      return;
+    }
+    m_pressedFilter = -1;
+    QHeaderView::mousePressEvent(event);
+  }
+
+  void mouseDoubleClickEvent(QMouseEvent* event) override {
+    // A second click on the button is a click of its own.
+    if (filterAt(event->position().toPoint()) >= 0) {
+      mousePressEvent(event);
+      return;
+    }
+    QHeaderView::mouseDoubleClickEvent(event);
+  }
+
+  void mouseReleaseEvent(QMouseEvent* event) override {
+    if (m_pressedFilter >= 0) {
+      const int section = m_pressedFilter;
+      m_pressedFilter = -1;
+      event->accept();
+      if (filterAt(event->position().toPoint()) == section && onFilter) {
+        onFilter(section);
+      }
+      return;
+    }
+    QHeaderView::mouseReleaseEvent(event);
+  }
+
+  bool viewportEvent(QEvent* event) override {
+    if (event->type() == QEvent::ToolTip && filterTip) {
+      const auto* help = static_cast<QHelpEvent*>(event);
+      const int section = filterAt(help->pos());
+      if (section >= 0) {
+        QToolTip::showText(help->globalPos(), filterTip(section), viewport(), filterRect(section));
+        return true;
+      }
+    }
+    return QHeaderView::viewportEvent(event);
+  }
+
+private:
+  // The filter button's strip at a column's right end, the button in it.
+  static constexpr int kButton = 18;
+  static constexpr int kMargin = 3;
+  static constexpr int kStrip = kButton + 2 * kMargin;
+
+  int filterAt(const QPoint& at) const {
+    const int section = logicalIndexAt(at);
+    return section >= 0 && filterRect(section).contains(at) ? section : -1;
+  }
+
+  QVector<bool> m_filtered;
+  int m_pressedFilter = -1;
 };
 
 QStringList propertyKeys(const QString& typed) {
@@ -276,14 +452,21 @@ QVector<ListTable> partsListTables(const QJsonObject& answer, const QJsonObject&
     }
     // The chosen property keys (mitcad#496): empty where the part has none.
     const QJsonObject properties = row.value(QStringLiteral("properties")).toObject();
+    // The same values without thousands separators for the CSV
+    // (mitcad#4791), while the design groups digits.
+    const QJsonObject plain = row.value(QStringLiteral("properties_plain")).toObject();
+    QStringList csv = cells;
     for (const QString& key : keys) {
       cells << properties.value(key).toString();
+      csv << (plain.contains(key) ? plain.value(key).toString() : properties.value(key).toString());
     }
     // The Project scope (mitcad#3538): the row's design first.
     if (project) {
       cells.prepend(text(row, "design"));
+      csv.prepend(text(row, "design"));
     }
     parts.rows.append(cells);
+    parts.csvRows.append(csv);
     QStringList names;
     for (const QJsonValue& name : row.value(QStringLiteral("group_names")).toArray()) {
       names << name.toString();
@@ -444,9 +627,38 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
   filters->addWidget(structureLabel);
   filters->addWidget(m_structure);
   filters->addStretch(1);
+  // The quick filters (mitcad#4627): how many rows they leave, and Clear
+  // Filters, while a column is filtered.
+  m_filterNote = new QLabel;
+  m_filterNote->setObjectName(QStringLiteral("buildPartsFilterNote"));
+  m_filterNote->setVisible(false);
+  m_clearFilters = new QPushButton(tr("Clear &Filters"));
+  m_clearFilters->setObjectName(QStringLiteral("buildPartsClearFilters"));
+  m_clearFilters->setToolTip(tr("Shows every row of the list again"));
+  m_clearFilters->setVisible(false);
+  filters->addWidget(m_filterNote);
+  filters->addWidget(m_clearFilters);
   parts->addLayout(filters);
-  m_partsTable = newTable(QStringLiteral("buildPartsList"));
+  // Sorting and the quick filters (mitcad#4627): a header's click sorts by
+  // its column, its filter button filters it.
+  m_partsHeader = new BomHeader;
+  m_partsTable = newTable(QStringLiteral("buildPartsList"), m_partsHeader);
+  // After the header is the table's: a table without sorting of its own
+  // hides the indicator when it takes a header.
+  m_partsHeader->setSortIndicatorShown(true);
+  m_partsHeader->setSortIndicator(-1, Qt::AscendingOrder);
+  m_partsHeader->onFilter = [this](int column) { openFilter(column); };
+  m_partsHeader->filterTip = [this](int column) {
+    const QString filter = m_filters.value(m_parts.isEmpty() ? QString() : m_parts.first().columns.value(column));
+    return filter.isEmpty() ? tr("Filters the rows by this column: text anywhere in it, * and ? as wildcards")
+                            : tr("Filtered by “%1”").arg(filter);
+  };
   parts->addWidget(m_partsTable, 1);
+  // The filter of the current cell's column from the keyboard.
+  auto* findKey = new QShortcut(QKeySequence::Find, m_partsTable);
+  findKey->setContext(Qt::WidgetWithChildrenShortcut);
+  connect(findKey, &QShortcut::activated, this,
+          [this] { openFilter(std::max(0, m_partsTable->currentColumn())); });
   // Editing (mitcad#3538): a Part Number, Supplier or property cell that
   // can be set is typed in place; why another cannot, in its tooltip and
   // the note below the table after a try.
@@ -546,15 +758,19 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
   // A double click or Return on a row's product pages opens one (a menu
   // of them when there are several, mitcad#950).
+  // The links are the listed row's, whatever its place on screen
+  // (mitcad#4627).
   connect(m_partsTable, &QAbstractItemView::activated, this, [this](const QModelIndex& index) {
     const QTableWidgetItem* heading = m_partsTable->horizontalHeaderItem(index.column());
-    if (heading == nullptr || heading->text() != QObject::tr("Product Pages")) {
+    const int listed = listedRow(index.row());
+    if (heading == nullptr || heading->text() != QObject::tr("Product Pages") || listed < 0) {
       return;
     }
     const QRect cell = m_partsTable->visualRect(index);
-    openProductLinks(this, m_partsTable->viewport()->mapToGlobal(cell.bottomLeft()),
-                     index.data().toString().split(QLatin1Char(' '), Qt::SkipEmptyParts));
+    openProductLinks(this, m_partsTable->viewport()->mapToGlobal(cell.bottomLeft()), productUrls(m_partRows.at(listed)));
   });
+  connect(m_partsHeader, &QHeaderView::sectionClicked, this, &BuildListsDialog::sortClicked);
+  connect(m_clearFilters, &QPushButton::clicked, this, &BuildListsDialog::clearFilters);
   connect(m_kerf, &QDoubleSpinBox::valueChanged, this, [this] { load(); });
   connect(m_kind, &QComboBox::currentIndexChanged, this, [this] { load(); });
   connect(m_structure, &QComboBox::currentIndexChanged, this, [this] { load(); });
@@ -752,12 +968,9 @@ void BuildListsDialog::load() {
     m_partRows.append(value.toObject());
   }
   m_partKeys = keys;
-  {
-    const bool blocked = m_partsTable->blockSignals(true);
-    fill(m_partsTable, m_parts.first());
-    m_partsTable->blockSignals(blocked);
-  }
-  markEditableCells();
+  // Shown as sorted and filtered (mitcad#4627), the cells that can be set
+  // marked.
+  showParts(true);
   // For UI tests: what the lists hold; a frame's members with their frame
   // (mitcad#522, the last column).
   const bool byFrame = !m_cut[0].columns.isEmpty() && m_cut[0].columns.last() == QObject::tr("Frame");
@@ -980,14 +1193,16 @@ void BuildListsDialog::markEditableCells() {
   const bool blocked = m_partsTable->blockSignals(true);
   m_filling = true;
   for (int r = 0; r < m_partsTable->rowCount(); ++r) {
-    const QJsonObject row = m_partRows.value(r);
+    // The listed row of the row on screen (mitcad#4627).
+    const int listed = listedRow(r);
+    const QJsonObject row = m_partRows.value(listed);
     for (int c = 0; c < m_partsTable->columnCount(); ++c) {
       QTableWidgetItem* item = m_partsTable->item(r, c);
       if (item == nullptr) {
         continue;
       }
       const bool settable = c == partColumn || c == supplierColumn || (!m_partKeys.isEmpty() && c >= firstKey);
-      const QJsonObject target = targetOf(r, c);
+      const QJsonObject target = targetOf(listed, c);
       if (target.isEmpty()) {
         item->setFlags(item->flags() & ~Qt::ItemIsEditable);
         if (m_host == nullptr || !settable) {
@@ -1052,7 +1267,9 @@ void BuildListsDialog::cellChanged(QTableWidgetItem* item) {
   if (m_filling || item == nullptr || m_host == nullptr) {
     return;
   }
-  const int r = item->row();
+  // The listed row of the row on screen (mitcad#4627): sorted or filtered,
+  // the edit goes to the part the row shows.
+  const int r = listedRow(item->row());
   const int c = item->column();
   const QJsonObject target = targetOf(r, c);
   if (target.isEmpty()) {
@@ -1199,8 +1416,12 @@ void BuildListsDialog::logLayout() {
   if (m_host != nullptr && !m_parts.isEmpty()) {
     const QRect viewport = m_partsTable->viewport()->rect();
     const ListTable& list = m_parts.first();
-    for (int r = 0; r < m_partsTable->rowCount() && r < m_partRows.size(); ++r) {
-      const QJsonObject& row = m_partRows.at(r);
+    for (int r = 0; r < m_partsTable->rowCount(); ++r) {
+      const int listed = listedRow(r);
+      if (listed < 0) {
+        continue;
+      }
+      const QJsonObject& row = m_partRows.at(listed);
       const QString name = text(row, "designation").isEmpty() ? text(row, "name") : text(row, "designation");
       const QString design = text(row, "design").isEmpty() ? QString() : text(row, "design") + QLatin1Char('/');
       for (int c = 0; c < m_partsTable->columnCount(); ++c) {
@@ -1215,6 +1436,30 @@ void BuildListsDialog::logLayout() {
         const QPoint place = m_partsTable->viewport()->mapToGlobal(cell.center()) - origin;
         lines << QStringLiteral("Build BOM cell %1%2 %3 at %4,%5")
                      .arg(design, name, list.columns.value(c))
+                     .arg(place.x())
+                     .arg(place.y());
+      }
+    }
+  }
+  // The headers' names, where a click sorts, and their filter buttons
+  // (mitcad#4627); those in sight only.
+  if (!m_parts.isEmpty() && m_partsHeader != nullptr) {
+    const ListTable& list = m_parts.first();
+    const int width = m_partsHeader->viewport()->width();
+    const int middle = m_partsHeader->viewport()->height() / 2;
+    for (int c = 0; c < m_partsHeader->count() && c < list.columns.size(); ++c) {
+      const int left = m_partsHeader->sectionViewportPosition(c);
+      const QRect button = m_partsHeader->filterRect(c);
+      const int right = button.isEmpty() ? left + m_partsHeader->sectionSize(c) : button.left();
+      const int name = (left + right) / 2;
+      if (name >= 0 && name < width) {
+        const QPoint place = m_partsHeader->viewport()->mapToGlobal(QPoint(name, middle)) - origin;
+        lines << QStringLiteral("Build BOM header %1 at %2,%3").arg(list.columns.value(c)).arg(place.x()).arg(place.y());
+      }
+      if (!button.isEmpty() && button.center().x() >= 0 && button.center().x() < width) {
+        const QPoint place = m_partsHeader->viewport()->mapToGlobal(button.center()) - origin;
+        lines << QStringLiteral("Build BOM filter button %1 at %2,%3")
+                     .arg(list.columns.value(c))
                      .arg(place.x())
                      .arg(place.y());
       }
@@ -1249,9 +1494,214 @@ QVector<ListTable> BuildListsDialog::shownTables() const {
     tables.append(none);
     return tables;
   }
-  default:
-    return m_parts + m_welds;
+  default: {
+    // The Bill of Materials as shown: its rows sorted and filtered
+    // (mitcad#4627); the welds' table as it is.
+    QVector<ListTable> tables;
+    for (int i = 0; i < m_parts.size(); ++i) {
+      tables.append(i == 0 ? shownBomTable(m_parts.at(i), m_shown) : m_parts.at(i));
+    }
+    return tables + m_welds;
   }
+  }
+}
+
+int BuildListsDialog::listedRow(int shownRow) const {
+  const int listed = m_shown.rows.value(shownRow, -1);
+  return listed >= 0 && listed < m_partRows.size() ? listed : -1;
+}
+
+QVector<BomColumnKind> BuildListsDialog::partKinds() const {
+  QVector<BomColumnKind> kinds;
+  if (m_parts.isEmpty()) {
+    return kinds;
+  }
+  // Quantity and Mass are typed numbers, Item numbers are dotted; the rest,
+  // property columns too, are text.
+  const QString mass = massHeader(listMassUnit(m_units), QT_TRANSLATE_NOOP("QObject", "Mass (kg)"),
+                                  QT_TRANSLATE_NOOP("QObject", "Mass (%1)"));
+  for (const QString& heading : m_parts.first().columns) {
+    if (heading == QObject::tr("Quantity") || heading == mass) {
+      kinds.append(BomColumnKind::Number);
+    } else if (heading == QObject::tr("Item")) {
+      kinds.append(BomColumnKind::Outline);
+    } else {
+      kinds.append(BomColumnKind::Text);
+    }
+  }
+  return kinds;
+}
+
+void BuildListsDialog::showParts(bool fit) {
+  if (m_parts.isEmpty() || m_partsTable == nullptr) {
+    return;
+  }
+  const ListTable& list = m_parts.first();
+  // A sort or a filter of a column that is no longer listed goes with it.
+  int sortColumn = m_sortHeading.isEmpty() ? -1 : static_cast<int>(list.columns.indexOf(m_sortHeading));
+  if (sortColumn < 0) {
+    m_sortHeading.clear();
+    m_sortOrder = BomOrder::None;
+  }
+  for (auto it = m_filters.begin(); it != m_filters.end();) {
+    it = list.columns.contains(it.key()) && !it.value().trimmed().isEmpty() ? std::next(it) : m_filters.erase(it);
+  }
+  QStringList filters;
+  QVector<bool> filtered;
+  for (const QString& heading : list.columns) {
+    filters << m_filters.value(heading);
+    filtered << m_filters.contains(heading);
+  }
+  // The Structured view sorts and filters within each parent.
+  const bool structured = m_view->currentData().toString() == QStringLiteral("structured");
+  QVector<int> levels;
+  for (const QJsonObject& row : std::as_const(m_partRows)) {
+    levels << (structured ? std::max(1, row.value(QStringLiteral("level")).toInt(1)) : 1);
+  }
+  m_shown = presentBomRows(list.rows, levels, partKinds(), sortColumn, m_sortOrder, filters);
+  {
+    const bool blocked = m_partsTable->blockSignals(true);
+    fill(m_partsTable, shownBomTable(list, m_shown), fit);
+    // A parent shown only for a row under it that matches, in gray.
+    const QColor context = m_partsTable->palette().color(QPalette::PlaceholderText);
+    for (int r = 0; r < m_shown.rows.size(); ++r) {
+      if (!m_shown.context.value(r)) {
+        continue;
+      }
+      for (int c = 0; c < m_partsTable->columnCount(); ++c) {
+        if (QTableWidgetItem* item = m_partsTable->item(r, c); item != nullptr) {
+          item->setForeground(context);
+          const QString why = tr("Shown for the rows under it that match the filters");
+          item->setToolTip(item->toolTip().isEmpty() ? why : item->toolTip() + QLatin1Char('\n') + why);
+        }
+      }
+    }
+    // The headers: the sort's indicator, each name's tooltip with its
+    // state.
+    const bool headerBlocked = m_partsHeader->blockSignals(true);
+    m_partsHeader->setSortIndicator(m_sortOrder == BomOrder::None ? -1 : sortColumn,
+                                    m_sortOrder == BomOrder::Descending ? Qt::DescendingOrder : Qt::AscendingOrder);
+    m_partsHeader->blockSignals(headerBlocked);
+    // Only the sorted column keeps room for the indicator: widen it when
+    // its name would be cut.
+    if (m_sortOrder != BomOrder::None && sortColumn >= 0 &&
+        m_partsHeader->sectionSize(sortColumn) < m_partsHeader->sectionSizeHint(sortColumn)) {
+      m_partsHeader->resizeSection(sortColumn, m_partsHeader->sectionSizeHint(sortColumn));
+    }
+    for (int c = 0; c < m_partsTable->columnCount(); ++c) {
+      if (QTableWidgetItem* heading = m_partsTable->horizontalHeaderItem(c); heading != nullptr) {
+        const BomOrder state = c == sortColumn ? m_sortOrder : BomOrder::None;
+        heading->setToolTip(state == BomOrder::Ascending    ? tr("Sorted A-Z: a click sorts Z-A")
+                            : state == BomOrder::Descending ? tr("Sorted Z-A: a click shows the list's own order")
+                                                            : tr("Not sorted: a click sorts A-Z by this column"));
+      }
+    }
+    m_partsHeader->setFiltered(filtered);
+    m_partsTable->blockSignals(blocked);
+  }
+  markEditableCells();
+  // How many rows the filters leave.
+  const bool anyFilter = !m_filters.isEmpty();
+  m_filterNote->setText(tr("Showing %1 of %n row(s)", nullptr, static_cast<int>(list.rows.size()))
+                            .arg(m_shown.rows.size()));
+  m_filterNote->setVisible(anyFilter);
+  m_clearFilters->setVisible(anyFilter);
+  // For UI tests: the sort, the filters and the rows in the order shown,
+  // each by its name (its design's first in the Project scope).
+  QStringList filterTexts;
+  for (int c = 0; c < list.columns.size(); ++c) {
+    if (!filters.at(c).isEmpty()) {
+      filterTexts << QStringLiteral("%1 = %2").arg(list.columns.at(c), filters.at(c));
+    }
+  }
+  qInfo().noquote() << QStringLiteral("Build BOM shown: %1 of %2 row(s), sort %3, filters %4")
+                           .arg(m_shown.rows.size())
+                           .arg(list.rows.size())
+                           .arg(m_sortOrder == BomOrder::None ? QStringLiteral("none")
+                                                              : QStringLiteral("%1 %2").arg(
+                                                                    m_sortHeading, m_sortOrder == BomOrder::Ascending
+                                                                                       ? QStringLiteral("A-Z")
+                                                                                       : QStringLiteral("Z-A")),
+                                filterTexts.isEmpty() ? QStringLiteral("none") : filterTexts.join(QStringLiteral("; ")));
+  QStringList names;
+  for (int r = 0; r < m_shown.rows.size(); ++r) {
+    const QJsonObject row = m_partRows.value(listedRow(r));
+    const QString name = text(row, "designation").isEmpty() ? text(row, "name") : text(row, "designation");
+    const QString design = text(row, "design").isEmpty() ? QString() : text(row, "design") + QLatin1Char('/');
+    names << (m_shown.context.value(r) ? QStringLiteral("(%1%2)").arg(design, name) : design + name);
+  }
+  qInfo().noquote() << QStringLiteral("Build BOM order: %1").arg(names.join(QStringLiteral(", ")));
+  QTimer::singleShot(0, this, &BuildListsDialog::logLayout);
+}
+
+void BuildListsDialog::sortClicked(int column) {
+  if (m_parts.isEmpty()) {
+    return;
+  }
+  const QString heading = m_parts.first().columns.value(column);
+  if (heading.isEmpty()) {
+    return;
+  }
+  // Not sorted, A-Z, Z-A, and back; another column starts at A-Z.
+  m_sortOrder = heading == m_sortHeading ? nextBomOrder(m_sortOrder) : BomOrder::Ascending;
+  m_sortHeading = m_sortOrder == BomOrder::None ? QString() : heading;
+  showParts();
+}
+
+void BuildListsDialog::openFilter(int column) {
+  if (m_parts.isEmpty() || column < 0 || column >= m_parts.first().columns.size()) {
+    return;
+  }
+  if (m_filterPopup == nullptr) {
+    // A field under the header that filters while it is typed in; Enter or
+    // Esc closes it, the filter stays.
+    m_filterPopup = new QFrame(this, Qt::Popup);
+    m_filterPopup->setObjectName(QStringLiteral("buildPartsFilterPopup"));
+    m_filterPopup->setFrameShape(QFrame::StyledPanel);
+    auto* popupLayout = new QHBoxLayout(m_filterPopup);
+    popupLayout->setContentsMargins(4, 4, 4, 4);
+    m_filterField = new QLineEdit;
+    m_filterField->setObjectName(QStringLiteral("buildPartsFilter"));
+    m_filterField->setClearButtonEnabled(true);
+    m_filterField->setToolTip(tr("Shows the rows with this text in the column; * and ? are wildcards"));
+    popupLayout->addWidget(m_filterField);
+    connect(m_filterField, &QLineEdit::returnPressed, m_filterPopup, &QWidget::close);
+    connect(m_filterField, &QLineEdit::textChanged, this, [this](const QString& typed) {
+      if (m_filterHeading.isEmpty()) {
+        return;
+      }
+      if (typed.trimmed().isEmpty()) {
+        m_filters.remove(m_filterHeading);
+      } else {
+        m_filters.insert(m_filterHeading, typed);
+      }
+      showParts();
+    });
+  }
+  m_filterHeading = m_parts.first().columns.at(column);
+  {
+    const QSignalBlocker blocker(m_filterField);
+    m_filterField->setText(m_filters.value(m_filterHeading));
+  }
+  m_filterField->setPlaceholderText(tr("Filter %1").arg(m_filterHeading));
+  m_filterField->selectAll();
+  // Under the column's header, at least as wide as the field needs.
+  const int left = std::max(0, m_partsHeader->sectionViewportPosition(column));
+  const QPoint below = m_partsHeader->viewport()->mapToGlobal(QPoint(left, m_partsHeader->viewport()->height()));
+  m_filterPopup->resize(std::max(m_partsHeader->sectionSize(column), 240), m_filterPopup->sizeHint().height());
+  m_filterPopup->move(below);
+  m_filterPopup->show();
+  m_filterField->setFocus(Qt::PopupFocusReason);
+  qInfo().noquote() << QStringLiteral("Build BOM filter opened: %1").arg(m_filterHeading);
+}
+
+void BuildListsDialog::clearFilters() {
+  m_filters.clear();
+  if (m_filterPopup != nullptr) {
+    m_filterPopup->close();
+  }
+  qInfo().noquote() << QStringLiteral("Build BOM filters cleared");
+  showParts();
 }
 
 QString BuildListsDialog::shownTitle() const {

@@ -17,7 +17,7 @@ fn block(doc: &mut Document<MockKernel>, centre: [f64; 2], width: f64, height: f
     BodyUid::new(uid, 0)
 }
 
-fn block_def(centre: [f64; 2], width: f64, height: f64) -> FeatureDef<ValueInput> {
+pub(crate) fn block_def(centre: [f64; 2], width: f64, height: f64) -> FeatureDef<ValueInput> {
     def(json!({
         "type": "box", "plane": "xy", "corner": centre.map(|v| v - width / 2.0),
         "length": width, "width": width, "height": height, "operation": "new_body",
@@ -32,7 +32,7 @@ fn pocket_kernel() -> MockKernel {
     kernel
 }
 
-fn sample() -> (Document<MockKernel>, Value, BodyUid, BodyUid, OccurrenceUid) {
+pub(crate) fn sample() -> (Document<MockKernel>, Value, BodyUid, BodyUid, OccurrenceUid) {
     let kernel = pocket_kernel();
     kernel.insertion_axis_incomplete.set(true);
     let mut doc = Document::new(kernel);

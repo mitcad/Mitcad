@@ -607,41 +607,56 @@ pub(crate) fn developed_cut<K: Kernel>(
     })
 }
 
-/// The cut profiles in the chart coordinates of the fixed panel. Each
-/// sketch lies on that panel's front or back surface (with the bends
-/// developed the panel does not move, so its input chart serves).
-fn sketch_tools<K: Kernel>(
+/// The cut's profiles, each sketch's regions once in its own coordinates
+/// with the sketch's frame.
+fn sketch_regions<K: Kernel>(
     d: &SheetCutDef<f64>,
-    stationary: PanelId,
     ctx: &mut EvalContext<'_, K>,
-    state: &SheetState,
-    thickness: f64,
-) -> Result<Vec<MaterialRegion>, String> {
-    let fixed = SheetDomainRef::Panel(stationary);
-    let (frame, parity) = plane(chart(state, stationary)?)?;
-    let mut tools = Vec::new();
+) -> Result<Vec<(SketchFrame, Vec<MaterialRegion>)>, String> {
     let mut sketches: Vec<FeatureUid> = d.profiles.iter().map(|p| p.sketch).collect();
     sketches.sort();
     sketches.dedup();
+    let mut found = Vec::new();
     for sketch_uid in sketches {
         // Another component's sketch through its link (mitcad#3553).
         let link = crate::features::extrude::sketch_link(&d.profiles, sketch_uid);
         let sketch = ctx.linked_sketch(sketch_uid, link)?;
-        let Some(to_chart) = sketch_surface_map(sketch.frame, frame, parity, thickness) else {
-            return Err(format!(
-                "the cut sketch {sketch_uid} is not on a surface of the developed {}",
-                domain_label(fixed)
-            ));
-        };
         // A changed sketch keeps resolving the regions as extrusions do
         // (all pieces of a split one, with a warning; mitcad#407; a stored
         // piece inside an area found whole left out, mitcad#4410), so a
         // dimension edit that changes adjacency keeps the cut.
         let mine = d.profiles.iter().filter(|p| p.sketch == sketch_uid);
+        let mut regions = Vec::new();
         for region in found_profiles_of(ctx, &sketch, sketch_uid, mine)? {
-            let material = MaterialRegion::from_legacy(&sheet_region(sketch_uid, &region))?;
-            tools.extend(mapped_regions(&[material], to_chart));
+            regions.push(MaterialRegion::from_legacy(&sheet_region(
+                sketch_uid, &region,
+            ))?);
         }
+        found.push((sketch.frame, regions));
+    }
+    Ok(found)
+}
+
+/// The cut profiles in the chart coordinates of the fixed panel. Each
+/// sketch lies on that panel or in a plane parallel to it, at any offset
+/// (mitcad#4772): its profiles are projected along the panel's normal (with
+/// the bends developed the panel does not move, so its input chart serves).
+fn sketch_tools(
+    sketches: &[(SketchFrame, Vec<MaterialRegion>)],
+    stationary: PanelId,
+    state: &SheetState,
+) -> Result<Vec<MaterialRegion>, String> {
+    let (frame, _) = plane(chart(state, stationary)?)?;
+    let mut tools = Vec::new();
+    for (sketch, regions) in sketches {
+        let Some(to_chart) = sketch_parallel_map(*sketch, frame) else {
+            return Err(
+                "the cut's sketch is not parallel to the face it cuts: draw it on that \
+                        face or on a plane parallel to it"
+                    .into(),
+            );
+        };
+        tools.extend(mapped_regions(regions, to_chart));
     }
     Ok(tools)
 }
@@ -653,20 +668,74 @@ pub(super) fn sketch_surface_map(
     parity: MaterialParity,
     thickness: f64,
 ) -> Option<Isometry2> {
-    let normal = panel.normal();
-    let origin = sub(sketch.origin, panel.origin);
-    let offset = dot(origin, normal) * parity.sign();
-    if dot(sketch.normal(), normal).abs() < 1.0 - 1e-9
-        || (offset.abs() > 1e-6 && (offset - thickness).abs() > 1e-6)
-    {
+    let offset = dot(sub(sketch.origin, panel.origin), panel.normal()) * parity.sign();
+    if offset.abs() > 1e-6 && (offset - thickness).abs() > 1e-6 {
         return None;
     }
+    sketch_parallel_map(sketch, panel)
+}
+
+/// Maps a sketch on a panel's plane or on any plane parallel to it, in
+/// front of the panel, behind it or between its surfaces (mitcad#4772),
+/// into the panel's chart: its points projected along the panel's normal.
+/// None when the sketch is not parallel to the panel.
+pub(super) fn sketch_parallel_map(sketch: SketchFrame, panel: SketchFrame) -> Option<Isometry2> {
+    if dot(sketch.normal(), panel.normal()).abs() < 1.0 - 1e-9 {
+        return None;
+    }
+    let origin = sub(sketch.origin, panel.origin);
     let uv = |v| [dot(v, panel.x_axis), dot(v, panel.y_axis)];
     Some(Isometry2 {
         origin: uv(origin),
         x_axis: uv(sketch.x_axis),
         y_axis: uv(sketch.y_axis),
     })
+}
+
+/// The bends of `open` each fixed panel of a cut with two faces develops
+/// (mitcad#4772): each bend goes with the panel nearer to it through the
+/// sheet's `seams` (counted in material domains crossed), with the first
+/// on a tie or where neither reaches it. A channel's two flanges each take
+/// the bend that joins it to the web.
+pub(super) fn bends_by_panel(
+    seams: &[(SheetDomainRef, SheetDomainRef)],
+    first: PanelId,
+    second: PanelId,
+    open: &[BendId],
+) -> (Vec<BendId>, Vec<BendId>) {
+    let steps = |from: PanelId| -> BTreeMap<SheetDomainRef, usize> {
+        let start = SheetDomainRef::Panel(from);
+        let mut seen = BTreeMap::from([(start, 0usize)]);
+        let mut queue = std::collections::VecDeque::from([start]);
+        while let Some(at) = queue.pop_front() {
+            let next_step = seen[&at] + 1;
+            for (a, b) in seams {
+                let next = if *a == at {
+                    *b
+                } else if *b == at {
+                    *a
+                } else {
+                    continue;
+                };
+                if let std::collections::btree_map::Entry::Vacant(e) = seen.entry(next) {
+                    e.insert(next_step);
+                    queue.push_back(next);
+                }
+            }
+        }
+        seen
+    };
+    let (from_first, from_second) = (steps(first), steps(second));
+    let mut sides = (Vec::new(), Vec::new());
+    for bend in open {
+        let domain = SheetDomainRef::Bend(*bend);
+        match (from_first.get(&domain), from_second.get(&domain)) {
+            (None, Some(_)) => sides.1.push(*bend),
+            (Some(a), Some(b)) if b < a => sides.1.push(*bend),
+            _ => sides.0.push(*bend),
+        }
+    }
+    sides
 }
 
 /// A simple hole through a sheet as a cut of its material domain
@@ -763,20 +832,61 @@ pub(crate) fn cut<K: Kernel>(
     let stationary = d
         .stationary
         .ok_or("a developed sheet cut names its stationary panel")?;
-    let tools = sketch_tools(d, stationary, ctx, &state, rules.thickness)?;
+    // A second face (mitcad#4772): the same profiles projected onto it, each
+    // face developed with the bends nearer to it.
+    let (first_bends, second_bends) = match d.second_stationary {
+        Some(second) => {
+            let (a, b) = (chart(&state, stationary)?, chart(&state, second)?);
+            if planar_map(&a.embedding, &b.embedding).is_ok() {
+                return Err(
+                    "the sheet cut's two faces lie in one plane: one of them cuts both".into(),
+                );
+            }
+            let seams: Vec<_> = state
+                .joins
+                .iter()
+                .map(|p| (p.first.boundary.domain, p.second.boundary.domain))
+                .collect();
+            bends_by_panel(&seams, stationary, second, &d.open_bends)
+        }
+        None => (d.open_bends.clone(), Vec::new()),
+    };
+    let sketches = sketch_regions(d, ctx)?;
+    let tools = sketch_tools(&sketches, stationary, &state)?;
     let outcome = developed_cut(
         ctx,
         &state,
         rules.thickness,
         stationary,
-        &d.open_bends,
+        &first_bends,
         &tools,
         "the cut",
     )?;
-    if !outcome.used_tools {
-        ctx.warn("the cut profiles do not reach the sheet material");
+    let mut next = outcome.state;
+    let mut reached = vec![outcome.used_tools];
+    if let Some(second) = d.second_stationary {
+        if chart(&next, second).is_err() {
+            return Err("the cut on its first face takes away its second face whole".into());
+        }
+        let tools = sketch_tools(&sketches, second, &next)?;
+        let outcome = developed_cut(
+            ctx,
+            &next,
+            rules.thickness,
+            second,
+            &second_bends,
+            &tools,
+            "the cut",
+        )?;
+        next = outcome.state;
+        reached.push(outcome.used_tools);
     }
-    publish_pieces(ctx, outcome.state, &rules, None)
+    if reached.iter().all(|r| !r) {
+        ctx.warn("the cut profiles do not reach the sheet material");
+    } else if reached.iter().any(|r| !r) {
+        ctx.warn("the cut profiles do not reach the material of one of its two faces");
+    }
+    publish_pieces(ctx, next, &rules, None)
 }
 
 /// A straight sheet cut (mitcad#242): the profiles swept along the
@@ -909,37 +1019,24 @@ pub(crate) fn straight_cut_on<K: Kernel>(
         read(ctx, body)?
     };
     let current = ctx.body(body)?;
-    let end = match extent {
-        Some(SheetCutExtent::Distance { distance }) => {
-            if !distance.is_finite() || *distance <= TOLERANCE {
-                return Err("a straight sheet cut's distance must be positive".into());
-            }
-            *distance
-        }
-        Some(SheetCutExtent::ThroughAll) => {
-            let bounds = ctx
-                .kernel
+    let bounds = match extent {
+        Some(SheetCutExtent::ThroughAll | SheetCutExtent::Symmetric) => Some(
+            ctx.kernel
                 .bounding_box(&current)
                 .map_err(|e| e.to_string())?
-                .ok_or("the sheet has no extent")?;
-            let reach = bounds
-                .corners()
-                .map(|c| dot(sub(c, frame.origin), direction))
-                .fold(f64::NEG_INFINITY, f64::max);
-            if reach <= 0.0 {
-                return Err("the sheet lies behind the straight cut's sketch".into());
-            }
-            reach * 1.25 + 1.0
-        }
-        None => return Err("a straight sheet cut needs an extent".into()),
+                .ok_or("the sheet has no extent")?,
+        ),
+        _ => None,
     };
+    let (start, end) = straight_range(extent, bounds.as_ref(), frame.origin, direction)?
+        .ok_or("the sheet lies behind the straight cut's sketch")?;
     let mut overlay = SheetOverlay {
         feature: ctx.uid,
         kind: SheetOverlayKind::Straight {
             frame,
             profiles,
             direction,
-            start: 0.0,
+            start,
             end,
         },
         removed: 0.0,
@@ -1018,7 +1115,6 @@ pub(crate) fn straight_cuts_at_once<K: Kernel>(
     )>,
     extent: Option<&crate::features::sheet_cut::SheetCutExtent<f64>>,
 ) -> Result<Option<(K::Shape, SheetState, Vec<usize>)>, String> {
-    use crate::features::sheet_cut::SheetCutExtent;
     let (state, rules) = read(ctx, body)?;
     let current = ctx.body(body)?;
     let bounds = ctx
@@ -1051,30 +1147,20 @@ pub(crate) fn straight_cuts_at_once<K: Kernel>(
     let mut tools = Vec::new();
     let mut left = Vec::new();
     for (index, (frame, profiles, direction)) in cuts.into_iter().enumerate() {
-        let end = match extent {
-            Some(SheetCutExtent::Distance { distance }) => *distance,
-            Some(SheetCutExtent::ThroughAll) => {
-                let reach = bounds
-                    .corners()
-                    .map(|c| dot(sub(c, frame.origin), direction))
-                    .fold(f64::NEG_INFINITY, f64::max);
-                if reach <= 0.0 {
-                    return Ok(None);
-                }
-                reach * 1.25 + 1.0
-            }
-            None => return Err("a straight sheet cut needs an extent".into()),
+        // Each copy's sweep by the rule a cut alone takes
+        // ([`straight_range`]), so that the copies cut at once and one by
+        // one agree.
+        let Some((start, end)) = straight_range(extent, Some(&bounds), frame.origin, direction)?
+        else {
+            return Ok(None);
         };
-        if !end.is_finite() || end <= TOLERANCE {
-            return Err("a straight sheet cut's distance must be positive".into());
-        }
         let overlay = SheetOverlay {
             feature: ctx.uid,
             kind: SheetOverlayKind::Straight {
                 frame,
                 profiles,
                 direction,
-                start: 0.0,
+                start,
                 end,
             },
             removed: 0.0,
@@ -1120,6 +1206,64 @@ pub(crate) fn straight_cuts_at_once<K: Kernel>(
     };
     next.shape_generation.clear();
     Ok(Some((result, next, left)))
+}
+
+/// Where a straight cut's sweep along `direction` (a unit vector) starts
+/// and ends, measured from the sketch's plane through `origin`, on a sheet
+/// whose box is `bounds` (needed by All and Symmetric): one signed rule for
+/// a cut alone, its overlay and the copies a pattern or mirror makes, one
+/// by one or at once.
+/// - Distance: from the plane to the distance (positive).
+/// - All: from the plane to past the sheet's farthest point ahead of it (a
+///   quarter more and 1 mm); None when the whole sheet lies behind it.
+/// - Symmetric (mitcad#4697): the same both ways, from past the farthest
+///   point behind the plane to past the farthest ahead, each end at least
+///   1 mm off the plane, so that a sketch between two walls, centred or
+///   not, cuts both.
+pub(crate) fn straight_range(
+    extent: Option<&crate::features::sheet_cut::SheetCutExtent<f64>>,
+    bounds: Option<&crate::kernel::BoundingBox>,
+    origin: [f64; 3],
+    direction: [f64; 3],
+) -> Result<Option<(f64, f64)>, String> {
+    use crate::features::sheet_cut::SheetCutExtent;
+    // The sheet's box projected on the direction: its nearest and
+    // farthest reach from the plane.
+    let reach = |bounds: Option<&crate::kernel::BoundingBox>| -> Result<(f64, f64), String> {
+        let bounds = bounds.ok_or("the sheet has no extent")?;
+        Ok(bounds
+            .corners()
+            .map(|c| dot(sub(c, origin), direction))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), d| {
+                (lo.min(d), hi.max(d))
+            }))
+    };
+    match extent {
+        Some(SheetCutExtent::Distance { distance }) => {
+            if !distance.is_finite() || *distance <= TOLERANCE {
+                return Err("a straight sheet cut's distance must be positive".into());
+            }
+            Ok(Some((0.0, *distance)))
+        }
+        Some(SheetCutExtent::ThroughAll) => {
+            let (_, ahead) = reach(bounds)?;
+            if ahead <= 0.0 {
+                return Ok(None);
+            }
+            Ok(Some((0.0, ahead * 1.25 + 1.0)))
+        }
+        Some(SheetCutExtent::Symmetric) => {
+            let (behind, ahead) = reach(bounds)?;
+            if !behind.is_finite() || !ahead.is_finite() {
+                return Err("the sheet has no extent".into());
+            }
+            Ok(Some((
+                behind.min(0.0) * 1.25 - 1.0,
+                ahead.max(0.0) * 1.25 + 1.0,
+            )))
+        }
+        None => Err("a straight sheet cut needs an extent".into()),
+    }
 }
 
 /// Whether the segment `a`-`b` meets the box `min`-`max` (slabs).
@@ -1334,3 +1478,11 @@ pub(crate) fn with_overlays<K: Kernel>(
     }
     Ok(shape)
 }
+
+#[cfg(test)]
+#[path = "straight_range_4697_tests.rs"]
+mod straight_range_tests;
+
+#[cfg(test)]
+#[path = "cut_parallel_4772_tests.rs"]
+mod parallel_tests;

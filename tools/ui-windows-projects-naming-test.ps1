@@ -15,9 +15,13 @@
 #      with the message below the row and no sheet, and a free name then
 #      makes the design; with the Projects card collapsed, New Design
 #      expands it, the editor has the focus, a name and Enter make that
-#      design, and the card collapses again.
+#      design, and the card collapses again. From the Start page
+#      (mitcad#4613): a canceled preset keeps the page; New Design leaves
+#      it before the name is asked, the editor is in sight, Esc collapses
+#      the card again, and a typed name makes Bracket.
 #   2. Docked: the hidden dock is shown for New Design, the proposed name
-#      is taken with Enter, and the dock is hidden again.
+#      is taken with Enter, and the dock is hidden again; from the Start
+#      page the dock comes back as it was (hidden or shown) around the name.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-projects-naming-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -127,10 +131,10 @@ function Run-Script([string]$Name, [string]$Script, [string]$Chrome) {
 Write-Host '--- 1. Floating: the proposals, a refused name, the collapsed card'
 Run-Script 'naming-floating' 'projects-naming.mitcad-ui' 'floating'
 if (-not $script:Written) { Ui-Fail 'Design4.mitcad was not written' }
-foreach ($name in 'Plate', 'Gear') {
+foreach ($name in 'Plate', 'Gear', 'Bracket') {
   if (-not (Test-Path (Join-Path $shop "$name.mitcad"))) { Ui-Fail "$name.mitcad is not in the project" }
 }
-Write-Host 'ok   Plate and Gear made'
+Write-Host 'ok   Plate, Gear and Bracket made'
 
 Write-Host '--- 2. Docked: the hidden dock shown for the name and hidden again'
 Run-Script 'naming-docked' 'projects-naming-docked.mitcad-ui' 'docked'

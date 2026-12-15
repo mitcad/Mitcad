@@ -47,6 +47,8 @@ foreach ($chrome in @('floating', 'docked')) {
     "${chrome}: pan, orbit and zoom by pointer moves with every button up (mitcad#2784)"
   Ui-ExpectLog 'Pointer move navigation: Alt released after an Alt gesture opened no menu' `
     "${chrome}: Alt used by a pointer move opens no menu, Alt alone and Alt+F open theirs (mitcad#2985)"
+  Ui-ExpectLog 'Pointer move navigation in a sketch tool: Alt or Shift moved nothing; Alt chosen: Shift panned' `
+    "${chrome}: the key left free by Pause alignment hints with navigates while a sketch tool runs (mitcad#4771)"
   Ui-ExpectLog 'Three-finger navigation: unassigned it left the camera; bound to Orbit it orbited' `
     "${chrome}: a three-finger slide orbits only where its row says so (mitcad#3398)"
   Ui-ExpectLog 'Touchpad three-finger navigation: decoded reports orbited with Orbit bound' `

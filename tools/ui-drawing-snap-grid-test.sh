@@ -15,6 +15,11 @@
 #     with it;
 #   - the view and an annotation selected and dragged together: moved by
 #     the view's snap, whole steps of the grid;
+#   - the Drawing settings' Grid (mitcad#4703): 0.5, 2.5 and 0.25 mm typed
+#     with Enter set the drawing's grid to each and the field shows them;
+#     the view dragged with the 0.25 mm step lands on a 0.25 mm point;
+#     10 mm picked from the list; 0.05, 200 and abc refused with the error
+#     border, no grid edit sent, the step kept at 10 mm;
 #   - Snap to Grid switched off from the ribbon again: the grid hidden, a
 #     drag where it is dropped.
 #
@@ -102,12 +107,77 @@ view_moved_to() {
   grep -o "Drawing view 1 moved to [-0-9.]*,[-0-9.]*" "$UI_LOG" | tail -1 | awk '{ split($NF, p, ","); print p[1], p[2] }'
 }
 
-# on_grid x y what: both multiples of 5 mm (to the log's 0.01), or fail.
+# on_grid x y what [step]: both multiples of the step (5 mm unless given;
+# to the log's 0.01), or fail.
 on_grid() {
-  awk -v x="$1" -v y="$2" 'BEGIN {
-    dx = x / 5 - int(x / 5 + (x < 0 ? -0.5 : 0.5)); dy = y / 5 - int(y / 5 + (y < 0 ? -0.5 : 0.5))
-    exit !(dx * dx < 1e-5 && dy * dy < 1e-5) }' || ui_fail "$3: $1,$2 is not on the 5 mm grid"
+  local step=${4:-5}
+  awk -v x="$1" -v y="$2" -v s="$step" 'BEGIN {
+    dx = x / s - int(x / s + (x < 0 ? -0.5 : 0.5)); dy = y / s - int(y / s + (y < 0 ? -0.5 : 0.5))
+    exit !(dx * dx < 1e-5 && dy * dy < 1e-5) }' || ui_fail "$3: $1,$2 is not on the $step mm grid"
   echo "ok   $3: $1,$2"
+}
+
+# panel_settled: no new drawing line for a while (the panel laid out and
+# its places logged).
+panel_settled() {
+  local before after
+  for _ in $(seq 1 20); do
+    before=$(grep -c "^Drawing " "$UI_LOG")
+    ui_sync
+    sleep 0.3
+    after=$(grep -c "^Drawing " "$UI_LOG")
+    [ "$before" = "$after" ] && return 0
+  done
+  ui_fail "the panel's places did not settle"
+}
+
+# reveal name: the panel's field in sight on its page: the wheel over the
+# page's scroll bar scrolls it down, or up once the page is at its end.
+reveal() {
+  local last page bar button=5 height inSight scrolled
+  for _ in $(seq 1 40); do
+    panel_settled
+    last=$(grep -E "^Drawing panel $1 (at -?[0-9]+,-?[0-9]+|out of sight)$" "$UI_LOG" | tail -1)
+    [ -n "$last" ] || ui_fail "the panel logged no place of $1"
+    [[ $last == *" out of sight" ]] || return 0
+    page=$(grep -E "^Drawing panel page height " "$UI_LOG" | tail -1)
+    [[ $page =~ height\ ([0-9]+),\ in\ sight\ ([0-9]+),\ scrolled\ ([0-9]+)$ ]] ||
+      ui_fail "the panel's page was not logged"
+    height=${BASH_REMATCH[1]} inSight=${BASH_REMATCH[2]} scrolled=${BASH_REMATCH[3]}
+    [ "$scrolled" -ge $((height - inSight)) ] && button=4
+    bar=$(grep -E "^Drawing panel page bar at [0-9]+,[0-9]+$" "$UI_LOG" | tail -1)
+    [[ $bar =~ \ at\ ([0-9]+),([0-9]+)$ ]] || ui_fail "$1 is out of sight and the panel's page has no scroll bar"
+    xdotool mousemove $((X + BASH_REMATCH[1] * UI_SCALE)) $((Y + BASH_REMATCH[2] * UI_SCALE)) sleep 0.08 \
+      click "$button"
+  done
+  ui_fail "$1 did not come into sight on the panel's page"
+}
+
+# grid_text_click: a click on the Drawing settings' Grid field's text box
+# (mitcad#4703), brought into sight first; not the combo's middle, which in
+# the narrow panel is its arrow and opens the list.
+grid_text_click() {
+  reveal drawingDefaultGrid
+  panel_settled
+  ui_click_logged "Drawing panel drawingDefaultGrid text"
+}
+
+# grid_typed text: the Grid field's text clicked, all of it replaced by the
+# text and sent with Enter.
+grid_typed() {
+  grid_text_click
+  ui_sync
+  ui_key ctrl+a
+  xdotool type --delay 40 -- "$1"
+  ui_key Return
+  ui_sync
+}
+
+# no_grid_edit why: no edit of the drawing's grid sent since the mark.
+no_grid_edit() {
+  grep -q '"grid":' <(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Drawing command: ") &&
+    ui_fail "$1: the drawing's grid was edited"
+  echo "ok   $1"
 }
 
 ui_start_display
@@ -234,6 +304,59 @@ on_grid "$DX" "$DY" "the selection's move"
 ui_mark
 ui_step "the view alone"                   ui_click_logged "Drawing view 1"
 ui_expect_new "Drawing view 1 selected" "the view selected alone"
+
+echo "--- Grid typed in Drawing settings (mitcad#4703): 0.5, 2.5 and 0.25 mm"
+ui_mark
+ui_step "nothing selected (Esc)"           ui_key Escape
+ui_expect_new "Drawing selection cleared" "the sheet's panel with Drawing settings"
+for STEP in 0.5 2.5 0.25; do
+  ui_mark
+  ui_step "Grid: type $STEP, Enter"        grid_typed "$STEP"
+  ui_expect_new "\"grid\":$STEP" "the drawing's grid set to $STEP mm"
+  ui_expect_new "Drawing grid shown: $STEP mm" "the sheet's grid at $STEP mm"
+  ui_expect_new "; Grid=$STEP" "the field shows $STEP mm"
+  no_refusal
+done
+
+echo "--- The view dragged with a 0.25 mm grid: on a 0.25 mm point"
+ui_mark
+ui_step "drag it by 13.1, -7.4"            sheet_drag_by "Drawing view 1" 13.1 -7.4
+ui_expect_new "Drawing view 1 dragged by" "the view dragged"
+ui_expect_new "Drawing view 1 moved to" "its new place logged"
+ui_expect_new "on the 0.25 mm grid" "snapped to the 0.25 mm grid"
+ui_expect_new "Drawing view 1 at" "drawn there"
+no_refusal
+read -r PX PY <<< "$(view_moved_to)"
+on_grid "$PX" "$PY" "the view's place" 0.25
+# From a 5 mm point by about 13 mm: not on the coarse grid any more.
+awk -v x="$PX" 'BEGIN { d = x / 2.5 - int(x / 2.5 + (x < 0 ? -0.5 : 0.5)); exit !(d * d > 1e-3) }' ||
+  ui_fail "the view's place $PX is on the 2.5 mm grid, not between its points"
+
+echo "--- Grid's 10 mm picked from its list"
+ui_mark
+ui_step "nothing selected (Esc)"           ui_key Escape
+ui_expect_new "Drawing selection cleared" "the sheet's panel again"
+ui_mark
+ui_step "the Grid field"                   grid_text_click
+# Its list: 1, 2, 5, 10 mm and the typed 0.25 mm, the current one; the
+# one above it is 10 mm.
+ui_step "its list (Alt+Down), 10 mm"       ui_key alt+Down
+ui_sync
+ui_key Up Return
+ui_expect_new '"grid":10' "the drawing's grid set to 10 mm"
+ui_expect_new "Drawing grid shown: 10 mm" "the sheet's grid at 10 mm"
+no_refusal
+
+echo "--- Grid steps refused: 0.05, 200, abc"
+for BAD in 0.05 200 abc; do
+  ui_mark
+  ui_step "Grid: type $BAD, Enter"         grid_typed "$BAD"
+  ui_expect_new "Drawing grid step refused: $BAD, error border shown" "$BAD refused with the error border"
+  no_grid_edit "the step stays 10 mm"
+  no_refusal
+done
+grep -q "Drawing grid shown: 10 mm" <(grep -E "^Drawing grid (shown|hidden)" "$UI_LOG" | tail -1) ||
+  ui_fail "the sheet's grid is no longer 10 mm"
 
 echo "--- Snap to Grid off, from the ribbon: a drag where it is dropped"
 ui_mark

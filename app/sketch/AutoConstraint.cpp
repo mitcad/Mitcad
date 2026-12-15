@@ -40,6 +40,13 @@ QString otherDirection(const QString& type) {
   if (type == QStringLiteral("handle_vertical")) {
     return QStringLiteral("handle_horizontal");
   }
+  // A control polygon segment (mitcad#4706).
+  if (type == QStringLiteral("segment_horizontal")) {
+    return QStringLiteral("segment_vertical");
+  }
+  if (type == QStringLiteral("segment_vertical")) {
+    return QStringLiteral("segment_horizontal");
+  }
   return {};
 }
 

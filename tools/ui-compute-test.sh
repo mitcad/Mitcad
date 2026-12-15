@@ -324,7 +324,7 @@ ui_wait_idle # the panel's first preview ends before the mark
 ui_mark
 ui_step "distance 30"                    ui_type_in "Panel Extrude input distance" "30"
 ui_expect_new "Computing preview started" "the preview computes"
-ui_choose "Panel Extrude input direction" 2 # Symmetric, while the preview computes
+ui_click_logged "Panel Extrude input direction=symmetric" # Symmetric, while the preview computes
 ui_expect_new "Computing preview cancelled after" "the newer choice cancelled the preview" 10
 ui_expect_new "Extrude: Direction = Symmetric" "Symmetric chosen"
 ui_expect_new "Preview Extrude: ok" "previewed again" 10

@@ -45,14 +45,73 @@ fn a_version_13_cube_converts() {
     assert_eq!(converted.len(), 1);
     assert!(converted[0].issues.is_empty(), "{:?}", converted[0].issues);
     assert_eq!(converted[0].body.faces.len(), 6);
-    // Read with the base schema's BODY, the same bytes go wrong.
-    let fields = |version| {
-        crate::schema::base_of_version(node::BODY, Some(version))
-            .unwrap()
-            .fields
-            .len()
-    };
-    assert_eq!(fields(1_300_243) + 4, fields(2_501_213));
+    // Its BODY is the base's, as the file's own schema has it.
+    let body = file.node(1).unwrap();
+    assert_eq!(body.type_name(), "BODY");
+    assert_eq!(
+        file.schemas[&node::BODY],
+        crate::schema::base()[&node::BODY]
+    );
+    assert_eq!(body.get("index_map"), None);
+}
+
+/// A version between 14 and 23 embeds its schema and may give a node type
+/// as the base's (the byte 255), the BODY too, which then has none of the
+/// fields the newer versions append (mitcad#4887). Read with those
+/// fields, the bytes of the node after the BODY were taken for them and
+/// the read stopped at a zero where a pointer was due ("a negative node
+/// index"): the stored body of a part saved by an older program did not
+/// come in. Now the part and the partition read to their terminators and
+/// convert.
+#[test]
+fn a_version_17_cube_with_the_base_body_converts() {
+    for partition in [false, true] {
+        let data = testdata::version_17_cube(0.01, partition);
+        let file = XtFile::parse(&data).unwrap();
+        assert_eq!(file.header.version, Some(1_700_229));
+        assert_eq!(file.header.base_schema, Some(13006));
+        assert_eq!(file.length, data.len(), "read to its terminator");
+        assert_eq!(
+            file.schemas[&node::BODY],
+            crate::schema::base()[&node::BODY]
+        );
+        let converted = bodies(&file, &Options::default());
+        assert_eq!(converted.len(), 1, "partition {partition}");
+        let b = &converted[0];
+        assert_eq!(b.kind, BodyKind::Solid);
+        assert!(b.issues.is_empty(), "{:?}", b.issues);
+        assert_eq!(b.body.faces.len(), 6);
+        assert_eq!(b.check.free_edges, 0);
+        let (lo, hi) = b.geometry_box.unwrap();
+        assert!(lo.iter().all(|&x| near(x, 0.0)), "{lo:?}");
+        assert!(hi.iter().all(|&x| near(x, 10.0)), "{hi:?}");
+    }
+    // The version is one no transmit of has been seen; 13 and 24 to 35
+    // have.
+    assert!(!crate::schema::version_checked(1_700_229));
+    assert!(crate::schema::version_checked(1_300_243));
+    assert!(crate::schema::version_checked(2_501_213));
+    assert!(crate::schema::version_checked(3_500_102));
+    assert!(!crate::schema::version_checked(3_600_000));
+}
+
+/// The newer versions append the index maps and the schema embedding map
+/// to the base's BODY (`A` after the base's last field): the test bodies'
+/// BODY is written so, and its appended fields read by name.
+#[test]
+fn a_newer_body_appends_its_fields_to_the_base_s() {
+    let data = testdata::cube(0.01, false);
+    let file = XtFile::parse(&data).unwrap();
+    assert_eq!(file.length, data.len());
+    let base = crate::schema::base()[&node::BODY].fields.len();
+    let body = &file.schemas[&node::BODY];
+    assert_eq!(body.fields.len(), base + crate::schema::BODY_APPENDED.len());
+    for (k, (name, _, _)) in crate::schema::BODY_APPENDED.iter().enumerate() {
+        assert_eq!(body.position(name), Some(base + k), "{name}");
+    }
+    let root = file.node(1).unwrap();
+    assert_eq!(root.get("index_map"), Some(&Value::Ptr(0)));
+    assert_eq!(root.get("index_map_offset"), Some(&Value::Int(0)));
 }
 
 #[test]

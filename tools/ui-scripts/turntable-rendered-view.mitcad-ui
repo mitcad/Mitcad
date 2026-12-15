@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: MIT
+# Export Turntable with "The view's visual style" while the view is
+# rendered (mitcad#4886, GitHub mitcad/Mitcad#1654), on turntable.json (a
+# block 80 x 40 x 20 about the origin), saved as turntable-rendered:
+#   1. View › Visual Style › Rendered, a frame of the render worker shown.
+#   2. Export Snapshot at twice the view (the view's aspect) keeps the
+#      rendered image; its dialog shows no & as text.
+#   3. Export Turntable, PNG frames in the proposed folder beside the
+#      design, 4 frames of 90 degrees about Z, 120 x 200 pixels (another
+#      aspect than the view's), the view's visual style: the dialog shows no
+#      & as text, the frames are rendered by the render worker through the
+#      turned camera, 30 degrees a step (before the fix every frame was the
+#      view's rendered image stretched to the frame's size).
+#   4. The Rendered view off: Export Turntable proposes the folder of step 3
+#      again (beside the design, not inside the frames' folder); saved into
+#      another folder beside it, in the view's style of the shaded view.
+#   5. A third Export Turntable proposes the folder of step 3 again: the
+#      frames' folders are siblings. Canceled.
+#   6. The Render workspace converges. An offscreen MCP image of a
+#      different aspect draws the bodies with their edges.
+#   7. A full turn in the Render workspace makes four 320 x 180 frames.
+# The harness checks the size and distinct pixels of the frames of each turn.
+# Run by tools/ui-turntable-rendered-view-test.sh.
+expect-ever 'View area'
+wait-idle 600
+command view.fit
+wait-idle
+
+# 1. The rendered view, a frame shown.
+mark
+command view.rendered
+wait-log '^Rendered view on' 60
+wait-log '^Render worker ready: ' 120
+wait-log '^Render view \d+: first frame' 300
+expect-command-checked view.rendered true
+
+# 2. Export Snapshot of the view's aspect: the rendered image stays in it.
+mark
+command view.export_snapshot
+focus-dialog '^Export Snapshot$'
+wait-log '^Snapshot dialog opened: '
+expect-ampersands-hidden
+expect-mnemonics-unique
+key ctrl+a
+type "${MITCAD_TEST_WORK}/rendered-snapshot.png"
+key Return
+wait-log '^Snapshot saved .*rendered-snapshot[.]png: [0-9]+ x [0-9]+, opaque, ' 60
+expect-no-log '^Snapshot [0-9]+ x [0-9]+: the rendered image left out'
+wait-idle
+
+# 3. The view's visual style in the rendered view: rendered frames.
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: '
+wait-log '^Turntable dialog file: .*/ui-turntable-rendered-view[.][A-Za-z0-9]+/(floating|docked)/turntable-rendered([.]mp4|-frames)$'
+expect-ampersands-hidden
+expect-mnemonics-unique
+qt-choice turntableOutput 'PNG frames'
+qt-choice turntableAnimate 'Camera Turn'
+qt-choice turntableAxis 'Z axis of the design'
+qt-choice turntableStyle "The view's visual style"
+qt-choice turntableSize 'Custom'
+wait-log '^Turntable dialog: size = custom$'
+focus-widget turntableWidth
+key ctrl+a
+type 120
+focus-widget turntableHeight
+key ctrl+a
+type 200
+focus-widget turntableAngle
+key ctrl+a
+type 90
+focus-widget turntableFrames
+key ctrl+a
+type 4
+mark
+button '^Export$' turntableExport
+wait-log '^Turntable dialog: frames, 4 frames of 90 deg about z at [0-9.]+ fps, 120 x 200, view style, video none, frames .*/ui-turntable-rendered-view[.][A-Za-z0-9]+/(floating|docked)/turntable-rendered-frames$'
+wait-log '^Turntable style: the view is rendered: the frames rendered by the render worker$'
+wait-log '^Turntable started: 4 frames of 90 deg about z through [(][-0-9., ]+[)] along [(]0[.]0000, 0[.]0000, 1[.]0000[)], step 30[.]0000 deg, 120 x 200, rendered$'
+wait-log '^Turntable render scene: [0-9]+ bodies, worker '
+wait-log '^Turntable frame 1 of 4: render job written, worker started$' 120
+wait-log '^Turntable frame 4 of 4: camera direction [(][-0-9., ]+[)], step 30[.]00 deg$' 600
+expect-no-log '^Turntable frame [0-9]+ of 4: camera direction [(][-0-9., ]+[)], step (?!-$)(?!30[.]00 deg$)'
+wait-log '^Turntable frames saved .*/turntable-rendered-frames: 4 frames, 120 x 200$' 120
+wait-log '^Turntable done: 4 frames' 60
+expect-no-log '^Snapshot [0-9]+ x [0-9]+: '
+expect-no-log '^Turntable failed'
+expect-files ${MITCAD_TEST_WORK}/turntable-rendered-frames 'frame-*.png' 4
+wait-idle
+
+# 4. The shaded view: the folder of step 3 proposed again, beside the
+# design; the frames saved beside it in the view's style.
+mark
+command view.rendered
+wait-log '^Rendered view off$' 30
+expect-command-checked view.rendered false
+wait-idle
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: frames, '
+wait-log '^Turntable dialog file: .*/ui-turntable-rendered-view[.][A-Za-z0-9]+/(floating|docked)/turntable-rendered-frames$'
+expect-no-log '^Turntable dialog file: .*-frames/'
+qt-choice turntableStyle "The view's visual style"
+focus-widget turntablePath
+key ctrl+a
+type "${MITCAD_TEST_WORK}/shaded-frames"
+mark
+button '^Export$' turntableExport
+wait-log '^Turntable dialog: frames, 4 frames of 90 deg about z at [0-9.]+ fps, 120 x 200, view style, video none, frames .*/shaded-frames$'
+wait-log '^Turntable started: 4 frames of 90 deg about z through .*, step 30[.]0000 deg, 120 x 200, view style$'
+wait-log '^Turntable frame 4 of 4: camera direction [(][-0-9., ]+[)], step 30[.]00 deg$' 120
+wait-log '^Turntable frames saved .*/shaded-frames: 4 frames, 120 x 200$' 60
+wait-log '^Turntable done: 4 frames' 60
+expect-no-log '^Turntable style: '
+expect-no-log '^Turntable failed'
+expect-files ${MITCAD_TEST_WORK}/shaded-frames 'frame-*.png' 4
+wait-idle
+
+# 5. A third export proposes the folder beside the design again.
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: frames, '
+wait-log '^Turntable dialog file: .*/ui-turntable-rendered-view[.][A-Za-z0-9]+/(floating|docked)/turntable-rendered-frames$'
+expect-no-log '^Turntable dialog file: .*-frames/'
+key Escape
+wait-idle
+
+# 6. The Render workspace has its own live rendered view. Wait for it to
+# converge before the harness takes a portrait picture through live MCP.
+window-resize 1024 820
+mark
+workspace RENDER
+wait-log '^Ribbon workspace chosen: RENDER$'
+wait-log '^Render workspace opened$'
+wait-log '^Rendered view on' 60
+wait-log '^Render view [0-9]+: first frame' 120
+wait-log '^Render live: [0-9]+ x [0-9]+, 4/4 samples$' 120
+screenshot-view '${MITCAD_TEST_WORK}/workspace-live.png'
+expect-file '${MITCAD_TEST_WORK}/workspace-offscreen.png' 90
+wait-log '^Snapshot 160 x 240: the rendered image left out [(]aspect '
+wait-log '^MCP: screenshot of the view, 160 x 240, png, '
+
+# 7. A full turn in the Render workspace, at a different aspect from the
+# live view: 4 evenly spaced views by the render worker.
+mark
+command view.export_turntable
+focus-dialog '^Export Turntable$'
+wait-log '^Turntable dialog opened: frames, '
+qt-choice turntableOutput 'PNG frames'
+qt-choice turntableAnimate 'Camera Turn'
+qt-choice turntableAxis 'Z axis of the design'
+qt-choice turntableStyle "The view's visual style"
+qt-choice turntableSize 'Custom'
+focus-widget turntablePath
+key ctrl+a
+type "${MITCAD_TEST_WORK}/render-workspace-frames"
+focus-widget turntableWidth
+key ctrl+a
+type 320
+focus-widget turntableHeight
+key ctrl+a
+type 180
+focus-widget turntableAngle
+key ctrl+a
+type 360
+focus-widget turntableFrames
+key ctrl+a
+type 4
+mark
+button '^Export$' turntableExport
+wait-log '^Turntable dialog: frames, 4 frames of 360 deg about z at [0-9.]+ fps, 320 x 180, view style, video none, frames .*/render-workspace-frames$'
+wait-log '^Turntable style: the view is rendered: the frames rendered by the render worker$'
+wait-log '^Turntable started: 4 frames of 360 deg about z through [(][-0-9., ]+[)] along [(]0[.]0000, 0[.]0000, 1[.]0000[)], step 90[.]0000 deg, 320 x 180, rendered$'
+wait-log '^Turntable frame 1 of 4: render job written, worker started$' 120
+wait-log '^Turntable frame 4 of 4: camera direction [(][-0-9., ]+[)], step 90[.]00 deg$' 120
+wait-log '^Turntable frames saved .*/render-workspace-frames: 4 frames, 320 x 180$' 60
+wait-log '^Turntable done: 4 frames' 60
+expect-no-log '^Snapshot [0-9]+ x [0-9]+: '
+expect-no-log '^Render workspace closed$'
+expect-no-log '^Turntable failed'
+expect-files ${MITCAD_TEST_WORK}/render-workspace-frames 'frame-*.png' 4
+wait-idle

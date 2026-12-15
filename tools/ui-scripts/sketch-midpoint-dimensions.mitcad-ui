@@ -1,0 +1,104 @@
+# SPDX-License-Identifier: MIT
+# Sketch Dimension from a slot's middle and its rounded ends' tips
+# (mitcad#4587), on sketch-midpoint-dimensions.json's Sketch1: a free
+# straight slot between (10, 5) and (30, 5), 6 wide, held level, its dashed
+# centre line's middle at (20, 5); a fixed point at (0, 0).
+#   1. A click at the dashed centre line's middle picks its midpoint, then
+#      the fixed point: a horizontal distance typed 25 moves the slot's
+#      middle to x = 25.
+#   2. The same from the middle (now at (25, 5)): a vertical distance typed
+#      10 moves it to y = 10.
+#   3. The right-click menu at one rounded end's tip (12, 10) offers
+#      Midpoint beside Center, Tangent Near and Tangent Far; Midpoint picks
+#      the tip, a click at the other tip (38, 10) picks that one, and the
+#      distance typed 40 sets the slot's full span: its centres 34 apart.
+#   4. The centre line clicked away from its middle is the line: its driven
+#      length is 34.00.
+#   5. The model has the dimensions with the midpoint ids; undo takes the
+#      length and the span back, redo brings the span back with its
+#      midpoints.
+# Run by tools/ui-sketch-midpoint-dimensions-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+
+# 1. The centre line's midpoint and the fixed point: horizontal, 25.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$' 10
+sketch-click 20 5
+wait-log '^Sketch Dimension prompt: pick another point or curve[.]' 10
+sketch-click 0 0
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click 10 -5
+wait-log '^Sketch value editor at' 10
+type 25
+key Return
+wait-log '^Added dimension k[0-9]+ horizontal_distance d[0-9]+ = 25( mm)?$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=horizontal_distance.a '^c[0-9]+:mid$'
+
+# 2. From the middle where it is now: vertical, 10.
+mark
+sketch-click 25 5
+wait-log '^Sketch Dimension prompt: pick another point or curve[.]' 10
+sketch-click 0 0
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click -5 2
+wait-log '^Sketch value editor at' 10
+type 10
+key Return
+wait-log '^Added dimension k[0-9]+ vertical_distance d[0-9]+ = 10( mm)?$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=vertical_distance.a '^c[0-9]+:mid$'
+
+# 3. Tip to tip: Midpoint from the menu at one tip, a click at the other.
+mark
+sketch-click 12 10 right
+wait-log '^Context menu: Midpoint [|] Center [|] Tangent Near [|] Tangent Far [|] ' 10
+popup 'Midpoint'
+wait-log '^Sketch Dimension: c[0-9]+ by its midpoint$' 10
+wait-log '^Sketch Dimension prompt: pick another point or curve[.]' 10
+sketch-click 38 10
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click 25 25
+wait-log '^Sketch value editor at' 10
+type 40
+key Return
+wait-log '^Added dimension k[0-9]+ distance d[0-9]+ = 40( mm)?$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=distance.a '^c[0-9]+:mid$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=distance.b '^c[0-9]+:mid$'
+screenshot '${MITCAD_TEST_WORK}/sketch-midpoint-dimensions.png'
+
+# 4. The centre line away from its middle: its length, driven.
+mark
+sketch-click 15 10
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click 15 25 right
+wait-log '^Context menu: ' 10
+popup 'Driven'
+wait-log '^Sketch Dimension preview: length [(]34[.]00[)]$' 10
+sketch-click 15 25
+wait-log '^Added driven dimension k[0-9]+ length = 34[.]00$' 20
+wait-idle
+
+# 5. Undo the length and the span; redo the span.
+mark
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$' 10
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=distance.a '^null$'
+command edit.redo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=distance.a '^c[0-9]+:mid$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' dimensions.type=distance.b '^c[0-9]+:mid$'
+expect-never 'TestDriver: FAIL'

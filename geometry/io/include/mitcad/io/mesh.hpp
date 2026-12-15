@@ -108,7 +108,14 @@ struct MeshOptions {
   // not), is triangulated again with a larger
   // deviation and angle inside it, in proportion to the excess, until it
   // is within (at most three times; the edges stay as they are, so a face
-  // whose boundary alone has more points keeps what it gets). The floors
+  // whose boundary alone has more points keeps what it gets). With
+  // small_circle_segments too, a face that is not a plane and whose
+  // boundary alone has more points than half of face_triangles has its
+  // curved edges (other than lines and circles) cut by their size as small
+  // circles are, and its inside alike: the deviation holds, the angle
+  // gives way (mitcad#4726: a screw's thread faces of 150 turns, 18 000
+  // boundary points each at the view's angle, were given up unshaded after
+  // the view's time for a face). The floors
   // above are an estimate from the surface's curvature and leave small
   // faces alone; a small part's B-spline faces got 56 000 triangles each at
   // the view's 0.01 mm (mitcad#1275). Planes, whose triangles are their

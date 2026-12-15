@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use super::{DocState, Document, ModelError, invalid};
 use crate::drawing::def::{Drawing, DrawingUid, Subject, SubjectBody};
 use crate::drawing::review_def::{self, Placed};
+use crate::drawing::shared::{SharedDrawing, same_drawings};
 use crate::features::OccurrencePath;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
@@ -104,6 +105,23 @@ impl DocState {
             .drawings
             .iter()
             .any(|d| named(d.datum_letters()) || named(d.frame_datums()))
+    }
+
+    /// Whether the two states are the same, their drawings compared by
+    /// pointer only, none of them read (mitcad#4828): what the undo, redo
+    /// and Recompute All paths ask. Drawings held apart with the same
+    /// content (a design read again) count as different here; [`PartialEq`]
+    /// compares their content. Both states are as they were afterwards.
+    pub(crate) fn same_with_drawings_held(&mut self, other: &mut DocState) -> bool {
+        if !same_drawings(&self.drawings, &other.drawings) {
+            return false;
+        }
+        let mine = std::mem::take(&mut self.drawings);
+        let theirs = std::mem::take(&mut other.drawings);
+        let same = *self == *other;
+        self.drawings = mine;
+        other.drawings = theirs;
+        same
     }
 
     /// Whether a component's Drawings folder has any drawing.
@@ -213,6 +231,17 @@ impl DocState {
                     {
                         pick.face = Some(mapped);
                     }
+                    // The second edge of where two edges cross
+                    // (mitcad#4626).
+                    if let Some(crossing) = &mut pick.crossing {
+                        crossing.body = body(crossing.body);
+                        if let Some(p) = &mut crossing.occurrence {
+                            *p = path(p);
+                        }
+                        if let Ok(mapped) = renamed(crossing.edge.to_string()).parse() {
+                            crossing.edge = mapped;
+                        }
+                    }
                 }
                 // The lines' styles (mitcad#1546): their bodies, occurrences
                 // and edges.
@@ -288,7 +317,7 @@ impl DocState {
             if Some(drawing.uid) == except {
                 continue;
             }
-            let mut changed = drawing.clone();
+            let mut changed = Drawing::clone(drawing);
             if changed.reletter(renamed, false) {
                 changed.check().map_err(invalid)?;
                 out.push((i, changed));
@@ -299,8 +328,9 @@ impl DocState {
 }
 
 impl<K: Kernel> Document<K> {
-    /// The drawings, in the order they were made.
-    pub fn drawings(&self) -> &[Drawing] {
+    /// The drawings, in the order they were made, each held shared
+    /// (mitcad#4731; it reads as a [`Drawing`]).
+    pub fn drawings(&self) -> &[SharedDrawing] {
         &self.state.drawings
     }
 
@@ -316,6 +346,7 @@ impl<K: Kernel> Document<K> {
             .drawings
             .iter()
             .filter(|d| d.name == text.trim())
+            .map(|d| &**d)
             .collect();
         match named.as_slice() {
             [one] => Ok(one),
@@ -335,6 +366,7 @@ impl<K: Kernel> Document<K> {
             .iter()
             .filter(|d| Some(d.uid) != except)
             .find(|d| d.datum_letters().iter().any(|l| l == letter))
+            .map(|d| &**d)
     }
 
     /// Every datum letter a datum label has, the model's and the
@@ -345,7 +377,7 @@ impl<K: Kernel> Document<K> {
             .iter()
             .filter(|a| a.kind == crate::document::MeasureKind::Datum)
             .filter_map(|a| a.letter.clone())
-            .chain(self.state.drawings.iter().flat_map(Drawing::datum_letters))
+            .chain(self.state.drawings.iter().flat_map(|d| d.datum_letters()))
             .collect();
         letters.sort_by(|a, b| (a.len(), a).cmp(&(b.len(), b)));
         letters.dedup();
@@ -372,7 +404,7 @@ impl<K: Kernel> Document<K> {
         let uid = drawing.uid;
         let label = format!("Add {}", drawing.name);
         self.apply_with(|state| {
-            state.drawings.push(drawing);
+            state.drawings.push(drawing.into());
             Ok((label, (), false))
         })?;
         Ok(uid)
@@ -380,26 +412,41 @@ impl<K: Kernel> Document<K> {
 
     /// Replaces a drawing with a changed one (its id and folder stay); an
     /// undo step under `label` unless nothing changes.
+    ///
+    /// The drawing held as it is (the same shared pointer) is no change,
+    /// without reading it; else what changed is found part by part, and
+    /// only those parts are checked again with the rules over the whole
+    /// drawing ([`Drawing::check_changes`], mitcad#4731). A command hands
+    /// over the drawing it cloned, whose sheets are shared pointers
+    /// (mitcad#4828): the sheets it did not change are still the old
+    /// drawing's pointers, so they are neither compared nor checked again
+    /// (nor copied for the local sections' relink); only the sheets it
+    /// changed are. The other drawings stay shared with the undo step.
     pub fn set_drawing(
         &mut self,
         uid: DrawingUid,
         label: String,
-        mut changed: Drawing,
+        changed: impl Into<SharedDrawing>,
     ) -> Result<(), ModelError> {
         let i = self.drawing_index(uid)?;
         let old = &self.state.drawings[i];
         self.state.editable(old.component)?;
-        changed.uid = uid;
-        changed.component = old.component;
-        changed.name = changed.name.trim().to_owned();
-        // Sketched local sections follow their edited drawn lines
-        // (mitcad#3614).
-        changed.relink_local_sections(Some(old)).map_err(invalid)?;
-        if changed == *old {
+        let mut changed = changed.into();
+        if SharedDrawing::ptr_eq(&changed, old) {
             return Ok(());
         }
+        let drawing = SharedDrawing::make_mut(&mut changed);
+        drawing.uid = uid;
+        drawing.component = old.component;
+        drawing.name = drawing.name.trim().to_owned();
+        // Sketched local sections follow their edited drawn lines
+        // (mitcad#3614).
+        drawing.relink_local_sections(Some(old)).map_err(invalid)?;
+        let Some(changes) = changed.changes_from(old) else {
+            return Ok(());
+        };
         self.check_drawing_name(&changed, Some(uid))?;
-        changed.check().map_err(invalid)?;
+        changed.check_changes(&changes).map_err(invalid)?;
         self.apply_with(|state| {
             state.drawings[i] = changed;
             Ok((label, (), false))
@@ -429,7 +476,9 @@ impl<K: Kernel> Document<K> {
         changed.relink_local_sections(Some(old)).map_err(invalid)?;
         changed.reletter(renamed, false);
         self.check_drawing_name(&changed, Some(uid))?;
-        changed.check().map_err(invalid)?;
+        if let Some(changes) = changed.changes_from(old) {
+            changed.check_changes(&changes).map_err(invalid)?;
+        }
         let others = self.state.drawings_relettered(renamed, Some(uid))?;
         let mut annotations = self.state.annotations.clone();
         for annotation in &mut annotations {
@@ -447,9 +496,9 @@ impl<K: Kernel> Document<K> {
             }
         }
         self.apply_with(|state| {
-            state.drawings[i] = changed;
+            state.drawings[i] = changed.into();
             for (j, drawing) in others {
-                state.drawings[j] = drawing;
+                state.drawings[j] = drawing.into();
             }
             state.annotations = annotations;
             Ok((label, (), false))
@@ -555,7 +604,7 @@ impl<K: Kernel> Document<K> {
             .state
             .drawings
             .iter()
-            .any(Drawing::has_unrecorded_subject)
+            .any(|d| d.has_unrecorded_subject())
         {
             return;
         }
@@ -613,4 +662,49 @@ pub fn deleted_views(sheet: &crate::drawing::def::DrawingSheet, id: u32) -> Vec<
     let mut out = vec![id];
     out.extend(sheet.dependents(id));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    //! The undo, redo and Recompute All paths compare the drawings by
+    //! pointer (mitcad#4828).
+
+    use super::*;
+    use crate::drawing::def::DrawingSheet;
+    use crate::testing::MockKernel;
+
+    fn drawing() -> Drawing {
+        Drawing {
+            uid: DrawingUid(1),
+            name: "Drawing1".to_owned(),
+            component: ComponentUid::ROOT,
+            sheets: vec![DrawingSheet::new("Sheet1").into()],
+            revisions: Vec::new(),
+            exported: 0,
+            defaults: Default::default(),
+            cut_sheet: None,
+        }
+    }
+
+    #[test]
+    fn states_with_their_drawings_held_compare_by_pointer() {
+        let doc = Document::new(MockKernel::default());
+        let mut a = doc.state().clone();
+        a.drawings.push(drawing().into());
+        let mut b = a.clone();
+        assert!(a.same_with_drawings_held(&mut b));
+
+        // The same content held apart (a design read again): equal by
+        // content, not the same drawing held; both keep their drawings.
+        b.drawings[0] = SharedDrawing::new(drawing());
+        assert!(a == b);
+        assert!(!a.same_with_drawings_held(&mut b));
+        assert_eq!((a.drawings.len(), b.drawings.len()), (1, 1));
+
+        // The drawings held, something else changed.
+        let mut c = a.clone();
+        c.marker += 1;
+        assert!(!a.same_with_drawings_held(&mut c));
+        assert!(SharedDrawing::ptr_eq(&a.drawings[0], &c.drawings[0]));
+    }
 }

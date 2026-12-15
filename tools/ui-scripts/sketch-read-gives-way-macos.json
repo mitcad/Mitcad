@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The original edit sketch and its 60 x 40 x 20 supporting block, with a 15 x 15 field of small cubes alongside it. The cubes remain visible while editing Sketch2; their edges and vertices lie below the plane, clear of the rectangle corners and the dimension's line."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 60, "height": 40},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 45],
+    "length": 2, "width": 2, "height": 2, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "rectangular_pattern",
+    "objects": {"type": "bodies", "bodies": ["F3.b0"]},
+    "direction1": {"axis": "x", "quantity": 15, "distance": 4},
+    "direction2": {"axis": "y", "quantity": 15, "distance": 4},
+    "distance_type": "spacing"}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "sketch.create", "plane": {"face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})", "body": "F2.b0"}},
+  {"cmd": "sketch.add_line", "sketch": "F5", "start": [15, 10], "end": [45, 10]}
+]

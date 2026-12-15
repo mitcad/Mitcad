@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# The last steps of tools/ui-macos-plane-construction-colors-look-test.sh
+# (mitcad#4770), after every picture: the Display and the Sketch page with
+# their new rows (Plane color, Construction curve color) within 1366 x 690,
+# what the smallest supported screen, 1366 x 768, shows below a title bar
+# and above a taskbar (docs/ui-conventions.md, Spacing; mitcad#25,
+# mitcad#3890). Last, so that a page too large fails the test with every
+# picture already saved.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+reveal-widget planeColor
+expect-widget-whole planeColor
+expect-dialog-fits 1366 690
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-idle
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+reveal-widget constructionColor
+expect-widget-whole constructionColor
+expect-dialog-fits 1366 690
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

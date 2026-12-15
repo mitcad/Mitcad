@@ -148,8 +148,11 @@ MassProperties mass_properties(const Shape& shape) {
         sheet = !BRep_Tool::IsClosed(loose);
       }
     }
-    const GProp_GProps volume = analysis::volume_properties(shape.occt(), sheet);
-    const GProp_GProps surface = analysis::surface_properties(shape.occt());
+    // (Both in one pass over the faces, each as its own call gives it,
+    // mitcad#4882.)
+    const analysis::Measures measures = analysis::volume_and_surface_properties(shape.occt(), sheet);
+    const GProp_GProps& volume = measures.volume;
+    const GProp_GProps& surface = measures.surface;
     result.volume = volume.Mass();
     result.area = surface.Mass();
     result.center = result.volume > 0.0 ? volume.CentreOfMass() : surface.CentreOfMass();
@@ -997,6 +1000,15 @@ ChangedVolume changed_volume_of(const std::vector<TopoDS_Shape>& before, const s
   ChangedVolume result;
   result.volume = analysis::faces_volume(added, at).Mass() - analysis::faces_volume(removed, at).Mass();
   result.slack = edge_slack(added, at) + edge_slack(removed, at);
+  // (The widest edge of the added faces, mitcad#4837.)
+  for (const TopoDS_Face& face : added) {
+    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      if (!BRep_Tool::Degenerated(edge)) {
+        result.widest = std::max(result.widest, BRep_Tool::Tolerance(edge));
+      }
+    }
+  }
   return result;
 }
 

@@ -27,6 +27,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "merge_undo",
     "set_feature_visible",
     "set_datum_display_size",
+    "set_datum_screen_size",
     "acknowledge_warnings",
     "add_named_view",
     "delete_named_view",
@@ -539,7 +540,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "description": "Merges the undo steps made since an undo depth into one step with this label. Result: undo_depth.",
             "properties": {
                 "depth": {"type": "integer", "minimum": 0, "description": "The undo depth before the steps (at most the current depth)"},
-                "label": {"type": "string", "description": "The merged step's label"}
+                "label": {"type": "string", "description": "The merged step's label"},
+                "sketch_steps": {"type": "boolean", "default": true, "description": "True makes the sketch work steps the merged commands recorded one step per sketch (one tool's commands); false leaves them as recorded (a whole sketch edit of several tools)"}
             },
             "required": ["depth", "label"],
             "examples": [{"cmd": "merge_undo", "depth": 2, "label": "Draw the outline"}],
@@ -562,6 +564,15 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["uid"],
             "examples": [{"cmd": "set_datum_display_size", "uid": "F3", "size": 80}]
+        }),
+        "set_datum_screen_size" => json!({
+            "description": "Draws a construction plane or axis at a size on the screen whatever the zoom (on), or in millimetres again (off); only the drawing changes, its display size is kept.",
+            "properties": {
+                "uid": feature_uid("The construction plane or axis"),
+                "on": {"type": "boolean", "description": "true: a size on the screen; false: its size in millimetres"}
+            },
+            "required": ["uid", "on"],
+            "examples": [{"cmd": "set_datum_screen_size", "uid": "F3", "on": true}]
         }),
         "acknowledge_warnings" => json!({
             "description": "Marks features' warnings as seen (the timeline's acknowledged), or shows them again; lapses when a warning changes. Failed features are refused.",

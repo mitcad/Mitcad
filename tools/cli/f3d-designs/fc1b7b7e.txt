@@ -9,16 +9,21 @@
 # part (#14) comes in by mitcad#4212's face route.
 # Shell1 (#13) removes the split face of the split's corner piece; since
 # mitcad#4383 it is given that piece (the other piece's split face lies on
-# it, facing the other way). The kernel's rounded offset of the piece still
-# fails: a tiny blend face's extension to the removed face's plane misses
-# its neighbour's by 1.09 mm (mitcad#4431). Combine2 (#15)
-# intersects the slab with the corner's copy (the original application's
-# own record of the item), and Combine3 (#21) joins the shell with two
-# bodies; both follow from Shell1: while it falls back, its stored body
-# takes the copy's place, the two copies being alike.
-# Out of the test while those three items fall back (mitcad#2739: a design
-# known to fall back tests nothing); the row stays for its return, when
-# they come in parametric too and are named here.
-parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#14,#16,#17,#18,#19,#20
+# it, facing the other way). Four roundings of 0.25 mm2 touch the removed
+# face, and their offsets 2 mm inside lie wholly past its plane (0.46 to
+# 0.86 mm), so in the file's wall they vanish; the offsets of two spheres
+# that never touch the removed face cross its plane and are cut by it, and
+# the circle where each sphere meets its cylinder crosses the plane at two
+# points. OCCT port patch 4431 (mitcad#4431) builds that wall with the
+# rounded offset: the roundings vanish past the plane, the faces beside
+# them that reach it extend their edges over them in one run, and the
+# spheres' offsets are cut by the plane (in the OCCT lab the piece's thick
+# solid is the file's wall, the boolean differences both ways 0).
+# Combine2 (#15) intersects the slab with the corner's copy (the original
+# application's own record of the item), and Combine3 (#21) joins the shell
+# with two bodies; both follow from Shell1 (with Shell1 falling back, its
+# stored body took the copy's place). The last item (#22) has nothing to
+# build.
+parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21
 inferred: #4,#16,#18,#20
-out of the test: three of its items fall back until mitcad#4431 is done
+check time: 29

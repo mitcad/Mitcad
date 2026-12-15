@@ -20,7 +20,8 @@ use serde_json::Value;
 use super::DocState;
 use super::comments::Comment;
 use super::decals::Decal;
-use crate::drawing::def::{Drawing, Subject};
+use crate::drawing::def::{DrawingSheet, Subject};
+use crate::drawing::shared::{Shared, SharedDrawing};
 use crate::features::OccurrencePath;
 use crate::features::geom_ref::GeomRef;
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
@@ -198,36 +199,12 @@ impl DocState {
                     renamed(&mut place, *rename);
                     (decal.face, decal.occurrence) = place;
                 }
+                // A drawing, and a sheet of one, without a renamed body
+                // stays shared (mitcad#4828).
                 for drawing in &mut self.drawings {
-                    for view in drawing.sheets.iter_mut().flat_map(|s| s.views.iter_mut()) {
-                        if let Some(Subject::Bodies { bodies }) = &mut view.subject {
-                            for body in bodies.iter_mut() {
-                                renamed(body, *rename);
-                            }
-                        }
-                        // A Flat Pattern's body and occurrence (mitcad#2280).
-                        if let Some(subject @ Subject::FlatPattern { .. }) = &mut view.subject {
-                            renamed(subject, *rename);
-                        }
-                        // What its recorded bodies stand for (mitcad#3649).
-                        if let Some(scope) = &mut view.scope {
-                            for body in scope.bodies_mut() {
-                                renamed(body, *rename);
-                            }
-                        }
-                        // A drawn line's or arc's references too (mitcad#3323).
-                        let picks = view
-                            .annotations
-                            .iter_mut()
-                            .flat_map(|a| a.picks.iter_mut())
-                            .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
-                        for pick in picks {
-                            renamed(pick, *rename);
-                        }
-                        for line in &mut view.lines {
-                            renamed(line, *rename);
-                        }
-                    }
+                    Shared::change(drawing, |drawing| {
+                        drawing.change_sheets(|sheet| rename_sheet_bodies(sheet, *rename))
+                    });
                 }
             }
         }
@@ -247,7 +224,7 @@ type PathMap<'a> = dyn Fn(ComponentUid, &[OccurrenceUid]) -> Option<Vec<Occurren
 fn follow_body_paths(
     comments: &mut [Comment],
     decals: &mut [Decal],
-    drawings: &mut [Drawing],
+    drawings: &mut [SharedDrawing],
     bodies: &[BodyUid],
     map: &PathMap<'_>,
 ) {
@@ -271,80 +248,168 @@ fn follow_body_paths(
             path.0 = new;
         }
     }
+    // A drawing, and a sheet of one, that keeps no path of the bodies stays
+    // shared (mitcad#4828): each is changed on a copy kept only when a path
+    // changed.
     for drawing in drawings {
         let from = drawing.component;
-        for view in drawing.sheets.iter_mut().flat_map(|s| s.views.iter_mut()) {
-            if let Some(Subject::Bodies { bodies: shown }) = &mut view.subject {
-                for body in shown.iter_mut() {
-                    if bodies.contains(&body.body)
-                        && let Some(path) = body.occurrence.as_mut()
-                        && let Some(new) = map(from, &path.0)
-                    {
-                        path.0 = new;
-                    }
-                }
-            }
-            // What its recorded bodies stand for (mitcad#3649), as chosen
-            // bodies.
-            if let Some(scope) = &mut view.scope {
-                for body in scope.bodies_mut() {
-                    if bodies.contains(&body.body)
-                        && let Some(path) = body.occurrence.as_mut()
-                        && let Some(new) = map(from, &path.0)
-                    {
-                        path.0 = new;
-                    }
-                }
-            }
-            // A Flat Pattern's body (mitcad#2280), as a chosen body.
-            if let Some(Subject::FlatPattern {
-                body,
-                occurrence: Some(path),
-                ..
-            }) = &mut view.subject
-                && bodies.contains(body)
-                && let Some(new) = map(from, &path.0)
-            {
-                path.0 = new;
-            }
-            // A drawn line's or arc's references too (mitcad#3323).
-            let picks = view
-                .annotations
-                .iter_mut()
-                .flat_map(|a| a.picks.iter_mut())
-                .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
-            for pick in picks {
-                if !bodies.contains(&pick.body) {
-                    continue;
-                }
-                let path = pick.occurrence.clone().unwrap_or_default();
-                if let Some(new) = map(from, &path.0) {
-                    pick.occurrence = Some(OccurrencePath(new));
-                }
-            }
-            // A body's or an edge's line style (mitcad#1546) as a pick.
-            for line in &mut view.lines {
-                if !line.body.is_some_and(|b| bodies.contains(&b)) {
-                    continue;
-                }
-                let path = line.occurrence.clone().unwrap_or_default();
-                if let Some(new) = map(from, &path.0) {
-                    line.occurrence = Some(OccurrencePath(new));
+        Shared::change(drawing, |drawing| {
+            drawing.change_sheets(|sheet| follow_sheet_paths(sheet, from, bodies, map))
+        });
+    }
+}
+
+/// [`follow_body_paths`] of one sheet of a drawing of `from`: whether any
+/// path changed.
+fn follow_sheet_paths(
+    sheet: &mut DrawingSheet,
+    from: ComponentUid,
+    bodies: &[BodyUid],
+    map: &PathMap<'_>,
+) -> bool {
+    let mut changed = false;
+    // A path taken as `map` gives it; whether it differs.
+    let mut take = |path: &mut Vec<OccurrenceUid>, new: Vec<OccurrenceUid>| {
+        if *path != new {
+            *path = new;
+            changed = true;
+        }
+    };
+    // A path that may be left out (none: the body's only placement).
+    let take_kept = |path: &mut Option<OccurrencePath>, new: Vec<OccurrenceUid>| {
+        let new = Some(OccurrencePath(new));
+        if *path != new {
+            *path = new;
+            true
+        } else {
+            false
+        }
+    };
+    let mut kept_changed = false;
+    for view in sheet.views.iter_mut() {
+        if let Some(Subject::Bodies { bodies: shown }) = &mut view.subject {
+            for body in shown.iter_mut() {
+                if bodies.contains(&body.body)
+                    && let Some(path) = body.occurrence.as_mut()
+                    && let Some(new) = map(from, &path.0)
+                {
+                    take(&mut path.0, new);
                 }
             }
         }
+        // What its recorded bodies stand for (mitcad#3649), as chosen
+        // bodies.
+        if let Some(scope) = &mut view.scope {
+            for body in scope.bodies_mut() {
+                if bodies.contains(&body.body)
+                    && let Some(path) = body.occurrence.as_mut()
+                    && let Some(new) = map(from, &path.0)
+                {
+                    take(&mut path.0, new);
+                }
+            }
+        }
+        // A Flat Pattern's body (mitcad#2280), as a chosen body.
+        if let Some(Subject::FlatPattern {
+            body,
+            occurrence: Some(path),
+            ..
+        }) = &mut view.subject
+            && bodies.contains(body)
+            && let Some(new) = map(from, &path.0)
+        {
+            take(&mut path.0, new);
+        }
+        // A drawn line's or arc's references too (mitcad#3323).
+        let picks = view
+            .annotations
+            .iter_mut()
+            .flat_map(|a| a.picks.iter_mut())
+            .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
+        for pick in picks {
+            // The second edge of where two edges cross (mitcad#4626),
+            // whose body may be another.
+            if let Some(crossing) = &mut pick.crossing
+                && bodies.contains(&crossing.body)
+            {
+                let path = crossing.occurrence.clone().unwrap_or_default();
+                if let Some(new) = map(from, &path.0) {
+                    kept_changed |= take_kept(&mut crossing.occurrence, new);
+                }
+            }
+            if !bodies.contains(&pick.body) {
+                continue;
+            }
+            let path = pick.occurrence.clone().unwrap_or_default();
+            if let Some(new) = map(from, &path.0) {
+                kept_changed |= take_kept(&mut pick.occurrence, new);
+            }
+        }
+        // A body's or an edge's line style (mitcad#1546) as a pick.
+        for line in &mut view.lines {
+            if !line.body.is_some_and(|b| bodies.contains(&b)) {
+                continue;
+            }
+            let path = line.occurrence.clone().unwrap_or_default();
+            if let Some(new) = map(from, &path.0) {
+                kept_changed |= take_kept(&mut line.occurrence, new);
+            }
+        }
     }
+    changed || kept_changed
 }
 
 /// `item` with the references `rename` renames in its JSON form; as it was
 /// when it does not read back.
-fn renamed<T: Serialize + DeserializeOwned>(item: &mut T, rename: &dyn Fn(&mut Value) -> bool) {
+/// Whether it was renamed.
+fn renamed<T: Serialize + DeserializeOwned>(
+    item: &mut T,
+    rename: &dyn Fn(&mut Value) -> bool,
+) -> bool {
     let Ok(mut value) = serde_json::to_value(&*item) else {
-        return;
+        return false;
     };
     if rename(&mut value)
         && let Ok(new) = serde_json::from_value(value)
     {
         *item = new;
+        return true;
     }
+    false
+}
+
+/// The renamed bodies' references of one sheet of a drawing
+/// ([`Follow::Renamed`]): whether any changed.
+fn rename_sheet_bodies(sheet: &mut DrawingSheet, rename: &dyn Fn(&mut Value) -> bool) -> bool {
+    let mut changed = false;
+    for view in sheet.views.iter_mut() {
+        if let Some(Subject::Bodies { bodies }) = &mut view.subject {
+            for body in bodies.iter_mut() {
+                changed |= renamed(body, rename);
+            }
+        }
+        // A Flat Pattern's body and occurrence (mitcad#2280).
+        if let Some(subject @ Subject::FlatPattern { .. }) = &mut view.subject {
+            changed |= renamed(subject, rename);
+        }
+        // What its recorded bodies stand for (mitcad#3649).
+        if let Some(scope) = &mut view.scope {
+            for body in scope.bodies_mut() {
+                changed |= renamed(body, rename);
+            }
+        }
+        // A drawn line's or arc's references too (mitcad#3323).
+        let picks = view
+            .annotations
+            .iter_mut()
+            .flat_map(|a| a.picks.iter_mut())
+            .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
+        for pick in picks {
+            changed |= renamed(pick, rename);
+        }
+        for line in &mut view.lines {
+            changed |= renamed(line, rename);
+        }
+    }
+    changed
 }

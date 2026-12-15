@@ -162,7 +162,7 @@ impl SketchEdit<'_> {
         self.project_one_again(k, &report)
     }
 
-    fn project_one_again(
+    pub(crate) fn project_one_again(
         &mut self,
         k: usize,
         report: &ProjectionFollow,
@@ -557,9 +557,9 @@ pub(crate) fn round_dimension(kind: &DimensionKind) -> bool {
 }
 
 /// Where the old entities of a projection go among the new ones.
-struct Plan {
+pub(crate) struct Plan {
     /// Old curve → the new curve it goes to.
-    curve_to: BTreeMap<EntityUid, EntityUid>,
+    pub(crate) curve_to: BTreeMap<EntityUid, EntityUid>,
     /// Old point → the new point it goes to.
     point_to: BTreeMap<EntityUid, EntityUid>,
     /// The old curves whose new one is of another kind (an arc that became
@@ -573,7 +573,7 @@ struct Plan {
 
 impl Plan {
     /// Where the old entities `own` (of `entities`) go among `fresh`.
-    fn new(entities: &[Entity], own: &BTreeSet<EntityUid>, fresh: &[Entity]) -> Self {
+    pub(crate) fn new(entities: &[Entity], own: &BTreeSet<EntityUid>, fresh: &[Entity]) -> Self {
         let index = EntityIndex::new(entities);
         let fresh_points: BTreeMap<EntityUid, P2> = fresh
             .iter()

@@ -16,7 +16,8 @@
 # texts, signed OIDN CPU/Metal modules (including the embedded Metal kernels),
 # Cycles' complete Metal runtime source tree against its manifest,
 # the built-in texture images once (in Resources/textures, no copy built
-# into a program, mitcad#2323), and that no symbolic link leaves the bundle.
+# into a program, mitcad#2323), that no symbolic link leaves the bundle,
+# and that OCCT cannot bind its coalesced functions to the executables.
 #
 # Runs on macOS only (otool, lipo, plutil). Bash 3.2 compatible.
 # Usage: tools/check-bundle-macos.sh <path to Mitcad.app>
@@ -540,6 +541,11 @@ done < <(find "$bundle" -type f -print0)
 
 if [ "$macho_count" -eq 0 ]; then
   fail "$bundle" "no Mach-O files found"
+fi
+
+if [ -n "$exe" ] && ! bash "$SCRIPT_DIR/occt-own-functions-macos.sh" \
+  "$contents/Frameworks" "$exe" "$contents/MacOS/mitcad-cli"; then
+  fail "$bundle" "OCCT function bindings could not be verified"
 fi
 
 echo "$(basename "$bundle") ($bundle_arch): $macho_count Mach-O files, $dep_count library references checked, $failures problem(s)"

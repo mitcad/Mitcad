@@ -12,6 +12,12 @@
 //! tool intersected with the field's own prism first. The bodies keep their
 //! ids; the input shapes are not changed.
 //!
+//! Keep-Out Profiles (`keepouts`, mitcad#4775) are regions of one sketch in
+//! the field's plane kept clear as drawn, also across the field's edges,
+//! and `keepout_clip` gives every keep-out's edges (theirs and the loops
+//! nested in the field) an edge mode of their own; trimmed at them, the
+//! cells' tool is cut by their prism, swept from their own sketch.
+//!
 //! A cell's side faces are named after its lattice index, so that a
 //! fillet on a cell's edge follows edits that keep the cell: side `k` of
 //! cell `(i, j)` is swept from curve `c<n>` with
@@ -24,14 +30,16 @@
 mod plan;
 
 pub use plan::{
-    CHORD, CellClip, CellRows, CellShape, GridSpec, MAX_CELLS, MAX_SIDES, Outline, Piece, Plan,
-    PlannedCell, field_regions, plan,
+    CHORD, CellClip, CellRows, CellShape, GridSpec, KeepOuts, MAX_CELLS, MAX_SIDES, Outline, Piece,
+    Plan, PlaneMap, PlannedCell, field_regions, plan, plan_with,
 };
 
 use serde::{Deserialize, Serialize};
 
 use super::base::apply_tool;
-use super::extrude::{ProfileRef, check_profiles, profile_references, profile_regions};
+use super::extrude::{
+    ProfileRef, check_profiles, one_place_per_sketch, profile_references, profile_regions,
+};
 use super::face_refs::kernel_error;
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
@@ -43,7 +51,10 @@ use crate::ids::{BodyUid, EntityUid};
 use crate::kernel::{BooleanOp, ExtrudeFeatureSpec, ExtrudeSide, ExtrudeStart, Kernel, SideEnd};
 use crate::parameters::ParamId;
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry, SketchFrame};
-use crate::topo::{RegionKey, SegmentKey};
+use crate::topo::{CurveId, RegionKey, SegmentKey};
+
+/// How far a keep-out sketch's plane may lie from the field's, mm.
+const PLANE_TOLERANCE: f64 = 1e-4;
 
 /// A polygon cell's sides when none are given.
 pub const DEFAULT_SIDES: u32 = 8;
@@ -106,6 +117,20 @@ pub struct CellGridDef<P = ParamId> {
     /// The bodies cut; none: every body the cells reach.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub targets: Vec<BodyUid>,
+    /// Keep-Out Profiles (mitcad#4775): regions of one sketch in the
+    /// field's plane (the field's sketch or another), each kept clear as
+    /// drawn, also where it crosses the field's edges.
+    #[serde(
+        default,
+        deserialize_with = "super::extrude::profile_set",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub keepouts: Vec<ProfileRef>,
+    /// What happens to the cells a keep-out's edge crosses (the loops
+    /// nested in the field at an odd depth and `keepouts`); none: as
+    /// `clip`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keepout_clip: Option<CellClip>,
 }
 
 fn is_hexagon(shape: &CellShape) -> bool {
@@ -144,6 +169,8 @@ impl<P> CellGridDef<P> {
             clip: copy,
             margin: option,
             targets: clone,
+            keepouts: clone,
+            keepout_clip: copy,
         }
     }
 }
@@ -179,6 +206,7 @@ pub(crate) fn values(
         angle: def.angle.map(&mut *value).transpose()?.unwrap_or(0.0),
         anchor: [0.0, 0.0],
         clip: def.clip,
+        keepout_clip: def.keepout_clip.unwrap_or(def.clip),
         margin: def.margin.map(&mut *value).transpose()?.unwrap_or(0.0),
     };
     plan::check(&spec)?;
@@ -204,6 +232,7 @@ impl FeatureInfo for CellGridDef {
     fn references(&self) -> References {
         let mut references = References::default();
         profile_references(&self.profiles, &mut references);
+        profile_references(&self.keepouts, &mut references);
         if let Some(anchor) = &self.anchor {
             anchor.add_to(&mut references);
         }
@@ -215,6 +244,18 @@ impl FeatureInfo for CellGridDef {
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         check_profiles(ctx, &self.profiles)?;
+        if let Some(first) = self.keepouts.first() {
+            ctx.profile_sketch(first.sketch)?;
+            if self.keepouts.iter().any(|p| p.sketch != first.sketch) {
+                return Err("the keep-out profiles must come from one sketch".to_owned());
+            }
+            one_place_per_sketch(&self.keepouts)?;
+            if self.keepouts.iter().any(|k| self.profiles.contains(k)) {
+                return Err(
+                    "a region is picked both as a profile and as a keep-out profile".to_owned(),
+                );
+            }
+        }
         if let Some(anchor) = &self.anchor {
             anchor.check(ctx, Want::Point)?;
         }
@@ -245,7 +286,25 @@ impl<K: Kernel> Evaluate<K> for CellGridDef {
             spec.anchor = in_plane(&frame, ctx.point(anchor)?);
         }
         let loops: Vec<ProfileLoop> = regions.iter().flat_map(|r| r.loops.clone()).collect();
-        let plan = plan(&loops, &spec)?;
+        // The explicit keep-outs (mitcad#4775), in the field's plane.
+        let keepouts = if self.keepouts.is_empty() {
+            None
+        } else {
+            let (keep_sketch, keep_regions) = profile_regions(ctx, &self.keepouts)?;
+            let map = plane_map(&frame, &keep_sketch.frame)?;
+            Some((keep_sketch.frame, keep_regions, map))
+        };
+        let plan = match &keepouts {
+            None => plan(&loops, &spec)?,
+            Some((_, regions, map)) => plan_with(
+                &loops,
+                &KeepOuts {
+                    regions: regions.clone(),
+                    map: *map,
+                },
+                &spec,
+            )?,
+        };
 
         let participants = if self.targets.is_empty() {
             ctx.surface_bodies()
@@ -304,6 +363,38 @@ impl<K: Kernel> Evaluate<K> for CellGridDef {
                 return Err("the cells trimmed to the field leave nothing to cut".to_owned());
             }
             tool = super::finger_joint::one_tool(ctx, pieces)?;
+            // Trimmed at the explicit keep-outs too, as drawn (mitcad#4775):
+            // less their prism, swept from their own sketch, its faces named
+            // after that sketch's curves (`s<sketch>.c<n>`), apart from the
+            // field's.
+            if spec.keepout_clip == CellClip::Free
+                && let Some((keep_frame, keep_regions, _)) = &keepouts
+            {
+                let sketch = self.keepouts[0].sketch;
+                let named: Vec<ProfileRegion> = keep_regions
+                    .iter()
+                    .map(|r| of_other_sketch(r, sketch))
+                    .collect();
+                let keep_sweep = Sweep {
+                    frame: *keep_frame,
+                    ..sweep
+                };
+                let prism = ctx
+                    .kernel
+                    .extrude_feature(&keep_sweep.spec(&named))
+                    .map_err(kernel_error)?;
+                let kept = ctx
+                    .boolean(BooleanOp::Cut, &[&tool], &prism)
+                    .map_err(|e| e.to_string())?;
+                let pieces: Vec<K::Shape> = kept.pieces.into_iter().map(|p| p.shape).collect();
+                if pieces.is_empty() {
+                    return Err(
+                        "the cells trimmed to the keep-out profiles leave nothing to cut"
+                            .to_owned(),
+                    );
+                }
+                tool = super::finger_joint::one_tool(ctx, pieces)?;
+            }
         }
         let changes = apply_tool(ctx, BooleanOp::Cut, &participants, &tool, "cell grid")?;
         for body in &self.targets {
@@ -377,6 +468,74 @@ pub fn summary(plan: &Plan) -> String {
         plan.open_area,
         100.0 * plan.open_fraction()
     )
+}
+
+/// The map from the keep-outs' sketch to the field's (mitcad#4775): their
+/// planes must be one (either way round).
+fn plane_map(field: &SketchFrame, other: &SketchFrame) -> Result<PlaneMap, String> {
+    let normal = field.normal();
+    let along = mitcad_vec3::dot(normal, other.normal()).abs();
+    let offset: [f64; 3] = std::array::from_fn(|i| other.origin[i] - field.origin[i]);
+    if along < 1.0 - 1e-9 || mitcad_vec3::dot(offset, normal).abs() > PLANE_TOLERANCE {
+        return Err(
+            "the keep-out profiles must lie in the plane of the field's profiles".to_owned(),
+        );
+    }
+    let axis = |v: [f64; 3]| {
+        [
+            mitcad_vec3::dot(v, field.x_axis),
+            mitcad_vec3::dot(v, field.y_axis),
+        ]
+    };
+    Ok(PlaneMap {
+        origin: in_plane(field, other.origin),
+        x: axis(other.x_axis),
+        y: axis(other.y_axis),
+    })
+}
+
+/// A keep-out region with its curves named as those of `sketch`
+/// (`s<sketch>.c<n>`, mitcad#4775), so that its prism's faces do not take
+/// the names of the field's prism's.
+fn of_other_sketch(region: &ProfileRegion, sketch: crate::ids::FeatureUid) -> ProfileRegion {
+    let curve = |id: &CurveId| match id {
+        CurveId::Curve(curve) => CurveId::SketchCurve {
+            sketch,
+            curve: *curve,
+        },
+        other => other.clone(),
+    };
+    let key = |key: &SegmentKey| SegmentKey {
+        curve: curve(&key.curve),
+        ends: key.ends.as_ref().map(|ends| {
+            Box::new((
+                ends.0.iter().map(curve).collect(),
+                ends.1.iter().map(curve).collect(),
+            ))
+        }),
+        occurrence: key.occurrence,
+    };
+    let loops: Vec<ProfileLoop> = region
+        .loops
+        .iter()
+        .map(|l| ProfileLoop {
+            segments: l
+                .segments
+                .iter()
+                .map(|s| ProfileSegment {
+                    key: key(&s.key),
+                    geometry: s.geometry.clone(),
+                })
+                .collect(),
+        })
+        .collect();
+    let named = loops
+        .first()
+        .and_then(|outer| RegionKey::new(outer.segments.iter().map(|s| s.key.clone())));
+    ProfileRegion {
+        key: named.unwrap_or_else(|| region.key.clone()),
+        loops,
+    }
 }
 
 /// A point's coordinates in the sketch plane (projected onto it).

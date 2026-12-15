@@ -442,6 +442,12 @@ pub fn export_script<K: Kernel>(
             script.push(json!({"cmd": "set_datum_display_size", "uid": uid, "size": size}));
         }
     }
+    // Keep Screen Size (mitcad#4634).
+    for uid in &state.datum_screen_sizes {
+        if kept.contains(uid) {
+            script.push(json!({"cmd": "set_datum_screen_size", "uid": uid, "on": true}));
+        }
+    }
     for o in &assembly.occurrences {
         if !occurrence_kept(doc, o.uid, &left) {
             continue;

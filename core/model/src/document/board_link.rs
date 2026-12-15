@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use super::board_design::{
-    BoardDesign, ModelReach, board_design, board_model_folders, board_models,
+    BoardDesign, BoardSteps, ModelReach, board_design, board_model_folders, board_models,
 };
 use super::components::{check_transform, digest, file_label, followed_link, recorded_link_path};
 use super::copy::CopySource;
@@ -300,7 +300,10 @@ impl<K: Kernel> Document<K> {
             .read_board_within(&resolved, &insert.options, insert.model_folders.as_deref())
             .map_err(|e| invalid(format!("{label}: {e}")))?;
         let origin = CopySource::Document(resolved.parent());
+        // (The read's own steps timed inside it, board_design.)
+        let mut steps = BoardSteps::new();
         let mut tree = self.design_tree(&read.design.state, path, &origin, None, None, None)?;
+        steps.ended("design_built");
         let bodies = std::mem::take(&mut tree.root);
         let looks = std::mem::take(&mut tree.root_looks);
         let stem = Path::new(path)
@@ -348,6 +351,7 @@ impl<K: Kernel> Document<K> {
             });
             Ok((format!("Insert {label}"), (made, occurrence, name)))
         })?;
+        steps.ended("placed");
         Ok(BoardInserted {
             component,
             occurrence,

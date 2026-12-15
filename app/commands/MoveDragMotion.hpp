@@ -17,6 +17,7 @@
 
 #include <gp_Ax1.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Mat.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_XYZ.hxx>
@@ -109,5 +110,41 @@ QJsonObject rotateBasisToKeep(const QJsonObject& report, const QString& type, co
 std::optional<gp_Ax1> rotateRingAxis(const QJsonObject& kept, const QJsonValue& axis, const QString& occurrence,
                                      const gp_Trsf& frame, const std::function<std::optional<gp_Ax1>()>& picked,
                                      const gp_Pnt& center);
+
+// Free Move's angles after a drag of its ring about `axis` (0, 1, 2: X, Y,
+// Z) by `angle` (radians, right-handed about the ring) from the angles
+// `start` had when the drag began (mitcad#4553). The rings stay on the
+// move's axes (moveAxisOf) through the moved middle, so the drag turns
+// what moves about that axis after the turn it had: R' = Raxis(angle) R,
+// the distances kept. The X, Y and Z Angles then read R' back in the
+// X-then-Y-then-Z order (freeRotation), nearest the angles the dragged
+// angle alone would give (freeAnglesNear): where that is the same turn
+// (all other angles 0, any Z ring drag, a Y ring drag with the Z Angle 0)
+// the result is those angles. Before, the dragged angle alone changed,
+// which turns about X only while the Y and Z Angles are 0 (the X ring
+// after a Z turn turned about Y).
+FreeMove freeRingTurn(const FreeMove& start, int axis, double angle);
+
+// The X, Y and Z Angles (R = Rz Ry Rx) of a rotation matrix nearest the
+// angles of `wanted`: of the two sets that give it (a Y Angle past 90 deg
+// with the X and Z Angles half a turn on), and whole turns more or less,
+// the one closest to them, so that a ring dragged by 0 changes nothing and
+// a drag through a 90 deg Y Angle reads on without a jump. At a Y Angle of
+// exactly ±90 deg, where only the sum or the difference of the X and Z
+// Angles counts, the Z Angle stays as `wanted` has it. `wanted.moved` is kept.
+FreeMove freeAnglesNear(const gp_Mat& rotation, const FreeMove& wanted);
+
+// A drag of Free Move's ring about `axis` (0, 1, 2: X, Y, Z; mitcad#4553),
+// the X, Y and Z Angles' InputDef::onHandleDrag (Move/Copy, Pose Component
+// and Move Face): `state` holds the dragged angle as the drag set it,
+// `atStart` the inputs when the drag began. The drag's turn (the dragged
+// angle less its angle at the start) about the ring's axis after the turn
+// the inputs had (freeRingTurn), read back into the three angles, each
+// rounded to 0.01 deg as a drag writes its value (text and value). An
+// angle the turn leaves as it is keeps its text (a parameter, an
+// expression). Nothing changes while an angle is no number. It asks
+// nothing of the model, so the drag's provisional motion, its exact
+// previews and OK all take the same angles.
+void freeRingDragged(int axis, const CommandState& atStart, CommandState& state);
 
 } // namespace mitcad::cmd

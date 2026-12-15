@@ -11,6 +11,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include <QJsonArray>
@@ -128,6 +129,21 @@ struct Sketch3dModel {
   // within 1e-9): a tilted or turned sketch plane, or a component placed
   // turned (mitcad#2662).
   bool designAxesDiffer() const;
+  // A control-point spline's control polygon segment (mitcad#4706): the
+  // span from a control point to the next, `c5:p2-p3`, which the segment
+  // relations and dimensions hold as a line from `a` to `b`. segment() is
+  // where its points are; none for another id or points that are not
+  // consecutive control points of a control-point spline.
+  struct Segment {
+    QString curve;
+    QString a;
+    QString b;
+    Xyz from{};
+    Xyz to{};
+    QString id() const { return curve + QLatin1Char(':') + a + QLatin1Char('-') + b; }
+  };
+  std::vector<Segment> segmentsOf(const Sketch3dCurve& curve) const;
+  std::optional<Segment> segment(const QString& id) const;
 };
 
 // What names the features and components a source is in (mitcad#1652): a

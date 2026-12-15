@@ -1731,6 +1731,46 @@ void ParameterField::insert(const QString& name, const QString& how, const Ancho
   // preview, a sketch tool's value) through textEdited, as typing does.
 }
 
+QString ParameterField::insertFromParameterRow(const QString& name) {
+  // The design's parameters now, as the fx list reads them when it opens.
+  fetch();
+  // Where the field kept its caret and selection while the Parameters
+  // window had the keyboard (its list closed when the field lost it).
+  const Anchor where = anchor();
+  const SuggestContext suggest = context();
+  QString problem;
+  if (!suggest.own.isEmpty() && name == suggest.own) {
+    // Offered only where the field keeps its own parameter (mitcad#1535).
+    if (!suggest.keepOwn) {
+      problem = tr("This is the value's own parameter: a value cannot use itself.");
+    }
+  } else {
+    const auto inserted = [&where](const QString& candidate) {
+      return insertParameter(where.text, where.caret, where.selection, where.selectionLength, candidate).text;
+    };
+    const std::vector<ParameterChoice> choices = matchParameters(m_parameters, name, false, suggest, inserted);
+    const auto choice = std::find_if(choices.begin(), choices.end(), [&name](const ParameterChoice& c) {
+      return c.parameter != nullptr && c.parameter->name == name;
+    });
+    if (choice == choices.end()) {
+      problem = tr("The design has no such parameter now.");
+    } else {
+      problem = choice->problem;
+    }
+  }
+  if (!problem.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Parameter row %1 refused for %2: %3").arg(name, m_options.label, problem);
+    return problem;
+  }
+  insert(name, QStringLiteral("row"), where);
+  // Back to the field's window, which the Parameters window took the
+  // keyboard from: the field gets it again with its caret after the name.
+  if (QWidget* window = m_edit->window(); window != nullptr && !window->isActiveWindow()) {
+    window->activateWindow();
+  }
+  return QString();
+}
+
 void ParameterField::activateFx() {
   // Edit Formula through the field's owner (mitcad#2179), never the list
   // then (mitcad#2290); else the list.

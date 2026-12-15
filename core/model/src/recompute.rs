@@ -583,6 +583,13 @@ pub enum Read {
     /// Whether a saved Position can be used (mitcad#3395): None when it
     /// can, else the fingerprint of why not ([`position_problem_key`]).
     PositionProblem(u32, Option<u128>),
+    /// What a saved explicit cut scope read of the assembly (mitcad#4588):
+    /// its places and their key
+    /// ([`crate::features::extrude_scope::scope_key`]). It holds in a
+    /// recompute only, not in the open command's preview of the feature,
+    /// which lists every component the cut reaches
+    /// ([`crate::features::Env::lists_targets`]).
+    CutScope(Box<crate::features::extrude_scope::ScopePlaces>, u128),
 }
 
 /// What [`Read::PositionProblem`] records of a saved Position: None when it
@@ -724,6 +731,9 @@ impl Read {
                 _ => false,
             },
             Self::PositionProblem(id, key) => position_problem_key(env.positions, *id) == *key,
+            Self::CutScope(places, key) => {
+                !env.lists_targets && crate::features::extrude_scope::scope_key(env, places) == *key
+            }
         }
     }
 
@@ -864,6 +874,11 @@ impl Read {
                 fingerprint.u8(25).u32(*id).option(*key, |f, k| {
                     f.u128(k);
                 });
+            }
+            Self::CutScope(places, key) => {
+                fingerprint.u8(26);
+                serde_json::to_writer(&mut *fingerprint, places).expect("places serialize");
+                fingerprint.u128(*key);
             }
         }
     }
@@ -2213,8 +2228,12 @@ fn step<K: Kernel>(
         .unwrap_or_default();
     // The result from the cache or the result store; else the definition's
     // fingerprint, to evaluate it with.
+    // The open command's preview of the feature lists every component a
+    // saved explicit cut reaches (mitcad#4588).
+    let lists_targets = cache.preview == Some(entry.uid);
     let found = {
-        let env = walk.env(state, entry, &own, run.written_from);
+        let mut env = walk.env(state, entry, &own, run.written_from);
+        env.lists_targets = lists_targets;
         match cache.lookup(entry, &env) {
             Some(output) => Ok((output, Came::Cache)),
             None => {
@@ -2253,7 +2272,8 @@ fn step<K: Kernel>(
     };
     // (An evaluation unpacks what it reads of bodies whose restored shapes
     // are still packed as it reads them, mitcad#886: `EvalContext::body`.)
-    let env = walk.env(state, entry, &own, run.written_from);
+    let mut env = walk.env(state, entry, &own, run.written_from);
+    env.lists_targets = lists_targets;
     let (output, came) = match found {
         Ok(found) => found,
         Err(def_fp) => {
@@ -2353,6 +2373,17 @@ fn step<K: Kernel>(
             &walk.pending,
         );
     }
+    // A failure where the monitor wants the feature built stops the
+    // recompute (mitcad#4795, `RecomputeMonitor::stop_at_failure_of`).
+    if let Some(monitor) = monitor
+        && walk
+            .done
+            .results
+            .last()
+            .is_some_and(|r| r.uid == entry.uid && matches!(r.status, FeatureStatus::Failed(_)))
+    {
+        monitor.feature_failed(entry.uid)?;
+    }
     Ok(())
 }
 
@@ -2405,6 +2436,7 @@ impl<'s, S> Walk<'s, S> {
             edge_places: &self.edge_places,
             positions: &self.positions,
             body_names: &state.body_names,
+            lists_targets: false,
         }
     }
 }

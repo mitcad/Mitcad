@@ -49,3 +49,9 @@ mod split_body_sides_3846_tests;
 // Boundary Surface's Network through the curves of Blend Curves and other
 // curve features (mitcad#3909).
 mod boundary_network_feature_curves_3909_tests;
+// Boundary Surface's Network meeting faces along its outer curves with G1
+// or G2 (mitcad#4571).
+mod boundary_network_continuity_4571_tests;
+// Boundary Surface's Fill a Loop through the curves of Blend Curves and
+// other curve features, as boundary curves and guides (mitcad#4714).
+mod boundary_loop_feature_curves_4714_tests;

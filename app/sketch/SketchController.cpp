@@ -1063,8 +1063,9 @@ SketchController::SketchController(SketchHost& host, OcctViewer& viewer, Command
   // Show points as this session has it, else Preferences › Sketch › Show
   // sketch points (mitcad#3625, off by default).
   m_showPoints = sessionShowPoints();
-  // Show axes as this session has it, on at the start (mitcad#4352).
-  m_showAxes = sessionShowAxes();
+  // Show axes as the palette last saved it, on when nothing is saved
+  // (mitcad#4352, mitcad#4630).
+  m_showAxes = showSketchAxes();
   m_showComb = QSettings().value(QStringLiteral("sketch/curvatureComb"), false).toBool(); // mitcad#2520
   // Snap to point alignment (mitcad#4282): off until the user turns it on.
   m_pointAlignment = QSettings().value(QStringLiteral("sketch/pointAlignment"), false).toBool();
@@ -1075,6 +1076,17 @@ SketchController::SketchController(SketchHost& host, OcctViewer& viewer, Command
   // Show points (mitcad#3625).
   connect(&SketchPreferenceNotifier::instance(), &SketchPreferenceNotifier::sketchPointsChanged, this,
           &SketchController::applyShowPoints);
+  // Show center points (mitcad#4705, on by default): with Show points off,
+  // whether every shown sketch's centres keep their markers; a change
+  // reaches every window's view and overlay at once.
+  viewer.setSketchCentresShown(showCenterPoints());
+  connect(&SketchPreferenceNotifier::instance(), &SketchPreferenceNotifier::centerPointsChanged, this,
+          [this](bool on) {
+            m_viewer.setSketchCentresShown(on);
+            m_overlay->update();
+            // The centre's marker over a selected curve's highlight follows.
+            m_overlay->logHighlights();
+          });
   liveControllers().push_back(this);
   viewer.installEventFilter(this);
   // After the frame, which may have moved the camera. The overlay follows
@@ -1297,6 +1309,8 @@ void SketchController::leave() {
   m_stepReveal = StepReveal();
   logStepReveal();
   m_pointerAnnotation.clear();
+  m_pointerRow.clear();
+  m_pointerRowMembers.clear();
   m_pointerOut = false;
   stopTool();
   // The view's usual pointer again once the sketch is finished or
@@ -1693,6 +1707,17 @@ void SketchController::logGlyphs() {
   for (const auto& entry : byConstraint) {
     lines << entry.second;
   }
+  // Each crowded row collapsed into its compact mark (mitcad#4575), for
+  // the UI tests: "Sketch compact row of c3 at 512,300: k4 k5 k6".
+  if (everyGlyph) {
+    for (const SketchOverlay::CompactMark& mark : m_overlay->compactMarks()) {
+      lines << QStringLiteral("Sketch compact row of %1 at %2,%3: %4")
+                   .arg(mark.entity)
+                   .arg(qRound(mark.rect.center().x() + window.x()))
+                   .arg(qRound(mark.rect.center().y() + window.y()))
+                   .arg(mark.members.join(QLatin1Char(' ')));
+    }
+  }
   const QString logged = lines.join(QLatin1Char('\n'));
   if (logged == m_loggedGlyphs) {
     return;
@@ -1786,6 +1811,9 @@ void SketchController::startTool(std::unique_ptr<SketchTool> tool) {
   // Its cursor's construction badge while its next pick makes construction
   // geometry (mitcad#3652).
   m_viewer.setSketchInput(true, m_toolIcons.value(m_tool->name()), m_construction && m_tool->usesConstruction());
+  // A Pointer move gesture without the key that pauses the alignment hints
+  // navigates while the tool runs, when one key is chosen (mitcad#4771).
+  m_viewer.setSketchHintKeyNavigation(true);
   ++m_toolSession; // the body geometry is read again for it
   m_viewer.setPickFilter(SelectFilter());
   qDebug().noquote() << QStringLiteral("Sketch tool %1").arg(m_tool->name());
@@ -2542,7 +2570,8 @@ void SketchController::editDimension(const QString& id) {
   }
   const FieldSpec::Kind kind =
       d->type == QStringLiteral("angle") || d->type == QStringLiteral("arc_angle") ||
-              d->type == QStringLiteral("handle_angle") // a spline handle's (mitcad#3619)
+              d->type == QStringLiteral("handle_angle") || // a spline handle's (mitcad#3619)
+              d->type == QStringLiteral("segment_angle")   // a control polygon segment's (mitcad#4706)
           ? FieldSpec::Kind::Angle
           : FieldSpec::Kind::Length;
   // A measured value (a driven dimension, one without an expression) is
@@ -3208,7 +3237,11 @@ void SketchController::flashConstraints(const QStringList& ids) {
 }
 
 void SketchController::restartDwell(const QPointF& position, Qt::KeyboardModifiers modifiers) {
-  if (!m_tool || !m_tool->snaps() || !(m_extensionSnap || m_pointAlignment) || m_dragging || dragsFreely(modifiers)) {
+  // The key chosen in Preferences (Pause alignment hints with, mitcad#4771)
+  // pauses the hints; a Pointer move gesture of the other key moves the
+  // view, and the pointer does not rest on the sketch meanwhile.
+  if (!m_tool || !m_tool->snaps() || !(m_extensionSnap || m_pointAlignment) || m_dragging ||
+      pausesAlignmentHints(modifiers) || m_viewer.pointerMoveAction() != NavigationAction::None) {
     m_dwellTimer.stop();
     return;
   }
@@ -3224,7 +3257,8 @@ void SketchController::restartDwell(const QPointF& position, Qt::KeyboardModifie
 
 void SketchController::acquireAtDwell() {
   if (!isActive() || !m_tool || !m_tool->snaps() || !(m_extensionSnap || m_pointAlignment) || m_dragging ||
-      m_editor || dragsFreely(QGuiApplication::keyboardModifiers())) {
+      m_editor || pausesAlignmentHints(QGuiApplication::keyboardModifiers()) ||
+      m_viewer.pointerMoveAction() != NavigationAction::None) {
     return;
   }
   // The line the pointer rests on: snapped onto a line of the sketch
@@ -3358,8 +3392,8 @@ void SketchController::setShowAxes(bool on) {
   if (on == m_showAxes) {
     return;
   }
-  // For the rest of the session only, nothing saved (mitcad#4352).
-  setSessionShowAxes(on);
+  // Saved, so that the next start opens with it too (mitcad#4630).
+  saveShowSketchAxes(on);
   // For UI tests.
   qDebug().noquote() << QStringLiteral("Show axes %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
   // Every document window follows it, as Show points (mitcad#1764).
@@ -4826,13 +4860,14 @@ void SketchController::updateCursor(const QPointF& position) {
     settings.body = bodySnaps ? &bodyGeometry(true) : nullptr;
     settings.section = bodySnaps ? &sectionGeometry() : nullptr;
     settings.axes = true; // mitcad#948
-    // The acquired lines' extensions (mitcad#2035); not while Shift or Alt
-    // is held.
-    settings.extensions = m_extensionSnap && !dragsFreely(QGuiApplication::keyboardModifiers());
+    // The acquired lines' extensions (mitcad#2035) and level and plumb with
+    // the acquired points (mitcad#4282); not while the key chosen in
+    // Preferences (Pause alignment hints with: Alt or Shift by default,
+    // mitcad#4771) is held.
+    const bool hintsPaused = pausesAlignmentHints(QGuiApplication::keyboardModifiers());
+    settings.extensions = m_extensionSnap && !hintsPaused;
     settings.acquired = m_acquired;
-    // Level and plumb with the acquired points (mitcad#4282); not while
-    // Shift or Alt is held.
-    settings.alignment = m_pointAlignment && !dragsFreely(QGuiApplication::keyboardModifiers());
+    settings.alignment = m_pointAlignment && !hintsPaused;
     settings.alignPoints = m_alignPoints;
     m_snap = snap(settings, *raw, position);
   } else {
@@ -5087,6 +5122,9 @@ bool SketchController::viewerEvent(QEvent* event) {
     // (mitcad#3205), whatever the selection filter lets a click take.
     m_pointerOut = false;
     m_pointerAnnotation = under.id;
+    // A rest on a crowded row's compact mark reveals its row (mitcad#4575).
+    m_pointerRow = under.row;
+    m_pointerRowMembers = under.members;
     followReveal();
     return m_pressed;
   }
@@ -5778,6 +5816,82 @@ QString SketchController::handleAt(const QPointF& screen) const {
   return best;
 }
 
+QString SketchController::segmentAt(const QPointF& screen, double* pixels) const {
+  const auto raw = sketchAtF(screen);
+  if (!raw) {
+    return QString();
+  }
+  const double px = pixel();
+  QString best;
+  double nearest = kCurvePixels;
+  for (const CurveData& c : m_model.curves) {
+    // A projected spline is the source's: its control points stay where
+    // the source has them.
+    if (c.reference || projectedEntity(m_model, c.id)) {
+      continue;
+    }
+    for (const SketchModel::SegmentPick& s : m_model.segmentsOf(c)) {
+      const double d = Curve2::line(s.from, s.to).distanceTo(*raw) / px;
+      if (d <= nearest) {
+        nearest = d;
+        best = SketchModel::segmentId(s.curve, s.a, s.b);
+      }
+    }
+  }
+  if (pixels != nullptr) {
+    *pixels = nearest;
+  }
+  return best;
+}
+
+QString SketchController::segmentOr(const QPointF& screen, const QString& entity, bool takesCurve) const {
+  double along = 0.0;
+  const QString segment = segmentAt(screen, &along);
+  if (segment.isEmpty()) {
+    return entity;
+  }
+  if (entity.isEmpty()) {
+    return segment;
+  }
+  // The sketch's X or Y axis (its pick or the line a step made of it) gives
+  // way, as to any of the sketch's own entities at the same place
+  // (entityAt's kAxisTiePixels): a segment lying on an axis is picked.
+  if (!m_model.axisOf(entity).isEmpty()) {
+    return segment;
+  }
+  const CurveData* c = m_model.curve(entity);
+  if (c == nullptr) {
+    return entity; // a point, a midpoint, a handle, a body item: kept
+  }
+  const auto raw = sketchAtF(screen);
+  if (!raw) {
+    return entity;
+  }
+  // Within half a pixel the two lie on each other.
+  constexpr double kSameSpotPixels = 0.5;
+  const double onCurve = c->curve.distanceTo(*raw) / pixel();
+  if (along + kSameSpotPixels < onCurve) {
+    return segment;
+  }
+  const bool own = m_model.segment(segment)->curve == c->id;
+  if (own && onCurve <= along + kSameSpotPixels && !takesCurve) {
+    return segment;
+  }
+  return entity;
+}
+
+QString SketchController::overlappingSegment(const QPointF& screen, const QString& curve) const {
+  double along = 0.0;
+  const QString segment = segmentAt(screen, &along);
+  const CurveData* c = m_model.curve(curve);
+  const auto raw = sketchAtF(screen);
+  if (segment.isEmpty() || c == nullptr || !raw || m_model.segment(segment)->curve != curve) {
+    return QString();
+  }
+  constexpr double kSameSpotPixels = 1.0;
+  return std::abs(c->curve.distanceTo(*raw) / pixel() - along) <= kSameSpotPixels ? segment : QString();
+}
+
 // The handle tip under the screen position `screen` (mitcad#2627), the
 // nearest within a point's pick distance.
 static std::optional<SketchController::HandleTip> tipAt(const SketchController& c, const QPointF& screen) {
@@ -6057,6 +6171,9 @@ void SketchController::setFields(const QVector<FieldSpec>& fields) {
         suggest.stepLimit.minimum = std::isfinite(spec.stepMinimum) ? spec.stepMinimum : 3.0;
         suggest.stepLimit.above = false;
       }
+      // A parameter's row clicked in the Parameters window goes in while
+      // this field has the keyboard (mitcad#4577).
+      suggest.rowInsert = true;
       ParameterField* stepping = ParameterField::attach(edit, suggest);
       // Its fx button's presses pass to the view as the field's do
       // (fieldMouse(), mitcad#671), and so do its step buttons' until the
@@ -6484,7 +6601,10 @@ void SketchController::setLive(const QString& id, double value) {
   if (edit->text() != text) {
     edit->setText(text);
     fitField(m_fields[i]); // back to its own width after a longer text (mitcad#1724)
-    if (edit->hasFocus() || nativeInlineEditorFocused(edit)) {
+    // Also while another window has the keyboard and the field keeps its
+    // window's (mitcad#4577): a parameter's row clicked in Edit Parameters
+    // replaces the live value then, as typing does once the window is back.
+    if (edit->hasFocus() || edit->window()->focusWidget() == edit || nativeInlineEditorFocused(edit)) {
       edit->selectAll();
     }
   }
@@ -6544,6 +6664,9 @@ void SketchController::openValueEditor(const QPointF& at, const QString& text, F
     // takes it, as a typed one.
     suggest.steps = true;
     suggest.stepLimit = stepLimit;
+    // A parameter's row clicked in the Parameters window goes in, the
+    // editor staying open for more (mitcad#4577).
+    suggest.rowInsert = true;
     ParameterField::attach(edit, suggest);
     // The fx button and the step buttons (mitcad#2327).
     width += 20 + ParameterField::stepButtonsRoom(edit);

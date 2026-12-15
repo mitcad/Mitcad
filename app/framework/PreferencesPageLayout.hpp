@@ -70,7 +70,14 @@ protected:
   }
 };
 
-// A page of the Preferences dialog in a scroll area of its own (mitcad#3285):
+// The most height the Preferences dialog and the Settings window open at:
+// what a 1366 x 768 screen shows below a title bar and above a taskbar
+// (mitcad#25, mitcad#3285; the Settings window since mitcad#4770). A taller
+// page scrolls (PreferencesPageScroll).
+constexpr int kPreferencesFitHeight = 690;
+
+// A page of the Preferences dialog, or a pane of the Settings window
+// (mitcad#4770), in a scroll area of its own (mitcad#3285):
 // the dialog opens no higher than a 1366 x 768 screen shows (mitcad#25,
 // the Preferences tests' 1366 x 690), however many rows its pages gain. Up
 // to setMostHeight the page asks for its own height and shows whole; a

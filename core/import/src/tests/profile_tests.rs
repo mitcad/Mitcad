@@ -538,6 +538,12 @@ fn an_approximate_extrusion_does_not_carry_its_difference() {
     let extrude = Candidate::new(json!({"type": "extrude"}));
     assert!(closer(&extrude, 4.0e-4, 4.4e-4) && !closer(&fillet, 4.0e-4, 4.4e-4));
     assert!(closer(&fillet, 5.2e-6, 1.0e-5) && !closer(&extrude, 5e-4, 4.4e-4));
+    // A fillet or chamfer whose faces lie on its state looks for no closer
+    // definition (mitcad#4841); one whose faces were not found on it, and
+    // an extrusion (its faces asked on their own, mitcad#658), still do.
+    let chamfer = Candidate::new(json!({"type": "chamfer", "body": "F2.b0", "sets": []}));
+    assert!(settled_by_faces(&fillet, true) && settled_by_faces(&chamfer, true));
+    assert!(!settled_by_faces(&fillet, false) && !settled_by_faces(&extrude, true));
 }
 
 /// An extrusion of the stream decoder with its raw extent codes and
@@ -1147,4 +1153,264 @@ fn a_surface_extrusion_along_the_curves_its_profile_names_is_read() {
         "{}",
         report.text()
     );
+}
+
+/// A one-angle revolve (mitcad#4648): the rectangle (10, 0) to (20, 30) mm
+/// beside a centre line on the Y axis, drawn up from the origin or down to
+/// it, turned 60 degrees; its decoded profile loops select the rectangle.
+/// The file's dump.
+fn one_angle_revolve_dump(line_up: bool, with_revolve: bool) -> Dump {
+    dump(one_angle_revolve_value(line_up, with_revolve))
+}
+
+/// [`one_angle_revolve_dump`]'s JSON, for tests that change the revolve.
+fn one_angle_revolve_value(line_up: bool, with_revolve: bool) -> Value {
+    let p = |id: &str, x: f64, y: f64| json!({"id": id, "xyz": [x, y, 0.0]});
+    let points = [
+        ("p0", 0.0, 0.0),
+        ("p1", 1.0, 0.0),
+        ("p2", 2.0, 0.0),
+        ("p3", 2.0, 3.0),
+        ("p4", 1.0, 3.0),
+        ("p5", 0.0, 3.0),
+    ];
+    let at = |id: &str| {
+        let (_, x, y) = points.iter().find(|(p, _, _)| *p == id).unwrap();
+        [*x, *y, 0.0]
+    };
+    let line = |id: &str, a: &str, b: &str, centre: bool| {
+        json!({"id": id, "type": "SketchLine", "startSketchPoint": a, "endSketchPoint": b,
+               "isCenterLine": centre,
+               "geometry": {"type": "Line3D", "startPoint": at(a), "endPoint": at(b)}})
+    };
+    let (start, end) = if line_up { ("p0", "p5") } else { ("p5", "p0") };
+    let sketch = json!({
+        "index": 0, "name": "Section", "objectType": "Sketch",
+        "detail": {
+            "referencePlane": {"kind": "construction_plane", "name": "XY", "origin": "XY"},
+            "model_frame": {"sketch_to_model": [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0],
+                                                [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]},
+            "points": points.iter().map(|(id, x, y)| p(id, *x, *y)).collect::<Vec<_>>(),
+            "curves": [line("c0", "p1", "p2", false), line("c1", "p2", "p3", false),
+                       line("c2", "p3", "p4", false), line("c3", "p4", "p1", false),
+                       line("c4", start, end, true)]
+        }
+    });
+    let record = |id: &str, k: u64| {
+        json!({"id": id, "primary": k, "secondary": 0, "tag": 3, "reversed": false,
+               "piece": 1, "pieces": 1})
+    };
+    let sixty = std::f64::consts::FRAC_PI_3;
+    let revolve = json!({
+        "index": 1, "name": "Revolve1", "objectType": "RevolveFeature",
+        "detail": {
+            "operation": "NewBodyFeatureOperation",
+            "profile": [{"kind": "profile", "sketch": "Section", "sketch_timeline_index": 0}],
+            "axis": {"kind": "sketch_entity", "objectType": "SketchLine", "sketch": "Section",
+                     "sketch_timeline_index": 0, "id": "c4"},
+            "extentDefinition": {"_type": "AngleExtentDefinition",
+                                 "angle": param("d1", "60 deg", sixty, "deg"),
+                                 "isSymmetric": false},
+            "isSolid": true,
+            "_f3d_profile_loops": [{"loops": [{"outer": true, "curves": [
+                record("c0", 10), record("c1", 11), record("c2", 12), record("c3", 13)]}],
+                "children": []}]
+        }
+    });
+    json!({
+        "schema": "mitcad-f3d-dump", "schema_version": 2,
+        "source": {"mode": "f3d_stream", "file": "test.f3d"},
+        "parameters": {"model": [
+            {"name": "d1", "expression": "60 deg", "value": sixty, "unit": "deg"}
+        ]},
+        "timeline": {"items": if with_revolve { vec![sketch, revolve] } else { vec![sketch] }}
+    })
+}
+
+/// The file turns a one-angle revolve's positive angle so that the profile
+/// moves toward the sketch's normal (mitcad#4648): with the profile on the
+/// right of the axis line (seen from the normal) that is MitCad's negative
+/// angle, on its left MitCad's positive one. The sense is read, the turn
+/// the other way stays a guess that a history state turned so picks.
+#[test]
+fn a_one_angle_revolve_turns_the_profile_toward_the_sketch_normal() {
+    // The revolve's angle over the file's `d1`: a negated angle is kept as
+    // a parameter of its own (`-d1` becomes `d2`), so its value tells.
+    let turn = |doc: &Document<TestKernel>, def: &Value| {
+        assert_eq!(def["extent"]["type"], "angle", "{def}");
+        let p = doc.parameters();
+        let value = |name: &str| {
+            p.value(p.find(name).expect("a parameter"))
+                .expect("a value")
+        };
+        value(def["extent"]["angle"].as_str().expect("a parameter name")) / value("d1")
+    };
+    let first = |line_up: bool| {
+        let mut doc = Document::new(TestKernel::default());
+        let report = import_design(
+            &mut doc,
+            &one_angle_revolve_dump(line_up, true),
+            &mut NoGeometry,
+            &Options::default(),
+        );
+        let text = report.text();
+        assert_eq!(report.items[1].outcome, Outcome::Parametric, "{text}");
+        assert_eq!(
+            report.items[1].input_provenance,
+            Some(InputProvenance::Read),
+            "{text}"
+        );
+        let def = revolve_def(&doc, &report);
+        let ratio = turn(&doc, &def);
+        (def, ratio)
+    };
+    // The line drawn up the Y axis, the profile on its right: MitCad's
+    // right hand turn about +Y moves the profile away from +Z.
+    let (up, ratio) = first(true);
+    assert!((ratio + 1.0).abs() < 1e-9, "{ratio} {up}");
+    // The line drawn down to the origin, the profile on its left.
+    let (down, ratio) = first(false);
+    assert!((ratio - 1.0).abs() < 1e-9, "{ratio} {down}");
+    // A history state turned the other way: the guess, not read. (The
+    // model turns a negative angle about the reversed axis; the directed
+    // kernel tells the two turns apart, the mock's alone does not.)
+    let directed = || TestKernel {
+        directed: true,
+        ..TestKernel::default()
+    };
+    let mut reference = Document::new(directed());
+    import_design(
+        &mut reference,
+        &one_angle_revolve_dump(true, false),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let mut def = up.clone();
+    def["extent"] = json!({"type": "angle", "angle": "d1"});
+    add(&mut reference, def);
+    let mut geometry = TestGeometry {
+        states: vec![Vec::new(), shapes(&reference)],
+        items: HashMap::from([(1, 1)]),
+        ..TestGeometry::default()
+    };
+    let mut doc = Document::new(directed());
+    let report = import_design(
+        &mut doc,
+        &one_angle_revolve_dump(true, true),
+        &mut geometry,
+        &Options::default(),
+    );
+    let text = report.text();
+    assert_eq!(report.items[1].outcome, Outcome::Parametric, "{text}");
+    let ratio = turn(&doc, &revolve_def(&doc, &report));
+    assert!((ratio - 1.0).abs() < 1e-9, "{ratio} {text}");
+    assert_ne!(
+        report.items[1].input_provenance,
+        Some(InputProvenance::Read),
+        "{text}"
+    );
+}
+
+/// [`one_angle_revolve_value`] with its revolve changed by `change`,
+/// imported without history: the document, the import's text, the revolve's
+/// definition, and whether its inputs were read.
+fn changed_revolve(
+    line_up: bool,
+    change: impl FnOnce(&mut Value),
+) -> (Document<TestKernel>, String, Value, bool) {
+    let mut value = one_angle_revolve_value(line_up, true);
+    change(&mut value);
+    let mut doc = Document::new(TestKernel::default());
+    let report = import_design(&mut doc, &dump(value), &mut NoGeometry, &Options::default());
+    let text = report.text();
+    assert_eq!(report.items[1].outcome, Outcome::Parametric, "{text}");
+    let read = report.items[1].input_provenance == Some(InputProvenance::Read);
+    let def = revolve_def(&doc, &report);
+    (doc, text, def, read)
+}
+
+/// A one-angle revolve about an axis off the sketch plane (mitcad#4779): an
+/// axis of a cylindrical face and a construction axis, both parallel to the
+/// Y axis 5 mm above the sketch, pointing up or down Y. The file's positive
+/// angle turns the profile toward the sketch's normal, as about a line of
+/// the plane (mitcad#4648): MitCad's right hand turn about +Y moves the
+/// rectangle at x 10 to 20 mm away from +Z, so the angle is negated; about
+/// -Y it is taken as it is. Read either way, about the axis where the file
+/// has it.
+#[test]
+fn a_one_angle_revolve_about_an_axis_off_the_sketch_plane_turns_toward_the_normal() {
+    let face = |y: f64| {
+        json!({"kind": "face", "objectType": "BRepFace",
+               "geometry": {"type": "Cylinder", "origin": [0.0, 0.0, 0.5],
+                            "axis": [0.0, y, 0.0], "radius": 0.2}})
+    };
+    let construction = |y: f64| {
+        json!({"kind": "construction_axis", "name": "Axis1", "origin": null,
+               "timeline_index": null,
+               "geometry": {"type": "InfiniteLine3D", "origin": [0.0, 0.0, 0.5],
+                            "direction": [0.0, y, 0.0]}})
+    };
+    for (axis, y, ratio) in [
+        (face(1.0), 1.0, -1.0),
+        (face(-1.0), -1.0, 1.0),
+        (construction(1.0), 1.0, -1.0),
+        (construction(-1.0), -1.0, 1.0),
+    ] {
+        let (doc, text, def, read) = changed_revolve(true, |v| {
+            v["timeline"]["items"][1]["detail"]["axis"] = axis.clone();
+        });
+        assert_eq!(
+            def["axis"],
+            json!({"origin": [0.0, 0.0, 5.0], "direction": [0.0, y, 0.0]}),
+            "{def}"
+        );
+        assert_eq!(def["extent"]["type"], "angle", "{def}");
+        let p = doc.parameters();
+        let value = |name: &str| {
+            p.value(p.find(name).expect("a parameter"))
+                .expect("a value")
+        };
+        let turned =
+            value(def["extent"]["angle"].as_str().expect("a parameter name")) / value("d1");
+        assert!((turned - ratio).abs() < 1e-9, "{turned} {axis} {def}");
+        assert!(read, "{text}");
+    }
+}
+
+/// A revolve with two side angles (mitcad#4779), 60 degrees to the file's
+/// first side and 30 to its second: the file turns its first side so that
+/// the profile moves toward the sketch's normal, as a one-angle revolve's
+/// positive angle (mitcad#3975, mitcad#4648). With the axis line drawn up
+/// the Y axis and the profile on its right (the reference layout), MitCad's
+/// first angle (the right hand turn) moves the profile away from the normal,
+/// so the file's first angle is MitCad's second; with the line drawn down,
+/// the profile on its left, the file's order is MitCad's. Read both ways.
+#[test]
+fn a_two_sided_revolve_turns_its_first_side_toward_the_sketch_normal() {
+    let two_sides = |v: &mut Value| {
+        let thirty = std::f64::consts::FRAC_PI_6;
+        let detail = &mut v["timeline"]["items"][1]["detail"];
+        detail["extentDefinition"] = json!({
+            "_type": "TwoSidesAngleExtentDefinition",
+            "angleOne": param("d1", "60 deg", std::f64::consts::FRAC_PI_3, "deg"),
+            "angleTwo": param("d2", "30 deg", thirty, "deg")});
+        v["parameters"]["model"]
+            .as_array_mut()
+            .expect("the parameters")
+            .push(json!({"name": "d2", "expression": "30 deg", "value": thirty, "unit": "deg"}));
+    };
+    for (line_up, extent) in [
+        (
+            true,
+            json!({"type": "two_sides", "angle1": "d2", "angle2": "d1"}),
+        ),
+        (
+            false,
+            json!({"type": "two_sides", "angle1": "d1", "angle2": "d2"}),
+        ),
+    ] {
+        let (_, text, def, read) = changed_revolve(line_up, two_sides);
+        assert_eq!(def["extent"], extent, "{text}");
+        assert!(read, "{text}");
+    }
 }

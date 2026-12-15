@@ -3156,7 +3156,11 @@ one, and the device's cap moved takes over (its cap at rest does not stop
 the motion). The motion ends as a 3D mouse's motion ends: Perspective with
 Orthographic Faces takes the projection its direction gives again.
 
-The reply comes at once: `navigating` (the motion runs and goes on until it
+The reply comes at once, sent before the view draws its next frame, so a
+client's next call is already waiting when a slow frame (a software
+renderer's, longer than the 100 ms) ends and keeps the motion going (the
+application sends every reply and notification of the live connection as
+soon as it is written). The reply: `navigating` (the motion runs and goes on until it
 stops as above), `moving` (whether the settings let the axes move the view:
 false when every axis given is locked, switched off or in the dead zone),
 `rotation_locked`, `timeout_ms`, `revision` (the camera resource's as of the

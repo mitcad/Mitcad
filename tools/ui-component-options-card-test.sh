@@ -7,7 +7,8 @@
 # check-all sources: app/forms/ParameterForm.cpp app/framework/TestDriver.cpp core/vcs/src/library tools/cli
 # check-all sources: core/model/src/document/mounts.rs core/model-api/src/mounts.rs
 # check-all sources: tools/ui-scripts/component-options-card.mitcad-ui tools/ui-scripts/component-options-card.json
-# check-all sources: tools/ui-scripts/component-options-card-bin.json
+# check-all sources: tools/ui-scripts/component-options-card-bin.json tools/ui-scripts/component-options-card-plate.json
+# check-all sources: app/browser/DocumentSnapshot.cpp core/model/src/document/component_options.rs core/model-api/src/components.rs
 # Options on tool cards (mitcad#2778) through the real UI, the input
 # script tools/ui-scripts/component-options-card.mitcad-ui, with a library
 # of one synthetic configurable bin made here (mitcad-cli) and fetched from
@@ -15,7 +16,8 @@
 # change there keeps the pick and the preview covers the cells of the new
 # options, Place places it with them; the Browser's gear on the bin's row
 # opens Edit Options as a tool card whose change shows at once, Cancel puts
-# the bin back and OK keeps it in one undo step.
+# the bin back and OK keeps it in one undo step. A linked design without
+# options (mitcad#2865) has no gear on its row.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-component-options-card-test.sh
@@ -42,7 +44,11 @@ g "$lib" add -A
 g "$lib" commit -q -m 'Test design'
 g "$lib" tag v1.0.0
 "$cli" library fetch "$lib" --libraries "$MITCAD_LIBRARIES_DIR" > /dev/null || ui_fail 'library fetch'
-"$cli" run "$here/ui-scripts/component-options-card.json" --save "$work/component-options-card.mitcad" \
+# A design without options (mitcad#2865), linked into the test's design
+# made in its folder: the link is plate.mitcad.
+"$cli" run "$here/ui-scripts/component-options-card-plate.json" --save "$work/plate.mitcad" \
+  > "$work/plate.log" 2>&1 || { cat "$work/plate.log"; ui_fail 'mitcad-cli: the plate'; }
+(cd "$work" && "$cli" run "$here/ui-scripts/component-options-card.json" --save "$work/component-options-card.mitcad") \
   > "$work/cli.log" 2>&1 || { cat "$work/cli.log"; ui_fail 'mitcad-cli: the design'; }
 
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
@@ -59,6 +65,7 @@ ui_expect_log 'Placing options form of test-cards/bin' "Place Component's card s
 ui_expect_log 'on Baseplate:1, cells 1–2 of row 1; grid zones 2 x 1 cells' 'the pick stays and the preview covers the new cells'
 ui_expect_log "with options Size = 'double' (row Double)" "placed with the card's options"
 ui_expect_log 'Browser gear click Root/' "the Browser's gear opens the options' card"
+ui_expect_log 'Browser Root/plate:1 at ' "the linked design without options has a row (and no gear, checked in the script)"
 ui_expect_log 'Edit Options closed without a change' 'Cancel puts the component back'
 ui_expect_log "Edit Options of " 'OK keeps the options'
 ui_expect_log 'TestDriver: done' 'the placing card and the gear card previewed, kept and took back as expected'

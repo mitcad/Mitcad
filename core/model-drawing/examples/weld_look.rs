@@ -223,6 +223,7 @@ fn main() {
         height,
         title,
         groups,
+        widths: Default::default(),
     };
     std::fs::write(&out, svg::write(&sheet)).unwrap_or_else(|e| panic!("{out}: {e}"));
     println!("{out}");

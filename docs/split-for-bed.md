@@ -15,14 +15,33 @@ body is removed; pieces and pins become bodies of the feature.
 | `body` | (required) | the body to split |
 | `bed_x`, `bed_y`, `bed_z` | the printer's | the bed's size and the highest print; left out, the design's printer's (`build_volume`: its bed's box, `max_print_height`), else 256 × 256 mm and no limit; `bed_x` and `bed_y` together |
 | `margin` | 5 mm | kept free on each side of the bed |
-| `cuts` | automatic | `{"x": [...], "y": [...], "z": [...]}`: cut distances from the body's lowest side; given, nothing is cut automatically |
+| `cuts` | automatic | `{"x": [...], "y": [...], "z": [...]}`: cut distances from the body's lowest side along the axes of the body as it lies on the bed (below); given, nothing is cut automatically |
 | `connector` | `pins` | `pins` (holes and a printed pin), `dovetail` (a tenon in a socket) or `none` |
 | `count`, `size`, `length` | from the cut face | connectors per shared face (1 to 20); a pin's diameter or a dovetail's depth; a pin's length |
 | `clearance` | 0.15 mm | the fit on each side; the panel offers `connector_clearance` |
 
-Automatic cuts split the body's box into equal pieces, as few as fit the
-bed less the margin; pieces print as the body lies (Z up), each may lie
-turned 90°, and Z is cut only above `bed_z`. A dovetail's depth is taken
+**How the body lies (mitcad#2942).** The body is first laid on the bed
+by its print orientation (`set_print_orientation`, commands.md "A body's
+print orientation"): its direction down, or its print bed face's outward
+normal in the body before the split, turned straight down about the axis
+square to both (half a turn about X for straight up), as the 3D print
+export turns it. A body without one lies as the design has it (−Z down)
+and splits as before. The cuts, the bed's height, the pieces' sizes in
+the information and the connectors are worked out as the body lies; the
+pieces and pins are then turned back into the body's place in the design
+(`Split as the body lies on the bed by its print orientation.`). Each
+piece and pin without a print orientation of its own takes the body's as
+a direction down (the face's normal for a face), so print plates and the
+3D print export lay them as the split did; the `bodies` query lists it as
+its `print_orientation`, and one set on a piece replaces it. A print bed
+face not found as a planar face before the split warns (`the body's print
+bed face is not found as a planar face before the split: the body is
+split as it lies in the design`). Changing the body's orientation splits
+again.
+
+Automatic cuts split the box of the body as it lies into equal pieces, as
+few as fit the bed less the margin; each piece may lie turned 90°, and
+the bed's Z is cut only above `bed_z`. A dovetail's depth is taken
 from the room. A body that fits stays whole (`The body fits the bed as it
 is: nothing to split.`); a piece of given cuts still too large warns.
 Each pair of pieces that meet gets `count` connectors spread along the
@@ -56,7 +75,10 @@ body: it is 400 mm long along X`, `pins 500 mm long reach through piece
 With `plane` (any plane reference: an origin or construction plane, a
 planar face or a fixed plane, oblique too) the body is cut once at that
 plane, as Split Body's plane cuts it, also when it fits the bed; the bed
-is not read and nothing is cut to fit it. `points` (point references, at
+is not read and nothing is cut to fit it. The plane is where the user
+says in the design, so the body is not laid by its print orientation for
+the cut; its pieces and pins still take the body's orientation as their
+direction down, as above (mitcad#2942). `points` (point references, at
 most 20) put a connector at each point, projected onto the plane along its
 normal; `flip` turns the connectors' direction (the plane's normal) round.
 

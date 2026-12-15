@@ -13,6 +13,10 @@
 //!   build folder's paths left out;
 //! - the files and folders of the source tree its command and environment
 //!   name;
+//! - the files and folders it declares it reads (ctest's `REQUIRED_FILES`:
+//!   a test that names one file and reads the others beside it, such as
+//!   `repo.translations`, mitcad#4815); unlike a named file, a declared one
+//!   still counts for the targets whose folder holds it;
 //! - for each program its command names (the test executable), the CMake
 //!   targets it is built from, through their dependencies (CMake's file
 //!   API, codemodel-v2): each target's folder (less the folders of other
@@ -822,6 +826,8 @@ struct Registration {
     command: Vec<String>,
     /// The command's words and the environment's values.
     words: Vec<String>,
+    /// The files and folders it declares it reads (`REQUIRED_FILES`).
+    reads: Vec<String>,
     setups: Vec<String>,
     required: Vec<String>,
     /// Its command and properties as JSON.
@@ -858,6 +864,7 @@ fn registrations(listing: &str) -> Result<Vec<Registration>, String> {
                 words.push(value.to_owned());
             }
         }
+        let reads = property("REQUIRED_FILES");
         let setups = property("FIXTURES_SETUP");
         let required = property("FIXTURES_REQUIRED");
         let registration = serde_json::json!({
@@ -867,6 +874,7 @@ fn registrations(listing: &str) -> Result<Vec<Registration>, String> {
         out.push(Registration {
             name: name.to_owned(),
             words,
+            reads,
             setups,
             required,
             command,
@@ -1073,7 +1081,9 @@ impl Fingerprints {
             return lines.clone();
         }
         let command = self.tests[at].command.clone();
-        let words = self.tests[at].words.clone();
+        let mut words = self.tests[at].words.clone();
+        // What it declares it reads counts as what its command names.
+        words.extend(self.tests[at].reads.iter().cloned());
         let mut lines = vec![format!(
             "test {}",
             self.tree.strip_roots(&self.tests[at].text)
@@ -1864,5 +1874,44 @@ mod tests {
         let mut setup = def("geometry.prepare");
         setup.fixtures_setup = vec!["g".to_owned()];
         assert!(!candidate(&setup));
+    }
+
+    #[test]
+    fn a_declared_folder_counts_for_the_test() {
+        // A test names one list and reads the catalogues beside it, as
+        // repo.translations does: it declares the folder with REQUIRED_FILES
+        // (mitcad#4815); its twin without the declaration counts only the list.
+        let root = scratch("fp-declared");
+        let (build, _) = checkout(&root, "13.2.0");
+        let (s, b) = (text(&root.join("src")), text(&build));
+        write(&root.join("src/data/languages.txt"), "de 10\n");
+        write(&root.join("src/data/mitcad_de.ts"), "<TS/>\n");
+        let listing = format!(
+            r#"{{ "tests": [
+              {{ "name": "geometry.catalogues",
+                 "command": [ "{b}/geometry/test_sheet", "check", "{s}/data/languages.txt" ],
+                 "properties": [ {{ "name": "REQUIRED_FILES", "value": [ "{s}/data" ] }} ] }},
+              {{ "name": "geometry.undeclared",
+                 "command": [ "{b}/geometry/test_sheet", "check", "{s}/data/languages.txt" ] }} ] }}"#
+        );
+        let fingerprint = |name: &str| {
+            let fingerprints = Fingerprints::load(&build, &listing).unwrap();
+            let mut fingerprints = fingerprints.with_cargo_metadata(None);
+            fingerprints.fingerprint(name).unwrap()
+        };
+        let declared = fingerprint("geometry.catalogues");
+        let undeclared = fingerprint("geometry.undeclared");
+        // A catalogue alone changed: only the test that declares it changes.
+        write(
+            &root.join("src/data/mitcad_de.ts"),
+            "<TS version=\"2.1\"/>\n",
+        );
+        let changed = fingerprint("geometry.catalogues");
+        assert_ne!(changed, declared);
+        assert_eq!(fingerprint("geometry.undeclared"), undeclared);
+        // A change elsewhere, in a folder it is not built from, does not count.
+        write(&root.join("src/app/main.cpp"), "int main() { return 2; }\n");
+        assert_eq!(fingerprint("geometry.catalogues"), changed);
+        let _ = fs::remove_dir_all(root);
     }
 }

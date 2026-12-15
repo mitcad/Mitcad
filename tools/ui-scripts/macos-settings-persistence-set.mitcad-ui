@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: MIT
+# Settings kept across Save, Quit and relaunch (mitcad#3940, GitHub
+# mitcad/Mitcad#1171), the first run of a round: in the app's normal
+# settings store (not a test's own), Orbit speed, Orbit center and Theme
+# chosen in the Settings window, away from their defaults, then Quit MitCad
+# with the untouched new design (nothing asked). Run by
+# tools/ui-macos-settings-persistence-test.sh, which starts each round from
+# an empty store and reads the store between the runs.
+wait-idle
+log-settings view/orbitSpeed view/orbitCenter appearance/theme
+command tools.preferences.navigation
+focus-dialog '^Settings$'
+wait-idle
+qt-choice navigationOrbitCenter 'Cursor'
+focus-widget navigationOrbitSpeed
+key PageUp
+key PageUp
+wait-log '^Preferences: navigation [^,]*, orbit speed 1[.]5,' 10
+expect-setting view/orbitCenter cursor
+expect-setting view/orbitSpeed 1.5
+focus-main
+command tools.preferences.display
+focus-dialog '^Settings$'
+qt-choice preferencesTheme 'Dark'
+wait-log '^Preferences: theme dark$' 10
+expect-setting appearance/theme dark
+key ctrl+w
+expect-dialog-gone '^Settings$'
+focus-main
+wait-idle
+log-settings view/orbitSpeed view/orbitCenter appearance/theme
+mark
+command file.exit
+wait-log '^Document windows closed: empty process registry$' 30
+sleep 10000

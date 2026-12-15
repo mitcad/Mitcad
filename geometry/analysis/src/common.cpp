@@ -3,8 +3,13 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <map>
+#include <numeric>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -20,6 +25,8 @@
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
+#include <GeomAbs_SurfaceType.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <NCollection_Map.hxx>
 #include <OSD_Parallel.hxx>
 #include <Poly_Triangulation.hxx>
@@ -179,9 +186,111 @@ GProp_GProps unbounded_face(const TopoDS_Face& face, const gp_Pnt& at) {
   return props;
 }
 
+// Whether the import's trace is on (MITCAD_IMPORT_TRACE set): slow sums
+// name their slowest faces (trace_slow).
+bool trace_on() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_IMPORT_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_IMPORT_TRACE") != nullptr;
+#endif
+  }();
+  return on;
+}
+
+const char* surface_kind(int type) {
+  switch (static_cast<GeomAbs_SurfaceType>(type)) {
+  case GeomAbs_Plane:
+    return "plane";
+  case GeomAbs_Cylinder:
+    return "cylinder";
+  case GeomAbs_Cone:
+    return "cone";
+  case GeomAbs_Sphere:
+    return "sphere";
+  case GeomAbs_Torus:
+    return "torus";
+  case GeomAbs_BezierSurface:
+    return "Bezier";
+  case GeomAbs_BSplineSurface:
+    return "B-spline";
+  case GeomAbs_SurfaceOfRevolution:
+    return "revolution";
+  case GeomAbs_SurfaceOfExtrusion:
+    return "extrusion";
+  case GeomAbs_OffsetSurface:
+    return "offset";
+  default:
+    return "other";
+  }
+}
+
+// What each face's integral took, kept when the trace is on.
+struct Timing {
+  bool on = trace_on();
+  std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+  std::vector<double> seconds;
+  std::vector<detail::IntegralCost> costs;
+
+  explicit Timing(std::size_t faces) {
+    if (on) {
+      seconds.assign(faces, 0.0);
+      costs.assign(faces, detail::IntegralCost());
+    }
+  }
+
+  detail::IntegralCost* cost(std::size_t k) { return on ? &costs[k] : nullptr; }
+
+  // Runs one face's integration, timed when the trace is on.
+  template <class F>
+  void time(std::size_t k, F&& f) {
+    if (!on) {
+      f();
+      return;
+    }
+    const auto t0 = std::chrono::steady_clock::now();
+    f();
+    seconds[k] = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+  }
+
+  // The slowest faces of a sum that took over a second, on stderr.
+  void report(const char* what) const {
+    if (!on) {
+      return;
+    }
+    const double all = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    if (all < 1.0) {
+      return;
+    }
+    std::vector<std::size_t> order(seconds.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return seconds[a] > seconds[b]; });
+    const double cpu = std::accumulate(seconds.begin(), seconds.end(), 0.0);
+    std::fprintf(stderr, "analysis trace: %s of %zu faces: %.2f s (%.2f s on all threads); the slowest:\n", what,
+                 seconds.size(), all, cpu);
+    for (std::size_t i = 0; i < order.size() && i < 5; ++i) {
+      const std::size_t k = order[i];
+      const detail::IntegralCost& c = costs[k];
+      std::fprintf(stderr,
+                   "analysis trace:   number %zu in the body, %s surface: %.2f s, %zu pieces across x %zu along, "
+                   "%zu boundary curves, %zu boundary points, %zu surface points evaluated\n",
+                   k + 1, surface_kind(c.surface), seconds[k], c.across_pieces, c.along_pieces, c.curves,
+                   c.boundary_points, c.evaluations);
+    }
+  }
+};
+
 // A face's integral about `at`: over its triangles for a mesh face, span by
 // span over its surface otherwise (detail::integrate_face).
-std::optional<GProp_GProps> face_integral(const TopoDS_Face& face, const gp_Pnt& at, Integral integral) {
+std::optional<GProp_GProps> face_integral(const TopoDS_Face& face, const gp_Pnt& at, Integral integral,
+                                          detail::IntegralCost* cost = nullptr) {
   TopLoc_Location location;
   if (BRep_Tool::Surface(face, location).IsNull()) {
     const occ::handle<Poly_Triangulation>& mesh = BRep_Tool::Triangulation(face, location);
@@ -194,7 +303,7 @@ std::optional<GProp_GProps> face_integral(const TopoDS_Face& face, const gp_Pnt&
     props.Perform(mesh, location, face.Orientation());
     return props;
   }
-  if (std::optional<GProp_GProps> props = detail::integrate_face(face, at, integral)) {
+  if (std::optional<GProp_GProps> props = detail::integrate_face(face, at, integral, cost)) {
     return props;
   }
   if (integral == Integral::Volume) {
@@ -203,43 +312,174 @@ std::optional<GProp_GProps> face_integral(const TopoDS_Face& face, const gp_Pnt&
   return unbounded_face<BRepGProp_Sinert>(face, at);
 }
 
-// The sum of the faces' integrals. The faces are integrated on all cores
-// and added in their order, so the sum is the same as one face after
-// another: the import measures every body of hundreds of stored states,
-// which took half of a large design's time on one core.
-GProp_GProps sum_of_faces(const std::vector<TopoDS_Face>& faces, const gp_Pnt& at, Integral integral) {
-  std::vector<std::optional<GProp_GProps>> parts(faces.size());
-  std::vector<std::exception_ptr> errors(faces.size());
+// Runs `each(k)` for every face index on all cores (on one below 8 faces),
+// then throws the first face's error, if any.
+template <class F>
+void for_each_face(std::size_t count, F&& each) {
+  std::vector<std::exception_ptr> errors(count);
   OSD_Parallel::For(
-      0, static_cast<int>(faces.size()),
+      0, static_cast<int>(count),
       [&](int i) {
         const auto k = static_cast<std::size_t>(i);
         try {
-          parts[k] = face_integral(faces[k], at, integral);
+          each(k);
         } catch (...) {
           errors[k] = std::current_exception();
         }
       },
-      faces.size() < 8);
-  GProp_GProps total(gp::Origin());
-  for (std::size_t k = 0; k < faces.size(); ++k) {
+      count < 8);
+  for (std::size_t k = 0; k < count; ++k) {
     if (errors[k]) {
       std::rethrow_exception(errors[k]);
     }
-    if (parts[k]) {
-      total.Add(*parts[k]);
+  }
+}
+
+// The faces' integrals, each face on its own.
+std::vector<std::optional<GProp_GProps>> each_face(const std::vector<TopoDS_Face>& faces, const gp_Pnt& at,
+                                                   Integral integral) {
+  std::vector<std::optional<GProp_GProps>> parts(faces.size());
+  Timing timing(faces.size());
+  for_each_face(faces.size(), [&](std::size_t k) {
+    timing.time(k, [&] { parts[k] = face_integral(faces[k], at, integral, timing.cost(k)); });
+  });
+  timing.report(integral == Integral::Volume ? "volume integral" : "surface integral");
+  return parts;
+}
+
+// The integrals added in the faces' order.
+GProp_GProps sum_in_order(const std::vector<std::optional<GProp_GProps>>& parts) {
+  GProp_GProps total(gp::Origin());
+  for (const std::optional<GProp_GProps>& part : parts) {
+    if (part) {
+      total.Add(*part);
     }
   }
   return total;
 }
 
+// The sum of the faces' integrals. The faces are integrated on all cores
+// and added in their order, so the sum is the same as one face after
+// another: the import measures every body of hundreds of stored states,
+// which took half of a large design's time on one core.
+GProp_GProps sum_of_faces(const std::vector<TopoDS_Face>& faces, const gp_Pnt& at, Integral integral) {
+  return sum_in_order(each_face(faces, at, integral));
+}
+
+// A face's volume and surface integrals from one pass where its surface
+// allows (detail::integrate_face_both), each as face_integral gives it, and
+// its volume integral reversed when that pass gave it.
+struct BothIntegrals {
+  std::optional<GProp_GProps> volume;
+  std::optional<GProp_GProps> surface;
+  std::optional<GProp_GProps> reversed_volume;
+  // Whether they were taken of the face reversed (its orientation).
+  bool reversed = false;
+};
+
+BothIntegrals both_integrals(const TopoDS_Face& face, const gp_Pnt& at, detail::IntegralCost* cost) {
+  BothIntegrals out;
+  out.reversed = face.Orientation() == TopAbs_REVERSED;
+  TopLoc_Location location;
+  if (!BRep_Tool::Surface(face, location).IsNull()) {
+    if (std::optional<detail::FaceIntegrals> both = detail::integrate_face_both(face, at, cost)) {
+      out.volume = both->volume;
+      out.surface = both->surface;
+      out.reversed_volume = both->reversed_volume;
+      return out;
+    }
+  }
+  // A mesh face or one reaching to infinity: each integral on its own.
+  out.volume = face_integral(face, at, Integral::Volume);
+  out.surface = face_integral(face, at, Integral::Surface);
+  return out;
+}
+
+// The distinct faces (by IsSame) of a shape's face lists, each integrated
+// once both ways on all cores.
+class FaceTable {
+public:
+  void add(const std::vector<TopoDS_Face>& faces) {
+    for (const TopoDS_Face& face : faces) {
+      if (m_index.Add(face) > static_cast<int>(m_faces.size())) {
+        m_faces.push_back(face);
+      }
+    }
+  }
+
+  void integrate(const gp_Pnt& at, const char* what) {
+    m_results.assign(m_faces.size(), BothIntegrals());
+    Timing timing(m_faces.size());
+    for_each_face(m_faces.size(), [&](std::size_t k) {
+      timing.time(k, [&] { m_results[k] = both_integrals(m_faces[k], at, timing.cost(k)); });
+    });
+    timing.report(what);
+  }
+
+  // The face's volume integral as integrating it in its own orientation
+  // gives it; empty when it was not integrated so (the caller integrates
+  // it on its own).
+  std::optional<std::optional<GProp_GProps>> volume(const TopoDS_Face& face) const {
+    const int index = m_index.FindIndex(face);
+    if (index <= 0) {
+      return std::nullopt;
+    }
+    const BothIntegrals& r = m_results[static_cast<std::size_t>(index - 1)];
+    if ((face.Orientation() == TopAbs_REVERSED) == r.reversed) {
+      return std::optional<std::optional<GProp_GProps>>(std::in_place, r.volume);
+    }
+    if (r.reversed_volume) {
+      return std::optional<std::optional<GProp_GProps>>(std::in_place, r.reversed_volume);
+    }
+    return std::nullopt;
+  }
+
+  // The face's surface integral (the same either way round).
+  std::optional<GProp_GProps> surface(const TopoDS_Face& face) const {
+    const int index = m_index.FindIndex(face);
+    return index > 0 ? m_results[static_cast<std::size_t>(index - 1)].surface : std::nullopt;
+  }
+
+private:
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> m_index;
+  std::vector<TopoDS_Face> m_faces;
+  std::vector<BothIntegrals> m_results;
+};
+
+// The volume integrals of `faces` from the table, those it has not
+// integrated so on their own: as each_face(faces, at, Volume) gives them.
+std::vector<std::optional<GProp_GProps>> volumes_from(const FaceTable& table, const std::vector<TopoDS_Face>& faces,
+                                                     const gp_Pnt& at, bool table_at) {
+  std::vector<std::optional<GProp_GProps>> parts(faces.size());
+  std::vector<TopoDS_Face> apart;
+  std::vector<std::size_t> apart_index;
+  for (std::size_t k = 0; k < faces.size(); ++k) {
+    std::optional<std::optional<GProp_GProps>> found;
+    if (table_at) {
+      found = table.volume(faces[k]);
+    }
+    if (found) {
+      parts[k] = *found;
+    } else {
+      apart.push_back(faces[k]);
+      apart_index.push_back(k);
+    }
+  }
+  if (!apart.empty()) {
+    std::vector<std::optional<GProp_GProps>> own = each_face(apart, at, Integral::Volume);
+    for (std::size_t j = 0; j < apart.size(); ++j) {
+      parts[apart_index[j]] = own[j];
+    }
+  }
+  return parts;
+}
+
 using ShapeSet = NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>;
 
-} // namespace
-
-GProp_GProps volume_properties(const TopoDS_Shape& shape, bool only_closed, bool skip_shared) {
-  const gp_Pnt at = reference_point(shape);
-  // A volume integral counts the faces that bound material.
+// The faces a volume integral counts, in their order: those that bound
+// material (forward or reversed), of closed shells only with
+// `only_closed`, a face shared by two shells once with `skip_shared`.
+std::vector<TopoDS_Face> bounding_faces(const TopoDS_Shape& shape, bool only_closed, bool skip_shared) {
   ShapeSet forward;
   ShapeSet reversed;
   std::vector<TopoDS_Face> faces;
@@ -266,7 +506,61 @@ GProp_GProps volume_properties(const TopoDS_Shape& shape, bool only_closed, bool
       }
     }
   }
-  return sum_of_faces(faces, at, Integral::Volume);
+  return faces;
+}
+
+std::vector<TopoDS_Face> all_faces(const TopoDS_Shape& shape) {
+  std::vector<TopoDS_Face> faces;
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+    faces.push_back(TopoDS::Face(it.Current()));
+  }
+  return faces;
+}
+
+// The surface integral of `faces` from the table (which holds them all).
+GProp_GProps surface_from(const FaceTable& table, const std::vector<TopoDS_Face>& faces) {
+  GProp_GProps total(gp::Origin());
+  for (const TopoDS_Face& face : faces) {
+    if (const std::optional<GProp_GProps> part = table.surface(face)) {
+      total.Add(*part);
+    }
+  }
+  return total;
+}
+
+} // namespace
+
+Measures volume_and_surface_properties(const TopoDS_Shape& shape, bool only_closed) {
+  const gp_Pnt at = reference_point(shape);
+  const std::vector<TopoDS_Face> faces = all_faces(shape);
+  const std::vector<TopoDS_Face> bounding = bounding_faces(shape, only_closed, false);
+  FaceTable table;
+  table.add(faces);
+  table.add(bounding);
+  table.integrate(at, "volume and surface integrals");
+  return {sum_in_order(volumes_from(table, bounding, at, true)), surface_from(table, faces)};
+}
+
+BodyMeasures body_measures(const TopoDS_Shape& raw, const TopoDS_Shape& oriented) {
+  const gp_Pnt at = reference_point(oriented);
+  const gp_Pnt raw_at = reference_point(raw);
+  const std::vector<TopoDS_Face> faces = all_faces(oriented);
+  const std::vector<TopoDS_Face> bounding = bounding_faces(oriented, false, false);
+  FaceTable table;
+  table.add(faces);
+  table.add(bounding);
+  table.integrate(at, "a body's volume and surface integrals");
+  // (The same vertices give the same point; any other point integrates
+  // the raw faces on their own.)
+  const bool same_at = raw_at.X() == at.X() && raw_at.Y() == at.Y() && raw_at.Z() == at.Z();
+  return {sum_in_order(volumes_from(table, bounding_faces(raw, false, false), raw_at, same_at)),
+          sum_in_order(volumes_from(table, bounding, at, true)), surface_from(table, faces)};
+}
+
+GProp_GProps volume_properties(const TopoDS_Shape& shape, bool only_closed, bool skip_shared) {
+  const gp_Pnt at = reference_point(shape);
+  // A volume integral counts the faces that bound material.
+  return sum_of_faces(bounding_faces(shape, only_closed, skip_shared), at, Integral::Volume);
 }
 
 GProp_GProps surface_properties(const TopoDS_Shape& shape, bool skip_shared) {

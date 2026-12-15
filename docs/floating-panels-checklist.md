@@ -195,6 +195,26 @@ with their design`, `Floating panels covered by the active design's: …`.
       window`). A panel closed with its × stays closed through a close and
       reopen, until its entry is turned on. Repeat the close and reopen a
       few times: the entries and the windows agree each time.
+- [ ] The Browser floated in the app-wide arrangement and a design with a
+      panel layout of its own (mitcad#4889, GitHub mitcad/Mitcad#1668;
+      GNOME on Wayland, MitCad on XWayland, Docked): the main window full
+      screen on the first monitor; the Browser floated onto the second
+      monitor and MitCad quit and started again, so that the Browser floats
+      on the Start page already; a design whose own panel layout floats the
+      Browser, the Command panel and the Timeline on the second monitor.
+      Open the design from the Start page, close it to the Start page, open
+      it again; five times. Each time the Browser, the Command panel and
+      the Timeline are shown at their saved places, View › Panels ›
+      Browser, Command and Timeline checked. In the session log, after each
+      reopen: no `Floating panel <panel>: minimized`, or one followed by
+      `…: shown again after the system minimized it right after it was
+      shown`; note any `…: a hidden state the system left on its window
+      dropped` and the `WM_STATE …; _NET_WM_STATE: …` lines in the results
+      (`xprop -id <window>` gives the same for a window by hand). Then
+      minimize the main window and restore it: every panel that was shown
+      is shown again (`… minimized it with the main window` for one the
+      system had minimized on its own). A panel closed with its × stays
+      closed through all of it.
 
 ## Writing the results
 

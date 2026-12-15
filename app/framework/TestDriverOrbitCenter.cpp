@@ -423,12 +423,16 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
   }
 
   if (name == QLatin1String("move-view-point")) {
-    // move-view-point <x,y,z> (mitcad#3467): the pointer moved, no button
-    // held, to the model point's place in the view, so that the view's
-    // hover takes what is there (Blend Curve's provisional end marker).
+    // move-view-point <x,y,z> [mods] (mitcad#3467): the pointer moved, no
+    // button held, to the model point's place in the view, so that the
+    // view's hover takes what is there (Blend Curve's provisional end
+    // marker); with the keys held (mitcad#4873: Hole's marker while Ctrl
+    // is down).
     const std::optional<gp_Pnt> point = pointArg(a.at(0));
-    if (!point) {
-      fail(line, QStringLiteral("move-view-point <x,y,z>"));
+    Qt::MouseButton unused = Qt::NoButton;
+    Qt::KeyboardModifiers modifiers;
+    if (!point || !mouseArgs(a, 1, unused, modifiers)) {
+      fail(line, QStringLiteral("move-view-point <x,y,z> [mods]"));
       return true;
     }
     view->settleCamera();
@@ -439,7 +443,7 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
     }
     const QPoint at = view->mapTo(topWindow(), place.toPoint());
     qDebug().noquote() << QStringLiteral("TestDriver: %1 at %2").arg(name, placeText(place));
-    queue([this, at] { sendMouse(QEvent::MouseMove, at, Qt::NoButton, Qt::NoButton, Qt::NoModifier); });
+    queue([this, at, modifiers] { sendMouse(QEvent::MouseMove, at, Qt::NoButton, Qt::NoButton, modifiers); });
     return true;
   }
 
@@ -587,7 +591,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A click beside a model point's place (mitcad#3583).
     {"click-view-point-offset", 3, 5, TestDriver::kInputOfMain},
     // The pointer moved to a model point's place (mitcad#3467).
-    {"move-view-point", 1, 1, TestDriver::kInputOfMain},
+    {"move-view-point", 1, 2, TestDriver::kInputOfMain},
     // A press held still at a model point's place (mitcad#3544).
     {"hold-view-point", 1, 1, TestDriver::kInputOfMain},
     // A drag from one model point's place to another's (mitcad#3997).

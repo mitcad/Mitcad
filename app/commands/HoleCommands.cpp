@@ -42,6 +42,7 @@
 #include "HoleChoices.hpp"
 #include "HoleSizes.hpp"
 #include "PlaceInputs.hpp"
+#include "SketchNormal.hpp"
 
 namespace mitcad::cmd {
 namespace {
@@ -54,6 +55,10 @@ const QString kKept = QStringLiteral("kept_placement");
 const QString kOffset1 = QStringLiteral("kept_offset1");
 const QString kOffset2 = QStringLiteral("kept_offset2");
 const QString kShaftOffset = QStringLiteral("kept_offset");
+// A kept hole on every point of its sketch (mitcad#4777): its number of
+// holes as the model counted them when the panel opened ({"count": n};
+// mitcad#4873), for the panel's line.
+const QString kKeptHoles = QStringLiteral("kept_holes");
 
 // The type of the placement kept as it was (`face`, `face_offsets`,
 // `plane`, `cylinder_offset`); empty when none is.
@@ -64,6 +69,238 @@ std::function<bool(const CommandState&)> keptIs(const QString& type) {
   return [type](const CommandState& state) {
     return state.choice(QStringLiteral("placement")) == QStringLiteral("positions") && keptType(state) == type;
   };
+}
+
+// --- Several holes clicked on one face (mitcad#4777, GitHub #1639;
+// app/COMMANDS.md "Several holes by clicks on one face"). Place On places
+// the hole a click put last, its distances editable in the view as before;
+// Ctrl + click (Cmd on macOS) on the same face of a body keeps that one
+// where it is and places the next one there, Ctrl + click on a hole placed
+// takes it out, and a plain click places one hole again. The holes placed
+// before the last are kept here, each with its `at` and where it is (its
+// `point` in the hole's component). With two or more, OK adds a placement
+// sketch on the face (a point at each hole, its two distances as
+// dimensions to the edges projected into it) and the hole on every point
+// of it, in one undo step (the model's `placement_sketch`).
+const QString kMorePoints = QStringLiteral("hole_more_points");
+
+// The two distances of each hole placed before the last, in the view as
+// the last one's are (mitcad#4873): a list the panel never shows, a row
+// per hole of kMorePoints in its order, with Distance 1 and Distance 2
+// from the edges the hole was placed from, each a dimension with its value
+// box. A hole's entry also keeps `values` (its distances as numbers) and
+// `s1`, `s2` (the ways they are measured, toward the hole; PlaceInputs'
+// placeSides); a distance typed or dragged moves its hole there (the
+// model's `place_frame`), and OK writes the distances as given into the
+// placement sketch's dimensions (its `at`'s offset1 and offset2).
+const QString kMoreDistances = QStringLiteral("hole_more_distances");
+const QString kMoreDistance1 = QStringLiteral("distance1");
+const QString kMoreDistance2 = QStringLiteral("distance2");
+
+// The holes placed before the one Place On places now.
+QJsonArray morePoints(const CommandState& state) {
+  return state.object(kMorePoints).value(QStringLiteral("points")).toArray();
+}
+
+// The key of a hole's distance (0: Distance 1, 1: Distance 2) in the whole
+// state.
+QString moreDistanceKey(qsizetype hole, int which) {
+  return CommandState::rowKey(kMoreDistances, static_cast<int>(hole), which == 0 ? kMoreDistance1 : kMoreDistance2);
+}
+
+void setMorePoints(CommandState& state, const QJsonArray& points) {
+  state.setObject(kMorePoints, points.isEmpty() ? QJsonObject() : QJsonObject{{QStringLiteral("points"), points}});
+  // Their distances, a row each, as their entries have them (mitcad#4873).
+  state.setRows(kMoreDistances, static_cast<int>(points.size()));
+  for (qsizetype i = 0; i < points.size(); ++i) {
+    const QJsonObject placed = points.at(i).toObject();
+    const QJsonObject at = placed.value(QStringLiteral("at")).toObject();
+    const QJsonArray values = placed.value(QStringLiteral("values")).toArray();
+    for (int which = 0; which < 2; ++which) {
+      const QString key = moreDistanceKey(i, which);
+      QString expression = at.value(which == 0 ? QStringLiteral("offset1") : QStringLiteral("offset2")).toString();
+      double value = values.at(which).toDouble(std::numeric_limits<double>::quiet_NaN());
+      // A hole without its distances as numbers (none measured from its
+      // edges) has no dimensions (moreDistance) and is not moved by them
+      // (moreDistancesChanged): its row holds a value all the same, so
+      // that no hidden field waits for one.
+      if (!std::isfinite(value)) {
+        value = 0.0;
+      }
+      if (expression.isEmpty()) {
+        expression = QStringLiteral("%1 mm").arg(number(value));
+      }
+      state.setText(key, expression);
+      state.setExpression(key, expression);
+      state.setValue(key, value);
+    }
+  }
+}
+
+QJsonArray pointJson(const gp_Pnt& point) { return QJsonArray{point.X(), point.Y(), point.Z()}; }
+
+gp_Pnt pointOfJson(const QJsonValue& value) {
+  const QJsonArray xyz = value.toArray();
+  return gp_Pnt(xyz.at(0).toDouble(), xyz.at(1).toDouble(), xyz.at(2).toDouble());
+}
+
+QJsonArray dirJson(const gp_Dir& dir) { return QJsonArray{dir.X(), dir.Y(), dir.Z()}; }
+
+// A way kept as dirJson wrote it; none when there is none.
+std::optional<gp_Dir> dirOfJson(const QJsonValue& value) {
+  const QJsonArray xyz = value.toArray();
+  if (xyz.size() != 3) {
+    return std::nullopt;
+  }
+  const gp_Vec way(xyz.at(0).toDouble(), xyz.at(1).toDouble(), xyz.at(2).toDouble());
+  if (!(way.Magnitude() > 1e-9)) {
+    return std::nullopt;
+  }
+  return gp_Dir(way);
+}
+
+// A hole's entry in kMorePoints, the one Place On places now as it is
+// before the next click: where it is (`at` with its distances as typed,
+// `values` as numbers, `s1` and `s2` the ways they are measured,
+// mitcad#4873) and its `point`.
+QJsonObject morePoint(const QJsonObject& at, const QJsonObject& numbers,
+                      const std::optional<std::pair<gp_Dir, gp_Dir>>& sides, const gp_Pnt& point) {
+  QJsonObject placed{{QStringLiteral("at"), at}, {QStringLiteral("point"), pointJson(point)}};
+  const double first = numbers.value(QStringLiteral("offset1")).toDouble(std::numeric_limits<double>::quiet_NaN());
+  const double second = numbers.value(QStringLiteral("offset2")).toDouble(std::numeric_limits<double>::quiet_NaN());
+  if (sides && std::isfinite(first) && std::isfinite(second)) {
+    placed.insert(QStringLiteral("values"), QJsonArray{first, second});
+    placed.insert(QStringLiteral("s1"), dirJson(sides->first));
+    placed.insert(QStringLiteral("s2"), dirJson(sides->second));
+  }
+  return placed;
+}
+
+// A distance of a hole placed before the last typed or dragged
+// (mitcad#4873): the hole moves to where its distances put it (the
+// model's `place_frame` of its `at` with them), its `at` keeps them as
+// typed for the placement sketch's dimensions. A hole whose distances do
+// not place it stays where it was.
+void moreDistancesChanged(CommandState& state, const CommandContext& context) {
+  QJsonArray more = morePoints(state);
+  bool moved = false;
+  for (qsizetype i = 0; i < more.size(); ++i) {
+    QJsonObject placed = more.at(i).toObject();
+    const QJsonArray values = placed.value(QStringLiteral("values")).toArray();
+    const double first = state.value(moreDistanceKey(i, 0));
+    const double second = state.value(moreDistanceKey(i, 1));
+    if (values.size() != 2 || !std::isfinite(first) || !std::isfinite(second) ||
+        (std::abs(first - values.at(0).toDouble()) < 1e-9 && std::abs(second - values.at(1).toDouble()) < 1e-9)) {
+      continue;
+    }
+    QJsonObject at = placed.value(QStringLiteral("at")).toObject();
+    QJsonObject numbers = at;
+    numbers.insert(QStringLiteral("offset1"), first);
+    numbers.insert(QStringLiteral("offset2"), second);
+    QJsonArray origin;
+    try {
+      origin = context
+                   .queryObject({{QStringLiteral("query"), QStringLiteral("place_frame")},
+                                 {QStringLiteral("at"), numbers}})
+                   .value(QStringLiteral("origin"))
+                   .toArray();
+    } catch (const std::exception&) {
+      origin = QJsonArray();
+    }
+    if (origin.size() != 3) {
+      qInfo().noquote() << QStringLiteral("Hole Place On: hole %1 is not placed at its distances; it stays").arg(i + 1);
+      continue;
+    }
+    at.insert(QStringLiteral("offset1"), state.expression(moreDistanceKey(i, 0)));
+    at.insert(QStringLiteral("offset2"), state.expression(moreDistanceKey(i, 1)));
+    placed.insert(QStringLiteral("at"), at);
+    placed.insert(QStringLiteral("values"), QJsonArray{first, second});
+    placed.insert(QStringLiteral("point"), origin);
+    more.replace(i, placed);
+    moved = true;
+    qDebug().noquote() << QStringLiteral("Hole Place On: hole %1 at distances %2 and %3")
+                              .arg(i + 1)
+                              .arg(state.text(moreDistanceKey(i, 0)), state.text(moreDistanceKey(i, 1)));
+  }
+  if (moved) {
+    // (The rows have the values already.)
+    state.setObject(kMorePoints, QJsonObject{{QStringLiteral("points"), more}});
+  }
+}
+
+// Set while the panel edits a hole (`load`): its By Pick places one hole,
+// and a Ctrl + click is a plain click (a placement sketch is made only
+// with a new hole, before it in the timeline).
+const QString kEditedHole = QStringLiteral("hole_edited");
+
+// Whether an `at` places on a face of a body (not an origin or a
+// construction plane): only there do Ctrl + clicks add holes.
+bool onBodyFace(const QJsonObject& at) {
+  const QJsonObject face = at.value(QStringLiteral("face")).toObject();
+  return face.value(QStringLiteral("body")).isString() && face.value(QStringLiteral("face")).isString();
+}
+
+// The number of holes the panel makes, as its describe line gives it.
+int holeCount(const CommandState& state) {
+  const QString placed = state.choice(QStringLiteral("placement"));
+  // Several clicked on one face (mitcad#4777).
+  if (placed == QStringLiteral("face")) {
+    return 1 + static_cast<int>(morePoints(state).size());
+  }
+  if (placed != QStringLiteral("positions")) {
+    return static_cast<int>(state.items(QStringLiteral("points")).size());
+  }
+  // A kept placement: its points; one at distances or along a shaft; on
+  // every point of its sketch, that sketch's points (mitcad#4873).
+  const QJsonObject kept = state.object(kKept);
+  const int listed = static_cast<int>(kept.value(QStringLiteral("points")).toArray().size());
+  const int everyPoint = str(kept, "type") == QStringLiteral("sketch_points")
+                             ? state.object(kKeptHoles).value(QStringLiteral("count")).toInt()
+                             : 0;
+  return std::max({1, listed, everyPoint});
+}
+
+// Whether `item` is the face `held` (Place On's).
+bool onHeldFace(const SelectionItem& item, const SelectionItem& held) {
+  return item.kind == SelectKind::Face && held.kind == SelectKind::Face && held.name == item.name &&
+         held.owner == item.owner && held.occurrence == item.occurrence;
+}
+
+// Whether a Ctrl + click on `item` can add no hole to those on the face
+// `held` (mitcad#4873): another face, of this body or another, or a point,
+// either of which would place one hole elsewhere. A line stays a
+// reference to measure from, as without Ctrl.
+bool offHolesFace(const SelectionItem& item, const SelectionItem& held) {
+  return isPointLike(item) || (item.kind == SelectKind::Face && !onHeldFace(item, held));
+}
+
+// Whether `held` is a face of a body (not a plane): only there do Ctrl +
+// clicks add holes (onBodyFace).
+bool bodyFaceItem(const SelectionItem& held) {
+  return held.kind == SelectKind::Face && onBodyFace(QJsonObject{{QStringLiteral("face"), held.reference()}});
+}
+
+// What the pointer's marker says there (mitcad#4873).
+QString offHolesFaceText() { return QObject::tr("Not here: further holes go on the same face"); }
+
+// How near a click must be to a hole placed to take it out: within the
+// hole's radius, or 10 pixels of the view where that is more.
+double nearHole(const CommandState& state, const CommandContext& context, const gp_Pnt& click) {
+  const double radius = state.value(QStringLiteral("diameter")) / 2.0;
+  const double pixel = context.pixelSize(click);
+  const double pixels = std::isfinite(pixel) ? 10.0 * pixel : 1.0;
+  return std::max(std::isfinite(radius) ? radius : 0.0, pixels);
+}
+
+// The key a Ctrl + click is made with, as the platform names it ("Ctrl",
+// Cmd's sign on macOS; docs/ui-conventions.md: QKeySequence::NativeText).
+QString ctrlKeyText() {
+  QString text = QKeySequence(Qt::CTRL | Qt::Key_A).toString(QKeySequence::NativeText);
+  text.chop(1); // the A
+  if (text.endsWith(QLatin1Char('+'))) {
+    text.chop(1);
+  }
+  return text;
 }
 
 // The component an edited hole belongs to (mitcad#762); a new hole's is
@@ -300,6 +537,30 @@ void readLibraryThreads(const CommandContext& context) {
   }
 }
 
+// The Hole and Thread panels read the library sizes again as they start,
+// new (`init`) or editing (`load`), so a size saved with Save as Size… or
+// changed in the Thread Library window is offered at the next start
+// (mitcad#4647; the definitions are built once). A hover text loads the
+// feature without reading the folders (`hoverLoad`).
+void offerCurrentLibrarySizes(CommandDef& def) {
+  const auto init = def.init;
+  def.init = [init](CommandState& state, const CommandContext& model) {
+    readLibraryThreads(model);
+    if (init) {
+      init(state, model);
+    }
+  };
+  const auto load = def.load;
+  if (!load) {
+    return;
+  }
+  def.hoverLoad = load;
+  def.load = [load](const QJsonObject& feature, CommandState& state, const CommandContext& model) {
+    readLibraryThreads(model);
+    load(feature, state, model);
+  };
+}
+
 // The library size a Designation choice names, if it names one.
 const LibraryThread* libraryThreadOf(const QString& choice) {
   if (!choice.startsWith(kLibraryPrefix)) {
@@ -451,8 +712,17 @@ void loadCustomSize(const QJsonObject& custom, const QJsonValue& starts, const Q
     QJsonObject saved = custom.value(QStringLiteral("origin")).toObject();
     saved.insert(QStringLiteral("saved_basis"), state.choice(kThreadBasis));
     saved.insert(QStringLiteral("saved_designation"), state.text(kCustomDesignation).trimmed());
-    saved.insert(QStringLiteral("saved_major"), state.value(kThreadMajor));
-    saved.insert(QStringLiteral("saved_pitch"), state.value(kThreadPitch));
+    // The saved values as numbers (mitcad#4647): the fields are evaluated
+    // only after the load, so their values are not read here.
+    const QString uid = str(feature, "uid");
+    const double major = evaluatedSlot(custom.value(QStringLiteral("major")), uid, QStringLiteral("length"), context);
+    const double pitch = evaluatedSlot(custom.value(QStringLiteral("pitch")), uid, QStringLiteral("length"), context);
+    if (std::isfinite(major)) {
+      saved.insert(QStringLiteral("saved_major"), major);
+    }
+    if (std::isfinite(pitch)) {
+      saved.insert(QStringLiteral("saved_pitch"), pitch);
+    }
     origin = QString::fromUtf8(QJsonDocument(saved).toJson(QJsonDocument::Compact));
   }
   state.setText(kThreadOrigin, origin);
@@ -487,13 +757,19 @@ bool detachesFromLibrary(const CommandState& state) {
   if (origin.isEmpty() || !customThread(state)) {
     return false;
   }
-  const auto differs = [](double now, double saved) {
-    return !(std::abs(now - saved) <= 1e-9 * std::max({1.0, std::abs(now), std::abs(saved)}));
+  // A value not evaluated (yet, or a saved one that did not evaluate) is
+  // compared with nothing (mitcad#4647).
+  const auto differs = [](double now, const QJsonValue& saved) {
+    if (!std::isfinite(now) || !saved.isDouble()) {
+      return false;
+    }
+    const double was = saved.toDouble();
+    return !(std::abs(now - was) <= 1e-9 * std::max({1.0, std::abs(now), std::abs(was)}));
   };
   return state.choice(kThreadBasis) != origin.value(QStringLiteral("saved_basis")).toString() ||
          state.text(kCustomDesignation).trimmed() != origin.value(QStringLiteral("saved_designation")).toString() ||
-         differs(state.value(kThreadMajor), origin.value(QStringLiteral("saved_major")).toDouble()) ||
-         differs(state.value(kThreadPitch), origin.value(QStringLiteral("saved_pitch")).toDouble());
+         differs(state.value(kThreadMajor), origin.value(QStringLiteral("saved_major"))) ||
+         differs(state.value(kThreadPitch), origin.value(QStringLiteral("saved_pitch")));
 }
 
 // The note under a custom thread (mitcad#4520): where its size came from
@@ -567,7 +843,11 @@ void saveAsLibrarySize(const CommandState& state, const CommandContext& context)
   if (!project.isEmpty()) {
     command.insert(QStringLiteral("project"), project);
   }
-  host->runModelCommand(command);
+  const bool done = host->runModelCommand(command);
+  // What a UI test reads (mitcad#4647).
+  qDebug().noquote() << QStringLiteral("Thread saved as a library size: %1 in %2, list %3: %4")
+                            .arg(designation, command.value(QStringLiteral("library")).toString(), list,
+                                 done ? QStringLiteral("done") : QStringLiteral("refused"));
 }
 
 // The standard a custom thread is based on (its classes); none while not
@@ -2293,18 +2573,241 @@ CommandDef holeCommand(const CommandContext& context) {
   auto placeFields = placeInputs(place);
   const auto picked = placeFields.first().onPick;
   const auto changed = placeFields.first().onChange;
-  placeFields.first().withOnPick([picked](const SelectionItem& item, CommandState& state, const CommandContext& model) {
+  // Several holes by clicks on one face (mitcad#4777, kMorePoints): Ctrl +
+  // click (Cmd on macOS) on the face of the hole placed adds the next one,
+  // on a hole placed takes it out; a plain click places one hole; Shift +
+  // click places at once (mitcad#451), the last of the holes added.
+  placeFields.first().withOnPick([picked, place](const SelectionItem& item, CommandState& state,
+                                                 const CommandContext& model) {
+    const Qt::KeyboardModifiers keys = model.pointerModifiers();
+    const bool several = state.object(kEditedHole).isEmpty();
+    const bool ctrl = several && keys.testFlag(Qt::ControlModifier) && !keys.testFlag(Qt::ShiftModifier);
+    const bool shift = keys.testFlag(Qt::ShiftModifier) && !keys.testFlag(Qt::ControlModifier);
+    QJsonArray more = morePoints(state);
+    // Off the face of the holes (another face, another body, a point;
+    // mitcad#4873): no hole can go there, and the holes placed stay as they
+    // are, Place On on their face (the selection has the item clicked
+    // already; the face before is Place On's own record). The pointer's
+    // marker said so (hoverMarker).
+    const SelectionItem held = placeHeldItem(state);
+    if (ctrl && bodyFaceItem(held) && offHolesFace(item, held)) {
+      state.setItems(QStringLiteral("at"), Selection{held});
+      qInfo().noquote() << QStringLiteral("Hole Place On: Ctrl+click off the face of the holes, %1 hole(s) kept")
+                               .arg(more.size() + 1);
+      return;
+    }
+    const QJsonObject before = atOf(state, model, place);
+    const std::optional<PlaneFrame> was =
+        onBodyFace(before) ? placeFrame(state, model, place) : std::optional<PlaneFrame>();
+    if (ctrl && was && item.kind == SelectKind::Face && item.at) {
+      const gp_Pnt click((*item.at)[0], (*item.at)[1], (*item.at)[2]);
+      const double near = nearHole(state, model, click);
+      for (qsizetype i = 0; i < more.size(); ++i) {
+        if (pointOfJson(more.at(i).toObject().value(QStringLiteral("point"))).Distance(click) <= near) {
+          more.removeAt(i);
+          setMorePoints(state, more);
+          qDebug().noquote() << QStringLiteral("Hole Place On: Ctrl+click takes out hole %1, %2 hole(s)")
+                                    .arg(i + 1)
+                                    .arg(more.size() + 1);
+          updatePocketSeat(state, model);
+          return;
+        }
+      }
+      if (was->origin.Distance(click) <= near) {
+        if (more.isEmpty()) {
+          clearPlace(state);
+          state.setItems(QStringLiteral("at"), Selection());
+          qDebug().noquote() << QStringLiteral("Hole Place On: Ctrl+click takes out the hole, none placed");
+          updatePocketSeat(state, model);
+          return;
+        }
+        // The hole placed before it is Place On's again, where it was.
+        const gp_Pnt last = pointOfJson(more.last().toObject().value(QStringLiteral("point")));
+        more.removeLast();
+        setMorePoints(state, more);
+        SelectionItem again = item;
+        again.at = std::array<double, 3>{last.X(), last.Y(), last.Z()};
+        picked(again, state, model);
+        qDebug().noquote() << QStringLiteral("Hole Place On: Ctrl+click takes out the hole placed last, %1 hole(s)")
+                                  .arg(more.size() + 1);
+        updatePocketSeat(state, model);
+        return;
+      }
+    }
+    // Its distances as numbers and the ways they are measured, for its
+    // dimensions once it is no longer the last (mitcad#4873).
+    const QJsonObject numbers = was ? atOf(state, model, place, true) : QJsonObject();
+    const std::optional<std::pair<gp_Dir, gp_Dir>> sides =
+        was ? placeSides(state, place) : std::optional<std::pair<gp_Dir, gp_Dir>>();
     picked(item, state, model);
+    const QJsonObject after = atOf(state, model, place);
+    const bool sameFace = onBodyFace(before) && onBodyFace(after) &&
+                          after.value(QStringLiteral("face")) == before.value(QStringLiteral("face"));
+    if (was && sameFace && item.kind == SelectKind::Face && (ctrl || (shift && !more.isEmpty()))) {
+      more.append(morePoint(before, numbers, sides, was->origin));
+      setMorePoints(state, more);
+      qDebug().noquote() << QStringLiteral("Hole Place On: %1+click adds a hole, %2 hole(s)")
+                                .arg(ctrl ? QStringLiteral("Ctrl") : QStringLiteral("Shift"))
+                                .arg(more.size() + 1);
+    } else if (!more.isEmpty() && (item.kind == SelectKind::Face || !sameFace)) {
+      setMorePoints(state, QJsonArray());
+      qDebug().noquote() << QStringLiteral("Hole Place On: a click places one hole");
+    }
     updatePocketSeat(state, model);
   }).withOnChange([changed](CommandState& state, const CommandContext& model) {
     changed(state, model);
+    // Place On emptied: no holes stay.
+    if (state.items(QStringLiteral("at")).isEmpty()) {
+      setMorePoints(state, QJsonArray());
+    }
     updatePocketSeat(state, model);
-  });
+  }).withShiftClickApplies()
+    .withRowNote([place](const CommandState& state, const CommandContext& model) {
+      // What Ctrl + click does, on the face of a body (mitcad#4777).
+      if (!state.object(kEditedHole).isEmpty() || placeForm(state, place) != PlaceForm::Face ||
+          !onBodyFace(atOf(state, model, place))) {
+        return QString();
+      }
+      const int count = static_cast<int>(morePoints(state).size()) + 1;
+      return count > 1 ? QObject::tr("%n holes; %1 + click on the face adds one or takes one out", nullptr, count)
+                             .arg(ctrlKeyText())
+                       : QObject::tr("%1 + click on the face adds another hole").arg(ctrlKeyText());
+    });
   def.inputs += placeFields;
+  // Each hole placed before the last with its two distances in the view
+  // (mitcad#4873, kMoreDistances): dimensions from the edges it was placed
+  // from, with value boxes, as the last hole's; never rows of the panel.
+  const auto moreDistance = [](int which) {
+    return [which](const CommandState& row, const CommandContext&) -> std::optional<Manipulator> {
+      const CommandState whole = row.whole();
+      const int index = row.rowIndex();
+      const QJsonArray more = morePoints(whole);
+      if (whole.choice(QStringLiteral("placement")) != QStringLiteral("face") ||
+          !whole.object(kEditedHole).isEmpty() || index < 0 || index >= more.size()) {
+        return std::nullopt;
+      }
+      const QJsonObject placed = more.at(index).toObject();
+      const std::optional<gp_Dir> side =
+          dirOfJson(placed.value(which == 0 ? QStringLiteral("s1") : QStringLiteral("s2")));
+      const double value = row.value(which == 0 ? kMoreDistance1 : kMoreDistance2);
+      if (!side || !std::isfinite(value)) {
+        return std::nullopt;
+      }
+      // From its reference line to the hole, as Place On's dimensions.
+      const gp_Pnt hole = pointOfJson(placed.value(QStringLiteral("point")));
+      Manipulator m = arrow(hole.Translated(-gp_Vec(*side) * value), *side);
+      m.valueBox = true;
+      m.valueScale = false;
+      return m;
+    };
+  };
+  def.inputs.append(
+      listInput(kMoreDistances, QObject::tr("Holes"),
+                {valueInput(kMoreDistance1, QObject::tr("Distance 1"), ValueKind::Length, QStringLiteral("0 mm"))
+                     .withTooltip(QObject::tr("The hole's distance from the line of the first edge"))
+                     .withManipulator(moreDistance(0))
+                     .withViewBoxWhenHidden()
+                     .withOnChange(moreDistancesChanged),
+                 valueInput(kMoreDistance2, QObject::tr("Distance 2"), ValueKind::Length, QStringLiteral("0 mm"))
+                     .withTooltip(QObject::tr("The hole's distance from the line of the second edge"))
+                     .withManipulator(moreDistance(1))
+                     .withViewBoxWhenHidden()
+                     .withOnChange(moreDistancesChanged)},
+                QObject::tr("Add Hole"), QObject::tr("Hole %1"), 0)
+          .withVisible([](const CommandState&) { return false; }));
   // The handles at the hole where its component is seen (mitcad#1743); its
   // preview shows the material it removes, see-through red as a cut's.
   def.handlesSeenAt = [](const CommandState& state, const CommandContext& model) { return placeSeenAt(state, model); };
   def.cutPreview = true;
+  // The holes placed before the last by Ctrl + click (mitcad#4777): each
+  // marked where it is, numbered, in Place On's colour.
+  def.pickMarkers = [](const CommandState& state, const CommandContext& model) {
+    std::vector<PreviewMarker> markers;
+    if (state.choice(QStringLiteral("placement")) != QStringLiteral("face")) {
+      return markers;
+    }
+    const QJsonArray more = morePoints(state);
+    const std::optional<gp_Trsf> seen = more.isEmpty() ? std::nullopt : placeSeenAt(state, model);
+    for (qsizetype i = 0; i < more.size(); ++i) {
+      PreviewMarker marker;
+      marker.label = QObject::tr("Hole %1").arg(i + 1);
+      marker.point = pointOfJson(more.at(i).toObject().value(QStringLiteral("point")));
+      if (seen) {
+        marker.point.Transform(*seen);
+      }
+      marker.input = QStringLiteral("at");
+      markers.push_back(marker);
+    }
+    return markers;
+  };
+  // Where the next hole would go while Ctrl (Cmd on macOS) is held over the
+  // face of the hole placed (mitcad#4777, docs/ui-conventions.md "Where the
+  // next one would go"), in Place On's hover colour; over a hole placed,
+  // that a click takes it out. Over another face, of this body or another,
+  // or a point (mitcad#4873): in the error colour, that further holes go
+  // on the same face; a Ctrl + click there keeps the holes.
+  def.hoverMarker = [](const QString& input, const SelectionItem& item, const CommandState& state,
+                       const CommandContext& model) -> std::optional<PreviewMarker> {
+    if (input != QStringLiteral("at") || !item.at ||
+        state.choice(QStringLiteral("placement")) != QStringLiteral("face")) {
+      return std::nullopt;
+    }
+    const Qt::KeyboardModifiers keys = model.pointerModifiers();
+    if (!keys.testFlag(Qt::ControlModifier) || keys.testFlag(Qt::ShiftModifier) ||
+        !state.object(kEditedHole).isEmpty()) {
+      return std::nullopt;
+    }
+    const gp_Pnt pointer((*item.at)[0], (*item.at)[1], (*item.at)[2]);
+    const SelectionItem held = placeHeldItem(state);
+    if (offHolesFace(item, held)) {
+      // Only while a hole is on a body's face (else Ctrl + click is a
+      // plain click), as the click's refusal; where the item is seen, in
+      // its own occurrence.
+      if (!bodyFaceItem(held)) {
+        return std::nullopt;
+      }
+      PreviewMarker refused;
+      refused.label = offHolesFaceText();
+      refused.point = pointer;
+      if (!item.occurrence.isEmpty()) {
+        std::optional<gp_Trsf> seen;
+        try {
+          seen = occurrenceWorldIn(componentsOf(model).value(QStringLiteral("occurrences")).toArray(), item.occurrence);
+        } catch (const std::exception&) {
+          seen.reset();
+        }
+        if (seen) {
+          refused.point.Transform(*seen);
+        }
+      }
+      refused.input = QStringLiteral("at");
+      refused.provisional = true;
+      refused.refused = true;
+      return refused;
+    }
+    if (!onHeldFace(item, held) || state.items(QStringLiteral("at")).size() != 1) {
+      return std::nullopt; // a line: a reference to measure from
+    }
+    const double near = nearHole(state, model, pointer);
+    bool onHole = false;
+    for (const QJsonValue& placed : morePoints(state)) {
+      onHole = onHole || pointOfJson(placed.toObject().value(QStringLiteral("point"))).Distance(pointer) <= near;
+    }
+    if (!onHole) {
+      if (const std::optional<PlaneFrame> last = placeFrame(state, model)) {
+        onHole = last->origin.Distance(pointer) <= near;
+      }
+    }
+    PreviewMarker marker;
+    marker.label = onHole ? QObject::tr("Take out") : QObject::tr("Next hole");
+    marker.point = pointer;
+    if (const std::optional<gp_Trsf> seen = placeSeenAt(state, model)) {
+      marker.point.Transform(*seen);
+    }
+    marker.input = QStringLiteral("at");
+    marker.provisional = true;
+    return marker;
+  };
   def.inputs += {
       selectionInput(QStringLiteral("points"), QObject::tr("Sketch Points"),
                      SelectKind::SketchPoint | SelectKind::SketchCurve, 1, 0)
@@ -2578,6 +3081,28 @@ CommandDef holeCommand(const CommandContext& context) {
     // The Sheet Walls row shows where there is sheet metal (mitcad#3377).
     state.setChecked(kHoleHasSheets, holeDesignHasSheets(model));
   };
+  // Several holes clicked on one face (mitcad#4777): the places of all of
+  // them, the last one's as Place On has it now, for the placement sketch
+  // OK adds before the hole (the model's add_feature `placement_sketch`).
+  def.addOptions = [&context, place](QJsonObject& command, const CommandState& state) {
+    const QJsonArray more = morePoints(state);
+    const QJsonObject placement =
+        command.value(QStringLiteral("def")).toObject().value(QStringLiteral("placement")).toObject();
+    if (more.isEmpty() || state.choice(QStringLiteral("placement")) != QStringLiteral("face") ||
+        str(placement, "type") != QStringLiteral("face")) {
+      return;
+    }
+    const QJsonObject last = atOf(state, context, place);
+    if (!onBodyFace(last)) {
+      return;
+    }
+    QJsonArray places;
+    for (const QJsonValue& placed : more) {
+      places.append(placed.toObject().value(QStringLiteral("at")));
+    }
+    places.append(last);
+    command.insert(QStringLiteral("placement_sketch"), places);
+  };
   def.previewReported = [](QJsonObject& report, CommandState& state) {
     return cutTargetsReported(report, state, holeScoped(state), QStringLiteral("Hole"));
   };
@@ -2598,6 +3123,28 @@ CommandDef holeCommand(const CommandContext& context) {
         return Built::failure(QObject::tr("Pick a shaft or a hole of the active component"), QStringLiteral("at"));
       } else {
         placement = {{QStringLiteral("type"), QStringLiteral("at")}, {QStringLiteral("at"), at.value(QStringLiteral("at"))}};
+        // Several holes clicked on the face (mitcad#4777): the preview
+        // shows them where they are; OK makes their placement sketch
+        // (addOptions' placement_sketch) and puts them on its points.
+        const QJsonArray more = morePoints(state);
+        const QJsonObject last = at.value(QStringLiteral("at")).toObject();
+        if (!more.isEmpty() && onBodyFace(last)) {
+          const std::optional<PlaneFrame> frame = placeFrame(state, model, place);
+          if (!frame) {
+            return Built::failure(QObject::tr("The last hole is not on its face; click the face again"),
+                                  QStringLiteral("at"));
+          }
+          QJsonArray points;
+          for (const QJsonValue& placed : more) {
+            points.append(placed.toObject().value(QStringLiteral("point")));
+          }
+          points.append(pointJson(frame->origin));
+          const QJsonObject face = last.value(QStringLiteral("face")).toObject();
+          placement = {{QStringLiteral("type"), QStringLiteral("face")},
+                       {QStringLiteral("body"), face.value(QStringLiteral("body"))},
+                       {QStringLiteral("face"), face.value(QStringLiteral("face"))},
+                       {QStringLiteral("points"), points}};
+        }
       }
     } else if (placed == QStringLiteral("positions")) {
       placement = state.object(kKept);
@@ -2811,11 +3358,40 @@ CommandDef holeCommand(const CommandContext& context) {
   def.load = [place](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     const QJsonObject placement = feature.value(QStringLiteral("placement")).toObject();
     state.setObject(kKept, QJsonObject());
+    state.setObject(kKeptHoles, QJsonObject());
+    // An edited hole's By Pick places one hole (mitcad#4777).
+    setMorePoints(state, QJsonArray());
+    state.setObject(kEditedHole, feature.contains(QStringLiteral("uid"))
+                                     ? QJsonObject{{QStringLiteral("edited"), true}}
+                                     : QJsonObject());
     const QString placed = str(placement, "type");
     if (placed == QStringLiteral("at")) {
       state.setChoice(QStringLiteral("placement"), QStringLiteral("face"));
       loadPlace({{QStringLiteral("uid"), feature.value(QStringLiteral("uid"))}, {QStringLiteral("at"), placement.value(QStringLiteral("at"))}},
                 state, context, place);
+    } else if (placed == QStringLiteral("sketch_points") && placement.value(QStringLiteral("all")).toBool()) {
+      // On every point of its placement sketch (mitcad#4777): kept as it
+      // is; Edit Sketch (Edit Hole Positions) moves, adds and removes the
+      // holes. Another placement chosen replaces it.
+      loadPlace({{QStringLiteral("uid"), feature.value(QStringLiteral("uid"))}}, state, context, place);
+      state.setObject(kKept, placement);
+      state.setChoice(QStringLiteral("placement"), QStringLiteral("positions"));
+      // Its number of holes, the sketch's points, for the panel's line
+      // (mitcad#4873: the `feature` query's `holes`).
+      int holes = 0;
+      try {
+        holes = context
+                    .queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
+                                  {QStringLiteral("uid"), feature.value(QStringLiteral("uid"))}})
+                    .value(QStringLiteral("holes"))
+                    .toInt();
+      } catch (const std::exception&) {
+        holes = 0; // not known: the line says one
+      }
+      state.setObject(kKeptHoles, holes > 0 ? QJsonObject{{QStringLiteral("count"), holes}} : QJsonObject());
+      qDebug().noquote() << QStringLiteral("Hole placement kept: every point of %1, %2 hole(s)")
+                                .arg(str(placement, "sketch"))
+                                .arg(holeCount(state));
     } else if (placed == QStringLiteral("face")) {
       // Positions on a face written before (mitcad#656): one is placed on
       // the face from the origin axes and saved as it was until it is
@@ -3023,20 +3599,16 @@ CommandDef holeCommand(const CommandContext& context) {
   };
 
   def.describe = [](const CommandState& state, const CommandContext&) {
-    const QString placed = state.choice(QStringLiteral("placement"));
-    // (A kept placement at distances or along a shaft has one hole.)
-    const QJsonArray kept = state.object(kKept).value(QStringLiteral("points")).toArray();
-    const int count = placed == QStringLiteral("face")        ? 1
-                      : placed == QStringLiteral("positions") ? std::max(1, static_cast<int>(kept.size()))
-                                                              : static_cast<int>(state.items(QStringLiteral("points")).size());
+    const int count = holeCount(state);
     const bool tapped = state.choice(QStringLiteral("tap")) == QStringLiteral("tapped");
     const QString taper = !tapped && nonZero(state, QStringLiteral("taper"))
                               ? QStringLiteral(", taper %1 deg").arg(degrees(state.value(QStringLiteral("taper"))))
                               : QString();
-    // (A custom thread's diameter and pitch, mitcad#893.)
+    // (A custom thread's diameter and pitch, mitcad#893; a library size by
+    // its designation, mitcad#4647.)
     QString tap = !tapped ? QStringLiteral("diameter %1").arg(number(state.value(QStringLiteral("diameter"))))
                   : customThread(state) ? sizeText(state)
-                                        : state.choice(QStringLiteral("designation"));
+                                        : designationText(state.choice(QStringLiteral("designation")));
     // (A thread depth and a fade, mitcad#3136.)
     if (tapped && !state.checked(kThreadFullWall)) {
       tap += QStringLiteral(" (thread depth %1)").arg(number(state.value(kThreadLength)));
@@ -3104,6 +3676,7 @@ CommandDef holeCommand(const CommandContext& context) {
             : QStringLiteral("%1%2").arg(QChar(0x00D8)).arg(state.text(QStringLiteral("diameter")).trimmed());
     return QObject::tr("%1 hole, %2").arg(holeType, holeSize);
   };
+  offerCurrentLibrarySizes(def);
   return def;
 }
 
@@ -3356,6 +3929,7 @@ CommandDef threadCommand(const CommandContext& context) {
         .arg(state.items(QStringLiteral("faces")).size())
         .arg(fadeText(state) + undercutText(state));
   };
+  offerCurrentLibrarySizes(def);
   return def;
 }
 

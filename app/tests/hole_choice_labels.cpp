@@ -18,6 +18,8 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QPair>
 #include <QString>
 #include <QTranslator>
@@ -82,9 +84,28 @@ int holeChoiceLabelTests() {
     CHECK(holePlacementChoices(true, QStringLiteral("cylinder_offset")).value(2).second == marked("Along a Shaft"));
     CHECK(holePlacementChoices(true, QStringLiteral("plane")).value(2).second == marked("On a Plane"));
     CHECK(holePlacementChoices(true, QStringLiteral("face")).value(2).second == marked("Earlier Positions"));
+    // A hole on every point of its placement sketch (mitcad#4777).
+    CHECK(holePlacementChoices(true, QStringLiteral("sketch_points")).value(2).second == marked("Placement Sketch"));
     QCoreApplication::removeTranslator(&marking);
   }
   CHECK(holePlacementChoices(false, QString()).value(0).second == QStringLiteral("By Pick"));
+  // The sketch Edit Hole Positions opens (mitcad#4777): a hole on sketch
+  // points, every point of its placement sketch or listed ones; none for a
+  // hole placed by a pick.
+  {
+    using mitcad::cmd::holePositionsSketch;
+    const auto hole = [](const QJsonObject& placement) {
+      return QJsonObject{{QStringLiteral("type"), QStringLiteral("hole")}, {QStringLiteral("placement"), placement}};
+    };
+    CHECK(holePositionsSketch(hole({{QStringLiteral("type"), QStringLiteral("sketch_points")},
+                                    {QStringLiteral("sketch"), QStringLiteral("F3")},
+                                    {QStringLiteral("all"), true}})) == QStringLiteral("F3"));
+    CHECK(holePositionsSketch(hole({{QStringLiteral("type"), QStringLiteral("sketch_points")},
+                                    {QStringLiteral("sketch"), QStringLiteral("F4")},
+                                    {QStringLiteral("points"), QJsonArray{QStringLiteral("p2")}}})) ==
+          QStringLiteral("F4"));
+    CHECK(holePositionsSketch(hole({{QStringLiteral("type"), QStringLiteral("at")}})).isEmpty());
+  }
 
 #ifdef MITCAD_TEST_TRANSLATIONS_DIR
   // The ticket's case, with the catalogue the build made (the public tree

@@ -33,6 +33,7 @@
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
@@ -397,6 +398,45 @@ void shadeLayerTests() {
   DrawingSheetView::setLayeredShades(0);
 }
 
+// At full-sheet zoom the narrow center mark keeps less ink than an outline,
+// even though both nominal strokes are under one pixel (mitcad#4258).
+void centerMarkPaintTests() {
+  using mitcad::drawings::DrawingSheetView;
+  const auto lineGroup = [](const QString& groupClass, const QString& pen, double y) {
+    const QJsonObject line{{QStringLiteral("line"), QJsonArray{xy(40.0, y), xy(100.0, y)}},
+                           {QStringLiteral("pen"), pen}};
+    return QJsonObject{{QStringLiteral("class"), groupClass}, {QStringLiteral("items"), QJsonArray{line}}};
+  };
+  DrawingSheetView sheet;
+  sheet.resize(680, 480);
+  sheet.show();
+  const QJsonArray groups{lineGroup(QStringLiteral("view"), QStringLiteral("thick"), 30.0),
+                          lineGroup(QStringLiteral("center-mark"), QStringLiteral("thin"), 50.0),
+                          lineGroup(QStringLiteral("dimension"), QStringLiteral("thin"), 70.0)};
+  sheet.setSheet({{QStringLiteral("width"), 420.0},
+                  {QStringLiteral("height"), 297.0},
+                  {QStringLiteral("pens"), penTable()},
+                  {QStringLiteral("groups"), groups}});
+  CHECK(sheet.zoom() < 1.0 / 0.35);
+  const QPixmap picture = sheet.grab();
+  const QImage image = picture.toImage();
+  const auto inkAt = [&](double y) {
+    const QPoint at = (sheet.toWidget(QPointF(70.0, y)) * picture.devicePixelRatio()).toPoint();
+    const int radius = static_cast<int>(std::ceil(2.0 * picture.devicePixelRatio()));
+    int ink = 0;
+    for (int dy = -radius; dy <= radius; ++dy) {
+      ink += 255 - qGray(image.pixel(at.x(), at.y() + dy));
+    }
+    return ink;
+  };
+  const int outline = inkAt(30.0);
+  const int mark = inkAt(50.0);
+  const int dimension = inkAt(70.0);
+  CHECK(outline > 0);
+  CHECK(mark > outline / 3 && mark < outline * 3 / 4);
+  CHECK(std::abs(dimension - outline) <= 4);
+}
+
 // Hidden-edge dashes on the screen (mitcad#2477, GitHub #695): the pen
 // widened to a pixel kept its pattern in widths of the pen's own width, so
 // that its dashes grew with it, the farther out the sheet was zoomed the
@@ -510,6 +550,123 @@ void sheetPenTests() {
       CHECK(std::abs(middle - expected) <= 1.5);
     }
   }
+}
+
+// A balloon (annotation 2) on the sheet of sheetOf: its circle about
+// (200, 120) with its number 1 in it, its leader from the circle to its
+// anchor (150, 100) on the view, its arrowhead there; moved by `by`.
+QJsonObject balloonGroup(const QPointF& by) {
+  const QPointF centre = QPointF(200.0, 120.0) + by;
+  const QPointF anchor(150.0, 100.0);
+  QJsonArray items;
+  items.append(QJsonObject{{QStringLiteral("line"), QJsonArray{xy(centre.x() - 5.0, centre.y() - 2.0),
+                                                               xy(anchor.x(), anchor.y())}}});
+  items.append(QJsonObject{{QStringLiteral("arc"), QJsonObject{{QStringLiteral("center"), xy(centre.x(), centre.y())},
+                                                              {QStringLiteral("radius"), 5.0},
+                                                              {QStringLiteral("start"), 0.0},
+                                                              {QStringLiteral("end"), 6.283185307179586}}}});
+  items.append(QJsonObject{{QStringLiteral("fill"), QJsonArray{xy(anchor.x(), anchor.y()),
+                                                               xy(anchor.x() + 3.0, anchor.y() + 0.5),
+                                                               xy(anchor.x() + 2.5, anchor.y() + 1.5)}}});
+  items.append(QJsonObject{{QStringLiteral("text"), QStringLiteral("1")},
+                           {QStringLiteral("at"), xy(centre.x(), centre.y() - 1.75)},
+                           {QStringLiteral("height"), 3.5},
+                           {QStringLiteral("angle"), 0.0},
+                           {QStringLiteral("anchor"), QStringLiteral("middle")}});
+  return {{QStringLiteral("id"), QStringLiteral("A2")}, {QStringLiteral("items"), items}};
+}
+
+// A dragged balloon (mitcad#4659): Esc during the drag ends it where it
+// began, its release moves nothing and the selection stays (no toolCancelled);
+// a drag dropped moves it once; a drag on its arrowhead slides its tip
+// instead.
+void balloonDragTests() {
+  using mitcad::drawings::DrawingSheetView;
+  DrawingSheetView sheet;
+  sheet.resize(800, 600);
+  sheet.show();
+  QJsonObject drawn = sheetOf(297.0, 210.0);
+  QJsonArray groups = drawn.value(QStringLiteral("groups")).toArray();
+  groups.append(balloonGroup(QPointF()));
+  drawn.insert(QStringLiteral("groups"), groups);
+  drawn.insert(QStringLiteral("annotations"),
+               QJsonArray{QJsonObject{{QStringLiteral("id"), 2},
+                                      {QStringLiteral("view"), 1},
+                                      {QStringLiteral("type"), QStringLiteral("balloon")},
+                                      {QStringLiteral("label"), QStringLiteral("1")},
+                                      {QStringLiteral("box"), QJsonArray{xy(148.0, 98.0), xy(206.0, 126.0)}}}});
+  sheet.setSheet(drawn);
+  const mitcad::drawings::SheetAnnotation* balloon = sheet.annotation(2);
+  CHECK(balloon != nullptr);
+  if (balloon == nullptr) {
+    return;
+  }
+  CHECK(!balloon->tip.isEmpty());
+  int dragged = 0;
+  int moved = 0;
+  int slid = 0;
+  int cancelled = 0;
+  int toolEsc = 0;
+  QPointF movedBy;
+  QObject::connect(&sheet, &DrawingSheetView::annotationDragged, [&dragged](int, QPointF, bool) { ++dragged; });
+  QObject::connect(&sheet, &DrawingSheetView::annotationMoved, [&moved, &movedBy](int id, QPointF delta) {
+    if (id == 2) {
+      ++moved;
+      movedBy = delta;
+    }
+  });
+  QObject::connect(&sheet, &DrawingSheetView::annotationTipMoved, [&slid](int, QPointF) { ++slid; });
+  QObject::connect(&sheet, &DrawingSheetView::dragCancelled, [&cancelled] { ++cancelled; });
+  QObject::connect(&sheet, &DrawingSheetView::toolCancelled, [&toolEsc] { ++toolEsc; });
+  const QPointF on = sheet.toWidget(balloon->handle);
+  const QPointF to = on + QPointF(40.0, 30.0);
+  const QPointF by = sheet.toSheet(to) - sheet.toSheet(on);
+  const auto escape = [&sheet] {
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(&sheet, &press);
+    QKeyEvent release(QEvent::KeyRelease, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(&sheet, &release);
+  };
+
+  // Dragged, its preview shown where it goes, then Esc: nothing moves.
+  mouse(sheet, QEvent::MouseButtonPress, on, Qt::LeftButton, Qt::LeftButton);
+  mouse(sheet, QEvent::MouseMove, to, Qt::NoButton, Qt::LeftButton);
+  CHECK(dragged >= 1);
+  sheet.setDragSnap(false, by, {}, QJsonObject{{QStringLiteral("group"), balloonGroup(by)}});
+  escape();
+  CHECK(cancelled == 1);
+  CHECK(toolEsc == 0);
+  // Moves after it drag nothing, its release moves nothing.
+  const int draggedBefore = dragged;
+  mouse(sheet, QEvent::MouseMove, to + QPointF(10.0, 0.0), Qt::NoButton, Qt::LeftButton);
+  CHECK(dragged == draggedBefore);
+  mouse(sheet, QEvent::MouseButtonRelease, to + QPointF(10.0, 0.0), Qt::LeftButton, Qt::NoButton);
+  CHECK(moved == 0);
+  CHECK(slid == 0);
+  // Esc with no drag under way is the workspace's as before.
+  escape();
+  CHECK(cancelled == 1);
+  CHECK(toolEsc == 1);
+
+  // Dragged and dropped: moved once, by the drag.
+  mouse(sheet, QEvent::MouseButtonPress, on, Qt::LeftButton, Qt::LeftButton);
+  mouse(sheet, QEvent::MouseMove, to, Qt::NoButton, Qt::LeftButton);
+  mouse(sheet, QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton);
+  CHECK(moved == 1);
+  CHECK(same(movedBy, by));
+  CHECK(slid == 0);
+
+  // On its arrowhead: its tip slides, the balloon does not move.
+  QPointF tip;
+  for (const QPointF& p : balloon->tip) {
+    tip += p / static_cast<double>(balloon->tip.size());
+  }
+  const QPointF tipAt = sheet.toWidget(tip);
+  mouse(sheet, QEvent::MouseButtonPress, tipAt, Qt::LeftButton, Qt::LeftButton);
+  mouse(sheet, QEvent::MouseMove, tipAt + QPointF(0.0, -20.0), Qt::NoButton, Qt::LeftButton);
+  mouse(sheet, QEvent::MouseButtonRelease, tipAt + QPointF(0.0, -20.0), Qt::LeftButton, Qt::NoButton);
+  CHECK(slid == 1);
+  CHECK(moved == 1);
 }
 
 } // namespace
@@ -792,8 +949,10 @@ int drawingSheetViewTests() {
   sheet.setPick(SheetPick::None, false);
 
   sheetPenTests();
+  centerMarkPaintTests();
   shadeTests();
   shadeLayerTests();
+  balloonDragTests();
   return failures;
 }
 MITCAD_UNIT_TEST(drawingSheetViewTests);

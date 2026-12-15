@@ -544,7 +544,6 @@ pub(crate) fn row_spec(
         }
     };
     let facing = if v.flip { Sense::Same } else { Sense::Opposite };
-    let pair = format!("{} and {}", ka.as_str(), kb.as_str());
     match kind {
         ConstraintType::Align => {
             let value = value(Motion::Tz);
@@ -587,12 +586,16 @@ pub(crate) fn row_spec(
                 (K::Plane | K::Axis | K::Cylinder, p) if p.pointlike() => Ok(on(true, ka, kb)),
                 (p, K::Plane) if p.axial() => Ok(on(false, kb, ka)),
                 (K::Plane, p) if p.axial() => Ok(on(true, ka, kb)),
-                _ => Err(format!("an align row does not take a {pair}")),
+                _ => Err(
+                    "an align row takes two planes, two points, two axes, a point and a \
+                          plane or an axis, or an axis and a plane"
+                        .to_owned(),
+                ),
             }
         }
         ConstraintType::Angle => {
             if !(ka == K::Plane || ka.axial()) || !(kb == K::Plane || kb.axial()) {
-                return Err(format!("an angle row takes planes and axes, not a {pair}"));
+                return Err("an angle row takes planes and axes".to_owned());
             }
             let mut s = spec(false, Vec::new(), value(Motion::Rz));
             if v.flip {
@@ -667,34 +670,33 @@ pub(crate) fn row_spec(
                     };
                     Ok(spec(swap, parts, None))
                 }
-                _ => Err(format!(
-                    "a tangent row takes planar, cylindrical and spherical faces, not a {pair}"
-                )),
+                _ => Err("a tangent row takes planar, cylindrical and spherical faces".to_owned()),
             }
         }
+        // What each reference must be, without the kind found as a value
+        // (mitcad#4840).
         ConstraintType::Insert | ConstraintType::InsertAxis => {
             if ka != K::Circle {
-                return Err(format!(
-                    "an insert's a is a circle (a circular edge or a sketch circle), not a {}",
-                    ka.as_str()
-                ));
+                return Err(
+                    "an insert's a must be a circle (a circular edge or a sketch circle)"
+                        .to_owned(),
+                );
             }
             let lock = v.lock_rotation.then_some(P::Twist(v.angle));
             let mut parts = vec![P::OriginX, P::OriginY];
             if kind == ConstraintType::Insert {
                 if kb != K::Circle {
-                    return Err(format!(
-                        "an insert's b is a circle, not a {} (insert_axis takes a hole's face)",
-                        kb.as_str()
-                    ));
+                    return Err(
+                        "an insert's b must be a circle (insert_axis takes a hole's face)"
+                            .to_owned(),
+                    );
                 }
                 parts.extend([P::OriginZ(Amount::Fixed(v.offset)), P::Parallel(facing)]);
             } else {
                 if !kb.axial() {
-                    return Err(format!(
-                        "an axis insert's b is a cylindrical face or a circle, not a {}",
-                        kb.as_str()
-                    ));
+                    return Err(
+                        "an axis insert's b must be a cylindrical face or a circle".to_owned()
+                    );
                 }
                 parts.push(P::Parallel(Sense::Either));
             }

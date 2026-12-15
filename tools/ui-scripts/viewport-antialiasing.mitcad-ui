@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# Preferences > Display > Anti-aliasing (mitcad#5002, GitHub
+# mitcad/Mitcad#1649) on a new design, MITCAD_VIEWPORT_AA unset:
+#   1. Auto shown and enabled; Off draws the view without samples at once,
+#      Cancel puts Auto's four samples back, nothing saved.
+#   2. 2x, OK: the view draws with two samples at once, saved
+#      (`view/viewportAntialiasing 2x`).
+#   3. Auto again with OK: four samples, saved, for the next run.
+# Run by tools/ui-viewport-antialiasing-test.sh.
+expect-ever 'View area' 30
+wait-idle
+
+# 1. Off at once, Cancel puts Auto back.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesViewportAntialiasing currentText 'Auto'
+expect-widget-property preferencesViewportAntialiasing enabled true
+qt-choice preferencesViewportAntialiasing 'Off'
+wait-log '^Viewport MSAA off \(Preferences\)$'
+key Escape
+wait-log '^Viewport MSAA 4 samples \(default\)$'
+focus-main
+wait-idle
+expect-no-log '^Preferences: anti-aliasing '
+
+# 2. 2x, saved with OK.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesViewportAntialiasing currentText 'Auto'
+qt-choice preferencesViewportAntialiasing '2x'
+wait-log '^Viewport MSAA 2 samples \(Preferences\)$'
+key Return
+wait-log '^Preferences: anti-aliasing 2x$'
+focus-main
+wait-idle
+expect-setting view/viewportAntialiasing 2x
+
+# 3. Auto again, saved with OK.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesViewportAntialiasing currentText '2x'
+qt-choice preferencesViewportAntialiasing 'Auto'
+wait-log '^Viewport MSAA 4 samples \(default\)$'
+key Return
+wait-log '^Preferences: anti-aliasing auto$'
+focus-main
+wait-idle
+expect-setting view/viewportAntialiasing auto

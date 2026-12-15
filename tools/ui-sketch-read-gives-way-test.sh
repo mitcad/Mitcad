@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/framework/DocumentSession.cpp app/framework/DocumentSession.hpp
 # check-all sources: app/MainWindowJobs.cpp app/sketch app/framework/TestDriverModel.cpp
+# check-all sources: app/framework/TestDriverEnvironment.cpp
 # check-all sources: app/framework/TestDriverSketch.cpp core/model/src/document/plane_geometry.rs tools/cli
 # check-all sources: tools/ui-scripts/sketch-read-gives-way.json
 # check-all sources: tools/ui-scripts/sketch-read-gives-way-rectangle.mitcad-ui
@@ -31,7 +32,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 work=$(mktemp -d "$root/build/ui-sketch-read-gives-way.XXXXXX")
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
-export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=100 MITCAD_LOG_TIMING=1
 "$cli" run "$here/ui-scripts/sketch-read-gives-way.json" --save "$work/block.mitcad" || exit 1
 
 # No item of the cancelled read taken: after its "cancelled" line, no

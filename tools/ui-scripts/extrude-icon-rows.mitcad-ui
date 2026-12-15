@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: MIT
+# Extrude's Extent, Direction and Start as rows of icon buttons
+# (mitcad#4784) on extrude-icon-rows.json (a 60 x 40 x 20 block, F2.b0,
+# its top F2:end(r{...}); a free 20 x 20 rectangle of Sketch2, F3):
+#   1. A new Extrude takes the rectangle (a sketch profile): Start shows
+#      Profile Plane, Offset and Object, Distance, One Side and Profile
+#      Plane pressed. qt-choice chooses an icon row's option by its label
+#      as it chose the drop-down's: Extent To Object and back, Direction
+#      Two Sides (Extent 2 an icon row too, All), Symmetric, One Side,
+#      Start Object; the pressed button follows, each one's tooltip starts
+#      with its label.
+#   2. A body face as the profile: Start shows Profile Plane and Offset
+#      only, Object hidden, and the chosen Object is set back to Profile
+#      Plane.
+#   3. The rectangle again: Start shows all three again; Offset chosen.
+# Run by tools/ui-extrude-icon-rows-test.sh (Docked and Floating) and
+# tools/ui-extrude-icon-rows-look.sh (the pictures, both layouts and
+# themes, into MITCAD_TEST_WORK).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The rectangle as the profile: three icon rows.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile '
+wait-log '^Panel Extrude options start: Profile Plane [|] Offset [|] Object$'
+wait-idle
+expect-choice-text extent '^Distance$'
+expect-choice-text direction '^One Side$'
+expect-choice-text start '^Profile Plane$'
+expect-widget-property input_extent currentText 'Distance'
+expect-widget-property input_extent_distance checked true
+expect-widget-property input_extent_to_object checked false
+expect-widget-property input_direction_one_side checked true
+expect-widget-property input_start_profile_plane checked true
+expect-widget-property input_start=object visible true
+expect-widget-property input_extent_to_next accessibleName 'To Next'
+expect-widget-property input_direction_symmetric accessibleName 'Symmetric'
+expect-widget-property input_start=offset accessibleName 'Offset'
+wait-log '^Panel Extrude input start=object at '
+# The pictures show the icon rows (mitcad#4845): Extent brought into view
+# in a low Floating card, so that Start, Direction and Extent are in it.
+reveal-widget input_extent
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/extrude-icon-rows-sketch.png'
+
+mark
+qt-choice input_extent 'To Object'
+wait-log '^Extrude: Extent = To Object'
+expect-choice-text extent '^To Object$'
+expect-widget-property input_extent_to_object checked true
+expect-widget-property input_extent_distance checked false
+qt-choice input_extent 'Distance'
+wait-log '^Extrude: Extent = Distance'
+expect-choice-text extent '^Distance$'
+
+mark
+qt-choice input_direction 'Two Sides'
+wait-log '^Extrude: Direction = Two Sides'
+expect-choice-text direction '^Two Sides$'
+wait-log '^Panel Extrude input extent2=through_all at '
+qt-choice input_extent2 'All'
+wait-log '^Extrude: Extent 2 = All'
+expect-choice-text extent2 '^All$'
+expect-widget-property input_extent2_through_all checked true
+reveal-widget input_extent2
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/extrude-icon-rows-two-sides.png'
+qt-choice input_direction 'Symmetric'
+wait-log '^Extrude: Direction = Symmetric'
+expect-choice-text direction '^Symmetric$'
+expect-widget-property input_direction_symmetric checked true
+qt-choice input_direction 'One Side'
+wait-log '^Extrude: Direction = One Side'
+expect-choice-text direction '^One Side$'
+
+mark
+qt-choice input_start 'Object'
+wait-log '^Extrude: Start = Object'
+expect-choice-text start '^Object$'
+expect-widget-property input_start=object checked true
+expect-widget-property input_start_profile_plane checked false
+wait-idle
+
+# 2. The block's top as the profile: Start without Object, set back.
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+click-logged '^Panel Extrude input profiles at '
+wait-idle
+wait-log '^Pick face F2[.]b0/F2:end[(]' 20
+click-pick 'face F2[.]b0/F2:end[(]'
+wait-log '^Extrude Profiles: 1 face [[]face F2:end[(]'
+wait-log '^Extrude: Start set back to Profile Plane$'
+wait-log '^Panel Extrude options start: Profile Plane [|] Offset$'
+wait-idle
+expect-choice-text start '^Profile Plane$'
+expect-widget-property input_start_profile_plane checked true
+expect-widget-property input_start=offset visible true
+expect-widget-property input_start=object visible false
+expect-no-log 'Panel Extrude error: An extrusion of a face starts'
+reveal-widget input_extent
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/extrude-icon-rows-face.png'
+
+# 3. The rectangle again: all three starts.
+mark
+button '.*' clear_profiles
+wait-log '^Extrude Profiles: nothing$'
+click-pick 'profile F3/'
+wait-log '^Extrude Profiles: 1 profile '
+wait-log '^Panel Extrude options start: Profile Plane [|] Offset [|] Object$'
+wait-idle
+expect-widget-property input_start=object visible true
+expect-choice-text start '^Profile Plane$'
+qt-choice input_start 'Offset'
+wait-log '^Extrude: Start = Offset'
+expect-choice-text start '^Offset$'
+expect-widget-property input_start currentText 'Offset'
+focus-main
+mark
+key Escape
+wait-log '^Command Extrude cancelled'
+expect-never 'Panel Extrude inputs clipped: .*(extent|direction|start)2? icons|Recompute failed|TestDriver: FAIL'

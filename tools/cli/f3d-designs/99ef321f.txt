@@ -12,6 +12,10 @@
 # held on a circle it touches is the touch; the circle the sizes put on
 # a line is held there by a tangency of its own (mitcad#4168). The empty
 # base feature (#0) is skipped; Plane1's (#8) plane is inferred.
+# The halves Mirror1 (#13) puts together of the sweep's spindle tori (two
+# revolved faces) are one face each (mitcad#4392, mitcad#4831): the body
+# ends with the file's 150 faces (cli.f3d_tangent_cap_join).
 parametric: #1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23
 inferred: #8
 volume tolerance: 1e-4
+check time: 6

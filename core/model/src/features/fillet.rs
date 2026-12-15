@@ -33,7 +33,8 @@ use crate::topo::{EdgeName, FaceName, VertexName};
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Continuity {
-    /// G1, circular cross-sections.
+    /// G1, circular cross-sections (with a tangency weight other than 1 the
+    /// conic between the same contact lines, mitcad#4862).
     #[default]
     Tangent,
     /// G2: cross-sections whose curvature continues the faces' (Mitcad's
@@ -233,7 +234,12 @@ pub struct FilletSetDef<P = ParamId> {
     #[serde(default, skip_serializing_if = "is_tangent")]
     pub continuity: Continuity,
     /// G2: how long the cross-section keeps to the faces, 0.1 to 2 (1 when
-    /// left out); unitless.
+    /// left out); unitless. On a tangent set of constant radius or chord
+    /// length (mitcad#4862) a weight other than 1 makes the cross-section
+    /// the conic through the rolling ball's contact points whose middle
+    /// weight is the weight times the circular arc's (the weighted
+    /// roundings stored in `.f3d` designs); asymmetric sets and full
+    /// rounds take none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tangency_weight: Option<P>,
     /// G2: the cross-section's shape (the quintic when left out).

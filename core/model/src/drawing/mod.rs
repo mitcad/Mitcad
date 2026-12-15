@@ -44,6 +44,8 @@ pub mod edge_break_def;
 // Offset and angled sections: cutting lines of more than one leg
 // (mitcad#3954).
 pub mod section_path;
+// The document's drawings held shared, copied on write (mitcad#4731).
+pub mod shared;
 pub use mitcad_model_base::drawing_view::{AlignedCut, CutPath, OffsetLeg};
 
 use serde::{Deserialize, Serialize};
@@ -58,6 +60,8 @@ pub use mitcad_model_base::drawing_view::{
 };
 // A local section's boundary sides (mitcad#3589).
 pub use mitcad_model_base::drawing_view::{BoundarySide, boundary_outline};
+// Mirrored with a Flat Pattern view seen from the other side (mitcad#4827).
+pub use mitcad_model_base::drawing_view::{mirrored_angle, mirrored_point};
 
 // --- The command's options --------------------------------------------------
 
@@ -320,6 +324,19 @@ impl DecimalSeparator {
                 out
             }
         }
+    }
+
+    /// A number text this separator wrote ([`DecimalSeparator::write`])
+    /// with the digits of its leading number's whole part grouped by three
+    /// (mitcad#4791): a comma under Point (`1,234.500 kg`), a point under
+    /// Comma (`1.234,500 kg`), so that the group mark is never the decimal
+    /// one. Below 1000 the text as it is.
+    pub fn group(self, text: &str) -> String {
+        let mark = match self {
+            Self::Point => ',',
+            Self::Comma => '.',
+        };
+        crate::properties::group_thousands(text, mark)
     }
 }
 

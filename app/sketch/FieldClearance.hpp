@@ -51,4 +51,26 @@ QRectF clearOfInk(const QRectF& shown, const QPointF& outward, const PreviewInk&
 // the field then lies on its dimension.
 std::optional<QLineF> fieldLeader(const QRectF& field, const QPointF& valueAt);
 
+// Sketch Dimension's value being placed (mitcad#4689, GitHub
+// mitcad/Mitcad#1552): its box, centred on the pointer, kept off the
+// second picks a click could make, so that the user sees what the click
+// takes. Half the side of the square round the pointer that a moved box
+// keeps clear of, besides `candidates`.
+constexpr double kValuePointerClear = 8.0;
+
+// The box `box` (on the pointer `pointer`) moved off `candidates` (the
+// curves and points under or near it that a click would take as the
+// second pick) and off the pointer's square, along `outward` (the
+// dimension's offset direction), as clearOfInk moves a field, by at most
+// `limit`. None while no candidate crosses `box` grown by `padding`, or
+// while `outward` has no direction: the box then stays on the pointer.
+std::optional<QRectF> valueClearOfPicks(const QRectF& box, const QPointF& pointer, const QPointF& outward,
+                                        const PreviewInk& candidates, double padding, double limit);
+
+// The leader from a value box moved off the pointer to the pointer
+// (mitcad#4689): fieldLeader's, stopped at the pointer's square
+// (kValuePointerClear) so that it does not cross what the pointer is
+// over. None while the box covers the pointer or touches its square.
+std::optional<QLineF> pointerLeader(const QRectF& box, const QPointF& pointer);
+
 } // namespace mitcad::sketch

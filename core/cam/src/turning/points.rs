@@ -157,28 +157,30 @@ pub fn points_chain(points: &[ProfilePoint]) -> Result<Vec<PV>, String> {
             out.push(PV::new(p[0], p[1]));
             continue;
         }
-        let (back, bulge, what, size) = match corner {
-            Corner::Radius(r) => (
-                r * (turn.abs() / 2.0).tan(),
-                (turn / 4.0).tan(),
-                "radius",
-                r,
-            ),
-            Corner::Chamfer(c) => (c, 0.0, "chamfer", c),
+        let round = matches!(corner, Corner::Radius(_));
+        let (back, bulge, size) = match corner {
+            Corner::Radius(r) => (r * (turn.abs() / 2.0).tan(), (turn / 4.0).tan(), r),
+            Corner::Chamfer(c) => (c, 0.0, c),
         };
+        // A radius or a chamfer refused in whole messages of their own
+        // (mitcad#4798).
         if size.is_nan() || size <= 0.0 {
-            return Err(format!(
-                "Point {}: the corner's {what} must be more than zero.",
-                i + 1
-            ));
+            let n = i + 1;
+            return Err(if round {
+                format!("Point {n}: the corner's radius must be more than zero.")
+            } else {
+                format!("Point {n}: the corner's chamfer must be more than zero.")
+            });
         }
         // The previous corner may have used part of the line in already.
         let before = out.last().map_or(la, |q| (q.x - p[0]).hypot(q.z - p[1]));
         if back > before + 1e-9 || back > lb + 1e-9 {
-            return Err(format!(
-                "Point {}: the corner's {what} ({size}) does not fit on its lines.",
-                i + 1
-            ));
+            let n = i + 1;
+            return Err(if round {
+                format!("Point {n}: the corner's radius ({size}) does not fit on its lines.")
+            } else {
+                format!("Point {n}: the corner's chamfer ({size}) does not fit on its lines.")
+            });
         }
         let start = PV::arc(p[0] - u[0] * back, p[1] - u[1] * back, bulge);
         out.push(start);

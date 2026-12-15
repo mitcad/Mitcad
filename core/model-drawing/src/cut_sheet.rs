@@ -1746,6 +1746,7 @@ pub fn sheet(width: f64, height: f64, title: &str, parts: &[PlacedPart]) -> Shee
         height,
         title: title.to_owned(),
         groups,
+        widths: Default::default(),
     }
 }
 

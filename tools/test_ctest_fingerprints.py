@@ -10,6 +10,11 @@ target depends on cargo-build_mitcad_ffi (mitcad#4428): a change in
 core/model must still change the fingerprint of a test that runs
 mitcad-cli.
 
+With them the catalogues' check (mitcad-translations), which names
+app/translations/languages.txt and declares the folder it reads with
+REQUIRED_FILES: a change of a .ts file alone must change its fingerprint
+(mitcad#4815), a change elsewhere must not.
+
 The scratch folders go under CTEST_FINGERPRINTS_WORK (the ctest's build
 folder), else the system's temporary folder.
 """
@@ -58,6 +63,10 @@ class Checkout:
         write(os.path.join(s, "tools", "cli", "scripts", "fillet.json"), "{}\n")
         write(os.path.join(s, "geometry", "CMakeLists.txt"), "add_executable(test_sheet)\n")
         write(os.path.join(s, "geometry", "tests", "test_sheet.cpp"), "int main() {}\n")
+        write(os.path.join(s, "tools", "translations", "CMakeLists.txt"), "add_executable(mitcad-translations)\n")
+        write(os.path.join(s, "tools", "translations", "mitcad-translations.cpp"), "int main() {}\n")
+        write(os.path.join(s, "app", "translations", "languages.txt"), "de 10\n")
+        write(os.path.join(s, "app", "translations", "mitcad_de.ts"), "<TS/>\n")
         write(os.path.join(self.build, "CMakeCache.txt"), "CMAKE_BUILD_TYPE:STRING=Debug\n")
         reply = os.path.join(self.build, ".cmake", "api", "v1", "reply")
         write_json(os.path.join(reply, "index-1.json"), {"objects": [
@@ -65,12 +74,13 @@ class Checkout:
             {"kind": "toolchains", "jsonFile": "toolchains-v1-1.json"}]})
         write_json(os.path.join(reply, "codemodel-v2-1.json"), {"configurations": [{
             "directories": [{"source": "."}, {"source": "core"}, {"source": "tools/cli"},
-                            {"source": "geometry"}],
+                            {"source": "geometry"}, {"source": "tools/translations"}],
             "targets": [
                 {"jsonFile": "target-bridge.json", "directoryIndex": 1},
                 {"jsonFile": "target-cargo.json", "directoryIndex": 1},
                 {"jsonFile": "target-cli.json", "directoryIndex": 2},
-                {"jsonFile": "target-sheet.json", "directoryIndex": 3}]}]})
+                {"jsonFile": "target-sheet.json", "directoryIndex": 3},
+                {"jsonFile": "target-translations.json", "directoryIndex": 4}]}]})
         # As with mold (MITCAD_RUST_LINK_ONLY): the cargo build is a target
         # of its own that nothing in the bridge's closure depends on.
         write_json(os.path.join(reply, "target-bridge.json"), {
@@ -88,6 +98,10 @@ class Checkout:
             "id": "test_sheet::@3", "name": "test_sheet", "type": "EXECUTABLE",
             "sources": [{"path": "geometry/tests/test_sheet.cpp"}],
             "artifacts": [{"path": "geometry/test_sheet"}]})
+        write_json(os.path.join(reply, "target-translations.json"), {
+            "id": "mitcad-translations::@4", "name": "mitcad-translations", "type": "EXECUTABLE",
+            "sources": [{"path": "tools/translations/mitcad-translations.cpp"}],
+            "artifacts": [{"path": "tools/translations/mitcad-translations"}]})
         write_json(os.path.join(reply, "toolchains-v1-1.json"), {"toolchains": [
             {"language": "CXX", "compiler": {"id": "GNU", "version": "13.2.0"}}]})
         self.tests = [
@@ -96,6 +110,15 @@ class Checkout:
                          os.path.join(s, "tools", "cli", "scripts", "fillet.json")]},
             {"name": "geometry.sheet",
              "command": [os.path.join(self.build, "geometry", "test_sheet")]}]
+        # The catalogues' check names their list and reads the .ts files
+        # beside it: declared with REQUIRED_FILES (mitcad#4815). Its twin
+        # without the declaration counts only the named list.
+        translations = [os.path.join(self.build, "tools", "translations", "mitcad-translations"), "check",
+                        os.path.join(s, "app", "translations", "languages.txt")]
+        self.tests += [
+            {"name": "repo.translations", "command": translations,
+             "properties": [{"name": "REQUIRED_FILES", "value": [os.path.join(s, "app", "translations")]}]},
+            {"name": "repo.translations-undeclared", "command": translations}]
 
     def metadata(self):
         """cargo metadata of the two crates: mitcad-ffi (the library the
@@ -153,6 +176,33 @@ class RustLibraryTest(unittest.TestCase):
               "pub fn model() -> i32 { 2 }\n")
         self.assertNotEqual(self.checkout.fingerprint("cli.fillet"), cli)
         self.assertEqual(self.checkout.fingerprint("geometry.sheet"), sheet)
+
+    def test_a_catalogue_change_selects_the_translations_check(self):
+        c = self.checkout
+        lines = c.lines("repo.translations")
+        self.assertTrue(c.read_ok, "the file API reply and the metadata are read")
+        self.assertTrue(any(x.startswith("app/translations/mitcad_de.ts ") for x in lines))
+        declared = c.fingerprint("repo.translations")
+        undeclared = c.fingerprint("repo.translations-undeclared")
+        cli = c.fingerprint("cli.fillet")
+        # A .ts file alone changed: the check that declares its folder runs.
+        write(os.path.join(c.source, "app", "translations", "mitcad_de.ts"), "<TS version=\"2.1\"/>\n")
+        changed = c.fingerprint("repo.translations")
+        self.assertNotEqual(changed, declared)
+        # Without the declaration only the named list counts (the gap of
+        # mitcad#4815), and a test that does not read the folder stays.
+        self.assertEqual(c.fingerprint("repo.translations-undeclared"), undeclared)
+        self.assertEqual(c.fingerprint("cli.fillet"), cli)
+        # A new language's catalogue counts too.
+        write(os.path.join(c.source, "app", "translations", "mitcad_fi.ts"), "<TS/>\n")
+        added = c.fingerprint("repo.translations")
+        self.assertNotEqual(added, changed)
+        # A change elsewhere does not select it; its own program's does.
+        write(os.path.join(c.source, "tools", "cli", "main.cpp"), "int main() { return 0; }\n")
+        self.assertEqual(c.fingerprint("repo.translations"), added)
+        write(os.path.join(c.source, "tools", "translations", "mitcad-translations.cpp"),
+              "int main() { return 0; }\n")
+        self.assertNotEqual(c.fingerprint("repo.translations"), added)
 
     def test_an_unknown_test_has_no_lines(self):
         self.assertIsNone(self.checkout.lines("cli.missing"))

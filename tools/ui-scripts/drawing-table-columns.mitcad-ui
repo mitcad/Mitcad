@@ -1,0 +1,290 @@
+# SPDX-License-Identifier: MIT
+# A drawing table's columns (mitcad#4758, the panel and the drag of
+# mitcad#4704, GitHub #1563) on drawing-table-columns.json: a Bill of
+# Materials in its own columns ITEM, QTY, NAME, DESCRIPTION, MATERIAL, in
+# the drawing panel at its least width (a fresh configuration: the narrow
+# panel). Run in the layout the wrapper starts (Docked and Floating).
+#   0. The table selected: Column Order lists its columns, the first one
+#      selected (Move Up off); the list and its buttons have places of their
+#      own in the narrow panel; the word-wrapped texts above it as high as
+#      their text needs from the panel's first fill, and as high, with the
+#      rows under them in the same places, when it is filled again after
+#      Move Up (mitcad#4968).
+#   1. QTY selected in Column Order; Move Up puts it first, Move Down back
+#      second; each one undo step, undone and redone.
+#   2. QTY's Column Header typed with accents, its Column Width (mm), its
+#      Alignment, then the table's Row Height (mm); each one step, undone
+#      and redone.
+#   3. MATERIAL selected; its right border (the table's right side) dragged
+#      on the sheet: its width, one step, undone and redone.
+# Each step is checked by what the sheet draws ("Drawing table 1 columns:
+# <key> "<header>" <alignment> <width mm> | …; <height> mm high").
+# Run by tools/ui-drawing-table-columns-test.sh (Linux),
+# tools/ui-windows-drawing-table-columns-test.ps1 (Windows) and
+# tools/ui-macos-drawing-table-columns-test.sh (macOS).
+expect-ever 'View area' 30
+wait-idle
+# The browser opens folded or expanded by the layout's height, and a row
+# logged before it folds is stale: the rows folded by Collapse All, then
+# the Drawings folder opened to reach Drawing1's row.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Drawings at '
+wait-log '^Browser Root/Drawings/Drawing1 at ' 20
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing annotations drawn: 1 = 1 Component1 x2; 2 Component2 x1$'
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "QTY" left [0-9.]+ [|] name "NAME" left [0-9.]+ [|] description "DESCRIPTION" left [0-9.]+ [|] material "MATERIAL" left [0-9.]+; [0-9.]+ mm high$'
+# What the table is at the start: the whole line, its height and its last
+# column's width.
+capture start_table '^(Drawing table 1 columns: .*)$'
+capture start_high '^Drawing table 1 columns: .*; ([0-9.]+) mm high$'
+capture start_material '^Drawing table 1 columns: .* [|] material "MATERIAL" left ([0-9.]+);'
+wait-log '^Drawing annotation 1 at '
+wait-idle
+sleep 300
+
+# 0. The table selected, in the narrow panel.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected$'
+wait-idle
+# The two word-wrapped texts above Column Order (the table's value and its
+# identity hint) as high as their text needs at their width from the
+# panel's first fill (mitcad#4968: laid out one or two lines high, 17 and
+# 34 px of 85 and 170, until the panel was filled again). Their heights
+# and where the row under each starts in the page, kept for the fill after
+# Move Up.
+wait-log '^Drawing panel drawingAnnotationValue text height ([0-9]+), needs \1 at its width [0-9]+; the row under it from [0-9]+$'
+wait-log '^Drawing panel drawingTableIdentityHint text height ([0-9]+), needs \1 at its width [0-9]+; the row under it from [0-9]+$'
+expect-no-log '^Drawing panel (drawingAnnotationValue|drawingTableIdentityHint) text height ([0-9]+), needs (?!\2 at )'
+capture value_high '^Drawing panel drawingAnnotationValue text height ([0-9]+), '
+capture value_under '^Drawing panel drawingAnnotationValue text height .*; the row under it from ([0-9]+)$'
+capture hint_high '^Drawing panel drawingTableIdentityHint text height ([0-9]+), '
+capture hint_under '^Drawing panel drawingTableIdentityHint text height .*; the row under it from ([0-9]+)$'
+# Column Order lies below the narrow panel's fold (the wrapped texts above
+# it at their full height; before mitcad#4968 it went out of sight only
+# when the panel was filled again after Move Up, and Move Down's place
+# logged before was clicked): each of its controls is brought into sight
+# (reveal-widget), which logs the panel's places again, before its logged
+# place is clicked.
+reveal-widget drawingTableColumnOrderRow
+wait-idle
+wait-log '^Drawing panel drawingTableColumnOrder row QTY at '
+wait-log '^Drawing panel drawingTableColumnUp at '
+wait-log '^Drawing panel drawingTableColumnDown at '
+wait-log '^Drawing panel width 230$'
+wait-log '^Drawing panel overlaps: none$'
+wait-log '^Drawing table 1 column item border at '
+wait-log '^Drawing panel drawingTableColumnOrder row MATERIAL at '
+wait-idle
+# The list is wider than its rows' text in the narrow panel (its first run:
+# about 30 px beside its label and buttons, the rows out of sight), and it
+# lies inside its row (its second run: measured before it was in the panel,
+# it reached below its row, where the Column Header label took the click on
+# MATERIAL).
+capture order_need '^Drawing panel drawingTableColumnOrder width [0-9]+, its rows need ([0-9]+), inside its row$'
+capture order_width '^Drawing panel drawingTableColumnOrder width ([0-9]+), its rows need [0-9]+, inside its row$'
+expect-less ${order_need} ${order_width}
+expect-no-log '^Drawing panel drawingTableColumnOrder width .* over its row.s edge$'
+expect-widget-property drawingTableColumnUp enabled false
+expect-widget-property drawingTableColumnDown enabled true
+expect-widgets-disjoint drawingTableColumnOrder drawingTableColumnUp
+expect-widgets-disjoint drawingTableColumnOrder drawingTableColumnDown
+expect-widgets-disjoint drawingTableColumnUp drawingTableColumnDown
+capture-undo-depth start
+
+# 1. QTY selected; Move Up, then Move Down.
+reveal-widget drawingTableColumnOrder
+wait-idle
+mark
+click-logged '^Drawing panel drawingTableColumnOrder row QTY at '
+wait-log '^Drawing table 1 column quantity selected$'
+wait-log '^Drawing table 1 column quantity border at '
+wait-idle
+expect-widget-property drawingTableColumnUp enabled true
+expect-widget-property drawingTableColumnHeader placeholderText QTY
+expect-no-log '^Drawing command'
+expect-undo-depth ${start} 0
+reveal-widget drawingTableColumnUp
+wait-idle
+mark
+click-logged '^Drawing panel drawingTableColumnUp at '
+wait-log '^Drawing table 1 column quantity moved to 1$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"columns":\["quantity","item","name","description","material"\])'
+wait-log '^Drawing table 1 columns: quantity "QTY" left [0-9.]+ [|] item "ITEM" left [0-9.]+ [|] name "NAME" left [0-9.]+ [|] description "DESCRIPTION" left [0-9.]+ [|] material "MATERIAL" left [0-9.]+; ${start_high:re} mm high$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 1
+# QTY stays selected while the panel is filled again: now first.
+expect-widget-property drawingTableColumnUp enabled false
+# Filled again, the wrapped texts are as high as on the first fill and
+# nothing under them moved (mitcad#4968).
+wait-idle
+wait-log '^Drawing panel drawingAnnotationValue text height ${value_high:re}, needs ${value_high:re} at its width [0-9]+; the row under it from ${value_under:re}$'
+wait-log '^Drawing panel drawingTableIdentityHint text height ${hint_high:re}, needs ${hint_high:re} at its width [0-9]+; the row under it from ${hint_under:re}$'
+expect-no-log '^Drawing panel drawingAnnotationValue text height (?!${value_high:re}, needs ${value_high:re} at its width [0-9]+; the row under it from ${value_under:re}$)'
+expect-no-log '^Drawing panel drawingTableIdentityHint text height (?!${hint_high:re}, needs ${hint_high:re} at its width [0-9]+; the row under it from ${hint_under:re}$)'
+mark
+command edit.undo
+wait-log '^${start_table:re}$'
+wait-idle
+expect-undo-depth ${start} 0
+mark
+command edit.redo
+wait-log '^Drawing table 1 columns: quantity "QTY" left [0-9.]+ [|] item "ITEM" left '
+wait-idle
+expect-undo-depth ${start} 1
+reveal-widget drawingTableColumnDown
+wait-idle
+mark
+click-logged '^Drawing panel drawingTableColumnDown at '
+wait-log '^Drawing table 1 column quantity moved to 2$'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"columns":\["item","quantity","name","description","material"\])'
+wait-log '^${start_table:re}$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 2
+mark
+command edit.undo
+wait-log '^Drawing table 1 columns: quantity "QTY" left [0-9.]+ [|] item "ITEM" left '
+wait-idle
+expect-undo-depth ${start} 1
+mark
+command edit.redo
+wait-log '^${start_table:re}$'
+wait-idle
+expect-undo-depth ${start} 2
+
+# 2. QTY's own fields, then the table's Row Height (mm).
+# Column Header, with accents, kept as typed.
+mark
+focus-widget drawingTableColumnHeader
+key ctrl+a
+type 'Quantité'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"column_formats":\{"quantity":\{"header":"Quantité"\}\})'
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "Quantité" left [0-9.]+ [|] name "NAME" '
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 3
+expect-widget-property drawingTableColumnHeader text 'Quantité'
+mark
+command edit.undo
+wait-log '^${start_table:re}$'
+wait-idle
+expect-undo-depth ${start} 2
+mark
+command edit.redo
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "Quantité" left [0-9.]+ [|] name "NAME" '
+wait-idle
+expect-undo-depth ${start} 3
+# Column Width (mm): 25.
+mark
+focus-widget drawingTableColumnWidth
+key ctrl+a
+type '25'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"column_formats":\{"quantity":\{"width":25\}\})'
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "Quantité" left 25[.]0 [|] name "NAME" '
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 4
+expect-widget-property drawingTableColumnWidth text 25
+mark
+command edit.undo
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "Quantité" left (?!25[.]0 )[0-9.]+ [|] name "NAME" '
+wait-idle
+expect-undo-depth ${start} 3
+mark
+command edit.redo
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "Quantité" left 25[.]0 [|] name "NAME" '
+wait-idle
+expect-undo-depth ${start} 4
+# Alignment: Right.
+mark
+qt-choice drawingTableColumnAlignment Right
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"column_formats":\{"quantity":\{"align":"right"\}\})'
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "Quantité" right 25[.]0 [|] name "NAME" '
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 5
+expect-widget-property drawingTableColumnAlignment currentText Right
+mark
+command edit.undo
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "Quantité" left 25[.]0 [|] name "NAME" '
+wait-idle
+expect-undo-depth ${start} 4
+mark
+command edit.redo
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "Quantité" right 25[.]0 [|] name "NAME" '
+wait-idle
+expect-undo-depth ${start} 5
+# Row Height (mm): 8, taller than a row of one line; the table grows from
+# the height it has now (its header row as high as its lines).
+capture base_high '^Drawing table 1 columns: .*; ([0-9.]+) mm high$'
+mark
+focus-widget drawingTableRowHeight
+key ctrl+a
+type '8'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"row_height":8)'
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "Quantité" right 25[.]0 [|] .*; (?!${base_high:re} )[0-9.]+ mm high$'
+capture tall_high '^Drawing table 1 columns: .*; ([0-9.]+) mm high$'
+expect-less ${base_high} ${tall_high}
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 6
+expect-widget-property drawingTableRowHeight text 8
+mark
+command edit.undo
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "Quantité" right 25[.]0 [|] .*; ${base_high:re} mm high$'
+wait-idle
+expect-undo-depth ${start} 5
+mark
+command edit.redo
+wait-log '^Drawing table 1 columns: item "ITEM" left [0-9.]+ [|] quantity "Quantité" right 25[.]0 [|] .*; ${tall_high:re} mm high$'
+wait-idle
+expect-undo-depth ${start} 6
+
+# 3. MATERIAL, the last column, selected; its right border dragged 40
+# pixels to the right on the sheet.
+reveal-widget drawingTableColumnOrder
+wait-idle
+mark
+click-logged '^Drawing panel drawingTableColumnOrder row MATERIAL at '
+wait-log '^Drawing table 1 column material selected$'
+wait-log '^Drawing table 1 column material border at '
+wait-idle
+expect-widget-property drawingTableColumnDown enabled false
+expect-widget-property drawingTableColumnWidth text ''
+mark
+drag-from '^Drawing table 1 column material border at ' 40 0
+wait-log '^Drawing table 1 column material dragged to [0-9.]+ mm$'
+capture dragged '^Drawing table 1 column material dragged to ([0-9.]+) mm$'
+expect-less ${start_material} ${dragged}
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"column_formats":\{"material":\{"width":)'
+wait-log '^Drawing table 1 columns: .* [|] material "MATERIAL" left ${dragged:re}; ${tall_high:re} mm high$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-undo-depth ${start} 7
+# The table stayed where it was: the drag on its border moved no item.
+expect-no-log '^Drawing annotation moved: '
+mark
+command edit.undo
+wait-log '^Drawing table 1 columns: .* [|] material "MATERIAL" left ${start_material:re}; ${tall_high:re} mm high$'
+wait-idle
+expect-undo-depth ${start} 6
+mark
+command edit.redo
+wait-log '^Drawing table 1 columns: .* [|] material "MATERIAL" left ${dragged:re}; ${tall_high:re} mm high$'
+wait-idle
+expect-undo-depth ${start} 7
+expect-no-log '^Drawing command refused'

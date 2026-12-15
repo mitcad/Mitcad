@@ -53,6 +53,7 @@ use mitcad_model_drawing::cut_sheet_def::{
     self as def, CutMark, CutPart, CutSheet, DEFAULT_HEIGHT, DEFAULT_WIDTH, MAX_COUNT, MarkKind,
 };
 use mitcad_model_drawing::def::{Drawing, DrawingSheet, DrawingUid, Subject, SubjectBody};
+use mitcad_model_drawing::shared::SharedDrawing;
 use mitcad_model_drawing::{P2, ViewSpec, section_axes};
 use mitcad_vec3::{dot, unit_div as unit};
 
@@ -342,7 +343,7 @@ fn loops_json(loops: &[OutlineLoop]) -> Value {
 }
 
 /// The name a new cut sheet takes in a component's Drawings folder.
-fn next_name(drawings: &[Drawing], component: ComponentUid) -> String {
+fn next_name(drawings: &[SharedDrawing], component: ComponentUid) -> String {
     (1..)
         .map(|n| format!("CutSheet{n}"))
         .find(|name| {
@@ -1141,7 +1142,7 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                     uid: DrawingUid(0),
                     name,
                     component,
-                    sheets: vec![DrawingSheet::new("Sheet1")],
+                    sheets: vec![DrawingSheet::new("Sheet1").into()],
                     revisions: Vec::new(),
                     exported: 0,
                     defaults: Default::default(),
@@ -1543,7 +1544,7 @@ impl<K: Kernel> CutSheetsOps<K> for Document<K> {
                 drawn.groups.extend(cutting::cutting_groups(paths));
             }
             sheet["groups"] = groups_json(&drawn);
-            sheet["pens"] = pens_json();
+            sheet["pens"] = pens_json(&drawn.widths);
         }
         let mut answer = json!({
             "drawing": drawing.uid,

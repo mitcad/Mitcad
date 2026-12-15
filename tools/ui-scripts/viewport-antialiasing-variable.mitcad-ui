@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# Preferences > Display > Anti-aliasing (mitcad#5002) with
+# MITCAD_VIEWPORT_AA=msaa2 set: the variable decides, so the row shows 2x
+# and is disabled; Cancel leaves the view's two samples as they are.
+# Run by tools/ui-viewport-antialiasing-test.sh.
+expect-ever 'View area' 30
+wait-idle
+
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesViewportAntialiasing currentText '2x'
+expect-widget-property preferencesViewportAntialiasing enabled false
+key Escape
+focus-main
+wait-idle
+expect-no-log '^Viewport MSAA .*\(Preferences'
+expect-no-log '^Preferences: anti-aliasing '

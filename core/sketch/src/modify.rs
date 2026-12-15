@@ -323,7 +323,7 @@ impl SketchEdit<'_> {
                 Item::Entity(r) => {
                     let e = self.entity(r.uid())?;
                     if e.is_point() != r.is_point() {
-                        return Err(format!("{r} is a {}", e.kind.type_name()));
+                        return Err(r.wrong_kind());
                     }
                     // A point of the whole result goes with its curves, unless
                     // a curve outside the result still uses it (below).
@@ -627,7 +627,7 @@ impl SketchEdit<'_> {
                 other => {
                     return Err(crate::said(
                         not_a_line(other),
-                        format!("c{} is a {}", id.0, other.type_name()),
+                        format!("c{} is not a line", id.0),
                     ));
                 }
             }
@@ -924,10 +924,9 @@ impl SketchEdit<'_> {
         let flag = match &mut kind {
             DimensionKind::HorizontalDistance { signed, .. }
             | DimensionKind::VerticalDistance { signed, .. } => signed,
-            other => {
+            _ => {
                 return Err(format!(
-                    "dimension {id} is a {}, not a horizontal or vertical distance",
-                    other.type_name()
+                    "dimension {id} is not a horizontal or vertical distance"
                 ));
             }
         };
@@ -1551,6 +1550,9 @@ impl SketchEdit<'_> {
                 // A level or plumb handle (mitcad#3619).
                 K::HandleHorizontal { handle } => K::HandleVertical { handle: *handle },
                 K::HandleVertical { handle } => K::HandleHorizontal { handle: *handle },
+                // A level or plumb control polygon segment (mitcad#4706).
+                K::SegmentHorizontal { segment } => K::SegmentVertical { segment: *segment },
+                K::SegmentVertical { segment } => K::SegmentHorizontal { segment: *segment },
                 _ => continue,
             };
             if exact {
@@ -1575,7 +1577,8 @@ impl SketchEdit<'_> {
                 DimensionKind::VerticalDistance { a, b, signed } => (a, b, false, signed),
                 _ => continue,
             };
-            if !(moved.contains(&a) && moved.contains(&b)) {
+            // A midpoint moves with its curve (mitcad#4587).
+            if !(inside(&a) && inside(&b)) {
                 continue;
             }
             if exact {
@@ -1599,7 +1602,7 @@ impl SketchEdit<'_> {
                     changes.push((i, kind));
                 }
             } else if d.active {
-                let (pa, pb) = (self.at(a)?, self.at(b)?);
+                let (pa, pb) = (self.position(a)?, self.position(b)?);
                 let (along, across) = if horizontal {
                     (pb[0] - pa[0], pb[1] - pa[1])
                 } else {
@@ -1782,6 +1785,9 @@ impl SketchEdit<'_> {
                         // Level and plumb handles (mitcad#3619).
                         | ConstraintKind::HandleHorizontal { .. }
                         | ConstraintKind::HandleVertical { .. }
+                        // And control polygon segments (mitcad#4706).
+                        | ConstraintKind::SegmentHorizontal { .. }
+                        | ConstraintKind::SegmentVertical { .. }
                 );
                 if refs.iter().all(|r| copies.contains_key(&r.uid())) && !(turned && directional) {
                     let mut kind = c.kind.clone();
@@ -2478,6 +2484,8 @@ impl SketchEdit<'_> {
                 matches!(d.kind, DimensionKind::Length { line } if line == curve && d.active)
                     || matches!(d.kind, DimensionKind::ArcLength { arc } if arc == curve)
                     || matches!(d.kind, DimensionKind::ArcAngle { arc } if arc == curve)
+                    // From its midpoint (mitcad#4587).
+                    || d.kind.holds_middle_of(curve)
             })
             .map(|d| d.id)
             .chain(
@@ -2794,7 +2802,7 @@ impl SketchEdit<'_> {
                 self.drop_if_unused(apex);
                 return Ok(());
             }
-            other => return Err(format!("a {} cannot be trimmed", other.type_name())),
+            _ => return Err(format!("c{} cannot be trimmed", id.0)),
         };
         self.def.entity_mut(id).expect("a curve").kind = new_kind;
         Ok(())
@@ -3069,7 +3077,7 @@ impl SketchEdit<'_> {
                 EntityKind::Line { start, end, .. } => Ok((start, end)),
                 ref other => Err(crate::said(
                     not_a_line(other),
-                    format!("c{} is a {}, not a line", l.0, other.type_name()),
+                    format!("c{} is not a line", l.0),
                 )),
             }
         };
@@ -3149,7 +3157,10 @@ impl SketchEdit<'_> {
             };
             for d in &mut self.def.dimensions {
                 if d.kind == (DimensionKind::Length { line }) {
-                    d.kind = DimensionKind::Distance { a: far, b: p };
+                    d.kind = DimensionKind::Distance {
+                        a: Ref::Point(far),
+                        b: Ref::Point(p),
+                    };
                 }
             }
             self.keep_full_side(line, far, p);
@@ -3174,7 +3185,12 @@ impl SketchEdit<'_> {
         let held: Vec<usize> = (0..self.def.constraints.len())
             .filter(|&i| carry_extent(&mut self.def.constraints[i].kind.clone(), line, line))
             .collect();
-        if held.is_empty() {
+        // A dimension from its midpoint (mitcad#4587) is carried the same
+        // way.
+        let measured: Vec<usize> = (0..self.def.dimensions.len())
+            .filter(|&i| self.def.dimensions[i].kind.holds_middle_of(line))
+            .collect();
+        if held.is_empty() && measured.is_empty() {
             return;
         }
         let forward = matches!(
@@ -3199,6 +3215,13 @@ impl SketchEdit<'_> {
         self.push(entity);
         for i in held {
             carry_extent(&mut self.def.constraints[i].kind, line, side);
+        }
+        for i in measured {
+            for r in self.def.dimensions[i].kind.positions_mut() {
+                if *r == Ref::Mid(line) {
+                    *r = Ref::Mid(side);
+                }
+            }
         }
     }
 
@@ -3240,8 +3263,14 @@ impl SketchEdit<'_> {
             .collect();
         let distances: Vec<usize> = (0..self.def.dimensions.len())
             .filter(|&i| match self.def.dimensions[i].kind {
-                DimensionKind::Distance { a, b } if a == old => on_line(b),
-                DimensionKind::Distance { a, b } if b == old => on_line(a),
+                DimensionKind::Distance {
+                    a: Ref::Point(a),
+                    b: Ref::Point(b),
+                } if a == old => on_line(b),
+                DimensionKind::Distance {
+                    a: Ref::Point(a),
+                    b: Ref::Point(b),
+                } if b == old => on_line(a),
                 _ => false,
             })
             .collect();
@@ -3251,8 +3280,8 @@ impl SketchEdit<'_> {
         for i in distances {
             if let DimensionKind::Distance { a, b } = &mut self.def.dimensions[i].kind {
                 for end in [a, b] {
-                    if *end == old {
-                        *end = new;
+                    if *end == Ref::Point(old) {
+                        *end = Ref::Point(new);
                     }
                 }
             }
@@ -3563,10 +3592,9 @@ impl SketchEdit<'_> {
     fn line_ends(&self, id: EntityUid) -> Result<(EntityUid, EntityUid), String> {
         match self.curve(id)?.kind {
             EntityKind::Line { start, end, .. } => Ok((start, end)),
-            ref other => Err(format!(
-                "c{} is a {}: Sketch Fillet rounds corners of lines",
-                id.0,
-                other.type_name()
+            _ => Err(format!(
+                "c{} is not a line: Sketch Fillet rounds corners of lines",
+                id.0
             )),
         }
     }
@@ -3591,7 +3619,7 @@ impl SketchEdit<'_> {
     fn fillet_ends(&self, id: EntityUid) -> Result<(EntityUid, EntityUid), String> {
         match &self.curve(id)?.kind {
             kind if can_fillet(kind) => Ok(kind.ends().expect("open curve")),
-            other => Err(not_filleted(id, other)),
+            _ => Err(not_filleted(id)),
         }
     }
 
@@ -3815,7 +3843,7 @@ impl SketchEdit<'_> {
                     from_start: at == start,
                 })
             }
-            ref other => Err(not_filleted(curve, other)),
+            _ => Err(not_filleted(curve)),
         }
     }
 
@@ -4368,7 +4396,10 @@ impl SketchEdit<'_> {
             };
             for d in &mut self.def.dimensions {
                 if d.kind == (DimensionKind::Length { line: curve }) {
-                    d.kind = DimensionKind::Distance { a: far, b: p };
+                    d.kind = DimensionKind::Distance {
+                        a: Ref::Point(far),
+                        b: Ref::Point(p),
+                    };
                 }
             }
             self.keep_full_side(curve, far, p);
@@ -5081,7 +5112,7 @@ impl SketchEdit<'_> {
             EntityKind::Arc { center, .. } | EntityKind::Circle { center, .. } => Ok(center),
             ref other => Err(crate::said(
                 not_round(other),
-                format!("c{} is a {}", id.0, other.type_name()),
+                format!("c{} is not a circle or an arc", id.0),
             )),
         }
     }
@@ -5675,12 +5706,12 @@ fn conic_fillet_does_not_fit(radius: f64) -> String {
     )
 }
 
-/// Why Sketch Fillet does not round a corner of a curve.
-fn not_filleted(id: EntityUid, kind: &EntityKind) -> String {
+/// Why Sketch Fillet does not round a corner of a curve: what it takes,
+/// without the curve's kind as a value (mitcad#4840).
+fn not_filleted(id: EntityUid) -> String {
     format!(
-        "c{} is a {}: Sketch Fillet rounds corners of lines, circular arcs, elliptical arcs and conics",
-        id.0,
-        kind.type_name()
+        "c{} is not a line, a circular arc, an elliptical arc or a conic, whose corners Sketch Fillet rounds",
+        id.0
     )
 }
 
@@ -5944,6 +5975,17 @@ pub(super) fn remap(kind: &mut ConstraintKind, copies: &BTreeMap<EntityUid, Enti
         K::HandleEqual { a, b } => {
             *a = remapped_handle(*a, copies);
             *b = remapped_handle(*b, copies);
+        }
+        // Control polygon segments: their copies' spline and points
+        // (mitcad#4706).
+        K::SegmentHorizontal { segment } | K::SegmentVertical { segment } => {
+            *segment = segment.remapped(|u| copies.get(&u).copied().unwrap_or(u));
+        }
+        K::SegmentParallel { segment, to }
+        | K::SegmentPerpendicular { segment, to }
+        | K::SegmentEqual { segment, to } => {
+            *segment = segment.remapped(|u| copies.get(&u).copied().unwrap_or(u));
+            *to = to.remapped(|u| copies.get(&u).copied().unwrap_or(u));
         }
     }
 }

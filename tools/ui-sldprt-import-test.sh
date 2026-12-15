@@ -4,6 +4,7 @@
 # check-all sources: app/files/MainWindowFiles.cpp app/files/MissingFilesDialog.cpp app/files/MainWindowMissingFiles.cpp
 # check-all sources: core/ffi/src/sldprt_import.rs core/ffi/src/iam_import.rs core/sldprt core/xt tools/cli
 # check-all sources: tools/ui-scripts/sldprt-open-locate.mitcad-ui tools/ui-scripts/sldprt-missing-files.mitcad-ui
+# check-all sources: tools/ui-scripts/sldprt-part-history.mitcad-ui
 # The .sldprt and .sldasm import through the real UI (mitcad#2929), on the
 # reader's test files (mitcad-cli import-sldprt --write-test: Block.SLDPRT,
 # Pin.sldprt, Imported.sldprt, Sub.SLDASM and Top.SLDASM, whose part
@@ -16,7 +17,10 @@
 #      Missing File... of its Browser row fills it from Spare.sldprt;
 #   2. File > Import of Top.SLDASM: the Missing Files dialog lists
 #      Gone.sldprt; Search Folder... of moved/ finds it by name; Import
-#      brings every part in.
+#      brings every part in;
+#   3. --open of Block.SLDPRT, which keeps no feature tree: the Import
+#      Report's summary says why its feature history was not read, and
+#      its Warnings section has the reason (mitcad#4551).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh); Qt's own file dialogs.
 # Usage: tools/ui-sldprt-import-test.sh
@@ -58,4 +62,10 @@ MITCAD_TEST_INPUT=$here/ui-scripts/sldprt-missing-files.mitcad-ui \
 wait_driver 'the Missing Files dialog'
 ui_expect_log 'TestDriver: done' 'Search Folder and Import of the Missing Files dialog'
 grep -E '^Missing Files' "$UI_LOG" | sed 's/^/     /'
+
+MITCAD_TEST_INPUT=$here/ui-scripts/sldprt-part-history.mitcad-ui \
+  ui_start_app --ui=qt --no-mcp --no-native-dialogs --open "$work/files/Block.SLDPRT"
+wait_driver 'the part feature history in the Import Report'
+ui_expect_log 'TestDriver: done' 'the part Import Report says why its feature history was not read'
+grep -E '^Import report (summary|warnings): Block' "$UI_LOG" | sed 's/^/     /'
 ui_finish 'UI .sldprt and .sldasm import'

@@ -586,7 +586,7 @@ fn measurement_json(m: &Measurement) -> Value {
     if let Some(v) = m.boundary_length {
         value["boundary_length"] = json!(v);
     }
-    // A planar face's outline and holes apart (mitcad#4132).
+    // A face's outline and holes apart (planar mitcad#4132, curved mitcad#4688).
     if let (Some(outer), Some(inner)) = (m.outer_boundary_length, m.inner_boundary_length) {
         value["outer_boundary_length"] = json!(outer);
         value["inner_boundary_length"] = json!(inner);
@@ -1266,6 +1266,10 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             if let Some((drawn, source)) = self.datum_drawn(view.uid) {
                 value["drawn"] = drawn_json(&drawn, source);
             }
+            // Drawn at a size on the screen (Keep Screen Size, mitcad#4634).
+            if self.datum_screen_size(view.uid) {
+                value["screen_size"] = json!(true);
+            }
             datums.push(value);
         }
         Value::Array(datums)
@@ -1280,6 +1284,9 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             }
             if let Some((drawn, source)) = self.datum_drawn(feature) {
                 value["drawn"] = drawn_json(&drawn, source);
+            }
+            if self.datum_screen_size(feature) {
+                value["screen_size"] = json!(true);
             }
         }
         value["uid"] = json!(uid);
@@ -1414,6 +1421,11 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
         // when not the automatic ones.
         if let Some(decimals) = self.physical_decimals() {
             result["decimals"] = json!(decimals);
+        }
+        // Its Thousands separator of property values (mitcad#4791), when
+        // on: the window's check box shows it.
+        if self.thousands_separator() {
+            result["thousands_separator"] = json!(true);
         }
         extent.write(&mut result["total"]);
         // Bodies without a material (mitcad#1817): the total has no mass,
@@ -3476,7 +3488,7 @@ fn measurement_text(text: &mut String, label: &str, m: &Value) {
     if let Some(v) = m["boundary_length"].as_f64() {
         parts.push(format!("boundary length {v:.6} mm"));
     }
-    // A planar face's outline and holes apart (mitcad#4132).
+    // A face's outline and holes apart (planar mitcad#4132, curved mitcad#4688).
     if let (Some(outer), Some(inner)) = (
         m["outer_boundary_length"].as_f64(),
         m["inner_boundary_length"].as_f64(),
@@ -3716,5 +3728,61 @@ mod boundary_split_tests {
         let mut text = String::new();
         measurement_text(&mut text, "top", &value);
         assert!(!text.contains("outer boundary length"), "{text}");
+    }
+
+    // A curved face with holes (mitcad#4688, GitHub #1544): a perforated
+    // cylindrical wall gives the same two fields and text as a planar face;
+    // a closed surface bounded only by cutouts (a drilled ball) gives
+    // outer 0, not none.
+    #[test]
+    fn a_curved_face_with_holes_has_its_outline_and_holes_apart() {
+        let wall = Measurement {
+            kind: "face".to_owned(),
+            area: Some(1500.0),
+            boundary_length: Some(316.10467410744377),
+            outer_boundary_length: Some(237.07963267948966),
+            inner_boundary_length: Some(79.02504142795411),
+            ..Measurement::default()
+        };
+        let value = measurement_json(&wall);
+        assert_eq!(
+            value["outer_boundary_length"].as_f64(),
+            Some(237.07963267948966)
+        );
+        assert_eq!(
+            value["inner_boundary_length"].as_f64(),
+            Some(79.02504142795411)
+        );
+        let mut text = String::new();
+        measurement_text(&mut text, "wall", &value);
+        assert!(
+            text.contains(
+                "boundary length 316.104674 mm, outer boundary length 237.079633 mm, \
+                 inner boundary length 79.025041 mm"
+            ),
+            "{text}"
+        );
+
+        let holes = 12.0 * std::f64::consts::PI;
+        let ball = Measurement {
+            kind: "face".to_owned(),
+            area: Some(4800.0),
+            boundary_length: Some(holes),
+            outer_boundary_length: Some(0.0),
+            inner_boundary_length: Some(holes),
+            ..Measurement::default()
+        };
+        let value = measurement_json(&ball);
+        assert_eq!(value["outer_boundary_length"].as_f64(), Some(0.0));
+        assert_eq!(value["inner_boundary_length"].as_f64(), Some(holes));
+        let mut text = String::new();
+        measurement_text(&mut text, "ball", &value);
+        assert!(
+            text.contains(
+                "boundary length 37.699112 mm, outer boundary length 0.000000 mm, \
+                 inner boundary length 37.699112 mm"
+            ),
+            "{text}"
+        );
     }
 }

@@ -198,8 +198,20 @@ fn hint(name: &str) -> Option<fn(&str) -> bool> {
     if dimension_name(name)
         || digits(name)
         || ["Dia.", "Depth", "Angle"].iter().any(|w| name.contains(w))
+        || russian_parameter(name)
     {
         return Some(parameter);
+    }
+    // The default names of Russian parts (mitcad#4551: a sheet metal part
+    // whose 84 nodes stayed of an unknown type, its planes among them).
+    if name.starts_with("Листовой металл") {
+        return Some(|c| c == "moSheetMetal_c" || c == "moTemplateSheetMetal_c");
+    }
+    if name.starts_with("Развертка") {
+        return Some(|c| c == "moFlatPattern_c" || c == "moTemplateFlatPattern_c");
+    }
+    if name.starts_with("Плоское состояние-<") {
+        return Some(|c| c == "moUiBend_c");
     }
     // A hole's or a mirrored hole's cosmetic thread.
     if name.starts_with("Hole Thread") {
@@ -276,8 +288,39 @@ fn hint(name: &str) -> Option<fn(&str) -> bool> {
         "Top" | "Front" | "Right" | "Planta" | "Alzado" | "Vista lateral" | "Dessus" | "Droite" => {
             |c| c == "moRefPlane_c"
         }
+        // Russian parts' planes (`Спереди`, `Сверху`, `Справа`, `Плоскость`),
+        // axes, points, sketches, fillets and chamfers (mitcad#4551).
+        "Спереди" | "Сверху" | "Справа" | "Плоскость" => {
+            |c| c == "moRefPlane_c"
+        }
+        "Ось" => |c| c == "moRefAxis_c",
+        "Точка" => |c| c == "moRefPoint_c",
+        "Эскиз" => |c| c == "moProfileFeature_c",
+        "Скругление" => |c| c == "Fillet_c",
+        "Фаска" => |c| c == "Chamfer_c",
         _ => return None,
     })
+}
+
+/// Whether a name is a Russian part's default name of a hole's parameter
+/// (`Диаметр сквозного отверстия`, `Глубина сквозного отверстия`, a
+/// countersink's `Угол …`): it starts with the word for diameter, depth or
+/// angle and, unlike a hole wizard's hole (`Диаметр отверстия Ø6.1
+/// (6.1)1`), does not end with a number (mitcad#4551).
+pub(crate) fn russian_parameter(name: &str) -> bool {
+    ["Диаметр", "Глубина", "Угол"]
+        .iter()
+        .any(|w| name.starts_with(w))
+        && !name.ends_with(|c: char| c.is_ascii_digit())
+}
+
+/// A name without its numbers (ASCII digits and points): the default names
+/// of one class, in any language, are alike so (`Эскиз1`, `Эскиз6`;
+/// `Диаметр отверстия Ø6.1 (6.1)1`, `Диаметр отверстия Ø3.0 (3)1`).
+fn unnumbered(name: &str) -> String {
+    name.chars()
+        .filter(|c| !c.is_ascii_digit() && *c != '.')
+        .collect()
 }
 
 /// Whether a node's default name marks it as one that changes no body (a
@@ -342,11 +385,25 @@ pub(crate) fn annotation(class: &str) -> bool {
     .any(|p| class.starts_with(p))
 }
 
-/// Ties each reference to a class declared at an earlier node: the class
-/// already tied to its index, else, among the classes declared between
-/// those whose indices are known to be below and above it, the last one
-/// its default name suggests, or the only one. Without either it is left
-/// unresolved: a wrong class would also misplace the references after it.
+/// Ties each reference to a class declared at an earlier node. The
+/// archive numbers classes in the order it declares them, so the
+/// references, by their indices, take declared classes in that order, each
+/// class one index, each declared before the reference's first node. Of
+/// those assignments the ones whose classes fit the most default names
+/// (no name may contradict its class; a reference may stay untied, its
+/// class one declared where no named node is) are taken: a reference whose
+/// nodes' names suggest a class takes its class in the one that ties the
+/// latest classes to the latest references; one without a suggestion only
+/// where every such assignment ties it to the same class. A name no default
+/// name of [`hint`] knows suggests the class of an earlier node named alike
+/// but for its numbers ([`unnumbered`]: a part's tree in a language the
+/// hints do not know, mitcad#4551), without excluding the others. Else it
+/// is left unresolved: a wrong class would also misplace the references
+/// after it.
+/// *(Taking one reference at a time, the last suggested class: a circular
+/// pattern's angle tied to the integer class declared after it, which left
+/// no class for a later fillet's reference, of an unknown type,
+/// mitcad#2929.)*
 pub(crate) fn resolve(nodes: &mut [Node]) {
     // (node position, class) of the declarations in order.
     let declarations: Vec<(usize, String)> = nodes
@@ -354,57 +411,114 @@ pub(crate) fn resolve(nodes: &mut [Node]) {
         .enumerate()
         .filter_map(|(i, n)| n.class.clone().map(|c| (i, c)))
         .collect();
-    let mut known: Vec<(String, u32)> = Vec::new();
-    for (i, node) in nodes.iter_mut().enumerate() {
-        if node.class.is_some() {
-            continue;
+    let mut refs: Vec<u32> = nodes
+        .iter()
+        .filter(|n| n.class.is_none())
+        .filter_map(|n| n.reference)
+        .collect();
+    refs.sort_unstable();
+    refs.dedup();
+    let (m, n) = (refs.len(), declarations.len());
+    if m == 0 || n == 0 {
+        return;
+    }
+    // How well each reference fits each class: None where it may not take
+    // it, 1 where its nodes' names suggest it, a little where they suggest
+    // nothing.
+    let score: Vec<Vec<Option<f64>>> = refs
+        .iter()
+        .map(|&r| {
+            let users: Vec<(usize, &Node)> = nodes
+                .iter()
+                .enumerate()
+                .filter(|(_, x)| x.class.is_none() && x.reference == Some(r))
+                .collect();
+            let first = users.iter().map(|(k, _)| *k).min().unwrap_or(0);
+            // A feature (it has an id) whose name merely looks like a
+            // parameter's, all digits (a cut named `1`, mitcad#2930): no
+            // hint.
+            let hints: Vec<fn(&str) -> bool> = users
+                .iter()
+                .filter_map(|(_, x)| {
+                    hint(&x.name).filter(|_| !(x.id != u32::MAX && digits(&x.name)))
+                })
+                .collect();
+            // The names of its nodes without their numbers, for a class
+            // declared at a node named alike (mitcad#4551).
+            let own: Vec<String> = users
+                .iter()
+                .map(|(_, x)| unnumbered(&x.name))
+                .filter(|o| !o.is_empty())
+                .collect();
+            declarations
+                .iter()
+                .map(|(pos, class)| {
+                    if *pos >= first || !hints.iter().all(|fits| fits(class)) {
+                        None
+                    } else if hints.is_empty() && !own.contains(&unnumbered(&nodes[*pos].name)) {
+                        Some(0.01)
+                    } else {
+                        Some(1.0)
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    // best[i][j]: the most for the first i references, their classes
+    // below j; rest[i][j]: for references i.. on, their classes from j on.
+    let mut best = vec![vec![0.0_f64; n + 1]; m + 1];
+    for i in 0..m {
+        for j in 1..=n {
+            let taken = score[i][j - 1].map_or(f64::NEG_INFINITY, |s| best[i][j - 1] + s);
+            best[i + 1][j] = best[i + 1][j - 1].max(best[i][j]).max(taken);
         }
-        let Some(r) = node.reference else {
+    }
+    let mut rest = vec![vec![0.0_f64; n + 1]; m + 1];
+    for i in (0..m).rev() {
+        rest[i][n] = rest[i + 1][n];
+        for j in (0..n).rev() {
+            let taken = score[i][j].map_or(f64::NEG_INFINITY, |s| s + rest[i + 1][j + 1]);
+            rest[i][j] = rest[i][j + 1].max(rest[i + 1][j]).max(taken);
+        }
+    }
+    let total = best[m][n];
+    let same = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    // The classes each reference takes in some best assignment.
+    let options: Vec<Vec<usize>> = (0..m)
+        .map(|i| {
+            (0..n)
+                .filter(|&j| {
+                    score[i][j].is_some_and(|s| same(best[i][j] + s + rest[i + 1][j + 1], total))
+                })
+                .collect()
+        })
+        .collect();
+    // One best assignment, the latest classes to the latest references.
+    let mut chosen: Vec<Option<usize>> = vec![None; m];
+    let (mut i, mut j) = (m, n);
+    while i > 0 && j > 0 {
+        let v = best[i][j];
+        if score[i - 1][j - 1].is_some_and(|s| same(best[i - 1][j - 1] + s, v)) {
+            chosen[i - 1] = Some(j - 1);
+            i -= 1;
+            j -= 1;
+        } else if same(best[i][j - 1], v) {
+            j -= 1;
+        } else {
+            i -= 1;
+        }
+    }
+    for node in nodes.iter_mut().filter(|x| x.class.is_none()) {
+        let Some(k) = node.reference.and_then(|r| refs.binary_search(&r).ok()) else {
             continue;
         };
-        if let Some((c, _)) = known.iter().find(|(_, k)| *k == r) {
-            node.class = Some(c.clone());
-            continue;
-        }
-        let order: Vec<&String> = declarations
-            .iter()
-            .filter(|(j, _)| *j < i)
-            .map(|(_, c)| c)
-            .collect();
-        let position = |c: &String| order.iter().position(|o| *o == c);
-        let below = known
-            .iter()
-            .filter(|(_, k)| *k < r)
-            .filter_map(|(c, _)| position(c))
-            .max();
-        let above = known
-            .iter()
-            .filter(|(_, k)| *k > r)
-            .filter_map(|(c, _)| position(c))
-            .min()
-            .unwrap_or(order.len());
-        let lo = below.map_or(0, |b| b + 1);
-        if lo >= above {
-            continue;
-        }
-        let candidates: Vec<&String> = order[lo..above]
-            .iter()
-            .copied()
-            .filter(|c| !known.iter().any(|(k, _)| k == *c))
-            .collect();
-        // A feature (it has an id) whose name merely looks like a
-        // parameter's, all digits (a cut named `1`, mitcad#2930): no hint.
-        let fits = hint(&node.name).filter(|_| !(node.id != u32::MAX && digits(&node.name)));
-        let pick = match fits {
-            Some(fits) => candidates.iter().rev().find(|c| fits(c)).copied(),
-            None => (candidates.len() == 1).then(|| candidates[0]),
+        let hinted = score[k].iter().flatten().any(|&s| s >= 1.0);
+        let pick = match (&options[k][..], chosen[k]) {
+            ([only], _) => Some(*only),
+            (_, Some(c)) if hinted && options[k].contains(&c) => Some(c),
+            _ => None,
         };
-        let Some(pick) = pick else {
-            continue;
-        };
-        let pick = pick.clone();
-        known.push((pick.clone(), r));
-        node.class = Some(pick);
+        node.class = pick.map(|c| declarations[c].1.clone());
     }
 }
 

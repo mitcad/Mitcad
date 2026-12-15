@@ -879,6 +879,8 @@ bool MainWindow::startImportedDocument(const QString& path, QString& error) {
     return false;
   }
   m_documentName = QFileInfo(path).completeBaseName();
+  // The file it came from, for Send Feedback (mitcad#4670).
+  noteImportedFrom(path, result);
   updateWindowTitle();
   m_autosave->saveSoon();
   if (kind == FileKind::Drawing) {
@@ -2222,6 +2224,8 @@ void MainWindow::startF3dImport(const QString& path, const QJsonObject& rerun, b
               return;
             }
             m_documentName = QFileInfo(path).completeBaseName();
+            // The file it came from, for Send Feedback (mitcad#4670).
+            noteImportedFrom(path, result);
             // Not saved anywhere yet: a design read is modified until it
             // is marked saved (P8), so closing it asks, and autosave
             // keeps it at once (a long import is not to be lost).
@@ -2309,6 +2313,15 @@ void MainWindow::startF3dImport(const QString& path, const QJsonObject& rerun, b
             }
           });
   m_import->start();
+}
+
+void MainWindow::noteImportedFrom(const QString& path, const QJsonObject& result) {
+  m_importedFrom = QFileInfo(path).absoluteFilePath();
+  m_importedFromErrors = report::importHadErrors(result);
+  // By its kind: the file's name is in the import's own lines already.
+  qInfo().noquote() << QStringLiteral("Imported from a .%1 file, errors %2")
+                           .arg(QFileInfo(path).suffix().toLower(),
+                                m_importedFromErrors ? QStringLiteral("yes") : QStringLiteral("no"));
 }
 
 void MainWindow::offerDeviations(const QString& path, const QJsonObject& result, QJsonObject options) {

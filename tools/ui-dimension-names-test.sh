@@ -24,6 +24,13 @@
 #     the camera rests (mitcad#1179); a click on the width's
 #     label inserts d1 at the field's cursor, d4 and d5 are typed by name;
 #     the tooltip follows, and OK keeps 2*d1+d4+d5.
+#   - A new Extrude on two rectangles, the first one's width labelled over
+#     the second (mitcad#4699): Manual Profile Selection on, the first
+#     picked, a click into Distance
+#     shows the labels, the Profiles button hides them at once, a click
+#     where the width's label was picks the second profile (no name goes
+#     in), a click into Distance shows them again and a click on the
+#     width's label inserts d1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-dimension-names-test.sh
@@ -165,5 +172,70 @@ ui_expect_new "93 mm (Extrude2 distance)" "with its value and comment"
 ui_mark
 ui_step "OK (Enter)"                     ui_key Return
 ui_expect_new "Edited F4" "Extrude2 edited" 30
+ui_stop_app
+
+echo "--- No labels while Profiles takes the picks (mitcad#4699)"
+# A second design: two 40 x 25 rectangles side by side, the first one's
+# width k5 (d1) written in the middle of the second one, so that its label
+# lies over the second profile.
+cat > "$WORK/picks.json" << EOF
+[
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 25},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [60, 0], "width": 40, "height": 25},
+  {"cmd": "sketch.set_dimension_text", "sketch": "F1", "dimension": "k5", "text": [80, 12]}
+]
+EOF
+"$CLI" run "$WORK/picks.json" --save "$WORK/picks.mitcad" > "$WORK/cli-picks.log" 2>&1 ||
+  { cat "$WORK/cli-picks.log"; ui_fail "mitcad-cli (two rectangles)"; }
+ui_start_app --open "$WORK/picks.mitcad"
+ui_step "fit (F6)"                       ui_key F6
+ui_expect_log "Timeline Sketch1 at" "the timeline is logged"
+ui_mark
+ui_step "extrude (E)"                    ui_key e
+ui_expect_new "Pick profile F1/$RECT at" "the first rectangle can be picked"
+# Extrude takes the sketch's outline itself (both rectangles): Manual
+# Profile Selection empties Profiles, so that each click below adds one.
+ui_wait_idle
+ui_mark
+ui_step "Manual Profile Selection on"    ui_click_logged "Panel Extrude input manual_profiles"
+ui_expect_new "Extrude Manual Profile Selection on: Profiles hold 0 of F1" "Profiles emptied"
+ui_wait_idle
+ui_step "pick the first rectangle"       ui_click_pick "profile F1/$RECT"
+ui_expect_new "Extrude Profiles: 1 profile" "the first profile picked"
+ui_wait_idle
+ui_mark
+ui_step "click into the distance field"  ui_click_logged "Panel Extrude input distance"
+ui_expect_new "Parameter labels for Extrude: Sketch1 k5 d1" "the click showed the names to pick"
+ui_expect_new "Parameter label Sketch1 k5 d1 at" "the width is labelled over the second rectangle"
+ui_mark
+ui_step "press the Profiles button"      ui_click_logged "Panel Extrude input profiles"
+ui_expect_new "Parameter labels for Extrude hidden" "the labels went as Profiles took the picks"
+ui_wait_idle
+grep -q "Parameter labels for Extrude:" <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+  ui_fail "the labels came back while Profiles takes the picks"
+echo "ok   no labels while Profiles takes the picks"
+ui_mark
+ui_step "pick where the width's label was" ui_click_logged "Parameter label Sketch1 k5 d1"
+ui_expect_new "Extrude Profiles: 2 profiles" "the second profile picked under the hidden label"
+ui_wait_idle
+grep -qE "Parameter label picked|Panel Extrude input distance: inserted|Parameter labels for Extrude:" \
+  <(tail -n +$((UI_MARK + 1)) "$UI_LOG") && ui_fail "the click went to a label, not to the profile"
+echo "ok   the click picked the profile, no name went in"
+ui_mark
+ui_step "click into the distance field"  ui_click_logged "Panel Extrude input distance"
+ui_expect_new "Parameter labels for Extrude: Sketch1 k5 d1" "the click showed the names again"
+ui_expect_new "Parameter label Sketch1 k5 d1 at" "the width is labelled again"
+ui_step "type 2* into the distance"      ui_type_in "Panel Extrude input distance" "2*"
+ui_mark
+ui_step "click the width's label"        ui_click_logged "Parameter label Sketch1 k5 d1"
+ui_expect_new "Parameter label picked: d1 (Sketch1 k5)" "the width's label picked"
+ui_expect_new "Panel Extrude input distance: inserted d1, now 2*d1" "d1 inserted into the field"
+ui_expect_new "Extrude Distance: 2*d1 = 80" "the distance follows the width"
+tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "Extrude Profiles: 3 profiles" &&
+  ui_fail "the label click reached the view"
+ui_mark
+ui_step "cancel (Esc)"                   ui_key Escape
+ui_expect_new "Command Extrude cancelled" "Extrude cancelled"
 
 ui_finish "UI dimension names test"

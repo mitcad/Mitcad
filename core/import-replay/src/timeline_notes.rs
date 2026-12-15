@@ -60,6 +60,20 @@ pub(crate) fn in_fallback_of(base: &str) -> String {
     format!("in the fallback of {base}")
 }
 
+/// What the note of an item says that ran on the bodies of the file's
+/// history state with `faces` faces narrower than the geometric tolerance
+/// taken out (mitcad#4822).
+pub(crate) fn stored_state_cleaned(faces: usize) -> String {
+    if faces == 1 {
+        "the stored state it ran on was cleaned of 1 face narrower than the import tolerance"
+            .to_owned()
+    } else {
+        format!(
+            "the stored state it ran on was cleaned of {faces} faces narrower than the import tolerance"
+        )
+    }
+}
+
 impl<K: crate::ImportKernel> Importer<'_, K> {
     /// The base features one call of [`Importer::replace_bodies`] made.
     pub(crate) fn note_bases(&mut self, uids: &[FeatureUid]) {

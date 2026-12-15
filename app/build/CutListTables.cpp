@@ -611,7 +611,9 @@ QVector<ListTable> weldsTables(const QJsonArray& welds, const LengthFormat& unit
   const bool imperial = imperialLists(units);
   ListTable table{QObject::tr("Welds"),
                   {QObject::tr("Weld"), QObject::tr("Type"), QObject::tr("Parts"), QObject::tr("Side"),
-                   QObject::tr("Bead"),
+                   // A weld's bead, apart from the sheet-metal Bead
+                   // (QObject) in the catalogues (mitcad#4598).
+                   QCoreApplication::translate("WeldLabel", "Bead"),
                    lengthHeader(unit, QT_TRANSLATE_NOOP("QObject", "Size (mm)"),
                                 QT_TRANSLATE_NOOP("QObject", "Size (%1)")),
                    QObject::tr("Welds"),
@@ -633,8 +635,10 @@ QVector<ListTable> weldsTables(const QJsonArray& welds, const LengthFormat& unit
   const auto volumeText = [imperial](const QJsonValue& value) {
     return imperial ? fixed(value, 3, kCubicMillimetresPerCubicInch) : fixed(value, 0);
   };
-  // The model's keys in words.
-  const QHash<QString, QString> words{{QStringLiteral("fillet"), QObject::tr("Fillet")},
+  // The model's keys in words; a fillet weld in the weld symbol's words
+  // (DrawingTools), not the edge rounding (QObject, mitcad#4598).
+  const QHash<QString, QString> words{{QStringLiteral("fillet"),
+                                       QCoreApplication::translate("DrawingTools", "Fillet")},
                                       {QStringLiteral("groove"), QObject::tr("Groove")},
                                       {QStringLiteral("spot"), QObject::tr("Spot")},
                                       {QStringLiteral("stake"), QObject::tr("Stake")},

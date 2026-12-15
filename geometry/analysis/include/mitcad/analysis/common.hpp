@@ -102,9 +102,38 @@ TopoDS_Shape oriented_solids(const TopoDS_Shape& shape);
 //
 // `only_closed`: closed shells only; `skip_shared`: a face shared by two
 // shells once.
+//
+// With MITCAD_IMPORT_TRACE set, a sum that takes over a second writes its
+// slowest faces to stderr: their surface's kind, the pieces across and
+// along, the boundary points and the surface points evaluated (mitcad#4882).
 GProp_GProps volume_properties(const TopoDS_Shape& shape, bool only_closed = false,
                                bool skip_shared = false);
 GProp_GProps surface_properties(const TopoDS_Shape& shape, bool skip_shared = false);
+
+// volume_properties(shape, only_closed) and surface_properties(shape) from
+// one pass over the faces (each point of a face evaluated once for both),
+// each the same to the last bit as the call alone (mitcad#4882: the
+// bodies query and the imports measure both).
+struct Measures {
+  GProp_GProps volume;
+  GProp_GProps surface;
+};
+Measures volume_and_surface_properties(const TopoDS_Shape& shape, bool only_closed = false);
+
+// A built body's measures before and after its solids are oriented:
+// volume_properties(raw), volume_properties(oriented) and
+// surface_properties(oriented), each the same to the last bit, from one
+// pass over the faces. `oriented` is `raw` with some of its solids reversed
+// (BRepLib::OrientClosedSolid): the same faces in the same order, some
+// reversed, whose volume integral is the other's negated. The imports
+// measured every stored body three times (mitcad#4882: a 225-face body
+// took over 30 s). Faces of `raw` not in `oriented` are integrated apart.
+struct BodyMeasures {
+  GProp_GProps raw_volume;
+  GProp_GProps volume;
+  GProp_GProps surface;
+};
+BodyMeasures body_measures(const TopoDS_Shape& raw, const TopoDS_Shape& oriented);
 
 // The volume integral of the faces (each by its orientation) about `at`,
 // as volume_properties integrates a shape's faces: the faces of a closed

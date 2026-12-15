@@ -11,7 +11,7 @@ Usage: mitcad-testrun --build DIR [--measure | --schedule] [options]
        mitcad-testrun --record-ui FILE [--ui-max N] [--profiles FILE]
        mitcad-testrun --cluster-nodes [--cluster DIR]
        mitcad-testrun --on-node ADDRESS --log FILE -- COMMAND [ARGS...]
-       mitcad-testrun --step-on-node --log FILE [--node-least SIZE] [--node-memory SIZE] -- COMMAND [ARGS...]
+       mitcad-testrun --step-on-node --log FILE [--node-least SIZE] [--node-memory SIZE] [--node-wait SECS] [--queue] -- COMMAND [ARGS...]
        mitcad-testrun --serve [--cluster DIR] [--queue-socket FILE] [--queue-state FILE]
        mitcad-testrun --queue-ping [--queue-socket FILE]
        mitcad-testrun --queue-install [--queue-program FILE] [--queue-socket FILE]
@@ -57,7 +57,11 @@ Options:
                         once most tests have a history, else the cores / 2)
   --profiles FILE       the profile file (default: MITCAD_TEST_PROFILES, else
                         ~/.mitcad/test-profiles.json)
-  --out DIR             logs, status file and report (default: BUILD/testrun)
+  --profiles-also FILE  the selected tests' histories in this profile file
+                        too, read only: the newer runs and corpus files of
+                        the two files count (the corpus run on a cluster
+                        node: this machine's beside the nodes', mitcad#4759)
+  --out DIR            logs, status file and report (default: BUILD/testrun)
   --no-record           leaves the profile file as it is
   --memory-budget X     a share of the memory (0.85, 85%) or a size (24G,
                         used as given); default 0.85 of MITCAD_TEST_MEMORY,
@@ -160,13 +164,23 @@ Cluster nodes (mitcad#2843; Linux, --schedule):
                         build, the corpus run; mitcad#2995) on a free node
                         in this folder with this environment, its output
                         into --log FILE: the least loaded node with at least
-                        --node-least SIZE (default 13G) available and no
+                        --node-least SIZE (default 13G; at most what the
+                        largest node may give) available and no
                         other step on it (a lock per node in the cluster's
                         folder, locks/), in a systemd scope of --node-memory
                         SIZE (default: the node's memory less
                         --node-reserve); exits with its status, or 75 when
                         it did not run there (no cluster, no free node, the
                         node lost, killed for memory): run it here then
+  --node-wait SECS      with --step-on-node: when no node takes the step
+                        now, it waits up to SECS for one (default 0); with
+                        --queue the cluster's test queue holds a node for
+                        it (its claim that floor less --node-reserve,
+                        only a node) until one has the room (mitcad#4759)
+  --memory-need         prints what the selected tests need on one host to
+                        end as early as with all of them at once (by their
+                        predictions, longest first), with the runner's own,
+                        the bytes alone on the last line; runs nothing
 
 One test queue for the cluster (mitcad#2906; Unix):
   --serve               runs the queue: a service that places the ready
@@ -217,7 +231,15 @@ One test queue for the cluster (mitcad#2906; Unix):
                         cargo has linked, of a crate that does not link
                         the C++ bridge and with no variable naming the
                         build folder); 'failed' stops the running tests and
-                        leaves the rest not run";
+                        leaves the rest not run
+  --node-only SECS      with --queue: for the first SECS of the run its
+                        tests are node-only entries of the queue (the check
+                        script's corpus step, mitcad#4802): each waits for a
+                        node, which the queue holds for it as for a long
+                        entry, and none starts on the machine of the runs;
+                        a planned corpus test's children fit one node.
+                        After SECS, and for a rerun, a test lost twice or a
+                        fixture's, the machine of the runs may take them";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -320,6 +342,10 @@ pub struct Options {
     pub config: Option<String>,
     pub ctest: String,
     pub profiles: Option<PathBuf>,
+    /// `--profiles-also`: a second profile file whose histories of the
+    /// selected tests count where they are newer (`profile::fresher`,
+    /// mitcad#4759); never written.
+    pub profiles_also: Option<PathBuf>,
     pub out: Option<PathBuf>,
     pub record: bool,
     pub memory_budget: Budget,
@@ -419,10 +445,20 @@ pub struct Options {
     pub step_on_node: bool,
     pub node_least: u64,
     pub node_memory: Option<u64>,
+    /// `--node-wait`: how long a step waits for a node when none takes it
+    /// now, seconds (mitcad#4759; 0: it runs here at once).
+    pub node_wait: u64,
+    /// `--memory-need`: prints what the selected tests need on one host
+    /// (`step_node::need`); a dry run (mitcad#4759).
+    pub memory_need: bool,
     /// `--built-beside-phase`: the state file of the work `--built-beside`
     /// names (mitcad#3025, `gate::beside_read`): while it says that work
     /// still builds, those tests do not start.
     pub built_beside_phase: Option<PathBuf>,
+    /// `--node-only`: for how many seconds from the run's start its tests
+    /// are node-only entries of the queue (mitcad#4802, the corpus step's
+    /// tests spread over the nodes); None: as any run's.
+    pub node_only: Option<u64>,
 }
 
 impl Default for Options {
@@ -437,6 +473,7 @@ impl Default for Options {
             config: None,
             ctest: "ctest".to_owned(),
             profiles: None,
+            profiles_also: None,
             out: None,
             record: true,
             memory_budget: Budget::Share(0.85),
@@ -494,7 +531,10 @@ impl Default for Options {
             step_on_node: false,
             node_least: crate::step_node::DEFAULT_LEAST,
             node_memory: None,
+            node_wait: 0,
+            memory_need: false,
             built_beside_phase: None,
+            node_only: None,
         }
     }
 }
@@ -577,6 +617,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "-C" => o.config = Some(value()?.to_owned()),
             "--ctest" => o.ctest = value()?.to_owned(),
             "--profiles" => o.profiles = Some(PathBuf::from(value()?)),
+            "--profiles-also" => o.profiles_also = Some(PathBuf::from(value()?)),
             "--out" => o.out = Some(PathBuf::from(value()?)),
             "--no-record" => o.record = false,
             "--memory-budget" => o.memory_budget = parse_budget(value()?)?,
@@ -633,7 +674,13 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--step-on-node" => o.step_on_node = true,
             "--node-least" => o.node_least = parse_size(value()?)?,
             "--node-memory" => o.node_memory = Some(parse_size(value()?)?),
+            "--node-wait" => o.node_wait = number(value()?, name)?,
+            "--memory-need" => {
+                o.memory_need = true;
+                o.dry_run = true;
+            }
             "--built-beside-phase" => o.built_beside_phase = Some(PathBuf::from(value()?)),
+            "--node-only" => o.node_only = Some(number(value()?, name)?),
             _ => return Err(format!("unknown option {name}")),
         }
     }
@@ -826,6 +873,15 @@ mod tests {
         let o = parse(&args("--record-ui runs.tsv --profiles p.json")).unwrap();
         assert_eq!(o.record_ui, Some(PathBuf::from("runs.tsv")));
         assert_eq!(o.profiles, Some(PathBuf::from("p.json")));
+        assert_eq!(o.profiles_also, None);
+        // The corpus run on a node: this machine's profiles too (mitcad#4759).
+        let o = parse(&args(
+            "--build b --schedule --profiles node.json --profiles-also here.json",
+        ))
+        .unwrap();
+        assert_eq!(o.profiles, Some(PathBuf::from("node.json")));
+        assert_eq!(o.profiles_also, Some(PathBuf::from("here.json")));
+        assert!(parse(&args("--build b --profiles-also")).is_err());
         assert!(parse(&args("--build b --ui-max 0")).is_err());
         assert!(parse(&args("--ui-max 3")).is_err());
     }
@@ -878,9 +934,37 @@ mod tests {
         .unwrap();
         assert_eq!(o.node_least, 8 << 30);
         assert_eq!(o.node_memory, Some(40 << 30));
+        assert_eq!(o.node_wait, 0);
+        // Waiting for a node through the queue (mitcad#4759).
+        let o = parse(&args(
+            "--step-on-node --queue --node-wait 300 --log c.log -- true",
+        ))
+        .unwrap();
+        assert_eq!(o.node_wait, 300);
+        assert!(o.queue);
+        assert!(parse(&args("--step-on-node --node-wait soon --log x -- true")).is_err());
+        // The tests' need on one host: a dry run.
+        let o = parse(&args("--build b --schedule --memory-need -R corpus")).unwrap();
+        assert!(o.memory_need && o.dry_run);
         assert!(parse(&args("--step-on-node --log x")).is_err());
         assert!(parse(&args("--step-on-node -- true")).is_err());
         assert!(parse(&args("--step-on-node --node-memory 0 --log x -- true")).is_err());
+    }
+
+    #[test]
+    fn the_node_only_wait_parses() {
+        // The corpus step's tests spread over the nodes (mitcad#4802).
+        assert_eq!(
+            parse(&args("--build b --schedule")).unwrap().node_only,
+            None
+        );
+        let o = parse(&args(
+            "--build b --schedule --queue --node-only 300 -R corpus",
+        ))
+        .unwrap();
+        assert_eq!(o.node_only, Some(300));
+        assert!(o.queue);
+        assert!(parse(&args("--build b --schedule --node-only soon")).is_err());
     }
 
     #[test]

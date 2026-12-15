@@ -1282,3 +1282,61 @@ fn occurrences_of_different_parents_do_not_move_together() {
     );
     assert_eq!(doc.to_json(), saved);
 }
+
+/// A Free Move by values (mitcad#4583) of Part:1 in Box, which is turned a
+/// quarter about Z in the root: moved to the root it goes whole, its
+/// values and their parameter kept, its pivot and axes placed in the
+/// root, so that the design stays where it was and a change of the
+/// parameter moves Part:1 as it would have in Box. Undo takes it back.
+#[test]
+fn a_free_move_by_values_goes_whole_with_its_parameters() {
+    let free_move = |doc: &mut Document<MockKernel>| {
+        command(
+            doc,
+            json!({"cmd": "add_parameter", "name": "push", "expression": "7 mm"}),
+        );
+        doc.add_feature(
+            &def(json!({"type": "move_occurrence", "occurrences": ["O2"],
+                        "transform": {"type": "free_values", "x": "push", "y": 3, "z": 0,
+                                      "x_angle": 0, "y_angle": 0, "z_angle": "30 deg",
+                                      "pivot": [5, 35, 2.5]}})),
+            None,
+        )
+        .unwrap()
+        .uid
+    };
+    let Boxed { mut doc, .. } = boxed();
+    let uid = free_move(&mut doc);
+    assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
+    let before = world(&doc);
+
+    let result = command(&mut doc, reparent("O1/O2", ""));
+    assert_eq!(result["features"][0]["split"], Value::Null, "{result}");
+    assert_eq!(component_of(&doc, uid), ComponentUid::ROOT);
+    let moved = def_of(&doc, uid);
+    assert_eq!(moved["transform"]["type"], "free_values", "{moved}");
+    assert_eq!(moved["transform"]["x"], "push", "{moved}");
+    assert!(moved["transform"]["axes"].is_array(), "{moved}");
+    assert!(doc.status(uid).unwrap().is_ok(), "{:?}", doc.status(uid));
+    assert_same_world(&before, &world(&doc));
+    let loaded = reopened(&doc);
+    assert_same_world(&before, &world(&loaded));
+
+    // 12 mm: the same place as the move left in Box gives.
+    command(
+        &mut doc,
+        json!({"cmd": "set_parameter", "name": "push", "value": 12}),
+    );
+    let Boxed { doc: mut kept, .. } = boxed();
+    free_move(&mut kept);
+    command(
+        &mut kept,
+        json!({"cmd": "set_parameter", "name": "push", "value": 12}),
+    );
+    assert_same_world(&world(&kept), &world(&doc));
+
+    doc.undo();
+    doc.undo();
+    assert_eq!(component_of(&doc, uid), ComponentUid(1));
+    assert_same_world(&before, &world(&doc));
+}

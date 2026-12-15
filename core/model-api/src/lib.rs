@@ -394,6 +394,18 @@ mod thread_library;
 // Where a sketch of a component placed several times was made: the
 // set_sketch_place command (mitcad#4478).
 mod sketch_places;
+// Where a Break's sides snap: its parent's band sides and the grid
+// (mitcad#4712).
+mod drawing_break_snap;
+// Project Sketch Again: its result as sketch.project_sketch_again gives it
+// (mitcad#4678).
+mod sketch_again;
+// Move to User Parameters of any model parameter: move_to_user_parameters
+// (mitcad#4788).
+mod parameter_moves;
+// Holes clicked on one face with their placement sketch: add_feature's
+// placement_sketch (mitcad#4777).
+mod hole_sketch;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -523,6 +535,10 @@ pub mod prelude {
     pub(crate) use super::drawing_bend_table::DrawingBendTableOps;
     // Symmetry Check (mitcad#3867).
     pub(crate) use super::print::SymmetryOps;
+    // A Flat Pattern view seen from its other side (mitcad#4781).
+    pub(crate) use super::drawing_annotations::FlatFlipOps;
+    // A hole's placement sketch (mitcad#4777).
+    pub(crate) use super::hole_sketch::HoleSketchOps;
 }
 
 use std::fmt;
@@ -641,6 +657,73 @@ fn words_with_detail(message: String, detail: String) -> String {
     .text()
 }
 
+/// Whether a feature to add or edit takes a display size (mitcad#4634):
+/// only a construction plane or axis, at a size the model keeps
+/// (`Document::check_display_size_value`). None always does.
+fn check_new_display_size<K: Kernel>(
+    doc: &Document<K>,
+    def: &FeatureDef<ValueInput>,
+    size: Option<f64>,
+) -> Result<(), ApiError> {
+    let Some(size) = size else {
+        return Ok(());
+    };
+    let what = match def {
+        FeatureDef::ConstructionPlane(_) => "the plane",
+        FeatureDef::ConstructionAxis(_) => "the axis",
+        _ => {
+            return Err(ApiError(
+                "only construction planes and axes have a display size".to_owned(),
+            ));
+        }
+    };
+    doc.check_display_size_value(what, Some(size))?;
+    Ok(())
+}
+
+/// A feature just added keeps its display size (mitcad#4634) in the undo
+/// step that added it: the steps after `depth` merged under the add's
+/// label.
+fn keep_display_size<K: Kernel>(
+    doc: &mut Document<K>,
+    depth: usize,
+    uid: FeatureUid,
+    size: Option<f64>,
+) -> Result<(), ApiError> {
+    if size.is_none() {
+        return Ok(());
+    }
+    keep_edited_display_size(doc, depth, uid, size)
+}
+
+/// A feature just added or edited takes its display size (mitcad#4634;
+/// None clears it) in the same undo step: the add's or edit's label, or the
+/// resize's alone when the definition stayed as it was.
+fn keep_edited_display_size<K: Kernel>(
+    doc: &mut Document<K>,
+    depth: usize,
+    uid: FeatureUid,
+    size: Option<f64>,
+) -> Result<(), ApiError> {
+    let label = (doc.undo_depth() > depth)
+        .then(|| doc.undo_label().map(str::to_owned))
+        .flatten();
+    doc.set_datum_display_size(uid, size)?;
+    if let Some(label) = label
+        && doc.undo_depth() > depth + 1
+    {
+        doc.merge_undo(depth, &label);
+    }
+    Ok(())
+}
+
+/// Keeps a display size given as `null` (Some(None): none, drawn fitted)
+/// apart from one left out (None: as it is), for `edit_feature`'s and a
+/// preview's `display_size` (mitcad#4634).
+fn present_size<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<f64>>, D::Error> {
+    Option::<f64>::deserialize(d).map(Some)
+}
+
 fn parse<T: for<'de> Deserialize<'de>>(value: Value, what: &str) -> Result<T, ApiError> {
     serde_json::from_value(value).map_err(|e| ApiError(format!("invalid {what}: {e}")))
 }
@@ -693,10 +776,26 @@ named_enum! {
             /// an exported script's pieces keep their ids (mitcad#2268).
             #[serde(default)]
             pieces: Option<Vec<mitcad_model::features::PieceGroup>>,
+            /// A construction plane's or axis's display size, mm, set in
+            /// the same undo step (mitcad#4634: the panel's Display Size);
+            /// left out or null: drawn fitted to what it is made from.
+            #[serde(default)]
+            display_size: Option<f64>,
+            /// A hole's places on one face of a body, each as its `at`
+            /// placement takes one (mitcad#4777, `hole_sketch.rs`): the
+            /// hole is added on every point of a placement sketch made of
+            /// them first, in the same undo step; the reply gets `sketch`.
+            #[serde(default)]
+            placement_sketch: Vec<Value>,
         },
         "edit_feature" => EditFeature {
             uid: FeatureUid,
             def: FeatureDef<ValueInput>,
+            /// A construction plane's or axis's display size, mm, set in
+            /// the same undo step (mitcad#4634); null clears it, left out
+            /// keeps it as it is.
+            #[serde(default, deserialize_with = "present_size")]
+            display_size: Option<Option<f64>>,
         },
         "delete_feature" => DeleteFeature {
             uid: FeatureUid,
@@ -950,6 +1049,12 @@ named_enum! {
         "merge_undo" => MergeUndo {
             depth: usize,
             label: String,
+            /// False leaves the sketch work steps the merged commands
+            /// recorded as they are (a whole sketch edit, mitcad#4790);
+            /// true or left out makes them one step per sketch
+            /// (mitcad#1750).
+            #[serde(default)]
+            sketch_steps: Option<bool>,
         },
         // Browser and timeline (U3): the light bulb of sketches and
         // construction features.
@@ -963,6 +1068,12 @@ named_enum! {
             uid: FeatureUid,
             #[serde(default)]
             size: Option<f64>,
+        },
+        // A construction plane or axis drawn at a size on the screen
+        // (Keep Screen Size, mitcad#4634), or in millimetres again.
+        "set_datum_screen_size" => SetDatumScreenSize {
+            uid: FeatureUid,
+            on: bool,
         },
         // Acknowledged warnings (mitcad#1935): features' warnings marked
         // seen, or shown again (`acknowledged` false).
@@ -1298,9 +1409,23 @@ enum PreviewCommand {
         /// own `add_feature`; the report gets `failed_definition`.
         #[serde(default)]
         more: Vec<FeatureDef<ValueInput>>,
+        /// A construction plane's or axis's display size, as
+        /// `add_feature`'s (mitcad#4634): the report's `datum` `drawn` at
+        /// that size; left out or null, fitted.
+        #[serde(default)]
+        display_size: Option<f64>,
+        /// As `add_feature`'s (mitcad#4777), so that the preview takes the
+        /// command OK sends: the preview shows `def` as it is, the holes at
+        /// the places its own placement gives, and makes no sketch.
+        #[serde(default)]
+        placement_sketch: Vec<Value>,
     },
     EditFeature {
         uid: FeatureUid,
+        /// As `edit_feature`'s (mitcad#4634): null draws it fitted, left
+        /// out at the feature's own display size.
+        #[serde(default, deserialize_with = "present_size")]
+        display_size: Option<Option<f64>>,
         def: FeatureDef<ValueInput>,
         /// Suggest an extrusion operation from the bodies before the edit.
         #[serde(default)]
@@ -2197,6 +2322,8 @@ named_enum! {
         // Thread libraries of one's own (mitcad#4520, `thread_library.rs`).
         "thread_library" => ThreadLibrary(thread_library::ThreadLibraryQuery),
         "thread_library_import" => ThreadLibraryImport(thread_library::ThreadImportQuery),
+        // A shaft mounted into a hole: its preview (mitcad#4605, `build.rs`).
+        "build_mount_shaft_preview" => BuildMountShaftPreview(Box<mitcad_model_build::BuildMountShaftInput>),
     }
 }
 
@@ -2310,6 +2437,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                     "bodies": self.bodies().len(),
                     "undo": self.undo_label(),
                     "redo": self.redo_label(),
+                    // The revision Redo brings back (mitcad#4622).
+                    "redo_revision": self.redo_revision(),
                     "units": {"length": context.default_length_unit.symbol(),
                               "angle": context.default_angle_unit.symbol(),
                               // How lengths are shown (mitcad#3252).
@@ -2691,7 +2820,27 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                     value["visible"] = json!(visible);
                     value["visible_set"] = json!(self.feature_visible(uid).is_some());
                 }
+                // A construction plane's or axis's display size and Keep
+                // Screen Size (mitcad#4634), which its edit panel loads
+                // while the timeline is rolled back.
+                if let Some(size) = self.datum_display_size(uid) {
+                    value["display_size"] = json!(size);
+                }
+                if self.datum_screen_size(uid) {
+                    value["screen_size"] = json!(true);
+                }
                 self.add_suppressed_when(uid, &mut value);
+                // A hole's number of holes (mitcad#4873): on every point of
+                // its sketch, that sketch's points, which its edit panel's
+                // line gives.
+                if let FeatureDef::Hole(hole) = &entry.def {
+                    value["holes"] = json!(hole.count_with(|sketch| {
+                        match self.feature(sketch).map(|entry| &entry.def) {
+                            Some(FeatureDef::Sketch(def)) => Some(def),
+                            _ => None,
+                        }
+                    }));
+                }
                 value
             }
             Query::Faces(query) => self.faces_json(&query)?,
@@ -3343,6 +3492,8 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             // Thread libraries of one's own (mitcad#4520).
             Query::ThreadLibrary(query) => thread_library::library_json(self, &query),
             Query::ThreadLibraryImport(query) => thread_library::import_json(self, &query)?,
+            // A shaft mounted into a hole (mitcad#4605).
+            Query::BuildMountShaftPreview(input) => build::mount_shaft_preview_json(self, &input)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3566,12 +3717,48 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 shared,
                 uid,
                 pieces,
+                display_size,
+                placement_sketch,
             } => {
                 let component = component
                     .as_deref()
                     .map(|c| self.component_ref(c))
                     .transpose()?;
                 let requested = component.unwrap_or(self.active_component());
+                // Its display size, in the same undo step (mitcad#4634):
+                // checked before anything is added.
+                check_new_display_size(self, &def, display_size)?;
+                let start_depth = self.undo_depth();
+                // A hole with its placement sketch (mitcad#4777): both at
+                // the marker, the sketch first, one undo step.
+                if !placement_sketch.is_empty() {
+                    if uid.is_some() || after.is_some() || index.is_some() || fit_faces {
+                        return Err(ApiError(
+                            "a hole with its placement sketch is added at the marker: no uid, \
+                             after, index or fit_faces"
+                                .to_owned(),
+                        ));
+                    }
+                    self.check_two_side_distances(&def, None)?;
+                    let (added, sketch) = self.add_hole_with_sketch(
+                        &def,
+                        name.as_deref(),
+                        component,
+                        &placement_sketch,
+                    )?;
+                    let mut reply = json!({"uid": added.uid, "name": added.name,
+                                           "parameters": names(&added.parameters),
+                                           "sketch": sketch});
+                    let warnings = self.warnings(added.uid);
+                    if !warnings.is_empty() {
+                        reply["warnings"] = json!(warnings);
+                    }
+                    add_remark_notices(
+                        &mut reply,
+                        &remark_notices(self.remarks(added.uid), added.uid),
+                    );
+                    return Ok(reply);
+                }
                 // The pieces' memory names the feature's bodies by its uid
                 // (mitcad#2268).
                 if pieces.is_some() && uid.is_none() {
@@ -3613,6 +3800,7 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                             None => doc.add_feature_to(&def, name.as_deref(), component),
                         })
                     })?;
+                    keep_display_size(self, start_depth, added.uid, display_size)?;
                     let mut reply = json!({"uid": added.uid, "name": added.name,
                                            "parameters": names(&added.parameters)});
                     let warnings = self.warnings(added.uid);
@@ -3665,6 +3853,7 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                     }
                     None => self.add_feature_to(&def, name.as_deref(), component)?,
                 };
+                keep_display_size(self, start_depth, added.uid, display_size)?;
                 let mut reply = json!({"uid": added.uid, "name": added.name,
                                        "parameters": names(&added.parameters)});
                 if let Some((fits, left)) = fitted {
@@ -3692,9 +3881,19 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 }
                 reply
             }
-            Command::EditFeature { uid, def } => {
+            Command::EditFeature {
+                uid,
+                def,
+                display_size,
+            } => {
                 let before = self.assembly().created_by(uid);
                 self.check_two_side_distances(&def, Some(uid))?;
+                // Its display size, in the same undo step (mitcad#4634):
+                // checked before anything changes.
+                if let Some(size) = display_size {
+                    check_new_display_size(self, &def, size)?;
+                    self.check_datum_display_size(uid, size)?;
+                }
                 let member =
                     self.feature(uid)
                         .filter(|entry| {
@@ -3716,6 +3915,9 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                     mitcad_model_build::EditBuild::refresh_build_joints(self, component, depth)
                         .err()
                 });
+                if let Some(size) = display_size {
+                    keep_edited_display_size(self, depth, uid, size)?;
+                }
                 let mut reply = json!({"parameters": names(&created)});
                 // Own parameters kept as user parameters (mitcad#1536), as
                 // `sketch.set_dimension` reports a dimension's.
@@ -4327,14 +4529,18 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
             Command::ImportFile(command) => self.import_file_command(command)?,
             Command::Export(command) => self.export_command(command)?,
             Command::ExportSketch(command) => self.export_sketch_command(command)?,
-            Command::MergeUndo { depth, label } => {
+            Command::MergeUndo {
+                depth,
+                label,
+                sketch_steps,
+            } => {
                 if depth > self.undo_depth() {
                     return Err(ApiError(format!(
                         "undo depth {depth} is past the last step ({})",
                         self.undo_depth()
                     )));
                 }
-                self.merge_undo(depth, &label);
+                self.merge_undo_with(depth, &label, sketch_steps.unwrap_or(true));
                 json!({"undo_depth": self.undo_depth()})
             }
             Command::SetFeatureVisible { uid, visible } => {
@@ -4343,6 +4549,10 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
             }
             Command::SetDatumDisplaySize { uid, size } => {
                 self.set_datum_display_size(uid, size)?;
+                json!({})
+            }
+            Command::SetDatumScreenSize { uid, on } => {
+                self.set_datum_screen_size(uid, on)?;
                 json!({})
             }
             Command::AcknowledgeWarnings { uids, acknowledged } => {
@@ -4523,7 +4733,30 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 reference_side,
                 shown,
             } => {
-                self.set_flat_pattern(body, stationary, x_axis, reference_side, shown)?;
+                // A drawing's Flat Pattern views of the body turn to the
+                // other side with its Seen From: their details and
+                // annotations follow, in the same undo step (mitcad#4781).
+                let turned = match reference_side {
+                    Some(side) => self.seen_from_turns(body, side)?,
+                    None => Vec::new(),
+                };
+                // Another fixed panel turns and moves the blank in them:
+                // what they keep in their coordinates follows it
+                // (mitcad#4827).
+                let turned =
+                    self.fixed_panel_moves(body, stationary, x_axis, reference_side, turned)?;
+                if turned.is_empty() {
+                    self.set_flat_pattern(body, stationary, x_axis, reference_side, shown)?;
+                } else {
+                    self.as_one_step(|doc| {
+                        for (uid, drawing) in turned {
+                            // A drawing the design cannot change (a linked
+                            // component's) keeps its places.
+                            let _ = doc.set_drawing(uid, "Edit Flat Pattern".to_owned(), drawing);
+                        }
+                        doc.set_flat_pattern(body, stationary, x_axis, reference_side, shown)
+                    })?;
+                }
                 json!({})
             }
             Command::RemoveFlatPattern { body } => {
@@ -4687,6 +4920,9 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         let mut fitted = None;
         // The feature of a batch that fails first (mitcad#3829).
         let mut batch_failed = None;
+        // The display size the panel's Display Size gives the previewed
+        // plane or axis (mitcad#4634): None, its own.
+        let mut pending_size: Option<Option<f64>> = None;
         let report = if let Some(rules) = inline_face_rules(&value) {
             let (rules, face, name) = face_with_rules(rules, &value)?;
             self.preview_face_with_rules(&rules, &face, name.as_deref())?
@@ -4694,14 +4930,39 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
             let command = parse::<PreviewCommand>(value, "preview command")?;
             // As the command would (mitcad#693).
             match &command {
-                PreviewCommand::AddFeature { def, more, .. } => {
+                PreviewCommand::AddFeature {
+                    def,
+                    more,
+                    display_size,
+                    placement_sketch,
+                    ..
+                } => {
+                    // A hole's placement sketch (mitcad#4777), as the
+                    // command refuses it with another feature.
+                    if !placement_sketch.is_empty() && !matches!(def, FeatureDef::Hole(_)) {
+                        return Err(ApiError(
+                            "a placement sketch is a hole's: placement_sketch goes with a hole only"
+                                .to_owned(),
+                        ));
+                    }
                     self.check_two_side_distances(def, None)?;
                     for def in more {
                         self.check_two_side_distances(def, None)?;
                     }
+                    check_new_display_size(self, def, *display_size)?;
+                    pending_size = Some(*display_size);
                 }
-                PreviewCommand::EditFeature { uid, def, .. } => {
+                PreviewCommand::EditFeature {
+                    uid,
+                    def,
+                    display_size,
+                    ..
+                } => {
                     self.check_two_side_distances(def, Some(*uid))?;
+                    if let Some(size) = display_size {
+                        check_new_display_size(self, def, *size)?;
+                    }
+                    pending_size = *display_size;
                 }
             }
             match command {
@@ -4771,6 +5032,7 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                     def,
                     auto_operation: false,
                     through,
+                    ..
                 } => {
                     // A marker of the timeline the user sees (mitcad#2353).
                     let through = through.map(|t| t + self.in_place_leading());
@@ -4790,11 +5052,12 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
         if let Some(datum) = self.preview_datum() {
             value["datum"] = analysis::datum_json(&datum);
             // Where the view draws it, as the finished one (mitcad#1827).
-            if let Some((drawn, source)) = self.preview_drawn() {
+            if let Some((drawn, source)) = self.preview_drawn(pending_size) {
                 value["datum"]["drawn"] = analysis::drawn_json(&drawn, source);
             }
             // Plane Along Path's path at Distance 0 and 1, its length and
             // whether it closes (mitcad#3529): the panel's markers there.
+            // Point Along Path's too (mitcad#4639).
             if let Some(limits) = self.preview_path_limits() {
                 value["path_limits"] = json!(limits);
             }
@@ -4939,6 +5202,21 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                     let again = crate::sketch::again_candidates(&sketch.follow).len();
                     if again > 0 {
                         value["project_again"] = json!(again);
+                    }
+                    // The earlier sketches whose curves it projects,
+                    // linked (mitcad#4678): the timeline offers Project
+                    // Sketch Again then.
+                    if let FeatureDef::Sketch(def) = &item.entry.def {
+                        let sketches: std::collections::BTreeSet<FeatureUid> = def
+                            .projections
+                            .iter()
+                            .filter_map(|p| p.source.sketch())
+                            .filter(|e| matches!(e.entity, mitcad_model::sketch::Ref::Curve(_)))
+                            .map(|e| e.sketch)
+                            .collect();
+                        if !sketches.is_empty() {
+                            value["sketch_projections"] = json!(sketches.len());
+                        }
                     }
                 }
                 // A 3D sketch's too, when it solved (mitcad#1524).

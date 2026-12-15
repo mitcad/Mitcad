@@ -15,9 +15,10 @@ pub struct Writer {
     embedded: bool,
     /// The node types written so far.
     types: Vec<u16>,
-    /// The modeller version of the header (which, without an embedded
-    /// schema, decides the fields of some node types).
-    version: Option<u32>,
+    /// With an embedded schema, the BODY appends the fields later versions
+    /// have ([`schema::BODY_APPENDED`]), as files of versions 24 to 35 do;
+    /// else it is written as the base's (the byte 255).
+    body_appended: bool,
 }
 
 /// A node of the base schema: its type, index and the values of the
@@ -42,11 +43,12 @@ pub fn base_node(node_type: u16, index: u32, values: &[(&str, Value)]) -> BaseNo
 
 impl Writer {
     /// A part file's header: the base schema itself, or a version 25
-    /// schema embedded against it (`embedded`).
+    /// schema embedded against it (`embedded`), whose BODY appends the
+    /// fields of the newer versions.
     pub fn part(embedded: bool) -> Writer {
         Writer::with_text(
             ": TRANSMIT FILE created by modeller version 2501213",
-            embedded,
+            embedded.then_some("SCH_2501213_25001_13006"),
         )
     }
 
@@ -54,36 +56,46 @@ impl Writer {
     pub fn partition(embedded: bool) -> Writer {
         Writer::with_text(
             ": TRANSMIT FILE (partition) created by modeller version 2501213",
-            embedded,
+            embedded.then_some("SCH_2501213_25001_13006"),
         )
     }
 
     /// A part file's header as modeller version 13 wrote it: the base
     /// schema, not embedded (mitcad#2929).
     pub fn version_13_part() -> Writer {
-        Writer::with_text(": TRANSMIT FILE created by modeller version 1300243", false)
+        Writer::with_text(": TRANSMIT FILE created by modeller version 1300243", None)
     }
 
-    fn with_text(text: &str, embedded: bool) -> Writer {
+    /// A part or partition file's header of a version between 14 and 23
+    /// (17 here): the schema embedded against the base, every node type,
+    /// the BODY too, equal to the base's (the byte 255 at its first node;
+    /// mitcad#4887).
+    pub fn version_17(partition: bool) -> Writer {
+        let mut w = Writer::with_text(
+            if partition {
+                ": TRANSMIT FILE (partition) created by modeller version 1700229"
+            } else {
+                ": TRANSMIT FILE created by modeller version 1700229"
+            },
+            Some("SCH_1700229_17000_13006"),
+        );
+        w.body_appended = false;
+        w
+    }
+
+    fn with_text(text: &str, embedded: Option<&str>) -> Writer {
         let mut w = Writer {
-            embedded,
-            version: text
-                .split_whitespace()
-                .last()
-                .and_then(|v| v.parse::<u32>().ok()),
+            embedded: embedded.is_some(),
+            body_appended: embedded.is_some(),
             ..Writer::default()
         };
         w.out.extend_from_slice(b"PS\0\0");
         w.raw_i16(i16::try_from(text.len()).expect("a short text"));
         w.out.extend_from_slice(text.as_bytes());
-        let schema = if embedded {
-            "SCH_2501213_25001_13006"
-        } else {
-            "SCH_1300000_13006"
-        };
+        let schema = embedded.unwrap_or("SCH_1300000_13006");
         w.raw_i32(i32::try_from(schema.len()).expect("a short name"));
         w.out.extend_from_slice(schema.as_bytes());
-        if embedded {
+        if embedded.is_some() {
             w.raw_i16(240);
         }
         w.raw_i32(0);
@@ -243,14 +255,48 @@ impl Writer {
     }
 
     /// A node of the base schema; in a file with an embedded schema the
-    /// first node of each type marks its schema as the base's.
+    /// first node of each type marks its schema as the base's, or, for a
+    /// BODY of the newer versions, as the base's with the fields they
+    /// append (`C` for each base field, `A` and the description of each
+    /// appended one).
     pub fn node(&mut self, node: BaseNode) {
-        let version = if self.embedded { None } else { self.version };
-        let s = &schema::base_of_version(node.node_type, version).expect("a base node type");
+        let mut s = schema::base()
+            .get(&node.node_type)
+            .expect("a base node type")
+            .clone();
+        let base_fields = s.fields.len();
+        let appended = self.embedded && self.body_appended && node.node_type == schema::node::BODY;
+        if appended {
+            s.fields
+                .extend(
+                    schema::BODY_APPENDED
+                        .iter()
+                        .map(|(name, code, class)| schema::Field {
+                            name: (*name).to_owned(),
+                            ty: FieldType::from_code(code).expect("a type letter"),
+                            n_elts: 0,
+                            ptr_class: *class,
+                            transmitted: true,
+                        }),
+                );
+        }
+        let s = &s;
         let get = |name: &str| node.values.iter().find(|(n, _)| n == name).map(|(_, v)| v);
         self.raw_i16(i16::try_from(node.node_type).expect("a node type"));
         if self.embedded && !self.types.contains(&node.node_type) {
-            self.raw_u8(0xff);
+            if appended {
+                self.raw_u8(u8::try_from(s.fields.len()).expect("a field count"));
+                for _ in 0..base_fields {
+                    self.raw_u8(b'C');
+                }
+                for (name, code, class) in schema::BODY_APPENDED {
+                    self.raw_u8(b'A');
+                    self.field_description(name, *class, 0, code);
+                }
+                self.raw_u8(b'Z');
+            } else {
+                self.raw_u8(0xff);
+            }
         }
         let variable = s.variable().then(|| {
             let last = &s.fields[s.fields.len() - 1];

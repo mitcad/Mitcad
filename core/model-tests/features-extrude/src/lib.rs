@@ -36,3 +36,6 @@ mod profile_offset_crash_4364_tests;
 // The later features keep their faces when an Extrude or a Revolve changes
 // between one side and two (mitcad#4560).
 mod cap_sides_4560_tests;
+// A saved explicit cut scope reads only what it names: a cut of its own
+// component keeps its result when other parts move (mitcad#4588).
+mod explicit_scope_cache_4588_tests;

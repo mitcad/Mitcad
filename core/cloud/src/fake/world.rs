@@ -1655,6 +1655,8 @@ impl World {
             // The Community library's curator and state (mitcad#2776).
             "library-review" => self.library_review_control(&body),
             "libraries" => self.libraries_control(),
+            // The service renders a library's pictures again (mitcad#4684).
+            "library-previews" => self.library_previews_control(&body),
             _ => Response::error(404, "not_found", "no such control", None),
         }
     }

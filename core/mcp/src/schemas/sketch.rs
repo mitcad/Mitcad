@@ -83,6 +83,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch.convert_to_curve",
     "sketch.printable_circle",
     "sketch.set_projection_link",
+    "sketch.project_sketch_again",
     "sketch3d.create",
     "sketch3d.add_point",
     "sketch3d.add_line",
@@ -111,7 +112,47 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch3d.add_polygon",
     "sketch3d.add_text",
     "sketch3d.paste",
+    // Mirror and patterns of a 3D sketch (mitcad#4707).
+    "sketch3d.mirror",
+    "sketch3d.rectangular_pattern",
+    "sketch3d.circular_pattern",
+    "sketch3d.edit_pattern",
 ];
+
+/// A 3D sketch's Mirror plane, pattern direction or axis (mitcad#4707).
+fn pattern_ref(description: &str) -> Value {
+    json!({
+        "type": "object",
+        "description": format!("{description}: {{\"frame\": \"x\"|\"y\"|\"z\"}} (the sketch's own axis, or for a mirror the plane square to it) or {{\"reference\": …}} (a plane or axis of the component as features take it: \"yz\", \"z\", \"F5\", {{\"body\", \"edge\"}}, {{\"body\", \"face\"}}, another sketch's {{\"sketch\", \"curve\"}})")
+    })
+}
+
+fn pattern_directions() -> Value {
+    json!({
+        "type": "array", "minItems": 1, "maxItems": 3,
+        "description": "One to three directions",
+        "items": {"type": "object", "properties": {
+            "along": pattern_ref("The direction; the sketch's X, Y, Z axis for the first, second, third when left out"),
+            "count": number("Instances along it, the originals' included"),
+            "distance": value_input("The spacing, or with extent the first to last distance; negative against the direction (left out in an edit: kept)"),
+            "extent": flag(false, "The distance is from the first instance to the last"),
+            "symmetric": flag(false, "The originals in the middle of an odd count")
+        }, "required": ["count"], "additionalProperties": false}
+    })
+}
+
+fn pattern_axes() -> Value {
+    json!({
+        "type": "array", "minItems": 1, "maxItems": 2,
+        "description": "One or two axes",
+        "items": {"type": "object", "properties": {
+            "axis": pattern_ref("The axis; the sketch's Z axis for the first when left out"),
+            "count": number("Instances about it, the originals' included"),
+            "angle": value_input("The total angle (\"360 deg\": a full turn when left out on a new axis; in an edit: kept)"),
+            "symmetric": flag(false, "The originals in the middle of an odd count")
+        }, "required": ["count"], "additionalProperties": false}
+    })
+}
 
 /// What a coordinate of a drawing tool's new point may be (mitcad#1897,
 /// mitcad#1912).
@@ -140,6 +181,12 @@ const CONSTRAINTS: &[&str] = &[
     "handle_parallel",
     "handle_perpendicular",
     "handle_equal",
+    // On control polygon segments of control point splines (mitcad#4706).
+    "segment_horizontal",
+    "segment_vertical",
+    "segment_parallel",
+    "segment_perpendicular",
+    "segment_equal",
 ];
 
 /// The planar sketch's dimension types (`DimensionKind`).
@@ -166,6 +213,9 @@ const DIMENSIONS: &[&str] = &[
     // On fit point spline handles (mitcad#3619).
     "handle_length",
     "handle_angle",
+    // On control polygon segments (mitcad#4706).
+    "segment_length",
+    "segment_angle",
 ];
 
 /// The 3D sketch's dimension types (`SpatialDimensionKind`; `in_plane` is a
@@ -182,6 +232,9 @@ const SPATIAL_DIMENSIONS: &[&str] = &[
     "angle",
     "tangent_magnitude",
     "offset_along",
+    // On control polygon segments (mitcad#4706).
+    "segment_length",
+    "segment_angle",
 ];
 
 fn sketch() -> Value {
@@ -310,6 +363,7 @@ fn planar(name: &str) -> Option<Value> {
                 "context": text("Where the active component is seen (its first occurrence path when left out)"),
                 "upright": flag(false, "Without frame: the frame that shows the design upright"),
                 "project_face": flag(false, "On a planar face: its outline projected into the sketch, linked (result: projected)"),
+                "project_face_construction": flag(false, "With project_face: the outline's curves are construction geometry, bounding no profile"),
                 "origin": {"description": "Its origin on the plane (mitcad#3204): \"face_center\" of a planar face, {\"vertex\", \"body\"}, {\"edge\", \"body\"} (a circle's center, a line's middle) or {\"point\": \"F7\"}; default the plane's own", "type": ["string", "object"]}
             },
             "required": [],
@@ -1213,6 +1267,18 @@ fn planar(name: &str) -> Option<Value> {
             "required": ["sketch", "entities", "linked"],
             "examples": [{"cmd": "sketch.set_projection_link", "sketch": "F2", "entities": ["c4"], "linked": false}]
         }),
+        // Project Sketch Again (mitcad#4678).
+        "sketch.project_sketch_again" => json!({
+            "description": "Project Sketch Again: the linked projection of a whole earlier sketch (one projection per curve, also of another component's sketch through its occurrence) brought up to date with it: curves added to it are projected, curves whose projection stopped following are projected anew (ids, constraints and dimensions kept where they map), projections of curves it no longer has are taken out (entities something still uses stay as construction references). With replacement, another earlier sketch of the same component takes its place: its curves are mapped onto the projections by geometry; a projection that does not map for sure is taken out (unsure) and the curves nothing maps to are added. The occurrence link is kept; a sketch that projects the source through several occurrences needs occurrence. A later sketch, the sketch itself and a sketch that uses it are refused in words. One undo step. Result: sketch_again {source, added, updated, unchanged, missing, unsure}, notes (counts) and warnings (constraints left on old geometry, curves kept as references, unsure curves, renamed regions later features use).",
+            "properties": {
+                "sketch": sketch(),
+                "source": text("The projected sketch (F<n>)"),
+                "replacement": text("Another earlier sketch of the same component to follow in its place (F<n>)"),
+                "occurrence": text("The occurrence path the source is projected through, when the sketch projects it through several")
+            },
+            "required": ["sketch", "source"],
+            "examples": [{"cmd": "sketch.project_sketch_again", "sketch": "F4", "source": "F1"}]
+        }),
         _ => return None,
     };
     Some(spec)
@@ -1515,6 +1581,49 @@ fn spatial(name: &str) -> Option<Value> {
             },
             "required": ["sketch", "fragment"],
             "examples": [{"cmd": "sketch3d.paste", "sketch": "F1", "fragment": {"version": 1, "base": [0, 0], "entities": []}, "at": [0, 0, 10]}]
+        }),
+        // Mirror and patterns (mitcad#4707).
+        "sketch3d.mirror" => json!({
+            "description": "Mirrored copies of points and curves across a plane, bound to their originals.",
+            "properties": {
+                "sketch": sketch3d(),
+                "entities": ids("p<n>, c<n>: points and lines, arcs, circles and splines"),
+                "plane": pattern_ref("The mirror plane; the sketch's YZ plane when left out")
+            },
+            "required": ["sketch", "entities"],
+            "examples": [{"cmd": "sketch3d.mirror", "sketch": "F1", "entities": ["c1"], "plane": {"frame": "x"}}]
+        }),
+        "sketch3d.rectangular_pattern" => json!({
+            "description": "Copies of points and curves along one to three directions, bound to their originals.",
+            "properties": {
+                "sketch": sketch3d(),
+                "entities": ids("p<n>, c<n>: points and lines, arcs, circles and splines"),
+                "directions": pattern_directions()
+            },
+            "required": ["sketch", "entities", "directions"],
+            "examples": [{"cmd": "sketch3d.rectangular_pattern", "sketch": "F1", "entities": ["c1"], "directions": [{"along": {"reference": "z"}, "count": 3, "distance": "10 mm"}]}]
+        }),
+        "sketch3d.circular_pattern" => json!({
+            "description": "Copies of points and curves about an axis and a second one, bound to their originals.",
+            "properties": {
+                "sketch": sketch3d(),
+                "entities": ids("p<n>, c<n>: points and lines, arcs, circles and splines"),
+                "axes": pattern_axes()
+            },
+            "required": ["sketch", "entities", "axes"],
+            "examples": [{"cmd": "sketch3d.circular_pattern", "sketch": "F1", "entities": ["c1"], "axes": [{"axis": {"frame": "z"}, "count": 4, "angle": "360 deg"}]}]
+        }),
+        "sketch3d.edit_pattern" => json!({
+            "description": "Changes a Mirror's plane, or a pattern's directions or axes, counts and values; what is left out stays.",
+            "properties": {
+                "sketch": sketch3d(),
+                "pattern": id("The Mirror or pattern (k<n>)"),
+                "plane": pattern_ref("A Mirror's new plane"),
+                "directions": pattern_directions(),
+                "axes": pattern_axes()
+            },
+            "required": ["sketch", "pattern"],
+            "examples": [{"cmd": "sketch3d.edit_pattern", "sketch": "F1", "pattern": "k3", "directions": [{"count": 4}]}]
         }),
         _ => return None,
     };

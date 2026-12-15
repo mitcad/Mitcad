@@ -522,6 +522,15 @@ const std::vector<RoleEntry>& roleTable() {
       MITCAD_SAME(CamToolHolder, hex(0x7d8590), View),
       MITCAD_SAME(CamToolSpindle, hex(0x5f6670), View),
       MITCAD_SAME(CamToolInsert, hex(0xd4a017), View),
+      // A hidden Browser row's name in the Docked layout (mitcad#4676): the
+      // dimmest grey (dark) and the lightest (light) of TextHidden's blue
+      // grey that keep 4.5:1 on the window, the panels, the raised controls
+      // and the Rows background's box under the pointer's tint (the text at
+      // 8% over the panel): about 2.4:1 (dark) and 2.9:1 (light) apart from
+      // Text, where TextHidden is 1.2:1 and 2.1:1. Not on the Floating card,
+      // whose see-through material keeps TextHidden, nor on the active
+      // component's tint, where the name keeps TextHidden too.
+      MITCAD_ROLE(TextHiddenDocked, hex(0x636870), hex(0x9398a0), Text, TextHiddenDocked),
   };
   return table;
 }

@@ -4,15 +4,19 @@
 // A selection input's picks listed by name under its chip on demand
 // (mitcad#2064, GitHub mitcad/Mitcad#473), apart from CommandPanel.cpp so
 // that the unit tests link them alone:
-//   - one open or closed state for every list of picks of every panel,
-//     remembered in the settings (`commandPanel/picksShown`, closed by
-//     default): opening the list in one panel opens it in every panel;
+//   - each panel's own open or closed state of its lists of picks
+//     (PanelPicksState, mitcad#4783): every panel opens with its lists
+//     closed, the ▾ opens or closes the lists of that panel only, and
+//     nothing is remembered in the settings;
 //   - the lists of an operation's target bodies, with an open state of
 //     their own and the automatic scope in words (mitcad#3545);
 //   - the picks in words, each pick's owner asked once (pickWords);
 //   - the chip's tooltip that lists them (inputPicksTooltip);
 //   - the row of a list under the pointer (PickHoverWatch), whose pick the
-//     view highlights meanwhile.
+//     view highlights meanwhile;
+//   - the pointer over a selection field's button (FieldHoverWatch,
+//     mitcad#4636), whose picks the view draws in the field's colour, and
+//     the whole chain a chain's field stands for (chainPicks).
 
 #include <functional>
 
@@ -24,24 +28,37 @@
 
 class QEvent;
 class QListWidget;
+class QWidget;
 
 namespace mitcad {
 
-// Whether the lists of picks are open (closed by default).
-bool inputPicksShown();
-// Opens or closes them, remembers it and tells every panel
-// (InputPicksState::shownChanged); nothing when it is so already.
-void setInputPicksShown(bool shown);
+// Whether one panel's lists of picks are open (mitcad#4783): each panel
+// (and each native form) has one of its own, closed when the panel is
+// made and never remembered, so a panel opened again (a feature edited
+// again, the next command, after a restart) shows its lists closed, and
+// opening a list in one panel leaves every other panel's as it was. Two
+// states: the lists of the inputs of several picks (mitcad#2064), and the
+// lists of an operation's target bodies (InputDef::targetScope,
+// mitcad#3545), so that the ▸ of a Join's Local Bodies opens the list
+// under that row and leaves the Profiles list as it was. A gone pick
+// opens its list by itself apart from this state (mitcad#1780).
+class PanelPicksState {
+public:
+  // Whether the lists of that kind are open; `target`: the lists of target
+  // bodies.
+  bool shown(bool target) const { return target ? m_targetShown : m_shown; }
+  // Opens the lists of that kind when they are closed, else closes them;
+  // the new state.
+  bool toggle(bool target) {
+    bool& shown = target ? m_targetShown : m_shown;
+    shown = !shown;
+    return shown;
+  }
 
-// Whether the lists of an operation's target bodies are open
-// (InputDef::targetScope, mitcad#3545; closed by default): a state of
-// their own, remembered as `commandPanel/targetPicksShown`, so that the ▸
-// of a Join's Local Bodies opens the list under that row and leaves the
-// Profiles list as it was.
-bool targetPicksShown();
-// Opens or closes them, remembers it and tells every panel
-// (InputPicksState::targetShownChanged); nothing when it is so already.
-void setTargetPicksShown(bool shown);
+private:
+  bool m_shown = false;
+  bool m_targetShown = false;
+};
 
 // What a target row's chip says for `count` picks (mitcad#3545): "All
 // eligible bodies" for none (the automatic scope), else "N selected".
@@ -50,19 +67,6 @@ QString targetScopeText(int count);
 // The rows of a target row's list: the automatic scope alone while none is
 // picked, else the picks' words numbered ("1. Body1").
 QStringList targetPickRows(const QStringList& words);
-
-// Tells the panels that the lists were opened or closed.
-class InputPicksState : public QObject {
-  Q_OBJECT
-
-public:
-  static InputPicksState& instance();
-
-signals:
-  void shownChanged(bool shown);
-  // The lists of target bodies (targetPicksShown).
-  void targetShownChanged(bool shown);
-};
 
 // The picks in words, one for each pick in order, through `text`
 // (CommandContext::itemText): picks of one kind on one owner (a Fillet's
@@ -110,5 +114,34 @@ private:
   std::function<void(int)> m_hovered;
   int m_row = -1;
 };
+
+// The pointer over a selection field's button (mitcad#4636, GitHub
+// mitcad/Mitcad#1520), watched on the button: coming in (an enter, or a
+// move over it, so that posted moves count as the pointer's do) calls
+// `hovered` with true, leaving it or its hiding with false; each change
+// once. The view draws the field's picks in its colour meanwhile.
+class FieldHoverWatch : public QObject {
+public:
+  FieldHoverWatch(QWidget* field, std::function<void(bool)> hovered);
+  bool hovered() const { return m_on; }
+  // Not hovered any more: calls `hovered` with false when it was.
+  void reset() { update(false); }
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+  void update(bool on);
+
+  QWidget* m_field;
+  std::function<void(bool)> m_hovered;
+  bool m_on = false;
+};
+
+// What the pointer over a chain's field draws (mitcad#4636: Boundary
+// Surface's Own Continuity row): the field's own picks, then every pick of
+// `chains` on the owner (the body) of its first pick, in order, each once;
+// the own picks alone while they have no owner. Empty without own picks.
+Selection chainPicks(const Selection& own, const Selection& chains);
 
 } // namespace mitcad

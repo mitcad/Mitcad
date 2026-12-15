@@ -45,6 +45,13 @@ inline constexpr int kDefaultUiSize = 100;
 inline constexpr int kCardRadius = 10;
 inline constexpr int kControlRadius = 6;
 
+// The gap between Finish Sketch and Cancel Sketch (mitcad#4622,
+// docs/ui-conventions.md "Spacing"): in the sketch palettes' footer and
+// between their two toolbar buttons (CommandDef::spacedApart), so that a
+// click meant for one does not land on the other. Logical pixels, at
+// least this at every Text size and Icon size (uiRoomSize).
+inline constexpr int kKeptApartGap = 12;
+
 namespace ui_sizes_detail {
 // This run's Text size and Icon size in percent (applyTextAndIconSize).
 inline int textPercent = kDefaultUiSize;

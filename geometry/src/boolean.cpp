@@ -72,6 +72,7 @@
 #include <gp_Ax3.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Pln.hxx>
@@ -79,6 +80,7 @@
 #include <gp_Vec2d.hxx>
 #include <gp_XYZ.hxx>
 
+#include "canonical.hpp"
 #include "face_join.hpp"
 #include "far_features.hpp"
 #include "history.hpp"
@@ -1695,6 +1697,16 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
   }
   inputs.push_back(tool.occt());
   const detail::InputCopy copy(inputs);
+  // (mitcad#4925) The faces of the targets the checker found valid, with
+  // their edges' curves on them as the operation gets them: the face merge
+  // after it writes such curves in place, also on faces it leaves as they
+  // were (detail::FaceCurves), which are then checked as changed ones.
+  std::vector<std::optional<detail::FaceCurves>> curves_before(targets.size());
+  for (std::size_t i = 0; i < targets.size(); ++i) {
+    if (targets[i].first->checked_valid().value_or(false)) {
+      curves_before[i].emplace(copy.shape(i));
+    }
+  }
   trace.mark("copy");
   // A single target's holes away from the tool sit out the operation
   // (far_features.hpp): on a perforated body it then works on the faces
@@ -1914,17 +1926,21 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
   }();
   // The faces of the targets OCCT's checker found valid, as the operation
   // got them: the result's faces that are still theirs need no check
-  // (is_valid_where_changed).
+  // (is_valid_where_changed). Not those whose edges' curves on them the
+  // merge wrote anew in place (mitcad#4925: a seam's two curves swapped on
+  // a tube's side it left as it was).
   ShapeMap kept;
   bool targets_valid = true;
+  int rewritten = 0;
   for (std::size_t i = 0; i < targets.size(); ++i) {
-    if (!targets[i].first->checked_valid().value_or(false)) {
+    if (!curves_before[i]) {
       targets_valid = false;
       continue;
     }
-    for (TopExp_Explorer it(copy.shape(i), TopAbs_FACE); it.More(); it.Next()) {
-      kept.Add(it.Current());
-    }
+    rewritten += curves_before[i]->add_kept(kept);
+  }
+  if (rewritten > 0) {
+    trace.note("faces with curves rewritten=" + std::to_string(rewritten));
   }
   trace.mark("kept");
   // (mitcad#4512) A target the checker had not found valid (a stored body
@@ -2708,6 +2724,93 @@ int tiny_edges(const TopoDS_Shape& shape) {
   return count;
 }
 
+// (mitcad#4392) Below this sine of the angle between them, a cylinder's
+// axis counts as parallel to a plane or to another cylinder's axis, for a
+// contact along a line.
+constexpr double kTangentAxisSine = 1.0e-6;
+
+// (mitcad#4392) How far two faces lie apart at a contact along a line: a
+// plane and a cylinder whose axis runs parallel to it (the axis's distance
+// from the plane less the radius), or two cylinders with parallel axes
+// apart (their axes' distance less the radii added, outside each other, or
+// subtracted, one inside the other), as a positive number whether they
+// part or overlap there. Negative for other faces, and where the gap is
+// not more than the two faces' tolerances (OCCT takes them as tangent
+// there: one section line) or more than `within`.
+double tangent_gap(const TopoDS_Face& a, const TopoDS_Face& b, double within) {
+  const BRepAdaptor_Surface sa(a, false);
+  const BRepAdaptor_Surface sb(b, false);
+  const auto plane_cylinder = [](const gp_Pln& plane, const gp_Cylinder& cylinder) {
+    const gp_Dir& normal = plane.Axis().Direction();
+    if (std::abs(normal.Dot(cylinder.Axis().Direction())) > kTangentAxisSine) {
+      return -1.0;
+    }
+    return std::abs(plane.Distance(cylinder.Location()) - cylinder.Radius());
+  };
+  double gap = -1.0;
+  if (sa.GetType() == GeomAbs_Plane && sb.GetType() == GeomAbs_Cylinder) {
+    gap = plane_cylinder(sa.Plane(), sb.Cylinder());
+  } else if (sa.GetType() == GeomAbs_Cylinder && sb.GetType() == GeomAbs_Plane) {
+    gap = plane_cylinder(sb.Plane(), sa.Cylinder());
+  } else if (sa.GetType() == GeomAbs_Cylinder && sb.GetType() == GeomAbs_Cylinder) {
+    const gp_Cylinder one = sa.Cylinder();
+    const gp_Cylinder two = sb.Cylinder();
+    if (one.Axis().Direction().XYZ().CrossMagnitude(two.Axis().Direction().XYZ()) > kTangentAxisSine) {
+      return -1.0;
+    }
+    const double apart = gp_Lin(one.Axis()).Distance(two.Location());
+    // Coaxial cylinders lie on each other or apart all round: no line.
+    if (apart <= within) {
+      return -1.0;
+    }
+    gap = std::min(std::abs(apart - (one.Radius() + two.Radius())),
+                   std::abs(apart - std::abs(one.Radius() - two.Radius())));
+  }
+  if (gap <= BRep_Tool::Tolerance(a) + BRep_Tool::Tolerance(b) || gap > within) {
+    return -1.0;
+  }
+  return gap;
+}
+
+// (mitcad#4392) The largest gap (tangent_gap) of a contact along a line
+// between a face of `tool` and a face of a target whose boxes come within
+// `within` of each other; 0 where there is none.
+double tangent_contact_gap(const std::vector<std::pair<const Shape*, int>>& targets, const Shape& tool,
+                           double within) {
+  const std::shared_ptr<const FaceBoxes> tool_faces = contact_faces(tool);
+  std::vector<std::pair<TopoDS_Face, Bnd_Box>> candidates;
+  Bnd_Box reach;
+  for (const auto& [face, box] : tool_faces->faces) {
+    const GeomAbs_SurfaceType type = BRepAdaptor_Surface(TopoDS::Face(face), false).GetType();
+    if (type != GeomAbs_Plane && type != GeomAbs_Cylinder) {
+      continue;
+    }
+    Bnd_Box wide = box;
+    wide.Enlarge(within);
+    candidates.emplace_back(TopoDS::Face(face), wide);
+    reach.Add(wide);
+  }
+  double largest = 0.0;
+  if (candidates.empty()) {
+    return largest;
+  }
+  for (const auto& entry : targets) {
+    const std::shared_ptr<const FaceBoxes> target_faces = contact_faces(*entry.first);
+    for (const auto& [face, box] : target_faces->faces) {
+      throw_if_cancelled();
+      if (box.IsOut(reach)) {
+        continue;
+      }
+      for (const auto& [own, own_box] : candidates) {
+        if (!own_box.IsOut(box)) {
+          largest = std::max(largest, tangent_gap(own, TopoDS::Face(face), within));
+        }
+      }
+    }
+  }
+  return largest;
+}
+
 // A point inside a face (the middle of its parameters, else the first
 // point of a 4 by 4 grid over them inside its boundary) with the face's
 // outward normal there; none where no such point has a normal.
@@ -2910,9 +3013,11 @@ namespace {
 // tangent to it along the foot: the exact join left no solid at all (its
 // section of the band and the face, tangent along a curve, is lost), where
 // the copies merely touch the vase. A pattern built once glues its copies
-// of added material this way first (glued_join, mitcad#3815).
+// of added material this way first (glued_join, mitcad#3815). `apart`
+// (glued_join's) leaves out the search for material in common.
 std::optional<std::vector<detail::FaceNamer::Piece>> glued_union(
-    const std::vector<std::pair<const Shape*, int>>& joined, const Shape& tool, int tool_tag, PhaseTrace& trace) {
+    const std::vector<std::pair<const Shape*, int>>& joined, const Shape& tool, int tool_tag, PhaseTrace& trace,
+    bool apart = false) {
   std::vector<detail::FaceNamer::Piece> solids;
   try {
     solids = run_operation(BooleanOp::Join, joined, tool, tool_tag, true, nullptr, false, nullptr, 0.0, nullptr,
@@ -2924,6 +3029,7 @@ std::optional<std::vector<detail::FaceNamer::Piece>> glued_union(
     trace.note("glued join failed");
     return std::nullopt;
   }
+  trace.mark("glued");
   if (solids.size() != 1 || solids.front().sources.count(tool_tag) == 0 ||
       !std::all_of(joined.begin(), joined.end(),
                    [&](const auto& entry) { return solids.front().sources.count(entry.second) > 0; })) {
@@ -2931,11 +3037,12 @@ std::optional<std::vector<detail::FaceNamer::Piece>> glued_union(
     return std::nullopt;
   }
   for (const auto& entry : joined) {
-    if (overlaps(*entry.first, tool)) {
+    if (!apart && overlaps(*entry.first, tool)) {
       trace.note("glued join: the tool overlaps a target");
       return std::nullopt;
     }
   }
+  trace.mark("overlaps");
   double expected = volume(tool);
   for (const auto& entry : joined) {
     expected += volume(*entry.first);
@@ -2945,6 +3052,7 @@ std::optional<std::vector<detail::FaceNamer::Piece>> glued_union(
     trace.note("glued join: volume " + std::to_string(got) + " of " + std::to_string(expected));
     return std::nullopt;
   }
+  trace.mark("volumes");
   trace.note("glued join");
   return solids;
 }
@@ -3097,6 +3205,72 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
       const auto glued_join = [&](const std::vector<std::pair<const Shape*, int>>& joined) {
         return glued_union(joined, tool, tool_tag, trace);
       };
+      // (mitcad#4392) Within a tolerance, a face of the tool that touches a
+      // face of a target along a line, the two a little more than their
+      // tolerances apart or overlapping there but within `within`
+      // (tangent_contact_gap): the exact join works the contact out as two
+      // section lines and keeps the band between them as faces of their
+      // own, where the file's join has the line. A sweep's end cap on a
+      // plane tangent to a rod of radius 8 whose top the replay's earlier
+      // items left 5.9 µm above that plane kept a strip of the cap 0.0195 mm
+      // wide (2 sqrt(2 · 8 · 5.9e-6)) and a sliver of a side. The join is
+      // made again with the smallest fuzzy value from that gap on that gives
+      // a valid result of all its faces holding the targets, and taken where
+      // it has as many solids as the exact join (`exact`) with fewer faces
+      // (the band gone into the line); none otherwise, and the exact join
+      // stands.
+      const auto along_tangent_line =
+          [&](const std::vector<std::pair<const Shape*, int>>& joined,
+              const std::vector<detail::FaceNamer::Piece>& exact)
+          -> std::optional<std::vector<detail::FaceNamer::Piece>> {
+        if (within <= 0.0) {
+          return std::nullopt;
+        }
+        const double gap = tangent_contact_gap(joined, tool, within);
+        trace.note("tangent contact gap=" + std::to_string(gap));
+        if (!(gap > 0.0)) {
+          return std::nullopt;
+        }
+        const auto faces_of = [](const std::vector<detail::FaceNamer::Piece>& pieces) {
+          int faces = 0;
+          for (const detail::FaceNamer::Piece& piece : pieces) {
+            faces += piece.shape->face_count();
+          }
+          return faces;
+        };
+        for (const double step : fuzzy_steps(reach)) {
+          if (step < gap) {
+            continue;
+          }
+          bool fuzzy_lost = false;
+          std::vector<detail::FaceNamer::Piece> solids;
+          try {
+            solids = run_operation(op, joined, tool, tool_tag, true, nullptr, false, nullptr, step, &fuzzy_lost)
+                         .pieces();
+          } catch (const Cancelled&) {
+            throw;
+          } catch (...) {
+            continue;
+          }
+          const bool holds = std::any_of(solids.begin(), solids.end(), [&](const detail::FaceNamer::Piece& piece) {
+            return std::any_of(piece.sources.begin(), piece.sources.end(),
+                               [&](int source) { return source != tool_tag; });
+          });
+          trace.note("tangent contact fuzzy=" + std::to_string(step) + " solids=" + std::to_string(solids.size()) +
+                     " faces=" + std::to_string(faces_of(solids)) + " exact solids=" + std::to_string(exact.size()) +
+                     " faces=" + std::to_string(faces_of(exact)) + (fuzzy_lost ? " lost" : "") +
+                     (holds ? "" : " not holding"));
+          if (fuzzy_lost || !holds) {
+            continue;
+          }
+          if (solids.size() == exact.size() && faces_of(solids) < faces_of(exact)) {
+            trace.note("tangent contact gap=" + std::to_string(gap) + " fuzzy=" + std::to_string(step));
+            return solids;
+          }
+          return std::nullopt;
+        }
+        return std::nullopt;
+      };
       // (mitcad#2384) Whether the pieces of a join that hold the tool do
       // not reach as far as the tool or a target they merged, by more than
       // kReachSlack (or four times the caller's tolerance): a union reaches
@@ -3215,6 +3389,11 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
             if (fuzzy && merges(*fuzzy)) {
               solids = std::move(*fuzzy);
             }
+          }
+          // (mitcad#4392) A contact along a line within the tolerance.
+          std::optional<std::vector<detail::FaceNamer::Piece>> along = along_tangent_line(near, solids);
+          if (along && merges(*along)) {
+            solids = std::move(*along);
           }
         }
         if (merged) {
@@ -3437,6 +3616,12 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
             return result;
           }
         }
+      }
+      // (mitcad#4392) A contact along a line within the tolerance
+      // (along_tangent_line).
+      if (std::optional<std::vector<detail::FaceNamer::Piece>> fuzzy = along_tangent_line(joined, exact_solids)) {
+        result.pieces = to_pieces(*fuzzy);
+        return result;
       }
       int count = 0;
       for (const BooleanPiece& piece : exact) {
@@ -3712,6 +3897,46 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
   });
 }
 
+// (mitcad#4392) `shape` with its faces on spindle tori built as surfaces of
+// revolution put on those tori (detail::spindle_tori) and the faces on one
+// surface joined, where two faces on surfaces of revolution meet along an
+// edge and the join leaves fewer faces; none otherwise. A sweep along an
+// arc tighter than its profile is deep has such faces (mitcad#4048), and
+// its mirror image joined to it meets them along the mirror plane on the
+// same tori: the face merges after the boolean (OCCT's, and
+// join_same_surfaces, of planes, cylinders, cones, spheres and tori) know
+// no surface of revolution, and left both halves of each such face where
+// the file has one.
+ShapePtr spindle_tori_joined(const ShapePtr& shape) {
+  using Ancestors = NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
+  Ancestors ancestors;
+  TopExp::MapShapesAndAncestors(shape->occt(), TopAbs_EDGE, TopAbs_FACE, ancestors);
+  const auto revolution = [](const TopoDS_Shape& face) {
+    return BRepAdaptor_Surface(TopoDS::Face(face), false).GetType() == GeomAbs_SurfaceOfRevolution;
+  };
+  bool meet = false;
+  for (int i = 1; i <= ancestors.Extent() && !meet; ++i) {
+    const NCollection_List<TopoDS_Shape>& faces = ancestors(i);
+    meet = faces.Extent() == 2 && !faces.First().IsSame(faces.Last()) && revolution(faces.First()) &&
+           revolution(faces.Last());
+  }
+  if (!meet) {
+    return nullptr;
+  }
+  const ShapePtr tori = detail::spindle_tori(*shape);
+  if (!tori) {
+    return nullptr;
+  }
+  const ShapePtr joined = detail::join_same_surfaces(tori);
+  if (!joined || joined->face_count() >= shape->face_count()) {
+    return nullptr;
+  }
+  // Back on surfaces of revolution of the same parameters: the kernel's
+  // projection onto a spindle torus misses the nearest point of its outer
+  // part (the body's deviation from the file's measured 1 mm on it).
+  return detail::spindle_revolutions(*joined);
+}
+
 } // namespace
 
 BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, const Shape& tool,
@@ -3756,6 +3981,11 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
                    " near-seams=" + std::to_string(counts.seams));
       } else {
         piece.shape = detail::join_same_surfaces(piece.shape);
+        // (mitcad#4392) Halves of a face on a spindle torus.
+        if (ShapePtr tori = spindle_tori_joined(piece.shape)) {
+          trace.note("spindle tori joined=" + std::to_string(piece.shape->face_count() - tori->face_count()));
+          piece.shape = std::move(tori);
+        }
       }
       trace.mark("join");
       // (mitcad#2979) Never a body of negative volume.
@@ -3801,13 +4031,13 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
   });
 }
 
-std::optional<BooleanResult> glued_join(const Shape& body, const Shape& tool) {
+std::optional<BooleanResult> glued_join(const Shape& body, const Shape& tool, bool apart) {
   detail::require_surfaces(body.occt(), "glued join");
   detail::require_surfaces(tool.occt(), "glued join");
   return detail::run("glued join", [&]() -> std::optional<BooleanResult> {
     PhaseTrace trace("glued-join");
     const std::vector<std::pair<const Shape*, int>> joined{{&body, 0}};
-    std::optional<std::vector<detail::FaceNamer::Piece>> solids = glued_union(joined, tool, 1, trace);
+    std::optional<std::vector<detail::FaceNamer::Piece>> solids = glued_union(joined, tool, 1, trace, apart);
     if (!solids) {
       return std::nullopt;
     }
@@ -3818,6 +4048,7 @@ std::optional<BooleanResult> glued_join(const Shape& body, const Shape& tool) {
       // surface.)
       result.pieces.push_back({detail::join_same_surfaces(piece.shape), {0}});
     }
+    trace.mark("same_surfaces");
     return std::optional<BooleanResult>(std::move(result));
   });
 }

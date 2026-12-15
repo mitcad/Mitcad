@@ -158,6 +158,62 @@ void limitTests() {
   CHECK(!crossesInk(field.translated(0.0, -40.0), point));
 }
 
+// Sketch Dimension's value box on the pointer (mitcad#4689, GitHub
+// mitcad/Mitcad#1552): with one line picked, a sketch point under the
+// pointer, or under the box beside it, is a second pick the click would
+// take; the box moves up, along the line's length dimension's offset, off
+// the point and the pointer's square, with a leader that stops short of
+// the pointer. Over empty space, or with only far points, the box stays on
+// the pointer.
+void valueTests() {
+  const QPointF pointer(300.0, 200.0);
+  const QRectF box(pointer.x() - 30.0, pointer.y() - 10.0, 60.0, 20.0);
+  const double limit = kFieldInkMoveLimit * box.height();
+  const QPointF up(0.0, -1.0);
+  const auto pointAt = [](const QPointF& at) { return QRectF(at.x() - 4.0, at.y() - 4.0, 8.0, 8.0); };
+  const QRectF pointerSquare(pointer.x() - kValuePointerClear, pointer.y() - kValuePointerClear,
+                             2.0 * kValuePointerClear, 2.0 * kValuePointerClear);
+  const auto padded = [](const QRectF& rect) {
+    return rect.adjusted(-kFieldInkPadding, -kFieldInkPadding, kFieldInkPadding, kFieldInkPadding);
+  };
+  for (const QPointF& at : {pointer, pointer + QPointF(20.0, 0.0)}) {
+    PreviewInk candidate;
+    candidate.points = {pointAt(at)};
+    const std::optional<QRectF> moved = valueClearOfPicks(box, pointer, up, candidate, kFieldInkPadding, limit);
+    CHECK(moved.has_value());
+    if (!moved) {
+      continue;
+    }
+    CHECK(!crossesInk(padded(*moved), candidate));
+    CHECK(!padded(*moved).intersects(pointerSquare));
+    CHECK(std::abs(moved->left() - box.left()) < 1e-9);
+    CHECK(moved->top() < box.top());
+    CHECK(box.top() - moved->top() <= limit + 1e-9);
+    // The nearest clear place: a pixel less still touches the square.
+    CHECK(padded(moved->translated(0.0, 1.0)).intersects(pointerSquare));
+    const std::optional<QLineF> leader = pointerLeader(*moved, pointer);
+    CHECK(leader.has_value());
+    if (leader) {
+      CHECK(std::abs(leader->p1().y() - moved->bottom()) < 1e-9);
+      CHECK(std::abs(QLineF(leader->p2(), pointer).length() - kValuePointerClear) < 1e-9);
+    }
+  }
+  // A curve under the box, crossing it: moved as well.
+  PreviewInk line;
+  line.segments = {QLineF(QPointF(250.0, 205.0), QPointF(350.0, 205.0))};
+  CHECK(valueClearOfPicks(box, pointer, up, line, kFieldInkPadding, limit).has_value());
+  // Empty space, a point far off, no direction: on the pointer.
+  CHECK(!valueClearOfPicks(box, pointer, up, PreviewInk{}, kFieldInkPadding, limit).has_value());
+  PreviewInk far;
+  far.points = {pointAt(pointer + QPointF(120.0, 0.0))};
+  CHECK(!valueClearOfPicks(box, pointer, up, far, kFieldInkPadding, limit).has_value());
+  PreviewInk under;
+  under.points = {pointAt(pointer)};
+  CHECK(!valueClearOfPicks(box, pointer, QPointF(), under, kFieldInkPadding, limit).has_value());
+  // A box on the pointer has no leader.
+  CHECK(!pointerLeader(box, pointer).has_value());
+}
+
 } // namespace
 
 int sketchFieldClearanceTests() {
@@ -166,6 +222,7 @@ int sketchFieldClearanceTests() {
   largeTests();
   nudgedTests();
   limitTests();
+  valueTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketchFieldClearanceTests);

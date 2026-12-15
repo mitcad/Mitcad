@@ -139,9 +139,9 @@ constexpr int kEditNameRole = Qt::UserRole + 18;
 // leaves out; its text is elided in the middle, so that the values stay in
 // sight.
 constexpr int kValuesRole = Qt::UserRole + 19;
-// A configurable component's row (mitcad#2778: a library part's or a linked
-// design's, the rows whose menu offers Edit Options…): the gear after its
-// name, shown while the pointer is over the row or the row is selected,
+// A configurable component's row (mitcad#2778; mitcad#2865: one with
+// options to change, the `components` query's `has_options`): the gear
+// after its name, shown while the pointer is over the row or the row is selected,
 // which opens its options' card.
 constexpr int kOptionsRole = Qt::UserRole + 20;
 // A row whose item is itself isolated: a component's occurrence
@@ -325,6 +325,16 @@ QPalette rowsPalette(const QWidget* view) {
 }
 // A name role's colour on the rows' palette (the delegate's and the log's).
 QColor nameColor(ColorRole role, const QWidget* view) { return themeColor(role, rowsPalette(view)); }
+// The role the Browser's own rows draw a hidden name in (mitcad#4676, GitHub
+// mitcad/Mitcad#1612): on the Docked panel's solid surface TextHiddenDocked,
+// a grey about 2.4:1 (dark) or 2.9:1 (light) apart from a shown name's Text;
+// on a Floating card TextHidden, which keeps 4.5:1 on the card's see-through
+// material over any view background and so cannot be dimmer. A Docked row on
+// the active component's tint or the selection's band keeps TextHidden too
+// (BrowserDelegate::shownNameRole, mitcad#4723).
+ColorRole browserHiddenNameRole() {
+  return chromeStyle() == ChromeStyle::Floating ? ColorRole::TextHidden : ColorRole::TextHiddenDocked;
+}
 
 // A row's name colour role (kTextRole, mitcad#1104) as a tone another
 // presentation draws with its own colours (mitcad#1079,
@@ -812,6 +822,40 @@ public:
   // off for the trees that borrow its painting (installDelegate).
   void setFadeHidden(bool fade) { m_fadeHidden = fade; }
 
+  // The role a hidden row's name is drawn in (mitcad#4676): TextHidden, or
+  // for the Browser's own tree in the Docked layout TextHiddenDocked
+  // (browserHiddenNameRole); the trees that borrow the painting
+  // (installDelegate) keep TextHidden.
+  void setHiddenNameRole(ColorRole role) { m_hiddenName = role; }
+  ColorRole hiddenNameRole() const { return m_hiddenName; }
+  // The role a row's name is drawn in, from the role the row keeps
+  // (kTextRole): a hidden row's TextHidden as hiddenNameRole, except on the
+  // active component's tint (its header while the highlight is on), where
+  // TextHidden is the grey that keeps 4.5:1 with every component colour
+  // (browserRows::activeComponentTintAlpha), and on the selection's band (a
+  // selected row, or the menu's row), where TextHidden keeps 4.5:1 and
+  // TextHiddenDocked would not (mitcad#4723); every other role as it is.
+  ColorRole shownNameRole(ColorRole role, const QModelIndex& index, const QWidget* widget) const {
+    if (role != ColorRole::TextHidden || m_hiddenName == ColorRole::TextHidden ||
+        activeTintOf(index, false).isValid() || shownSelectedRow(index, widget)) {
+      return role;
+    }
+    return m_hiddenName;
+  }
+  // A row on the selection's band (mitcad#4723): in its view's selection, or
+  // the row whose menu is open (mitcad#3262), as BrowserTree::shownSelected.
+  // From the view, not the option: the delegates paint the row's own parts
+  // with an option the selection was taken from (panelRowOption, the
+  // SidebarDelegate's band).
+  bool shownSelectedRow(const QModelIndex& index, const QWidget* widget) const {
+    if (isMenuRow(index)) {
+      return true;
+    }
+    const auto* view = qobject_cast<const QAbstractItemView*>(widget);
+    return view != nullptr && view->selectionModel() != nullptr &&
+           view->selectionModel()->isSelected(index.siblingAtColumn(kName));
+  }
+
   // The rows' spacing (mitcad#2513): the height SidebarDelegate and
   // PanelDelegate give a row; Standard, the default, as it always was.
   void setSpacing(BrowserRowSpacing spacing) { m_spacing = spacing; }
@@ -1252,7 +1296,9 @@ protected:
     // A hidden, failed or warned row's name (mitcad#1104): its role's colour
     // in the theme the row is painted in now.
     if (const QVariant role = index.data(kTextRole); role.isValid()) {
-      option->palette.setBrush(QPalette::Text, nameColor(static_cast<ColorRole>(role.toInt()), option->widget));
+      option->palette.setBrush(QPalette::Text,
+                               nameColor(shownNameRole(static_cast<ColorRole>(role.toInt()), index, option->widget),
+                                         option->widget));
     }
     // The parent dragged component rows would go into (mitcad#3194): its
     // name in the drop's colour, also on a selected row.
@@ -1527,6 +1573,7 @@ private:
   bool m_sketchButtons = false;                              // mitcad#3199
   bool m_showPolicy = false;                                 // mitcad#4042
   bool m_fadeHidden = false;                                 // mitcad#4126
+  ColorRole m_hiddenName = ColorRole::TextHidden;            // mitcad#4676
   QPersistentModelIndex m_sketchHover;
   int m_sketchHoverAt = -1;
   std::function<void(const QModelIndex&)> m_nameFormula; // mitcad#3861
@@ -1887,8 +1934,10 @@ public:
         m_delegate(chromeStyle() == ChromeStyle::Floating ? static_cast<BrowserDelegate*>(new SidebarDelegate(this))
                                                           : static_cast<BrowserDelegate*>(new PanelDelegate(this))) {
     setItemDelegate(m_delegate);
-    // A hidden row's icon faded (mitcad#4126).
+    // A hidden row's icon faded (mitcad#4126), and in the Docked layout its
+    // name in the darker (lighter) grey of the solid panel (mitcad#4676).
     m_delegate->setFadeHidden(true);
+    m_delegate->setHiddenNameRole(browserHiddenNameRole());
     if (chromeStyle() == ChromeStyle::Floating) {
       m_sidebar = static_cast<SidebarDelegate*>(m_delegate);
     }
@@ -1989,6 +2038,9 @@ public:
     const bool selected = shownSelected(index);
     return m_delegate->activeTintOf(index, selected);
   }
+  // The role a hidden row's name is drawn in (mitcad#4676), for the panel's
+  // log.
+  ColorRole hiddenNameRole() const { return m_delegate->hiddenNameRole(); }
 
   // The row whose Browser menu is open (mitcad#3262, BrowserPanel::setMenuRow),
   // none for nullptr: painted as a selected row, without being selected.
@@ -5864,9 +5916,11 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     item->setData(kName, kRadioRole, snapshot.activeComponent == occurrence.component);
     markLinkedControl(item, occurrence.component); // mitcad#3617
     markPolicy(item, def);                         // mitcad#4042
-    // A configurable component's gear (mitcad#2778): on the rows whose
-    // menu offers Edit Options… (a library part, a linked design).
-    if (def != nullptr && (def->library || def->linked)) {
+    // A configurable component's gear (mitcad#2778): only on a component
+    // with options to change (mitcad#2865, the same test its Edit Options
+    // card's fields are made by); the other rows keep Edit Options… in
+    // their menu, with no gear and no space kept for one.
+    if (def != nullptr && def->hasOptions) {
       item->setData(kName, kOptionsRole, true);
     }
     // Shown when a condition holds (mitcad#809).
@@ -7025,7 +7079,12 @@ void BrowserPanel::logRowColours() {
     if (rows.isEmpty()) {
       continue;
     }
-    groups << QStringLiteral("%1 %2: %3").arg(QLatin1String(word), nameColor(role, m_tree).name(), listed(rows));
+    // A hidden row's name in the grey of the layout (mitcad#4676): the
+    // Docked rows' TextHiddenDocked (an active component's tinted header
+    // and a selected row on the selection's band keep TextHidden,
+    // BrowserDelegate::shownNameRole, mitcad#4723).
+    const ColorRole drawn = role == ColorRole::TextHidden ? m_tree->hiddenNameRole() : role;
+    groups << QStringLiteral("%1 %2: %3").arg(QLatin1String(word), nameColor(drawn, m_tree).name(), listed(rows));
   }
   // A value that is none of these (mitcad#1143: another role's data under
   // kTextRole once painted a transparent row's name red): "unknown <n>".

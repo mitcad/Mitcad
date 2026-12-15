@@ -67,6 +67,10 @@ bool shownAndOn(const QDockWidget* dock) {
 }
 
 void systemHiddenTests() {
+  // The system's minimizing here comes a while after MitCad's show; one
+  // right after a show is undone (floating_panel_minimized_after_show.cpp,
+  // mitcad#4889).
+  const int afterShow = FloatingPanelWindow::setMinimizedAfterShowWindow(0);
   QMainWindow window;
   window.resize(900, 600);
   window.setCentralWidget(new QLabel(QStringLiteral("view")));
@@ -163,6 +167,7 @@ void systemHiddenTests() {
   settle();
   CHECK(!FloatingPanelWindow::hiddenBySystem(dock));
   CHECK(!FloatingPanelWindow::showAgain(dock));
+  FloatingPanelWindow::setMinimizedAfterShowWindow(afterShow);
 }
 
 } // namespace

@@ -5,6 +5,7 @@
 #include "WindowManager.hpp"
 #include "framework/DesignSwitch.hpp"
 #include "framework/DesignTags.hpp"
+#include "framework/Diagnostics.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/DisplayPlatform.hpp"
 #include "framework/FitToScreen.hpp"
@@ -32,12 +33,14 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QKeyEvent>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
+#include <QPlainTextEdit>
 #include <QPointF>
 #include <QPointer>
 #include <QSettings>
@@ -45,14 +48,81 @@
 #include <QStyle>
 #include <QStyleOptionTab>
 #include <QTabBar>
+#include <QTextCursor>
 #include <QTimer>
 #include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWindow>
 #include <algorithm>
 #include <memory>
 
 namespace mitcad {
+namespace {
+// A text field's text, caret and selection as they were before the shown
+// design changed (mitcad#4641; keptFieldText, restoreFieldText).
+struct KeptFieldText {
+  QPointer<QWidget> field;
+  QString text;
+  int anchor = -1;
+  int caret = -1;
+};
+
+// The field with the keyboard as it is now: a line edit or a text box of
+// several lines (the chat panel's message field); none for other widgets.
+KeptFieldText keptFieldText() {
+  KeptFieldText kept;
+  QWidget* focus = QApplication::focusWidget();
+  if (auto* edit = qobject_cast<QLineEdit*>(focus)) {
+    kept.field = edit;
+    kept.text = edit->text();
+    kept.caret = edit->cursorPosition();
+    kept.anchor = !edit->hasSelectedText()                  ? kept.caret
+                  : edit->selectionStart() == kept.caret ? edit->selectionEnd()
+                                                         : edit->selectionStart();
+  } else if (auto* lines = qobject_cast<QPlainTextEdit*>(focus)) {
+    kept.field = lines;
+    kept.text = lines->toPlainText();
+    kept.caret = lines->textCursor().position();
+    kept.anchor = lines->textCursor().anchor();
+  }
+  return kept;
+}
+
+// The field's caret and selection back where showing another design took
+// the keyboard from it: its design hidden, Qt moves the keyboard on, and a
+// line edit then drops its selection (QLineEdit::focusOutEvent) and a
+// command's value field goes to its start (leaveValueField). They stay as
+// when only the window loses the keyboard, so that the design shown again
+// has the field as it was, whether by Next Design's key or by its tab.
+// Not for a field that kept the keyboard, nor one whose text changed.
+void restoreFieldText(const KeptFieldText& kept) {
+  QWidget* field = kept.field.data();
+  if (field == nullptr || field->hasFocus()) return;
+  if (auto* edit = qobject_cast<QLineEdit*>(field)) {
+    if (edit->text() != kept.text) return;
+    const int caret = edit->cursorPosition();
+    const int anchor = !edit->hasSelectedText()             ? caret
+                       : edit->selectionStart() == caret ? edit->selectionEnd()
+                                                         : edit->selectionStart();
+    if (caret == kept.caret && anchor == kept.anchor) return;
+    if (kept.anchor == kept.caret) {
+      edit->deselect();
+      edit->setCursorPosition(kept.caret);
+    } else {
+      edit->setSelection(kept.anchor, kept.caret - kept.anchor);
+    }
+  } else if (auto* lines = qobject_cast<QPlainTextEdit*>(field)) {
+    if (lines->toPlainText() != kept.text) return;
+    QTextCursor cursor = lines->textCursor();
+    if (cursor.position() == kept.caret && cursor.anchor() == kept.anchor) return;
+    cursor.setPosition(kept.anchor);
+    cursor.setPosition(kept.caret, QTextCursor::KeepAnchor);
+    lines->setTextCursor(cursor);
+  }
+}
+} // namespace
+
 namespace {
 constexpr char kDocumentMime[] = "application/x-mitcad-document-window";
 
@@ -586,8 +656,12 @@ DocumentFrame::DocumentFrame(WindowManager& manager)
   // Within the screen at a larger Interface size (mitcad#1495).
   resize(startWindowSize());
   connect(m_tabs.data(), &QTabBar::currentChanged, this, [this](int index) {
+    // A field of the design that goes keeps its text, caret and selection
+    // (mitcad#4641), for its tab, Next Design, the lists and the menus alike.
+    const KeptFieldText kept = keptFieldText();
     m_stack->setCurrentIndex(index);
     updateActiveDocument();
+    restoreFieldText(kept);
     logShownTab();
   });
   // A click on a design's tab leaves that design's Start page: in
@@ -650,6 +724,27 @@ DocumentFrame::DocumentFrame(WindowManager& manager)
   });
   connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
     if (state != Qt::ApplicationActive && m_switching) endSwitch(false);
+  });
+  // While the switch's list is shown, a popup, Qt leaves the widgets'
+  // active window as it was and focusChanged does not come: another MitCad
+  // window that takes the keyboard then is seen by its system window
+  // (mitcad#4641). This frame, its cards and the list keep the switch.
+  connect(qApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow* focus) {
+    if (!m_switching || focus == nullptr) return;
+    QWindow* top = focus;
+    while (top->parent() != nullptr) top = top->parent();
+    QWidget* activated = nullptr;
+    for (QWidget* candidate : QApplication::topLevelWidgets()) {
+      if (candidate->windowHandle() == top) {
+        activated = candidate;
+        break;
+      }
+    }
+    if (activated == nullptr || activated == this || activated == m_switchList.data() ||
+        GlassCard::keyboardHost(activated) == this) {
+      return;
+    }
+    endSwitch(false);
   });
 }
 
@@ -855,6 +950,9 @@ QString tabTitleOf(const MainWindow* document) {
 void DocumentFrame::updateDocument(MainWindow* document) {
   const int index = m_stack->indexOf(document);
   if (index < 0) return;
+  // Timed (mitcad#4899): the design's modified mark comes here, inside its
+  // "Timing title" line; the window's title has a line of its own below.
+  ScopedTiming timing("frame tab");
   const QString path = document->documentFilePath();
   QString title = tabTitleOf(document);
   if (document->isWindowModified()) title += QStringLiteral(" •");
@@ -865,6 +963,7 @@ void DocumentFrame::updateDocument(MainWindow* document) {
   const QColor dot = document->designDotColor(m_tabs->palette());
   m_tabs->setTabIcon(index, dot.isValid() ? QIcon(designDotPixmap(dot, uiIconSize(12), devicePixelRatioF())) : QIcon());
   logTabColors();
+  timing.finish();
   if (document == activeDocument()) {
     followDocumentTitle(document);
   }
@@ -872,9 +971,20 @@ void DocumentFrame::updateDocument(MainWindow* document) {
 void DocumentFrame::followDocumentTitle(MainWindow* document) {
   // Only what changed goes to the window system: Qt passes the title to the
   // platform window again at every setWindowModified() call, which cost up
-  // to 50 ms on a native Wayland session (mitcad#4322).
-  if (windowTitle() != document->windowTitle()) setWindowTitle(document->windowTitle());
-  if (isWindowModified() != document->isWindowModified()) setWindowModified(document->isWindowModified());
+  // to 50 ms on a native Wayland session (mitcad#4322). Timed with what
+  // went there (mitcad#4899): the part of the modified mark that the
+  // window system takes.
+  ScopedTiming timing("frame title");
+  QStringList changed;
+  if (windowTitle() != document->windowTitle()) {
+    setWindowTitle(document->windowTitle());
+    changed << QStringLiteral("title");
+  }
+  if (isWindowModified() != document->isWindowModified()) {
+    setWindowModified(document->isWindowModified());
+    changed << QStringLiteral("modified mark");
+  }
+  timing.setDetail(changed.isEmpty() ? QStringLiteral("unchanged") : changed.join(QStringLiteral(", ")));
 }
 void DocumentFrame::updateActiveDocument() {
   MainWindow* document = activeDocument();

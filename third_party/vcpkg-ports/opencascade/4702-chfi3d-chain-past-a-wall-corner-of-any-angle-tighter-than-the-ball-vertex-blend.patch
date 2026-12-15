@@ -1,0 +1,256 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a chain rounded past a wall's convex corner of any angle that is
+rounded with less than the radius, closed by the vertex blend whose arc
+spans the corner's angle (mitcad#4702, after mitcad#343 and mitcad#4650).
+
+The case: a cross rib whose arms are 5 wide, each arm's outer end a
+vertical face, a 45 degree step and a side leaning 10 degrees, then the
+top; the corner between the end face and the step rounded with 0.5, the
+one between the side and the top with 1. The rib's wall edges along that
+outline rounded with 2.5 (half the arm's width) in chains, the two chains
+of an arm meeting along its middle (port patch 4650). At those two
+corners no ball of the radius rolls round the rounding K (its centre
+would have to turn back about K's axis); port patch 0970 closes such a
+corner with the ball C that touches U (the wall the chain runs along) and
+both walls beside K, and the vertex blend V = C + sin t A(u) + cos t R n
+(A(u) K's section in the plane of C parallel to U, n U's normal), but only
+where one wall is square to the other's line (a right-angled corner).
+Here neither is: the chain was walked over K, its contact folding back,
+and the folded piece filled between its neighbours (port patch 2228), a
+surface up to 0.041 mm off the bodies stored in the file. The file's
+faces there are V for these angles too: its corner faces lie within
+0.0014 mm (at the 45 degree corners) and 0.006 mm (at the 80 degree ones)
+of the family of ellipses C + cos v (Q - C) + sin v (D - C), Q on K's
+section, D C's contact on U, the rest the cubic approximation the file
+keeps.
+
+- ChFi3d_TightArc: also an arc between two planes that are both square to
+  U and neither square to the other's line (Angled): a corner of any
+  convex angle between them; no torus (that is for a wall leaning over U).
+- ChFi3d_Builder::PerformTightCorners, for such a corner: the corner lies
+  ahead along both lines (Lo's direction towards it eo has a part along
+  Wp's normal np, Lp's ep along Wo's normal no) instead of Lo along np;
+  K's axis through O = C + rho (np + no) / (1 + np.no) (rho = R - rk), rk
+  inside both walls in C's plane; Q = O + rk np on Wp's edge with K, M =
+  O + rk no on Wo's (which are K1 and F); V's arc A(u) from np to no, a
+  rational quadratic arc whose middle pole is where the tangents at its
+  ends cross and whose weight is the cosine of half its angle (the
+  weights of V the arc's times those of the quarter from D, which kept
+  the square corner's sqrt(1/2) both ways); the side of the ellipse D-M
+  that O's blend keeps is seen along eo (np where the corner is square).
+  A square corner is computed as before.
+- Compute, the rides of two open stripes whose contacts are one line (port
+  patch 4650): also a pair that has only strips between their edges, on
+  each of which their SurfData run against each other, both stripes
+  ending at both ends where their chains were split at such corners. Two
+  chains rounding an arm whole run along it in opposite directions; split
+  at the arm's corners, the middle runs (step, a concave rounding, a
+  leaning side) became a pair of their own, which the search for rides
+  before 4650's leaves where the two run against each other, and 4650's
+  took only a pair with a piece or a rim: the faces stayed whole, the
+  body not valid.
+
+In the OCCT lab, on the import's replay of the design's body before the
+rounding (case 4650-cross-rib-arm-full-rounds): one chain, an arm's two
+chains and all four valid, removing 83.9527, 167.9054 and 335.8108 mm3
+(the file's state 335.7917; with the filled corners 84.1222, 168.2444 and
+336.4887); each of the 16 corners a vertex blend within 0.0056 mm (80
+degrees) and 0.0007 mm (45 degrees) of the file's corner faces both ways
+(the filled ones up to 0.041 mm). Without the rides of the strips only, an
+arm's two chains and all four were not valid (the step and the leaning
+side left whole). The import of the design then has every item
+parametric and the replay's final body the file's (100 faces, its volume
+4e-6 off). Of the lab's shared set (320 cases) only the two cases of
+these designs (4650-cross-rib-arm-full-rounds and the new
+4702-arm-bevelled-ends-vertex-blend) differ, and three whose runs vary
+from run to run or were cut short on the side without the patch (3638,
+4644, 3972); OCCT's blend and chamfer groups are the same with and
+without the patch (670 alike, 37 failing both ways, 47 skipped).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 4702.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 90c7bb28..f1329ddb 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -10732,7 +10732,8 @@ void ChFi3d_Builder::Compute()
+         // 3 a rim (every SurfData of both on F on the line, F going on).
+         NCollection_Sequence<TopoDS_Shape> aFaces;
+         NCollection_Sequence<int>          aKinds;
+-        bool                               aPieceOrRim = false;
++        bool                               aPieceOrRim    = false;
++        bool                               aAgainstStrips = true;
+         for (int i = 1; i <= A->SetOfSurfData()->Length(); i++)
+         {
+           for (int ka = 1; ka <= 2; ka++)
+@@ -10803,14 +10804,32 @@ void ChFi3d_Builder::Compute()
+             {
+               continue;
+             }
++            // (A strip whose two SurfData run against each other, B's start
++            // at A's end: the search above takes no such strip.)
++            aAgainstStrips = aAgainstStrips && aKind == 2
++                             && aSBs(1)->Vertex(true, aOnBs(1)).Point().Distance(
++                                  aSAs(1)->Vertex(false, aOnAs(1)).Point())
++                                  <= aTolPiece
++                             && aSBs(1)->Vertex(false, aOnBs(1)).Point().Distance(
++                                  aSAs(1)->Vertex(true, aOnAs(1)).Point())
++                                  <= aTolPiece;
+             aFaces.Append(aF);
+             aKinds.Append(aKind);
+             aPieceOrRim = aPieceOrRim || aKind != 2;
+           }
+         }
+         // (Only a pair whose roundings meet on a line along faces that go
+-        // on past it: strips alone are the search's above.)
+-        if (aFaces.IsEmpty() || !(aPieceOrRim || hasRide(A, B, TopoDS_Shape()) != 0))
++        // on past it: strips alone are the search's above. Or, mitcad#4702,
++        // a pair of strips only that run against each other, each stripe
++        // ending at both ends where its chain was split at a corner tighter
++        // than the ball (PerformTightCorners closes them): the middle runs
++        // of two chains rounding a rib's arm whole, split at the arm's
++        // corners, which the search above leaves.)
++        const auto splitBothEnds = [](const occ::handle<ChFiDS_Stripe>& S) {
++          return S->Spine()->FirstStatus() == ChFiDS_Tangent && S->Spine()->LastStatus() == ChFiDS_Tangent;
++        };
++        aAgainstStrips = aAgainstStrips && !aFaces.IsEmpty() && splitBothEnds(A) && splitBothEnds(B);
++        if (aFaces.IsEmpty() || !(aPieceOrRim || aAgainstStrips || hasRide(A, B, TopoDS_Shape()) != 0))
+         {
+           continue;
+         }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 3d55e341..c8b9a443 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -6536,7 +6536,9 @@ namespace
+ //! the plane square to the other line and the cylinder CylO coaxial with
+ //! K, the other wall, its outward normal at its line on U in na or nb.
+ //! Obtuse: the other wall's edge with U is obtuse (its outward normal
+-//! there turns towards U's).
++//! there turns towards U's). Angled (mitcad#4702): neither plane square
++//! to the other's line, both square to U (a corner of any angle; ASquare
++//! then names Wa the wall Wp).
+ struct ChFi3d_TightArcData
+ {
+   TopoDS_Face U, K, Wa, Wb;
+@@ -6548,6 +6550,7 @@ struct ChFi3d_TightArcData
+   double      RK      = 0.;
+   gp_Cylinder CylO;
+   bool        Obtuse = false;
++  bool        Angled = false;
+ };
+ } // namespace
+ 
+@@ -6786,11 +6789,16 @@ static bool ChFi3d_TightArc(const TopoDS_Edge&   Ek,
+     }
+     const bool aSq = std::abs(std::abs(D.na.Dot(Lb.Direction())) - 1.) <= angTol;
+     const bool bSq = std::abs(std::abs(D.nb.Dot(La.Direction())) - 1.) <= angTol;
+-    if (!aSq && !bSq)
++    // (Or neither wall square to the other's line, both square to U: a
++    // corner of any angle between them, whose vertex blend's arc spans that
++    // angle; no torus, mitcad#4702.)
++    D.Angled = !aSq && !bSq && std::abs(D.na.Dot(D.n)) <= angTol && std::abs(D.nb.Dot(D.n)) <= angTol
++               && D.na.Angle(D.nb) > 1.e-3 && D.na.Angle(D.nb) < M_PI - 1.e-3;
++    if (!aSq && !bSq && !D.Angled)
+     {
+       return false;
+     }
+-    D.ASquare = aSq;
++    D.ASquare = aSq || D.Angled;
+     // (The other wall square to U or leaning over it, its edge with U
+     // acute: the vertex blend and the torus; an obtuse one: the corner's
+     // own ball rolled on, PerformTightObtuseCorner.)
+@@ -7531,21 +7539,33 @@ bool ChFi3d_Builder::PerformTightCorners()
+       {
+         eo.Reverse();
+       }
+-      if (eo.Dot(np) < 1. - 1.e-6 || std::abs(ep.Dot(np)) > 1.e-6 || std::abs(e0.Dot(np)) > 1.e-6
+-          || std::abs(ep.Dot(n)) > 1.e-6)
++      // (A corner of any angle between walls both square to U, mitcad#4702:
++      // the corner lies ahead along both lines, Lo square to Wp only where
++      // the corner is; no torus, V's arc from Wp's normal to Wo's.)
++      const bool aAngled = D.Angled && !D.KTorus;
++      if (aAngled ? (eo.Dot(np) < 1.e-6 || ep.Dot(no) < 1.e-6 || std::abs(ep.Dot(np)) > 1.e-6
++                     || std::abs(ep.Dot(n)) > 1.e-6 || std::abs(no.Dot(n)) > 1.e-6)
++                  : (eo.Dot(np) < 1. - 1.e-6 || std::abs(ep.Dot(np)) > 1.e-6 || std::abs(e0.Dot(np)) > 1.e-6
++                     || std::abs(ep.Dot(n)) > 1.e-6))
+       {
+         return false;
+       }
+-      const double phi   = e0.Angle(ep);
++      const double phi   = aAngled ? 0. : e0.Angle(ep);
+       const bool   aTorus = phi > 1.e-7;
+       if (phi > 0.25 * M_PI)
+       {
+         return false;
+       }
+       const gp_Pnt OT(C.XYZ() + rho * np.XYZ());
++      // The arc's last direction (ep where the corner is square) and the
++      // cosine of its angle; the arc's centre PO, rk inside Wp and Wo.
++      const gp_Dir aEnd = aAngled ? no : ep;
++      const double aCos = aAngled ? np.Dot(aEnd) : 0.;
++      const gp_Pnt PO(aAngled ? gp_Pnt(C.XYZ() + (rho / (1. + aCos)) * (np.XYZ() + aEnd.XYZ()))
++                              : gp_Pnt(OT.XYZ() + rho * ep.XYZ()));
+       // (K's axis, or a torus K's tube circle, through the start of T's
+       // spine circle.)
+-      if (!D.KTorus && gp_Lin(D.Axis).Distance(gp_Pnt(OT.XYZ() + rho * e0.XYZ())) > tol)
++      if (!D.KTorus && gp_Lin(D.Axis).Distance(aAngled ? PO : gp_Pnt(OT.XYZ() + rho * e0.XYZ())) > tol)
+       {
+         return false;
+       }
+@@ -7560,11 +7580,10 @@ bool ChFi3d_Builder::PerformTightCorners()
+         }
+       }
+       const gp_Pnt PD(C.XYZ() + R * n.XYZ());
+-      const gp_Pnt PQ(OT.XYZ() + rho * ep.XYZ() + rk * np.XYZ());
+-      const gp_Pnt PM(OT.XYZ() + R * ep.XYZ());
+-      const gp_Pnt PF(OT.XYZ() + R * e0.XYZ());
+-      const gp_Pnt PK1(OT.XYZ() + rho * e0.XYZ() + rk * np.XYZ());
+-      const gp_Pnt PO(OT.XYZ() + rho * ep.XYZ());
++      const gp_Pnt PQ(PO.XYZ() + rk * np.XYZ());
++      const gp_Pnt PM(PO.XYZ() + rk * aEnd.XYZ());
++      const gp_Pnt PF(aAngled ? PM : gp_Pnt(OT.XYZ() + R * e0.XYZ()));
++      const gp_Pnt PK1(aAngled ? PQ : gp_Pnt(OT.XYZ() + rho * e0.XYZ() + rk * np.XYZ()));
+ 
+       // The stripes' contacts: D on both U contacts, Q on P's Wp contact, F
+       // on O's Wo contact, each within its range.
+@@ -7653,10 +7672,16 @@ bool ChFi3d_Builder::PerformTightCorners()
+       // to the arc), exact as a rational biquadratic patch.
+       occ::handle<Geom_BSplineSurface> aV;
+       {
++        // (The arc from np to aEnd: its middle pole where the tangents at its
++        // ends cross, its weight the cosine of half its angle; a quarter
++        // where the corner is square, mitcad#4702.)
+         const double                   h = std::sqrt(0.5);
+         const gp_XYZ                   oc = PO.XYZ() - C.XYZ();
+-        const gp_XYZ                   a[3] = {oc + rk * np.XYZ(), oc + rk * (np.XYZ() + ep.XYZ()), oc + rk * ep.XYZ()};
+-        const double                   wa[3] = {1., h, 1.};
++        const gp_XYZ                   a[3] = {oc + rk * np.XYZ(),
++                                               oc + (rk / (1. + aCos)) * (np.XYZ() + aEnd.XYZ()),
++                                               oc + rk * aEnd.XYZ()};
++        const double                   wa[3] = {1., std::sqrt(0.5 * (1. + aCos)), 1.};
++        const double                   wt[3] = {1., h, 1.};
+         const double                   sj[3] = {0., 1., 1.}, cj[3] = {1., 1., 0.};
+         NCollection_Array2<gp_Pnt>     aPoles(1, 3, 1, 3);
+         NCollection_Array2<double>     aWeights(1, 3, 1, 3);
+@@ -7665,7 +7690,7 @@ bool ChFi3d_Builder::PerformTightCorners()
+           for (int j = 0; j < 3; j++)
+           {
+             aPoles(i + 1, j + 1) = gp_Pnt(C.XYZ() + sj[j] * a[i] + cj[j] * R * n.XYZ());
+-            aWeights(i + 1, j + 1) = wa[i] * wa[j];
++            aWeights(i + 1, j + 1) = wa[i] * wt[j];
+           }
+         }
+         NCollection_Array1<double> aKnots(1, 2);
+@@ -7884,7 +7909,7 @@ bool ChFi3d_Builder::PerformTightCorners()
+       {
+         ChFiDS_FaceInterference& FI = sV->ChangeInterference(2);
+         FI.SetInterference(Ie3,
+-                           ChFi3d_KeptSideOn(ce3, 0.5, pOe3, SfO, gp_Pnt(ce3->Value(0.5).XYZ() + eps * np.XYZ())),
++                           ChFi3d_KeptSideOn(ce3, 0.5, pOe3, SfO, gp_Pnt(ce3->Value(0.5).XYZ() + eps * eo.XYZ())),
+                            pOe3,
+                            pVe3);
+         FI.SetFirstParameter(0.);

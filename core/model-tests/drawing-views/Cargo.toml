@@ -16,5 +16,8 @@ mitcad-model = { workspace = true, features = ["testing"] }
 mitcad-model-api = { path = "../../model-api" }
 mitcad-model-drawing = { path = "../../model-drawing" }
 serde_json.workspace = true
+# The weld symbols' DXF and DWG exports read back (mitcad#4785).
+mitcad-dwg = { path = "../../dwg", default-features = false }
+mitcad-dxf = { path = "../../dxf" }
 # The api's commands for the mock kernel, compiled there once (mitcad#2867).
 mitcad-model-tests-support = { path = "../support" }

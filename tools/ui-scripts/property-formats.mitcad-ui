@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Number formats of property values (mitcad#4791), the input script of
+# tools/ui-property-formats-test.sh, on tools/ui-scripts/property-formats.json
+# (a steel plate in the root, whose stored Mass is 1234.5 kg and Gauge
+# 12.46 mm):
+#   1. Property Sets (nothing selected: the root's) shows the design's
+#      Decimals (Automatic) and Thousands separator (off), the values as
+#      before.
+#   2. Decimals 3 there: the mass reads 1234.500 kg; Thousands separator
+#      on: 1,234.500 kg.
+#   3. The Gauge row's Decimals… (its right-click menu): 1 of its own, the
+#      row reads 12.5 mm; F2 edits the mass as its value, 1234.5 kg.
+#   4. Physical Properties shows the same Decimals and Thousands separator;
+#      Decimals 2 and the separator off there show in Property Sets again.
+wait-idle
+window-resize 1280 860
+focus-main
+expect-model-bodies 1 25000
+
+# 1. Property Sets of the root: the design's formats, the values as before.
+mark
+command view.property_sets
+wait-log '^Property sets format: decimals Automatic, thousands separator off$' 30
+wait-log '^Property sets row: component Physical/Mass = 1234[.]5 kg [(]user[)]$' 30
+wait-log '^Property sets row: component Sizes/Gauge = 12[.]46 mm [(]user[)]$' 30
+focus-dialog '^Property Sets$'
+
+# 2. The design's Decimals and Thousands separator, chosen in Property Sets.
+mark
+invoke-widget propertySetsDecimals setCurrentText '3'
+wait-log '^Property sets decimals: 3$' 30
+wait-log '^Property sets row: component Physical/Mass = 1234[.]500 kg [(]user[)]$' 30
+wait-log '^Property sets row: component Sizes/Gauge = 12[.]46 mm [(]user[)]$' 30
+mark
+invoke-widget propertySetsThousands click
+wait-log '^Property sets thousands separator: on$' 30
+wait-log '^Property sets format: decimals 3, thousands separator on$' 30
+wait-log '^Property sets row: component Physical/Mass = 1,234[.]500 kg [(]user[)]$' 30
+
+# 3. The Gauge's own decimals from its row's menu.
+mark
+dialog-context-menu-logged '^Property sets component Sizes/Gauge value at ' 'Decimals…'
+wait-log '^Property decimals dialog opened for component Sizes/Gauge$' 30
+focus-dialog '^Decimals of Gauge$'
+invoke-widget propertyDecimalsChoice setCurrentText '1'
+button '.*' propertyDecimalsOk
+wait-log '^Property component Sizes/Gauge decimals: 1$' 30
+wait-log '^Property sets row: component Sizes/Gauge = 12[.]5 mm [(]user[)] decimals 1$' 30
+focus-dialog '^Property Sets$'
+# The mass edited as its value, ungrouped; Escape leaves it.
+mark
+dialog-dblclick-logged '^Property sets component Physical/Mass value at '
+wait-log '^Property sets editing as its value: 1234[.]5 kg$' 30
+key Escape
+key Escape
+expect-dialog-gone '^Property Sets$'
+focus-main
+
+# 4. Physical Properties shows the same, and changes them for Property Sets.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+expect-selection 1 0
+mark
+command inspect.properties
+wait-log '^Properties decimals: 3$' 30
+wait-log '^Properties thousands separator: on$' 30
+focus-dialog '^Properties$'
+mark
+invoke-widget propertiesDecimals setCurrentText '2'
+wait-log '^Properties decimals: 2$' 30
+invoke-widget propertiesThousands click
+wait-log '^Properties thousands separator: off$' 30
+key Escape
+expect-dialog-gone '^Properties$'
+focus-main
+key Escape
+mark
+command view.property_sets
+wait-log '^Property sets format: decimals 2, thousands separator off$' 30
+wait-log '^Property sets row: component Physical/Mass = 1234[.]50 kg [(]user[)]$' 30
+wait-log '^Property sets row: component Sizes/Gauge = 12[.]5 mm [(]user[)] decimals 1$' 30
+focus-dialog '^Property Sets$'
+key Escape
+expect-dialog-gone '^Property Sets$'
+focus-main
+expect-never 'Recompute failed'

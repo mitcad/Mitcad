@@ -222,3 +222,24 @@ mod sketch_place_4478_tests;
 // Each body's kind in the `bodies` query, for the Browser's icon of a
 // solid, surface or mesh body (mitcad#4534).
 mod body_kinds_4534_tests;
+
+// Where Point Along Path's point stands on its path, for its Distance
+// arrow and end markers; other points report none (mitcad#4639).
+mod point_along_path_handle_4639_tests;
+
+// A construction plane's or axis's display size given with its add or
+// edit, its preview, and Keep Screen Size (mitcad#4634).
+mod datum_size_panel_4634_tests;
+
+// The revision of the state Redo brings back, which Cancel Sketch's Redo
+// button checks (mitcad#4622).
+mod redo_revision_4622_tests;
+
+// Move to User Parameters of any model parameter, a feature's or a sketch
+// dimension's (mitcad#4788).
+mod move_to_user_parameters_4788_tests;
+
+// Mirror, Rectangular Pattern and Circular Pattern of a 3D sketch: copies
+// bound to their originals, on a tilted frame, saved, undone, converted
+// (mitcad#4707).
+mod sketch3d_pattern_4707_tests;

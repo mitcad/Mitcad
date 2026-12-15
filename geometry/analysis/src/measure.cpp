@@ -15,12 +15,14 @@
 #include <BRepGProp.hxx>
 #include <BRepGProp_Face.hxx>
 #include <BRepTools.hxx>
+#include <BRepTools_WireExplorer.hxx>
 #include <BRep_CurveRepresentation.hxx>
 #include <BRep_GCurve.hxx>
 #include <BRep_TEdge.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2d_BSplineCurve.hxx>
+#include <Geom2d_Curve.hxx>
 #include <Geom2d_OffsetCurve.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
 #include <GeomLib_IsPlanarSurface.hxx>
@@ -36,6 +38,7 @@
 #include <NCollection_IndexedMap.hxx>
 #include <Precision.hxx>
 #include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
@@ -49,6 +52,7 @@
 #include <gp_Pln.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Sphere.hxx>
+#include <gp_XY.hxx>
 #include <string>
 
 #include "convert.hpp"
@@ -529,6 +533,197 @@ bool planar_face(const TopoDS_Face& face) {
   }
 }
 
+using EdgeSet = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
+
+// An edge that bounds nothing on the face, as boundary_length leaves it
+// out: a seam (where a closed surface meets itself, in the face's wire
+// once each way) or a degenerated edge (a pole, a cone's apex).
+bool bounds_nothing(const TopoDS_Edge& edge, const TopoDS_Face& face) {
+  return BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, face);
+}
+
+// A curved face's boundary as closed loops (mitcad#4688): each wire's edges
+// in the order the face runs them, cut where an edge bounds nothing (a seam
+// through a hole puts the hole's halves into the wire of the band's rims),
+// the pieces joined end to start again into loops. None when the wires do
+// not close into loops so (an edge inside the face, a broken wire).
+std::optional<std::vector<std::vector<TopoDS_Edge>>> boundary_loops(const TopoDS_Face& face) {
+  struct Piece {
+    std::vector<TopoDS_Edge> edges;
+    TopoDS_Vertex first;
+    TopoDS_Vertex last;
+  };
+  std::vector<Piece> pieces;
+  for (TopExp_Explorer wires(face, TopAbs_WIRE); wires.More(); wires.Next()) {
+    std::vector<TopoDS_Edge> run;
+    for (BRepTools_WireExplorer it(TopoDS::Wire(wires.Current()), face); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = it.Current();
+      if (edge.Orientation() != TopAbs_FORWARD && edge.Orientation() != TopAbs_REVERSED) {
+        return std::nullopt; // an edge inside the face bounds neither side
+      }
+      run.push_back(edge);
+    }
+    // Start after an edge that bounds nothing, so that no piece is cut in
+    // two where the wire happens to begin.
+    std::size_t start = 0;
+    for (std::size_t i = 0; i < run.size(); ++i) {
+      if (bounds_nothing(run[i], face)) {
+        start = i + 1;
+        break;
+      }
+    }
+    Piece piece;
+    const auto end_piece = [&] {
+      if (!piece.edges.empty()) {
+        piece.first = TopExp::FirstVertex(piece.edges.front(), true);
+        piece.last = TopExp::LastVertex(piece.edges.back(), true);
+        pieces.push_back(piece);
+        piece = Piece();
+      }
+    };
+    for (std::size_t k = 0; k < run.size(); ++k) {
+      const TopoDS_Edge& edge = run[(start + k) % run.size()];
+      if (bounds_nothing(edge, face)) {
+        end_piece();
+      } else {
+        piece.edges.push_back(edge);
+      }
+    }
+    end_piece();
+  }
+  std::vector<std::vector<TopoDS_Edge>> loops;
+  std::vector<bool> used(pieces.size(), false);
+  for (std::size_t i = 0; i < pieces.size(); ++i) {
+    if (used[i]) {
+      continue;
+    }
+    used[i] = true;
+    std::vector<TopoDS_Edge> loop = pieces[i].edges;
+    TopoDS_Vertex end = pieces[i].last;
+    while (!end.IsSame(pieces[i].first)) {
+      std::size_t next = pieces.size();
+      for (std::size_t j = 0; j < pieces.size(); ++j) {
+        if (!used[j] && pieces[j].first.IsSame(end)) {
+          next = j;
+          break;
+        }
+      }
+      if (next == pieces.size()) {
+        return std::nullopt;
+      }
+      used[next] = true;
+      loop.insert(loop.end(), pieces[next].edges.begin(), pieces[next].edges.end());
+      end = pieces[next].last;
+    }
+    loops.push_back(std::move(loop));
+  }
+  return loops;
+}
+
+// The period of one parameter of a face's surface for unrolling its loops:
+// the period of a periodic surface, the parameter's range where a surface
+// closes on itself without being periodic (a closed spline), else zero.
+double unroll_period(bool periodic, double period, bool closed, double first, double last) {
+  if (periodic) {
+    return period;
+  }
+  if (closed && !Precision::IsInfinite(first) && !Precision::IsInfinite(last)) {
+    return last - first;
+  }
+  return 0.0;
+}
+
+// Whether a loop of a curved face's boundary (boundary_loops) is part of
+// its outline (mitcad#4688). The loop is followed in the surface's
+// parameters, each edge's piece moved by whole periods to go on where the
+// one before it ended. A loop that ends whole periods from where it began
+// runs round the surface (a band's rim, a ring round a pole): it goes
+// through, the outline. A loop that closes on itself there is the outline
+// when the face lies inside it (it runs anticlockwise, the face on its
+// left, as the face's own orientation runs its wires) and a cutout's rim
+// when the face lies outside it. None without the edge's curve on the face.
+std::optional<bool> outline_loop(const std::vector<TopoDS_Edge>& loop, const TopoDS_Face& face, double u_period,
+                                 double v_period) {
+  constexpr int kSamples = 32;
+  std::vector<gp_XY> points;
+  points.reserve(loop.size() * (kSamples + 1));
+  for (const TopoDS_Edge& edge : loop) {
+    double first = 0.0;
+    double last = 0.0;
+    const Handle(Geom2d_Curve) curve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+    if (curve.IsNull() || Precision::IsInfinite(first) || Precision::IsInfinite(last)) {
+      return std::nullopt;
+    }
+    const bool reversed = edge.Orientation() == TopAbs_REVERSED;
+    gp_XY shift(0.0, 0.0);
+    for (int k = 0; k <= kSamples; ++k) {
+      const double s = static_cast<double>(k) / kSamples;
+      const double t = reversed ? last - s * (last - first) : first + s * (last - first);
+      const gp_XY p = curve->Value(t).XY();
+      if (k == 0 && !points.empty()) {
+        const gp_XY gap = points.back() - p;
+        if (u_period > 0.0) {
+          shift.SetX(u_period * std::round(gap.X() / u_period));
+        }
+        if (v_period > 0.0) {
+          shift.SetY(v_period * std::round(gap.Y() / v_period));
+        }
+      }
+      points.push_back(p + shift);
+    }
+  }
+  if (points.size() < 3) {
+    return std::nullopt;
+  }
+  const gp_XY run = points.back() - points.front();
+  const bool round_u = u_period > 0.0 && std::round(run.X() / u_period) != 0.0;
+  const bool round_v = v_period > 0.0 && std::round(run.Y() / v_period) != 0.0;
+  if (round_u || round_v) {
+    return true;
+  }
+  double twice_area = 0.0;
+  for (std::size_t i = 0; i < points.size(); ++i) {
+    const gp_XY& a = points[i];
+    const gp_XY& b = points[(i + 1) % points.size()];
+    twice_area += a.X() * b.Y() - b.X() * a.Y();
+  }
+  return twice_area > 0.0;
+}
+
+// A curved face's outline edges and every edge of its loops (mitcad#4688):
+// false when its boundary cannot be told apart so (boundary_loops,
+// outline_loop).
+bool curved_outline(const TopoDS_Face& face, EdgeSet& outline, EdgeSet& traced) {
+  TopLoc_Location location;
+  if (BRep_Tool::Surface(face, location).IsNull()) {
+    return false; // a mesh body's triangles
+  }
+  const std::optional<std::vector<std::vector<TopoDS_Edge>>> loops = boundary_loops(face);
+  if (!loops) {
+    return false;
+  }
+  const BRepAdaptor_Surface surface(face, false);
+  const double u_period =
+      unroll_period(surface.IsUPeriodic(), surface.IsUPeriodic() ? surface.UPeriod() : 0.0, surface.IsUClosed(),
+                    surface.FirstUParameter(), surface.LastUParameter());
+  const double v_period =
+      unroll_period(surface.IsVPeriodic(), surface.IsVPeriodic() ? surface.VPeriod() : 0.0, surface.IsVClosed(),
+                    surface.FirstVParameter(), surface.LastVParameter());
+  for (const std::vector<TopoDS_Edge>& loop : *loops) {
+    const std::optional<bool> outer = outline_loop(loop, face, u_period, v_period);
+    if (!outer) {
+      return false;
+    }
+    for (const TopoDS_Edge& edge : loop) {
+      traced.Add(edge);
+      if (*outer) {
+        outline.Add(edge);
+      }
+    }
+  }
+  return true;
+}
+
 } // namespace
 
 std::optional<BoundarySplit> boundary_split(const TopoDS_Shape& shape) {
@@ -536,26 +731,38 @@ std::optional<BoundarySplit> boundary_split(const TopoDS_Shape& shape) {
   if (shape.ShapeType() != TopAbs_FACE) {
     throw Error("a boundary length needs a face");
   }
-  const TopoDS_Face& face = TopoDS::Face(shape);
-  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> wires;
-  TopExp::MapShapes(face, TopAbs_WIRE, wires);
-  if (wires.Extent() < 2 || !planar_face(face)) {
+  const TopoDS_Face face = TopoDS::Face(shape.Oriented(TopAbs_FORWARD));
+  EdgeSet outer_edges;
+  EdgeSet traced_edges;
+  const bool planar = planar_face(face);
+  if (planar) {
+    // A planar face (mitcad#4132): the outer wire is the outline, every
+    // other wire a hole.
+    EdgeSet wires;
+    TopExp::MapShapes(face, TopAbs_WIRE, wires);
+    if (wires.Extent() < 2) {
+      return std::nullopt;
+    }
+    const TopoDS_Wire outer_wire = BRepTools::OuterWire(face);
+    if (outer_wire.IsNull()) {
+      return std::nullopt;
+    }
+    TopExp::MapShapes(outer_wire, TopAbs_EDGE, outer_edges);
+  } else if (!curved_outline(face, outer_edges, traced_edges)) {
+    // A curved face (mitcad#4688): its loops' runs on the surface.
     return std::nullopt;
   }
-  const TopoDS_Wire outer_wire = BRepTools::OuterWire(face);
-  if (outer_wire.IsNull()) {
-    return std::nullopt;
-  }
-  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> outer_edges;
-  TopExp::MapShapes(outer_wire, TopAbs_EDGE, outer_edges);
   // The same edges and rules as boundary_length, each edge once.
-  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  EdgeSet edges;
   TopExp::MapShapes(face, TopAbs_EDGE, edges);
   BoundarySplit split;
   for (int i = 1; i <= edges.Extent(); ++i) {
     const TopoDS_Edge& edge = TopoDS::Edge(edges.FindKey(i));
-    if (BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, face)) {
+    if (bounds_nothing(edge, face)) {
       continue;
+    }
+    if (!planar && !traced_edges.Contains(edge)) {
+      return std::nullopt; // an edge of no loop: not told apart
     }
     GProp_GProps props;
     BRepGProp::LinearProperties(edge, props, true);

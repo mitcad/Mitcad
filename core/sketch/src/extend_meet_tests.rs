@@ -500,8 +500,8 @@ fn the_meet_starts_from_the_sketch_as_shown_not_as_stored() {
     let (l0, _) = ends(&edit, l);
     edit.add_dimension(
         DimensionKind::VerticalDistance {
-            a: center,
-            b: l0,
+            a: crate::Ref::Point(center),
+            b: crate::Ref::Point(l0),
             signed: false,
         },
         Some(&ValueInput::Number(5.0)),

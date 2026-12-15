@@ -10,5 +10,14 @@
 # replay's final body has three faces more than the file's (the volumes
 # agree): after #23 two, two of the four mouths' roundings staying two
 # half faces each, and one more after #24.
+# Final bodies against the stored ones (mitcad#4794; the checks of
+# 15.12.2026, mitcad#4936): 155 faces against 152, the volumes within
+# 2e-7. From #23 on, two of the mouths' cylindrical rounding faces stay
+# two quarter cylinders each where the file has a half cylinder: the join
+# of their halves is refused, the joined face not valid (its wires nested
+# wrongly at one mouth, a wire not closed at the other); one face more
+# from #24 on.
+face difference: 3
 parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19,#20,#21,#22,#23,#24,#25,#27,#28,#29,#30,#31,#32,#33,#34,#35,#36
 volume tolerance: 1e-4
+check time: 3

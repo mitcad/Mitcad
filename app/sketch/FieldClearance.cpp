@@ -61,4 +61,25 @@ std::optional<QLineF> fieldLeader(const QRectF& field, const QPointF& valueAt) {
   return QLineF(edge, valueAt);
 }
 
+std::optional<QRectF> valueClearOfPicks(const QRectF& box, const QPointF& pointer, const QPointF& outward,
+                                        const PreviewInk& candidates, double padding, double limit) {
+  if (std::hypot(outward.x(), outward.y()) < 1e-9 ||
+      !crossesInk(box.adjusted(-padding, -padding, padding, padding), candidates)) {
+    return std::nullopt;
+  }
+  PreviewInk ink = candidates;
+  ink.points.emplace_back(pointer.x() - kValuePointerClear, pointer.y() - kValuePointerClear,
+                          2.0 * kValuePointerClear, 2.0 * kValuePointerClear);
+  return clearOfInk(box, outward, ink, padding, limit);
+}
+
+std::optional<QLineF> pointerLeader(const QRectF& box, const QPointF& pointer) {
+  std::optional<QLineF> leader = fieldLeader(box, pointer);
+  if (!leader || leader->length() <= kValuePointerClear) {
+    return std::nullopt;
+  }
+  leader->setLength(leader->length() - kValuePointerClear);
+  return leader;
+}
+
 } // namespace mitcad::sketch

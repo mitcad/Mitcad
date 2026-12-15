@@ -22,6 +22,7 @@
 
 #include "../framework/Command.hpp"
 #include "../framework/Json.hpp"
+#include "PathSources.hpp"
 #include "ProfilePicks.hpp"
 
 namespace mitcad::cmd {
@@ -80,12 +81,17 @@ SelectionItem itemOf(const QJsonValue& ref, const CommandContext& context);
 // Items for a list of references; empty when one cannot be shown.
 std::optional<Selection> itemsOf(const QJsonArray& refs, const CommandContext& context);
 // A path (sweeps, pipes, rails): sketch curves of one sketch or edges of
-// one body; `chain` adds the curves joined to them.
-QJsonValue pathOf(const Selection& items, bool chain, Built& error, const QString& input);
+// one body, or one curve feature; `chain` adds the curves joined to them.
+// Picks of several sources fail with mixedPathProblem for an input that
+// takes `picks` (PathSources.hpp, mitcad#4568): an input that takes curve
+// features (PathPicks::CurveFeatures) names Composite Curve.
+QJsonValue pathOf(const Selection& items, bool chain, Built& error, const QString& input,
+                  PathPicks picks = PathPicks::OneSource);
 // The same for the paths of Pipe, Sweep and Loft (mitcad#1527): curves of
 // a 3D sketch as the typed path, {"spatial_sketch", "curves"} with `chain`
 // and `reversed` (running against the first curve) when set, which only
-// those features take; anything else as above.
+// those features take; anything else as above, for an input that takes
+// curve features (every caller of this form does).
 QJsonValue pathOf(const Selection& items, bool chain, Built& error, const QString& input,
                   const CommandContext& context, bool reversed = false);
 // The items of a path, and whether it chains; none for a fixed line. A 3D
@@ -414,8 +420,14 @@ QString planeCurveRefusal(const SelectionItem& item, const CommandContext& conte
 // `cut_owner` (an edited feature's component).
 
 // A new automatic scope in the cut's component (`cut_owner`, else the
-// active one), and what the view hides now.
-void initializeCutScope(CommandState& state, const CommandContext& model);
+// active one), and what the view hides now. With `ownerOnly` (a new
+// sketch-based Extrude or Revolve Cut, mitcad#4588) a part's cut in an
+// assembly starts explicit with its own component alone; an assembly's,
+// and one in a design of one part, stay automatic.
+void initializeCutScope(CommandState& state, const CommandContext& model, bool ownerOnly = false);
+// An explicit scope's own component (its context's) named at the context
+// (mitcad#4588: a new cut's own target, at the profile's occurrence).
+void ownTargetAtContext(QJsonObject& scope);
 // The Affected components list (`cut_scope`), shown while `shown` holds; a
 // change in it is a deliberate choice.
 InputDef cutTargetsInput(std::function<bool(const CommandState&)> shown);
@@ -452,6 +464,11 @@ QVector<InputDef> loftEndInputs(bool last);
 void addLoftEnds(QJsonObject& def, const CommandState& state);
 // An edited loft's conditions into the panel, each end also kept whole.
 void loadLoftEnds(const QJsonObject& feature, CommandState& state, const CommandContext& context);
+// A chosen condition the loft's other options exclude, in words for the
+// panel's error before OK (mitcad#4625): a closed or a ruled loft takes no
+// start or end condition. `input` gets that end's condition input; empty
+// when they agree.
+QString loftEndsConflict(const CommandState& state, QString* input = nullptr);
 
 // --- Two parts in components of their own (mitcad#2825): Wood Joint's and
 // Mortise and Tenon's parts, timber members Build placed side by side.
@@ -521,5 +538,30 @@ bool negativeDistance(const QJsonObject& side, const CommandContext& context);
 // `assembly_positions` query): each one's id as text and its name. None
 // when the design has none or cannot be read now.
 Choices savedPositionChoices(const CommandContext& context);
+
+// --- Measured picks read from the feature's component (mitcad#4787)
+
+// The active component ("C0" the root, also when the model cannot say).
+QString activeComponentUid(const CommandContext& context);
+// A pick's occurrence path from the root ("O1/O4", as the view picks it)
+// seen from `component`: `at`, the occurrences that lead to the component
+// (where it is seen), and `inside`, the path from the component to the
+// pick (empty: the component's own). For the root `at` is empty and
+// `inside` the path itself. None when no occurrence of `component` holds
+// the pick (a parent's, a sibling's).
+struct OccurrenceFrom {
+  QString at;
+  QString inside;
+};
+std::optional<OccurrenceFrom> occurrenceFrom(const QString& path, const QString& component,
+                                             const CommandContext& context);
+// The picks of a measured_parameter definition (`picks` and `second`, each
+// {"geometry", "occurrence"}) made as the feature in `component` reads
+// them: their occurrence paths from the root made paths from that
+// component (none for its own). Empty when done; else the reason in words,
+// and the definition as it was: a pick that no occurrence of the component
+// holds, or a value between two picks (a distance, an angle) whose picks
+// lie in different placements of the component.
+QString measuredPicksFrom(QJsonObject& definition, const QString& component, const CommandContext& context);
 
 } // namespace mitcad::cmd

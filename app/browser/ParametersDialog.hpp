@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QPair>
+#include <QPointer>
 #include <QString>
 
 #include "../framework/ParameterEdits.hpp"
@@ -25,6 +26,7 @@ class QLineEdit;
 class QPushButton;
 class QScrollArea;
 class QTabWidget;
+class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -191,6 +193,13 @@ private:
   void groupExpansionChanged(QTreeWidgetItem* item, bool expanded);
   // The user parameters selected (each once, Favorites' rows too).
   QStringList selectedUserParameters() const;
+  // Move to User Parameters of model parameters, a feature's or a sketch
+  // dimension's (mitcad#4788): `move_to_user_parameters`, one undo step;
+  // the model's refusal in the message line.
+  void moveToUserParameters(const QStringList& names);
+  // The model parameters selected (each once; a driven dimension's
+  // measured value is none).
+  QStringList selectedModelParameters() const;
   // The group a new parameter or group goes in: the selected group row's,
   // or the group of the selected user parameter; empty for none.
   QString selectedGroup(bool ofParameter) const;
@@ -418,6 +427,32 @@ private:
   void revealHit(QWidget* page);
   bool m_searching = false; // a tab opened by the search keeps the keyboard in Search
   QString m_loggedSearch;
+
+  // A parameter's row into the sketch's value field (mitcad#4577, GitHub
+  // mitcad/Mitcad#1593). While a sketch drawing tool's value field or a
+  // dimension's value editor of this window's design has the keyboard of
+  // the design's window (ParameterFieldOptions::rowInsert), a single
+  // click on a parameter's row (any group, User or Model Parameters, the
+  // grouped views' too; not on its ★, Strict, slider or delete button, nor
+  // with Ctrl or Shift) also puts the parameter's name into that field,
+  // once the time for a double-click has passed without a second click: a
+  // double-click edits the cell as before and inserts nothing. The field
+  // checks it (ParameterField::insertFromParameterRow) and gets the
+  // keyboard back, staying open for more; what it refuses is said in the
+  // message line, the field left as it was. Group, section, heading and
+  // new rows insert nothing, and nor does a click while no such field has
+  // the keyboard (the row is only selected, as before). The field is
+  // looked up at the click and again when the time is up: a field closed
+  // meanwhile (its tool or editor ended, another design shown) gets
+  // nothing. A slow second click renames no row while such a field waits.
+  QLineEdit* rowInsertTarget() const;
+  void rowClicked(QTreeWidgetItem* item, int column);
+  void insertClickedRow();
+  QTimer* m_rowInsert = nullptr;
+  QString m_rowInsertName;
+  QPointer<QLineEdit> m_rowInsertField;
+  qint64 m_lastDoubleClick = -1; // ms since the epoch, for the release after it
+  QString m_rowInsertMessage; // the refusal the message line shows
 };
 
 } // namespace mitcad

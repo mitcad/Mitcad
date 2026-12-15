@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: MIT
+# Boundary Surface's Fill a Loop through curve features (mitcad#4714, GitHub
+# mitcad/Mitcad#1623; app/COMMANDS.md "Fill a Loop through curve
+# features"), on boundary-loop-feature-curves.json (two flat surfaces,
+# BlendCurve1 (F5) and BlendCurve2 (F6) between their corners; a flat
+# square and CompositeCurve1 (F8), an arch of two arcs across it):
+#   1. Boundary Surface, Fill a Loop: the two blends clicked in the view
+#      into Boundary Curves, Whole Opening off, each surface's edge where
+#      the blends end clicked into Boundary Edges, Edge Continuity G1; the
+#      preview builds; OK adds BoundarySurface1 (F9): the blends whole, F5
+#      then F6, and each surface's edge at G1.
+#   2. Boundary Surface again: the square's front line into Boundary Curves
+#      (Chain Selection takes the other three), CompositeCurve1 clicked on
+#      the timeline into Guide Curves; OK adds BoundarySurface2 (F10)
+#      guided by it.
+#   3. BlendCurve1 changed to Curvature at both ends: the blend and the
+#      fill through it are made again, nothing fails. Saved for
+#      boundary-loop-feature-curves-reopened.mitcad-ui.
+# Run by tools/ui-boundary-loop-feature-curves-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Curve F5 at ' 30
+expect-ever '^Curve F6 at ' 30
+
+# 1. The blends and the surfaces' edges round the loop.
+mark
+command surface.boundary
+wait-log '^Command Boundary Surface started' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input curves at '
+wait-idle 30
+mark
+click-logged '^Curve F5 at '
+wait-log '^Boundary Surface Boundary Curves: 1 feature' 20
+wait-idle 30
+mark
+click-logged '^Curve F6 at '
+wait-log '^Boundary Surface Boundary Curves: 2 features' 20
+wait-idle 30
+mark
+click-logged '^Panel Boundary Surface input whole_opening at '
+wait-log '^Boundary Surface: Whole Opening = off$' 10
+wait-idle 30
+click-logged '^Panel Boundary Surface input edges at '
+wait-idle 30
+mark
+click-view-point 0,5,5
+wait-log '^Boundary Surface Boundary Edges: 1 edge' 20
+wait-idle 30
+mark
+click-view-point 40,5,20
+wait-log '^Boundary Surface Boundary Edges: 2 edges' 20
+wait-idle 30
+wait-log '^Panel Boundary Surface input continuity at ' 30
+mark
+click-logged '^Panel Boundary Surface input continuity at '
+key Home Down Return
+wait-log '^Boundary Surface: Edge Continuity = G1' 10
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added boundary surface filling 2 curves and the open edges of 0 faces, edges of 2 bodies, Edge Continuity g1$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F9"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.boundary.0.feature' '^F5$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.boundary.1.feature' '^F6$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.boundary.2.body' '^F3[.]b0$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.boundary.2.continuity' '^g1$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.boundary.3.body' '^F4[.]b0$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'def.boundary.3.continuity' '^g1$'
+
+# 2. A curve feature guides a loop of sketch curves.
+mark
+command surface.boundary
+wait-log '^Command Boundary Surface started' 30
+wait-idle 30
+click-logged '^Panel Boundary Surface input curves at '
+wait-idle 30
+mark
+click-logged '^Sketch entity F7/c9 at '
+wait-log '^Boundary Surface Boundary Curves: 1 sketch curve' 20
+wait-idle 30
+click-logged '^Panel Boundary Surface input guides at '
+wait-idle 30
+mark
+click-logged '^Timeline CompositeCurve1 at '
+wait-log '^Boundary Surface Guide Curves: 1 feature' 20
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle 30
+focus-main
+mark
+button '^OK$'
+wait-log '^Added boundary surface filling 1 curves and the open edges of 0 faces through 1 guide curves$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F10"}' 'status' '^ok$'
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.boundary.0.sketch' '^F7$'
+expect-model-text '{"query":"feature","uid":"F10"}' 'def.guides.0.feature' '^F8$'
+
+# 3. An upstream blend changed: the fill follows it; saved.
+mark
+model-command '{"cmd":"edit_feature","uid":"F5","def":{"type":"blend_curve","first":{"curve":{"sketch":"F1","curve":"c5"},"end":"end","continuity":"curvature"},"second":{"curve":{"sketch":"F2","curve":"c5"},"end":"start","continuity":"curvature"}}}'
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.first.continuity' '^curvature$'
+expect-model-text '{"query":"feature","uid":"F9"}' 'status' '^ok$'
+command file.save
+wait-log '^Saved '
+expect-never 'Failed features: [^n]|Recompute failed|TestDriver: FAIL'

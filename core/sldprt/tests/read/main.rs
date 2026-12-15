@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! The `.sldprt` and `.sldasm` reader on the corpus (mitcad#2929) and on
 //! NIST's models (`history_nist`, the feature history, mitcad#2930), the
-//! assemblies' mates (`mates_corpus`, mitcad#2930), and the feature
-//! history of every part of the corpus (`history_corpus`). The three
+//! assemblies' mates (`mates_corpus`, mitcad#2930), the feature history
+//! of every part of the corpus (`history_corpus`) and of a reported part
+//! (`history_reported`, mitcad#4551), the stored body of a reported older
+//! part (`stored_body_reported`, mitcad#4887). The three
 //! whole-corpus tests (`corpus`, `history_corpus`, `mates_corpus`) are
 //! ignored in `core.sldprt`: together they run far longer than its time
 //! limit; the ctests `sldprt.corpus_reads.1` to `.12` of the full check run
@@ -17,5 +19,7 @@
 mod corpus;
 mod history_corpus;
 mod history_nist;
+mod history_reported;
 mod mates_corpus;
 mod reading_time;
+mod stored_body_reported;

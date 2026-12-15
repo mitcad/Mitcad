@@ -1462,6 +1462,7 @@ fn die_line_pdf(dxf: &mitcad_dxf::Drawing, preset: &OutputPreset) -> Vec<u8> {
         height: hi[1] - lo[1] + 2.0 * MARGIN,
         title: "Die line".to_owned(),
         groups: vec![group],
+        widths: Default::default(),
     };
     mitcad_model_drawing::pdf::write(&[sheet], "Die line")
 }

@@ -280,12 +280,30 @@ QString summarizeText(const Selection& items);
 // (mitcad#2787). Lengths follow the design's display of lengths `display`
 // as Measure shows them (mitcad#3252: `122 1/2"`); areas and volumes stay
 // decimals.
+// `shown` leaves out the Area and Volume lines (Preferences › Display ›
+// Selection card, mitcad#4624); the other lines always show.
+struct MeasurementLines {
+  bool area = true;
+  bool volume = true;
+};
 QString selectionMeasurementText(const QJsonObject& measured, const QString& unit = QString(),
-                                 LengthDisplay display = LengthDisplay::Decimal);
+                                 LengthDisplay display = LengthDisplay::Decimal, MeasurementLines shown = {});
+
+// One measured value as selectionMeasurementText writes it, without its
+// label: `power` 1 a length in mm (in the fractional display where the
+// design has one), 2 an area in mm², 3 a volume in mm³, in the design's
+// length unit `unit` ("6.28319 in", "2 in²"); the selection card's totals
+// (mitcad#4624).
+QString selectionQuantityText(double value, int power, const QString& unit = QString(),
+                              LengthDisplay display = LengthDisplay::Decimal);
 
 // Rich-text owner lines for a body or one of its faces, edges and vertices.
 // Occurrence names include their full assembly path; root bodies omit it.
-QString selectionOwnerText(const SelectionItem& item, const DocumentSnapshot& snapshot);
+// `component` and `body` false leave out the Component line (with its
+// machined note) and the Body line (Preferences › Display › Selection card,
+// mitcad#4624): empty when both are left out.
+QString selectionOwnerText(const SelectionItem& item, const DocumentSnapshot& snapshot, bool component = true,
+                           bool body = true);
 
 // An item of the view's pick list in words (mitcad#1703), in the interface
 // language: its occurrence's names, its owner's name and its kind,
@@ -328,12 +346,17 @@ SketchPlaneText sketchPlaneText(const QJsonObject& definition, const QString& sk
 // (sketch::constraintName). Never the region key, an item's id or a
 // coordinate. Lengths, areas and a length dimension's value are in the
 // design's length unit `unit` (mitcad#2787; empty: mm).
+// `measured` is what the card measured of a profile or a curve, in the
+// measure query's form and mm (`area`, `perimeter`, `length`, `circle`):
+// the selection card's totals add it up (mitcad#4624). `shown` leaves out
+// a profile's Area line as selectionMeasurementText's.
 struct SketchItemCard {
   QString title;
   QString measurements;
+  QJsonObject measured;
 };
 SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sketch, const QString& sketchName,
                               const std::function<QString(const QString&)>& constraintName,
-                              const QString& unit = QString());
+                              const QString& unit = QString(), MeasurementLines shown = {});
 
 } // namespace mitcad

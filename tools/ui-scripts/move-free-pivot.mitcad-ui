@@ -1,0 +1,204 @@
+# SPDX-License-Identifier: MIT
+# Move/Copy's Free Move Pivot (mitcad#4926; GitHub mitcad/Mitcad#1673),
+# the input script of tools/ui-move-free-pivot-test.sh, on the design
+# tools/ui-scripts/move-free-pivot.json makes: Body1 (F2.b0), 20 x 20 x
+# 20 from (30, 10, 0), its middle (40, 20, 10); Point1 at its corner
+# (50, 10, 0); Component1:1 placed 100 mm along X, its block off the
+# component's origin. The handles' places in the design are read from
+# the "Handle world" lines (ManipulatorOverlay::logPlaces).
+#   1. Middle, the default: Pivot shows Middle and the handles sit at
+#      Body1's middle (40, 20, 10); cancelled.
+#   2. Point: Pivot Point Point1, Z Angle 90 deg: the handles sit at the
+#      point and Body1 turns about it, its middle to (40, 0, 10); the
+#      feature keeps the kind and the point, and its edit shows Point
+#      with the handles at the point again.
+#   3. Component Origin of Body1: the handles at the origin, Z Angle 90
+#      deg turns Body1 about the origin's Z axis, its middle from
+#      (40, 0, 10) to (0, 40, 10).
+#   4. Component Origin of Component1:1 (Move Object Components): the
+#      handles at its origin (100, 0, 0); Z Angle 90 deg and X Distance
+#      5 mm turn it about its origin and move it along the parent's X in
+#      one Move: its origin at (105, 0, 0), its X along the parent's Y.
+#   Saved (the wrapper checks the saved design with
+#   move-free-pivot-check.json).
+wait-idle
+key F6
+wait-idle
+# The Browser folded by Collapse All, then the root's Bodies and
+# Construction folders opened, as in move-free-parameter.mitcad-ui.
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Body1 at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-log '^Browser Root/Construction/Point1 at ' 30
+wait-idle
+
+# --- 1. Middle, the default.
+mark
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Move/Copy'
+wait-log '^Command Move/Copy started$'
+wait-log '^Move/Copy Objects: 1 body'
+wait-log '^Preview Move/Copy: ok'
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+expect-choice-text pivot_kind '^Middle$'
+expect-log '^Panel Move/Copy input pivot_point at .*\(hidden\)$'
+capture x '^Handle world Move/Copy rx: center ([-0-9.]+),'
+capture y '^Handle world Move/Copy rx: center [-0-9.]+,([-0-9.]+),'
+capture z '^Handle world Move/Copy rx: center [-0-9.]+,[-0-9.]+,([-0-9.]+),'
+expect-near ${x} 40 0 0.000001
+expect-near ${y} 20 0 0.000001
+expect-near ${z} 10 0 0.000001
+mark
+key Escape
+wait-log '^Command Move/Copy cancelled$'
+wait-idle
+
+# --- 2. Point: Point1 picked as the Pivot Point.
+mark
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Move/Copy'
+wait-log '^Command Move/Copy started$'
+wait-log '^Move/Copy Objects: 1 body'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+qt-choice input_pivot_kind 'Point'
+wait-log '^Move/Copy: Pivot = Point$'
+wait-log '^Panel Move/Copy input pivot_point at [0-9-]+,[0-9-]+$'
+wait-idle
+mark
+click-logged '^Panel Move/Copy input pivot_point at '
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Point1 at '
+wait-log '^Move/Copy Pivot Point: 1 ' 20
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+mark
+type-in '^Panel Move/Copy input rz at ' '90 deg'
+wait-log '^Preview Move/Copy: ok'
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+expect-no-log '^Panel Move/Copy error: '
+# The rings turn about the point: their middle stays there.
+capture x '^Handle world Move/Copy rx: center ([-0-9.]+),'
+capture y '^Handle world Move/Copy rx: center [-0-9.]+,([-0-9.]+),'
+capture z '^Handle world Move/Copy rx: center [-0-9.]+,[-0-9.]+,([-0-9.]+),'
+expect-near ${x} 50 0 0.000001
+expect-near ${y} 10 0 0.000001
+expect-near ${z} 0 0 0.000001
+mark
+key Return
+wait-log '^Added Move/Copy as F[0-9]+$'
+capture aboutPoint '^Added Move/Copy as (F[0-9]+)$'
+wait-idle
+expect-model-text '{"query":"feature","uid":"${aboutPoint}"}' 'def.transform.type' '^free_values$'
+expect-model-text '{"query":"feature","uid":"${aboutPoint}"}' 'def.transform.pivot_kind' '^point$'
+expect-model-text '{"query":"feature","uid":"${aboutPoint}"}' 'def.transform.pivot_point' '^F3$'
+# (x, y) -> (50 - (y - 10), 10 + (x - 50)): the middle (40, 20) to (40, 0).
+capture-model-number cx '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.center_of_mass.0'
+capture-model-number cy '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.center_of_mass.1'
+expect-near ${cx} 40 0 0.000001
+expect-near ${cy} 0 0 0.000001
+
+# The edit shows the same Pivot and its point, the handles there.
+mark
+dblclick-logged '^Timeline Move1 at '
+wait-log '^Editing ${aboutPoint} with Move/Copy$'
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+expect-choice-text pivot_kind '^Point$'
+wait-log '^Panel Move/Copy input pivot_point at [0-9-]+,[0-9-]+$'
+capture x '^Handle world Move/Copy rx: center ([-0-9.]+),'
+capture y '^Handle world Move/Copy rx: center [-0-9.]+,([-0-9.]+),'
+expect-near ${x} 50 0 0.000001
+expect-near ${y} 10 0 0.000001
+mark
+key Escape
+wait-log '^Command Move/Copy cancelled$'
+wait-idle
+
+# --- 3. Component Origin of Body1: the root's origin.
+mark
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Move/Copy'
+wait-log '^Command Move/Copy started$'
+wait-log '^Move/Copy Objects: 1 body'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+qt-choice input_pivot_kind 'Component Origin'
+wait-log '^Move/Copy: Pivot = Component Origin$'
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+capture x '^Handle world Move/Copy rx: center ([-0-9.]+),'
+capture y '^Handle world Move/Copy rx: center [-0-9.]+,([-0-9.]+),'
+capture z '^Handle world Move/Copy rx: center [-0-9.]+,[-0-9.]+,([-0-9.]+),'
+expect-near ${x} 0 0 0.000001
+expect-near ${y} 0 0 0.000001
+expect-near ${z} 0 0 0.000001
+mark
+type-in '^Panel Move/Copy input rz at ' '90 deg'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+key Return
+wait-log '^Added Move/Copy as F[0-9]+$'
+capture aboutOrigin '^Added Move/Copy as (F[0-9]+)$'
+wait-idle
+expect-model-text '{"query":"feature","uid":"${aboutOrigin}"}' 'def.transform.pivot_kind' '^component_origin$'
+capture-model-number cx '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.center_of_mass.0'
+capture-model-number cy '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.center_of_mass.1'
+expect-near ${cx} 0 0 0.000001
+expect-near ${cy} 40 0 0.000001
+
+# --- 4. Component Origin of Component1:1, turned and moved in one Move.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/Component1:1 at '
+wait-log '^Move/Copy Objects: 1 component .*in O1\]$'
+wait-idle
+mark
+qt-choice input_pivot_kind 'Component Origin'
+wait-log '^Move/Copy: Pivot = Component Origin$'
+wait-log '^Handle world Move/Copy rx: center '
+wait-idle
+capture x '^Handle world Move/Copy rx: center ([-0-9.]+),'
+capture y '^Handle world Move/Copy rx: center [-0-9.]+,([-0-9.]+),'
+capture z '^Handle world Move/Copy rx: center [-0-9.]+,[-0-9.]+,([-0-9.]+),'
+expect-near ${x} 100 0 0.000001
+expect-near ${y} 0 0 0.000001
+expect-near ${z} 0 0 0.000001
+mark
+type-in '^Panel Move/Copy input rz at ' '90 deg'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+type-in '^Panel Move/Copy input tx at ' '5 mm'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+key Return
+wait-log '^Moved 1 components \('
+wait-idle
+capture-model-number ox '{"query":"components"}' occurrences.0.world.0.3
+capture-model-number oy '{"query":"components"}' occurrences.0.world.1.3
+capture-model-number turned '{"query":"components"}' occurrences.0.world.1.0
+expect-near ${ox} 105 0 0.000001
+expect-near ${oy} 0 0 0.000001
+expect-near ${turned} 1 0 0.000001
+
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

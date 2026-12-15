@@ -21,6 +21,7 @@
 #include <gp_Lin.hxx>
 #include <TopoDS.hxx>
 
+#include "face_join.hpp"
 #include "history.hpp"
 #include "sweep.hpp"
 #include "util.hpp"
@@ -263,7 +264,12 @@ ShapePtr revolve(const RevolveSpec& spec) {
                                          total, two ? end : start, two ? start : end));
       }
     }
-    return detail::finished(*detail::fused(parts, "the revolution"), "the revolution");
+    // (The faces on one surface joined, as after an extrusion: a profile
+    // side along two sketch lines that run on one another, one ending where
+    // the other starts on the same line, revolved into two pieces of one
+    // plane, cylinder or cone where the bodies stored in files keep one
+    // face, mitcad#4831.)
+    return detail::join_same_surfaces(detail::finished(*detail::fused(parts, "the revolution"), "the revolution"));
   });
 }
 

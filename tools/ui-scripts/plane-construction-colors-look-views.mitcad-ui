@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# One pass of pictures of both cases reported for Plane color and
+# Construction curve color (mitcad#4680, mitcad#4770) on
+# plane-construction-colors-look.json, with the colours chosen before it,
+# saved as ${MITCAD_TEST_WORK}/${MITCAD_TEST_LOOK}-<case>.png (the view's
+# own frame), on the background ${MITCAD_TEST_LOOK_BACKGROUND} (light or
+# dark):
+#   1. The reporter's: the isometric view during Create Sketch's plane pick
+#      with the component Part active, the origin planes and Plane1 (an
+#      Offset Plane) drawn: as it waits (-reporter), the pointer over
+#      Plane1 (-reporter-hover-offset-plane) and over XY
+#      (-reporter-hover-xy), each with the plane pick's hover cue. Esc ends
+#      the pick.
+#   2. The commenter's: Sketch2 edited (a circle, two construction lines
+#      from its centre, a projected line as the control), Hide planes while
+#      sketching on (-commenter-hide-planes-on) and off
+#      (-commenter-hide-planes-off); Finish Sketch after each. The setting
+#      is on again at the end.
+# The wrapper puts it into the script once for each colour and background
+# (tools/ui-macos-plane-construction-colors-look-test.sh), setting
+# MITCAD_TEST_LOOK and MITCAD_TEST_LOOK_BACKGROUND with set-env before it.
+mark
+command view.environment.${MITCAD_TEST_LOOK_BACKGROUND}
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+sleep 300
+
+# 1. The reporter's case: Create Sketch's plane pick.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+# The band's hint fades out a few seconds into the pick; the view's insets
+# change with it and the hover is looked for again, which ended the hover
+# cue over XY before its picture (the first run): every picture after it.
+wait-log '^Message band freed: hint Create Sketch' 30
+wait-idle
+sleep 500
+expect-ever '^Datum F1 (in O[0-9]+ )?at '
+expect-ever '^Datum xy (in O[0-9]+ )?at '
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_LOOK}-reporter.png'
+mark
+hover-logged '^Datum F1 (in O[0-9]+ )?at '
+wait-log '^View plane hover cue: (?!none$)' 20
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_LOOK}-reporter-hover-offset-plane.png'
+mark
+hover-logged '^Datum xy (in O[0-9]+ )?at '
+wait-log '^View plane hover cue: (?!none$)' 20
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_LOOK}-reporter-hover-xy.png'
+mark
+key Escape
+wait-log '^Create Sketch cancelled' 20
+wait-idle
+
+# 2. The commenter's case: the sketch edited, Hide planes while sketching
+# on, then off. The double click leaves the pointer over the timeline, off
+# the view.
+set-setting sketch/hidePlanesWhileSketching true
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 \(Sketch2\)' 30
+wait-idle
+sleep 300
+expect-ever '^Sketch constrained curves: .*; free construction [0-9.]+ px in #[0-9a-f]{6}, dashed$'
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_LOOK}-commenter-hide-planes-on.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+set-setting sketch/hidePlanesWhileSketching false
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 \(Sketch2\)' 30
+wait-idle
+sleep 300
+expect-no-log '^View origin drawn: planes none'
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_LOOK}-commenter-hide-planes-off.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+set-setting sketch/hidePlanesWhileSketching true

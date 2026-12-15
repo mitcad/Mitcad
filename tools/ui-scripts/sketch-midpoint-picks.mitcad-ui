@@ -15,10 +15,23 @@
 #      Then p13 and a click at c12's middle, where the line does not fit
 #      but its midpoint does: p13 level with c12's midpoint.
 #   5. Undo takes the second Horizontal back; c18's stays.
+#   6. Coincident's second pick at a line's middle is the midpoint
+#      (mitcad#4629, GitHub mitcad/Mitcad#1605): c21's end p19, then c24's
+#      middle: p19 at c24:mid.
+#   7. Coincident: c27's middle, then c30's middle: the two midpoints
+#      joined.
+#   8. Coincident: p31, then c3 away from its middle: p31 on the line.
+#   9. c27's end dragged: its other end follows, mirrored about c30's
+#      midpoint.
+#  10. Midpoint: the lines c34 (clicked at its middle) and c37, then the
+#      line c40 and the arc c7: their midpoints joined, as Coincident of the
+#      midpoints.
+#  11. Undo takes the line and arc's back; the two lines' stays.
 # The model's sketch has the constraints with the midpoint ids and no new
 # point.
-# Run by tools/ui-sketch-midpoint-picks-test.sh (Linux) and
-# app.ui-macos-sketch-midpoint-picks.
+# Run by tools/ui-sketch-midpoint-picks-test.sh (Linux),
+# app.ui-macos-sketch-midpoint-picks and
+# tools/ui-windows-sketch-midpoint-picks-test.ps1.
 expect-ever 'View area'
 wait-idle
 expect-ever '^Timeline Sketch1 at '
@@ -48,7 +61,7 @@ wait-log '^Added constraint coincident k[0-9]+ on c7:mid, p9$' 20
 wait-idle
 expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.entity=c7:mid.point '^p9$'
 # No point was made at either middle.
-expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p19.id '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p41.id '^null$'
 
 # 3. Away from the middle the line, at its end the end point.
 mark
@@ -91,4 +104,86 @@ wait-idle
 expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=horizontal_points.b '^null$'
 expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=horizontal.line '^c18$'
 expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.entity=c7:mid.point '^p9$'
+
+# 6. Coincident's second pick at a line's middle is its midpoint
+# (mitcad#4629, GitHub mitcad/Mitcad#1605): c21's end p19, then c24's
+# middle.
+mark
+command sketch.constraint.coincident
+wait-log '^Sketch tool Coincident$' 10
+sketch-click 32 30
+sketch-click 38 20
+wait-log '^Added constraint coincident k[0-9]+ on p19, c24:mid$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=p19.entity '^c24:mid$'
+
+# 7. A midpoint, then another line's midpoint: c27's and c30's midpoints
+# joined.
+mark
+sketch-click 38 5
+sketch-click 38 -10
+wait-log '^Added constraint coincident k[0-9]+ on c27:mid, c30:mid$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=c27:mid.entity '^c30:mid$'
+
+# 8. Away from the middle the second pick is still the line: p31 on c3.
+mark
+sketch-click 10 30
+sketch-click -12 10
+wait-log '^Added constraint coincident k[0-9]+ on p31, c3$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=p31.entity '^c3$'
+key Escape
+wait-log '^Sketch tool ended: Coincident$' 10
+
+# 9. The joined midpoints follow a drag: c27 moved down onto c30's middle,
+# its end p26 dragged up, its other end p25 mirrored about c30's midpoint
+# (38, -10).
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p26.at.1 '^-(10|9[.]99)'
+mark
+sketch-drag 42 -10 42 -4
+wait-log '^Dragged p26 to ' 20
+wait-idle
+# The drag ends at the pointer's pixel, a little off (42, -4): p26 and
+# its mirror p25 within 0.5 mm of (42, -4) and (34, -16). Unmirrored, p25
+# would have stayed at (34, -10).
+capture-model-number p26x '{"query": "sketch", "uid": "F1"}' entities.id=p26.at.0
+capture-model-number p26y '{"query": "sketch", "uid": "F1"}' entities.id=p26.at.1
+capture-model-number p25x '{"query": "sketch", "uid": "F1"}' entities.id=p25.at.0
+capture-model-number p25y '{"query": "sketch", "uid": "F1"}' entities.id=p25.at.1
+expect-near ${p26x} 42 0 0.5
+expect-near ${p26y} -4 0 0.5
+expect-near ${p25x} 34 0 0.5
+expect-near ${p25y} -16 0 0.5
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=c27:mid.entity '^c30:mid$'
+
+# 10. Midpoint takes two lines (one clicked at its middle), then a line and
+# an arc: their midpoints joined, as a Coincident of the midpoints.
+mark
+command sketch.constraint.midpoint
+wait-log '^Sketch tool Midpoint$' 10
+sketch-click -39 -5
+sketch-click -37 -25
+wait-log '^Added constraint coincident k[0-9]+ on c34, c37$' 20
+wait-log '^Midpoint joined the midpoints of two curves$' 10
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=c34:mid.entity '^c37:mid$'
+mark
+sketch-click -37 8
+sketch-click 8.794 -18.160
+wait-log '^Added constraint coincident k[0-9]+ on c40, c7$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=c40:mid.entity '^c7:mid$'
+# No point was made at any middle.
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p41.id '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=c41.id '^null$'
+key Escape
+wait-log '^Sketch tool ended: Midpoint$' 10
+
+# 11. Undo takes the line and arc's back; the two lines' stays.
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=c40:mid.entity '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.point=c34:mid.entity '^c37:mid$'
 expect-never 'TestDriver: FAIL'

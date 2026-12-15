@@ -86,8 +86,11 @@ expect-near ${back} ${volume}
 # A selection that holds the dependents already (GitHub mitcad/Mitcad#600):
 # the menu of a selected feature takes the whole selection, asks nothing,
 # and suppresses the last feature first, so none of them fails on the way.
-click-logged '^Timeline Block at '
-click-logged '^Timeline Hole at ' ctrl
+# Hole first: Block is still selected alone from its menu, and a plain click
+# on the only selected feature is a slow second click that renames it
+# (mitcad#4576).
+click-logged '^Timeline Hole at '
+click-logged '^Timeline Block at ' ctrl
 click-logged '^Timeline Round at ' ctrl
 mark
 context-menu-logged '^Timeline Round at ' 'Suppress Features'

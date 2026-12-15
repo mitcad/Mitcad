@@ -3,10 +3,13 @@
 # check-all sources: app/framework/CutTargetsPanel.cpp app/framework/CutTargetsPanel.hpp app/commands/ExtrudeCommands.cpp
 # check-all sources: app/framework/CommandSession.cpp app/framework/Command.hpp app/framework/CommandPanel.cpp
 # check-all sources: app/framework/ModelMessages.cpp core/model/src/features/extrude_scope.rs core/model/src/joints.rs tools/cli
+# check-all sources: app/commands/CommandSupport.cpp
 # Extrude Cut's Affected components with a part that moves through joints
 # (mitcad#1789, GitHub mitcad/Mitcad#327), through the real UI: Part A is
 # grounded and Part B turns on it through a revolute joint; a hole sketched
 # in Part A goes through both blocks:
+#   - the new cut starts with Part A alone (mitcad#4588); Select All turns
+#     the scope automatic;
 #   - the automatic scope leaves Part B out, but its row is enabled and
 #     unchecked (`moves through joints`), with its reason under its name;
 #   - checking it turns the scope explicit with Part A and Part B in one
@@ -85,8 +88,15 @@ if [ "$downs" -gt 0 ]; then
   ui_expect_new "Extrude: Operation = Cut" "Cut chosen"
 fi
 ui_expect_log "Cut target C1@O1: eligible, checked, intersects" "Part A checked"
-ui_expect_log "Cut target C2@O2: moves through joints, unchecked, intersects" \
+# A part's new cut starts with its own component alone (mitcad#4588).
+ui_expect_log "Cut target C2@O2: eligible, unchecked, intersects" "Part B starts unchecked"
+
+echo "--- Select All: the automatic scope leaves Part B out for its joint"
+ui_mark
+ui_step "Select All"                     ui_click_logged "Panel Extrude input cut_scope.all"
+ui_expect_new "Cut target C2@O2: moves through joints, unchecked, intersects" \
   "Part B left out for its joint, enabled and unchecked"
+ui_expect_new "Cut target C1@O1: eligible, checked, intersects" "Part A still checked"
 ui_expect_log "Cut target row C2@O2 at " "Part B's row laid out"
 ui_expect_log "Cut body F1.b0@O1 tooltip: " "Part A's body row"
 ui_expect_log "Cut body F2.b0@O2 tooltip: " "Part B's body row"

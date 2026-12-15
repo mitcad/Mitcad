@@ -1879,6 +1879,16 @@ double referenceAngle(const CommandState& state, const CommandContext& context) 
   return std::atan2(along.Dot(gp_Vec(info->frame.y)), along.Dot(gp_Vec(info->frame.x)));
 }
 
+SelectionItem placeHeldItem(const CommandState& state) { return itemFromJson(state.object(kItem)); }
+
+std::optional<std::pair<gp_Dir, gp_Dir>> placeSides(const CommandState& state, const PlacePanel& panel) {
+  const auto sides = sidesOf(state);
+  if (placeForm(state, panel) != PlaceForm::Face || !sides) {
+    return std::nullopt;
+  }
+  return std::make_pair(sides->first, sides->second);
+}
+
 QString shaftNote(const QJsonObject& values, const CommandContext& context) {
   if (!values.contains(QStringLiteral("shaft_diameter")) || !values.contains(QStringLiteral("bore_diameter")) ||
       !values.value(QStringLiteral("shaft_diameter")).isDouble()) {

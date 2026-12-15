@@ -48,13 +48,14 @@ QString measuredInUnit(double value, int power, const QString& unit) {
 
 } // namespace
 
-QString selectionOwnerText(const SelectionItem& item, const DocumentSnapshot& snapshot) {
+QString selectionOwnerText(const SelectionItem& item, const DocumentSnapshot& snapshot, bool component,
+                           bool body) {
   if (item.kind != SelectKind::Face && item.kind != SelectKind::Edge &&
       item.kind != SelectKind::Vertex && item.kind != SelectKind::Body) {
     return {};
   }
   QStringList lines;
-  if (!item.occurrence.isEmpty()) {
+  if (component && !item.occurrence.isEmpty()) {
     QStringList names;
     // What the occurrence's row says of it being machined by cuts made in
     // an assembly (mitcad#2131), when the whole path is in the snapshot.
@@ -82,10 +83,13 @@ QString selectionOwnerText(const SelectionItem& item, const DocumentSnapshot& sn
       lines << modelMessage(machined).toHtmlEscaped();
     }
   }
+  if (!body) {
+    return lines.join(QStringLiteral("<br>"));
+  }
   // A body not in the snapshot (yet) is named by its kind, never by its uid.
-  const auto body = snapshot.bodies.constFind(item.owner);
-  if (body != snapshot.bodies.cend() && !body->name.isEmpty()) {
-    lines << QCoreApplication::translate("Selection", "Body: %1").arg(body->name.toHtmlEscaped());
+  const auto named = snapshot.bodies.constFind(item.owner);
+  if (named != snapshot.bodies.cend() && !named->name.isEmpty()) {
+    lines << QCoreApplication::translate("Selection", "Body: %1").arg(named->name.toHtmlEscaped());
   } else {
     lines << QCoreApplication::translate("Selection", "Body");
   }
@@ -355,24 +359,33 @@ SketchPlaneText sketchPlaneText(const QJsonObject& definition, const QString& sk
   return result;
 }
 
-QString selectionMeasurementText(const QJsonObject& measured, const QString& unit, LengthDisplay display) {
+QString selectionQuantityText(double value, int power, const QString& unit, LengthDisplay display) {
+  // A length in fractional inches with such a display (mitcad#3252).
+  const QString fractional = power == 1 ? fractionalLengthText(value, display) : QString();
+  return fractional.isEmpty() ? measuredInUnit(value, power, unit) : fractional;
+}
+
+QString selectionMeasurementText(const QJsonObject& measured, const QString& unit, LengthDisplay display,
+                                 MeasurementLines shown) {
   QStringList lines;
   // `power`: 1 a length, 2 an area, 3 a volume, in the design's unit
-  // (mitcad#2787); a length in fractional inches with such a display
-  // (mitcad#3252).
+  // (mitcad#2787).
   const auto add = [&](const QString& label, const QJsonValue& value, int power) {
     if (!value.isDouble() || !std::isfinite(value.toDouble())) {
       return;
     }
-    const QString fractional = power == 1 ? fractionalLengthText(value.toDouble(), display) : QString();
-    const QString shown = fractional.isEmpty() ? measuredInUnit(value.toDouble(), power, unit) : fractional;
-    lines << QStringLiteral("%1: <b>%2</b>").arg(label.toHtmlEscaped(), shown);
+    lines << QStringLiteral("%1: <b>%2</b>")
+                 .arg(label.toHtmlEscaped(), selectionQuantityText(value.toDouble(), power, unit, display));
   };
   add(QCoreApplication::translate("Selection", "Length"), measured.value(QStringLiteral("length")), 1);
-  add(QCoreApplication::translate("Selection", "Area"), measured.value(QStringLiteral("area")), 2);
+  if (shown.area) {
+    add(QCoreApplication::translate("Selection", "Area"), measured.value(QStringLiteral("area")), 2);
+  }
   // A profile's (mitcad#1741).
   add(QCoreApplication::translate("Selection", "Perimeter"), measured.value(QStringLiteral("perimeter")), 1);
-  add(QCoreApplication::translate("Selection", "Volume"), measured.value(QStringLiteral("volume")), 3);
+  if (shown.volume) {
+    add(QCoreApplication::translate("Selection", "Volume"), measured.value(QStringLiteral("volume")), 3);
+  }
   const QJsonObject circle = measured.value(QStringLiteral("circle")).toObject();
   const QJsonValue radius = circle.value(QStringLiteral("radius"));
   if (radius.isDouble()) {
@@ -873,7 +886,7 @@ QString curveWord(const QString& type) {
 
 SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sketch, const QString& sketchName,
                               const std::function<QString(const QString&)>& constraintName,
-                              const QString& unit) {
+                              const QString& unit, MeasurementLines shown) {
   SketchItemCard card;
   // "<kind> of Sketch3"; without the sketch's name the kind alone.
   const auto where = [&sketchName](const QString& kind) {
@@ -946,7 +959,7 @@ SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sket
     if (value.isDouble() && std::isfinite(value.toDouble())) {
       const QString type = dimension.value(QStringLiteral("type")).toString();
       const bool angle = type == QStringLiteral("angle") || type == QStringLiteral("arc_angle") ||
-                         type == QStringLiteral("handle_angle");
+                         type == QStringLiteral("handle_angle") || type == QStringLiteral("segment_angle");
       // A length in the design's unit (mitcad#2787).
       card.measurements = selectionText("Value: <b>%1 %2</b>")
                               .arg(angle ? QString::number(value.toDouble() * 180.0 / std::acos(-1.0), 'g', 6)
@@ -960,8 +973,9 @@ SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sket
     break;
   }
   if (card.measurements.isEmpty()) {
-    card.measurements = selectionMeasurementText(measured, unit);
+    card.measurements = selectionMeasurementText(measured, unit, LengthDisplay::Decimal, shown);
   }
+  card.measured = measured; // the card's totals (mitcad#4624)
   return card;
 }
 

@@ -1,0 +1,506 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding whose end lies past a step narrower than its reach rolls on
+past the step and ends on the faces beyond it (mitcad#4931, follow-up of
+mitcad#4865).
+
+A tab's end face rounded round its outline, where the tab stands on a
+step and its side walls go on down past the step to the bottom: at the
+vertex where an upright edge of the outline ends, the contact on the end
+face ends on its edge with the step's top (an arc through the vertex),
+while the contact on the wall runs on down the wall. Beside the tab the
+step's top is narrower than the ball's reach: its edge with the wall
+(Arcprol) ends short of the contact, where the step's outline leaves the
+wall along another face. The walk past the end (patch 4024) carries the
+contact on the wall on to the wall's bottom edge, and
+ChFi3d_Builder::PerformOneCorner went to PerformIntersectionAtEnd, which
+cut the rounding with the faces round the corner. In the `.f3d` design of
+the report it found the faces the file stores; on a body of the same kind
+(the end face's outline one chain of five edges, the step 2 high) its cut
+on the bottom came out as a curve of no length, and the result was an
+open shell (BRepCheck_NotClosed, unorientable).
+
+New: ChFi3d_EndPastLedgeOnFacesBeyond, called in PerformOneCorner before
+the ledge cases of patch 3863. Where the contact on one side ends on an
+arc through the vertex (its face Fad, the face beyond the arc Fv) and the
+contact on the other side (its face Fop) ends on an arc of Fop away from
+the vertex, Fop's edges from the vertex are walked: Arcprol (Fop | Fv),
+then at each far vertex the next edge of Fop (three edges at the vertex,
+the third between the faces across the two), up to the contact's arc.
+The faces across those edges (Fv, then the faces beyond) and the edges
+between them make a fan from Fad to Fop, as patch 2713's fan round a
+narrow face at the end does. Taken where Fv is a plane, Arcprol a line,
+and the first face beyond leaves Fv away from the rounding (its edge with
+Fv goes off Arcprol's line on the side away from the contact on Fad;
+where it comes back across the rounding's end, patch 3863 caps the end in
+Fv's plane as before). The rounding is then cut by each face of the fan
+between the fan's edges, the inner edges prolonged up to the rounding's
+surface and grown into their faces, and the walked edges of Fop up to the
+arc are cut at their vertices so that the builder drops them.
+
+The cut, the growths and the data structure are patch 2713's: the tail of
+ChFi3d_EndOnFacesBeyond is now ChFi3d_EndOnFan, which takes the fan, the
+ball's radius and the edges to drop (2713 drops the face at the end's
+edges, as before), and the fan's edge is ChFi3d_FanEdge.
+
+With MITCAD_TRACE_FILLET_WALK set it prints the contacts' ends and why an
+end is not taken.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index ff6dfb46..b1ada629 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -9447,6 +9447,26 @@ static bool ChFi3d_CapWhollyAcrossTangentEdge(const ChFiDS_Map&                E
+   return !Fg.IsNull() && ChFi3d::IsTangentFaces(Ea, Fv, Fg);
+ }
+ 
++// An edge of the fan that ends a rounding on the faces beyond its end
++// (ChFi3d_EndOnFan): the edge L from the vertex V, between the faces Left
++// (towards the rounding's first face) and Right.
++struct ChFi3d_FanEdge
++{
++  TopoDS_Edge   L;
++  TopoDS_Vertex V;
++  TopoDS_Face   Left, Right;
++};
++
++static bool ChFi3d_EndOnFan(TopOpeBRepDS_DataStructure&         DStr,
++                            const occ::handle<ChFiDS_Stripe>&   theStripe,
++                            const occ::handle<ChFiDS_SurfData>& Fd,
++                            const bool                          isfirst,
++                            const double                        R,
++                            const std::vector<ChFi3d_FanEdge>&  aFan,
++                            const std::vector<TopoDS_Edge>&     theDropped,
++                            const double                        tol3d,
++                            const double                        tol2d);
++
+ //=======================================================================
+ // function : ChFi3d_EndOnFacesBeyond
+ // purpose  : (mitcad#2713, mitcad#2726) The end of a rounding at a vertex
+@@ -9486,7 +9506,6 @@ static bool ChFi3d_EndOnFacesBeyond(TopOpeBRepDS_DataStructure&         DStr,
+                                     const double                        tol3d,
+                                     const double                        tol2d)
+ {
+-  const bool aTrace = !OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty();
+   const occ::handle<ChFiDS_FilSpine> aFsp = occ::down_cast<ChFiDS_FilSpine>(theStripe->Spine());
+   if (aFsp.IsNull() || !VFMap.Contains(Vtx) || Fd->Surf() == 0)
+   {
+@@ -9666,13 +9685,7 @@ static bool ChFi3d_EndOnFacesBeyond(TopOpeBRepDS_DataStructure&         DStr,
+   // The fan: round each vertex of the path, from the face before to the
+   // face after, away from Fv, the faces each meeting the one before along
+   // an edge from the vertex.
+-  struct FanEdge
+-  {
+-    TopoDS_Edge   L;
+-    TopoDS_Vertex V;
+-    TopoDS_Face   Left, Right;
+-  };
+-  std::vector<FanEdge> aFan;
++  std::vector<ChFi3d_FanEdge> aFan;
+   const auto fan = [&](const TopoDS_Vertex& U, const TopoDS_Edge& Efv, const TopoDS_Face& X, const TopoDS_Face& Y) {
+     TopoDS_Face Cur  = X;
+     TopoDS_Edge Prev = Efv;
+@@ -9731,6 +9744,45 @@ static bool ChFi3d_EndOnFacesBeyond(TopOpeBRepDS_DataStructure&         DStr,
+   {
+     return false;
+   }
++  // The face at the end goes with its edges.
++  std::vector<TopoDS_Edge> aDropped;
++  for (TopExp_Explorer ex(Fv.Oriented(TopAbs_FORWARD), TopAbs_EDGE); ex.More(); ex.Next())
++  {
++    if (!BRep_Tool::Degenerated(TopoDS::Edge(ex.Current())))
++    {
++      aDropped.push_back(TopoDS::Edge(ex.Current()));
++    }
++  }
++  return ChFi3d_EndOnFan(DStr, theStripe, Fd, isfirst, R, aFan, aDropped, tol3d, tol2d);
++}
++
++//=======================================================================
++// function : ChFi3d_EndOnFan
++// purpose  : The rounding Fd ended at its end isfirst on the faces of a fan
++//            (ChFi3d_EndOnFacesBeyond, ChFi3d_EndPastLedgeOnFacesBeyond):
++//            aFan's edges go from the rounding's first face (side 1) over
++//            the faces between them to its second, the first and the last
++//            edge each the arc the contact on its side leaves its face
++//            across or prolonged to that contact, one of them at least an
++//            arc, the others prolonged up to the rounding's surface. The
++//            rounding is cut by each face between two fan edges, the
++//            prolonged edges go into the data structure on both of their
++//            faces, and the edges of theDropped are cut at their vertices,
++//            so that the builder drops them. False, the data structure
++//            unchanged, where a point or a cut is not found.
++//=======================================================================
++
++static bool ChFi3d_EndOnFan(TopOpeBRepDS_DataStructure&         DStr,
++                            const occ::handle<ChFiDS_Stripe>&   theStripe,
++                            const occ::handle<ChFiDS_SurfData>& Fd,
++                            const bool                          isfirst,
++                            const double                        R,
++                            const std::vector<ChFi3d_FanEdge>&  aFan,
++                            const std::vector<TopoDS_Edge>&     theDropped,
++                            const double                        tol3d,
++                            const double                        tol2d)
++{
++  const bool aTrace = !OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty();
+   // The faces that end the rounding, between the fan's edges.
+   const size_t m = aFan.size();
+   if (m < 2)
+@@ -10199,14 +10251,10 @@ static bool ChFi3d_EndOnFacesBeyond(TopOpeBRepDS_DataStructure&         DStr,
+       DStr.ChangeShapeInterferences(iF).Append(ChFi3d_FilCurveInDS(ic, iF, g.P[k], g.Or[k]));
+     }
+   }
+-  // The face at the end goes with its edges, cut at their vertices.
+-  for (TopExp_Explorer ex(Fv.Oriented(TopAbs_FORWARD), TopAbs_EDGE); ex.More(); ex.Next())
++  // The dropped edges (the face at the end's), cut at their vertices.
++  for (const TopoDS_Edge& aDrop : theDropped)
+   {
+-    TopoDS_Edge E = TopoDS::Edge(ex.Current());
+-    if (BRep_Tool::Degenerated(E))
+-    {
+-      continue;
+-    }
++    TopoDS_Edge E = aDrop;
+     E.Orientation(TopAbs_FORWARD);
+     const int IE = DStr.AddShape(E);
+     for (TopExp_Explorer exv(E, TopAbs_VERTEX); exv.More(); exv.Next())
+@@ -10976,6 +11024,321 @@ static bool ChFi3d_LedgeEndAsOnSame(const TopOpeBRepDS_DataStructure&   DStr,
+   return ChFi3d_LedgeNarrowerThanReach(EFMap, VEMap, Vtx, Arcprol, Fv, Fop, Pop, Pin, tol, V2, Ew, Fw);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_EndPastLedgeOnFacesBeyond
++// purpose  : (mitcad#4931) An end where the contact on one side (on Fad)
++//            ends on an arc through the vertex, the face beyond that arc
++//            (Fv, a ledge) narrower than the rounding's reach there: the
++//            contact on the other side runs on along its face Fop past the
++//            far vertex of Fop's edge with Fv (Arcprol) and ends on an arc
++//            of Fop further on. Fop's edges from the vertex up to that arc
++//            (Arcprol, then each next edge of Fop at the far vertex of the
++//            one before, three edges at each such vertex) are a path, and
++//            the faces across them (Fv, then the faces beyond, each meeting
++//            the one before along an edge from the path's vertex) a fan from
++//            Fad to Fop. Where the first face beyond, Fw, leaves the ledge
++//            away from the rounding (its edge with Fv going off Arcprol's
++//            line on the side away from the contact on Fad; where it comes
++//            back across the rounding's end, ChFi3d_CapPastNarrowLedge caps
++//            the end in Fv's plane), the rounding rolls on past the ledge's
++//            plane and ends on the fan's faces (ChFi3d_EndOnFan): each of
++//            them cuts it, grown up to it along its edge with the next one
++//            prolonged, and the path's edges up to the arc go. (A tab's end
++//            face rounded round its outline where the tab's side walls go on
++//            down past the step it stands on: the rounding runs on down the
++//            wall, and the step's top, the face its outline leaves the wall
++//            along and the bottom cut it.) Fv a plane and Arcprol a line.
++//            PerformIntersectionAtEnd, which cut such an end with the faces
++//            round the corner, left an open shell on some of them. False, the
++//            data structure
++//            unchanged, where the end is not of that kind.
++//=======================================================================
++
++static bool ChFi3d_EndPastLedgeOnFacesBeyond(TopOpeBRepDS_DataStructure&         DStr,
++                                             const occ::handle<ChFiDS_Stripe>&   theStripe,
++                                             const occ::handle<ChFiDS_SurfData>& Fd,
++                                             const bool                          isfirst,
++                                             const TopoDS_Vertex&                Vtx,
++                                             const ChFiDS_Map&                   EFMap,
++                                             const ChFiDS_Map&                   VEMap,
++                                             const double                        tol3d,
++                                             const double                        tol2d)
++{
++  const bool aTrace = !OSD_Environment("MITCAD_TRACE_FILLET_WALK").Value().IsEmpty();
++  const auto refuse = [aTrace](const char* theWhy) {
++    if (aTrace)
++    {
++      std::fprintf(stderr, "fillet end past a ledge: not taken, %s\n", theWhy);
++    }
++    return false;
++  };
++  const occ::handle<ChFiDS_FilSpine> aFsp = occ::down_cast<ChFiDS_FilSpine>(theStripe->Spine());
++  if (aFsp.IsNull() || Fd->Surf() == 0 || Fd->Index(1) <= 0 || Fd->Index(2) <= 0)
++  {
++    return false;
++  }
++  const double R = aFsp->IsConstant() ? aFsp->Radius() : aFsp->MaxRadFromSeqAndLaws();
++  if (!(R > Precision::Confusion()))
++  {
++    return false;
++  }
++  if (aTrace)
++  {
++    for (int k = 1; k <= 2; k++)
++    {
++      const ChFiDS_CommonPoint& CV = Fd->Vertex(isfirst, k);
++      std::fprintf(stderr,
++                   "fillet end past a ledge: side %d %s (%.4f %.4f %.4f)\n",
++                   k,
++                   CV.IsVertex() ? "at a vertex" : (CV.IsOnArc() ? "on an arc" : "inside its face"),
++                   CV.Point().X(),
++                   CV.Point().Y(),
++                   CV.Point().Z());
++    }
++  }
++  // The side whose contact ends on an arc through the vertex.
++  const auto throughVtx = [&Vtx](const TopoDS_Edge& E) {
++    TopoDS_Vertex v1, v2;
++    TopExp::Vertices(E, v1, v2);
++    return v1.IsSame(Vtx) || v2.IsSame(Vtx);
++  };
++  int IFad = 0;
++  for (int k = 1; k <= 2; k++)
++  {
++    const ChFiDS_CommonPoint& CV = Fd->Vertex(isfirst, k);
++    if (CV.IsOnArc() && !CV.IsVertex() && throughVtx(CV.Arc()))
++    {
++      if (IFad != 0)
++      {
++        return refuse("both contacts end on arcs through the vertex");
++      }
++      IFad = k;
++    }
++  }
++  if (IFad == 0)
++  {
++    return refuse("no contact ends on an arc through the vertex");
++  }
++  const int                 IFop = 3 - IFad;
++  const ChFiDS_CommonPoint& CVad = Fd->Vertex(isfirst, IFad);
++  const ChFiDS_CommonPoint& CVop = Fd->Vertex(isfirst, IFop);
++  if (!CVop.IsOnArc() || CVop.IsVertex() || throughVtx(CVop.Arc()))
++  {
++    return refuse("the other contact does not end on an arc away from the vertex");
++  }
++  const TopoDS_Face Fad = TopoDS::Face(DStr.Shape(Fd->Index(IFad)));
++  const TopoDS_Face Fop = TopoDS::Face(DStr.Shape(Fd->Index(IFop)));
++  if (Fad.IsSame(Fop))
++  {
++    return false;
++  }
++  // An edge's two faces; the face across an edge from another.
++  const auto facesOf = [&EFMap](const TopoDS_Edge& E, TopoDS_Face& A, TopoDS_Face& B) {
++    A.Nullify();
++    B.Nullify();
++    if (!EFMap.Contains(E))
++    {
++      return false;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator it(EFMap(E)); it.More(); it.Next())
++    {
++      const TopoDS_Face& G = TopoDS::Face(it.Value());
++      if (A.IsNull())
++      {
++        A = G;
++      }
++      else if (!G.IsSame(A))
++      {
++        if (!B.IsNull() && !G.IsSame(B))
++        {
++          return false;
++        }
++        B = G;
++      }
++    }
++    return !B.IsNull();
++  };
++  const auto across = [&facesOf](const TopoDS_Edge& E, const TopoDS_Face& G) {
++    TopoDS_Face A, B;
++    if (!facesOf(E, A, B))
++    {
++      return TopoDS_Face();
++    }
++    return A.IsSame(G) ? B : (B.IsSame(G) ? A : TopoDS_Face());
++  };
++  // A vertex's edges, each once.
++  const auto edgesAt = [&VEMap](const TopoDS_Vertex& V, std::vector<TopoDS_Edge>& aE) {
++    aE.clear();
++    if (!VEMap.Contains(V))
++    {
++      return false;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator it(VEMap(V)); it.More(); it.Next())
++    {
++      const TopoDS_Edge& E = TopoDS::Edge(it.Value());
++      if (BRep_Tool::Degenerated(E))
++      {
++        return false;
++      }
++      if (std::none_of(aE.begin(), aE.end(), [&E](const TopoDS_Edge& X) { return X.IsSame(E); }))
++      {
++        aE.push_back(E);
++      }
++    }
++    return true;
++  };
++  const TopoDS_Edge& Arcpiv = CVad.Arc();
++  const TopoDS_Face  Fv     = across(Arcpiv, Fad);
++  if (Fv.IsNull() || Fv.IsSame(Fop))
++  {
++    return refuse("no face at the end beyond the arc");
++  }
++  // Arcprol: Fop's edge with Fv at the vertex.
++  std::vector<TopoDS_Edge> aE;
++  if (!edgesAt(Vtx, aE))
++  {
++    return false;
++  }
++  TopoDS_Edge Arcprol;
++  for (const TopoDS_Edge& X : aE)
++  {
++    TopoDS_Face A, B;
++    if (!X.IsSame(Arcpiv) && facesOf(X, A, B)
++        && ((A.IsSame(Fop) && B.IsSame(Fv)) || (A.IsSame(Fv) && B.IsSame(Fop))))
++    {
++      if (!Arcprol.IsNull())
++      {
++        return false;
++      }
++      Arcprol = X;
++    }
++  }
++  if (Arcprol.IsNull())
++  {
++    return refuse("the face at the end does not meet the other face at the vertex");
++  }
++  TopoDS_Face FvF = Fv;
++  FvF.Orientation(TopAbs_FORWARD);
++  const BRepAdaptor_Surface aBv(FvF, false);
++  if (aBv.GetType() != GeomAbs_Plane || BRepAdaptor_Curve(Arcprol).GetType() != GeomAbs_Line)
++  {
++    return refuse("the face at the end is no plane or its edge with the other face no line");
++  }
++  // Fop's edges from the vertex up to the contact's arc, and the fan.
++  std::vector<ChFi3d_FanEdge> aFan(1, ChFi3d_FanEdge{Arcpiv, Vtx, Fad, Fv});
++  std::vector<TopoDS_Edge>    aDropped;
++  TopoDS_Edge                 E = Arcprol;
++  TopoDS_Vertex               U = Vtx;
++  TopoDS_Face                 G = Fv;
++  bool                        reached = false;
++  for (int n = 0; n < 6 && !reached; n++)
++  {
++    TopoDS_Vertex v1, v2;
++    TopExp::Vertices(E, v1, v2);
++    if (v1.IsNull() || v2.IsNull() || v1.IsSame(v2) || !(v1.IsSame(U) || v2.IsSame(U)))
++    {
++      return refuse("an edge of the path is closed or open");
++    }
++    U = v1.IsSame(U) ? v2 : v1;
++    aDropped.push_back(E);
++    if (!edgesAt(U, aE) || aE.size() != 3)
++    {
++      return refuse("a vertex of the path has other than three edges");
++    }
++    TopoDS_Edge Enext, L;
++    for (const TopoDS_Edge& X : aE)
++    {
++      if (X.IsSame(E))
++      {
++        continue;
++      }
++      TopoDS_Face A, B;
++      if (!facesOf(X, A, B))
++      {
++        return false;
++      }
++      TopoDS_Edge& aSlot = (A.IsSame(Fop) || B.IsSame(Fop)) ? Enext : L;
++      if (!aSlot.IsNull())
++      {
++        return refuse("the path forks");
++      }
++      aSlot = X;
++    }
++    if (Enext.IsNull() || L.IsNull())
++    {
++      return false;
++    }
++    const TopoDS_Face Gn = across(L, G);
++    if (Gn.IsNull() || Gn.IsSame(Fad) || Gn.IsSame(Fop) || Gn.IsSame(Fv) || !across(Enext, Fop).IsSame(Gn))
++    {
++      return refuse("the faces round a vertex of the path are not a fan");
++    }
++    for (const ChFi3d_FanEdge& f : aFan)
++    {
++      if (f.Right.IsSame(Gn))
++      {
++        return false;
++      }
++    }
++    aFan.push_back(ChFi3d_FanEdge{L, U, G, Gn});
++    if (Enext.IsSame(CVop.Arc()))
++    {
++      aFan.push_back(ChFi3d_FanEdge{Enext, U, Gn, Fop});
++      reached = true;
++    }
++    E = Enext;
++    G = Gn;
++  }
++  if (!reached)
++  {
++    return refuse("the contact's arc is not on the path");
++  }
++  // Fw leaves the ledge away from the rounding: its edge with Fv (the fan's
++  // second edge) goes off Arcprol's line at its far vertex on the side away
++  // from the contact on Fad, in Fv's plane.
++  {
++    const gp_Pnt            PV = BRep_Tool::Pnt(Vtx), P2 = BRep_Tool::Pnt(aFan[1].V);
++    const gp_Vec            aA(PV, P2), aC(PV, CVad.Point());
++    const BRepAdaptor_Curve aCw(aFan[1].L);
++    const double            w2 = BRep_Tool::Parameter(aFan[1].V, aFan[1].L);
++    gp_Pnt                  aP;
++    gp_Vec                  aW;
++    aCw.D1(w2, aP, aW);
++    if (std::abs(w2 - aCw.LastParameter()) < std::abs(w2 - aCw.FirstParameter()))
++    {
++      aW.Reverse();
++    }
++    const gp_Vec aN(aBv.Plane().Axis().Direction());
++    if (aA.Magnitude() <= tol3d || aW.Magnitude() <= gp::Resolution())
++    {
++      return false;
++    }
++    const double sC = aA.Crossed(aC).Dot(aN) / aA.Magnitude();
++    const double sW = aA.Crossed(aW).Dot(aN) / (aA.Magnitude() * aW.Magnitude());
++    if (std::abs(sC) <= tol3d || std::abs(sW) <= Precision::Angular() || (sC > 0.) == (sW > 0.))
++    {
++      return refuse("the face beyond the ledge comes back across the rounding's end");
++    }
++  }
++  if (aTrace)
++  {
++    std::fprintf(stderr,
++                 "fillet end past a ledge: %d faces beyond, %d edges of the path taken away\n",
++                 (int)aFan.size() - 1,
++                 (int)aDropped.size());
++  }
++  // The fan from side 1 to side 2.
++  if (IFad == 2)
++  {
++    std::reverse(aFan.begin(), aFan.end());
++    for (ChFi3d_FanEdge& f : aFan)
++    {
++      std::swap(f.Left, f.Right);
++    }
++  }
++  return ChFi3d_EndOnFan(DStr, theStripe, Fd, isfirst, R, aFan, aDropped, tol3d, tol2d);
++}
++
+ //=======================================================================
+ // function : ChFi3d_CapPastNarrowLedge
+ // purpose  : An OnSame end whose opposite contact ends on the line of the
+@@ -11743,6 +12106,16 @@ void ChFi3d_Builder::PerformOneCorner(const int Index, const bool thePrepareOnSa
+       onsame = false;
+     }
+   }
++  // (The contact on one side ending on an arc through the vertex, the
++  // other's running on past a ledge narrower than the blend's reach to an
++  // arc of its face further on, the face beyond the ledge leaving it away
++  // from the blend: the blend rolls on past the ledge and ends on the faces
++  // beyond, ChFi3d_EndPastLedgeOnFacesBeyond, mitcad#4931.)
++  if (aRideSide == 0 && stat != ChFiDS_FreeBoundary && !thePrepareOnSame
++      && ChFi3d_EndPastLedgeOnFacesBeyond(DStr, stripe, Fd, isfirst, Vtx, myEFMap, myVEMap, tolapp3d, tol2d))
++  {
++    return;
++  }
+   // (Not OnSame, the contact on one side ending on an arc through the
+   // vertex and the other's running on beside a ledge narrower than the
+   // blend's reach, past the far end of its edge with the ledge: the ledge's

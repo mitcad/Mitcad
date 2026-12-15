@@ -235,7 +235,11 @@ std::optional<TurntableChoice> askTurntable(QWidget* parent, const TurntableDial
   sizeRow->addWidget(new QLabel(QObject::tr("×")));
   sizeRow->addWidget(height);
   sizeRow->addStretch(1);
-  form->addRow(QObject::tr("&Width and height:"), sizeRow);
+  // A row of a layout gets no buddy from the form: its & would show
+  // (mitcad#4886).
+  auto* sizeLabel = new QLabel(QObject::tr("&Width and height:"));
+  sizeLabel->setBuddy(width);
+  form->addRow(sizeLabel, sizeRow);
 
   auto* style = new QComboBox;
   style->setObjectName(QStringLiteral("turntableStyle"));
@@ -247,14 +251,15 @@ std::optional<TurntableChoice> askTurntable(QWidget* parent, const TurntableDial
       items->item(1)->setToolTip(QObject::tr("No render worker next to MitCad"));
     }
   }
-  style->setToolTip(QObject::tr("Rendered frames use the render settings of Render Image"));
+  // In a Rendered view the view's style renders the frames too (mitcad#4886).
+  style->setToolTip(QObject::tr("Rendered, or the view's style in a rendered view: rendered as Render Image does"));
   form->addRow(QObject::tr("St&yle:"), style);
 
   auto* framing = new QComboBox;
   framing->setObjectName(QStringLiteral("turntableFraming"));
   framing->addItem(QObject::tr("The view's camera"), QStringLiteral("view"));
   framing->addItem(QObject::tr("Follow the parts"), QStringLiteral("follow"));
-  framing->setToolTip(QObject::tr("Follow the parts moves and zooms evenly from the first frame's fit to the last's"));
+  framing->setToolTip(QObject::tr("Follow the parts keeps the moving parts in the frame"));
   auto* framingLabel = new QLabel(QObject::tr("Framin&g:"));
   framingLabel->setBuddy(framing);
   form->addRow(framingLabel, framing);
@@ -520,6 +525,8 @@ std::optional<TurntableChoice> askTurntable(QWidget* parent, const TurntableDial
                             .arg(fps->value())
                             .arg(size->currentData().toString(), style->currentData().toString(),
                                  ffmpeg.isEmpty() ? QStringLiteral("none") : ffmpeg);
+  // The file or folder proposed (mitcad#4886: beside the last one).
+  qDebug().noquote() << QStringLiteral("Turntable dialog file: %1").arg(file->text());
   // Where the inputs are, in the dialog's own coordinates.
   qDebug().noquote() << QStringLiteral("Turntable dialog animate: %1, %2 exploded view(s), %3 motion stud(ies)")
                             .arg(animate->currentData().toString())

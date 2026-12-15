@@ -40,7 +40,11 @@ pub mod ffi {
 
     /// `two_sided` uses `angle2` on the other side of the plane;
     /// `fixed_edges`, one per face, turn each face about its own edge
-    /// (mitcad#2834), empty: about the plane.
+    /// (mitcad#2834), empty: about the plane. `parting_edges`, a parting
+    /// line the faces are drafted from (mitcad#4618), `other_side` drafting
+    /// the faces on its other side where no faces are given. With
+    /// `has_pull`, `pull` is the pull direction apart from the plane
+    /// (mitcad#4619).
     struct DraftParams {
         angle: f64,
         two_sided: bool,
@@ -48,6 +52,10 @@ pub mod ffi {
         flip: bool,
         tangent_chain: bool,
         fixed_edges: Vec<String>,
+        parting_edges: Vec<String>,
+        other_side: bool,
+        has_pull: bool,
+        pull: [f64; 3],
     }
 
     unsafe extern "C++" {

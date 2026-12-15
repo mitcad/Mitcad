@@ -82,6 +82,71 @@ pub fn design_of_read(
     Some(design)
 }
 
+/// A part's feature history not read, as the import reports it: `read`
+/// false and why, in words (mitcad#4551).
+pub fn not_read(reason: &str) -> serde_json::Value {
+    serde_json::json!({"read": false, "reason": reason})
+}
+
+/// A part's feature history as read, as the import reports it
+/// (mitcad#2930): the configuration, each feature with its kind, whether
+/// it is translated and its notes, the features by kind (read and
+/// translated), whether the history can be replayed, and (`reason`) why
+/// not when it cannot (mitcad#4551). `replayed` is false here; the replay
+/// sets it.
+pub fn read_report(design: &Design, configuration: &str) -> serde_json::Value {
+    use serde_json::json;
+    let counts: serde_json::Map<String, serde_json::Value> = design
+        .counts()
+        .into_iter()
+        .map(|(k, (read, translated))| {
+            (
+                k.to_owned(),
+                json!({"read": read, "translated": translated}),
+            )
+        })
+        .collect();
+    let features: Vec<serde_json::Value> = design
+        .features
+        .iter()
+        .map(|f| {
+            json!({"name": f.name, "kind": f.kind.name(), "translated": f.translated,
+                   "notes": f.notes})
+        })
+        .collect();
+    let mut value = json!({
+        "read": true,
+        "configuration": configuration,
+        "features": features,
+        "counts": counts,
+        "replayable": design.replayable(),
+        "replayed": false,
+    });
+    if !design.replayable() {
+        value["reason"] = json!(if design.last_modelling_item.is_none() {
+            "the history holds no feature that makes a body"
+        } else {
+            "features that change the bodies are not translated yet"
+        });
+    }
+    value
+}
+
+/// The warning a part's import gives when its feature history was looked
+/// for and not kept (mitcad#4551: also when it was not read or holds
+/// features not translated, not only when its replay was not kept), with
+/// the reason; None when it was kept, or not looked for (`history` null:
+/// no bodies, or the history turned off).
+pub fn not_used_warning(history: &serde_json::Value) -> Option<String> {
+    if history.is_null() || history["replayed"] == true {
+        return None;
+    }
+    let reason = history["reason"]
+        .as_str()
+        .unwrap_or("the import gave no reason");
+    Some(format!("the feature history is not used: {reason}"))
+}
+
 fn unit(v: [f64; 3]) -> Option<[f64; 3]> {
     let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     (n > 0.0).then(|| v.map(|x| x / n))

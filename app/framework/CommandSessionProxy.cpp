@@ -404,7 +404,15 @@ void CommandSession::updateMotionProxy() {
     // The inputs as they are, the dragged one at the value dragged to.
     CommandState dragged = m_state;
     dragged.setValue(m_proxyKey, m_proxyValue);
-    from = m_proxyBasis->motion->of(m_proxyBasis->state);
+    // With the inputs that follow it, as the drag sets them
+    // (InputDef::onHandleDrag; mitcad#4553: a Free Move ring's turn in all
+    // three angles), so that the bodies go where the exact preview puts
+    // them.
+    if (const auto slot = slotOf(m_proxyKey);
+        slot && slot->def->onHandleDrag && m_handleDrag && m_handleDrag->key == m_proxyKey) {
+      slot->def->onHandleDrag(m_handleDrag->element, m_handleDrag->atStart, dragged, m_host);
+    }
+    from =m_proxyBasis->motion->of(m_proxyBasis->state);
     to = m_proxyBasis->motion->of(dragged);
     if (!from || !to) {
       why = QStringLiteral("not for these inputs");

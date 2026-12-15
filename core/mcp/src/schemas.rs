@@ -75,6 +75,8 @@ mod body_clone;
 mod body_paste;
 // Where a sketch of a component placed several times was made (mitcad#4478).
 mod sketch_places;
+// Move to User Parameters of any model parameter (mitcad#4788).
+mod parameter_moves;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -112,6 +114,7 @@ const FAMILIES: &[Family] = &[
     (body_clone::COMMANDS, body_clone::spec),
     (body_paste::COMMANDS, body_paste::spec),
     (sketch_places::COMMANDS, sketch_places::spec),
+    (parameter_moves::COMMANDS, parameter_moves::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.
@@ -278,7 +281,9 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
                 "fit_faces": {"type": "boolean", "default": false, "description": "A thread whose faces do not fit it gets them fitted in the same undo step"},
                 "shared": {"type": "string", "enum": ["parameter", "own"], "description": "With fit_faces: change a named parameter used elsewhere too (parameter) or give the dimension its own value (own)"},
                 "uid": feature_uid("The feature's uid instead of the next one (an exported script keeps its features' uids); refused when a feature has it, not with fit_faces"),
-                "pieces": {"type": "array", "items": {"type": "object"}, "description": "With uid: what the feature remembers of the pieces of its splits, as the design file keeps it (an exported script's split pieces keep their ids)"}
+                "pieces": {"type": "array", "items": {"type": "object"}, "description": "With uid: what the feature remembers of the pieces of its splits, as the design file keeps it (an exported script's split pieces keep their ids)"},
+                "display_size": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1000000, "description": "A construction plane's square side or axis's length as drawn, mm, set in the same undo step; null or left out: drawn fitted to what it is made from"},
+                "placement_sketch": {"type": "array", "minItems": 1, "items": {"type": "object"}, "description": "A hole only: the places of its holes on one face of a body (each like a hole's at placement: {\"face\": {\"body\", \"face\"}, \"edge1\", \"offset1\", \"edge2\", \"offset2\"}); a sketch on that face is added with a point at each place and its two distances as dimensions to the edges projected into it, and the hole on every point of that sketch, in one undo step (the reply names the sketch). Not with uid, after, index or fit_faces"}
             },
             "required": ["def"],
             "examples": [
@@ -291,7 +296,8 @@ pub(crate) fn spec(name: &str) -> Option<Value> {
             "description": "Replaces a feature's definition (the same type) and recomputes. Result: parameters created.",
             "properties": {
                 "uid": feature_uid("The feature (F<number>; a name is refused)"),
-                "def": {}
+                "def": {},
+                "display_size": {"type": ["number", "null"], "exclusiveMinimum": 0, "maximum": 1000000, "description": "A construction plane's square side or axis's length as drawn, mm, set in the same undo step; null clears it (drawn fitted), left out keeps it"}
             },
             "required": ["uid", "def"],
             "examples": [

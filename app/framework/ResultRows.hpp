@@ -13,7 +13,9 @@
 
 #include "Command.hpp"
 
+class QEvent;
 class QLabel;
+class QPaintEvent;
 class QToolButton;
 class QVBoxLayout;
 
@@ -78,7 +80,10 @@ public:
   bool isEmpty() const { return m_rows.empty(); }
   QStringList places() const;
   // The Floating layout's look (a rounded, lightly tinted box) or the
-  // Docked one's (a framed panel).
+  // Docked one's (a framed panel). The box is painted, not a style sheet
+  // (mitcad#4674): a sheet fixes the palettes of every widget under it, so
+  // that the rows would keep their colors across a theme change and a
+  // highlighted row's text would not reach its labels.
   void setFloatingStyle(bool floating);
   // The lines set() logs for an answer's rows ("Panel <command> result
   // values: …", "Panel <command> result <group title>: …"); the AppKit
@@ -91,10 +96,22 @@ public:
   // row that has one is clicked with the left button; logged "Panel
   // <command> result <name> clicked: <link>".
   void setRowClicked(std::function<void(const QString&)> clicked) { m_rowClicked = std::move(clicked); }
+  // Called with a row's key when Make Parameter… is chosen in its context
+  // menu (mitcad#4708): offered beside Copy on the rows that have a
+  // parameter (Inspection::Value::parameter, Measure's values) while this
+  // is set.
+  void setRowParameter(std::function<void(const QString&)> make) { m_rowParameter = std::move(make); }
   // The row the pointer is over in the 3D view (mitcad#3551: a line or a
-  // callout row of Measure's readout), drawn in the hovered row's fill;
-  // empty: none. Logs "Panel <command> result <key> highlighted" or "…
-  // result highlight none" when it changes.
+  // callout row of Measure's readout), drawn in the hovered row's fill,
+  // HoverFill, with its labels in its partner Text (mitcad#4674), both of
+  // the surface the card is drawn on (its first ancestor with an opaque
+  // window, not a translucent tint) and painted again
+  // in the new theme's pair when the palette changes; empty: none, the
+  // row's colors inherited again. Logs "Panel <command> result <key>
+  // highlighted" or "… result highlight none" when it changes, and each
+  // time the row is painted "… result <key> highlight: HoverFill #…, Text
+  // #… of the dark|light surface; drawn fill #…, name #…, value #…"
+  // (mitcad#4780: the colors its fill and labels took).
   void setHighlighted(const QString& key);
   // Where a row's value is drawn on the card's decimal axis (mitcad#4540),
   // in this widget's coordinates; nothing for a row under its name or out
@@ -107,6 +124,10 @@ public:
   };
   std::optional<ValuePlace> valuePlace(const QString& key) const;
 
+protected:
+  void changeEvent(QEvent* event) override;
+  void paintEvent(QPaintEvent* event) override;
+
 private:
   struct Row {
     QString key; // "Distance", or "1 Radius" in the first pick's group
@@ -115,12 +136,15 @@ private:
     QLabel* text = nullptr;
     ValueLine* line = nullptr;
     int group = -1; // the group it is in, -1: the pair's values
+    bool parameter = false; // it offers Make Parameter… (mitcad#4708)
   };
 
   // The rows of `values` in `column`, their names in one column.
   void addRows(QVBoxLayout* column, const std::vector<Inspection::Value>& values, int group);
-  void menu(const QString& key, const QString& value, const QPoint& global);
+  void menu(const QString& key, const QString& value, bool parameter, const QPoint& global);
   void fold(int group, bool folded);
+  // The highlighted row's fill and text, the others' inherited colors.
+  void paintHighlight();
 
   QString m_command;
   std::vector<Row> m_rows;
@@ -130,7 +154,10 @@ private:
   QWidget* m_content = nullptr; // made again for each answer
   std::function<void(const QString&, bool)> m_rowHovered;
   std::function<void(const QString&)> m_rowClicked;
+  std::function<void(const QString&)> m_rowParameter;
   QString m_highlighted; // setHighlighted's row
+  bool m_highlightPending = false; // painted again after a palette change
+  bool m_floating = false;         // setFloatingStyle's look: the painted box
 };
 
 } // namespace mitcad

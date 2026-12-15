@@ -1,0 +1,155 @@
+# SPDX-License-Identifier: MIT
+# Re-attach for every annotation on a view (mitcad#4574) on
+# drawing-reattach.json: three blocks in Drawing1's front view at 1:1 (the
+# model's (x, z) on the sheet at (120 + x, 140 + z)): A from x 120 to 140,
+# B from 150 to 160, C from 170 to 180, all from y 140 to 160. Annotation
+# 1 is a Linear Dimension 2 x 20 +-0.1 between A's sides, 2 a note DEBURR
+# on A's top edge, 3 a weld symbol on A's left side, 4 a Linear Dimension
+# 10 between B's sides.
+#   1. Dimension 1, healthy, by its panel's Re-attach...: pick 1 of 2 is
+#      asked and marked, Enter keeps it; a click on nothing asks pick 2
+#      again; a click on C's left side takes it: one edit with its picks,
+#      one undo step, 2 x 50 +-0.1 (its tolerance and text kept).
+#   2. The note by its right-click menu's Re-attach...: one pick, a click
+#      on C's top edge; its text stays (the edit sends its picks alone).
+#   3. The weld symbol likewise to C's right side: its welds stay.
+#   4. Dimension 1 again, a click for pick 1, then Esc: no edit, no undo
+#      step, still 50.
+#   5. B's right part cut away (its right side gone): dimension 4 is
+#      broken; its panel's Re-attach... asks the pick its view no longer
+#      finds first (pick 2 of 2, nothing marked), a click on B's new right
+#      side takes it, Enter keeps pick 1: 5.
+# Run by tools/ui-drawing-reattach-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-log '^Drawing annotations drawn: 1 = 2 x 20 .0[.]1 [|] 2 = [^|]+ [|] 3 = V butt s8[^|]*field weld [|] 4 = 10$'
+wait-idle
+
+# 1. Dimension 1 from its panel: pick 1 kept, pick 2 to C's left side.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-log '^Drawing panel drawingAnnotationReattach at '
+wait-idle
+capture-undo-depth start
+mark
+click-logged '^Drawing panel drawingAnnotationReattach at '
+wait-log '^Drawing Re-attach: annotation 1 from pick 1 of 2 on view 1$'
+wait-log '^Drawing Re-attach asks pick 1 of 2 of annotation 1: marked$'
+wait-idle
+mark
+key Return
+wait-log '^Drawing Re-attach keeps pick 1 of annotation 1$'
+wait-log '^Drawing Re-attach asks pick 2 of 2 of annotation 1: marked$'
+expect-no-log '^Drawing command: '
+wait-idle
+# Inside A, away from its edges: nothing there, pick 2 asked again.
+mark
+drawing-sheet-click 130 150
+wait-log '^Drawing Re-attach: nothing for pick 2 of annotation 1 there$'
+expect-no-log '^Drawing command: '
+wait-idle
+mark
+drawing-sheet-click 170 150
+wait-log '^Drawing Re-attach pick 2 of annotation 1: '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"picks")'
+wait-log '^Drawing Re-attach ended: annotation 1$'
+wait-log '^Drawing annotations drawn: 1 = 2 x 50 .0[.]1 [|]'
+expect-no-log '^Drawing command refused'
+expect-no-log '^Drawing command: .*"tolerance"'
+wait-idle
+expect-undo-depth ${start} 1
+
+# 2. The note from its right-click menu: to C's top edge, its text kept.
+mark
+click-logged '^Drawing annotation 2 at '
+wait-log '^Drawing annotation 2 selected'
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 2 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach: annotation 2 from pick 1 of 1 on view 1$'
+wait-log '^Drawing Re-attach asks pick 1 of 1 of annotation 2: marked$'
+wait-idle
+mark
+drawing-sheet-click 175 160
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":2[,}])(?=.*"picks")'
+wait-log '^Drawing Re-attach ended: annotation 2$'
+expect-no-log '^Drawing command refused'
+expect-no-log '^Drawing command: .*"text"'
+wait-idle
+expect-undo-depth ${start} 2
+
+# 3. The weld symbol likewise: to C's right side, its welds kept.
+mark
+click-logged '^Drawing annotation 3 at '
+wait-log '^Drawing annotation 3 selected'
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 3 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach: annotation 3 from pick 1 of 1 on view 1$'
+wait-idle
+mark
+drawing-sheet-click 180 145
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":3[,}])(?=.*"picks")'
+# Its label is unchanged, so the sheet logs no new annotations line: the
+# re-attach's end, and no line that drew another label for it.
+wait-log '^Drawing Re-attach ended: annotation 3$'
+wait-idle
+expect-no-log '^Drawing annotations drawn: .*[|] 3 = (?!V butt s8[^|]*field weld [|])'
+expect-no-log '^Drawing command refused'
+expect-no-log '^Drawing command: .*"weld"'
+wait-idle
+expect-undo-depth ${start} 3
+
+# 4. Esc halfway: nothing changed, no undo step.
+mark
+click-logged '^Drawing annotation 1 at '
+wait-log '^Drawing annotation 1 selected'
+wait-idle
+mark
+context-menu-logged '^Drawing annotation 1 at ' 'Re-attach…'
+wait-log '^Drawing Re-attach asks pick 1 of 2 of annotation 1: marked$'
+wait-idle
+mark
+drawing-sheet-click 180 150
+wait-log '^Drawing Re-attach pick 1 of annotation 1: '
+wait-log '^Drawing Re-attach asks pick 2 of 2 of annotation 1: marked$'
+wait-idle
+mark
+key Escape
+wait-log '^Drawing Re-attach ended: annotation 1$'
+expect-no-log '^Drawing command: '
+wait-idle
+expect-undo-depth ${start} 3
+
+# 5. Broken by the design itself: B's right part cut away.
+mark
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[35,-5],"length":10,"width":40,"height":30,"operation":"cut"}}'
+wait-log '^Drawing annotations drawn: 1 = 2 x 50 .0[.]1 [|] .*[|] 4 broken$'
+wait-idle
+mark
+click-logged '^Drawing annotation 4 at '
+wait-log '^Drawing annotation 4 selected'
+wait-log '^Drawing panel drawingAnnotationReattach at '
+wait-idle
+mark
+click-logged '^Drawing panel drawingAnnotationReattach at '
+wait-log '^Drawing Re-attach: annotation 4 from pick 2 of 2 on view 1$'
+wait-log '^Drawing Re-attach asks pick 2 of 2 of annotation 4: not shown$'
+wait-idle
+mark
+drawing-sheet-click 155 150
+wait-log '^Drawing Re-attach pick 2 of annotation 4: '
+wait-log '^Drawing Re-attach asks pick 1 of 2 of annotation 4: marked$'
+wait-idle
+mark
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":4[,}])(?=.*"picks")'
+wait-log '^Drawing Re-attach ended: annotation 4$'
+wait-log '^Drawing annotations drawn: .*[|] 4 = 5$'
+expect-no-log '^Drawing command refused'
+wait-idle
+expect-never 'TestDriver: FAIL'

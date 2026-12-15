@@ -2495,23 +2495,37 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
             let _ = pmounts;
             let actual = pbounds.map(|b| [b.max[0] - b.min[0], b.max[1] - b.min[1]]);
             let mut problems = Vec::new();
-            let mut check_fixed = |what: &str, inner: f64, size: Option<f64>| {
+            // Whole messages for the width and the height, no English word
+            // as a parameter (mitcad#4616).
+            let mut check_fixed = |height: bool, inner: f64, size: Option<f64>| {
                 let (Some(size), true) = (size, inner.is_finite()) else {
                     return;
                 };
+                let shown = mitcad_model::internal::build::round(size);
                 if size <= inner + 1e-6 {
-                    problems.push(format!(
-                        "its {what} of {} mm does not reach into the slots ({} mm between the \
-                         profiles)",
-                        mitcad_model::internal::build::round(size),
-                        mitcad_model::internal::build::round(inner)
-                    ));
+                    let between = mitcad_model::internal::build::round(inner);
+                    problems.push(if height {
+                        format!(
+                            "its height of {shown} mm does not reach into the slots ({between} mm \
+                             between the profiles)"
+                        )
+                    } else {
+                        format!(
+                            "its width of {shown} mm does not reach into the slots ({between} mm \
+                             between the profiles)"
+                        )
+                    });
                 } else if size > inner + into + 1e-6 {
-                    problems.push(format!(
-                        "its {what} of {} mm is more than the {} mm the slots take",
-                        mitcad_model::internal::build::round(size),
-                        mitcad_model::internal::build::round(inner + into)
-                    ));
+                    let taken = mitcad_model::internal::build::round(inner + into);
+                    problems.push(if height {
+                        format!(
+                            "its height of {shown} mm is more than the {taken} mm the slots take"
+                        )
+                    } else {
+                        format!(
+                            "its width of {shown} mm is more than the {taken} mm the slots take"
+                        )
+                    });
                 }
             };
             match &width_param {
@@ -2532,7 +2546,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                     }
                 }
                 Some(_) => {}
-                None => check_fixed("width", inner_w, actual.map(|a| a[0])),
+                None => check_fixed(false, inner_w, actual.map(|a| a[0])),
             }
             match &height_param {
                 Some(name) => {
@@ -2549,7 +2563,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                         first: height,
                     });
                 }
-                None => check_fixed("height", inner_h, actual.map(|a| a[1])),
+                None => check_fixed(true, inner_h, actual.map(|a| a[1])),
             }
             fits = problems.is_empty();
             reason = problems.join("; ");

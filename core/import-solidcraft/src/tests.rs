@@ -1470,6 +1470,71 @@ fn cell_grids_come_in() {
     assert_eq!(p.value(grid.web), Some(2.0));
     assert_eq!(grid.depth.and_then(|d| p.value(d)), Some(4.0));
     assert!(p.get(grid.size).unwrap().expression().contains("cell"));
+    // Edge cells of the keep-outs as the field's: none of their own.
+    assert_eq!(grid.keepout_clip, None);
+}
+
+/// A cell grid whose keep-outs have edge cells of their own (mitcad#4775)
+/// keeps them as `keepout_clip`, without a note; a margin kept with whole
+/// cells is noted when the keep-outs' cells are snapped.
+#[test]
+fn a_cell_grids_keep_out_edge_cells_come_in() {
+    use mitcad_model::features::cell_grid::CellClip;
+    let text = std::fs::read_to_string(design("cell-grid.solidcraft.json")).unwrap();
+    let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+    for (own, margin, noted) in [("free", None, false), ("snap", Some("1 mm"), true)] {
+        let mut copy = value.clone();
+        let mut grid = copy["features"][2].take();
+        grid["keepout_clip"] = json!(own);
+        if let Some(margin) = margin {
+            grid["margin"] = json!(margin);
+        }
+        copy["features"][2] = grid;
+        let file = mitcad_solidcraft::SolidcraftFile::from_value(copy).unwrap();
+        let mut doc = Document::new(MockKernel::default());
+        let report = import_solidcraft_file(
+            &mut doc,
+            file,
+            "cell-grid.solidcraft",
+            &SolidcraftOptions::default(),
+        )
+        .unwrap();
+        let entry = report
+            .features
+            .iter()
+            .find(|f| f.name == "Vents")
+            .expect("Vents");
+        assert!(
+            !entry
+                .notes
+                .iter()
+                .any(|n| n.contains("keep-outs' edge cells are")),
+            "{own}: {:?}",
+            entry.notes
+        );
+        assert_eq!(
+            entry
+                .notes
+                .iter()
+                .any(|n| n.contains("snapped edge cells too")),
+            noted,
+            "{own}: {:?}",
+            entry.notes
+        );
+        let feature = doc.features().find(|f| f.name == "Vents").unwrap();
+        let FeatureDef::CellGrid(def) = &feature.def else {
+            panic!("Vents is not a cell grid: {:?}", feature.def)
+        };
+        let want = if own == "free" {
+            CellClip::Free
+        } else {
+            CellClip::Snap
+        };
+        assert_eq!(def.clip, CellClip::Whole);
+        assert_eq!(def.keepout_clip, Some(want), "{own}");
+    }
+    // The file's own design is unchanged by the copies.
+    assert!(value["features"][2].get("keepout_clip").is_none());
 }
 
 /// Cones and frustums (format 40) are MitCad's Cone (mitcad#2239), each on

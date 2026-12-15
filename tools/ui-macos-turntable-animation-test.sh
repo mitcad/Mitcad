@@ -48,9 +48,12 @@ ui_expect_log 'explode-frames: 24 frames, 320 x 240' 'the exploded view: 24 fram
 ui_expect_log 'explode-rendered-frames: 6 frames, 160 x 120' 'the rendered exploded view: 6 frames'
 ui_expect_log 'study-frames: 21 frames, 320 x 240' 'the motion study: 21 frames'
 ui_expect_log 'study-rendered-frames: 5 frames, 160 x 120' 'the rendered motion study: 5 frames'
+ui_expect_log 'explode-back-frames: 16 frames, 120 x 160' 'the out-and-back exploded view following the parts: 16 frames'
+ui_expect_log 'study-back-rendered-frames: 11 frames, 160 x 120' 'the out-and-back motion study following the parts: 11 frames'
 if [ -n "$ffmpeg" ]; then
   probe=$(dirname "$ffmpeg")/ffprobe
-  for video in explode:24:320:240 explode-rendered:6:160:120 study:21:320:240 study-rendered:5:160:120; do
+  for video in explode:24:320:240 explode-rendered:6:160:120 study:21:320:240 study-rendered:5:160:120 \
+      explode-back:16:120:160 study-back-rendered:11:160:120; do
     IFS=: read -r name frames width height <<< "$video"
     ui_expect_log "$name[.]mp4: $frames frames, $width x $height" "the video $name.mp4: $frames frames of $width x $height"
     if [ -x "$probe" ]; then

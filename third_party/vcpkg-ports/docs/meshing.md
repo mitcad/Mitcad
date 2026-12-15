@@ -1,4 +1,4 @@
-# Meshing: 1070, 1080, 1081, 1082
+# Meshing: 1070, 1080, 1081, 1082, 4726
 
 Patches to the triangulation BRepMesh takes a plane's base triangulation
 from with its Delabella algorithms, and to the check of a face's wires
@@ -20,6 +20,12 @@ before it is triangulated. Back to the [port's README](../README.md).
   of the contour, not only beyond the two at the point added last: a
   rectangular plane, whose corners 53-bit rounding could order so, is
   triangulated instead of failing (mitcad#1919).
+- **4726** speeds up the mesher's two searches on a long, thin face: the
+  grid of circumcircles in cells about as long as wide, huge circles bound
+  only where they reach into the face or kept apart, and the classifier's
+  segments indexed by bands. The same meshes; a screw's thread face of 160
+  turns in a quarter of the time, a twentieth at finer angles
+  (mitcad#4726).
 
 ## 1070: Delabella on nearly cocircular points
 
@@ -156,6 +162,62 @@ squares and 91 rectangles failed with 53 bits, none with 64.
 - Only the points the old start refused reach the walk: every
   triangulation Delabella made before is the same.
 
+## 4726: long, thin faces
+
+### 4726-brepmesh-long-thin-faces-delaunay-search
+
+A screw 800 mm long (GitHub mitcad/Mitcad#1629) has a thread of five
+helical B-spline faces of about 160 turns. BRepMesh measures a face's
+length along each parameter with 20 chords; along a helix of 160 turns a
+chord spans 8 turns, so the length came out about ten times short, and the
+parameter box it triangulates in was about 3 x 785. MitCad's view meshed
+the design in 8.3 s, 7.4 s of it two of these faces (mitcad#4726, the
+bundle check of `app.view_thread_reported`); OCCT's meshing of the face
+alone took 1.3 s at the view's settings for it and 84 s at 12 and 15
+degrees. Timed in the OCCT lab, the time went to two searches:
+
+- **The circles' grid.** `BRepMesh_Delaun::initCirclesTool` cut the box
+  into 5 x 5 cells (`BRepMesh_GeomTool::CellsCount` gives few cells, at
+  least 5 a side), each a fifth of the strip's length, so that every point
+  inserted was tested against thousands of circumcircles: 86 million for
+  29,000 nodes. Cells more than 4 times longer than wide are now cut along
+  their length into cells about as long as wide, at most one cell a node in
+  all and never fewer than before (5 x 1,102 for the face).
+- **Huge circles.** Cutting the cells alone made the face slower (2.8 s)
+  and its memory 7.7 GB: `BRepMesh_CircleTool` bound a circle to the cells
+  of its box clipped to the face's box, and the triangles on the hull of
+  the points inserted so far, with a vertex of the super mesh, have huge
+  circles that reach into the face only along a side or ahead of the
+  points; each was bound to every cell. A circle is now bound to the cells
+  of the box of its part within the face's box, and one that would still
+  cover more than 64 cells is kept in a list of its own that every point is
+  tested against. Such circles are few at any time (the points are
+  inserted along the strip, so its front is short), and a deleted one
+  leaves the list when it is met. The circles found for a point are the
+  same; only the order in which they come may differ.
+- **The classifier.** `CSLib_Class2d::SiDans`, which BRepMesh asks for
+  each surface node, tested the point against every segment of the
+  boundary, five times (the point and its four corners at the tolerance):
+  0.48 s of the face's 0.81 s once the circles were fast. A polygon of 64
+  points or more now indexes its segments by bands of V: half as many
+  bands as points, each segment in every band its V range, widened by the
+  tolerance, reaches into (at most 8 entries a segment in all, else no
+  index). A segment outside the point's band can neither cross the
+  point's horizontal ray nor its corners' nor lie within the tolerance of
+  it, so the answer from the band's segments is the whole polygon's.
+  `SiDans_OnMode`, whose tolerance is the caller's, tests the whole polygon
+  as before.
+
+| The reported thread face, OCCT alone | before | after |
+|---|---|---|
+| at the view's settings for it (0.5 mm, 57 and 28.6 degrees) | 1,292 ms | 341 ms |
+| circles inspected | 86 million | 3.2 million |
+| at 0.5 mm, 12 and 15 degrees | 84 s | 4.6 s |
+| the second large thread face, at 12 and 15 degrees | 115 s | 6.2 s |
+
+Every face of the design gets the same nodes, triangles and largest
+deviation as before.
+
 ## Reports and tests
 
 - 1070: mitcad#846 and `test_nearly_cocircular_planes` in
@@ -190,3 +252,26 @@ squares and 91 rectangles failed with 53 bits, none with 64.
   `long double` (`-mlong-double-64`), each triangulation 10 triangles
   covering the box; and on every subset of at least four of twelve exactly
   cocircular points with a box, the same results before and after.
+- 4726: mitcad#4726 and `geometry.port.4726`
+  (`geometry/tests/port/p4726-long-thin-faces-delaunay-search.cpp`):
+  `CSLib_Class2d` answers as the whole polygon (the algorithm before the
+  patch, written out in the test) for 20,000 random points and the
+  vertices, middles of segments and points a fraction of and a few
+  tolerances off them, on a star of 3,000 points and a strip of 6,000 three
+  wide and 785 long; `BRepMesh_CircleTool` finds for 8,000 points the
+  circles each lies in, tested one by one, among 3,000 small circles and
+  220 huge ones centred far beside or beyond a box of 3 x 785, before and
+  after a third of them is deleted; a helical strip of 160 turns, 800 mm
+  long, as a B-spline surface, meshes whole (its triangles' area within
+  1 % of its own). No test bounds the time; `app.view_thread_reported`
+  bounds the reported design's time to a shaded view. The patch's own
+  validation (the OCCT lab, not committed): every face of the reported
+  design meshed alone by `incmesh` at 0.5 mm with the view's angles for its
+  thread (57 and 28.6 degrees) and with 12 and 15 degrees, the same nodes,
+  triangles and largest deviation before and after. Of the shared set's
+  326 cases three differ from the chain without the patch, none of them
+  through it: 3638-offset-arc-join-volume and
+  4661-half-torus-holes-shell-bodies-offset-30-times vary from run to run
+  (as noted under 4764), and the chain's log of
+  4066-seam-cut-apart-from-the-notch-wall-edge was empty (its run was
+  stopped); with the patch that case gives the lines the other chains give.

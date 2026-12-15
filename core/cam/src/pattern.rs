@@ -113,40 +113,57 @@ pub struct PatternedOp {
     pub op: ProgramOp,
 }
 
-fn unit(direction: [f64; 2], which: &str) -> Result<[f64; 2], CamError> {
+/// A pattern's first or second direction, each refused in whole messages
+/// of its own (mitcad#4798).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Which {
+    First,
+    Second,
+}
+
+fn unit(direction: [f64; 2], which: Which) -> Result<[f64; 2], CamError> {
     let length = direction[0].hypot(direction[1]);
     if !(length.is_finite() && length > 1e-9) {
-        return Err(CamError::new(format!(
-            "The pattern's {which} direction must not be zero."
-        )));
+        return Err(CamError::new(match which {
+            Which::First => "The pattern's first direction must not be zero.",
+            Which::Second => "The pattern's second direction must not be zero.",
+        }));
     }
     Ok([direction[0] / length, direction[1] / length])
 }
 
-fn check_count(count: u32, which: &str) -> Result<(), CamError> {
+fn check_count(count: u32, which: Which) -> Result<(), CamError> {
     if count == 0 {
-        return Err(CamError::new(format!(
-            "The pattern's {which} count must be at least 1."
-        )));
+        return Err(CamError::new(match which {
+            Which::First => "The pattern's first count must be at least 1.",
+            Which::Second => "The pattern's second count must be at least 1.",
+        }));
     }
     if count > MAX_PER_DIRECTION {
-        return Err(CamError::new(format!(
-            "The pattern's {which} count must be at most {MAX_PER_DIRECTION}."
-        )));
+        return Err(CamError::new(match which {
+            Which::First => {
+                format!("The pattern's first count must be at most {MAX_PER_DIRECTION}.")
+            }
+            Which::Second => {
+                format!("The pattern's second count must be at most {MAX_PER_DIRECTION}.")
+            }
+        }));
     }
     Ok(())
 }
 
-fn check_spacing(spacing: f64, which: &str) -> Result<(), CamError> {
+fn check_spacing(spacing: f64, which: Which) -> Result<(), CamError> {
     if !(spacing.is_finite() && spacing > 0.0) {
-        return Err(CamError::new(format!(
-            "The pattern's {which} spacing must be more than zero."
-        )));
+        return Err(CamError::new(match which {
+            Which::First => "The pattern's first spacing must be more than zero.",
+            Which::Second => "The pattern's second spacing must be more than zero.",
+        }));
     }
     if spacing > MAX_SPACING {
-        return Err(CamError::new(format!(
-            "The pattern's {which} spacing must be at most 100 m."
-        )));
+        return Err(CamError::new(match which {
+            Which::First => "The pattern's first spacing must be at most 100 m.",
+            Which::Second => "The pattern's second spacing must be at most 100 m.",
+        }));
     }
     Ok(())
 }
@@ -170,9 +187,9 @@ impl Pattern {
                 count,
                 spacing,
             } => {
-                unit(direction, "first")?;
-                check_count(count, "first")?;
-                check_spacing(spacing, "first")?;
+                unit(direction, Which::First)?;
+                check_count(count, Which::First)?;
+                check_spacing(spacing, Which::First)?;
             }
             PatternKind::Grid {
                 direction,
@@ -182,12 +199,12 @@ impl Pattern {
                 count2,
                 spacing2,
             } => {
-                let a = unit(direction, "first")?;
-                let b = unit(direction2, "second")?;
-                check_count(count, "first")?;
-                check_count(count2, "second")?;
-                check_spacing(spacing, "first")?;
-                check_spacing(spacing2, "second")?;
+                let a = unit(direction, Which::First)?;
+                let b = unit(direction2, Which::Second)?;
+                check_count(count, Which::First)?;
+                check_count(count2, Which::Second)?;
+                check_spacing(spacing, Which::First)?;
+                check_spacing(spacing2, Which::Second)?;
                 // Along each other (within about half a degree) the rows
                 // would lie on one line.
                 if (a[0] * b[1] - a[1] * b[0]).abs() < 0.01 {
@@ -226,7 +243,7 @@ impl Pattern {
                 count,
                 spacing,
             } => (
-                unit(direction, "first")?,
+                unit(direction, Which::First)?,
                 count,
                 spacing,
                 [0.0, 0.0],
@@ -241,10 +258,10 @@ impl Pattern {
                 count2,
                 spacing2,
             } => (
-                unit(direction, "first")?,
+                unit(direction, Which::First)?,
                 count,
                 spacing,
-                unit(direction2, "second")?,
+                unit(direction2, Which::Second)?,
                 count2,
                 spacing2,
             ),

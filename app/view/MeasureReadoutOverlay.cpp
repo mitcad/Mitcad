@@ -360,10 +360,31 @@ void MeasureReadoutOverlay::copy(const MeasureReadoutRow& row, const QPoint& glo
   // No parent, and this guarded: Measure may close while the menu's own
   // event loop runs.
   const QPointer<MeasureReadoutOverlay> self(this);
+  const QString key = row.key;
   QMenu menu;
   QAction* copied = menu.addAction(QObject::tr("Copy"));
-  qDebug().noquote() << QStringLiteral("Context menu: Copy");
-  if (execMenu(&menu, global) != copied || self.isNull()) {
+  // The value as a parameter later features use (mitcad#4708).
+  QAction* make = nullptr;
+  if (m_actions.offersParameter && m_actions.makeParameter && m_actions.offersParameter(row.key)) {
+    make = menu.addAction(QObject::tr("Make Parameter…"));
+    qDebug().noquote() << QStringLiteral("Context menu: Copy | Make Parameter…");
+  } else {
+    qDebug().noquote() << QStringLiteral("Context menu: Copy");
+  }
+  QAction* chosen = execMenu(&menu, global);
+  if (self.isNull()) {
+    return;
+  }
+  if (make != nullptr && chosen == make) {
+    qDebug().noquote() << QStringLiteral("Measure readout %1: Make Parameter…").arg(key);
+    // Copies: the call may replace this overlay's readout and actions.
+    const auto call = m_actions.makeParameter;
+    if (call) {
+      call(key);
+    }
+    return;
+  }
+  if (chosen != copied) {
     return;
   }
   // The design's unit only, as the panel's row copies it (mitcad#4288).

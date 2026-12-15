@@ -155,6 +155,17 @@ std::optional<std::pair<QJsonValue, QJsonArray>> planeCenterOf(const CommandStat
 // left: a rack runs along it (mitcad#656). 0 on an origin plane and for
 // another form.
 double referenceAngle(const CommandState& state, const CommandContext& context);
+// On a face: the ways Distance 1 and Distance 2 are measured, square to
+// their reference lines toward the point, in the placement's coordinates
+// (a point lies its Distance 1 along the first from Reference 1's line);
+// none for another form or before the references are known (mitcad#4873:
+// a hole's dimensions where Place On placed it before).
+std::optional<std::pair<gp_Dir, gp_Dir>> placeSides(const CommandState& state, const PlacePanel& panel = {});
+// The item the placement was made from, as Place On's pick kept it; in a
+// command's own reaction to a Place On pick (InputDef::onPick, before
+// Place On's), the one before the pick, while the selection already has
+// the item picked (mitcad#4873). Invalid without one.
+SelectionItem placeHeldItem(const CommandState& state);
 // What a panel's note says of a part on a shaft from its values query
 // (`bore_diameter`, `shaft_diameter`): "bore 8.2 mm (shaft 8 mm)"; empty
 // when it has no shaft.

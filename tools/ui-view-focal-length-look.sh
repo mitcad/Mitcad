@@ -18,8 +18,8 @@
 # lens; at 70 mm its sides are almost parallel, nearly as in an
 # orthographic view; 29 mm is the picture of earlier versions. In the
 # Preferences picture the Focal length row (two sliders with their mm
-# values, the second labelled Anaglyph 3D) sits under the Camera row
-# whole, within the page.
+# values, the second labelled Anaglyph 3D) sits under the Camera and the
+# Orientation cube rows (mitcad#4774) whole, within the page.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-focal-length-look.sh <dir>

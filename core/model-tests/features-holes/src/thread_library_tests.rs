@@ -706,3 +706,58 @@ fn save_as_size_keeps_a_custom_threads_size_and_changes_no_feature() {
     assert_eq!(sizes[1]["major"], json!({"mm": 10.0}));
     assert_eq!(sizes[1]["basis"], "iso_metric");
 }
+
+/// What the mock kernel was last asked for whose text starts with `kind`.
+fn last_spec(doc: &Document<MockKernel>, kind: &str) -> String {
+    doc.kernel()
+        .specs
+        .borrow()
+        .iter()
+        .rev()
+        .find(|s| s.starts_with(kind))
+        .cloned()
+        .unwrap_or_default()
+}
+
+#[test]
+fn a_tapped_hole_of_a_library_size_is_bored_at_its_basic_minor_diameter() {
+    // mitcad#4647, item 4: the Hole panel fills Diameter with a tap drill
+    // for a tapered pipe thread only. A straight thread's bore, a library
+    // size's too, is its basis's basic minor diameter, whatever the
+    // definition's diameter: nothing to fill in.
+    let (project, threads) = project("thread-lib-tapped-hole");
+    let size = json!({"id": "shop-m10x0-6", "version": 1, "basis": "iso_metric",
+                      "designation": "M10x0.6 shop", "major": {"mm": 10}, "pitch": {"mm": 0.6}});
+    write(&threads, "shop.json", &list("Shop", vec![size]));
+    let mut doc = rod();
+    // Hole1 (F3) along the rod's axis, its Diameter left at 5 mm.
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "hole",
+               "placement": {"type": "plane", "plane": "xy", "points": [[0, 0, 0]]},
+               "diameter": 5, "flip": true, "extent": {"type": "distance", "depth": 5},
+               "thread": {"standard": "iso_metric", "class": "6H",
+                          "custom": {"library_size": {"library": "project", "id": "shop-m10x0-6",
+                                                      "project": text(&project)}}}}}),
+    );
+    assert_eq!(doc.status(FeatureUid(3)), Some(&FeatureStatus::Ok));
+    let hole = saved_def(&doc, "F3");
+    assert_eq!(hole["thread"]["standard"], "custom", "{hole}");
+    assert_eq!(hole["thread"]["class"], "6H", "{hole}");
+    assert_eq!(
+        hole["thread"]["custom"]["designation"], "M10x0.6 shop",
+        "{hole}"
+    );
+    assert_eq!(
+        hole["thread"]["custom"]["origin"],
+        json!({"library": "project", "id": "shop-m10x0-6", "version": 1})
+    );
+    // ISO 68-1: D1 = D - 1.082532 P = 9.350481 mm.
+    let spec = last_spec(&doc, "hole ");
+    assert!(spec.contains("diameter 9.350481 "), "{spec}");
+    let listed = query(&doc, json!({"query": "threads"}));
+    assert_eq!(listed[0]["name"], "Hole1", "{listed}");
+    assert_eq!(listed[0]["designation"], "M10x0.6 shop", "{listed}");
+    let minor = listed[0]["minor_diameter"].as_f64().unwrap_or(f64::NAN);
+    assert!((minor - (10.0 - 1.082532 * 0.6)).abs() < 1e-6, "{listed}");
+}

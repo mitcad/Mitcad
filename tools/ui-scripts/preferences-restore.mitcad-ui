@@ -6,7 +6,7 @@
 #      Escape cancels the dialog and puts it back (mitcad#2071; the
 #      wrappers check the log: in macOS's Settings window it stays, saved).
 #   1. A few preferences changed on three pages: Display (Orientation cube
-#      Perspective, Small circles Full Detail, Ghost inactive components
+#      Perspective, its Style Plain (mitcad#4774), Small circles Full Detail, Ghost inactive components
 #      off), General (Open in the current window and Quit MitCad when the
 #      last design is closed on, mitcad#2142, Click adds to the selection
 #      in the 3D view on, mitcad#3242) and Sketch (Click adds
@@ -42,6 +42,7 @@ mark
 command tools.preferences.display
 focus-dialog '^(Preferences|Settings)$'
 qt-choice preferencesCubeProjection Perspective
+qt-choice preferencesCubeStyle Plain
 qt-choice preferencesSmallCircles 'Full Detail'
 button '^Ghost inactive components$' ghostInactive
 key Return
@@ -50,6 +51,7 @@ wait-log '^Preferences: ghost inactive components off$'
 focus-main
 wait-idle
 expect-setting view/cubeProjection perspective
+expect-setting view/cubeStyle plain
 expect-setting view/smallCircles full
 expect-setting view/ghostInactive false
 mark
@@ -89,6 +91,7 @@ focus-dialog '^(Preferences|Settings)$'
 wait-idle
 expect-widget-property preferencesCubeProjection currentIndex 0
 expect-widget-property preferencesCubeSize currentIndex 1
+expect-widget-property preferencesCubeStyle currentIndex 0
 expect-widget-property preferencesSmallCircles currentIndex 0
 expect-widget-property ghostInactive checked true
 expect-widget-property openInCurrentWindow checked true
@@ -97,6 +100,7 @@ expect-widget-property viewClickAddsToSelection checked true
 expect-widget-property clickAddsToSelection checked true
 expect-setting view/cubeProjection follow-view
 expect-setting view/cubeSize 100
+expect-setting view/cubeStyle glass
 expect-setting view/smallCircles adaptive
 expect-setting view/ghostInactive true
 expect-setting documents/openInCurrentWindow true

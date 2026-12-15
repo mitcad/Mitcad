@@ -71,6 +71,12 @@ named_enum! {
             /// nothing.
             #[serde(default)]
             project_face: bool,
+            /// With `project_face`: the outline's curves are construction
+            /// geometry, linked and automatic as ever, bounding no profile
+            /// (mitcad#4700; the application's Project panel's Geometry
+            /// Type). Left out or false: normal curves, as before.
+            #[serde(default)]
+            project_face_construction: bool,
             /// The origin chosen on the plane (mitcad#3204): a planar
             /// face's `"face_center"`, a vertex, an edge's centre or a
             /// construction point; left out, the plane's own origin.
@@ -1207,6 +1213,19 @@ named_enum! {
             entities: Vec<Ref>,
             linked: bool,
         },
+        // Project Sketch Again (mitcad#4678, `sketch_again.rs` of the
+        // document and of the api, `whole_again.rs` of the sketch crate):
+        // a whole sketch's linked projection brought up to date with the
+        // sketch, or with another earlier sketch (`replacement`) in its
+        // place; one undo step.
+        "sketch.project_sketch_again" => ProjectSketchAgain {
+            sketch: FeatureUid,
+            source: FeatureUid,
+            #[serde(default)]
+            replacement: Option<FeatureUid>,
+            #[serde(default)]
+            occurrence: Option<OccurrencePath>,
+        },
     }
 }
 
@@ -2233,6 +2252,7 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 context,
                 upright,
                 project_face,
+                project_face_construction,
                 origin,
             } => {
                 let plane_link = match &occurrence {
@@ -2271,6 +2291,7 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                         body,
                         &occurrence,
                         &context,
+                        project_face_construction,
                         &mut value,
                     );
                     self.merge_undo(depth, &format!("Add {}", added.name));
@@ -2727,6 +2748,33 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 value["changed"] = names(&change.entities);
                 value["projections"] = json!(change.projections);
                 value["linked"] = json!(linked);
+                value
+            }
+            // Project Sketch Again (mitcad#4678): what it added, updated
+            // and took out, and the regions later features use whose names
+            // change, before the user keeps it.
+            SketchCommand::ProjectSketchAgain {
+                sketch,
+                source,
+                replacement,
+                occurrence,
+            } => {
+                let before: Vec<String> = self
+                    .sketch_output(sketch)
+                    .map(|o| o.regions.iter().map(|r| r.key.to_string()).collect())
+                    .unwrap_or_default();
+                let (done, report) = self.project_sketch_again(
+                    sketch,
+                    source,
+                    replacement,
+                    occurrence.as_ref().map(|p| p.0.as_slice()),
+                )?;
+                let mut value = report_json(&report, self.sketch_def(sketch));
+                super::sketch_again::describe(&done, &mut value);
+                let renamed = self.renamed_regions(sketch, &before);
+                if let Some(list) = value["warnings"].as_array_mut() {
+                    list.extend(renamed.into_iter().map(Value::String));
+                }
                 value
             }
             // Blend Curve from a model edge (mitcad#4138): the edge projected
@@ -4013,7 +4061,10 @@ trait SketchLocal<K: Kernel> {
     /// `occurrence` and `context` say) projected into it, linked, as
     /// `sketch.project` with the face as its source does; its entities go
     /// into `value` as `projected`. A projection that fails leaves the
-    /// sketch as it is, the reason in `value`'s `warnings`.
+    /// sketch as it is, the reason in `value`'s `warnings`. With
+    /// `construction` the outline's curves are construction geometry
+    /// (`project_face_construction`, mitcad#4700).
+    #[allow(clippy::too_many_arguments)]
     fn project_plane_face(
         &mut self,
         uid: FeatureUid,
@@ -4021,6 +4072,7 @@ trait SketchLocal<K: Kernel> {
         body: Option<BodyUid>,
         occurrence: &Option<OccurrencePath>,
         context: &Option<OccurrencePath>,
+        construction: bool,
         value: &mut Value,
     );
 
@@ -4260,7 +4312,8 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
             | C::ExplodeText { .. }
             | C::ImportPoints { .. }
             | C::ConvertToCurve { .. }
-            | C::SetProjectionLink { .. } => {
+            | C::SetProjectionLink { .. }
+            | C::ProjectSketchAgain { .. } => {
                 unreachable!("handled above")
             }
         };
@@ -5774,7 +5827,8 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                 | C::ExplodeText { .. }
                 | C::ImportPoints { .. }
                 | C::ConvertToCurve { .. }
-                | C::SetProjectionLink { .. } => {
+                | C::SetProjectionLink { .. }
+                | C::ProjectSketchAgain { .. } => {
                     unreachable!("handled above")
                 }
             }
@@ -6301,6 +6355,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn project_plane_face(
         &mut self,
         uid: FeatureUid,
@@ -6308,12 +6363,14 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
         body: Option<BodyUid>,
         occurrence: &Option<OccurrencePath>,
         context: &Option<OccurrencePath>,
+        construction: bool,
         value: &mut Value,
     ) {
         let occurrence = occurrence.as_ref().map(|o| &o.0[..]);
         let context = context.as_ref().map(|c| &c.0[..]);
-        // Marked as the sketch's automatic outline (mitcad#2197).
-        match self.project_face_outline(uid, face, body, occurrence, context) {
+        // Marked as the sketch's automatic outline (mitcad#2197); its
+        // curves construction geometry when asked (mitcad#4700).
+        match self.project_face_outline(uid, face, body, occurrence, context, construction) {
             Ok(report) => value["projected"] = names(&report.entities),
             Err(error) => {
                 value["warnings"] =

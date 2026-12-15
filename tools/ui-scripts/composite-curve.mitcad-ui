@@ -17,8 +17,7 @@
 #   5. Edited from the timeline: the same picks, the same length; Cancel.
 #   6. Sketch1's line made 30 long (to (80, 0)): the edit shows the
 #      curve following the surface, "Length 60 mm · open"; Cancel.
-# Run by tools/ui-composite-curve-test.sh in the Floating and the Docked
-# layout.
+# Run by the Linux and macOS Composite Curve tests in Floating and Docked.
 wait-idle
 
 # 1. The first edge.

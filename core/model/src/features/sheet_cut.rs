@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Thickness-normal sheet Cut across bends (mitcad#208, mitcad#209): profiles
-//! of one or several sketches on the fixed panel cut every chart developed into
-//! its plane; material the cut disconnects becomes several bodies. Mode
+//! of one or several sketches on the fixed panel or parallel to it (mitcad#4772)
+//! cut every chart developed into its plane, and with a second fixed panel
+//! into that one's too; material the cut disconnects becomes several bodies. Mode
 //! `straight` (mitcad#242) cuts the folded sheet straight along the sketch's
 //! normal instead. Mode `plane` (mitcad#2675) trims the free ends of flat
 //! faces to a plane, each cut at right angles to its own material.
@@ -37,18 +38,34 @@ pub enum SheetCutMode {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum SheetCutExtent<P> {
+    /// From the sketch's plane along the direction, so far.
     Distance { distance: P },
+    /// From the sketch's plane along the direction, past the sheet's
+    /// farthest point ahead of it.
     ThroughAll,
+    /// Through all both ways (mitcad#4697): from past the sheet's farthest
+    /// point behind the sketch's plane to past its farthest point ahead,
+    /// so that a sketch between two walls (a channel's flanges, centred or
+    /// not) cuts both. `flip` makes no difference.
+    Symmetric,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, bound(deserialize = "P: Deserialize<'de>"))]
 pub struct SheetCutDef<P = ParamId> {
     pub body: BodyUid,
-    /// The panel whose developed plane the sketch lies in; it stays fixed.
-    /// A straight cut has none.
+    /// The panel whose developed plane the profiles are cut in; it stays
+    /// fixed. Each sketch lies on it or in a plane parallel to it, at any
+    /// offset (mitcad#4772): its profiles are projected along the panel's
+    /// normal. A straight cut has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stationary: Option<PanelId>,
+    /// A developed cut's second fixed panel (mitcad#4772), parallel to the
+    /// first, such as the other flange of a channel: the same profiles are
+    /// projected onto it and cut there too, each panel developed with the
+    /// bends of `open_bends` nearer to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second_stationary: Option<PanelId>,
     /// Bends developed to interpret the sketch; the input configuration is
     /// restored afterwards. Bends already open stay open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -95,6 +112,7 @@ impl<P> SheetCutDef<P> {
         Ok(SheetCutDef {
             body: self.body,
             stationary: self.stationary,
+            second_stationary: self.second_stationary,
             open_bends: self.open_bends.clone(),
             profiles: self.profiles.clone(),
             mode: self.mode,
@@ -103,6 +121,7 @@ impl<P> SheetCutDef<P> {
                     distance: f("extent.distance", distance)?,
                 }),
                 Some(SheetCutExtent::ThroughAll) => Some(SheetCutExtent::ThroughAll),
+                Some(SheetCutExtent::Symmetric) => Some(SheetCutExtent::Symmetric),
                 None => None,
             },
             flip: self.flip,
@@ -117,6 +136,7 @@ impl FeatureInfo for SheetCutDef {
         let mut r = References::default();
         r.body(self.body);
         r.features.extend(self.stationary.map(|s| s.feature));
+        r.features.extend(self.second_stationary.map(|s| s.feature));
         r.features.extend(self.open_bends.iter().map(|b| b.feature));
         r.features.extend(self.profiles.iter().map(|p| p.sketch));
         if let Some(plane) = &self.plane {
@@ -147,12 +167,18 @@ impl FeatureInfo for SheetCutDef {
                             .into(),
                     );
                 }
+                if self.second_stationary.is_some() && self.second_stationary == self.stationary {
+                    return Err("the sheet cut's two faces are the same face".into());
+                }
             }
             SheetCutMode::Straight => {
                 if self.extent.is_none() {
                     return Err("a straight sheet cut needs an extent".into());
                 }
-                if self.stationary.is_some() || !self.open_bends.is_empty() {
+                if self.stationary.is_some()
+                    || self.second_stationary.is_some()
+                    || !self.open_bends.is_empty()
+                {
                     return Err("a straight sheet cut opens no bends and holds no panel".into());
                 }
                 if self
@@ -166,7 +192,8 @@ impl FeatureInfo for SheetCutDef {
             // Checked by `check_plane` above.
             SheetCutMode::Plane => {}
         }
-        // Several sketches may contribute; each must lie on the fixed panel.
+        // Several sketches may contribute; each must be parallel to the fixed
+        // panel (checked when the cut is made).
         for profile in &self.profiles {
             c.profile_sketch(profile.sketch)?;
         }
@@ -213,6 +240,7 @@ impl SheetCutDef {
     fn check_plane(&self, c: &CheckContext<'_>) -> Result<(), String> {
         if !self.profiles.is_empty()
             || self.stationary.is_some()
+            || self.second_stationary.is_some()
             || !self.open_bends.is_empty()
             || self.extent.is_some()
         {

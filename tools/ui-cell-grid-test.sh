@@ -30,6 +30,8 @@ done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'cell-grid driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Preview Cell Grid: ok, remark: 34 cells, open area 1884.47 mm' 'the hexagons counted'
+ui_expect_log 'Preview Cell Grid tool drawn as: cut' 'the cells drawn as a cut, red (mitcad#4891)'
+grep -q '^Preview Cell Grid tool drawn as: add$' "$UI_LOG" && ui_fail 'the cells drawn blue as added material'
 ui_expect_log 'Added cell grid (hexagon, whole edge cells) of 1 profile' 'the cell grid was added'
 ui_expect_log 'Preview Cell Grid: ok, remark: 34 cells, open area 1709.03 mm' 'the circles counted'
 ui_expect_log 'TestDriver: done' 'Cell Grid (mitcad#2238): every step of the script'

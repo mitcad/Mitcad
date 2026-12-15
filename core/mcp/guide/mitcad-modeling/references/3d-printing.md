@@ -26,7 +26,10 @@ body splits (an overhang that should print without supports, two
 materials), give `split_for_bed` a `plane`: it cuts there once, also a
 body that fits the bed, with a connector at each of `points` along the
 plane's normal (`flip` turns them round); a point without material is
-left out with a warning, never moved.
+left out with a warning, never moved. Set the body's print orientation
+(below) before the split: the automatic split lays the body so before it
+cuts, and the pieces and pins (of a cut at a plane too) take it as their
+direction down.
 
 In MitCad, assign the chosen planar face with `set_print_bed_face`.
 This records an export orientation; it does not rotate the design.

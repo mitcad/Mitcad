@@ -217,6 +217,8 @@ fn sample() -> Drawing {
         scope: None,
         frame: Default::default(),
         isometric_hidden_lines: false,
+        inherit_breaks: false,
+        thread_symbols: true,
     };
     let projected = DrawingView {
         id: 2,
@@ -247,6 +249,8 @@ fn sample() -> Drawing {
         scope: None,
         frame: Default::default(),
         isometric_hidden_lines: false,
+        inherit_breaks: false,
+        thread_symbols: true,
     };
     let section = DrawingView {
         id: 3,
@@ -285,6 +289,8 @@ fn sample() -> Drawing {
         scope: None,
         frame: Default::default(),
         isometric_hidden_lines: false,
+        inherit_breaks: false,
+        thread_symbols: true,
     };
     let detail = DrawingView {
         id: 4,
@@ -317,6 +323,8 @@ fn sample() -> Drawing {
         scope: None,
         frame: Default::default(),
         isometric_hidden_lines: false,
+        inherit_breaks: false,
+        thread_symbols: true,
     };
     let mut sheet = DrawingSheet::new("Sheet1");
     sheet.views = vec![base, projected, section, detail];
@@ -324,7 +332,7 @@ fn sample() -> Drawing {
         uid: DrawingUid(1),
         name: "Drawing1".to_owned(),
         component: ComponentUid::ROOT,
-        sheets: vec![sheet],
+        sheets: vec![sheet.into()],
         revisions: Vec::new(),
         exported: 0,
         defaults: Default::default(),

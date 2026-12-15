@@ -153,6 +153,9 @@ struct PropertiesReport {
   // The design's decimals of masses, areas and volumes, the answer's
   // `decimals` (mitcad#3189); none for the automatic texts.
   std::optional<int> decimals;
+  // The design's Thousands separator of property values, the answer's
+  // `thousands_separator` (mitcad#4791).
+  bool thousandsSeparator = false;
 };
 
 // The report of the model's `properties` answer; `materialNames` gives a

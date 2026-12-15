@@ -37,9 +37,15 @@ written as SVG by export-drawing with the drawing trace on: every
 projection of the view projects bodies and none fails, and the Front view's
 group draws lines.
 
+`--drawing reporter|component` runs only that drawing: each is a ctest of
+its own (cli.drawing_base_view_reported.<drawing>, mitcad#4858: both one
+after another took five minutes). Each placement and export prints its
+time.
+
 Skipped when the folder or the design is not there.
 
   python3 drawing-base-view-reported-test.py --cli <mitcad-cli> --work <folder>
+                                             [--drawing reporter|component]
 """
 
 import argparse
@@ -51,6 +57,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 
 DESIGN = "15cde325"  # the reporter's design
 FOLDER = "github-658-base-view-crash"
@@ -149,8 +156,12 @@ def ended(what, r, command=None, env=None):
 def run(what, command, env):
     """Runs a command to its end, TIMEOUT seconds at most: a hang fails in
     words with the drawing trace it printed."""
+    started = time.monotonic()
     try:
-        return subprocess.run(command, capture_output=True, text=True, env=env, timeout=TIMEOUT)
+        done = subprocess.run(command, capture_output=True, text=True, env=env, timeout=TIMEOUT)
+        # Where the test's time goes, in every check's log (mitcad#4858).
+        print(f"time {what}: {time.monotonic() - started:.1f} s")
+        return done
     except subprocess.TimeoutExpired as e:
         err = e.stderr or ""
         if isinstance(err, bytes):
@@ -247,6 +258,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
     parser.add_argument("--work", required=True)
+    parser.add_argument("--drawing", choices=("reporter", "component"),
+                        help="only this drawing (each a ctest of its own, mitcad#4858); both without it")
     args = parser.parse_args()
     found = find_design()
     if found is None:
@@ -258,25 +271,31 @@ def main():
     failures = []
 
     # The reporter's Drawing1: the Base View clicked in the middle of its sheet.
-    reporters = next(d for d in stored["drawings"] if d["name"] == "Drawing1")
-    saved = run_commands(args.cli, args.work, "reporter", [base_view("Drawing1", sheet_middle(reporters))], design)
-    failures += check_view(args.cli, args.work, "reporter", saved, "Drawing1")
+    if args.drawing in (None, "reporter"):
+        reporters = next(d for d in stored["drawings"] if d["name"] == "Drawing1")
+        saved = run_commands(args.cli, args.work, "reporter", [base_view("Drawing1", sheet_middle(reporters))],
+                             design)
+        failures += check_view(args.cli, args.work, "reporter", saved, "Drawing1")
 
     # Create Drawing of the stairs' component (the occurrence shown in the
     # root), then its Base View in the middle of the A3 sheet.
-    shown = next(o for o in stored["occurrences"] if o.get("parent") == "C0" and o.get("visible", True))
-    component = next(c["name"] for c in stored["components"] if c["uid"] == shown["component"])
-    steps = [
-        {"cmd": "add_drawing", "component": component, "name": "Component Drawing", "template": "iso", "size": "A3"},
-        base_view("Component Drawing", [210.0, 148.5]),
-    ]
-    saved = run_commands(args.cli, args.work, "component", steps, design)
-    failures += check_view(args.cli, args.work, "component", saved, "Component Drawing")
+    if args.drawing in (None, "component"):
+        shown = next(o for o in stored["occurrences"] if o.get("parent") == "C0" and o.get("visible", True))
+        component = next(c["name"] for c in stored["components"] if c["uid"] == shown["component"])
+        steps = [
+            {"cmd": "add_drawing", "component": component, "name": "Component Drawing", "template": "iso",
+             "size": "A3"},
+            base_view("Component Drawing", [210.0, 148.5]),
+        ]
+        saved = run_commands(args.cli, args.work, "component", steps, design)
+        failures += check_view(args.cli, args.work, "component", saved, "Component Drawing")
 
     if failures:
         print("\n".join(failures))
         return 1
-    print("ok   the Base View of the reported stairs placed and drawn in both drawings")
+    which = f"the {args.drawing}'s drawing" if args.drawing == "reporter" else \
+        "the component's drawing" if args.drawing else "both drawings"
+    print(f"ok   the Base View of the reported stairs placed and drawn in {which}")
     return 0
 
 

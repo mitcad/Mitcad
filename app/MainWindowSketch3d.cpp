@@ -10,6 +10,7 @@
 
 #include "MainWindow.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <memory>
 #include <utility>
@@ -42,6 +43,7 @@
 #include <TopoDS.hxx>
 #include <gp_Ax3.hxx>
 
+#include "commands/Commands.hpp"
 #include "framework/CommandDockWidth.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/FloatingLayout.hpp"
@@ -58,6 +60,7 @@
 #include "sketch/SketchPalette.hpp"
 #include "sketch/SketchSurface.hpp"
 #include "sketch/SketchTool.hpp"
+#include "sketch/SketchToolCycle.hpp"
 #include "view/SpaceMouseController.hpp"
 
 namespace mitcad {
@@ -71,7 +74,9 @@ const QString kRootComponent = QStringLiteral("C0");
 // Point and Tangent Arc, Fit Point and Control Point Spline) and Sketch
 // Fillet (mitcad#1548), which run the 3D sketch's own tools, and the
 // constraints and Sketch Dimension that
-// apply to its selection (mitcad#1526: sketch3dEditCommand).
+// apply to its selection (mitcad#1526: sketch3dEditCommand), and Mirror,
+// Rectangular Pattern and Circular Pattern, which open their 3D panels
+// (mitcad#4707: spatialPatternOf).
 // The SKETCH tab's commands that edit a 3D sketch's selection
 // (mitcad#1526: MainWindow::runSketch3dEdit).
 bool editCommand(const QString& id) {
@@ -94,11 +99,50 @@ bool placementKeyCommand(const QString& id) {
          id == QLatin1String(Sketch3dController::kNormalCommand);
 }
 
+// Mirror, Rectangular Pattern and Circular Pattern (mitcad#4707), which
+// open their 3D panels there, and those panels' own ids, by the SKETCH
+// tab's id.
+const char* spatialPatternOf(const QString& id) {
+  if (id == QStringLiteral("sketch.mirror")) {
+    return kSketch3dMirrorCommand;
+  }
+  if (id == QStringLiteral("sketch.rectangular_pattern")) {
+    return kSketch3dRectangularPatternCommand;
+  }
+  if (id == QStringLiteral("sketch.circular_pattern")) {
+    return kSketch3dCircularPatternCommand;
+  }
+  return nullptr;
+}
+
+bool spatialPatternCommand(const QString& id) {
+  return spatialPatternOf(id) != nullptr || id == QLatin1String(kSketch3dMirrorCommand) ||
+         id == QLatin1String(kSketch3dRectangularPatternCommand) ||
+         id == QLatin1String(kSketch3dCircularPatternCommand);
+}
+
+// Cycling the drawing-tool families (mitcad#4711): a family with a variant
+// a 3D sketch draws (Lines, Arcs), and Next and Previous Sketch Tool; the
+// variants that do not draw in space are skipped.
+bool toolCycleCommand(const QString& id) {
+  if (id == QLatin1String(sketch::kNextSketchToolCommand) || id == QLatin1String(sketch::kPreviousSketchToolCommand)) {
+    return true;
+  }
+  const QString path = sketch::toolCycleFamilyPath(id);
+  if (path.isEmpty()) {
+    return false;
+  }
+  const QStringList variants = sketch::toolCycleVariants(commandLayout(), path);
+  return std::any_of(variants.cbegin(), variants.cend(), [](const QString& variant) {
+    return sketch::Sketch3dController::toolForCommand(variant) != sketch::Sketch3dTool::None;
+  });
+}
+
 bool keptIn3dSketch(const QString& id) {
   return id == QStringLiteral("sketch.finish") || id == QStringLiteral("sketch.cancel") ||
          id == QStringLiteral("sketch.delete") || id == QStringLiteral("sketch.construction") ||
          sketch::Sketch3dController::toolForCommand(id) != sketch::Sketch3dTool::None || editCommand(id) ||
-         clipboardCommand(id) || placementKeyCommand(id);
+         clipboardCommand(id) || placementKeyCommand(id) || toolCycleCommand(id) || spatialPatternCommand(id);
 }
 
 // A widget that takes typing: a field keeps Tab, Shift+Tab and the arrows
@@ -178,6 +222,8 @@ void MainWindow::setUpSketch3d() {
   // A tool takes the view's clicks and snaps to more than the sketch's own
   // geometry: the pick filter and the commands follow.
   connect(m_sketch3d, &sketch::Sketch3dController::toolChanged, this, [this] {
+    // Its family's split button, Next and Previous Sketch Tool (mitcad#4711).
+    noteRunningSketchTool();
     if (m_mode == Mode::Sketch) {
       updateIdleView();
       updateActions();
@@ -474,7 +520,7 @@ bool MainWindow::editingSketchEmpty() const {
   return model.points.empty() && model.curves.empty() && model.texts.empty();
 }
 
-std::vector<SketchEntityDisplay> MainWindow::sketchDisplay(const QString& uid) const {
+std::vector<SketchEntityDisplay> MainWindow::sketchDisplay(const QString& uid, SketchShapeCache* cache) const {
   if (isSpatialSketch(uid)) {
     return spatialSketchEntities(
         queryObject({{QStringLiteral("query"), QStringLiteral("sketch3d")}, {QStringLiteral("uid"), uid}}));
@@ -486,7 +532,7 @@ std::vector<SketchEntityDisplay> MainWindow::sketchDisplay(const QString& uid) c
   const std::optional<mitcad::sketch::SketchSurface> surface =
       mitcad::sketch::SketchSurface::fromJson(sketch.value(QStringLiteral("surface")));
   if (!surface) {
-    return sketchEntities(sketch);
+    return sketchEntities(sketch, QJsonObject(), cache);
   }
   const QJsonObject onFace = queryObject({{QStringLiteral("query"), QStringLiteral("sketch_surface")},
                                           {QStringLiteral("sketch"), uid},
@@ -507,7 +553,7 @@ std::vector<SketchEntityDisplay> MainWindow::sketchDisplay(const QString& uid) c
     m_loggedFaceCurves.insert(uid, line);
     qDebug().noquote() << line;
   }
-  return sketchEntities(sketch, onFace);
+  return sketchEntities(sketch, onFace, cache);
 }
 
 QString MainWindow::sketch3dRefusal(const CommandDef& def) const {
@@ -594,6 +640,14 @@ bool MainWindow::runSketch3dEdit(const QString& id) {
     m_sketch3d->applyRelation(sketch::Relation3::Midpoint);
   }
   return true;
+}
+
+const CommandDef* MainWindow::sketch3dPatternCommand(const QString& id) const {
+  const char* spatial = spatialPatternOf(id);
+  if (spatial == nullptr || m_mode != Mode::Sketch || m_sketch3d == nullptr || !m_sketch3d->isActive()) {
+    return nullptr;
+  }
+  return m_registry->find(QString::fromLatin1(spatial));
 }
 
 bool MainWindow::runSketch3dClipboard(const QString& id) {

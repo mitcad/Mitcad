@@ -120,6 +120,16 @@ pub mod ffi {
             points: &[f64],
             ends: &[f64],
         ) -> Result<CrossingCurve>;
+
+        /// The curve on the faces `faces` of `shape` (connected through
+        /// edges they share) through `points` with its ends held as `ends`
+        /// says (mitcad#4640, `geometry::curve_on_faces`).
+        fn curve_on_faces(
+            shape: &Shape,
+            faces: &[String],
+            points: &[f64],
+            ends: &[f64],
+        ) -> Result<CrossingCurve>;
     }
 }
 

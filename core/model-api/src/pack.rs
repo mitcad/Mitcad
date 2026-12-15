@@ -182,7 +182,7 @@ fn items_json<K: Kernel>(doc: &Document<K>, name: &str) -> Value {
         doc.drawings()
             .iter()
             .filter(|d| d.cut_sheet.is_none() && inside(d.component))
-            .map(&drawing_item)
+            .map(|d| drawing_item(d))
             .collect()
     };
     // The sheet-metal bodies, with a Flat Pattern that is not valid apart.

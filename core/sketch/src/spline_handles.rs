@@ -283,11 +283,10 @@ pub(crate) fn check_handle(
     let e = index
         .get(h.curve)
         .ok_or_else(|| format!("{what}: {curve} does not exist"))?;
+    // Whole messages, without the curve's kind as a word in them
+    // (mitcad#4798).
     let crate::EntityKind::FittedSpline { points, closed, .. } = &e.kind else {
-        return Err(format!(
-            "{what}: {curve} is a {}, expected fitted_spline",
-            e.kind.type_name()
-        ));
+        return Err(format!("{what}: {curve} is not a fit point spline"));
     };
     let j = points
         .iter()
@@ -328,10 +327,7 @@ pub(crate) fn check_handle_to(
                 .get(line)
                 .ok_or_else(|| format!("{what}: {name} does not exist"))?;
             if !matches!(e.kind, crate::EntityKind::Line { .. }) {
-                return Err(format!(
-                    "{what}: {name} is a {}, expected line",
-                    e.kind.type_name()
-                ));
+                return Err(format!("{what}: {name} is not a line"));
             }
             Ok(())
         }

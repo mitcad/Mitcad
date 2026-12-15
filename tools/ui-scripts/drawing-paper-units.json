@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-paper-units.mitcad-ui (mitcad#4580): a 40 x 30 x 12.5 mm block and Drawing1 (D1, A3) of two sheets, Sheet1 with Units The Design's and Sheet2 with Units of its own (mm); its Drawing settings with a grid of 12.7 mm (a step not among the choices, 0.5 in) and no other paper length of their own, no Paper Units of its own; then the design is set to inches."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 12.5}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [100, 120], "scale": "1:1"},
+  {"cmd": "add_drawing_sheet", "drawing": "D1"},
+  {"cmd": "edit_drawing_sheet", "drawing": "D1", "sheet": 1, "units": "mm"},
+  {"cmd": "edit_drawing", "drawing": "D1", "grid": 12.7},
+  {"cmd": "set_units", "length": "in"}
+]

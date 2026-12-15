@@ -799,3 +799,193 @@ fn sizes_and_lengths_take_the_drawings_decimal_separator() {
     let laid = lay_out(&annotation, &seen, &frame, None, &[]).unwrap();
     assert!(texts(&laid.group).contains(&"s8,5".to_owned()));
 }
+
+// --- Bevels with a broad root face, both hands (mitcad#4710) ---------------
+
+/// Each bevel with a broad root face drawn in `g`: which way its sloping
+/// branch reaches from its full-height upright (-1 left, 1 right on the
+/// sheet), which way from the reference line it stands (1 above, -1
+/// below), and how far up the upright the branch leaves it (per symbol
+/// height).
+fn root_faces(g: &Group) -> Vec<(f64, f64, f64)> {
+    let s = SYMBOL * H;
+    let thin: Vec<(P2, P2)> = g
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Line {
+                pen: Pen::Thin,
+                a,
+                b,
+            } if *a != TIP && *b != TIP => Some((*a, *b)),
+            _ => None,
+        })
+        .collect();
+    let uprights: Vec<(P2, P2)> = thin
+        .iter()
+        .copied()
+        .filter(|(a, b)| (a[0] - b[0]).abs() < 1e-9 && ((a[1] - b[1]).abs() - s).abs() < 1e-9)
+        .collect();
+    let mut out = Vec::new();
+    for (a, b) in &thin {
+        if (a[0] - b[0]).abs() < 1e-9 || (a[1] - b[1]).abs() < 1e-9 {
+            continue;
+        }
+        for (u0, u1) in &uprights {
+            let (low, high) = (u0[1].min(u1[1]), u0[1].max(u1[1]));
+            for (from, to) in [(a, b), (b, a)] {
+                let on =
+                    (from[0] - u0[0]).abs() < 1e-9 && from[1] > low + 1e-6 && from[1] < high - 1e-6;
+                if !on {
+                    continue;
+                }
+                // The upright's foot is its end on the line it stands on:
+                // the end the branch's free end is farther from.
+                let away = if to[1] > from[1] { 1.0 } else { -1.0 };
+                let foot = if away > 0.0 { low } else { high };
+                out.push((
+                    (to[0] - from[0]).signum(),
+                    away,
+                    ((from[1] - foot) / s).abs(),
+                ));
+            }
+        }
+    }
+    out
+}
+
+fn root_face_drawn(weld: &WeldSymbol, standard: Standard, tip: P2) -> Group {
+    let mut g = Group::new("weld-symbol");
+    weld_symbol(
+        &mut g,
+        tip,
+        KNEE,
+        weld,
+        standard,
+        DecimalSeparator::Point,
+        H,
+    );
+    g
+}
+
+#[test]
+fn a_bevel_with_a_broad_root_face_keeps_its_hand_on_either_side_and_either_run() {
+    let left_run: P2 = [110.0, 90.0];
+    for (kind, hand) in [
+        (WeldKind::BevelRootFaceLeft, -1.0),
+        (WeldKind::BevelRootFaceRight, 1.0),
+    ] {
+        for standard in [Standard::Iso, Standard::Asme] {
+            // ISO 2553: the arrow side above, the other side below; AWS
+            // A2.4 the other way round.
+            let (arrow_away, other_away) = if standard == Standard::Iso {
+                (1.0, -1.0)
+            } else {
+                (-1.0, 1.0)
+            };
+            for tip in [TIP, left_run] {
+                for (weld, away) in [
+                    (WeldSymbol::arrow(side(kind)), arrow_away),
+                    (
+                        WeldSymbol {
+                            other_side: Some(side(kind)),
+                            ..WeldSymbol::default()
+                        },
+                        other_away,
+                    ),
+                ] {
+                    let g = root_face_drawn(&weld, standard, tip);
+                    let found = root_faces(&g);
+                    assert_eq!(found.len(), 1, "{kind:?} {standard:?} {tip:?}: {found:?}");
+                    let (h, a, up) = found[0];
+                    assert_eq!(h, hand, "{kind:?} {standard:?} {tip:?}: its hand");
+                    assert_eq!(a, away, "{kind:?} {standard:?} {tip:?}: its side");
+                    // The root face: the branch leaves the upright partway
+                    // up, where the Y's branches leave its stem.
+                    assert!((up - 0.4).abs() < 1e-9, "{kind:?}: {up}");
+                }
+            }
+        }
+    }
+    // Neither is the plain bevel, whose slope begins on the line, nor the
+    // Y with its two branches (no full-height upright at all).
+    let bevel = root_face_drawn(
+        &WeldSymbol::arrow(side(WeldKind::Bevel)),
+        Standard::Iso,
+        TIP,
+    );
+    assert!(root_faces(&bevel).is_empty());
+    let y = root_face_drawn(&WeldSymbol::arrow(side(WeldKind::Y)), Standard::Iso, TIP);
+    assert!(root_faces(&y).is_empty());
+}
+
+#[test]
+fn equal_hands_are_symmetrical_and_opposite_hands_are_not() {
+    let (l, r) = (WeldKind::BevelRootFaceLeft, WeldKind::BevelRootFaceRight);
+    let both = |arrow: WeldKind, other: WeldKind| WeldSymbol {
+        arrow_side: Some(side(arrow)),
+        other_side: Some(side(other)),
+        ..WeldSymbol::default()
+    };
+    // Equal hands: no dashed line, both on the continuous line, each its
+    // hand.
+    for (kind, hand) in [(l, -1.0), (r, 1.0)] {
+        let weld = both(kind, kind);
+        assert!(!identification_line(&weld, Standard::Iso));
+        let g = drawn(&weld, Standard::Iso);
+        assert!(identification(&g).is_none(), "{kind:?}");
+        let mut found = root_faces(&g);
+        found.sort_by(|a, b| a.1.total_cmp(&b.1));
+        assert_eq!(found.len(), 2, "{kind:?}: {found:?}");
+        assert_eq!((found[0].0, found[0].1), (hand, -1.0));
+        assert_eq!((found[1].0, found[1].1), (hand, 1.0));
+        // Both uprights stand on the continuous line.
+        let feet = lines(&g)
+            .into_iter()
+            .filter(|(a, b)| (a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() > 1e-9)
+            .filter(|(a, b)| near_knee(a[1]) || near_knee(b[1]))
+            .count();
+        assert_eq!(feet, 2, "{kind:?}");
+    }
+    // Opposite hands: two kinds, the dashed line under the continuous one,
+    // each side its own hand.
+    for (arrow, other) in [(l, r), (r, l)] {
+        let weld = both(arrow, other);
+        assert!(identification_line(&weld, Standard::Iso));
+        let g = drawn(&weld, Standard::Iso);
+        assert!(identification(&g).is_some());
+        let hand = |k: WeldKind| if k == l { -1.0 } else { 1.0 };
+        let mut found = root_faces(&g);
+        found.sort_by(|a, b| b.1.total_cmp(&a.1));
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!((found[0].0, found[0].1), (hand(arrow), 1.0));
+        assert_eq!((found[1].0, found[1].1), (hand(other), -1.0));
+        // AWS A2.4: one line, the arrow side below, the other above.
+        let g = drawn(&weld, Standard::Asme);
+        assert!(identification(&g).is_none());
+        let mut found = root_faces(&g);
+        found.sort_by(|a, b| a.1.total_cmp(&b.1));
+        assert_eq!((found[0].0, found[0].1), (hand(arrow), -1.0));
+        assert_eq!((found[1].0, found[1].1), (hand(other), 1.0));
+    }
+}
+
+fn near_knee(y: f64) -> bool {
+    (y - KNEE[1]).abs() < 1e-9
+}
+
+#[test]
+fn a_bevel_with_a_broad_root_face_is_dimensioned_as_a_groove() {
+    for kind in [WeldKind::BevelRootFaceLeft, WeldKind::BevelRootFaceRight] {
+        assert!(kind.is_groove());
+        let deep = WeldSide {
+            penetration: Some(8.0),
+            ..sized(kind, 10.0)
+        };
+        assert_eq!(size_text(&deep, Standard::Iso), "s8");
+        assert_eq!(size_text(&deep, Standard::Asme), "10 (8)");
+        assert_eq!(size_text(&sized(kind, 10.0), Standard::Iso), "10");
+    }
+    assert_eq!(WeldKind::BevelRootFaceLeft.key(), "bevel_root_face_left");
+    assert_eq!(WeldKind::BevelRootFaceRight.key(), "bevel_root_face_right");
+}

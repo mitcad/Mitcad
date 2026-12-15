@@ -52,8 +52,15 @@ its SHA-256), the design in it by its own, unpacked into the work folder
   builds and its rails lie on it. The rails are not mirror images of each
   other, so the body is not checked against its mirror.
 
+`--part 607|610-as-saved|610-15mm` runs only that design or #610's variant
+of `--case reported`: each is a ctest of its own
+(cli.loft_rails_reported.<part>, mitcad#4858: the three one after another
+took over five minutes, most of it the measures of the rails' points on
+#610's lofts as saved, five to seven seconds each, where on the 15 mm
+variant's lofts each takes under a second).
+
   python3 loft-rails-reported-test.py --cli <mitcad-cli> --work <folder> --case forum|reported
-                                      [--probe <test_probe_loft_outermost>]
+                                      [--probe <test_probe_loft_outermost>] [--part <part>]
 """
 
 import argparse
@@ -101,6 +108,9 @@ SECTIONS_610 = [
 CHAINS_610 = {"first": ["c1", "c27"], "second": ["c15", "c28"]}
 # The splines' second fit points from the top, mirror images of each other.
 VARIANT_POINTS = {"p5": 15.0, "p19": -15.0}
+# --part of --case reported (mitcad#4858): #607's design, #610's as saved or
+# its 15 mm variant (a 610 part's value: reported_610's label of it).
+PARTS = {"607": None, "610-as-saved": "as saved", "610-15mm": "15 mm"}
 
 # The origin planes' own frames (x, y); a sketch's `frame` is given in them.
 PLANES = {
@@ -453,7 +463,7 @@ def reported_607(cli, work):
     return True
 
 
-def reported_610(cli, work):
+def reported_610(cli, work, labels=("as saved", "15 mm")):
     found = find_design(work, "610")
     if found is None:
         return False
@@ -473,6 +483,8 @@ def reported_610(cli, work):
         json.dump(variant, f)
 
     for label, path, contents in (("as saved", design, stored), ("15 mm", variant_design, variant)):
+        if label not in labels:
+            continue
         tag = label.replace(" ", "")
         rails = {c: rail_points(cli, work, f"610-{tag}-{c}", path, contents, "F6", CHAINS_610[c])
                  for c in CHAINS_610}
@@ -507,6 +519,8 @@ def main():
     parser.add_argument("--verbose", action="store_true",
                         help="print each run's time, its steps of a second or more and the loft bends' trace")
     parser.add_argument("--probe", help="test_probe_loft_outermost, for the outermost check (mitcad#2374)")
+    parser.add_argument("--part", choices=sorted(PARTS),
+                        help="--case reported: only this design or variant (each a ctest of its own, mitcad#4858)")
     options = parser.parse_args()
     global VERBOSE, PROBE
     VERBOSE = options.verbose
@@ -516,10 +530,15 @@ def main():
     if options.case == "forum":
         forum(options.cli, work, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests"))
         return 0
-    ran = [reported_607(options.cli, work), reported_610(options.cli, work)]
+    if options.part == "607":
+        ran = [reported_607(options.cli, work)]
+    elif options.part:
+        ran = [reported_610(options.cli, work, (PARTS[options.part],))]
+    else:
+        ran = [reported_607(options.cli, work), reported_610(options.cli, work)]
     if not any(ran):
-        # The skip line only when neither design is here (ctest's skip).
-        print(f"{SKIP} (neither design is under MITCAD_MITCAD_REPORTED)")
+        # The skip line only when no design asked for is here (the test's skip).
+        print(f"{SKIP} (the design is not under MITCAD_MITCAD_REPORTED)")
     return 0
 
 

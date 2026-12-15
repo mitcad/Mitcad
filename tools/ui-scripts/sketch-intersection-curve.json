@@ -1,0 +1,11 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Intersection Curve from the Sketch tab (mitcad#4713), tools/ui-sketch-intersection-curve-test.sh: Sketch1 (F1) on XZ, the arc c1 about the origin from (20, 0) round to (-20, 0), the half circle below XY (the sketch's y is -Z); Sketch2 (F2) on XY, the line c1 from (-30, 10) to (30, 10) and the line c4 from (25, -10) to (30, -10), beyond the arc's reach (no crossing with it); Sketch3 (F3) on YZ, a 4 mm circle at (20, 10), the curve's top (0, 10, -20) (the sketch's x is -Z)."},
+  {"cmd": "sketch.create", "plane": "xz"},
+  {"cmd": "sketch.arc", "sketch": "F1", "mode": "center", "center": [0, 0], "start": [20, 0], "end": [-20, 0]},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [-30, 10], "end": [30, 10]},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [25, -10], "end": [30, -10]},
+  {"cmd": "sketch.create", "plane": "yz"},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [20, 10], "diameter": 4}
+]

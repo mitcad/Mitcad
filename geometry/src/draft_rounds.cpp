@@ -5,34 +5,51 @@
 #include <array>
 #include <cmath>
 #include <chrono>
+#include <cstdlib>
 #include <deque>
 #include <functional>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
 #include <BOPAlgo_Alerts.hxx>
+#include <Bnd_Box.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
+#include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
+#include <BRepTools.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
+#include <Message_ProgressIndicator.hxx>
+#include <Message_ProgressScope.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2d_Curve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
+#include <Standard_ErrorHandler.hxx>
+#include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
@@ -53,6 +70,94 @@ using Ancestors =
 // vary (relative): the blend surfaces the geometry kernel makes follow the
 // rolling ball within its approximation tolerance.
 constexpr double kRadiusSpread = 1.0e-3;
+
+// How far, in the largest radius of a group of roundings taken away, the
+// faces beside them are extended to close the gap (mitcad#4687). The gap a
+// rounding leaves closes within a few of its radii (the sharp edge between
+// two faces at 90 degrees lies one radius from the rounding's rails, at 45
+// degrees 2.4). The geometry kernel's own reach is the diagonal of each
+// connected set of the faces taken away, round a pocket's foot 50 mm and
+// more: the faces grown so far met far from the gap, and on a reported
+// plate the gap filling failed. The whole network of roundings at a rib's
+// feet (radius 2) came away in one to two seconds with 2.5 to 4 radii; with
+// 1.5 radii the faces did not reach each other, with 5 they met beyond the
+// gap again and the removal was refused.
+constexpr double kExtensionRadii = 3.0;
+
+// How much of the length that would close it on itself a small rounding
+// beside a gap may be grown by (unwrapped_extension, mitcad#4843): the
+// geometry kernel turns a face grown to a whole turn into the whole
+// surface, and short of it the face's arc ends loose in the faces it
+// crosses.
+constexpr double kWrapShare = 0.9;
+
+constexpr double kHalfTurn = 3.14159265358979323846;
+
+// How long a step of a removal of roundings runs before the offset's trace
+// names it (RemovalSteps).
+constexpr double kLongStepSeconds = 0.5;
+
+// A progress indicator for a removal of roundings (mitcad#4687): it asks
+// the cancel source of the thread that made it for its user break, as
+// build() does (a cancel or a time limit stops the removal), and, with the
+// offset's trace on, names each step of the removal that ran longer than
+// kLongStepSeconds (the names of its progress scopes, outermost first) with
+// when it began and how long it ran, so that a removal that runs long shows
+// where.
+class RemovalSteps final : public Message_ProgressIndicator {
+public:
+  explicit RemovalSteps(bool traced)
+      : m_source(cancel_source()), m_traced(traced), m_began(std::chrono::steady_clock::now()),
+        m_since(m_began) {}
+
+  ~RemovalSteps() override { name_step(std::chrono::steady_clock::now()); }
+
+protected:
+  bool UserBreak() override { return m_source != nullptr && m_source->cancel_requested(); }
+
+  void Show(const Message_ProgressScope& scope, const bool) override {
+    // (Called under the indicator's lock, never at once.)
+    const double position = GetPosition();
+    if (m_source != nullptr && position >= m_shown + 1e-4) {
+      m_shown = position;
+      m_source->progressed();
+    }
+    if (!m_traced) {
+      return;
+    }
+    std::string path;
+    for (const Message_ProgressScope* s = &scope; s != nullptr; s = s->Parent()) {
+      const char* name = s->Name();
+      if (name != nullptr && *name != '\0') {
+        path = path.empty() ? std::string(name) : std::string(name) + " / " + path;
+      }
+    }
+    if (path != m_last) {
+      const auto now = std::chrono::steady_clock::now();
+      name_step(now);
+      m_last = path;
+      m_since = now;
+    }
+  }
+
+private:
+  // The step that ran until `now`, when it ran long.
+  void name_step(std::chrono::steady_clock::time_point now) const {
+    const double ran = std::chrono::duration<double>(now - m_since).count();
+    if (m_traced && ran >= kLongStepSeconds) {
+      const double began = std::chrono::duration<double>(m_since - m_began).count();
+      offset_carried_trace("a step of the removal from " + std::to_string(began) + " s ran " + std::to_string(ran) +
+                           " s: " + (m_last.empty() ? std::string("(unnamed)") : m_last));
+    }
+  }
+
+  const CancelSource* m_source;
+  bool m_traced;
+  std::chrono::steady_clock::time_point m_began;
+  std::chrono::steady_clock::time_point m_since;
+  double m_shown = 0.0;
+  std::string m_last;
+};
 
 // Whether the geometry kernel's draft tilts the face about its section by
 // a plane square to the pull direction: a plane not parallel to that
@@ -299,6 +404,450 @@ const Words& words_for(RoundsFor what) {
   return what == RoundsFor::Draft ? draft : offset;
 }
 
+// A facet where roundings end (mitcad#4600): a face that meets roundings
+// taken away along sharp edges, none smoothly, whose every other edge it
+// shares with a face they meet smoothly (their sides) or with a face next
+// to such a side (the face the roundings run into at their end), and
+// which lies within the largest radius of the roundings it meets from
+// their faces. A rim rounding that ends at a corner where the rim's next
+// edge stays sharp or is rounded by a later feature (a rib's bevel turning
+// into the rib's wall) ends on such a small plane in its section, between
+// its end, the top and the rib wall or the later rounding. With the
+// roundings taken away it has no room left: the faces beside them grown
+// until they meet close over it. Taken away with the roundings it ends,
+// the removal closes over it; left in, the geometry kernel cannot take the
+// roundings away. A face that stays (the end of a rounded bar, a wall a
+// rounding runs into) reaches farther than a radius from them, or is a
+// face of the chain.
+struct CornerFacet {
+  int face = -1;
+  // The roundings it meets (indices).
+  std::vector<int> roundings;
+};
+
+// The facets of `body` where the `roundings` (indices) end; `reach` gives
+// a rounding's radius, `skip` the faces that are no facets (the chain).
+std::vector<CornerFacet> corner_facets(const Shape& body, const std::set<int>& roundings,
+                                       const std::function<double(int)>& reach,
+                                       const std::function<bool(int)>& skip, const Ancestors& edge_faces) {
+  std::vector<CornerFacet> found;
+  // The faces each rounding meets smoothly.
+  std::map<int, std::set<int>> sides;
+  const auto sides_of = [&](int r) -> const std::set<int>& {
+    const auto known = sides.find(r);
+    if (known != sides.end()) {
+      return known->second;
+    }
+    std::set<int>& s = sides[r];
+    for (TopExp_Explorer e(body.face(r), TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(edge);
+      if (BRep_Tool::Degenerated(edge) || around == nullptr) {
+        continue;
+      }
+      for (const TopoDS_Shape& other : *around) {
+        const int g = body.face_index(other);
+        if (g >= 0 && g != r && is_smooth(edge, body.face(r), body.face(g))) {
+          s.insert(g);
+        }
+      }
+    }
+    return s;
+  };
+  for (int f = 0; f < body.face_count(); ++f) {
+    if (roundings.count(f) > 0 || skip(f)) {
+      continue;
+    }
+    const TopoDS_Face& face = body.face(f);
+    std::set<int> touching;
+    std::set<int> others;
+    bool fits = true;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More() && fits; e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      if (BRep_Tool::Degenerated(edge)) {
+        continue;
+      }
+      const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(edge);
+      if (around == nullptr || around->Extent() != 2) {
+        fits = false;
+        break;
+      }
+      for (const TopoDS_Shape& other : *around) {
+        const int g = body.face_index(other);
+        if (g == f) {
+          continue;
+        }
+        if (g < 0) {
+          fits = false;
+        } else if (roundings.count(g) == 0) {
+          others.insert(g);
+        } else if (is_smooth(edge, face, body.face(g))) {
+          // A side of the rounding, no facet.
+          fits = false;
+        } else {
+          touching.insert(g);
+        }
+      }
+    }
+    if (!fits || touching.empty()) {
+      continue;
+    }
+    std::set<int> beside;
+    for (const int r : touching) {
+      beside.insert(sides_of(r).begin(), sides_of(r).end());
+    }
+    for (const int g : others) {
+      if (!fits || beside.count(g) > 0) {
+        continue;
+      }
+      // Next to a side: an edge shared with one.
+      bool next_to_side = false;
+      for (TopExp_Explorer e(body.face(g), TopAbs_EDGE); e.More() && !next_to_side; e.Next()) {
+        const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(e.Current());
+        if (around == nullptr) {
+          continue;
+        }
+        for (const TopoDS_Shape& other : *around) {
+          const int h = body.face_index(other);
+          next_to_side = next_to_side || (h != g && beside.count(h) > 0);
+        }
+      }
+      fits = next_to_side;
+    }
+    if (!fits) {
+      continue;
+    }
+    // Within a radius of the roundings it meets: its vertices, points along
+    // its edges and inside it.
+    double radius = 0.0;
+    TopoDS_Compound near;
+    BRep_Builder builder;
+    builder.MakeCompound(near);
+    for (const int r : touching) {
+      radius = std::max(radius, reach(r));
+      builder.Add(near, body.face(r));
+    }
+    if (!(radius > 0.0)) {
+      continue;
+    }
+    std::vector<gp_Pnt> points;
+    try {
+      OCC_CATCH_SIGNALS
+      for (TopExp_Explorer v(face, TopAbs_VERTEX); v.More(); v.Next()) {
+        points.push_back(BRep_Tool::Pnt(TopoDS::Vertex(v.Current())));
+      }
+      for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+        const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+        if (BRep_Tool::Degenerated(edge)) {
+          continue;
+        }
+        const BRepAdaptor_Curve curve(edge);
+        for (int k = 1; k < 8; ++k) {
+          points.push_back(curve.Value(curve.FirstParameter() +
+                                       (curve.LastParameter() - curve.FirstParameter()) * k / 8.0));
+        }
+      }
+      double u0 = 0.0;
+      double u1 = 0.0;
+      double v0 = 0.0;
+      double v1 = 0.0;
+      BRepTools::UVBounds(face, u0, u1, v0, v1);
+      const BRepAdaptor_Surface surface(face);
+      BRepTopAdaptor_FClass2d inside(face, Precision::PConfusion());
+      for (int i = 1; i < 8; ++i) {
+        for (int j = 1; j < 8; ++j) {
+          const gp_Pnt2d uv(u0 + (u1 - u0) * i / 8.0, v0 + (v1 - v0) * j / 8.0);
+          if (inside.Perform(uv) == TopAbs_IN) {
+            points.push_back(surface.Value(uv.X(), uv.Y()));
+          }
+        }
+      }
+      for (const gp_Pnt& p : points) {
+        BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(p).Vertex(), near);
+        if (!distance.IsDone() || distance.Value() > radius + Precision::Confusion()) {
+          fits = false;
+          break;
+        }
+      }
+    } catch (const Standard_Failure&) {
+      fits = false;
+    }
+    if (fits) {
+      found.push_back(CornerFacet{f, std::vector<int>(touching.begin(), touching.end())});
+    }
+  }
+  return found;
+}
+
+// A corner patch where roundings taken away run into a rounding that stays
+// (mitcad#4687): a face that is no plane, meets two of the roundings or
+// more smoothly, each along an edge, and fits within twice their largest
+// radius `reach` (its box no longer than that on any side). A pad whose
+// top edges were rounded and whose vertical corners were rounded after
+// them has such a patch at each top corner, between the two roundings of
+// the top edges and the corner's rounding below (a B-spline octant of the
+// radius, whose third side the smooth test cannot measure: the patch's
+// parameters run together there). With the roundings taken away it has
+// nothing left to blend: the corner's rounding grows up to the top. Left
+// in, the geometry kernel grows it as one of the faces beside the gap, and
+// on a reported plate each such patch of 2 mm grown by several millimetres
+// in every direction took up to minutes to trim, the removal refused in
+// the end. Never a face `skip` names.
+std::vector<int> corner_patches(const Shape& body, const std::set<int>& roundings, double reach,
+                                const std::function<bool(int)>& skip, const Ancestors& edge_faces) {
+  std::set<int> candidates;
+  for (const int r : roundings) {
+    for (TopExp_Explorer e(body.face(r), TopAbs_EDGE); e.More(); e.Next()) {
+      const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(e.Current());
+      if (around == nullptr) {
+        continue;
+      }
+      for (const TopoDS_Shape& other : *around) {
+        const int g = body.face_index(other);
+        if (g >= 0 && roundings.count(g) == 0 && !skip(g)) {
+          candidates.insert(g);
+        }
+      }
+    }
+  }
+  std::vector<int> found;
+  const double longest = 2.0 * reach + Precision::Confusion();
+  for (const int f : candidates) {
+    const TopoDS_Face& face = body.face(f);
+    if (BRepAdaptor_Surface(face, false).GetType() == GeomAbs_Plane) {
+      continue;
+    }
+    std::set<int> met;
+    bool closed = true;
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More() && closed; e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      if (BRep_Tool::Degenerated(edge)) {
+        continue;
+      }
+      const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(edge);
+      if (around == nullptr || around->Extent() != 2) {
+        closed = false;
+        break;
+      }
+      for (const TopoDS_Shape& other : *around) {
+        const int g = body.face_index(other);
+        if (g != f && roundings.count(g) > 0 && is_smooth(edge, face, body.face(g))) {
+          met.insert(g);
+        }
+      }
+    }
+    if (!closed || met.size() < 2) {
+      continue;
+    }
+    Bnd_Box box;
+    BRepBndLib::AddOptimal(face, box, false, false);
+    double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    if (x1 - x0 <= longest && y1 - y0 <= longest && z1 - z0 <= longest) {
+      found.push_back(f);
+    }
+  }
+  return found;
+}
+
+// The rounding feature a face's name says made it (`F<k>:fillet(...)`, its
+// pieces `#n` too): k, or -1 for a face named otherwise.
+int rounding_feature_of(const std::string& name) {
+  const std::size_t colon = name.find(':');
+  if (colon == std::string::npos || colon < 2 || name[0] != 'F' || name.find_first_not_of("0123456789", 1) != colon) {
+    return -1;
+  }
+  const std::string fillet = "fillet(";
+  const std::string corner = "corner(";
+  if (name.compare(colon + 1, fillet.size(), fillet) != 0 && name.compare(colon + 1, corner.size(), corner) != 0) {
+    return -1;
+  }
+  return std::stoi(name.substr(1, colon - 1));
+}
+
+// Whether `name` is a rounding feature's corner, `F<k>:corner(...)`: the
+// face it made where its roundings of several edges meet at a vertex.
+bool is_rounding_corner(const std::string& name) {
+  const std::size_t colon = name.find(':');
+  const std::string corner = "corner(";
+  return rounding_feature_of(name) >= 0 && name.compare(colon + 1, corner.size(), corner) == 0;
+}
+
+// A piece left behind by roundings taken away before (mitcad#4786): a face
+// that is no plane, meets one of the `roundings` (indices) smoothly along
+// an edge, was made by a rounding feature of `done` (one whose roundings an
+// earlier step of the same removal took away) and fits within twice the
+// group's largest radius `reach`. Where a rounding along a pocket's foot
+// ran into a rounding along a wall's chamfer that a later feature made, the
+// foot rounding's feature made a small corner patch between the two, which
+// is not read as one of the roundings beside the chain. Taken away with
+// the foot rounding's group, the patch stays as a face beside its gap, and
+// the geometry kernel grows its B-spline surface to close that gap. On a
+// reported plate the chamfer's roundings came next: grown a second time,
+// those patches' surfaces swept across the chamfer and the top face beyond
+// the gap, the faces filling it closed no solid, and the removal was
+// refused at every extension (up to a minute each); with the patches taken
+// away too it came away in under a second. Never a face `skip` names.
+std::vector<int> left_behind(const Shape& body, const std::set<int>& roundings, double reach,
+                             const std::set<int>& done, const std::function<bool(int)>& skip,
+                             const Ancestors& edge_faces) {
+  std::vector<int> found;
+  if (done.empty()) {
+    return found;
+  }
+  const double longest = 2.0 * reach + Precision::Confusion();
+  std::set<int> seen;
+  for (const int r : roundings) {
+    for (TopExp_Explorer e(body.face(r), TopAbs_EDGE); e.More(); e.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+      const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(edge);
+      if (BRep_Tool::Degenerated(edge) || around == nullptr) {
+        continue;
+      }
+      for (const TopoDS_Shape& other : *around) {
+        const int g = body.face_index(other);
+        if (g < 0 || roundings.count(g) > 0 || skip(g) || !is_smooth(edge, body.face(r), body.face(g)) ||
+            !seen.insert(g).second) {
+          continue;
+        }
+        const NameList& names = body.face_names(g);
+        if (std::none_of(names.begin(), names.end(),
+                         [&](const std::string& name) { return done.count(rounding_feature_of(name)) > 0; })) {
+          continue;
+        }
+        if (BRepAdaptor_Surface(body.face(g), false).GetType() == GeomAbs_Plane) {
+          continue;
+        }
+        Bnd_Box box;
+        BRepBndLib::AddOptimal(body.face(g), box, false, false);
+        double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
+        box.Get(x0, y0, z0, x1, y1, z1);
+        if (x1 - x0 <= longest && y1 - y0 <= longest && z1 - z0 <= longest) {
+          found.push_back(g);
+        }
+      }
+    }
+  }
+  return found;
+}
+
+// The faces of `on` beside `taken` (sharing an edge with one of them),
+// none of them taken itself.
+std::vector<TopoDS_Shape> faces_beside(const std::vector<TopoDS_Shape>& taken, const Ancestors& edge_faces) {
+  std::vector<TopoDS_Shape> beside;
+  const auto among = [](const std::vector<TopoDS_Shape>& list, const TopoDS_Shape& face) {
+    return std::any_of(list.begin(), list.end(), [&](const TopoDS_Shape& f) { return f.IsSame(face); });
+  };
+  for (const TopoDS_Shape& face : taken) {
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      if (const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(e.Current())) {
+        for (const TopoDS_Shape& other : *around) {
+          if (!among(taken, other) && !among(beside, other)) {
+            beside.push_back(other);
+          }
+        }
+      }
+    }
+  }
+  return beside;
+}
+
+}  // namespace
+
+double unwrapped_extension(const std::vector<TopoDS_Shape>& beside, double extension) {
+  double longest = extension;
+  for (const TopoDS_Shape& shape : beside) {
+    if (shape.ShapeType() != TopAbs_FACE) {
+      continue;
+    }
+    const BRepAdaptor_Surface surface(TopoDS::Face(shape));
+    double span = 0.0;
+    double radius = 0.0;
+    if (surface.GetType() == GeomAbs_Cylinder) {
+      span = surface.LastUParameter() - surface.FirstUParameter();
+      radius = surface.Cylinder().Radius();
+    } else if (surface.GetType() == GeomAbs_Torus) {
+      span = surface.LastVParameter() - surface.FirstVParameter();
+      radius = surface.Torus().MinorRadius();
+    } else {
+      continue;
+    }
+    if (!(span > 0.0) || span >= kHalfTurn || !(radius > Precision::Confusion())) {
+      continue;
+    }
+    longest = std::min(longest, kWrapShare * radius * (2.0 * kHalfTurn - span) / 2.0);
+  }
+  return longest;
+}
+
+namespace {
+
+// With MITCAD_OFFSET_DUMP naming a folder (as the offset's own input,
+// faceops.cpp, mitcad#4470), writes the body a removal of roundings starts
+// from there as BREP and traces its path and the removed faces' numbers as
+// DRAW's `explode <shape> f` numbers them (the order of TopExp::MapShapes,
+// one based), each with its first name up to its parenthesis (`F24:fillet`),
+// so that the removal can be run alone in DRAW (`removefeatures r <shape>
+// <faces...>`; mitcad#4600).
+void dump_removal_input(const Shape& on, const std::vector<TopoDS_Shape>& faces, const std::string& what) {
+  const TopoDS_Shape& body = on.occt();
+  std::string folder;
+#ifdef _MSC_VER
+  char* value = nullptr;
+  std::size_t length = 0;
+  if (_dupenv_s(&value, &length, "MITCAD_OFFSET_DUMP") == 0 && value != nullptr) {
+    folder = value;
+    std::free(value);
+  }
+#else
+  if (const char* value = std::getenv("MITCAD_OFFSET_DUMP")) {
+    folder = value;
+  }
+#endif
+  if (folder.empty()) {
+    return;
+  }
+  static const std::string stamp = std::to_string(
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+          .count());
+  static int count = 0;
+  const std::string path = folder + "/rounds-" + stamp + "-" + std::to_string(++count) + "-input.brep";
+  const bool written = BRepTools::Write(body, path.c_str());
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> numbered;
+  TopExp::MapShapes(body, TopAbs_FACE, numbered);
+  std::string numbers;
+  for (const TopoDS_Shape& face : faces) {
+    numbers += (numbers.empty() ? "" : " ") + std::to_string(numbered.FindIndex(face));
+    // Each face's first name after its number (one up to its parenthesis).
+    const int f = on.face_index(face);
+    const std::string name = f >= 0 && !on.face_names(f).empty() ? on.face_names(f).front() : std::string("-");
+    numbers += "=" + name.substr(0, name.find('('));
+  }
+  offset_carried_trace(std::string(written ? "wrote " : "could not write ") + path + ", the roundings of " + what +
+                       " (explode f): " + numbers);
+  // The faces beside them (the faces the removal grows to close the gap),
+  // each with its whole first name.
+  Ancestors edge_faces;
+  TopExp::MapShapesAndUniqueAncestors(body, TopAbs_EDGE, TopAbs_FACE, edge_faces);
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> beside;
+  for (const TopoDS_Shape& face : faces) {
+    for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+      if (const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(e.Current())) {
+        for (const TopoDS_Shape& other : *around) {
+          if (std::none_of(faces.begin(), faces.end(), [&](const TopoDS_Shape& f) { return f.IsSame(other); })) {
+            beside.Add(other);
+          }
+        }
+      }
+    }
+  }
+  for (int i = 1; i <= beside.Extent(); ++i) {
+    const int f = on.face_index(beside(i));
+    offset_carried_trace("  beside them: " + std::to_string(numbered.FindIndex(beside(i))) + "=" +
+                         (f >= 0 && !on.face_names(f).empty() ? on.face_names(f).front() : std::string("-")));
+  }
+}
+
 } // namespace
 
 std::vector<int> drafted_chain(const Shape& body, const std::vector<int>& faces, const gp_Dir& pull) {
@@ -408,6 +957,10 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
   // roundings at a pocket's foot runs for minutes where each feature's
   // alone takes moments.
   std::map<int, std::vector<std::string>> taken_by_feature;
+  // Each group's largest radius (mitcad#4600, corner_facets).
+  std::map<int, double> reach_by_group;
+  // Each group's features (mitcad#4786, left_behind).
+  std::map<int, std::set<int>> features_by_group;
   if (what == RoundsFor::Offset) {
     std::vector<std::pair<int, DraftRounds::Round>> named;
     std::vector<int> corners;
@@ -415,7 +968,41 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
     std::map<int, std::vector<std::string>> made_by;
     std::map<int, int> feature_of;
     bool all = true;
-    for (const int r : rounds) {
+    // With them, the roundings of the chain a feature made that also made
+    // roundings beside it, unless it made one of the chosen faces
+    // (mitcad#4843): a wall's corner rounded by one feature from the top
+    // down over a rounding along the wall's rim and its chamfer runs along
+    // the chain only above the rim. Left in the chain without the rest of
+    // its rounding, it is a state the history never had: the corner's strip
+    // ends in the air, the chamfer grown to close the gap cuts through it
+    // and out through the top, and the gap's faces close no solid. Taken
+    // away too, the corner is sharp from the top down, as before that
+    // feature, and the strip is made again with the rest of the rounding,
+    // in one run along the corner at the feature's radius (the offset moves
+    // the strip's walls, not its radius: within a tangent run one radius).
+    std::set<int> taken_rounds(rounds);
+    {
+      std::set<int> beside_features;
+      for (const int r : rounds) {
+        beside_features.insert(rounding_feature_of(primary_name(body, r)));
+      }
+      std::set<int> chosen_features;
+      for (const int f : faces) {
+        for (const std::string& name : body.face_names(f)) {
+          chosen_features.insert(rounding_feature_of(name));
+        }
+      }
+      for (const int c : chain) {
+        const int k = rounding_feature_of(primary_name(body, c));
+        if (k >= 0 && beside_features.count(k) > 0 && chosen_features.count(k) == 0) {
+          taken_rounds.insert(c);
+          offset_carried_trace("a rounding of the chain made with roundings beside it, taken away and made again "
+                               "with them: " +
+                               primary_name(body, c));
+        }
+      }
+    }
+    for (const int r : taken_rounds) {
       const std::string name = primary_name(body, r);
       const std::size_t colon = name.find(':');
       const std::string role = "fillet(";
@@ -423,6 +1010,16 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
       if (colon != std::string::npos && colon > 1 && name[0] == 'F' &&
           name.find_first_not_of("0123456789", 1) == colon && name.compare(colon + 1, role.size(), role) == 0) {
         feature = std::stoi(name.substr(1, colon - 1));
+      }
+      // The ball where a feature's roundings of three edges meet at a vertex
+      // is its corner, `F<k>:corner(V{...})` (mitcad#4843): it comes again
+      // with the edges round it.
+      if (feature < 0 && is_rounding_corner(name)) {
+        corners.push_back(r);
+        feature = rounding_feature_of(name);
+        made_by[feature].push_back(name);
+        feature_of[r] = feature;
+        continue;
       }
       // The argument: up to the parenthesis that closes `fillet(`.
       std::optional<CompositeName> edge;
@@ -502,6 +1099,12 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
       for (const auto& entry : named) {
         features.insert(entry.first);
       }
+      // Each feature's largest radius: how far a facet where its roundings
+      // end may lie from them (corner_facets).
+      std::map<int, double> reach_of;
+      for (const auto& [feature, round] : named) {
+        reach_of[feature] = std::max(reach_of[feature], round.radius);
+      }
       for (auto& [feature, round] : named) {
         round.layer = static_cast<int>(std::distance(features.begin(), features.find(feature)));
         result.rounds.push_back(std::move(round));
@@ -520,7 +1123,13 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
         }
         return f;
       };
+      // (A rounding of the chain taken with its feature, mitcad#4843, links
+      // no features: a later rim rounding runs smoothly over its end, and
+      // comes away first, as before.)
       for (const auto& [r, feature] : feature_of) {
+        if (rounds.count(r) == 0) {
+          continue;
+        }
         for (TopExp_Explorer e(body.face(r), TopAbs_EDGE); e.More(); e.Next()) {
           const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
           const NCollection_List<TopoDS_Shape>* around = edge_faces.Seek(edge);
@@ -529,7 +1138,7 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
           }
           for (const TopoDS_Shape& other : *around) {
             const auto beside = feature_of.find(body.face_index(other));
-            if (beside != feature_of.end() && beside->second != feature &&
+            if (beside != feature_of.end() && beside->second != feature && rounds.count(beside->first) > 0 &&
                 is_smooth(edge, body.face(r), body.face(beside->first))) {
               const int a = root(feature);
               const int b = root(beside->second);
@@ -538,9 +1147,43 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
           }
         }
       }
+      // Features whose roundings end on one facet (corner_facets) are taken
+      // away together too, the facet with them (mitcad#4600): the earlier
+      // one alone leaves the facet grown over its end, which its removal
+      // cannot close (a rim rounding ending at a rib's bevel where the rib
+      // wall's later rounding turns off).
+      std::set<int> rounding_faces;
+      for (const auto& entry : feature_of) {
+        if (rounds.count(entry.first) > 0) {
+          rounding_faces.insert(entry.first);
+        }
+      }
+      const auto reach_of_face = [&](int r) {
+        const auto feature = feature_of.find(r);
+        const auto reach = feature == feature_of.end() ? reach_of.end() : reach_of.find(feature->second);
+        return reach == reach_of.end() ? 0.0 : reach->second;
+      };
+      for (const CornerFacet& facet :
+           corner_facets(body, rounding_faces, reach_of_face,
+                         [&](int f) { return chain.count(f) > 0 || rounds.count(f) > 0; }, edge_faces)) {
+        std::string by;
+        for (const int r : facet.roundings) {
+          const int a = root(feature_of.at(facet.roundings.front()));
+          const int b = root(feature_of.at(r));
+          group[std::min(a, b)] = std::max(a, b);
+          by += " F" + std::to_string(feature_of.at(r));
+        }
+        offset_carried_trace("a facet where roundings end, taken away with them:" + by);
+      }
       for (const auto& entry : made_by) {
-        std::vector<std::string>& names = taken_by_feature[root(entry.first)];
+        const int last = root(entry.first);
+        std::vector<std::string>& names = taken_by_feature[last];
         names.insert(names.end(), entry.second.begin(), entry.second.end());
+        features_by_group[last].insert(entry.first);
+        const auto reach = reach_of.find(entry.first);
+        if (reach != reach_of.end()) {
+          reach_by_group[last] = std::max(reach_by_group[last], reach->second);
+        }
       }
       offset_carried_trace("the roundings by their names: " + std::to_string(named.size()) + " in " +
                            std::to_string(features.size()) + " layers, " + std::to_string(corners.size()) +
@@ -592,48 +1235,157 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
     ShapePtr held;
     // The faces of `names` taken away from `on`; none (traced why) where
     // the geometry kernel cannot.
-    const auto take = [&](const std::vector<std::string>& names,
-                           const std::string& what_of) -> std::optional<ShapePtr> {
-      const auto began = std::chrono::steady_clock::now();
-      BRepAlgoAPI_Defeaturing step;
-      step.SetShape(on->occt());
+    // The names of the faces that are no facets where roundings end (the
+    // chain and the roundings; mitcad#4600).
+    std::set<std::string> no_facets;
+    for (const auto* of : {&chain, &rounds}) {
+      for (const int f : *of) {
+        no_facets.insert(body.face_names(f).begin(), body.face_names(f).end());
+      }
+    }
+    // The names of the chosen faces, never taken away as a corner patch
+    // (mitcad#4687).
+    std::set<std::string> chosen;
+    for (const int f : faces) {
+      chosen.insert(body.face_names(f).begin(), body.face_names(f).end());
+    }
+    // The features whose roundings earlier groups took away (mitcad#4786).
+    std::set<int> taken_features;
+    // The faces of `names` taken away from `on` with the facets where they
+    // end (corner_facets), the corner patches where they run into a
+    // rounding that stays (corner_patches) and the pieces roundings taken
+    // away before left beside them (left_behind), within the group's
+    // largest radius `reach`; none (traced why) where the geometry kernel
+    // cannot.
+    const auto take = [&](const std::vector<std::string>& names, const std::string& what_of,
+                          double reach) -> std::optional<ShapePtr> {
       std::vector<TopoDS_Shape> taken;
+      std::set<int> roundings;
       for (const std::string& name : names) {
         for (const int g : on->find_faces(name)) {
-          step.AddFaceToRemove(on->face(g));
           taken.push_back(on->face(g));
+          roundings.insert(g);
         }
       }
       if (taken.empty()) {
         return ShapePtr();
       }
-      step.SetRunParallel(false);
-      step.SetToFillHistory(true);
-      build(step);
-      const bool done = step.IsDone() && !step.HasErrors();
-      const bool unable = step.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature));
-      std::size_t kept = 0;
-      for (const TopoDS_Shape& face : taken) {
-        kept += done && step.IsDeleted(face) ? 0 : 1;
+      std::size_t facets = 0;
+      std::size_t patches = 0;
+      if (reach > 0.0) {
+        Ancestors on_edges;
+        TopExp::MapShapesAndUniqueAncestors(on->occt(), TopAbs_EDGE, TopAbs_FACE, on_edges);
+        const auto named_in = [&](const std::set<std::string>& set) {
+          return [&set, this_on = on](int f) {
+            const NameList& its = this_on->face_names(f);
+            return std::any_of(its.begin(), its.end(), [&](const std::string& name) { return set.count(name) > 0; });
+          };
+        };
+        for (const CornerFacet& facet :
+             corner_facets(*on, roundings, [&](int) { return reach; }, named_in(no_facets), on_edges)) {
+          taken.push_back(on->face(facet.face));
+          ++facets;
+        }
+        for (const int patch : corner_patches(*on, roundings, reach, named_in(chosen), on_edges)) {
+          if (std::find_if(taken.begin(), taken.end(),
+                           [&](const TopoDS_Shape& face) { return face.IsSame(on->face(patch)); }) == taken.end()) {
+            taken.push_back(on->face(patch));
+            ++patches;
+            offset_carried_trace("a corner patch taken away with the roundings of " + what_of + ": " +
+                                 primary_name(*on, patch) +
+                                 (named_in(no_facets)(patch) ? " (a face of the chain or a rounding beside it)" : ""));
+          }
+        }
+        const auto kept_out = [&](int f) { return named_in(no_facets)(f) || named_in(chosen)(f); };
+        for (const int piece : left_behind(*on, roundings, reach, taken_features, kept_out, on_edges)) {
+          if (std::find_if(taken.begin(), taken.end(),
+                           [&](const TopoDS_Shape& face) { return face.IsSame(on->face(piece)); }) == taken.end()) {
+            taken.push_back(on->face(piece));
+            ++patches;
+            offset_carried_trace("a piece roundings taken away before left, taken away with the roundings of " +
+                                 what_of + ": " + primary_name(*on, piece));
+          }
+        }
       }
-      const bool removed = done && !unable && kept == 0;
-      const bool valid = removed && is_valid(step.Shape());
-      offset_carried_trace(
-          "the roundings of " + what_of + " (" + std::to_string(taken.size()) + " faces) " +
-          (valid ? "taken away" : removed ? "taken away, not valid" : "not taken away") +
-          (done ? "" : ", the kernel failed") + (unable ? ", the kernel unable to remove a feature" : "") +
-          (kept > 0 ? ", " + std::to_string(kept) + " faces kept" : "") + " in " +
-          std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s");
-      if (!valid) {
-        return std::nullopt;
+      dump_removal_input(*on, taken, what_of);
+      // The faces beside them, each of which the removal keeps (grown or
+      // trimmed): one it deletes leaves a state the history never had
+      // (mitcad#4843; the rounding along a chamfer's foot, closed by the
+      // extension into a whole cylinder, dropped from the gap).
+      Ancestors around_taken;
+      TopExp::MapShapesAndUniqueAncestors(on->occt(), TopAbs_EDGE, TopAbs_FACE, around_taken);
+      const std::vector<TopoDS_Shape> beside = faces_beside(taken, around_taken);
+      // One removal of `taken`, the faces beside them extended by
+      // `extension` (0: the kernel's own reach).
+      const auto remove = [&](double extension) -> std::optional<ShapePtr> {
+        const auto began = std::chrono::steady_clock::now();
+        BRepAlgoAPI_Defeaturing step;
+        step.SetShape(on->occt());
+        for (const TopoDS_Shape& face : taken) {
+          step.AddFaceToRemove(face);
+        }
+        step.SetRunParallel(false);
+        step.SetToFillHistory(true);
+        step.SetMaximumFaceExtension(extension);
+        {
+          occ::handle<RemovalSteps> steps = new RemovalSteps(offset_carried_traced());
+          step.Build(steps->Start());
+        }
+        throw_if_cancelled();
+        const bool done = step.IsDone() && !step.HasErrors();
+        const bool unable = step.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature));
+        std::size_t kept = 0;
+        for (const TopoDS_Shape& face : taken) {
+          kept += done && step.IsDeleted(face) ? 0 : 1;
+        }
+        std::size_t lost = 0;
+        for (const TopoDS_Shape& face : beside) {
+          lost += done && step.IsDeleted(face) ? 1 : 0;
+        }
+        const bool removed = done && !unable && kept == 0 && lost == 0;
+        const bool valid = removed && is_valid(step.Shape());
+        offset_carried_trace(
+            "the roundings of " + what_of + " (" + std::to_string(taken.size()) + " faces" +
+            (facets > 0 ? ", " + std::to_string(facets) + " of them facets where they end" : std::string()) +
+            (patches > 0 ? ", " + std::to_string(patches) + " of them corner patches" : std::string()) +
+            (extension > 0.0 ? ", the faces beside them extended by " + std::to_string(extension)
+                             : std::string(", the faces beside them extended by the kernel's own reach")) +
+            ") " + (valid ? "taken away" : removed ? "taken away, not valid" : "not taken away") +
+            (done ? "" : ", the kernel failed") + (unable ? ", the kernel unable to remove a feature" : "") +
+            (kept > 0 ? ", " + std::to_string(kept) + " faces kept" : "") +
+            (lost > 0 ? ", " + std::to_string(lost) + " faces beside them lost" : "") + " in " +
+            std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()) + " s");
+        if (!valid) {
+          return std::nullopt;
+        }
+        FaceNamer namer(step.Shape());
+        namer.carry(step, *on);
+        namer.finish();
+        return namer.shape();
+      };
+      // The faces beside the roundings extended by a few of their radii
+      // (kExtensionRadii, mitcad#4687); where that reach closes a small
+      // rounding beside them on itself, short of that (unwrapped_extension,
+      // mitcad#4843); where the geometry kernel cannot close the gap within
+      // those reaches, by its own.
+      if (reach > 0.0) {
+        const double full = kExtensionRadii * reach;
+        if (std::optional<ShapePtr> near = remove(full)) {
+          return near;
+        }
+        const double unwrapped = unwrapped_extension(beside, full);
+        if (unwrapped < full - Precision::Confusion() && unwrapped > Precision::Confusion()) {
+          if (std::optional<ShapePtr> near = remove(unwrapped)) {
+            return near;
+          }
+        }
       }
-      FaceNamer namer(step.Shape());
-      namer.carry(step, *on);
-      namer.finish();
-      return namer.shape();
+      return remove(0.0);
     };
     for (auto it = taken_by_feature.rbegin(); it != taken_by_feature.rend(); ++it) {
-      std::optional<ShapePtr> next = take(it->second, "F" + std::to_string(it->first));
+      const auto reach = reach_by_group.find(it->first);
+      std::optional<ShapePtr> next =
+          take(it->second, "F" + std::to_string(it->first), reach == reach_by_group.end() ? 0.0 : reach->second);
       if (!next) {
         // (Taken away with the roundings of the features before it at
         // once, the geometry kernel ran past a minute on a reported plate
@@ -644,6 +1396,7 @@ DraftRounds rounds_taken_away(const Shape& body, const std::vector<int>& faces, 
         held = *next;
         on = held.get();
       }
+      taken_features.insert(features_by_group[it->first].begin(), features_by_group[it->first].end());
     }
     if (!held) {
       throw std::runtime_error(words.not_taken_away);

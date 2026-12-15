@@ -61,6 +61,23 @@ off.
 - [ ] The Keyboard and Mouse Overview (Help) lists the Trackpad rows with
       the Option and Command glyphs.
 
+## Three-finger scroll (mitcad#3622)
+
+- [ ] In Settings › Navigation, set **Three-finger scroll** to **Orbit**.
+      With the pointer over the 3D View, slide three fingers in both axes.
+      The model orbits. Lift one finger mid-slide; the drag ends and the
+      next click selects normally.
+- [ ] Repeat in Floating and Docked. Pinch still zooms, two fingers still
+      pan, and Option + two-finger scroll still orbits. Set the three-finger
+      row to **None** and check regular navigation again.
+- [ ] With Orbit assigned, rest three fingers lightly on the pad and lift
+      them. The camera stays still. Begin another slide over a floating card
+      and check that it leaves the camera still.
+- [ ] If a macOS swipe uses three fingers, check that it still invokes the
+      system action, and that switching spaces cuts off a drag. Then assign
+      conflicting swipes to four fingers or turn them off, and turn off
+      Accessibility's **Three Finger Drag** for the three-finger orbit check.
+
 ## Command-click release ordering
 
 Use two distinct visible edges on a simple solid. These checks require an

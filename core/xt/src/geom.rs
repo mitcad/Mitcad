@@ -29,10 +29,9 @@
 //!   ([`NurbsSurface::eval_continued`]).
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::read::{NodeRef, XtFile};
+use crate::read::{NodeMap, NodeRef, XtFile};
 use crate::schema::node;
 
 /// A NURBS curve or the rows of a surface in any dimension: degree, the
@@ -251,6 +250,108 @@ fn de_boor_in<const W: usize>(p: usize, knots: &[f64], k: usize, d: &mut [[f64; 
                 *x = (1.0 - a) * q + a * *x;
             }
         }
+    }
+}
+
+/// The values and the first and second derivatives (`ders[0..3]`) at `t`
+/// of the `p + 1` B-spline basis functions of degree p (`p < N`) that are
+/// not zero in the knot span k: those of the poles `k - p..=k`
+/// (The NURBS Book's algorithm A2.3). None where the span's knots give a
+/// zero difference (no such span on a valid knot vector).
+fn basis_derivatives<const N: usize>(
+    p: usize,
+    knots: &[f64],
+    k: usize,
+    t: f64,
+    ders: &mut [[f64; N]; 3],
+) -> Option<()> {
+    if k < p || k + p >= knots.len() || p >= N {
+        return None;
+    }
+    // ndu[j][r] (r < j): the knot differences; ndu[r][j] (r <= j): the
+    // basis functions of degree j.
+    let mut ndu = [[0.0; N]; N];
+    let mut left = [0.0; N];
+    let mut right = [0.0; N];
+    ndu[0][0] = 1.0;
+    for j in 1..=p {
+        left[j] = t - knots[k + 1 - j];
+        right[j] = knots[k + j] - t;
+        let mut saved = 0.0;
+        for r in 0..j {
+            ndu[j][r] = right[r + 1] + left[j - r];
+            if ndu[j][r] == 0.0 || !ndu[j][r].is_finite() {
+                return None;
+            }
+            let temp = ndu[r][j - 1] / ndu[j][r];
+            ndu[r][j] = saved + right[r + 1] * temp;
+            saved = left[j - r] * temp;
+        }
+        ndu[j][j] = saved;
+    }
+    *ders = [[0.0; N]; 3];
+    for j in 0..=p {
+        ders[0][j] = ndu[j][p];
+    }
+    let n = p.min(2);
+    let mut a = [[0.0; N]; 2];
+    for r in 0..=p {
+        let (mut s1, mut s2) = (0, 1);
+        a[0][0] = 1.0;
+        for kk in 1..=n {
+            let mut d = 0.0;
+            let pk = p - kk;
+            if r >= kk {
+                let rk = r - kk;
+                a[s2][0] = a[s1][0] / ndu[pk + 1][rk];
+                d = a[s2][0] * ndu[rk][pk];
+            }
+            // j from max(1, kk - r) to min(kk - 1, p - r).
+            let j1 = if r + 1 >= kk { 1 } else { kk - r };
+            let j2 = if r <= pk + 1 { kk - 1 } else { p - r };
+            for j in j1..=j2 {
+                let i = r + j - kk;
+                a[s2][j] = (a[s1][j] - a[s1][j - 1]) / ndu[pk + 1][i];
+                d += a[s2][j] * ndu[i][pk];
+            }
+            if r <= pk {
+                a[s2][kk] = -a[s1][kk - 1] / ndu[pk + 1][r];
+                d += a[s2][kk] * ndu[r][pk];
+            }
+            ders[kk][r] = d;
+            std::mem::swap(&mut s1, &mut s2);
+        }
+    }
+    let mut factor = p as f64;
+    for (kk, row) in ders.iter_mut().enumerate().take(n + 1).skip(1) {
+        for x in row.iter_mut().take(p + 1) {
+            *x *= factor;
+        }
+        factor *= (p - kk) as f64;
+    }
+    Some(())
+}
+
+/// A surface's point and its first and second derivatives along its
+/// parameters at a point of them.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SurfaceDerivatives {
+    pub s: [f64; 3],
+    pub su: [f64; 3],
+    pub sv: [f64; 3],
+    pub suu: [f64; 3],
+    pub suv: [f64; 3],
+    pub svv: [f64; 3],
+}
+
+impl SurfaceDerivatives {
+    /// The natural unit normal (Su x Sv), None where it vanishes (a
+    /// collapsed edge or a pole of the parameters).
+    pub(crate) fn normal(&self) -> Option<[f64; 3]> {
+        let n = cross(self.su, self.sv);
+        let len = dot(n, n).sqrt();
+        let scale_of = dot(self.su, self.su).sqrt() * dot(self.sv, self.sv).sqrt();
+        (len > 1e-12 * scale_of && len.is_finite()).then(|| scale(n, 1.0 / len))
     }
 }
 
@@ -678,6 +779,116 @@ impl NurbsSurface {
         Some([h[0] / w, h[1] / w, h[2] / w])
     }
 
+    /// The point and its first and second derivatives at (u, v) within the
+    /// ranges (a periodic parameter wrapped into its range as
+    /// [`NurbsSurface::eval`] does), from the basis functions' derivatives
+    /// on the span's poles and, for a rational surface, the quotient rule.
+    /// The point is [`NurbsSurface::eval`]'s within rounding. None past a
+    /// range that is not periodic (the continuation there is linear,
+    /// [`NurbsSurface::eval_continued`]), on a degenerate span, a pole not 3D
+    /// homogeneous or a degree past [`MAX_ORDER`]. For the feet of points
+    /// (`crate::exact`): one evaluation of these in place of the nine
+    /// points and four more for the normal that the differences took
+    /// (mitcad#4610).
+    pub(crate) fn derivatives(&self, u: f64, v: f64) -> Option<SurfaceDerivatives> {
+        let wrap = |t: f64, (a, b): (f64, f64), periodic: bool| {
+            if periodic && b > a {
+                Some(a + (t - a).rem_euclid(b - a))
+            } else {
+                (a..=b).contains(&t).then_some(t)
+            }
+        };
+        let u = wrap(u, self.u_range(), self.u_periodic)?;
+        let v = wrap(v, self.v_range(), self.v_periodic)?;
+        if self.nu == 0 || self.nv == 0 {
+            return None;
+        }
+        let p = self.u_degree.min(self.nu - 1);
+        let q = self.v_degree.min(self.nv - 1);
+        if p < SMALL_ORDER && q < SMALL_ORDER {
+            self.derivatives_in::<SMALL_ORDER>([p, q], u, v)
+        } else if p < MAX_ORDER && q < MAX_ORDER {
+            self.derivatives_in::<MAX_ORDER>([p, q], u, v)
+        } else {
+            None
+        }
+    }
+
+    /// [`NurbsSurface::derivatives`] with arrays of `N` (more than both
+    /// degrees).
+    fn derivatives_in<const N: usize>(
+        &self,
+        [p, q]: [usize; 2],
+        u: f64,
+        v: f64,
+    ) -> Option<SurfaceDerivatives> {
+        let ku = span_of(&self.u_knots, p, self.nu, u);
+        let kv = span_of(&self.v_knots, q, self.nv, v);
+        let mut bu = [[0.0; N]; 3];
+        let mut bv = [[0.0; N]; 3];
+        basis_derivatives(p, &self.u_knots, ku, u, &mut bu)?;
+        basis_derivatives(q, &self.v_knots, kv, v, &mut bv)?;
+        // a[i][j]: the homogeneous derivative of order i along u and j
+        // along v (i + j <= 2); each row of the span first along v.
+        let mut a = [[[0.0; 4]; 3]; 3];
+        for (c, iu) in (ku - p..=ku).enumerate() {
+            let mut along_v = [[0.0; 4]; 3];
+            let first = iu * self.nv + kv - q;
+            for (j, pole) in self.poles.get(first..=first + q)?.iter().enumerate() {
+                let pole = <[f64; 4]>::try_from(pole.as_slice()).ok()?;
+                for (d, row) in along_v.iter_mut().enumerate() {
+                    for (x, w) in row.iter_mut().zip(pole) {
+                        *x += bv[d][j] * w;
+                    }
+                }
+            }
+            for (i, row) in a.iter_mut().enumerate() {
+                for (j, x) in row.iter_mut().enumerate().take(3 - i) {
+                    for (y, w) in x.iter_mut().zip(along_v[j]) {
+                        *y += bu[i][c] * w;
+                    }
+                }
+            }
+        }
+        let w = a[0][0][3];
+        if w.abs() < 1e-300 {
+            return None;
+        }
+        let part = |h: [f64; 4]| [h[0], h[1], h[2]];
+        let s = scale(part(a[0][0]), 1.0 / w);
+        let (wu, wv) = (a[1][0][3], a[0][1][3]);
+        let (wuu, wuv, wvv) = (a[2][0][3], a[1][1][3], a[0][2][3]);
+        let su = scale(sub(part(a[1][0]), scale(s, wu)), 1.0 / w);
+        let sv = scale(sub(part(a[0][1]), scale(s, wv)), 1.0 / w);
+        let suu = scale(
+            sub(sub(part(a[2][0]), scale(su, 2.0 * wu)), scale(s, wuu)),
+            1.0 / w,
+        );
+        let suv = scale(
+            sub(
+                sub(sub(part(a[1][1]), scale(su, wv)), scale(sv, wu)),
+                scale(s, wuv),
+            ),
+            1.0 / w,
+        );
+        let svv = scale(
+            sub(sub(part(a[0][2]), scale(sv, 2.0 * wv)), scale(s, wvv)),
+            1.0 / w,
+        );
+        let out = SurfaceDerivatives {
+            s,
+            su,
+            sv,
+            suu,
+            suv,
+            svv,
+        };
+        [s, su, sv, suu, suv, svv]
+            .iter()
+            .all(|x| x.iter().all(|c| c.is_finite()))
+            .then_some(out)
+    }
+
     /// The point at (u, v), the surface continued past its ranges (those
     /// not periodic) linearly from its nearest point within them, c:
     /// `S(c) + (u - cu) Su(c) + (v - cv) Sv(c)`. The format's continuation:
@@ -1011,6 +1222,201 @@ pub(crate) enum SurfaceData {
     },
 }
 
+impl SurfaceData {
+    /// The point of a plane, cylinder, cone, sphere or torus at (u, v), in
+    /// the arithmetic of [`Eval::surface_point`]; None for other kinds.
+    fn analytic_point(&self, u: f64, v: f64) -> Option<[f64; 3]> {
+        Some(match self {
+            SurfaceData::Plane { origin, x, y } => add(*origin, add(scale(*x, u), scale(*y, v))),
+            SurfaceData::Cylinder {
+                origin,
+                axis,
+                x,
+                y,
+                radius,
+            } => add(
+                *origin,
+                add(
+                    scale(add(scale(*x, u.cos()), scale(*y, u.sin())), *radius),
+                    scale(*axis, v),
+                ),
+            ),
+            SurfaceData::Cone {
+                origin,
+                axis,
+                x,
+                y,
+                radius,
+                tan,
+            } => {
+                let rho = radius + v * tan;
+                add(
+                    add(*origin, scale(*axis, v)),
+                    scale(add(scale(*x, u.cos()), scale(*y, u.sin())), rho),
+                )
+            }
+            SurfaceData::Sphere {
+                centre,
+                axis,
+                x,
+                y,
+                radius,
+            } => add(
+                *centre,
+                add(
+                    scale(
+                        add(scale(*x, u.cos()), scale(*y, u.sin())),
+                        radius * v.cos(),
+                    ),
+                    scale(*axis, radius * v.sin()),
+                ),
+            ),
+            SurfaceData::Torus {
+                centre,
+                axis,
+                x,
+                y,
+                major,
+                minor,
+            } => add(
+                *centre,
+                add(
+                    scale(
+                        add(scale(*x, u.cos()), scale(*y, u.sin())),
+                        major + minor * v.cos(),
+                    ),
+                    scale(*axis, minor * v.sin()),
+                ),
+            ),
+            _ => return None,
+        })
+    }
+
+    /// The point and first and second derivatives of a plane, cylinder,
+    /// cone, sphere or torus at (u, v) in closed form (its point
+    /// [`SurfaceData::analytic_point`]'s to the last bit); None for other
+    /// kinds. A foot on these surfaces took its derivatives by the
+    /// differences of nine points and four more for its normal, an offset
+    /// of one five points for each of its own, most of the reading time of
+    /// parts of many blends after mitcad#4610 (mitcad#4693).
+    fn analytic_derivatives(&self, u: f64, v: f64) -> Option<SurfaceDerivatives> {
+        let s = self.analytic_point(u, v)?;
+        // The radial direction about an axis at the angle u and its turn.
+        let around = |x: [f64; 3], y: [f64; 3]| {
+            let (sin, cos) = u.sin_cos();
+            (
+                add(scale(x, cos), scale(y, sin)),
+                add(scale(x, -sin), scale(y, cos)),
+            )
+        };
+        let zero = [0.0; 3];
+        Some(match self {
+            SurfaceData::Plane { x, y, .. } => SurfaceDerivatives {
+                s,
+                su: *x,
+                sv: *y,
+                suu: zero,
+                suv: zero,
+                svv: zero,
+            },
+            SurfaceData::Cylinder {
+                axis, x, y, radius, ..
+            } => {
+                let (r, t) = around(*x, *y);
+                SurfaceDerivatives {
+                    s,
+                    su: scale(t, *radius),
+                    sv: *axis,
+                    suu: scale(r, -radius),
+                    suv: zero,
+                    svv: zero,
+                }
+            }
+            SurfaceData::Cone {
+                axis,
+                x,
+                y,
+                radius,
+                tan,
+                ..
+            } => {
+                let (r, t) = around(*x, *y);
+                let rho = radius + v * tan;
+                SurfaceDerivatives {
+                    s,
+                    su: scale(t, rho),
+                    sv: add(*axis, scale(r, *tan)),
+                    suu: scale(r, -rho),
+                    suv: scale(t, *tan),
+                    svv: zero,
+                }
+            }
+            SurfaceData::Sphere {
+                axis, x, y, radius, ..
+            } => {
+                let (r, t) = around(*x, *y);
+                let (sin, cos) = v.sin_cos();
+                SurfaceDerivatives {
+                    s,
+                    su: scale(t, radius * cos),
+                    sv: add(scale(r, -radius * sin), scale(*axis, radius * cos)),
+                    suu: scale(r, -radius * cos),
+                    suv: scale(t, -radius * sin),
+                    svv: add(scale(r, -radius * cos), scale(*axis, -radius * sin)),
+                }
+            }
+            SurfaceData::Torus {
+                axis,
+                x,
+                y,
+                major,
+                minor,
+                ..
+            } => {
+                let (r, t) = around(*x, *y);
+                let (sin, cos) = v.sin_cos();
+                let rho = major + minor * cos;
+                SurfaceDerivatives {
+                    s,
+                    su: scale(t, rho),
+                    sv: add(scale(r, -minor * sin), scale(*axis, minor * cos)),
+                    suu: scale(r, -rho),
+                    suv: scale(t, -minor * sin),
+                    svv: add(scale(r, -minor * cos), scale(*axis, -minor * sin)),
+                }
+            }
+            _ => return None,
+        })
+    }
+}
+
+/// The natural unit normal of a surface offset by `offset` along its basis's
+/// natural unit normal N, from the basis's point and first and second
+/// derivatives: the offset's first derivatives are `Su + offset Nu` and
+/// `Sv + offset Nv`, N's by the derivatives of `Su x Sv` (Weingarten). None
+/// where the basis's normal or the offset's vanishes (a collapsed edge, a
+/// pole, an offset as large as a radius of curvature). In place of the
+/// differences of four of the offset's points, each the basis's point and
+/// normal (mitcad#4693).
+pub(crate) fn offset_normal(d: &SurfaceDerivatives, offset: f64) -> Option<[f64; 3]> {
+    let n = cross(d.su, d.sv);
+    let len = dot(n, n).sqrt();
+    d.normal()?;
+    let unit_n = scale(n, 1.0 / len);
+    let turn = |dn: [f64; 3]| scale(sub(dn, scale(unit_n, dot(unit_n, dn))), 1.0 / len);
+    let nu = turn(add(cross(d.suu, d.sv), cross(d.su, d.suv)));
+    let nv = turn(add(cross(d.suv, d.sv), cross(d.su, d.svv)));
+    SurfaceDerivatives {
+        s: add(d.s, scale(unit_n, offset)),
+        su: add(d.su, scale(nu, offset)),
+        sv: add(d.sv, scale(nv, offset)),
+        suu: [0.0; 3],
+        suv: [0.0; 3],
+        svv: [0.0; 3],
+    }
+    .normal()
+}
+
 /// A curve node's data for its evaluation, read from its fields once.
 enum CurveData {
     Line {
@@ -1040,12 +1446,12 @@ enum CurveData {
 /// feet of points, intersection curves, blends; [`crate::exact`]).
 pub struct Eval<'a> {
     pub file: &'a XtFile,
-    surfaces: RefCell<HashMap<u32, Option<Rc<NurbsSurface>>>>,
-    curves: RefCell<HashMap<u32, Option<Rc<Nurbs>>>>,
+    surfaces: RefCell<NodeMap<u32, Option<Rc<NurbsSurface>>>>,
+    curves: RefCell<NodeMap<u32, Option<Rc<Nurbs>>>>,
     /// By surface node.
-    surface_data: RefCell<HashMap<u32, Option<Rc<SurfaceData>>>>,
+    surface_data: RefCell<NodeMap<u32, Option<Rc<SurfaceData>>>>,
     /// By curve node.
-    curve_data: RefCell<HashMap<u32, Option<Rc<CurveData>>>>,
+    curve_data: RefCell<NodeMap<u32, Option<Rc<CurveData>>>>,
 }
 
 impl<'a> Eval<'a> {
@@ -1237,7 +1643,27 @@ impl<'a> Eval<'a> {
         self.surface_point_depth(surface, u, v, 0)
     }
 
-    /// The natural unit normal (du x dv) of a surface node, by differences.
+    /// The point and first and second derivatives of a B-surface node at
+    /// (u, v) within its ranges ([`NurbsSurface::derivatives`]), of a
+    /// plane, cylinder, cone, sphere or torus in closed form (mitcad#4693);
+    /// None for other kinds and past a B-surface's ranges (the differences
+    /// of the points then).
+    pub(crate) fn surface_derivatives(
+        &self,
+        surface: u32,
+        u: f64,
+        v: f64,
+    ) -> Option<SurfaceDerivatives> {
+        match &*self.surface_data(surface)? {
+            SurfaceData::BSurface(n) => n.derivatives(u, v),
+            data => data.analytic_derivatives(u, v),
+        }
+    }
+
+    /// The natural unit normal (du x dv) of a surface node: a B-surface's
+    /// within its ranges and an analytic surface's from its derivatives, an
+    /// offset's of either from its basis's ([`offset_normal`]), else by
+    /// differences.
     pub fn surface_normal(&self, surface: u32, u: f64, v: f64) -> Option<[f64; 3]> {
         self.surface_normal_depth(surface, u, v, 0)
     }
@@ -1277,68 +1703,15 @@ impl<'a> Eval<'a> {
             return None;
         }
         let data = self.surface_data(surface)?;
+        if let Some(p) = data.analytic_point(u, v) {
+            return Some(p);
+        }
         Some(match &*data {
-            SurfaceData::Plane { origin, x, y } => add(*origin, add(scale(*x, u), scale(*y, v))),
-            SurfaceData::Cylinder {
-                origin,
-                axis,
-                x,
-                y,
-                radius,
-            } => add(
-                *origin,
-                add(
-                    scale(add(scale(*x, u.cos()), scale(*y, u.sin())), *radius),
-                    scale(*axis, v),
-                ),
-            ),
-            SurfaceData::Cone {
-                origin,
-                axis,
-                x,
-                y,
-                radius,
-                tan,
-            } => {
-                let rho = radius + v * tan;
-                add(
-                    add(*origin, scale(*axis, v)),
-                    scale(add(scale(*x, u.cos()), scale(*y, u.sin())), rho),
-                )
-            }
-            SurfaceData::Sphere {
-                centre,
-                axis,
-                x,
-                y,
-                radius,
-            } => add(
-                *centre,
-                add(
-                    scale(
-                        add(scale(*x, u.cos()), scale(*y, u.sin())),
-                        radius * v.cos(),
-                    ),
-                    scale(*axis, radius * v.sin()),
-                ),
-            ),
-            SurfaceData::Torus {
-                centre,
-                axis,
-                x,
-                y,
-                major,
-                minor,
-            } => add(
-                *centre,
-                add(
-                    scale(
-                        add(scale(*x, u.cos()), scale(*y, u.sin())),
-                        major + minor * v.cos(),
-                    ),
-                    scale(*axis, minor * v.sin()),
-                ),
-            ),
+            SurfaceData::Plane { .. }
+            | SurfaceData::Cylinder { .. }
+            | SurfaceData::Cone { .. }
+            | SurfaceData::Sphere { .. }
+            | SurfaceData::Torus { .. } => return None,
             SurfaceData::BSurface(n) => n.eval_continued(u, v),
             SurfaceData::Swept { section, sweep } => {
                 let c = self.section_point(*section, u, depth + 1)?;
@@ -1356,6 +1729,14 @@ impl<'a> Eval<'a> {
                 add(z, add(scale(r, v.cos()), scale(cross(a, r), v.sin())))
             }
             SurfaceData::Offset { basis, offset } => {
+                // A B-surface or analytic basis's point and normal from one
+                // evaluation of its derivatives (mitcad#4610, mitcad#4693:
+                // five points each).
+                if let Some(d) = self.surface_derivatives(*basis, u, v)
+                    && let Some(n) = d.normal()
+                {
+                    return Some(add(d.s, scale(n, *offset)));
+                }
                 let p = self.surface_point_depth(*basis, u, v, depth + 1)?;
                 let n = self.surface_normal_depth(*basis, u, v, depth + 1)?;
                 add(p, scale(n, *offset))
@@ -1364,6 +1745,19 @@ impl<'a> Eval<'a> {
     }
 
     fn surface_normal_depth(&self, surface: u32, u: f64, v: f64, depth: usize) -> Option<[f64; 3]> {
+        if let Some(n) = self
+            .surface_derivatives(surface, u, v)
+            .and_then(|d| d.normal())
+        {
+            return Some(n);
+        }
+        if let SurfaceData::Offset { basis, offset } = &*self.surface_data(surface)?
+            && let Some(n) = self
+                .surface_derivatives(*basis, u, v)
+                .and_then(|d| offset_normal(&d, *offset))
+        {
+            return Some(n);
+        }
         let h = 1e-6;
         let du = sub(
             self.surface_point_depth(surface, u + h, v, depth)?,
@@ -1614,6 +2008,113 @@ mod tests {
         }
     }
 
+    /// The basis functions' derivatives sum to the partition of unity's (1,
+    /// 0, 0), and a surface's derivatives (mitcad#4610) are its points'
+    /// differences: a rational surface of several spans each way, at its
+    /// knots and its ranges' ends too; its point is the evaluation's within
+    /// rounding; past a range there are none.
+    #[test]
+    fn a_surfaces_derivatives_are_its_points_differences() {
+        let knots = [0.0, 0.0, 0.0, 0.0, 0.25, 0.6, 0.6, 1.0, 1.0, 1.0, 1.0];
+        for i in 0..=20 {
+            let t = f64::from(i) / 20.0;
+            let k = span_of(&knots, 3, 7, t);
+            let mut ders = [[0.0; SMALL_ORDER]; 3];
+            basis_derivatives(3, &knots, k, t, &mut ders).unwrap();
+            let sums = ders.map(|row| row.iter().sum::<f64>());
+            assert!((sums[0] - 1.0).abs() < 1e-12, "at {t}: {sums:?}");
+            assert!(
+                sums[1].abs() < 1e-9 && sums[2].abs() < 1e-7,
+                "at {t}: {sums:?}"
+            );
+        }
+        let poles: Vec<Vec<f64>> = (0..6)
+            .flat_map(|i| {
+                (0..5).map(move |j| {
+                    let w = 1.0 + 0.1 * f64::from(i * 5 + j % 3);
+                    let (x, y) = (f64::from(i), f64::from(j));
+                    vec![x * w, y * w, (x * y).sin() * w, w]
+                })
+            })
+            .collect();
+        let s = NurbsSurface {
+            u_degree: 2,
+            v_degree: 3,
+            u_knots: vec![0.0, 0.0, 0.0, 0.3, 0.45, 0.8, 1.0, 1.0, 1.0],
+            v_knots: vec![0.0, 0.0, 0.0, 0.0, 0.7, 2.0, 2.0, 2.0, 2.0],
+            nu: 6,
+            nv: 5,
+            poles,
+            rational: true,
+            u_periodic: false,
+            v_periodic: false,
+            u_closed: false,
+            v_closed: false,
+        };
+        let near = |a: [f64; 3], b: [f64; 3], tol: f64| {
+            let d = sub(a, b);
+            dot(d, d).sqrt() <= tol * (1.0 + dot(b, b).sqrt())
+        };
+        // Within a span: central differences (u, v at least h from a knot).
+        let h = 1e-5;
+        for (u, v) in [
+            (0.1, 0.2),
+            (0.37, 1.1),
+            (0.6, 0.5),
+            (0.9, 1.7),
+            (0.31, 0.71),
+        ] {
+            let d = s.derivatives(u, v).unwrap();
+            assert!(near(d.s, s.eval(u, v), 1e-13), "point at {u} {v}");
+            let e = |du: f64, dv: f64| s.eval(u + du, v + dv);
+            let su = scale(sub(e(h, 0.0), e(-h, 0.0)), 0.5 / h);
+            let sv = scale(sub(e(0.0, h), e(0.0, -h)), 0.5 / h);
+            let suu = scale(
+                add(sub(e(h, 0.0), scale(d.s, 2.0)), e(-h, 0.0)),
+                1.0 / (h * h),
+            );
+            let svv = scale(
+                add(sub(e(0.0, h), scale(d.s, 2.0)), e(0.0, -h)),
+                1.0 / (h * h),
+            );
+            let suv = scale(
+                sub(sub(e(h, h), e(h, -h)), sub(e(-h, h), e(-h, -h))),
+                0.25 / (h * h),
+            );
+            assert!(near(d.su, su, 1e-7), "su at {u} {v}: {:?} {su:?}", d.su);
+            assert!(near(d.sv, sv, 1e-7), "sv at {u} {v}: {:?} {sv:?}", d.sv);
+            assert!(
+                near(d.suu, suu, 1e-3),
+                "suu at {u} {v}: {:?} {suu:?}",
+                d.suu
+            );
+            assert!(
+                near(d.suv, suv, 1e-3),
+                "suv at {u} {v}: {:?} {suv:?}",
+                d.suv
+            );
+            assert!(
+                near(d.svv, svv, 1e-3),
+                "svv at {u} {v}: {:?} {svv:?}",
+                d.svv
+            );
+            let n = d.normal().unwrap();
+            assert!(near(n, unit(cross(su, sv)), 1e-7), "normal at {u} {v}");
+        }
+        // At a knot and at the ranges' ends: the one-sided difference from
+        // inside the span the derivatives are taken in (first derivatives
+        // are continuous across these knots).
+        for (u, v) in [(0.3, 0.7), (0.0, 0.0), (1.0, 2.0), (0.45, 2.0)] {
+            let d = s.derivatives(u, v).unwrap();
+            assert!(near(d.s, s.eval(u, v), 1e-13), "point at {u} {v}");
+            let du = if u < 1.0 { h } else { -h };
+            let su = scale(sub(s.eval(u + du, v), d.s), 1.0 / du);
+            assert!(near(d.su, su, 1e-3), "su at {u} {v}: {:?} {su:?}", d.su);
+        }
+        assert!(s.derivatives(-0.01, 0.5).is_none());
+        assert!(s.derivatives(0.5, 2.01).is_none());
+    }
+
     /// The evaluation on the stack gives the allocating evaluation's values
     /// to the last bit (mitcad#4516): a rational surface of several spans
     /// each way, a curve in 3D and one in 2D, and a curve continued past
@@ -1707,6 +2208,135 @@ mod tests {
         for i in 0..=10 {
             let t = f64::from(i) / 10.0;
             assert_eq!(bits(&high.point(t).unwrap()), bits(&high.eval(t)), "at {t}");
+        }
+    }
+
+    /// The analytic surfaces of a tilted frame, for the closed-form
+    /// derivatives' tests (mitcad#4693).
+    fn analytic_surfaces() -> Vec<SurfaceData> {
+        let axis = unit([0.2, -0.3, 1.0]);
+        let x = unit(cross([0.0, 1.0, 0.0], axis));
+        let y = cross(axis, x);
+        let origin = [0.01, -0.02, 0.005];
+        vec![
+            SurfaceData::Plane { origin, x, y },
+            SurfaceData::Cylinder {
+                origin,
+                axis,
+                x,
+                y,
+                radius: 0.004,
+            },
+            SurfaceData::Cone {
+                origin,
+                axis,
+                x,
+                y,
+                radius: 0.004,
+                tan: 0.6,
+            },
+            SurfaceData::Sphere {
+                centre: origin,
+                axis,
+                x,
+                y,
+                radius: 0.006,
+            },
+            SurfaceData::Torus {
+                centre: origin,
+                axis,
+                x,
+                y,
+                major: 0.01,
+                minor: 0.002,
+            },
+        ]
+    }
+
+    /// The closed-form derivatives of a plane, cylinder, cone, sphere and
+    /// torus (mitcad#4693) are their points' differences, their point the
+    /// evaluation's to the last bit, and their normal the differences'.
+    #[test]
+    fn an_analytic_surfaces_derivatives_are_its_points_differences() {
+        let near = |a: [f64; 3], b: [f64; 3], tol: f64| {
+            let d = sub(a, b);
+            dot(d, d).sqrt() <= tol
+        };
+        let h = 1e-5;
+        for (i, s) in analytic_surfaces().iter().enumerate() {
+            for (u, v) in [
+                (0.0, 0.0),
+                (0.7, 0.003),
+                (2.5, -0.4),
+                (-1.2, 1.1),
+                (4.0, 0.01),
+            ] {
+                let d = s.analytic_derivatives(u, v).unwrap();
+                let e = |du: f64, dv: f64| s.analytic_point(u + du, v + dv).unwrap();
+                assert_eq!(d.s.map(f64::to_bits), e(0.0, 0.0).map(f64::to_bits));
+                let su = scale(sub(e(h, 0.0), e(-h, 0.0)), 0.5 / h);
+                let sv = scale(sub(e(0.0, h), e(0.0, -h)), 0.5 / h);
+                let suu = scale(
+                    add(sub(e(h, 0.0), scale(d.s, 2.0)), e(-h, 0.0)),
+                    1.0 / (h * h),
+                );
+                let svv = scale(
+                    add(sub(e(0.0, h), scale(d.s, 2.0)), e(0.0, -h)),
+                    1.0 / (h * h),
+                );
+                let suv = scale(
+                    sub(sub(e(h, h), e(h, -h)), sub(e(-h, h), e(-h, -h))),
+                    0.25 / (h * h),
+                );
+                let at = format!("surface {i} at {u} {v}");
+                assert!(near(d.su, su, 1e-9), "su of {at}: {:?} {su:?}", d.su);
+                assert!(near(d.sv, sv, 1e-9), "sv of {at}: {:?} {sv:?}", d.sv);
+                assert!(near(d.suu, suu, 1e-4), "suu of {at}: {:?} {suu:?}", d.suu);
+                assert!(near(d.suv, suv, 1e-4), "suv of {at}: {:?} {suv:?}", d.suv);
+                assert!(near(d.svv, svv, 1e-4), "svv of {at}: {:?} {svv:?}", d.svv);
+                let n = d.normal().unwrap();
+                assert!(near(n, unit(cross(su, sv)), 1e-6), "normal of {at}");
+            }
+        }
+        // Other kinds have none (their points' differences, or a B-surface's
+        // own derivatives).
+        assert!(
+            SurfaceData::Offset {
+                basis: 1,
+                offset: 0.001
+            }
+            .analytic_derivatives(0.0, 0.0)
+            .is_none()
+        );
+    }
+
+    /// An offset's normal from its basis's derivatives (mitcad#4693) is the
+    /// differences' of the offset's points: outwards, inwards, and inwards
+    /// past the radius of curvature, where the offset turns over and its
+    /// natural normal with it.
+    #[test]
+    fn an_offsets_normal_is_its_points_differences() {
+        let h = 1e-6;
+        let surfaces = analytic_surfaces();
+        for (i, s) in surfaces.iter().enumerate() {
+            for offset in [0.001, -0.001, -0.003] {
+                for (u, v) in [(0.7, 0.003), (2.5, -0.4), (-1.2, 1.1)] {
+                    let point = |u: f64, v: f64| {
+                        let d = s.analytic_derivatives(u, v).unwrap();
+                        add(d.s, scale(d.normal().unwrap(), offset))
+                    };
+                    let du = sub(point(u + h, v), point(u - h, v));
+                    let dv = sub(point(u, v + h), point(u, v - h));
+                    let expected = unit(cross(du, dv));
+                    let d = s.analytic_derivatives(u, v).unwrap();
+                    let n = offset_normal(&d, offset).unwrap();
+                    let e = sub(n, expected);
+                    assert!(
+                        dot(e, e).sqrt() < 1e-6,
+                        "surface {i} offset {offset} at {u} {v}: {n:?} {expected:?}"
+                    );
+                }
+            }
         }
     }
 }

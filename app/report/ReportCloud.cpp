@@ -167,7 +167,8 @@ report::CloudPreview ReportCenter::cloudPreview(const QStringList& files) {
 
 void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& screenshot, QWidget* parent,
                                   const QString& logFile, const QString& designZip, const QStringList& sessionLogs,
-                                  const QStringList& files, const report::ReportPreviewDialog& choices) {
+                                  const QStringList& files, const report::ReportPreviewDialog& choices,
+                                  const QString& importedFile) {
   const report::Report& report = sent;
   QWidget* owner = parent != nullptr ? parent : &m_window;
   // Without an account (mitcad-cloud#36): this computer's identity first.
@@ -205,6 +206,20 @@ void ReportCenter::deliverToCloud(const report::Report& sent, const QImage& scre
       add(designZip, QFileInfo(designZip).fileName(), QStringLiteral("design"), QStringLiteral("design"), true);
     } else {
       qWarning().noquote() << QStringLiteral("Cloud report: the design's zip not made: %1").arg(zip.error);
+    }
+  }
+  // The file the design was imported from (mitcad#4670): sent as it is, in
+  // the design's part, so private always; the user's file, never removed.
+  if (!importedFile.isEmpty()) {
+    if (QFileInfo(importedFile).isFile()) {
+      add(importedFile, QFileInfo(importedFile).fileName(), QStringLiteral("design"), QStringLiteral("design"),
+          false);
+      // The log names it by its kind: its name is the user's.
+      names.last() = QStringLiteral("imported <file>.%1 %2")
+                         .arg(QFileInfo(importedFile).suffix(),
+                              visibilityName(choices.groupPublic(QStringLiteral("design"))));
+    } else {
+      qWarning().noquote() << QStringLiteral("Cloud report: the imported file is no longer there");
     }
   }
   const report::CloudParts parts = report::cloudParts(report);

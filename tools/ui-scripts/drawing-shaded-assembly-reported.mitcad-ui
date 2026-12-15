@@ -6,10 +6,16 @@
 # tools/ui-drawing-shaded-assembly-reported-test.sh.
 #   1. Opened: each view's areas read and painted into its layer on a
 #      worker, the sheet painted with both.
-#   2. Balloon 4 moved as reported: the sheet's lines only; no area read
-#      or painted again, both layers reused, the window responsive.
+#   2. Balloon 4 dragged up with the pointer and dropped, as the report
+#      moved it (mitcad#4659): while dragged its preview's number goes
+#      with the pointer, its leader from its anchor; the drop brings the
+#      sheet's lines only; no area read or painted again, both layers
+#      reused, the window responsive; the drop's time to the sheet's paint
+#      logged ("Drawing balloon drop shown in <ms> ms").
 #   3. Shaded off on view 1: view 2's layer reused. On again: view 1's
 #      areas painted from what the sheet holds, not sent or read again.
+#      Each change's time to its paint logged ("Drawing edit_drawing_view
+#      shown in <ms> ms").
 wait-idle
 mark
 # The design's only drawing (a component's, under its own node in the
@@ -21,11 +27,17 @@ wait-log '^Drawing shaded layers: 2 reused, 0 painting$' 540
 wait-idle
 sleep 400
 
-# 2. Balloon 4 moved as the report moved it.
+# 2. Balloon 4 dragged up and dropped, as the report moved it.
 mark
-model-command '{"cmd":"edit_drawing_annotation","drawing":"D4","annotation":4,"move":[0,13.402952029520293]}'
-wait-log '^Drawing sheet drawn: 2 views, '
+pointer-logged press '^Drawing annotation 4 at ' left
+pointer-logged move '^Drawing annotation 4 at ' left 0 -40
+wait-log '^Drawing balloon 4 drag preview: number [^ ]+ at [-0-9.]+,[-0-9.]+ moved by [-0-9.]+,[-0-9.]+ at the pointer, leader from its anchor$' 120
+expect-no-log '^Drawing command: '
+pointer-logged release '^Drawing annotation 4 at ' left 0 -40
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":4)(?=.*"move")'
+wait-log '^Drawing sheet drawn: 2 views, ' 120
 wait-log '^Drawing shaded layers: 2 reused, 0 painting$'
+wait-log '^Drawing balloon drop shown in [0-9]+ ms [(][a-z ]+, 0 shaded layers painting[)]$' 120
 wait-idle
 sleep 400
 expect-no-log '^Drawing shaded view '
@@ -36,6 +48,7 @@ expect-no-log '^UI not responding'
 mark
 model-command '{"cmd":"edit_drawing_view","drawing":"D4","view":1,"style":{"shaded":false}}'
 wait-log '^Drawing shaded layers: 1 reused, 0 painting$'
+wait-log '^Drawing edit_drawing_view shown in [0-9]+ ms [(][a-z ]+, 0 shaded layers painting[)]$' 120
 wait-idle
 sleep 400
 expect-no-log '^Drawing shaded view '
@@ -43,6 +56,7 @@ mark
 model-command '{"cmd":"edit_drawing_view","drawing":"D4","view":1,"style":{"shaded":true}}'
 wait-log '^Drawing shaded view [^:]+: [0-9]+ areas, painted in [0-9]+ ms$' 120
 wait-log '^Drawing shaded layers: 2 reused, 0 painting$'
+wait-log '^Drawing edit_drawing_view shown in [0-9]+ ms [(][a-z ]+, 0 shaded layers painting[)]$' 120
 wait-idle
 sleep 400
 expect-no-log '^Drawing shaded view [^:]+: [0-9]+ areas, read in '

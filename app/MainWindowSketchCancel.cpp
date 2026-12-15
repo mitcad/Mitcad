@@ -3,7 +3,10 @@
 // app/COMMANDS.md, "Finish Sketch"). Finish Sketch merges the steps made
 // in the sketch since it was entered into one: a new sketch's into its
 // creation, an edited one's as "Edit <name>" (a rolled-back timeline's
-// roll-forward merges them in MainWindow::finishSketch). Cancel Sketch
+// roll-forward merges them in MainWindow::finishSketch). These merges
+// leave the sketch's work steps as recorded (`sketch_steps: false`,
+// mitcad#4790): each tool used in the edit keeps its own cell in the steps
+// bar, while a tool's own several commands are one step. Cancel Sketch
 // merges them the same way, the rolled-back timeline marker's move among
 // them and its roll-forward after them (mitcad#2263), and undoes that one
 // step: the design is as it was before the sketch was opened, and Redo
@@ -14,12 +17,17 @@
 #include "MainWindow.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include <QDebug>
 #include <QJsonObject>
+#include <QJsonValue>
+#include <QLabel>
 #include <QString>
+#include <QToolButton>
 #include <QtLogging>
 
+#include "framework/MessageBand.hpp"
 #include "sketch/Sketch3dController.hpp"
 #include "sketch/SketchController.hpp"
 
@@ -43,12 +51,14 @@ void MainWindow::mergeSketchSteps(const QString& name) {
     // (an agent's changes in it say so, mitcad#265).
     runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
                 {QStringLiteral("depth"), m_sketchEnterDepth - 1},
-                {QStringLiteral("label"), m_mcpSketchEdited ? tr("%1 (agent)").arg(m_sketchCreation) : m_sketchCreation}});
+                {QStringLiteral("label"), m_mcpSketchEdited ? tr("%1 (agent)").arg(m_sketchCreation) : m_sketchCreation},
+                {QStringLiteral("sketch_steps"), false}});
     return;
   }
   runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
               {QStringLiteral("depth"), m_sketchEnterDepth},
-              {QStringLiteral("label"), m_mcpSketchEdited ? tr("Edit %1 (agent)").arg(name) : tr("Edit %1").arg(name)}});
+              {QStringLiteral("label"), m_mcpSketchEdited ? tr("Edit %1 (agent)").arg(name) : tr("Edit %1").arg(name)},
+              {QStringLiteral("sketch_steps"), false}});
 }
 
 bool MainWindow::cancelSketch() {
@@ -117,7 +127,8 @@ bool MainWindow::cancelSketch() {
     // Redo brings back.
     if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("merge_undo")},
                      {QStringLiteral("depth"), from},
-                     {QStringLiteral("label"), label}})) {
+                     {QStringLiteral("label"), label},
+                     {QStringLiteral("sketch_steps"), false}})) {
       qInfo().noquote() << QStringLiteral("Cancel Sketch: %1 stays open, its steps were not merged").arg(name);
       return false;
     }
@@ -139,17 +150,95 @@ bool MainWindow::cancelSketch() {
   }
   leaveSketchMode();
   refreshScene();
+  // Work committed in the sketch and taken back as one step, which Redo
+  // brings back: the message offers Redo (mitcad#4622). Not after the
+  // deletion fallback (the deletion cleared the redo list, and its Undo
+  // brings back the sketch without the work), nor for a new sketch with
+  // nothing in it.
+  const bool recoverable = made > 0 && !deleted && depth > from;
+  QString message;
   if (created && !sketchExists(uid)) {
-    showHint(deleted ? tr("Sketch canceled: %1 deleted.").arg(name)
-                     : tr("Sketch canceled: %1 taken back; Redo brings it back.").arg(name));
+    message = deleted ? tr("Sketch canceled: %1 deleted.").arg(name)
+                      : tr("Sketch canceled: %1 taken back; Redo brings it back.").arg(name);
     qInfo().noquote() << QStringLiteral("Sketch cancelled: %1, %2")
                              .arg(name, deleted ? QStringLiteral("deleted, it was new")
                                                 : QStringLiteral("taken back, it was new"));
   } else {
-    showHint(tr("Sketch canceled: the changes to %1 are taken back; Redo brings them back.").arg(name));
+    message = tr("Sketch canceled: the changes to %1 are taken back; Redo brings them back.").arg(name);
     qInfo().noquote() << QStringLiteral("Sketch cancelled: %1, %2 step(s) taken back").arg(name).arg(made);
   }
+  if (!recoverable || !offerCanceledSketchRedo(message, label)) {
+    showHint(message);
+  }
   return true;
+}
+
+bool MainWindow::canceledSketchRedoAvailable(const CanceledSketchRedo& offered) const {
+  if (offered.revision < 0 || offered.design != m_mcpDocumentId) {
+    return false;
+  }
+  const QJsonObject document = query({{QStringLiteral("query"), QStringLiteral("document")}}).toObject();
+  const QJsonValue revision = document.value(QStringLiteral("redo_revision"));
+  return revision.isDouble() && revision.toInteger(-1) == offered.revision &&
+         document.value(QStringLiteral("redo")).toString() == offered.label;
+}
+
+bool MainWindow::offerCanceledSketchRedo(const QString& message, const QString& label) {
+  const QJsonObject document = query({{QStringLiteral("query"), QStringLiteral("document")}}).toObject();
+  const QJsonValue revision = document.value(QStringLiteral("redo_revision"));
+  if (!revision.isDouble() || document.value(QStringLiteral("redo")).toString() != label) {
+    // Not the next Redo (the undo did not leave it there): the message
+    // alone.
+    qInfo().noquote() << QStringLiteral("Cancel Sketch: no Redo offered, %1 is not the next Redo").arg(label);
+    return false;
+  }
+  const QString tooltip = tr("Brings the canceled sketch work back as Finish Sketch would have left it");
+  m_canceledSketchRedo = {m_mcpDocumentId, revision.toInteger(-1), label, message, tooltip};
+  qInfo().noquote() << QStringLiteral("Cancel Sketch: Redo offered for %1").arg(label);
+  showActionStatus(message, NoticeLevel::Hint, tr("Redo"), [this] { redoCanceledSketch(); }, QString(), tooltip);
+  return true;
+}
+
+void MainWindow::redoCanceledSketch() {
+  // Used once: the message is the stub now.
+  const CanceledSketchRedo offered = std::exchange(m_canceledSketchRedo, CanceledSketchRedo());
+  if (!canceledSketchRedoAvailable(offered)) {
+    // A stale message never redoes another change.
+    qInfo().noquote() << QStringLiteral("Cancel Sketch Redo refused: %1 is no longer the next Redo")
+                             .arg(offered.label);
+    showHint(tr("The canceled sketch cannot be brought back here: the design changed after it was canceled."));
+    return;
+  }
+  if (m_mode != Mode::Idle) {
+    qInfo().noquote() << QStringLiteral("Cancel Sketch Redo refused: a sketch or a command is open");
+    showHint(tr("Finish the open sketch or command first; Redo then brings back the canceled sketch."));
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Cancel Sketch Redo: %1").arg(offered.label);
+  redo();
+}
+
+void MainWindow::followCanceledSketchRedo() {
+  if (m_canceledSketchRedo.revision < 0 || canceledSketchRedoAvailable(m_canceledSketchRedo)) {
+    return;
+  }
+  // The canceled edit is no longer the next Redo: its message and button go
+  // (the history keeps the message).
+  const CanceledSketchRedo offered = std::exchange(m_canceledSketchRedo, CanceledSketchRedo());
+  if (m_messages != nullptr) {
+    m_messages->withdraw(offered.text);
+  }
+  if (m_statusLabel != nullptr && m_statusLabel->text() == offered.text) {
+    clearStatusLine();
+  } else if (m_statusButtonRun && m_statusActionButton != nullptr && m_statusActionButton->isVisibleTo(this) &&
+             m_statusActionButton->toolTip() == offered.tooltip) {
+    // The Docked line's text replaced without its button (a recompute's
+    // summary is written into it directly, as the Redo's own is): the
+    // button goes all the same, so that it neither waits on a step gone nor
+    // keeps later messages out of the line.
+    hideStatusActionButtons();
+  }
+  qInfo().noquote() << QStringLiteral("Cancel Sketch: Redo withdrawn, %1 is no longer the next Redo").arg(offered.label);
 }
 
 } // namespace mitcad

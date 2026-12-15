@@ -98,7 +98,8 @@ const char* const kUsage = R"(usage:
       preview is cleared before --save and the report.
       --query asks the query in <query.json> (as the model's queries take
       it, such as {"query": "profiles", "sketch": "F1"}) of the document
-      after the script and writes its answer to <answer.json>.
+      after the script and writes its answer to <answer.json>; given more
+      than once, the queries are asked in turn of the same document.
       --answers writes each step's answer, in the order of the steps, to
       <answers.json> as a JSON array: a command's result (update_link's
       held and broken, ...), null for a comment or an expectation. The
@@ -796,8 +797,10 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
   std::string preview_answer;
   // run --query (mitcad#3511): a query's answer after the script, written
   // to a file (a sketch's regions, which a script's results do not print).
-  std::string query_request;
-  std::string query_answer;
+  // Given more than once, each query is asked in turn of the same document
+  // (mitcad#4858: a test's queries without opening the design again for
+  // each).
+  std::vector<std::pair<std::string, std::string>> queries;
   // run --answers (mitcad#4331): each step's answer, written to a file.
   std::string answers_file;
   // --keep-links (mitcad#4331): the linked components as saved.
@@ -834,8 +837,8 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
       preview_command = args[++i];
       preview_answer = args[++i];
     } else if (args[i] == "--query" && i + 2 < args.size() && mode == "run") {
-      query_request = args[++i];
-      query_answer = args[++i];
+      const std::string request = args[++i];
+      queries.emplace_back(request, args[++i]);
     } else if (args[i] == "--answers" && i + 1 < args.size() && mode == "run") {
       answers_file = args[++i];
     } else if (args[i] == "--keep-links") {
@@ -912,7 +915,7 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
         return fail("cannot write " + preview_answer);
       }
     }
-    if (!query_request.empty()) {
+    for (const auto& [query_request, query_answer] : queries) {
       // A query of the document after the script (and after the preview,
       // which is cleared by then): its answer goes to the file.
       std::string request;

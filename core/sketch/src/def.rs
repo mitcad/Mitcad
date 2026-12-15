@@ -1828,8 +1828,8 @@ fn check_range(range: ValueRange, v: f64) -> Result<(), String> {
 }
 
 /// What kinds of entities a constraint or dimension accepts.
-fn check_kinds(index: &EntityIndex<'_>, what: &str, refs: &[(Ref, &[&str])]) -> Result<(), String> {
-    for (r, kinds) in refs {
+fn check_kinds(index: &EntityIndex<'_>, what: &str, refs: &[(Ref, Takes)]) -> Result<(), String> {
+    for (r, takes) in refs {
         let entity = index
             .get(r.uid())
             .ok_or_else(|| format!("{what}: {r} does not exist"))?;
@@ -1840,17 +1840,73 @@ fn check_kinds(index: &EntityIndex<'_>, what: &str, refs: &[(Ref, &[&str])]) -> 
             continue;
         }
         if entity.is_point() != r.is_point() {
-            return Err(format!("{what}: {r} is a {}", entity.kind.type_name()));
+            return Err(point_or_curve(what, &r.to_string(), entity.is_point()));
         }
-        if !kinds.is_empty() && !kinds.contains(&entity.kind.type_name()) {
-            return Err(format!(
-                "{what}: {r} is a {}, expected {}",
-                entity.kind.type_name(),
-                kinds.join(" or ")
-            ));
+        if let Some(refusal) = takes.refusal(what, *r, &entity.kind) {
+            return Err(refusal);
         }
     }
     Ok(())
+}
+
+/// The refusal of a point where a curve goes (`is_point`) or a curve
+/// where a point goes, `what` naming the constraint or dimension and `r`
+/// the entity: one whole message each, without the entity's kind as an
+/// English word in it (mitcad#4798).
+pub(crate) fn point_or_curve(what: &str, r: &str, is_point: bool) -> String {
+    if is_point {
+        format!("{what}: {r} is a point, not a curve")
+    } else {
+        format!("{what}: {r} is a curve, not a point")
+    }
+}
+
+/// The curves a constraint or dimension takes in a place. Each refuses
+/// another curve in a whole message of its own (mitcad#4798), not with
+/// the kinds' names put into one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Takes {
+    /// Any entity of the right sort, a point or a curve.
+    Any,
+    Line,
+    /// The curves that have a midpoint to constrain (mitcad#3356).
+    LineOrArc,
+    CircleOrArc,
+    /// The curves with a centre, for Concentric.
+    Centred,
+    Arc,
+    /// An ellipse or an elliptical arc, for its radii.
+    Elliptical,
+}
+
+impl Takes {
+    /// The refusal of `kind` in this place, `what` naming the constraint
+    /// or dimension and `r` the curve; none where it is taken.
+    fn refusal(self, what: &str, r: Ref, kind: &EntityKind) -> Option<String> {
+        use EntityKind as E;
+        match self {
+            Self::Any => None,
+            Self::Line => {
+                (!matches!(kind, E::Line { .. })).then(|| format!("{what}: {r} is not a line"))
+            }
+            Self::LineOrArc => (!matches!(kind, E::Line { .. } | E::Arc { .. }))
+                .then(|| format!("{what}: {r} is not a line or an arc")),
+            Self::CircleOrArc => (!matches!(kind, E::Circle { .. } | E::Arc { .. }))
+                .then(|| format!("{what}: {r} is not a circle or an arc")),
+            Self::Centred => (!matches!(
+                kind,
+                E::Circle { .. } | E::Arc { .. } | E::Ellipse { .. } | E::EllipticalArc { .. }
+            ))
+            .then(|| {
+                format!("{what}: {r} is not a circle, an arc, an ellipse or an elliptical arc")
+            }),
+            Self::Arc => {
+                (!matches!(kind, E::Arc { .. })).then(|| format!("{what}: {r} is not an arc"))
+            }
+            Self::Elliptical => (!matches!(kind, E::Ellipse { .. } | E::EllipticalArc { .. }))
+                .then(|| format!("{what}: {r} is not an ellipse or an elliptical arc")),
+        }
+    }
 }
 
 /// Whether `refs` name a curve's midpoint with the curve itself, or with
@@ -1908,9 +1964,8 @@ fn perpendicular_kinds(
             return Err(crate::said(
                 why,
                 format!(
-                    "{what}: {} is a {}, expected line, circle, arc or spline",
-                    Ref::Curve(r),
-                    e.kind.type_name()
+                    "{what}: {} is not a line, a circle, an arc or a spline",
+                    Ref::Curve(r)
                 ),
             ));
         }
@@ -1945,11 +2000,11 @@ fn perpendicular_kinds(
     Ok(())
 }
 
-const LINE: &[&str] = &["line"];
+const LINE: Takes = Takes::Line;
 /// The curves that have a midpoint to constrain (mitcad#3356).
-const MIDPOINT_OF: &[&str] = &["line", "arc"];
-const ROUND: &[&str] = &["circle", "arc"];
-const ANY: &[&str] = &[];
+const MIDPOINT_OF: Takes = Takes::LineOrArc;
+const ROUND: Takes = Takes::CircleOrArc;
+const ANY: Takes = Takes::Any;
 
 impl<P> SketchDef<P> {
     /// Whether the solve applies a dimension (mitcad#721): an active one,
@@ -2082,12 +2137,17 @@ impl<P> SketchDef<P> {
             // A handle the spline does not have, or the other side of the
             // same fit point (mitcad#3619): the solver would only call it
             // an invalid value.
-            kind => crate::spline_handles::check_constraint(
-                &index,
-                &self.equations,
-                &id.to_string(),
-                kind,
-            ),
+            // A control polygon segment the spline does not have
+            // (mitcad#4706).
+            kind => {
+                crate::spline_handles::check_constraint(
+                    &index,
+                    &self.equations,
+                    &id.to_string(),
+                    kind,
+                )?;
+                crate::polygon_segments::check_constraint(&index, &id.to_string(), kind)
+            }
         }
     }
 
@@ -2100,7 +2160,14 @@ impl<P> SketchDef<P> {
         kind: &DimensionKind,
     ) -> Result<(), String> {
         let index = EntityIndex::new(&self.entities);
-        crate::spline_handles::check_dimension(&index, &self.equations, &id.to_string(), kind)
+        // A midpoint only of a line or an arc (mitcad#4587), before the
+        // solve, which has no point for another one's.
+        for r in kind.refs().iter().filter(|r| r.is_mid()) {
+            check_kinds(&index, &id.to_string(), &[(*r, ANY)])?;
+        }
+        crate::spline_handles::check_dimension(&index, &self.equations, &id.to_string(), kind)?;
+        // A control polygon segment the spline does not have (mitcad#4706).
+        crate::polygon_segments::check_dimension(&index, &id.to_string(), kind)
     }
 
     /// Whether the plane takes the origin chosen on it (mitcad#3204,
@@ -2197,12 +2264,8 @@ impl<P> SketchDef<P> {
         for r in &self.conic_rhos {
             match index.get(r.curve) {
                 Some(e) if matches!(e.kind, EntityKind::Conic { .. }) => {}
-                Some(e) => {
-                    return Err(format!(
-                        "conic_rhos: c{} is a {}, not a conic",
-                        r.curve.0,
-                        e.kind.type_name()
-                    ));
+                Some(_) => {
+                    return Err(format!("conic_rhos: c{} is not a conic", r.curve.0));
                 }
                 None => {
                     return Err(format!("conic_rhos: curve c{} does not exist", r.curve.0));
@@ -2217,7 +2280,7 @@ impl<P> SketchDef<P> {
         let point = |what: &str, id: EntityUid| -> Result<(), String> {
             match index.get(id) {
                 Some(e) if e.is_point() => Ok(()),
-                Some(e) => Err(format!("{what}: p{} is a {}", id.0, e.kind.type_name())),
+                Some(_) => Err(format!("{what}: p{} is a curve, not a point", id.0)),
                 None => Err(format!("{what}: point p{} does not exist", id.0)),
             }
         };
@@ -2367,14 +2430,14 @@ impl<P> SketchDef<P> {
                     }
                 }
                 K::Concentric { a, b } => {
-                    let round = &["circle", "arc", "ellipse", "elliptical_arc"][..];
+                    let round = Takes::Centred;
                     check_kinds(&index, &what, &[(cv(*a), round), (cv(*b), round)])?;
                 }
                 K::Midpoint { point, curve } => {
                     check_kinds(
                         &index,
                         &what,
-                        &[(p(*point), ANY), (cv(*curve), &["line", "arc"])],
+                        &[(p(*point), ANY), (cv(*curve), MIDPOINT_OF)],
                     )?;
                 }
                 K::Symmetric { a, b, axis, .. } => {
@@ -2408,6 +2471,14 @@ impl<P> SketchDef<P> {
                         &c.kind,
                     )?;
                 }
+                // Control polygon segments (mitcad#4706).
+                K::SegmentHorizontal { .. }
+                | K::SegmentVertical { .. }
+                | K::SegmentParallel { .. }
+                | K::SegmentPerpendicular { .. }
+                | K::SegmentEqual { .. } => {
+                    crate::polygon_segments::check_constraint(&index, &what, &c.kind)?;
+                }
             }
             let refs = c.kind.refs();
             if refs.windows(2).any(|w| w[0] == w[1]) || mid_with_own_curve(&refs) {
@@ -2426,16 +2497,25 @@ impl<P> SketchDef<P> {
             use DimensionKind as D;
             let p = Ref::Point;
             let cv = Ref::Curve;
-            let refs: Vec<(Ref, &[&str])> = match &d.kind {
+            let refs: Vec<(Ref, Takes)> = match &d.kind {
                 D::Distance { a, b }
                 | D::HorizontalDistance { a, b, .. }
                 | D::VerticalDistance { a, b, .. } => {
                     if a == b {
                         return Err(format!("{what}: two different points"));
                     }
-                    vec![(p(*a), ANY), (p(*b), ANY)]
+                    vec![(*a, ANY), (*b, ANY)]
                 }
-                D::PointLineDistance { point, line } => vec![(p(*point), ANY), (cv(*line), LINE)],
+                // A curve's midpoint from its own line measures nothing
+                // (mitcad#4587).
+                D::PointLineDistance { point, line } => {
+                    if *point == Ref::Mid(*line) {
+                        return Err(format!(
+                            "{what}: a line's midpoint has no distance from the line"
+                        ));
+                    }
+                    vec![(*point, ANY), (cv(*line), LINE)]
+                }
                 D::LineDistance { a, b } | D::Angle { a, b, .. } => {
                     if a == b {
                         return Err(format!("{what}: two different lines"));
@@ -2462,12 +2542,12 @@ impl<P> SketchDef<P> {
                 }
                 D::Length { line } => vec![(cv(*line), LINE)],
                 D::Radius { curve } | D::Diameter { curve } => vec![(cv(*curve), ROUND)],
-                D::ArcLength { arc } | D::ArcAngle { arc } => vec![(cv(*arc), &["arc"][..])],
+                D::ArcLength { arc } | D::ArcAngle { arc } => vec![(cv(*arc), Takes::Arc)],
                 D::MajorRadius { ellipse } | D::MinorRadius { ellipse } => {
-                    vec![(cv(*ellipse), &["ellipse", "elliptical_arc"][..])]
+                    vec![(cv(*ellipse), Takes::Elliptical)]
                 }
                 D::LinearDiameter { axis, entity } => {
-                    let other: &[&str] = if entity.is_point() { ANY } else { LINE };
+                    let other = if entity.is_point() { ANY } else { LINE };
                     vec![(cv(*axis), LINE), (*entity, other)]
                 }
                 // The common spacing of an equal spacing, one per constraint.
@@ -2512,6 +2592,11 @@ impl<P> SketchDef<P> {
                         &what,
                         &d.kind,
                     )?;
+                    Vec::new()
+                }
+                // Control polygon segments (mitcad#4706).
+                D::SegmentLength { .. } | D::SegmentAngle { .. } => {
+                    crate::polygon_segments::check_dimension(&index, &what, &d.kind)?;
                     Vec::new()
                 }
             };
@@ -2585,17 +2670,22 @@ impl<P> SketchDef<P> {
         }
         // Equation curves (mitcad#2237): each a fit point spline, once.
         let mut equation_curves = BTreeSet::new();
+        // The words "equation curve" in each whole message, not in a value
+        // (mitcad#4798).
         for q in &self.equations {
-            let what = format!("equation curve c{}", q.curve.0);
+            let c = q.curve.0;
             match self.entity(q.curve).map(|e| &e.kind) {
                 Some(EntityKind::FittedSpline { .. }) => {}
-                Some(_) => return Err(format!("{what}: not a fit point spline")),
-                None => return Err(format!("{what}: the curve does not exist")),
+                Some(_) => return Err(format!("equation curve c{c}: not a fit point spline")),
+                None => return Err(format!("equation curve c{c}: the curve does not exist")),
             }
             if !equation_curves.insert(q.curve) {
-                return Err(format!("{what}: its formulas are there more than once"));
+                return Err(format!(
+                    "equation curve c{c}: its formulas are there more than once"
+                ));
             }
-            q.check_fields().map_err(|e| format!("{what}: {e}"))?;
+            q.check_fields()
+                .map_err(|e| format!("equation curve c{c}: {e}"))?;
         }
         Ok(())
     }

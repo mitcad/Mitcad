@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# A crowded row of constraint symbols collapsed into its compact mark and
+# unfolded by a rest on it (mitcad#4575, cloud report #1804), on
+# sketch-compact-row.json (Sketch1: the fixed point p3 with Horizontal
+# Points k9, Vertical Points k10 and its Fix, the line c8 close to its
+# right; the fixed point p11 with the same three symbols and room):
+#   1. Both shown. p3's row is one mark, p11's row stays as it is. A rest
+#      on the mark unfolds the row: every symbol of it is drawn, clear of
+#      the mark and of each other, and picked on its own. The pointer goes
+#      on from the mark to k10's symbol and a click selects k10 alone, then
+#      k9 alone, never the mark or another symbol.
+#   2. A hides both. No mark is drawn; a rest on p3 still reveals its
+#      symbols, each picked on its own.
+# The rest is 1.5 s and the linger 5 s here (MITCAD_TEST_REVEAL_MS,
+# MITCAD_TEST_REVEAL_LINGER_MS). The pointer stays within x -40..40 mm,
+# y -30..30 mm, the view's fit. Run by tools/ui-sketch-compact-row-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+wait-log '^Constraint k10 glyph at [0-9]+,[0-9]+ \(vertical_points by p3\)$' 10
+wait-log '^Sketch compact row of p3 at [0-9]+,[0-9]+: k9 k10 p3$' 10
+expect-no-log '^Sketch compact row of p11 '
+
+# 1. Both shown: a rest on the mark unfolds the row; on to its symbols.
+mark
+sketch-move 30 20
+wait-idle
+mark
+hover-logged '^Sketch compact row of p3 at [0-9]+,[0-9]+: k9 k10 p3$'
+wait-log '^Sketch compact row of p3 unfolded: k9 k10 p3$' 10
+wait-log '^Sketch hover reveals p3: constraints fix k9 k10; dimensions none; hidden kinds shown: none$' 10
+wait-log '^Sketch hover reveal drawn for p3: 0 dimension\(s\), [0-9]+ constraint symbol\(s\); highlighted k9 fix k10$' 10
+expect-sketch-reveal-clear p3
+screenshot '${MITCAD_TEST_WORK}/sketch-compact-row-unfolded.png'
+mark
+hover-logged '^Constraint k10 glyph at [0-9]+,[0-9]+ \(vertical_points by p3\)$'
+sleep 2500
+expect-no-log '^Sketch hover reveal of p3 ended'
+click-logged '^Constraint k10 glyph at [0-9]+,[0-9]+ \(vertical_points by p3\)$'
+wait-log '^Selected: 1 constraint \[constraint k10 of F1\]$' 10
+click-logged '^Constraint k9 glyph at [0-9]+,[0-9]+ \(horizontal_points by p3\)$'
+wait-log '^Selected: 1 constraint \[constraint k9 of F1\]$' 10
+expect-no-log '^Sketch hover reveal of p3 ended'
+sketch-move 30 20
+wait-log '^Sketch hover reveal of p3 ended \(the pointer left\)$' 10
+wait-idle
+
+# 2. A hides both: no mark; the rest on the point still reveals the row.
+mark
+key a
+wait-log '^Sketch dimensions and constraints hidden$' 10
+wait-idle
+mark
+sketch-move -15 5
+wait-log '^Sketch hover reveals p3: constraints fix k9 k10; dimensions none; hidden kinds shown: constraints$' 10
+expect-no-log '^Sketch compact row of p3 unfolded'
+expect-sketch-reveal-clear p3
+sketch-move 30 20
+wait-log '^Sketch hover reveal of p3 ended \(the pointer left\)$' 10
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

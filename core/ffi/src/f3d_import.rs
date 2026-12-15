@@ -3481,7 +3481,19 @@ impl Document {
             &import_options,
             references.has_documents().then_some(&sources),
         );
+        if mitcad_import::tracing() {
+            eprintln!(
+                "import: [{:.2}] the design's replay ended",
+                mitcad_import::trace_clock()
+            );
+        }
         references.finish(path, &self.0, &mut design);
+        if mitcad_import::tracing() {
+            eprintln!(
+                "import: [{:.2}] the documents' entries finished",
+                mitcad_import::trace_clock()
+            );
+        }
         let mut report = mitcad_import::ImportReport {
             file: file_name(path).to_owned(),
             designs: vec![design],

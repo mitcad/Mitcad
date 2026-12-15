@@ -8,6 +8,7 @@
 #include "MainWindow.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -27,6 +28,7 @@
 #include "browser/ConvertToFeatures.hpp"
 #include "browser/SelectionSets.hpp"
 #include "build/BuildModel.hpp"
+#include "commands/HoleChoices.hpp"
 #include "files/LinkedSource.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/Icons.hpp"
@@ -367,6 +369,23 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   if (selection.size() == 1 && !editableFeatureOf(first, &name).isEmpty()) {
     addCall(QStringLiteral("edit"), tr("Edit %1").arg(name), [this, feature] { editFeature(feature); });
   }
+  // A hole placed by a sketch's points (mitcad#4777): that sketch, whose
+  // points move, add and take away its holes.
+  if (const DocumentSnapshot::Feature* made = m_snapshot.feature(feature);
+      selection.size() == 1 && made != nullptr && made->type == QStringLiteral("hole")) {
+    QString positions;
+    try {
+      positions = cmd::holePositionsSketch(
+          queryObject({{QStringLiteral("query"), QStringLiteral("feature")}, {QStringLiteral("uid"), feature}})
+              .value(QStringLiteral("def"))
+              .toObject());
+    } catch (const std::exception&) {
+      positions.clear();
+    }
+    if (!positions.isEmpty()) {
+      addCall(QStringLiteral("sketch"), tr("Edit Hole Positions"), [this, positions] { editSketch(positions); });
+    }
+  }
   // An imported Form body's kept cage as an editable Form (mitcad#1757).
   if (selection.size() == 1 && first.occurrence.isEmpty() &&
       (first.kind == SelectKind::Face || first.kind == SelectKind::Body) && hasKeptCage(first.owner)) {
@@ -610,6 +629,24 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
       qDebug().noquote() << "Context menu checked: Transparent";
     }
   }
+  // Keep Screen Size (mitcad#4634): the right-clicked construction plane or
+  // axis (or the one selected) drawn at a size on the screen whatever the
+  // zoom, checked while it is, as on its Browser row.
+  if (const SelectionItem& datum = picked.isValid() ? picked : first;
+      (picked.isValid() || selection.size() == 1) &&
+      (datum.kind == SelectKind::Plane || datum.kind == SelectKind::Axis) &&
+      m_controller->offersScreenSize(datum.owner)) {
+    const QString uid = datum.owner;
+    const bool on = m_controller->datumScreenSized(uid);
+    QAction* action = new QAction(tr("Keep Screen Size"), &menu);
+    action->setCheckable(true);
+    action->setChecked(on);
+    connect(action, &QAction::triggered, &menu, [this, uid, on] { m_controller->setDatumScreenSize(uid, !on); });
+    add(action);
+    if (on) {
+      qDebug().noquote() << "Context menu checked: Keep Screen Size";
+    }
+  }
   // Selectable (mitcad#3292): the rows' Selectable (mitcad#3244) for the
   // selected bodies (in the occurrence they were picked in) and components,
   // checked while the view picks all of them. Unchecked, the view's picking
@@ -812,7 +849,12 @@ void MainWindow::deleteBuildParts(const QStringList& components, bool sets) {
 
 void MainWindow::rememberStartedCommand(const CommandDef& def, bool fresh) {
   if (def.mode != CommandDef::Mode::Sketch) {
-    m_lastCommand = def.id; // the model's Repeat and Enter (mitcad#1620)
+    // The model's Repeat and Enter (mitcad#1620); a new panel only, not an
+    // edit of a feature, which the user did not start as a command
+    // (mitcad#4632).
+    if (fresh) {
+      m_lastCommand = def.id;
+    }
     return;
   }
   // A sketch panel (Mirror, Offset, a pattern) is the sketch's last command

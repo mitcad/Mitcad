@@ -526,7 +526,7 @@ impl SketchEdit<'_> {
                 .entity(r.uid())
                 .ok_or_else(|| format!("{r} does not exist"))?;
             if e.is_point() != r.is_point() {
-                return Err(format!("{r} is a {}", e.kind.type_name()));
+                return Err(r.wrong_kind());
             }
             if e.axis.is_some() || Some(e.id) == origin {
                 continue;

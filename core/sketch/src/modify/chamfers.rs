@@ -19,7 +19,7 @@ use crate::geometry::{add, cross, dist, dot, scale, sub, unit};
 use crate::ids::EntityUid;
 use crate::parameters::ParamId;
 use crate::values::ValueInput;
-use crate::{DimensionKind, Entity, EntityKind};
+use crate::{DimensionKind, Entity, EntityKind, Ref};
 
 /// The distances of a chamfer at `corner` along its first and its second
 /// line: `d1`, and `second`, or what an `angle` (radians) from the first
@@ -162,9 +162,8 @@ impl SketchEdit<'_> {
                 return Err(crate::said(
                     "Sketch Chamfer bevels corners of lines, and the selection has another kind of curve",
                     format!(
-                        "c{} is a {}: Sketch Chamfer bevels corners of lines",
-                        c.0,
-                        kind.type_name()
+                        "c{} is not a line: Sketch Chamfer bevels corners of lines",
+                        c.0
                     ),
                 ));
             }
@@ -178,12 +177,11 @@ impl SketchEdit<'_> {
         for (a, b, at) in self.corners_of(&picked, points, true)? {
             for (curve, other) in [(a, b), (b, a)] {
                 if !self.is_line(curve) {
-                    let kind = self.curve(curve)?.kind.type_name();
                     return Err(crate::said(
                         "a corner of a line and another kind of curve cannot be chamfered: \
                          Sketch Chamfer bevels corners of two lines",
                         format!(
-                            "the corner of c{} and c{} is no corner of two lines: c{} is a {kind}",
+                            "the corner of c{} and c{} is no corner of two lines: c{} is not a line",
                             other.0, curve.0, curve.0
                         ),
                     ));
@@ -382,8 +380,8 @@ impl SketchEdit<'_> {
     ) -> Result<FirstParams, String> {
         let first = self.add_dimension(
             DimensionKind::Distance {
-                a: made.at_a,
-                b: made.pa,
+                a: Ref::Point(made.at_a),
+                b: Ref::Point(made.pa),
             },
             Some(distance),
             false,
@@ -403,8 +401,8 @@ impl SketchEdit<'_> {
             )?),
             (Some(v), None) => Some(self.add_dimension(
                 DimensionKind::Distance {
-                    a: made.at_b,
-                    b: made.pb,
+                    a: Ref::Point(made.at_b),
+                    b: Ref::Point(made.pb),
                 },
                 Some(v),
                 false,
@@ -415,8 +413,8 @@ impl SketchEdit<'_> {
                 let name = self.dimension_param(first).map(|id| self.params.name(id));
                 self.add_dimension(
                     DimensionKind::Distance {
-                        a: made.at_b,
-                        b: made.pb,
+                        a: Ref::Point(made.at_b),
+                        b: Ref::Point(made.pb),
                     },
                     Some(&ValueInput::Name(name.unwrap_or_default())),
                     false,
@@ -448,12 +446,12 @@ impl SketchEdit<'_> {
         angle: Option<&ValueInput>,
     ) -> Result<(), String> {
         let along_a = DimensionKind::Distance {
-            a: made.at_a,
-            b: made.pa,
+            a: Ref::Point(made.at_a),
+            b: Ref::Point(made.pa),
         };
         let along_b = DimensionKind::Distance {
-            a: made.at_b,
-            b: made.pb,
+            a: Ref::Point(made.at_b),
+            b: Ref::Point(made.pb),
         };
         let distance = self.add_following_dimension(along_a, first.distance, "chamfer distance")?;
         match (second, angle, first.other) {

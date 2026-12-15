@@ -44,6 +44,15 @@ const std::vector<PreferenceLink>& linkTable() {
        QT_TRANSLATE_NOOP("mitcad::PreferenceLinks",
                          "Each sketch opens with it; the box here changes the open sketch only."),
        PreferenceApplies::Start},
+      // Project's box is the setting itself (mitcad#4700): a change in
+      // either is saved and shows in the other.
+      {kProjectFaceLink, "sketch", QT_TRANSLATE_NOOP("View", "Sketch"), "projectFaceOnCreate",
+       QT_TRANSLATE_NOOP("mitcad::ViewController", "Project the face's &edges into a sketch on a face"),
+       "mitcad::ViewController",
+       QT_TRANSLATE_NOOP("mitcad::PreferenceLinks",
+                         "The next sketch on a planar face starts with the face's outline; the box here changes "
+                         "the setting itself."),
+       PreferenceApplies::Start},
   };
   return links;
 }

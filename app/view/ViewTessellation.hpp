@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
+#include <memory>
 #include <unordered_set>
 #include <vector>
 
@@ -82,7 +84,11 @@ constexpr std::size_t kViewFaceTriangles = 20000;
 // small_circle_segments; by the body's deviation, a circle of 365 times it
 // or more keeps the 6 degrees, one of 15 times it or less gets 12 pieces).
 // Full detail: the angle for every circle, as before. Only the view's
-// meshes; the exports' presets mesh as they did.
+// meshes; the exports' presets mesh as they did. Adaptive also cuts the
+// curved edges of a face whose boundary alone is over the face bound
+// (half of kViewFaceTriangles in points) by their size, and its inside
+// alike (mitcad#4726): a screw's thread faces of 150 turns, 18 000 boundary
+// points each at kViewAngle, were given up unshaded after kViewFaceSeconds.
 enum class SmallCircles { Adaptive, FullDetail };
 constexpr int kViewSmallCircleSegments = 12;
 
@@ -204,8 +210,9 @@ inline bool drawerMeshes(const geometry::Shape& shape) {
 // no triangulation on the UI thread, without a bound on time or memory, and
 // on such a face that held the window while the memory ran out (GitHub
 // mitcad/Mitcad#1592). Those faces are left unfilled, as their body leaves
-// them undrawn. `bodies`: the bodies the faces may be of (the shown ones;
-// null entries are skipped); a face is matched by its own shape
+// them undrawn. `bodies`: the bodies the faces may be of (the shown ones and
+// those the view showed before, UnmeshableBodies, mitcad#4652; null entries
+// are skipped); a face is matched by its own shape
 // (TopoDS_TShape), wherever an occurrence places it. Faces of no such body
 // (a body no job meshed, the view's own sketch profiles and datum planes,
 // mitcad#1586) do not count: they are meshed by their presentation as
@@ -239,6 +246,55 @@ inline std::size_t unmeshableHighlightFaces(const TopoDS_Shape& highlight,
   }
   return found.size();
 }
+
+// The bodies a view has stopped showing that it may not mesh (mitcad#4652):
+// the record that keeps unmeshableHighlightFaces' guard for a body after it
+// is hidden. The timeline's hover takes a feature's faces from every body,
+// shown or hidden (MainWindow::itemShape), and a body's display meshing
+// happens only while it is shown (framework/DisplayMeshes), so a body that
+// left the view with faces OCCT's mesher failed on keeps them without a
+// triangulation; the record is the list of such bodies. It holds them
+// weakly: a body the document no longer has is forgotten, nothing is kept
+// alive by the view. A body is noted when it leaves the view (note), and
+// whether it may be meshed is asked again each time (alive, viewMeshes), as
+// its flags are the body's own.
+class UnmeshableBodies {
+public:
+  // Notes `body` when the view may not mesh it now (viewMeshes false); a
+  // body noted before is kept once. Bodies gone since are forgotten.
+  void note(const std::shared_ptr<geometry::Shape>& body) {
+    m_bodies.erase(std::remove_if(m_bodies.begin(), m_bodies.end(),
+                                  [](const std::weak_ptr<const geometry::Shape>& noted) { return noted.expired(); }),
+                   m_bodies.end());
+    if (!body || viewMeshes(*body)) {
+      return;
+    }
+    const std::shared_ptr<const geometry::Shape> kept = body;
+    for (const std::weak_ptr<const geometry::Shape>& noted : m_bodies) {
+      if (noted.lock() == kept) {
+        return;
+      }
+    }
+    m_bodies.push_back(kept);
+  }
+  // The noted bodies that still live and that the view still may not mesh,
+  // held while the caller looks at their faces.
+  std::vector<std::shared_ptr<const geometry::Shape>> alive() const {
+    std::vector<std::shared_ptr<const geometry::Shape>> bodies;
+    for (const std::weak_ptr<const geometry::Shape>& noted : m_bodies) {
+      std::shared_ptr<const geometry::Shape> body = noted.lock();
+      if (body && !viewMeshes(*body)) {
+        bodies.push_back(std::move(body));
+      }
+    }
+    return bodies;
+  }
+  // How many are noted, gone ones too until the next note.
+  std::size_t size() const { return m_bodies.size(); }
+
+private:
+  std::vector<std::weak_ptr<const geometry::Shape>> m_bodies;
+};
 
 // Whether a presentation of `shape` (its drawer) meshes it, on the UI
 // thread: not a shape without faces nor one whose faces all have a

@@ -43,6 +43,10 @@
 #     button still held goes up without a click, a lost or cut-off release
 #     ends the drag and the next click picks, a left drag already begun
 #     stays the left drag's, Pan and Zoom move the view, None leaves it.
+#   - mitcad#4771: in a 2D sketch's Line tool, Pause alignment hints with
+#     at Alt lets Shift pan and Ctrl + Shift zoom, at Shift lets Alt orbit,
+#     at Alt or Shift (the default) lets no Pointer move gesture start; the
+#     line goes on from its first point after the gestures.
 wait-idle
 expect-viewport
 expect-navigation-gesture-state
@@ -69,4 +73,31 @@ expect-view-buttons none
 expect-view-orientation ${f4} unchanged
 view-navigation middle-pan
 key Escape
+
+# mitcad#4771 (GitHub mitcad/Mitcad#1539): Pause alignment hints with,
+# while a 2D sketch tool runs. A sketch on XY, Line with its first point
+# clicked: at Alt or Shift (the default) no Pointer move gesture starts; at
+# Alt, Shift pans and Ctrl + Shift zooms (also with the tool's value field
+# taking the keyboard), Alt pauses the hints; at Shift, Alt orbits. The
+# line then goes on from its first point.
+mark
+command sketch.create
+click-logged 'Datum xy'
+wait-log 'Sketch started on xy' 20
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click -10 5
+wait-idle
+expect-pointer-move-navigation sketch-tool
+wait-idle
+mark
+sketch-click 12 5
+wait-log '^Added line c[0-9]+ from [(]-10, 5[)] '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+wait-idle
 expect-never '^(TestDriver: FAIL|OCCT view event failed)'

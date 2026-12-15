@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# Project's face outline and Geometry Type settings after a restart
+# (mitcad#4700, GitHub mitcad/Mitcad#1617 and #1618), on a new copy of
+# sketch-project-settings.json, after sketch-project-settings.mitcad-ui
+# left the box cleared and Construction saved:
+#   1. Project in Sketch3 starts with both as saved: the box cleared,
+#      Geometry Type Construction; a pick is construction geometry.
+#   2. Both set back in the panel (the box checked, Normal), saved, as the
+#      next layout's first run starts; Create Sketch on the block's top
+#      face then gets a linked normal outline.
+# Run by tools/ui-sketch-project-settings-test.sh after each layout's
+# first run.
+expect-ever 'View area'
+wait-idle
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F4 ' 20
+key F6
+wait-idle
+
+# 1. The settings as the last run saved them.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-log '^Project starts with Geometry Type Construction \(saved\)$' 10
+wait-log '^Panel Project inputs: none clipped$' 10
+wait-idle
+expect-widget-property box_project_face checked false
+expect-choice-text geometry_type '^Construction$'
+mark
+sketch-click 100 0
+wait-log '^Project Geometry: .* applied$' 30
+expect-log '^Projected 1 item\(s\) as construction geometry: '
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F4"}' 'entities.type=line.construction' '^true$'
+
+# 2. Both set back, saved; a new sketch on the face gets a normal outline.
+mark
+click-logged '^Panel Project input project_face at '
+wait-log '^Project: project the face.s edges into a sketch on a face on \(saved\)$' 10
+expect-setting sketch/projectFaceOnCreate true
+mark
+qt-choice input_geometry_type 'Normal'
+wait-log '^Project Geometry Type Normal saved$' 10
+expect-setting sketch/projectGeometryType normal
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F4"}' 'entities.type=line.construction' '^true$'
+mark
+focus-main
+key Escape
+wait-log '^Closed Project after 1$' 10
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+command view.fit
+wait-idle
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane'
+wait-log '^Pick face F2[.]b0/F2:end[(]'
+mark
+click-logged '^Pick face F2[.]b0/F2:end[(]'
+wait-log '^Sketch started on '
+wait-log '^Sketch Sketch4 starts with the face.s outline: c[0-9]+, c[0-9]+, c[0-9]+, c[0-9]+.*p[0-9]+$' 20
+expect-no-log 'as construction geometry'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

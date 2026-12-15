@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# Settings kept across Save, Quit and relaunch (mitcad#3940): a later run
+# without a Save: the settings read at the start logged without a check,
+# then Quit MitCad with the untouched new design.
+wait-idle
+log-settings view/orbitSpeed view/orbitCenter appearance/theme
+mark
+command file.exit
+wait-log '^Document windows closed: empty process registry$' 30
+sleep 10000

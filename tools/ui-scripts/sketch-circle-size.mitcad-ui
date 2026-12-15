@@ -11,7 +11,8 @@
 #      2 * (base + 2 mm); Esc changes nothing. Again with Enter: the same
 #      switch as Make Diameter, one undo step.
 #   3. Sketch Dimension on the arc: the right-click menu has Radius (current)
-#      and Diameter; Diameter and Driven add a driven diameter measuring 20.
+#      and Diameter (and an arc's Arc Length and Arc Angle, mitcad#4709);
+#      Diameter and Driven add a driven diameter measuring 20.
 #   4. The next placement on the arc starts from the preference again: its
 #      value editor's switch is on R; Ctrl+D shows 20.0000; 24 typed adds a
 #      driving diameter of 24.
@@ -84,13 +85,13 @@ sketch-click 45 10
 wait-log '^Sketch Dimension prompt: click where the value goes'
 mark
 sketch-click 45 25 right
-wait-log '^Context menu: Center \(current\) [|] Tangent Near [|] Tangent Far [|] Radius \(current\) [|] Diameter [|] Driving \(current\) [|] Driven [|] Cancel$'
+wait-log '^Context menu: Center \(current\) [|] Tangent Near [|] Tangent Far [|] Radius \(current\) [|] Diameter [|] Arc Length [|] Arc Angle [|] Driving \(current\) [|] Driven [|] Cancel$'
 popup 'Diameter'
 wait-log '^Sketch Dimension: diameter$'
 wait-log '^Sketch Dimension preview: diameter 20[.]00$'
 mark
 sketch-click 45 25 right
-wait-log '^Context menu: .*Radius [|] Diameter \(current\) [|] Driving \(current\) [|] Driven [|] Cancel$'
+wait-log '^Context menu: .*Radius [|] Diameter \(current\) [|] Arc Length [|] Arc Angle [|] Driving \(current\) [|] Driven [|] Cancel$'
 popup 'Driven'
 wait-log '^Sketch Dimension preview: diameter [(]20[.]00[)]$'
 sketch-click 45 25

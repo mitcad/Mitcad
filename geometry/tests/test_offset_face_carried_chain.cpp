@@ -26,12 +26,16 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -40,11 +44,18 @@
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
+#include <gp.hxx>
+#include <gp_Ax3.hxx>
 #include <gp_Cylinder.hxx>
+#include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Torus.hxx>
+#include <gp_Vec.hxx>
 
+#include "../src/draft_rounds.hpp"
 #include "bundled_test.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/dressup.hpp"
@@ -320,6 +331,401 @@ void test_faces_without_a_direction_move_alone() {
   CHECK_NEAR(volume_of(*carried), volume_of(*alone));
 }
 
+// mitcad#4600: a plate 200 x 120 x 17 with a pocket 10 deep (floor at
+// z = 7), x 138..153 (grown by `grow` on every side), y 43..83, its corners
+// at the rib wall (x = 138) bevelled at 45 degrees (from the rib wall at
+// y = 44 to the side wall at x = 139, and at y = 82/83), rounded with 3
+// between bevel and side wall and with 2 at the far corners; its rim rounded
+// with 0.5 by Fillet (F2) everywhere but along the rib wall, as a reported
+// plate's rim was rounded before a later rounding of the rib wall's rim
+// (the state the offset takes that later rounding away to).
+constexpr double kPlateTop = 17.0;
+constexpr double kPocketFloor = 7.0;
+
+ShapePtr bevelled_pocket_plate(double grow) {
+  const double g = grow;
+  // The bevels' ends move along the walls by grow * (sqrt 2 - 1).
+  const double k = std::sqrt(2.0) - 1.0;
+  TopoDS_Shape body = BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(200, 120, kPlateTop)).Shape();
+  BRepBuilderAPI_MakePolygon outline;
+  const double corners_xy[6][2] = {{138 - g, 44 - g * k}, {139 - g * k, 43 - g}, {153 + g, 43 - g},
+                                   {153 + g, 83 + g},     {139 - g * k, 83 + g}, {138 - g, 82 + g * k}};
+  for (const auto& xy : corners_xy) {
+    outline.Add(gp_Pnt(xy[0], xy[1], kPocketFloor));
+  }
+  outline.Close();
+  const TopoDS_Face base = BRepBuilderAPI_MakeFace(outline.Wire(), true).Face();
+  const TopoDS_Shape tool = BRepPrimAPI_MakePrism(base, gp_Vec(0, 0, 15)).Shape();
+  BRepFilletAPI_MakeFillet corners(tool);
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+  TopExp::MapShapes(tool, TopAbs_EDGE, edges);
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box_of(edges(i)).Get(x0, y0, z0, x1, y1, z1);
+    if (x1 - x0 > 1e-6 || y1 - y0 > 1e-6) {
+      continue; // not vertical
+    }
+    if (std::abs(x0 - (139 - g * k)) < 1e-6) {
+      corners.Add(kCorner + g, TopoDS::Edge(edges(i)));
+    } else if (std::abs(x0 - (153 + g)) < 1e-6) {
+      corners.Add(2.0 + g, TopoDS::Edge(edges(i)));
+    }
+  }
+  corners.Build();
+  body = BRepAlgoAPI_Cut(body, corners.Shape()).Shape();
+  std::vector<Shape::NamedFace> faces_named;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+  TopExp::MapShapes(body, TopAbs_FACE, faces);
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    faces_named.push_back({faces(i), {"F1:face" + std::to_string(i)}});
+  }
+  const ShapePtr sharp = std::make_shared<Shape>(body, faces_named);
+  // The rim's edges (at the top, within the pocket's outline) but the rib
+  // wall's.
+  const auto rim = [&](const Shape& on) {
+    std::vector<std::string> names;
+    for (int i = 0; i < on.edge_count(); ++i) {
+      double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+      box_of(on.edge(i)).Get(x0, y0, z0, x1, y1, z1);
+      if (std::abs(z0 - kPlateTop) > 1e-6 || std::abs(z1 - kPlateTop) > 1e-6 || x0 < 138 - g - 1e-3 ||
+          x1 > 153 + g + 1e-3 || y0 < 43 - g - 1e-3 || y1 > 83 + g + 1e-3) {
+        continue;
+      }
+      const bool along_rib = std::abs(x0 - (138 - g)) < 1e-6 && std::abs(x1 - (138 - g)) < 1e-6 && y1 - y0 > 30;
+      if (!along_rib) {
+        names.push_back(on.edge_name(i));
+      }
+    }
+    return names;
+  };
+  return fillet("F2", *sharp, rim(*sharp), kRim);
+}
+
+// The small planes at the rim (under 0.1 mm2, between z = 16.4 and the
+// top): where the rim rounding ends at a bevel, at the rib wall's sharp
+// rim, a facet in its section between its end, the top and the rib wall.
+int rim_facets(const Shape& body) {
+  int count = 0;
+  for (int i = 0; i < body.face_count(); ++i) {
+    const BRepAdaptor_Surface s(body.face(i));
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box_of(body.face(i)).Get(x0, y0, z0, x1, y1, z1);
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(body.face(i), props);
+    if (s.GetType() == GeomAbs_Plane && props.Mass() < 0.1 && z0 > 16.4 && z1 < kPlateTop + 1e-6) {
+      ++count;
+    }
+  }
+  return count;
+}
+
+// The rib wall (x = 138), its two bevels and the two roundings of 3 beside
+// them: their names. A bevel's plane holds both its ends; the facets where
+// the rim rounding ends lie in its section through one end only.
+std::vector<std::string> bevelled_rib_faces(const Shape& body) {
+  std::vector<std::string> names;
+  const auto holds = [](const gp_Pln& plane, const gp_Pnt& a, const gp_Pnt& b) {
+    return plane.Distance(a) < 1e-7 && plane.Distance(b) < 1e-7;
+  };
+  for (int i = 0; i < body.face_count(); ++i) {
+    const BRepAdaptor_Surface s(body.face(i));
+    bool rib = false;
+    if (s.GetType() == GeomAbs_Plane) {
+      const gp_Pln plane = s.Plane();
+      const gp_Dir n = plane.Axis().Direction();
+      rib = (std::abs(std::abs(n.X()) - 1.0) < 1e-9 && plane.Distance(gp_Pnt(138, 0, 0)) < 1e-7) ||
+            (std::abs(n.Z()) < 1e-9 && (holds(plane, gp_Pnt(138, 44, 10), gp_Pnt(139, 43, 10)) ||
+                                        holds(plane, gp_Pnt(138, 82, 10), gp_Pnt(139, 83, 10))));
+    } else if (s.GetType() == GeomAbs_Cylinder) {
+      const gp_Cylinder c = s.Cylinder();
+      rib = std::abs(c.Radius() - kCorner) < 1e-9 && std::abs(c.Axis().Direction().Z()) > 1.0 - 1e-9;
+    }
+    if (rib && !body.face_names(i).empty()) {
+      names.push_back(body.face_names(i).front());
+    }
+  }
+  return names;
+}
+
+// The rim rounding that ends at the bevels comes away with the facets where
+// it ends (mitcad#4600): before, the geometry kernel was given the rounding
+// without them and could not take it away ("unable to remove the
+// feature"; with them it gives the sharp plate back). The offset grows the
+// pocket by 0.1 on every side and makes the rim rounding again: the pocket
+// built grown, rounded the same way.
+void test_rim_rounding_ending_at_a_bevel_comes_away_with_its_facets() {
+  const ShapePtr body = bevelled_pocket_plate(0.0);
+  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+  // The case: a facet at each bevel.
+  CHECK(rim_facets(*body) == 2);
+  const std::vector<std::string> chosen = bevelled_rib_faces(*body);
+  CHECK(chosen.size() == 5);
+  const ShapePtr result = offset_faces_carrying_tangent("F4", *body, chosen, kDistance);
+  const ShapePtr expected = bevelled_pocket_plate(-kDistance);
+  CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
+  std::printf("bevelled pocket: faces %d (before %d, expected %d), volume change %+.6f (expected %+.6f)\n",
+              result->face_count(), body->face_count(), expected->face_count(), volume_of(*result) - volume_of(*body),
+              volume_of(*expected) - volume_of(*body));
+  CHECK(result->face_count() == expected->face_count());
+  CHECK_NEAR_TOL(volume_of(*result) - volume_of(*body), volume_of(*expected) - volume_of(*body), 1e-4);
+  // The rim made again: its facets again, the top stays.
+  CHECK(rim_facets(*result) == 2);
+  CHECK(planes_at(*result, kPlateTop) == planes_at(*body, kPlateTop));
+  // The rib wall moved to x = 137.9, the far wall to x = 153.1.
+  CHECK(!in_solid(*result, gp_Pnt(137.95, 63.0, 12.0)));
+  CHECK(in_solid(*result, gp_Pnt(137.85, 63.0, 12.0)));
+  CHECK(!in_solid(*result, gp_Pnt(153.05, 63.0, 12.0)));
+  CHECK(in_solid(*result, gp_Pnt(153.15, 63.0, 12.0)));
+  // The rim roundings along the walls keep their radius and their names.
+  for (int i = 0; i < body->face_count(); ++i) {
+    const BRepAdaptor_Surface s(body->face(i));
+    if (s.GetType() != GeomAbs_Cylinder || std::abs(s.Cylinder().Radius() - kRim) > 1e-9 ||
+        body->face_names(i).empty()) {
+      continue;
+    }
+    const int made = named(*result, body->face_names(i).front());
+    CHECK(made >= 0);
+    if (made >= 0 && BRepAdaptor_Surface(result->face(made)).GetType() == GeomAbs_Cylinder) {
+      CHECK(std::abs(BRepAdaptor_Surface(result->face(made)).Cylinder().Radius() - kRim) < 1e-7);
+    }
+  }
+}
+
+// mitcad#4687: a plate 100 x 80 x 10 with a pad on it, x 30..70, y 20..60
+// (grown by `grow` on every side), z 10..14. Rounded where `rounded`: as a
+// reported plate's pads were, the pad's top edges first (F2, radius 2),
+// then its vertical corner edges (F3, radius 2 + `grow`), so that at each
+// top corner the corner's rounding runs into the top's roundings on a
+// small patch (a B-spline octant of 2 mm). Without `named` the top edges
+// are rounded after the corners (the order the offset makes the top's
+// roundings again in), by the geometry kernel directly.
+constexpr double kPadTop = 14.0;
+constexpr double kPadRound = 2.0;
+
+ShapePtr padded_plate(double grow, bool named) {
+  const double g = grow;
+  TopoDS_Shape body = BRepAlgoAPI_Fuse(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(100, 80, 10)).Shape(),
+                                       BRepPrimAPI_MakeBox(gp_Pnt(30 - g, 20 - g, 10), gp_Pnt(70 + g, 60 + g, kPadTop))
+                                           .Shape())
+                          .Shape();
+  // The pad's top edges and its vertical corner edges.
+  const auto top_edge = [&](const TopoDS_Shape& edge) {
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box_of(edge).Get(x0, y0, z0, x1, y1, z1);
+    return std::abs(z0 - kPadTop) < 1e-6 && std::abs(z1 - kPadTop) < 1e-6;
+  };
+  const auto corner_edge = [&](const TopoDS_Shape& edge) {
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box_of(edge).Get(x0, y0, z0, x1, y1, z1);
+    return x1 - x0 < 1e-6 && y1 - y0 < 1e-6 && z0 > 10 - 1e-6 && z1 - z0 > 1.0 && x0 > 29 - g && x0 < 71 + g &&
+           y0 > 19 - g && y0 < 61 + g;
+  };
+  if (!named) {
+    BRepFilletAPI_MakeFillet corners(body);
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+    TopExp::MapShapes(body, TopAbs_EDGE, edges);
+    for (int i = 1; i <= edges.Extent(); ++i) {
+      if (corner_edge(edges(i))) {
+        corners.Add(kPadRound + g, TopoDS::Edge(edges(i)));
+      }
+    }
+    corners.Build();
+    body = corners.Shape();
+    BRepFilletAPI_MakeFillet top(body);
+    edges.Clear();
+    TopExp::MapShapes(body, TopAbs_EDGE, edges);
+    for (int i = 1; i <= edges.Extent(); ++i) {
+      if (top_edge(edges(i))) {
+        top.Add(kPadRound, TopoDS::Edge(edges(i)));
+      }
+    }
+    top.Build();
+    body = top.Shape();
+  }
+  std::vector<Shape::NamedFace> named_faces;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+  TopExp::MapShapes(body, TopAbs_FACE, faces);
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    named_faces.push_back({faces(i), {"F1:face" + std::to_string(i)}});
+  }
+  const ShapePtr sharp = std::make_shared<Shape>(body, named_faces);
+  if (!named) {
+    return sharp;
+  }
+  const auto edges_where = [](const Shape& on, const auto& which) {
+    std::vector<std::string> names;
+    for (int i = 0; i < on.edge_count(); ++i) {
+      if (which(on.edge(i))) {
+        names.push_back(on.edge_name(i));
+      }
+    }
+    return names;
+  };
+  const ShapePtr top = fillet("F2", *sharp, edges_where(*sharp, top_edge), kPadRound);
+  return fillet("F3", *top, edges_where(*top, corner_edge), kPadRound + g);
+}
+
+// The pad's side walls (x = 30 and 70, y = 20 and 60): their names.
+std::vector<std::string> pad_walls(const Shape& body) {
+  std::vector<std::string> names;
+  for (int i = 0; i < body.face_count(); ++i) {
+    const BRepAdaptor_Surface s(body.face(i));
+    if (s.GetType() != GeomAbs_Plane || std::abs(s.Plane().Axis().Direction().Z()) > 1e-9) {
+      continue;
+    }
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box_of(body.face(i)).Get(x0, y0, z0, x1, y1, z1);
+    if (z0 > 10 - 1e-6 && z1 < kPadTop + 1e-6) {
+      names.push_back(body.face_names(i).front());
+    }
+  }
+  return names;
+}
+
+// The pad's top roundings come away with the patches where its corner
+// roundings run into them (mitcad#4687): before, the geometry kernel was
+// given the roundings alone and grew each patch as a face beside the gap
+// (in DRAW 130 s, the body it gave 25 faces where the pad's 15 were
+// wanted); with the patches and the faces beside them extended by 3 radii
+// it gives the pad with its corners rounded up to the sharp top at once.
+// The offset grows the pad by 0.1 on every side and makes the top's
+// roundings again: the pad built grown, its top rounded after its corners.
+void test_pad_top_roundings_come_away_with_their_corner_patches() {
+  const ShapePtr body = padded_plate(0.0, true);
+  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+  const std::vector<std::string> chosen = pad_walls(*body);
+  CHECK(chosen.size() == 4);
+  const ShapePtr result = offset_faces_carrying_tangent("F4", *body, chosen, -kDistance);
+  const ShapePtr expected = padded_plate(-kDistance, false);
+  CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
+  std::printf("padded plate: faces %d (before %d, expected %d), volume change %+.6f (expected %+.6f)\n",
+              result->face_count(), body->face_count(), expected->face_count(), volume_of(*result) - volume_of(*body),
+              volume_of(*expected) - volume_of(*body));
+  CHECK(result->face_count() == expected->face_count());
+  CHECK_NEAR_TOL(volume_of(*result) - volume_of(*body), volume_of(*expected) - volume_of(*body), 1e-3);
+  // The walls moved out by 0.1, the top stays.
+  CHECK(in_solid(*result, gp_Pnt(29.95, 40.0, 11.0)));
+  CHECK(!in_solid(*result, gp_Pnt(29.85, 40.0, 11.0)));
+  CHECK(in_solid(*result, gp_Pnt(50.0, 60.05, 11.0)));
+  CHECK(!in_solid(*result, gp_Pnt(50.0, 60.15, 11.0)));
+  CHECK(planes_at(*result, kPadTop) == 1);
+  // The top's roundings made again at their radius, with their names.
+  int made = 0;
+  for (int i = 0; i < body->face_count(); ++i) {
+    const BRepAdaptor_Surface s(body->face(i));
+    if (s.GetType() != GeomAbs_Cylinder || std::abs(s.Cylinder().Axis().Direction().Z()) > 1e-9 ||
+        body->face_names(i).empty()) {
+      continue;
+    }
+    const int again = named(*result, body->face_names(i).front());
+    CHECK(again >= 0);
+    if (again >= 0 && BRepAdaptor_Surface(result->face(again)).GetType() == GeomAbs_Cylinder) {
+      CHECK(std::abs(BRepAdaptor_Surface(result->face(again)).Cylinder().Radius() - kPadRound) < 1e-7);
+      ++made;
+    }
+  }
+  CHECK(made == 4);
+}
+
+// mitcad#4843: the pad of padded_plate (grown by `grow`) with its top edges
+// and its vertical corner edges rounded with kPadRound by one feature (F2,
+// the corners where three roundings meet with it). The corner roundings run
+// along the walls' direction (z): in the offset's chain, made by a feature
+// whose top roundings lie beside it.
+ShapePtr pad_rounded_at_once(double grow) {
+  const double g = grow;
+  const TopoDS_Shape body =
+      BRepAlgoAPI_Fuse(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), gp_Pnt(100, 80, 10)).Shape(),
+                       BRepPrimAPI_MakeBox(gp_Pnt(30 - g, 20 - g, 10), gp_Pnt(70 + g, 60 + g, kPadTop)).Shape())
+          .Shape();
+  std::vector<Shape::NamedFace> named_faces;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+  TopExp::MapShapes(body, TopAbs_FACE, faces);
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    named_faces.push_back({faces(i), {"F1:face" + std::to_string(i)}});
+  }
+  const Shape sharp(body, named_faces);
+  std::vector<std::string> edges;
+  for (int i = 0; i < sharp.edge_count(); ++i) {
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    box_of(sharp.edge(i)).Get(x0, y0, z0, x1, y1, z1);
+    const bool top = std::abs(z0 - kPadTop) < 1e-6 && std::abs(z1 - kPadTop) < 1e-6;
+    const bool corner = x1 - x0 < 1e-6 && y1 - y0 < 1e-6 && z0 > 10 - 1e-6 && z1 - z0 > 1.0;
+    if (top || corner) {
+      edges.push_back(sharp.edge_name(i));
+    }
+  }
+  CHECK(edges.size() == 8);
+  return fillet("F2", sharp, edges, kPadRound);
+}
+
+// The corner roundings of the pad's walls, made by the feature that rounded
+// its top in the same run, come away with the top's roundings and are made
+// again with them (mitcad#4843): left in the chain, each ended in the air
+// below the top, a state the pad never had. The offset grows the pad by 0.1
+// on every side; the result is the pad built grown and rounded at once (its
+// corners at the feature's radius), the corners' faces named as before.
+void test_chain_roundings_of_a_feature_rounding_beside_it_made_again() {
+  const ShapePtr body = pad_rounded_at_once(0.0);
+  CHECK(BRepCheck_Analyzer(body->occt()).IsValid());
+  const std::vector<std::string> chosen = pad_walls(*body);
+  CHECK(chosen.size() == 4);
+  const ShapePtr result = offset_faces_carrying_tangent("F4", *body, chosen, -kDistance);
+  const ShapePtr expected = pad_rounded_at_once(-kDistance);
+  CHECK(BRepCheck_Analyzer(result->occt()).IsValid());
+  std::printf("pad rounded at once: faces %d (before %d, expected %d), volume change %+.6f (expected %+.6f)\n",
+              result->face_count(), body->face_count(), expected->face_count(), volume_of(*result) - volume_of(*body),
+              volume_of(*expected) - volume_of(*body));
+  CHECK(result->face_count() == expected->face_count());
+  CHECK_NEAR_TOL(volume_of(*result) - volume_of(*body), volume_of(*expected) - volume_of(*body), 1e-3);
+  CHECK(in_solid(*result, gp_Pnt(29.95, 40.0, 11.0)));
+  CHECK(!in_solid(*result, gp_Pnt(29.85, 40.0, 11.0)));
+  // The corner roundings (cylinders along z) made again at the feature's
+  // radius, by their names.
+  int corners = 0;
+  for (int i = 0; i < body->face_count(); ++i) {
+    const BRepAdaptor_Surface s(body->face(i));
+    if (s.GetType() != GeomAbs_Cylinder || std::abs(std::abs(s.Cylinder().Axis().Direction().Z()) - 1.0) > 1e-9 ||
+        body->face_names(i).empty()) {
+      continue;
+    }
+    const int again = named(*result, body->face_names(i).front());
+    CHECK(again >= 0);
+    if (again >= 0 && BRepAdaptor_Surface(result->face(again)).GetType() == GeomAbs_Cylinder) {
+      CHECK(std::abs(BRepAdaptor_Surface(result->face(again)).Cylinder().Radius() - kPadRound) < 1e-7);
+      ++corners;
+    }
+  }
+  CHECK(corners == 4);
+}
+
+// How far the faces beside a removal of roundings may grow (mitcad#4843):
+// short of the length that grows a small rounding among them to a whole
+// turn round its section, which the geometry kernel turns into the whole
+// surface. A quarter of a cylinder of 2 (as a chamfer's foot rounding)
+// limits 15 mm to 0.9 of its radius times the turn it lacks (1.5 pi) over
+// two (it grows that way at both ends); a quarter of a torus's tube of 1
+// the same with the tube's radius; a half cylinder and a plane do not.
+void test_extension_short_of_closing_a_small_rounding() {
+  const double pi = std::acos(-1.0);
+  const gp_Ax3 axis(gp_Pnt(0, 0, 0), gp::DY(), gp::DX());
+  const TopoDS_Face quarter = BRepBuilderAPI_MakeFace(gp_Cylinder(axis, 2.0), 0.0, 0.5 * pi, 0.0, 10.0).Face();
+  const TopoDS_Face half = BRepBuilderAPI_MakeFace(gp_Cylinder(axis, 2.0), 0.0, pi, 0.0, 10.0).Face();
+  const TopoDS_Face tube = BRepBuilderAPI_MakeFace(gp_Torus(axis, 10.0, 1.0), 0.0, 1.0, 0.0, 0.5 * pi).Face();
+  const TopoDS_Face plane = BRepBuilderAPI_MakeFace(gp_Pln(axis), 0.0, 10.0, 0.0, 10.0).Face();
+  const double quarter_limit = 0.9 * 2.0 * (2.0 * pi - 0.5 * pi) / 2.0;
+  const double tube_limit = 0.9 * 1.0 * (2.0 * pi - 0.5 * pi) / 2.0;
+  std::printf("extension limits: quarter cylinder %.6f, quarter tube %.6f\n",
+              mitcad::geometry::detail::unwrapped_extension({quarter}, 15.0),
+              mitcad::geometry::detail::unwrapped_extension({tube}, 15.0));
+  CHECK_NEAR_TOL(mitcad::geometry::detail::unwrapped_extension({quarter}, 15.0), quarter_limit, 1e-9);
+  CHECK_NEAR_TOL(mitcad::geometry::detail::unwrapped_extension({tube}, 15.0), tube_limit, 1e-9);
+  CHECK_NEAR_TOL(mitcad::geometry::detail::unwrapped_extension({quarter, tube, plane}, 15.0), tube_limit, 1e-9);
+  CHECK_NEAR_TOL(mitcad::geometry::detail::unwrapped_extension({half, plane}, 15.0), 15.0, 1e-12);
+  // Shorter than the limit already: kept.
+  CHECK_NEAR_TOL(mitcad::geometry::detail::unwrapped_extension({quarter}, 3.0), 3.0, 1e-12);
+}
+
 } // namespace
 } // namespace test
 
@@ -328,6 +734,14 @@ MITCAD_BUNDLED_TEST(offset_face_carried_chain) {
   test::guarded("test_pockets_grow_with_named_rims_kept", test::test_pockets_grow_with_named_rims_kept);
   test::guarded("test_pockets_without_rounds_grow_whole", test::test_pockets_without_rounds_grow_whole);
   test::guarded("test_faces_without_a_direction_move_alone", test::test_faces_without_a_direction_move_alone);
+  test::guarded("test_rim_rounding_ending_at_a_bevel_comes_away_with_its_facets",
+                test::test_rim_rounding_ending_at_a_bevel_comes_away_with_its_facets);
+  test::guarded("test_pad_top_roundings_come_away_with_their_corner_patches",
+                test::test_pad_top_roundings_come_away_with_their_corner_patches);
+  test::guarded("test_chain_roundings_of_a_feature_rounding_beside_it_made_again",
+                test::test_chain_roundings_of_a_feature_rounding_beside_it_made_again);
+  test::guarded("test_extension_short_of_closing_a_small_rounding",
+                test::test_extension_short_of_closing_a_small_rounding);
   if (test::failures == 0) {
     std::puts("test_offset_face_carried_chain: all checks passed");
   }

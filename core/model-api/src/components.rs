@@ -1602,9 +1602,11 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 let record = old
                     .and_then(|c| self.assembly().component(c))
                     .and_then(|c| c.build.clone());
-                let mounted = record
-                    .as_ref()
-                    .is_some_and(|r| r.role == mitcad_model_build::BuildRole::Mounted);
+                // A shaft in a hole needs no mount setup (mitcad#4605).
+                let mounted = record.as_ref().is_some_and(|r| {
+                    r.role == mitcad_model_build::BuildRole::Mounted
+                        && !mitcad_model_build::is_shaft_mount(r)
+                });
                 let mut setup_needed = false;
                 let (done, warnings) = self.as_one_step(|doc| {
                     use mitcad_model_build::MountBuild;
@@ -1954,6 +1956,11 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             // of the application's component palette.
             if let Some(color) = def.and_then(|d| d.color) {
                 value["color"] = json!(color);
+            }
+            // Options to change in its Edit Options card (mitcad#2865):
+            // the Browser's gear on its row.
+            if self.component_has_options(uid) {
+                value["has_options"] = json!(true);
             }
             value
         };

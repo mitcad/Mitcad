@@ -1280,6 +1280,41 @@ impl DocState {
 }
 
 impl<K: Kernel> Document<K> {
+    /// Whether an inserted component has options to change (mitcad#2865,
+    /// the Browser's gear on its row): one with options
+    /// ([`Document::component_options`]) whose source design has a
+    /// published parameter (a field of its form) or a configuration option
+    /// (with the rows of its table to choose). These are the components
+    /// whose Edit Options card shows fields; any other one's card says it
+    /// has no options. Reads the source as the design keeps it; nothing is
+    /// configured.
+    pub fn component_has_options(&self, component: ComponentUid) -> bool {
+        let state = &self.state;
+        let source = match state.options_part(component) {
+            Some(part) => part_def(state, part).ok().map(|def| def.source),
+            // A design linked with its components and options (mitcad#2695).
+            None => state
+                .assembly
+                .component(component)
+                .filter(|c| c.library.is_none())
+                .and_then(|c| c.link.as_ref())
+                .and_then(|link| link.tree.as_ref())
+                .and_then(|tree| tree.options.as_ref())
+                .map(|options| options.source),
+        };
+        let Some(design) = source
+            .and_then(|id| state.library_sources.get(id))
+            .and_then(|source| source.design.state().ok())
+        else {
+            return false;
+        };
+        if !design.configurations.options.is_empty() {
+            return true;
+        }
+        let form = design.form();
+        !form.fields.is_empty() || !form.sections.is_empty()
+    }
+
     /// The `configure` query of an inserted component (mitcad#801): the
     /// choosers' view of its options with its values, `overrides` (by
     /// option, expressions of the design's parameters) tried instead of

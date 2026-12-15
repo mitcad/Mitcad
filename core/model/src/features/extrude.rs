@@ -436,6 +436,22 @@ impl<P> ExtrudeDef<P> {
             .flatten()
     }
 
+    /// The candidates of the cut's `scope`: a side To Next ends at the
+    /// first body of any component it reaches, so it reads every candidate;
+    /// otherwise a saved explicit scope reads only what it names
+    /// (mitcad#4588, `CutScope::discover`).
+    fn scope_discovery<K: crate::kernel::Kernel>(
+        &self,
+        scope: &super::extrude_scope::CutScope,
+        ctx: &mut EvalContext<'_, K>,
+    ) -> Result<super::extrude_scope::Discovery<K::Shape>, String> {
+        if self.to_next() {
+            scope.discover_every(ctx)
+        } else {
+            scope.discover(ctx)
+        }
+    }
+
     // Written by hand: start, extent and thin map by their kind (`extent.distance`).
     pub fn map_params<Q, E>(
         &self,
@@ -1298,7 +1314,7 @@ impl<K: Kernel> Evaluate<K> for ExtrudeDef {
         }
         let discovery = self
             .active_cut_scope()
-            .map(|scope| scope.discover(ctx))
+            .map(|scope| self.scope_discovery(scope, ctx))
             .transpose()?;
         let through_all = matches!(
             &self.extent,
@@ -1380,11 +1396,13 @@ impl<K: Kernel> Evaluate<K> for ExtrudeDef {
             }
         };
         let participants = if let Some(scope) = self.active_cut_scope() {
-            // Preserve Through All's assembly bounds, including excluded
-            // candidates, while replay applies the tool only to the checked
-            // local bodies. The pattern has already checked that boundary.
-            match scope
-                .discover(ctx)
+            // Preserve Through All's bounds as the cut has them (an
+            // automatic scope's every candidate, an explicit one's checked
+            // ones, To Next's every one), while replay applies the tool only
+            // to the checked local bodies. The pattern has already checked
+            // that boundary.
+            match self
+                .scope_discovery(scope, ctx)
                 .and_then(|discovery| discovery.in_source_frame(ctx))
             {
                 Ok(bodies) => bodies,
@@ -1502,7 +1520,7 @@ impl ExtrudeDef {
         regions: &[ProfileRegion],
         scope_bodies: bool,
     ) -> Result<bool, String> {
-        let discovery = scope.discover(ctx)?;
+        let discovery = self.scope_discovery(scope, ctx)?;
         let participants = if scope_bodies {
             discovery.in_source_frame(ctx)?
         } else {
@@ -1911,6 +1929,14 @@ impl ExtrudeDef {
                     })
                 }
                 SideView::ThroughAll => {
+                    // A saved explicit scope that names nothing reads no
+                    // body (mitcad#4588): its own failure, not the length's.
+                    if participants.is_empty()
+                        && let Some(failure) =
+                            self.active_cut_scope().and_then(|s| s.selects_nothing())
+                    {
+                        return Err(failure.to_owned());
+                    }
                     let all = self.active_cut_scope().is_none()
                         && (participants.is_empty() || self.reaches_all_bodies());
                     let bodies = if participants.is_empty() && self.active_cut_scope().is_none() {

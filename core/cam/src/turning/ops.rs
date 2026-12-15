@@ -169,8 +169,16 @@ fn side_chain(part: &TurnPart, side: TurnSide) -> Result<Vec<PV>, CamError> {
     Ok(chain[first..].to_vec())
 }
 
+/// The operation [`side_tool`] checks, each refused in whole messages of
+/// its own (mitcad#4798).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SideCut {
+    Roughing,
+    Finishing,
+}
+
 /// Checks that the tool cuts the side.
-fn side_tool(side: TurnSide, tool: &TurningTool, what: &str) -> Result<(), CamError> {
+fn side_tool(side: TurnSide, tool: &TurningTool, cut: SideCut) -> Result<(), CamError> {
     let ok = matches!(
         (side, tool.kind),
         (TurnSide::Outside, TurningToolKind::Turning)
@@ -179,9 +187,15 @@ fn side_tool(side: TurnSide, tool: &TurningTool, what: &str) -> Result<(), CamEr
     if ok {
         Ok(())
     } else {
-        Err(err(match side {
-            TurnSide::Outside => format!("{what} of the outside needs a turning tool."),
-            TurnSide::Inside => format!("{what} of the bore needs a boring bar."),
+        Err(err(match (cut, side) {
+            (SideCut::Roughing, TurnSide::Outside) => {
+                "Roughing of the outside needs a turning tool."
+            }
+            (SideCut::Roughing, TurnSide::Inside) => "Roughing of the bore needs a boring bar.",
+            (SideCut::Finishing, TurnSide::Outside) => {
+                "Finishing of the outside needs a turning tool."
+            }
+            (SideCut::Finishing, TurnSide::Inside) => "Finishing of the bore needs a boring bar.",
         }))
     }
 }
@@ -600,7 +614,7 @@ pub fn rough_within(
     limits: &TurnLimits,
 ) -> Result<TurnPath, CamError> {
     part.validate().map_err(err)?;
-    side_tool(op.side, tool, "Roughing")?;
+    side_tool(op.side, tool, SideCut::Roughing)?;
     if !(positive(op.depth) && positive(op.retract) && positive(op.clearance) && positive(op.feed))
     {
         return Err(err(
@@ -728,7 +742,7 @@ pub fn finish_within(
     limits: &TurnLimits,
 ) -> Result<TurnPath, CamError> {
     part.validate().map_err(err)?;
-    side_tool(op.side, tool, "Finishing")?;
+    side_tool(op.side, tool, SideCut::Finishing)?;
     if !(positive(op.clearance) && positive(op.feed)) {
         return Err(err("Finishing needs a clearance and a feed above zero."));
     }

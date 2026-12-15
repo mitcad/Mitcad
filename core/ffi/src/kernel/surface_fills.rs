@@ -32,7 +32,9 @@ pub mod ffi {
 
     /// A curve of a boundary surface: `kind` 0 sketch curves (`count`
     /// curves of the shared list from `first`, on the plane `plane`:
-    /// origin, normal), 1 a chain of edges, 2 the point `point`.
+    /// origin, normal), 1 a chain of edges, 2 the point `point`. Sketch
+    /// curves of a network may meet the face `face` of `bodies[face_body]`
+    /// (mitcad#4571; `face` empty for none).
     struct BoundaryData {
         kind: u8,
         first: usize,
@@ -41,6 +43,8 @@ pub mod ffi {
         chain: ChainData,
         point: [f64; 3],
         continuity: u8,
+        face_body: usize,
+        face: String,
     }
 
     unsafe extern "C++" {
@@ -112,10 +116,21 @@ pub(crate) fn boundary_data<'a, S>(
                 origin,
                 normal,
                 continuity: c,
+                face,
             } => {
                 let first = pieces.len();
                 pieces.extend(chain.iter().map(crate::kernel::sweeps::curve));
+                // The face a network's curve meets (mitcad#4571).
+                let (face_body, face) = match face {
+                    Some(face) => {
+                        bodies.push(face.body);
+                        (bodies.len() - 1, face.face.to_string())
+                    }
+                    None => (0, String::new()),
+                };
                 ffi::BoundaryData {
+                    face_body,
+                    face,
                     kind: 0,
                     first,
                     count: chain.len(),
@@ -140,6 +155,8 @@ pub(crate) fn boundary_data<'a, S>(
                     chain: chain(edges, bodies.len() - 1),
                     point: [0.0; 3],
                     continuity: continuity(*c),
+                    face_body: 0,
+                    face: String::new(),
                 }
             }
             BoundaryCurve::Point(point) => ffi::BoundaryData {
@@ -150,6 +167,8 @@ pub(crate) fn boundary_data<'a, S>(
                 chain: no_chain(),
                 point: *point,
                 continuity: 0,
+                face_body: 0,
+                face: String::new(),
             },
         })
         .collect()

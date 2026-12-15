@@ -96,6 +96,7 @@
 #undef far
 #endif
 
+#include "face_join.hpp"
 #include "helix_brep.hpp"
 #include "history.hpp"
 #include "local_boolean.hpp"
@@ -2463,6 +2464,52 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
   return namer.shape_with_face_names();
 }
 
+// Whether `name` is `base` or one of its numbered pieces (`<base>#k`).
+bool named_after(const std::string& name, const std::string& base) {
+  return name.size() >= base.size() && name.compare(0, base.size(), base) == 0 &&
+         (name.size() == base.size() || name[base.size()] == '#');
+}
+
+// The faces named after `base` (the name itself or its numbered pieces).
+std::vector<int> faces_named_after(const Shape& body, const std::string& base) {
+  std::vector<int> faces;
+  for (int i = 0; i < body.face_count(); ++i) {
+    bool named = false;
+    for (const std::string& name : body.face_names(i)) {
+      named = named || named_after(name, base);
+    }
+    if (named) {
+      faces.push_back(i);
+    }
+  }
+  return faces;
+}
+
+// The threads' faces whole (ThreadSpec::whole_faces, mitcad#4833): the
+// faces named after each thread or threaded face (`bases`: the grooves'
+// pieces, put on their screw surfaces by on_screw_surfaces, and the
+// crests' pieces of the face), one base after another, handed to
+// detail::join_surface_pieces, which joins those of them that lie on one
+// surface and meet along edges into one face over all the turns, holding
+// all their names, and the edges along one curve between the same two
+// faces into one edge, the geometry as it was. A base whose joined faces
+// would not be valid keeps its pieces; `refused` counts them.
+ShapePtr with_whole_faces(const ShapePtr& body, const std::vector<std::string>& bases, int& refused) {
+  ShapePtr current = body;
+  for (const std::string& base : bases) {
+    const std::vector<int> faces = faces_named_after(*current, base);
+    if (faces.size() < 2) {
+      continue;
+    }
+    if (ShapePtr joined = detail::join_surface_pieces(*current, faces)) {
+      current = joined;
+    } else {
+      ++refused;
+    }
+  }
+  return current;
+}
+
 
 // The options of the innermost ThreadOptionsScope on this thread.
 thread_local const detail::ThreadOptions* t_thread_options = nullptr;
@@ -3278,6 +3325,68 @@ ThreadCounts thread_counts() {
 
 } // namespace detail
 
+namespace {
+
+// Whether a modelled straight thread's face lies on the material's side of
+// its crest further than face_on_crest takes as the crest, so that what
+// lies beyond the crest is cut (profile_steps' beyond-crest step).
+bool cut_beyond_crest(const Thread& t, const ThreadSpec& spec) {
+  const double into = t.internal ? t.crest() - t.face_radius : t.face_radius - t.crest();
+  return spec.groove && spec.taper <= 0.0 && t.slope == 0.0 && t.rounding <= 0.0 && into > kSame &&
+         !face_on_crest(t, t.face_radius);
+}
+
+// The threaded body with the flat ends square to the axis of the threads
+// whose face was cut to their crest (cut_beyond_crest) joined with the
+// faces they lie on (mitcad#4599). Where that cut ends against the body (a
+// blind bore's floor, a shoulder), its end is a ring on the body's end face
+// as thin as the face lay beyond the crest, beside the grooves' ends: a
+// few hundredths of a millimetre and less, thinner than the chords of its
+// circles sag in a mesh at the export's tolerance, and the mesh of the
+// body opened there or a face of it could not be triangulated. Joined,
+// the end face reaches the crest as one face (with the body face's names,
+// detail::join_same_surfaces), as a bore drilled to the crest has it. The
+// other faces stay as they are.
+ShapePtr with_crest_cut_ends_joined(const ShapePtr& body, const std::vector<FacePlan>& plans,
+                                    const ThreadSpec& spec) {
+  std::vector<const FacePlan*> cut;
+  for (const FacePlan& plan : plans) {
+    if (cut_beyond_crest(plan.thread, spec)) {
+      cut.push_back(&plan);
+    }
+  }
+  if (!body || cut.empty()) {
+    return body;
+  }
+  ShapeMap kept;
+  bool joining = false;
+  for (int i = 0; i < body->face_count(); ++i) {
+    const TopoDS_Face& face = body->face(i);
+    bool end = false;
+    const BRepAdaptor_Surface surface(face, false);
+    if (surface.GetType() == GeomAbs_Plane) {
+      const gp_Pln plane = surface.Plane();
+      const NameList& names = body->face_names(i);
+      // (Square to the thread's axis at an end of its face.)
+      end = std::any_of(cut.begin(), cut.end(), [&](const FacePlan* plan) {
+        const Thread& t = plan->thread;
+        const double at = gp_Vec(t.origin, plane.Location()).Dot(gp_Vec(t.along));
+        return plane.Axis().Direction().IsParallel(t.along, 1.0e-6) &&
+               (std::abs(at) < kSame || std::abs(at - t.length) < kSame) &&
+               std::find(names.begin(), names.end(), plan->name) != names.end();
+      });
+    }
+    if (end) {
+      joining = true;
+    } else {
+      kept.Add(face);
+    }
+  }
+  return joining ? detail::join_same_surfaces_near(body, kept) : body;
+}
+
+} // namespace
+
 ShapePtr modeled_thread(const Shape& body, const ThreadSpec& spec) {
   if (spec.faces.empty()) {
     throw std::invalid_argument("no faces to thread");
@@ -3412,6 +3521,10 @@ ShapePtr modeled_thread(const Shape& body, const ThreadSpec& spec) {
       current = thread_in_order(body, spec, plans, face_screws);
       trace.mark("faces");
     }
+    // The thin ends of the cuts beyond the crest joined with the body's end
+    // faces (mitcad#4599).
+    current = with_crest_cut_ends_joined(current, plans, spec);
+    trace.mark("crest-cut-ends");
     std::vector<std::string> threads;
     // The threads' names and the threaded faces', numbered along their axes.
     std::vector<TurnNamed> named;
@@ -3433,11 +3546,55 @@ ShapePtr modeled_thread(const Shape& body, const ThreadSpec& spec) {
     // pieces put on their screw surfaces: a rounding along the thread joins
     // the pieces of each into one face over all the turns, as the bodies
     // stored in files keep threads (fillet, detail::join_surface_pieces).
+    // The faces of a shape that are not the body's.
+    ShapeMap before;
+    TopExp::MapShapes(body.occt(), TopAbs_FACE, before);
+    const auto changed_faces = [&before](const TopoDS_Shape& shape) {
+      BRep_Builder builder;
+      TopoDS_Compound changed;
+      builder.MakeCompound(changed);
+      for (TopExp_Explorer f(shape, TopAbs_FACE); f.More(); f.Next()) {
+        if (!before.Contains(f.Current())) {
+          builder.Add(changed, f.Current());
+        }
+      }
+      return changed;
+    };
+    // Whether OCCT's checker has seen every face the thread made: its pieces
+    // before they are joined into whole faces, and the joined ones as they
+    // are joined.
+    bool faces_checked = false;
     if (!threads.empty()) {
       current = per_turn_names(*current, named);
       trace.mark("names");
       current = on_screw_surfaces(*current, threads, screws);
       trace.mark("screws");
+      // The pieces joined into whole faces where asked (mitcad#4833). Where
+      // the joined faces would not be valid the pieces stay as they are:
+      // the same geometry, a face a turn (traced).
+      if (spec.whole_faces) {
+        // The thread's faces checked in their pieces, a turn each, before
+        // they are joined; detail::join_surface_pieces checks each face it
+        // joins and those whose edges it joins. Checked again after the
+        // join, a face over all the turns had its long curves intersected
+        // with each other once more: 2-4 s a thread against 0.02 s for its
+        // pieces (a design of twelve threads, 0.90.0's release check).
+        detail::require_valid(changed_faces(current->occt()), "the thread");
+        faces_checked = true;
+        trace.mark("pieces-check");
+        std::vector<std::string> bases;
+        for (const TurnNamed& n : named) {
+          bases.push_back(n.name);
+        }
+        const int pieces = current->face_count();
+        int refused = 0;
+        current = with_whole_faces(current, bases, refused);
+        trace.note("whole=" + std::to_string(pieces) + "->" + std::to_string(current->face_count()));
+        if (refused > 0) {
+          trace.note("whole=invalid(" + std::to_string(refused) + ")");
+        }
+        trace.mark("whole");
+      }
     }
     // Number the pieces of split names, and check the faces that changed.
     detail::FaceNamer namer(current->occt());
@@ -3447,19 +3604,23 @@ ShapePtr modeled_thread(const Shape& body, const ThreadSpec& spec) {
       }
     }
     namer.finish();
-    // The faces that are not the body's.
-    ShapeMap before;
-    TopExp::MapShapes(body.occt(), TopAbs_FACE, before);
-    BRep_Builder builder;
-    TopoDS_Compound changed;
-    builder.MakeCompound(changed);
-    for (TopExp_Explorer f(namer.result(), TopAbs_FACE); f.More(); f.Next()) {
-      if (!before.Contains(f.Current())) {
-        builder.Add(changed, f.Current());
-      }
+    const TopoDS_Compound changed = changed_faces(namer.result());
+    if (faces_checked) {
+      detail::require_closed_near(namer.result(), changed, "the thread");
+    } else {
+      detail::require_valid_near(namer.result(), changed, "the thread");
     }
-    detail::require_valid_near(namer.result(), changed, "the thread");
     trace.mark("check");
+    // The body's other faces are as the checker found them (as a local
+    // boolean's result, local_boolean.cpp): an operation after the thread
+    // checks only the faces it changes (detail::is_valid_where_changed).
+    // Unmarked, a rounding or boolean after it checked the whole body, a
+    // thread's faces whole over all their turns included, whose long
+    // curves the checker intersects with each other (0.90.0's release
+    // check: most of a rounding's time after twelve threads).
+    if (body.checked_valid().value_or(false)) {
+      namer.set_valid(true);
+    }
     return namer.shape();
   });
 }
@@ -4337,6 +4498,53 @@ TopoDS_Shape slab(const AxialPlane& plane, double radius, double from, double to
   return cylinder.Shape();
 }
 
+// The radius of a cylinder about the plane's axis that holds the shape:
+// `radius` itself where the shape's faces (each sampled over its
+// parameters) stay within `radius - margin` of the axis, else a bound from
+// the shape's box in the axis's own frame (its corner farthest from the
+// axis) plus `margin` (mitcad#4769).
+double holding_radius(const TopoDS_Shape& shape, const AxialPlane& plane, double radius, double margin) {
+  const gp_Lin axis(gp_Ax1(plane.origin, plane.a));
+  double reach = 0.0;
+  for (TopExp_Explorer f(shape, TopAbs_FACE); f.More() && reach <= radius - margin; f.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(f.Current());
+    const BRepAdaptor_Surface surface(face, false);
+    double u1 = 0.0;
+    double u2 = 0.0;
+    double v1 = 0.0;
+    double v2 = 0.0;
+    BRepTools::UVBounds(face, u1, u2, v1, v2);
+    constexpr int kSamples = 8;
+    for (int ku = 0; ku <= kSamples; ++ku) {
+      for (int kv = 0; kv <= kSamples; ++kv) {
+        const gp_Pnt p = surface.Value(u1 + (u2 - u1) * ku / kSamples, v1 + (v2 - v1) * kv / kSamples);
+        reach = std::max(reach, axis.Distance(p));
+      }
+    }
+  }
+  if (reach <= radius - margin) {
+    return radius;
+  }
+  gp_Trsf to_axis;
+  to_axis.SetTransformation(gp_Ax3(plane.origin, plane.a, plane.d));
+  Bnd_Box box;
+  BRepBndLib::Add(shape.Moved(TopLoc_Location(to_axis)), box, false);
+  if (box.IsVoid()) {
+    trace_no_wall("the inside's extent about the axis is empty");
+    throw std::runtime_error(kNoWall);
+  }
+  double x1 = 0.0;
+  double y1 = 0.0;
+  double z1 = 0.0;
+  double x2 = 0.0;
+  double y2 = 0.0;
+  double z2 = 0.0;
+  box.Get(x1, y1, z1, x2, y2, z2);
+  const double x = std::max(std::abs(x1), std::abs(x2));
+  const double y = std::max(std::abs(y1), std::abs(y2));
+  return std::max(radius, std::hypot(x, y) + margin);
+}
+
 } // namespace
 
 ShapePtr threaded_shell(const std::string& feature, const Shape& threaded, const Shape& plain,
@@ -4520,7 +4728,12 @@ ShapePtr threaded_shell(const std::string& feature, const Shape& threaded, const
     // inside's ends where the slabs below run there.
     double reach_lo = cap_lo;
     double reach_hi = cap_hi;
-    const double big = crest + t.pitch + wall;
+    // The solid's radius past the grooves and the slabs' cutting it: out
+    // past the thread, and past the whole inside where the body is wider
+    // than the thread there (a boss threaded on a wider body, a shoulder):
+    // at the thread's radius alone the void kept only a core of that
+    // radius there and the rest of the body stayed solid (mitcad#4769).
+    const double big = holding_radius(inside, plane, crest + t.pitch + wall, wall);
     // Past the grooves' ends inside the body, where its inside lies, all of
     // it is the void's: the solid there joined (the grooves' ends offset),
     // out past the inside's end. A thread over a part of a long face ends

@@ -1,0 +1,554 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the walked pieces of an open constant rounding between surfaces
+of revolution about one axis, lying on a torus about that axis, are that
+torus (mitcad#4679).
+
+A plate's rim rounded with 1 along a tangent chain of nine edges: two long
+arcs where a cone meets a torus about one axis, two shorter ones where
+another cone meets a torus about a second axis, and short pieces between
+them. OCCT walks the chain as one stripe (an edge between such faces alone
+would be analytic, port patch 0500, but a chain is walked) and stores each
+piece as its approximation, a B-spline surface; the stored design has the
+four arcs' roundings as tori about their axes. The rounding of the short
+edges at the chain's end afterwards (radius 0.86, across the faces the
+later roundings cut from these pieces) built the file's three faces on the
+file's state but left one face turned the wrong way on the approximated
+pieces, the shell not closed.
+
+Port patch 4174 makes a closed rim walked in one piece its torus
+(ChFi3d_WalkedPieceOnTorus) and leaves open stripes and stripes of several
+pieces walked. ChFi3d_WalkedOpenPiecesOnTori, in PerformSetOfSurf after
+it and before ChFi3d_MakeExtremities (the ends' sections are made on the
+new surfaces): for a constant rounding of an open spine, each walked piece
+between a torus and a surface about the torus's axis (a cylinder, a cone or
+a torus sharing it, or a plane perpendicular to it) goes through
+ChFi3d_WalkedPieceOnTorus with that axis: where both contacts lie on
+circles about the axis and the surface on the torus of the radius about the
+circle of the ball's centres, within 1e-3 sampled along the piece and
+across it, the piece is that torus; the pieces between other faces stay
+walked, their junctions with the tori within the walk's own tolerance.
+
+Only pieces with a torus face: a piece between a plane, a cylinder and a
+cone alone is walked where the stripe is built over something in its way,
+and that construction goes on from the walked surface. A post's foot
+rounded over two caps poking through the blend (port patch 0933, the holes
+cut where the caps poke through) took 0.07 % less of the caps' area with
+the piece made a torus. These stay as they were.
+
+The torus is a surface of its own in the data structure. The fillet's
+history (myEVIMap: the surfaces each spine edge and vertex generated, read
+by Generated()) still named the walked surface, so the edges along a piece
+made a torus generated no face. The rounding over slot mouths (port patch
+1210) finds the blends it prolongs across the slabs through Generated():
+a lip's rim rounded with 2.5, whose ball touches the coaxial torus of the
+lip's lower rounding below a wall only 2.17 high, found none and failed.
+The history now moves from the walked surface to the torus; the lip
+rounds as before (valid, 141 faces).
+
+For an open piece ChFi3d_WalkedPieceOnTorus also (none of this changes a
+closed one):
+- takes the ball's centre exact (ChFi3d_ExactCoaxialBall): the faces'
+  profiles in the meridian (ChFi3d_MeridianProfile: a line for a plane
+  perpendicular to the axis, a cylinder or a cone about it, a circle for a
+  torus about it), the centre at the radius from both found from the
+  walked one by Newton's method, the contacts its feet on the profiles.
+  The centre fitted to the walked contacts alone is off by the walk's
+  approximation (a half ring's rim rounded with 0.8 took 19.296191 where
+  the exact take is 19.296288; with the exact centre 19.296286). Where no
+  such ball lies within 1e-3 of the walked centre (the ball rides an edge,
+  or touches the faces elsewhere than on these profiles: two coaxial cones
+  of a stored design's rounding with 0.86 gave a centre 0.65 away) the
+  piece stays walked.
+- leaves a piece whose surface another piece of the stripe shares (two
+  pieces made one face across a seam or an end on the walked surface):
+  each would get a torus of its own.
+- leaves a piece whose common points lie farther from the new contacts'
+  ends than their tolerances (an end the walk made where a contact runs
+  onto another face, beside a piece left walked: 5.5e-3 off in the stored
+  design's rounding).
+- checks the projected contacts against the walked p-curves on the faces
+  all along (65 points, within 1e-2 in the faces' parameters): a contact
+  crossing or ending on its face's seam keeps the period the corners and
+  ends after it are made on.
+
+An open stripe's end piece can have one contact run on past the other at
+the start (the walk carried on past the spine's end on that side, for the
+face at the end to cut). ChFi3d_WalkedPieceOnTorus framed the torus at the
+common start of both contacts, so the earlier contact's start fell just
+short of a whole turn round the axis and the two contacts' parameters lay a
+turn apart: the face built on them crossed the torus the long way round.
+For an open piece the frame is now turned about the axis to the earlier of
+the two starts, both contacts' parameters starting at 0 or after it within
+one turn.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 4679.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index cddb1fbf..9e72cf6e 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -30266,6 +30266,178 @@ static bool ChFi3d_KPartAcrossSeamAtEnd(
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_MeridianProfile
++// purpose  : A face's surface about the axis (O, D) in its meridian (the
++//            distance rho from the axis, the height h along it): a line
++//            through P with the unit normal N (a plane perpendicular to the
++//            axis, a cylinder or a cone about it) or a circle about P of
++//            radius Rad (a torus about it). False for anything else or a
++//            surface about another axis (mitcad#4679).
++//=======================================================================
++
++static bool ChFi3d_MeridianProfile(const Adaptor3d_Surface& S,
++                                   const gp_Pnt&            O,
++                                   const gp_Dir&            D,
++                                   const double             Tol,
++                                   bool&                    isCircle,
++                                   gp_XY&                   P,
++                                   gp_XY&                   N,
++                                   double&                  Rad)
++{
++  const gp_Ax1 anAxis(O, D);
++  const auto   meridian = [&](const gp_Pnt& Q) {
++    const gp_Vec V(O, Q);
++    const double h = V.Dot(gp_Vec(D));
++    return gp_XY((V - gp_Vec(D) * h).Magnitude(), h);
++  };
++  // A line through two points of the meridian.
++  const auto line = [&](const gp_Pnt& Q0, const gp_Pnt& Q1) {
++    const gp_XY m0 = meridian(Q0), m1 = meridian(Q1);
++    const gp_XY d  = m1 - m0;
++    if (d.Modulus() <= gp::Resolution())
++    {
++      return false;
++    }
++    isCircle = false;
++    P        = m0;
++    N        = gp_XY(-d.Y(), d.X()) / d.Modulus();
++    return true;
++  };
++  const auto onAxis = [&](const gp_Ax1& A) {
++    return A.IsParallel(anAxis, Precision::Angular()) && gp_Lin(anAxis).Distance(A.Location()) <= Tol;
++  };
++  switch (S.GetType())
++  {
++    case GeomAbs_Plane: {
++      const gp_Pln aPln = S.Plane();
++      if (!aPln.Axis().IsParallel(anAxis, Precision::Angular()))
++      {
++        return false;
++      }
++      isCircle = false;
++      P        = gp_XY(0., meridian(aPln.Location()).Y());
++      N        = gp_XY(0., 1.);
++      return true;
++    }
++    case GeomAbs_Cylinder: {
++      const gp_Cylinder aCyl = S.Cylinder();
++      return onAxis(aCyl.Axis()) && line(ElSLib::Value(0., 0., aCyl), ElSLib::Value(0., 1., aCyl));
++    }
++    case GeomAbs_Cone: {
++      const gp_Cone aCone = S.Cone();
++      return onAxis(aCone.Axis()) && line(ElSLib::Value(0., 0., aCone), ElSLib::Value(0., 1., aCone));
++    }
++    case GeomAbs_Torus: {
++      const gp_Torus aTor = S.Torus();
++      if (!onAxis(aTor.Axis()))
++      {
++        return false;
++      }
++      isCircle = true;
++      P        = gp_XY(aTor.MajorRadius(), meridian(aTor.Location()).Y());
++      Rad      = aTor.MinorRadius();
++      return true;
++    }
++    default:
++      return false;
++  }
++}
++
++//=======================================================================
++// function : ChFi3d_ExactCoaxialBall
++// purpose  : The ball of radius R between the faces of SD, surfaces about
++//            the axis (O, D) (ChFi3d_MeridianProfile), in the meridian: its
++//            centre C at R from both profiles, found from the walked one
++//            (rhoC, hC) by Newton's method on the distances (each on the
++//            side of its profile the walked centre is), and its contacts
++//            the feet of C on the profiles (rho[s], h[s] for the face of
++//            side s + 1). The walk's centre and contacts are within its
++//            approximation; the stored designs have the exact torus. False,
++//            leaving them, where a face is no such surface, the iteration
++//            does not converge, or C lies farther than Tol from the walked
++//            centre (mitcad#4679).
++//=======================================================================
++
++static bool ChFi3d_ExactCoaxialBall(const TopOpeBRepDS_DataStructure&   DStr,
++                                    const occ::handle<ChFiDS_SurfData>& SD,
++                                    const gp_Pnt&                       O,
++                                    const gp_Dir&                       D,
++                                    const double                        R,
++                                    const double                        Tol,
++                                    double&                             rhoC,
++                                    double&                             hC,
++                                    double                              rho[2],
++                                    double                              h[2])
++{
++  bool   isCircle[2] = {false, false};
++  gp_XY  P[2], N[2];
++  double Rad[2] = {0., 0.}, aSide[2] = {1., 1.};
++  const gp_XY C0(rhoC, hC);
++  for (int s = 0; s < 2; s++)
++  {
++    const TopoDS_Shape& aF = DStr.Shape(SD->Index(s + 1));
++    if (aF.ShapeType() != TopAbs_FACE)
++    {
++      return false;
++    }
++    const BRepAdaptor_Surface S(TopoDS::Face(aF), false);
++    if (!ChFi3d_MeridianProfile(S, O, D, Tol, isCircle[s], P[s], N[s], Rad[s]))
++    {
++      return false;
++    }
++    const double aDist = isCircle[s] ? (C0 - P[s]).Modulus() - Rad[s] : N[s].Dot(C0 - P[s]);
++    aSide[s]           = aDist < 0. ? -1. : 1.;
++  }
++  gp_XY C = C0;
++  bool  aDone = false;
++  for (int it = 0; it < 30 && !aDone; it++)
++  {
++    double f[2];
++    gp_XY  g[2];
++    for (int s = 0; s < 2; s++)
++    {
++      if (isCircle[s])
++      {
++        const gp_XY  aV = C - P[s];
++        const double aM = aV.Modulus();
++        if (aM <= gp::Resolution())
++        {
++          return false;
++        }
++        f[s] = aSide[s] * (aM - Rad[s]) - R;
++        g[s] = aV * (aSide[s] / aM);
++      }
++      else
++      {
++        f[s] = aSide[s] * N[s].Dot(C - P[s]) - R;
++        g[s] = N[s] * aSide[s];
++      }
++    }
++    const double det = g[0].X() * g[1].Y() - g[0].Y() * g[1].X();
++    if (std::abs(det) <= 1.e-12)
++    {
++      return false;
++    }
++    const gp_XY aStep((f[0] * g[1].Y() - f[1] * g[0].Y()) / det, (g[0].X() * f[1] - g[1].X() * f[0]) / det);
++    C -= aStep;
++    aDone = aStep.Modulus() <= 1.e-14 * (1. + C.Modulus());
++  }
++  if (!aDone || (C - C0).Modulus() > Tol)
++  {
++    return false;
++  }
++  rhoC = C.X();
++  hC   = C.Y();
++  for (int s = 0; s < 2; s++)
++  {
++    const gp_XY aFoot = isCircle[s] ? P[s] + (C - P[s]) * (Rad[s] / (C - P[s]).Modulus()) : C - N[s] * (aSide[s] * R);
++    rho[s]            = aFoot.X();
++    h[s]              = aFoot.Y();
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : ChFi3d_WalkedPieceOnTorus
+ // purpose  : A walked piece SD of a constant rounding of radius R along a
+@@ -30390,6 +30562,15 @@ static bool ChFi3d_WalkedPieceOnTorus(TopOpeBRepDS_DataStructure&         DStr,
+   {
+     return false;
+   }
++  // An open piece's ball centre and contacts exact on its faces' profiles
++  // (mitcad#4679); where there is no such ball near the walked one (the
++  // ball rides an edge, or touches the faces elsewhere than their profiles
++  // say) the piece stays walked.
++  const bool aExact = !isClosed && ChFi3d_ExactCoaxialBall(DStr, SD, O, D, R, Tol, rhoC, hC, rho, h);
++  if (!isClosed && !aExact)
++  {
++    return false;
++  }
+   // The walked surface on the torus, along the piece and across it.
+   for (int k = 0; k <= 512; k++)
+   {
+@@ -30424,6 +30605,22 @@ static bool ChFi3d_WalkedPieceOnTorus(TopOpeBRepDS_DataStructure&         DStr,
+   {
+     return false;
+   }
++  // The contacts' points at tm (the exact ones in the walked points'
++  // meridians, where they are known).
++  gp_Pnt aCm[2] = {aC[0]->Value(tm), aC[1]->Value(tm)};
++  if (aExact)
++  {
++    for (int s = 0; s < 2; s++)
++    {
++      gp_Vec aR(O, aCm[s]);
++      aR -= gp_Vec(D) * aR.Dot(gp_Vec(D));
++      if (aR.Magnitude() <= Precision::Confusion())
++      {
++        return false;
++      }
++      aCm[s] = O.Translated(gp_Vec(D) * h[s] + aR.Normalized() * rho[s]);
++    }
++  }
+   gp_Ax3 anAx;
+   double v[2] = {0., 0.};
+   bool   found = false;
+@@ -30435,8 +30632,8 @@ static bool ChFi3d_WalkedPieceOnTorus(TopOpeBRepDS_DataStructure&         DStr,
+       anAx.YReverse();
+     }
+     double u = 0., vm = 0.;
+-    ElSLib::TorusParameters(anAx, rhoC, R, aC[0]->Value(tm), u, v[0]);
+-    ElSLib::TorusParameters(anAx, rhoC, R, aC[1]->Value(tm), u, v[1]);
++    ElSLib::TorusParameters(anAx, rhoC, R, aCm[0], u, v[0]);
++    ElSLib::TorusParameters(anAx, rhoC, R, aCm[1], u, v[1]);
+     ElSLib::TorusParameters(anAx, rhoC, R, aPm, u, vm);
+     v[0] = ElCLib::InPeriod(v[0], 0., 2. * M_PI);
+     v[1] = ElCLib::InPeriod(v[1], v[0], v[0] + 2. * M_PI);
+@@ -30451,6 +30648,28 @@ static bool ChFi3d_WalkedPieceOnTorus(TopOpeBRepDS_DataStructure&         DStr,
+   {
+     return false;
+   }
++  // An open piece (a stripe's end piece) whose contact on one side starts
++  // before the other's, the walk run on past the end on that side: the
++  // frame turned about the axis to the earlier start, so that both
++  // contacts' parameters round the axis start at 0 or after it, in one
++  // turn (otherwise the earlier one's start falls just short of a whole
++  // turn and the contacts lie a turn apart on the torus) (mitcad#4679).
++  if (!isClosed)
++  {
++    double aEarliest = 0.;
++    for (int s = 0; s < 2; s++)
++    {
++      double u = 0., w = 0.;
++      ElSLib::TorusParameters(anAx, rhoC, R, aC[s]->Value(F[s]->FirstParameter()), u, w);
++      aEarliest = std::min(aEarliest, ElCLib::InPeriod(u, -M_PI, M_PI));
++    }
++    if (aEarliest < 0.)
++    {
++      // (u rises round the axis's direction in a direct frame, against it
++      // in an indirect one.)
++      anAx.Rotate(gp_Ax1(aLoc, anAx.Direction()), anAx.Direct() ? aEarliest : -aEarliest);
++    }
++  }
+   occ::handle<Geom_ToroidalSurface> aTorus = new Geom_ToroidalSurface(anAx, rhoC, R);
+   // The parameters round the axis of the contacts' ends, in the walk's
+   // direction (a whole turn for a closed piece).
+@@ -30488,7 +30707,7 @@ static bool ChFi3d_WalkedPieceOnTorus(TopOpeBRepDS_DataStructure&         DStr,
+   for (int s = 0; s < 2; s++)
+   {
+     gp_Ax2       aCircAx = anAx.Ax2();
+-    const double zs      = gp_Vec(O, aC[s]->Value(tm)).Dot(gp_Vec(D));
++    const double zs      = gp_Vec(O, aCm[s]).Dot(gp_Vec(D));
+     aCircAx.SetLocation(O.Translated(gp_Vec(D) * zs));
+     aC3[s] = new Geom_Circle(gp_Circ(aCircAx, rho[s]));
+     if (aC3[s]->Value(u0[s]).Distance(aC[s]->Value(F[s]->FirstParameter())) > Tol)
+@@ -30543,6 +30762,46 @@ static bool ChFi3d_WalkedPieceOnTorus(TopOpeBRepDS_DataStructure&         DStr,
+     {
+       return false;
+     }
++    // An open piece's projection where the walked p-curve is all along, in
++    // the face's parameters (mitcad#4679): a contact that crosses the
++    // face's seam or ends on it has its walked p-curve in one period there,
++    // which the corners and ends after it are made on, and a projection
++    // continuous across the seam leaves it.
++    if (!isClosed)
++    {
++      const occ::handle<Geom2d_Curve>& aOldPC = F[s]->PCurveOnFace();
++      const double a = F[s]->FirstParameter(), b = F[s]->LastParameter();
++      for (int k = 0; k <= 64; k++)
++      {
++        const double   t  = a + (b - a) * k / 64.;
++        const double   uk = ElCLib::InPeriod(uOf(aC[s]->Value(t)), u0[s] - Precision::PConfusion(),
++                                           u0[s] - Precision::PConfusion() + 2. * M_PI);
++        const gp_Pnt2d pN = aPCF[s]->Value(uk);
++        if (pN.Distance(aOldPC->Value(t)) > 1.e-2)
++        {
++          return false;
++        }
++      }
++    }
++  }
++  // An open piece's ends where its common points are, within their
++  // tolerances (mitcad#4679): an end the walk made elsewhere (where a
++  // contact runs onto another face, beside a piece left walked) stays the
++  // walk's, and so does the piece.
++  if (!isClosed)
++  {
++    for (int s = 0; s < 2; s++)
++    {
++      for (const bool isFirst : {true, false})
++      {
++        const ChFiDS_CommonPoint& CP = SD->Vertex(isFirst, s + 1);
++        if (CP.Point().Distance(aC3[s]->Value(isFirst ? u0[s] : u1[s]))
++            > std::max(CP.Tolerance(), Precision::Confusion()))
++        {
++          return false;
++        }
++      }
++    }
+   }
+   // The orientation: the face's normal against the blend's as the walked
+   // surface's, so reversed where the torus's normal is the other way.
+@@ -30630,6 +30889,137 @@ static void ChFi3d_WalkedTorusAboutAxis(TopOpeBRepDS_DataStructure&       DStr,
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_RevolutionAxisOf
++// purpose  : The axis of a face's surface where it is a cylinder, a cone or
++//            a torus (isPlane false), or a plane's normal (isPlane true,
++//            through the plane's origin: any parallel line is an axis the
++//            plane is perpendicular to).
++//=======================================================================
++
++static bool ChFi3d_RevolutionAxisOf(const BRepAdaptor_Surface& S, gp_Ax1& Axis, bool& isPlane)
++{
++  isPlane = false;
++  switch (S.GetType())
++  {
++    case GeomAbs_Cylinder:
++      Axis = S.Cylinder().Axis();
++      return true;
++    case GeomAbs_Cone:
++      Axis = S.Cone().Axis();
++      return true;
++    case GeomAbs_Torus:
++      Axis = S.Torus().Axis();
++      return true;
++    case GeomAbs_Plane:
++      Axis    = S.Plane().Axis();
++      isPlane = true;
++      return true;
++    default:
++      return false;
++  }
++}
++
++//=======================================================================
++// function : ChFi3d_WalkedOpenPiecesOnTori
++// purpose  : The walked pieces of an open constant rounding (a stripe with
++//            ends) between a torus and a surface about the torus's axis (a
++//            cylinder, a cone or a torus sharing it, or a plane
++//            perpendicular to it): where the piece's contacts lie on circles about
++//            that axis and its surface on the torus of the radius about the
++//            circle of the ball's centres, the piece is that torus
++//            (ChFi3d_WalkedPieceOnTorus). A tangent chain of several edges
++//            is walked as one stripe even where an edge between such faces
++//            alone would be analytic, and its pieces are then stored as
++//            approximations (mitcad#4679). The torus is a surface of its
++//            own in DStr: the history (EVIMap, the surfaces each edge and
++//            vertex generated) is moved from the walked surface to it.
++//=======================================================================
++
++static void ChFi3d_WalkedOpenPiecesOnTori(
++  TopOpeBRepDS_DataStructure&                                                         DStr,
++  const occ::handle<ChFiDS_Stripe>&                                                   Stripe,
++  NCollection_DataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>& EVIMap,
++  const double                                                                        Tol)
++{
++  const occ::handle<ChFiDS_FilSpine> fsp = occ::down_cast<ChFiDS_FilSpine>(Stripe->Spine());
++  if (fsp.IsNull() || !fsp->IsConstant() || fsp->IsPeriodic() || Stripe->SetOfSurfData().IsNull()
++      || Stripe->SetOfSurfData()->IsEmpty() || !(fsp->Radius() > Precision::Confusion()))
++  {
++    return;
++  }
++  const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeq = Stripe->SetOfSurfData()->Sequence();
++  // The surfaces more than one piece has.
++  NCollection_Map<int> aSeen, aShared;
++  for (int i = 1; i <= aSeq.Length(); i++)
++  {
++    if (!aSeq.Value(i).IsNull() && !aSeen.Add(aSeq.Value(i)->Surf()))
++    {
++      aShared.Add(aSeq.Value(i)->Surf());
++    }
++  }
++  for (int i = 1; i <= aSeq.Length(); i++)
++  {
++    const occ::handle<ChFiDS_SurfData>& SD = aSeq.Value(i);
++    if (SD.IsNull() || SD->Index(1) <= 0 || SD->Index(2) <= 0 || DStr.Shape(SD->Index(1)).ShapeType() != TopAbs_FACE
++        || DStr.Shape(SD->Index(2)).ShapeType() != TopAbs_FACE)
++    {
++      continue;
++    }
++    const BRepAdaptor_Surface S1(TopoDS::Face(DStr.Shape(SD->Index(1))), false);
++    const BRepAdaptor_Surface S2(TopoDS::Face(DStr.Shape(SD->Index(2))), false);
++    gp_Ax1                    A1, A2;
++    bool                      isPlane1 = false, isPlane2 = false;
++    // (One face a torus. A piece between a plane, a cylinder and a cone alone
++    // is walked where the stripe is built over something in its way, a cap
++    // poking through the blend or a slot's mouth, whose construction goes on
++    // from the walked surface; the pieces next to a torus are those a chain
++    // with a rim rounded about its axis leaves walked.)
++    if ((S1.GetType() != GeomAbs_Torus && S2.GetType() != GeomAbs_Torus)
++        || !ChFi3d_RevolutionAxisOf(S1, A1, isPlane1) || !ChFi3d_RevolutionAxisOf(S2, A2, isPlane2))
++    {
++      continue;
++    }
++    gp_Ax1 anAxis = isPlane1 ? A2 : A1;
++    if (isPlane1 || isPlane2)
++    {
++      // (The plane perpendicular to the other's axis.)
++      if (!A1.IsParallel(A2, Precision::Angular()))
++      {
++        continue;
++      }
++    }
++    else if (!A1.IsCoaxial(A2, Precision::Angular(), Tol) && !A1.IsCoaxial(A2.Reversed(), Precision::Angular(), Tol))
++    {
++      continue;
++    }
++    // (Not a piece whose surface another piece shares: the two are one face
++    // across a seam or an end, made so on the walked surface.)
++    if (aShared.Contains(SD->Surf()))
++    {
++      continue;
++    }
++    const int aWalked = SD->Surf();
++    if (ChFi3d_WalkedPieceOnTorus(DStr, SD, anAxis, fsp->Radius(), false, Tol) && SD->Surf() != aWalked)
++    {
++      // (Generated() finds the piece's face by its surface's index: without
++      // this the edges along the piece generated nothing.)
++      for (NCollection_DataMap<TopoDS_Shape, NCollection_List<int>, TopTools_ShapeMapHasher>::Iterator it(EVIMap);
++           it.More();
++           it.Next())
++      {
++        for (NCollection_List<int>::Iterator jt(it.ChangeValue()); jt.More(); jt.Next())
++        {
++          if (jt.Value() == aWalked)
++          {
++            jt.ChangeValue() = SD->Surf();
++          }
++        }
++      }
++    }
++  }
++}
++
+ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const bool Simul)
+ {
+   TopOpeBRepDS_DataStructure& DStr = myDS->ChangeDS();
+@@ -31028,6 +31418,9 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
+     // A closed rounding round a circle walked on a torus about its axis: that
+     // torus, before the stripe's closing section is made on it (mitcad#4174).
+     ChFi3d_WalkedTorusAboutAxis(DStr, Stripe, 1.e-3);
++    // An open one's pieces between surfaces of revolution about one axis
++    // walked on a torus about it: that torus (mitcad#4679).
++    ChFi3d_WalkedOpenPiecesOnTori(DStr, Stripe, myEVIMap, 1.e-3);
+     ChFi3d_MakeExtremities(Stripe, DStr, myEFMap, tolapp3d, tol2d);
+     // Roundings walked over slight concave creases: cut by the face beyond
+     // the crease instead, the stripe split there (RoundingOverSlightCreases).

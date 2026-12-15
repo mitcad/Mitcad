@@ -1,0 +1,18 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The design of tools/ui-scripts/move-free-pivot.mitcad-ui (mitcad#4926): Body1 (F2.b0), 20 x 20 x 20 from (30, 10, 0), its middle (40, 20, 10), off the origin; Point1 (F3) at its corner (50, 10, 0); Component1:1 (O1) placed 100 mm along X, its 10 x 10 x 10 block 10 mm along X from the component's origin (in the design x 110..120, its middle (115, 5, 5))."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F1","corner":[30,10],"width":20,"height":20},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F1","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent":{"type":"distance","distance":20},"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"construction_point",
+    "definition":{"type":"coordinates","frame":"origin","x":50,"y":10,"z":0}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F4","corner":[10,0],"width":10,"height":10},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F4","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent":{"type":"distance","distance":10},"operation":"new_component"}},
+  {"cmd":"set_occurrence_transform","occurrence":"Component1:1","transform":{"translation":[100,0,0]}},
+  {"cmd":"activate_component","component":"Root"},
+  {"expect":{"feature":"Extrude1","status":"ok"}},
+  {"expect":{"feature":"Point1","status":"ok"}}
+]

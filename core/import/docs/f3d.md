@@ -130,6 +130,16 @@ memory cannot be caught: a fillet with a strip 1e-4 wide did, hence the
   planes at tangency weights 1 and 2), and is held to the plain
   tolerance; a constant one with its decoded tangency weight counts its
   inputs as read. MitCad's quintic removed 19 % less than the file there.
+- A tangent (G1) fillet set of a constant radius or chord length whose
+  decoded tangency weight is not 1 comes with that `tangency_weight`
+  (mitcad#4862): the stored blends of such a set are not rolling balls but
+  the conic through the rolling ball's contact points, tangent to both
+  faces, whose middle weight is the weight times the circular arc's in
+  every section across the edge (a design's three blends of weight 2: each
+  section a degree-raised conic to 1e-5, its middle weight 2 sin(phi / 2)
+  within a few per cent, phi the angle the faces' tangents meet at). The
+  set's curvature byte is 0 there; the weight alone tells it. Held to the
+  plain tolerance; its inputs count as read with the weight decoded.
 - A chamfer's blend corner cuts the bevels across twice their largest
   distance from the vertex; where those cuts end in one plane, the plane
   closes the corner and cuts the faces between the bevels too, as the
@@ -509,7 +519,7 @@ distance to a face above (`import-replay/src/face_dimensions.rs`): a
 sketch's plane, or, for a construction plane, to the plane's guide line on
 the sketch's plane: a linked Intersect of the plane (`{"datum": "yz"}` or
 `{"datum": "F5"}`, as [construction planes as sketch
-references](../../model-api/src/commands.md#construction-planes-axes-and-points-as-sketch-references-mitcad3238) make it), which follows the
+references](../../model-api/src/commands-3.md#construction-planes-axes-and-points-as-sketch-references-mitcad3238) make it), which follows the
 plane when it moves. The line's distance to a face may also be to a
 construction plane now.
 

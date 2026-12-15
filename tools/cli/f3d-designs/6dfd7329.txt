@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MIT
+# A stepped post with four pockets cut down to a floor, leaving a cross rib
+# whose arms are 5 wide, its concave corners at the centre rounded (20
+# items, mitcad#4586, mitcad#4650 and mitcad#4702, link 27 of the
+# fillet-chamfer chain). Fillet6 (#17) rounds the rib's walls along its
+# outer surface with half the arm's width in four chains, each up one arm,
+# round a centre corner and down the next: the two chains of an arm meet on
+# one line along its middle (a full round of the arm over its end,
+# roundings, step, side and top) and part at the centre (port patch 4650);
+# the arm's corners rounded smaller than the ball, at 45 and 80 degrees,
+# are closed by the vertex blends the file has (port patch 4702), and each
+# piece of the round is one face as in the file. Extrude5's (#9) profile is
+# inferred. The final body has the file's 100 faces.
+# Final body against the stored one (mitcad#4794): before mitcad#4702, 116
+# faces against 100, up to 0.037 mm off, Fillet6 (#17) taken at 2.8e-4 by
+# volume (mitcad#4830) and cylindrical faces in pieces after #18
+# (mitcad#4831: the round's halves, now joined); now
+# the file's 100 faces within the geometric tolerance (corners up to
+# 0.0056 mm off), so the row needs no face difference or surface deviation.
+# Fillet6's first definition matches within 1.9e-5, its faces on its state;
+# evaluated on a worker, its faces were measured without it in the document
+# and the import waited 60 s on a second definition before taking it (the
+# design 75-120 s in the check). Now it goes into the document for its
+# faces and is taken at once (mitcad#4959): the time limit is about ten
+# times the design's time.
+parametric: #0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11,#12,#13,#14,#15,#16,#17,#18,#19
+inferred: #9
+time limit: 100
+volume tolerance: 1e-4
+replay matches: yes

@@ -101,7 +101,8 @@ impl SketchPlacement {
         &self,
         value: &mut dyn FnMut(ParamId) -> Result<f64, String>,
     ) -> Result<Placed, String> {
-        let mut number = |what: &str, id: Option<ParamId>| -> Result<f64, String> {
+        // Each value refused in a whole message of its own (mitcad#4798).
+        let mut number = |id: Option<ParamId>, refusal: fn(f64) -> String| -> Result<f64, String> {
             let Some(id) = id else {
                 return Ok(0.0);
             };
@@ -109,16 +110,22 @@ impl SketchPlacement {
             if v.is_finite() {
                 Ok(v)
             } else {
-                Err(format!(
-                    "the sketch's {what} on its plane must be a finite number, got {v}"
-                ))
+                Err(refusal(v))
             }
         };
         Ok(Placed {
-            offset: number("offset", self.offset)?,
-            x: number("move along x", self.x)?,
-            y: number("move along y", self.y)?,
-            angle: number("rotation", self.angle)?,
+            offset: number(self.offset, |v| {
+                format!("the sketch's offset on its plane must be a finite number, got {v}")
+            })?,
+            x: number(self.x, |v| {
+                format!("the sketch's move along x on its plane must be a finite number, got {v}")
+            })?,
+            y: number(self.y, |v| {
+                format!("the sketch's move along y on its plane must be a finite number, got {v}")
+            })?,
+            angle: number(self.angle, |v| {
+                format!("the sketch's rotation on its plane must be a finite number, got {v}")
+            })?,
             flip: self.flip,
         })
     }

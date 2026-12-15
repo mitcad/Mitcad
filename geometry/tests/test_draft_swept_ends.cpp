@@ -31,6 +31,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -58,6 +59,7 @@
 #include "mitcad/geometry/query.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/tool.hpp"
+#include "mitcad/geometry/user_error.hpp"
 #include "bundled_test.hpp"
 
 namespace test {
@@ -242,15 +244,16 @@ double moment(const Shape& shape, int face) {
 
 // Drafts the ends at x = 16 (`right`) and x = -16 (`left`) of `shape` by
 // `degrees` about the XY plane, with `flip` reversing the pull, and checks
-// the result. `out`: the ends lean out of the body.
-void drafted_ends(const char* what, const ShapePtr& shape, bool right, bool left, double degrees, bool flip,
-                  bool out) {
+// the result. `out`: the ends lean out of the body. The volume change (0
+// where the draft failed).
+double drafted_ends(const char* what, const ShapePtr& shape, bool right, bool left, double degrees, bool flip,
+                    bool out) {
   std::printf("  %s\n", what);
   const int right_face = end_face(*shape, 16.0);
   const int left_face = end_face(*shape, -16.0);
   CHECK(right_face >= 0 && left_face >= 0);
   if (right_face < 0 || left_face < 0) {
-    return;
+    return 0.0;
   }
   DraftSpec spec;
   double wedges = 0.0;
@@ -272,7 +275,7 @@ void drafted_ends(const char* what, const ShapePtr& shape, bool right, bool left
   } catch (const std::exception& error) {
     std::printf("    the draft failed: %s\n", error.what());
     CHECK(false);
-    return;
+    return 0.0;
   }
   CHECK(valid(*drafted));
   CHECK(solid_count(*drafted) == 1);
@@ -298,10 +301,22 @@ void drafted_ends(const char* what, const ShapePtr& shape, bool right, bool left
   } else {
     CHECK(-change > 0.999 * wedges && -change < 1.3 * wedges);
   }
+  return change;
 }
 
 // Each end alone and both, leaning in and out, by the angle's sign and by
-// Flip Pull Direction.
+// Flip Pull Direction. The body is symmetric about x = 0: the two ends
+// alone change its volume alike, and both by the sum of the two
+// (mitcad#4642). OCCT's own integration (BRepGProp, the OCCT lab's vprops)
+// put the arc top's two ends leaning out 148 mm3 apart (70 906.4 and
+// 70 758.2): the two results mirrored cut each other to nothing, every face
+// but the drafted sphere measures the same, and that face's exact area
+// (the sphere of radius 32 where y >= 0, z >= 0 and
+// -16 <= x <= 16 + z tan 15) is 1814.994 mm2, as the left end's measures,
+// while OCCT measured 1828.63 on the right end's; R / 3 times the 13.64
+// mm2 is the 148 mm3. The drafted geometry is right (its edges' curves on
+// the sphere within 3e-8 mm of the edges); the volumes here are MitCad's
+// own integration (analysis/src/face_integral.cpp).
 void ends_drafted(bool spline_top) {
   const ShapePtr shape = body(spline_top);
   CHECK(valid(*shape));
@@ -318,19 +333,171 @@ void ends_drafted(bool spline_top) {
   CHECK(spline_top ? round == 0 : round >= 1);
   // A positive angle about the plane's normal leans the end in towards the
   // pull (narrower higher up); the flip or a negative angle leans it out.
-  drafted_ends("right end in", shape, true, false, 15.0, false, false);
-  drafted_ends("right end out", shape, true, false, -15.0, false, true);
-  drafted_ends("left end in", shape, false, true, 15.0, false, false);
-  drafted_ends("left end out", shape, false, true, -15.0, false, true);
-  drafted_ends("both ends in", shape, true, true, 15.0, false, false);
-  drafted_ends("both ends out", shape, true, true, -15.0, false, true);
-  drafted_ends("both ends out by the flip", shape, true, true, 15.0, true, true);
-  drafted_ends("both ends in by the flip", shape, true, true, -15.0, true, false);
+  const double right_in = drafted_ends("right end in", shape, true, false, 15.0, false, false);
+  const double right_out = drafted_ends("right end out", shape, true, false, -15.0, false, true);
+  const double left_in = drafted_ends("left end in", shape, false, true, 15.0, false, false);
+  const double left_out = drafted_ends("left end out", shape, false, true, -15.0, false, true);
+  const double both_in = drafted_ends("both ends in", shape, true, true, 15.0, false, false);
+  const double both_out = drafted_ends("both ends out", shape, true, true, -15.0, false, true);
+  const double flipped_out = drafted_ends("both ends out by the flip", shape, true, true, 15.0, true, true);
+  const double flipped_in = drafted_ends("both ends in by the flip", shape, true, true, -15.0, true, false);
+  // Within a millionth of the body's volume (66 242.6 mm3 with the arc).
+  const double close = 1e-6 * volume_of(*shape);
+  std::printf("  the ends alone apart: in %.6f, out %.6f\n", right_in - left_in, right_out - left_out);
+  CHECK(std::abs(right_in - left_in) < close);
+  CHECK(std::abs(right_out - left_out) < close);
+  CHECK(std::abs(both_in - (right_in + left_in)) < close);
+  CHECK(std::abs(both_out - (right_out + left_out)) < close);
+  CHECK(std::abs(flipped_out - both_out) < close);
+  CHECK(std::abs(flipped_in - both_in) < close);
 }
 
 void test_arc_topped_ends_drafted() { ends_drafted(false); }
 
 void test_spline_topped_ends_drafted() { ends_drafted(true); }
+
+// mitcad#4642: the loaf's profile with its top the arc as a rational
+// quadratic B-spline (exactly the arc: the sweep turns it into a surface of
+// revolution, not a sphere), swept along the path's first arc alone (radius
+// 32 from (0, 32, 0) up to (0, 0, 32)) and joined to the slab. Where the
+// sweep ends, its end face in the plane y = 0 stands 4 high at x = +-16,
+// between the slab's top (z = 23.71) and the top (z = 27.71), which runs on
+// past x = 16 falling at 30 degrees. Split at z = 10, the end x = 16 of the
+// upper half leaning out by 30 degrees or more about z = 10 would have to
+// make that face vanish (at the slab's top it leans out 13.71 tan a, the top
+// continued meets the slab's top 6.93 out): the kernel cannot recompute the
+// edge there, in the OCCT lab from 30 to 45 degrees; the lower half drafts
+// at 40 degrees out and 15 in.
+ShapePtr first_arc_body() {
+  const gp_Pnt2d right(16.0, kHigh);
+  const gp_Pnt2d left(-16.0, kHigh);
+  Segment top;
+  top.name = "c1";
+  top.kind = SegmentKind::BSpline;
+  top.degree = 2;
+  // The tangents at the arc's ends (60 and 120 degrees) meet on the Y axis
+  // at 32 / cos 30; the middle weight is cos 30.
+  top.poles = {right, gp_Pnt2d(0.0, kRadius / std::cos(kPi / 6.0)), left};
+  top.weights = {1.0, std::cos(kPi / 6.0), 1.0};
+  top.knots = {0.0, 1.0};
+  top.multiplicities = {3, 3};
+  top.start = right;
+  top.end = left;
+  Region region;
+  region.name = "r1";
+  region.loops.push_back(Loop{{top, line("c2", left, gp_Pnt2d(-16.0, kLow)),
+                               line("c3", gp_Pnt2d(-16.0, kLow), gp_Pnt2d(16.0, kLow)),
+                               line("c4", gp_Pnt2d(16.0, kLow), right)}});
+  SweepSpec sweep_spec;
+  sweep_spec.feature = "F3";
+  sweep_spec.regions = {region};
+  sweep_spec.path = {{"c5", path_arc(0.0, 0.0, kRadius, 0.0, kPi / 2.0)}};
+  const ShapePtr swept = sweep(sweep_spec);
+  ExtrudeSpec extrude_spec;
+  extrude_spec.feature = "F5";
+  extrude_spec.frame.origin = gp_Pnt(0.0, 0.0, 0.0);
+  extrude_spec.frame.x_axis = gp_Dir(0.0, 1.0, 0.0);
+  extrude_spec.frame.y_axis = gp_Dir(0.0, 0.0, 1.0);
+  extrude_spec.direction = gp_Dir(1.0, 0.0, 0.0);
+  extrude_spec.regions = {slab_outline()};
+  extrude_spec.start = -16.0;
+  extrude_spec.end = 16.0;
+  const ShapePtr slab = extrude(extrude_spec);
+  const BooleanResult joined = boolean(BooleanOp::Join, {swept.get()}, *slab);
+  CHECK(joined.pieces.size() == 1);
+  return joined.pieces.front().shape;
+}
+
+// The name of the face an error's places mark, or empty.
+std::string placed_face(const std::string& error) {
+  const std::string mark = "{\"kind\":\"face\",\"name\":\"";
+  const std::size_t at = error.find(mark);
+  if (at == std::string::npos) {
+    return std::string();
+  }
+  const std::size_t from = at + mark.size();
+  const std::size_t to = error.find('"', from);
+  return to == std::string::npos ? std::string() : error.substr(from, to - from);
+}
+
+// Two Sides and Symmetric about z = 10 where the upper half's end cannot be
+// drafted: refused in words, as One Side refuses it, the swept top marked
+// (a face of the body drafted, by its own name, not a piece's); and where
+// both halves can be drafted, the draft is made.
+void test_two_sided_refused_beside_swept_top() {
+  const ShapePtr shape = first_arc_body();
+  CHECK(valid(*shape));
+  CHECK(solid_count(*shape) == 1);
+  const int right_face = end_face(*shape, 16.0);
+  CHECK(right_face >= 0);
+  if (right_face < 0) {
+    return;
+  }
+  // The swept top is a surface of revolution: a free-form face for the
+  // refusal (faceops.cpp, past_free_form_end).
+  int revolved = 0;
+  for (int i = 0; i < shape->face_count(); ++i) {
+    revolved += BRepAdaptor_Surface(shape->face(i)).GetType() == GeomAbs_SurfaceOfRevolution ? 1 : 0;
+  }
+  CHECK(revolved >= 1);
+  DraftSpec spec;
+  spec.faces = {shape->face_names(right_face).front()};
+  spec.plane = Tool::of_plane(gp_Pln(gp_Pnt(0.0, 0.0, 10.0), gp_Dir(0.0, 0.0, 1.0)));
+  spec.tangent_chain = true;
+  const double degree = kPi / 180.0;
+  struct Case {
+    const char* name;
+    double angle;
+    double angle2;
+  };
+  // A negative angle leans the end out (wider away from the plane).
+  const Case refused[] = {{"two sides, 40 degrees out above and 15 in below", -40.0, 15.0},
+                          {"symmetric, 40 degrees out", -40.0, -40.0}};
+  for (const Case& c : refused) {
+    std::printf("  %s\n", c.name);
+    spec.angle = c.angle * degree;
+    spec.angle2 = c.angle2 * degree;
+    bool said = false;
+    try {
+      draft("F9", *shape, spec);
+      std::printf("    built, not refused\n");
+    } catch (const std::runtime_error& error) {
+      const std::string message = error_message(error.what());
+      std::printf("    refused: %s\n", message.c_str());
+      said = message.find("leans out past the end of this curved face") != std::string::npos;
+      CHECK(message.find("F3") == std::string::npos && message.find("F5") == std::string::npos &&
+            message.find("F9") == std::string::npos);
+      // The swept top, by a name the body drafted has.
+      const std::string marked = placed_face(error.what());
+      const std::vector<int> found = marked.empty() ? std::vector<int>() : shape->find_faces(marked);
+      CHECK(found.size() == 1);
+      if (found.size() == 1) {
+        CHECK(BRepAdaptor_Surface(shape->face(found.front())).GetType() == GeomAbs_SurfaceOfRevolution);
+      }
+    } catch (const std::exception& error) {
+      std::printf("    failed otherwise: %s\n", error.what());
+    }
+    CHECK(said);
+  }
+  // 15 degrees out above and in below, and symmetric 15 out: both halves
+  // drafted, one valid solid of the same faces' names.
+  const Case made[] = {{"two sides, 15 degrees out above and in below", -15.0, 15.0},
+                       {"symmetric, 15 degrees out", -15.0, -15.0}};
+  for (const Case& c : made) {
+    std::printf("  %s\n", c.name);
+    spec.angle = c.angle * degree;
+    spec.angle2 = c.angle2 * degree;
+    try {
+      const ShapePtr drafted = draft("F9", *shape, spec);
+      CHECK(valid(*drafted));
+      CHECK(solid_count(*drafted) == 1);
+      CHECK(!drafted->find_faces(spec.faces.front()).empty());
+    } catch (const std::exception& error) {
+      std::printf("    the draft failed: %s\n", error.what());
+      CHECK(false);
+    }
+  }
+}
 
 } // namespace
 } // namespace test
@@ -338,6 +505,7 @@ void test_spline_topped_ends_drafted() { ends_drafted(true); }
 MITCAD_BUNDLED_TEST(draft_swept_ends) {
   test::guarded("ends of the arc-topped sweep drafted", test::test_arc_topped_ends_drafted);
   test::guarded("ends of the spline-topped sweep drafted", test::test_spline_topped_ends_drafted);
+  test::guarded("two-sided drafts refused beside a swept top", test::test_two_sided_refused_beside_swept_top);
   if (test::failures == 0) {
     std::puts("test_draft_swept_ends: all checks passed");
   }

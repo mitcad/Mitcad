@@ -12,19 +12,27 @@
 #include <utility>
 #include <vector>
 
+#include <QFontMetricsF>
 #include <QHash>
 #include <QJsonArray>
+#include <QLineF>
 #include <QObject>
 #include <QPointer>
+#include <QPolygonF>
+#include <QRectF>
 #include <QtLogging>
 
+#include "../OcctViewer.hpp"
 #include "../framework/UserText.hpp"
+#include "FieldClearance.hpp"
+#include "MiddlePick.hpp"
 #include "SketchConflict.hpp"
 #include "SketchController.hpp"
 #include "SketchLengthText.hpp"
 #include "SketchOverlay.hpp"
 #include "SketchPreferences.hpp"
 #include "SketchTool.hpp"
+#include "SymbolFilter.hpp"
 #include "ToolSupport.hpp"
 #include "TrimPiece.hpp"
 
@@ -577,6 +585,9 @@ public:
   // A Fit Point Spline's tangent handle (mitcad#3619): its length, or its
   // angle with a line, a sketch axis or another handle.
   bool picksHandles() const override { return true; }
+  // A Control Point Spline's control polygon segment (mitcad#4706): its
+  // length, or its angle with a line, a sketch axis or another segment.
+  bool picksSegments() const override { return true; }
 
   void start() override {
     reset();
@@ -643,6 +654,7 @@ public:
       hover.clear();
     }
     m_c.setHover(hover);
+    logValuePlace();
   }
 
   void press(const Snap& snap) override {
@@ -671,7 +683,14 @@ public:
       const CurveData* c = model.curve(id);
       return c != nullptr && c->isCircular();
     };
-    const QString under = entityAt(snap.screen);
+    // At an arc's middle, where a click may take its midpoint
+    // (mitcad#4587), the menu is still the arc's.
+    const QString picked = entityAt(snap.screen);
+    const QString under = model.isMidpoint(picked) ? model.midpointCurve(picked) : picked;
+    // Midpoint (mitcad#4587): at a line's or an arc's middle where a click
+    // picks the curve, its midpoint instead.
+    const QString midpoint = midpointAt(snap.screen);
+    const bool offersMidpoint = !midpoint.isEmpty() && picked != midpoint && takesMidpoint(midpoint);
     QString target;
     bool picks = false;
     if (isRound(under) && m_picks.contains(under)) {
@@ -687,10 +706,21 @@ public:
         }
       }
     }
-    if (target.isEmpty() && m_state == State::Pick) {
+    if (target.isEmpty() && !offersMidpoint && m_state == State::Pick) {
       return {};
     }
     std::vector<ToolMenuEntry> entries;
+    if (offersMidpoint) {
+      ToolMenuEntry entry;
+      entry.text = QObject::tr("Midpoint");
+      entry.run = [this, midpoint] {
+        qDebug().noquote() << QStringLiteral("Sketch Dimension: %1 by its midpoint")
+                                  .arg(view().midpointCurve(midpoint));
+        takePick(midpoint);
+        logPreview();
+      };
+      entries.push_back(entry);
+    }
     if (!target.isEmpty()) {
       const Side current = m_tangent.value(target, Side::Center);
       for (const Side side : {Side::Center, Side::Near, Side::Far}) {
@@ -699,19 +729,28 @@ public:
                      : side == Side::Far ? QObject::tr("Tangent Far")
                                          : QObject::tr("Center");
         entry.checked = !picks && side == current;
+        entry.separatorBefore = side == Side::Center && offersMidpoint;
         entry.run = [this, target, side, picks] { choose(target, side, picks); };
         entries.push_back(entry);
       }
     }
     // One circle or arc picked by itself: Radius or Diameter for this
-    // placement only, driving or driven (mitcad#3213).
-    if (const auto size = sizeOfPick()) {
-      for (const bool diameter : {false, true}) {
+    // placement only, driving or driven (mitcad#3213); an arc also its Arc
+    // Length or its Arc Angle, the sweep (mitcad#4709).
+    if (const auto chosen = measureOfPick()) {
+      for (const ArcMeasure kind : {ArcMeasure::Radius, ArcMeasure::Diameter, ArcMeasure::Length, ArcMeasure::Angle}) {
+        const bool alongArc = kind == ArcMeasure::Length || kind == ArcMeasure::Angle;
+        if (alongArc && !pickIsArc()) {
+          continue;
+        }
         ToolMenuEntry entry;
-        entry.text = diameter ? QObject::tr("Diameter") : QObject::tr("Radius");
-        entry.checked = diameter == *size;
-        entry.separatorBefore = !diameter && !entries.empty();
-        entry.run = [this, diameter] { setDiameter(diameter); };
+        entry.text = kind == ArcMeasure::Diameter ? QObject::tr("Diameter")
+                     : kind == ArcMeasure::Length ? QObject::tr("Arc Length")
+                     : kind == ArcMeasure::Angle  ? QObject::tr("Arc Angle")
+                                                  : QObject::tr("Radius");
+        entry.checked = kind == *chosen;
+        entry.separatorBefore = kind == ArcMeasure::Radius && !entries.empty();
+        entry.run = [this, kind] { setMeasure(kind); };
         entries.push_back(entry);
       }
     }
@@ -750,7 +789,17 @@ public:
   void paint(ToolPreview& preview) const override {
     if (m_state == State::Place || m_state == State::Edit) {
       if (auto d = decide()) {
-        d->text = m_state == State::Edit ? m_placed : m_cursor;
+        if (m_state == State::Edit) {
+          d->text = m_placed;
+        } else {
+          // Off a second pick under its box (mitcad#4689), joined to the
+          // pointer by a leader.
+          const ValuePlace value = valuePlace();
+          d->text = value.at;
+          if (value.moved) {
+            preview.dimensionLeaderTo = m_cursor;
+          }
+        }
         preview.dimension = *d;
         preview.model = &view();
       }
@@ -771,7 +820,9 @@ private:
         return;
       }
       m_picks = {entity};
-      m_state = isPoint(view(), entity) ? State::Pick2 : State::Place;
+      // A line's or an arc's midpoint is a point to measure from
+      // (mitcad#4587).
+      m_state = isPosition(view(), entity) ? State::Pick2 : State::Place;
       if (m_state == State::Place && !decide()) {
         // A spline: nothing to measure alone.
         m_state = State::Pick2;
@@ -792,7 +843,11 @@ private:
     case State::Place:
       if (secondPick(entity)) {
         m_picks << entity;
-        if (!decide()) {
+        if (const auto both = decide()) {
+          // For UI tests (mitcad#4792): the entity under the pointer taken
+          // as the second pick, and what the two make.
+          qDebug().noquote() << QStringLiteral("Sketch Dimension second pick %1: %2").arg(entity, kindOf(both->json));
+        } else {
           m_picks.removeLast();
         }
         break;
@@ -860,8 +915,63 @@ private:
   // editor's R/Ø switch); the next one starts from the preference again.
   void setDiameter(bool diameter) {
     m_diameter = diameter;
+    m_alongArc.reset();
     qDebug().noquote() << QStringLiteral("Sketch Dimension: %1")
                               .arg(diameter ? QStringLiteral("diameter") : QStringLiteral("radius"));
+    logPreview();
+  }
+
+  // What one circle or arc picked by itself measures, chosen in the menu
+  // for this placement only (mitcad#3213, mitcad#4709).
+  enum class ArcMeasure { Radius, Diameter, Length, Angle };
+
+  // The measure of the dimension being placed of one circle or arc picked
+  // by itself; nothing while the picks make another kind.
+  std::optional<ArcMeasure> measureOfPick() const {
+    if (m_state != State::Place && m_state != State::Edit) {
+      return std::nullopt;
+    }
+    if (m_picks.size() != 1) {
+      return std::nullopt;
+    }
+    const auto d = decide();
+    if (!d) {
+      return std::nullopt;
+    }
+    if (d->type == QStringLiteral("radius")) {
+      return ArcMeasure::Radius;
+    }
+    if (d->type == QStringLiteral("diameter")) {
+      return ArcMeasure::Diameter;
+    }
+    if (d->type == QStringLiteral("arc_length")) {
+      return ArcMeasure::Length;
+    }
+    if (d->type == QStringLiteral("arc_angle")) {
+      return ArcMeasure::Angle;
+    }
+    return std::nullopt;
+  }
+
+  // Whether the one pick is an arc (not a full circle): it has a length
+  // along its curve and a sweep (mitcad#4709).
+  bool pickIsArc() const {
+    const CurveData* c = m_picks.size() == 1 ? view().curve(m_picks.first()) : nullptr;
+    return c != nullptr && c->isArc();
+  }
+
+  // The menu's choice of what one circle or arc measures: its radius or
+  // diameter, or an arc's length along the curve or its sweep
+  // (mitcad#4709), for this placement only.
+  void setMeasure(ArcMeasure kind) {
+    if (kind == ArcMeasure::Radius || kind == ArcMeasure::Diameter) {
+      setDiameter(kind == ArcMeasure::Diameter);
+      return;
+    }
+    m_alongArc = kind;
+    qDebug().noquote() << QStringLiteral("Sketch Dimension: %1")
+                              .arg(kind == ArcMeasure::Length ? QStringLiteral("arc length")
+                                                              : QStringLiteral("arc angle"));
     logPreview();
   }
 
@@ -876,7 +986,7 @@ private:
       return;
     }
     const QString value = d->type == QStringLiteral("angle") || d->type == QStringLiteral("arc_angle") ||
-                                  d->type == QStringLiteral("handle_angle")
+                                  d->type == QStringLiteral("handle_angle") || d->type == QStringLiteral("segment_angle")
                               ? QString::number(d->measured * 180.0 / kPi, 'f', 2)
                               : QString::number(d->measured / m_c.lengthScale(), 'f', 2);
     qDebug().noquote() << QStringLiteral("Sketch Dimension preview: %1 %2")
@@ -913,7 +1023,65 @@ private:
       return handle;
     }
     m_c.bodyGeometry(true);
-    return m_c.entityAt(screen, PickAll | PickBody | PickAxes);
+    // At the middle of a line or an arc its midpoint (mitcad#4587) where a
+    // click takes it (midpointFirst()), a point there winning; else what
+    // was picked there before.
+    const QString picked = midpointAt(screen);
+    if (!picked.isEmpty() && midpointFirst(picked)) {
+      return picked;
+    }
+    // A control polygon segment where it is nearer than the curve under
+    // the pointer, or lies on its own spline, which nothing here measures
+    // (mitcad#4706); a point stays the pick.
+    return m_c.segmentOr(screen, m_c.entityAt(screen, kPicks), false);
+  }
+
+  // What Sketch Dimension picks besides the midpoints.
+  static constexpr unsigned kPicks = PickAll | PickBody | PickAxes;
+
+  // The midpoint of a line or an arc under the pointer (mitcad#4587), as
+  // close as the snaps take a midpoint; empty where a point there wins or
+  // no curve's middle is near.
+  QString midpointAt(const QPointF& screen) const {
+    const QString picked = m_c.entityAt(screen, kPicks | PickMidpoints);
+    return view().isMidpoint(picked) ? picked : QString();
+  }
+
+  // Whether a click at a line's or an arc's middle picks its midpoint
+  // `midpoint` rather than the curve (mitcad#4587): on a construction curve
+  // (a slot's dashed centre line or centre arc), or after a midpoint was
+  // picked first (a slot's length from one rounded end's tip to the
+  // other's), where the midpoint makes a dimension with what is picked. A
+  // solid curve's middle picks the curve itself (its length, radius or
+  // diameter, as before); the right-click menu's Midpoint picks its
+  // midpoint there.
+  bool midpointFirst(const QString& midpoint) const {
+    const SketchModel& model = view();
+    const CurveData* c = model.curve(model.midpointCurve(midpoint));
+    if (c == nullptr) {
+      return false;
+    }
+    const bool afterMidpoint = !m_picks.isEmpty() && model.isMidpoint(m_picks.first());
+    return (c->construction || afterMidpoint) && takesMidpoint(midpoint);
+  }
+
+  // Whether a click on the midpoint `midpoint` would pick it now: first, or
+  // making a dimension with the first pick (not its own curve's).
+  bool takesMidpoint(const QString& midpoint) const {
+    if (m_picks.contains(midpoint) || m_picks.contains(view().midpointCurve(midpoint))) {
+      return false;
+    }
+    switch (m_state) {
+    case State::Pick:
+      return true;
+    case State::Pick2:
+      return m_picks.size() == 1 && decide({m_picks.first(), midpoint}).has_value();
+    case State::Place:
+      return secondPick(midpoint);
+    case State::Edit:
+      return false;
+    }
+    return false;
   }
 
   // The sketch with the body edges and vertices as the fixed entities they
@@ -978,7 +1146,9 @@ private:
     m_tangent.clear();
     m_driven = false;
     m_diameter.reset();
+    m_alongArc.reset();
     m_circleDefault = circleDimension();
+    m_movedFor.clear();
     m_c.setPicked({});
     m_c.setHover(QString());
     prompt();
@@ -991,8 +1161,8 @@ private:
       // The right-click menu's Driven named (mitcad#2055): it comes after a
       // pick, before the placing click.
       text = QObject::tr("Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or "
-                         "vertex (projected onto the sketch plane), a sketch axis or the origin, or a Fit Point "
-                         "Spline's handle, then right-click for Driven.");
+                         "vertex (projected onto the sketch plane), a sketch axis or the origin, a Fit Point "
+                         "Spline's handle or a control polygon segment, then right-click for Driven.");
       break;
     case State::Pick2:
       text = QObject::tr("Sketch Dimension: pick another point or curve. Right-click: Driven.");
@@ -1026,13 +1196,243 @@ private:
     return kind && decide({m_picks.first(), entity}).has_value();
   }
 
+  // Where the value of the dimension being placed goes (mitcad#4689,
+  // GitHub mitcad/Mitcad#1552): on the pointer, or, while a second pick a
+  // click could make lies under its box there, the box moved off it and
+  // off the pointer, outward along the dimension's offset (valueClearOfPicks,
+  // as the drawing tools' fields keep off their preview, mitcad#4283).
+  // `candidate`: the one under the pointer, else one under the box;
+  // `offset`: how far the box moved, in view pixels.
+  struct ValuePlace {
+    V2 at;
+    bool moved = false;
+    QString candidate;
+    double offset = 0.0;
+  };
+
+  ValuePlace valuePlace() const {
+    ValuePlace result{m_cursor, false, QString(), 0.0};
+    if (m_state != State::Place || m_picks.size() != 1 || !m_c.cursorInView()) {
+      return result;
+    }
+    auto d = decide();
+    if (!d) {
+      return result;
+    }
+    d->text = m_cursor;
+    const SketchModel& model = view();
+    const Projection projection{[this](const V2& p) { return m_c.toScreen(p); }, m_c.pixel(), m_c.faceBend()};
+    const DimensionShape shape = dimensionShape(*d, model, projection, m_c.overlay().dimensionText(*d));
+    const std::optional<V2> offsetDirection = offsetOf(*d, model);
+    if (!shape.valid || !offsetDirection) {
+      return result;
+    }
+    const QPointF pointer = shape.textAt;
+    const QRectF box = SketchOverlay::dimensionTextRect(QFontMetricsF(m_c.overlay().font()), pointer, shape.text);
+    // Far enough for the view's whole pixels to give its direction.
+    QPointF outward = m_c.toScreen(m_cursor + *offsetDirection * (100.0 * m_c.pixel())) - pointer;
+    const double length = std::hypot(outward.x(), outward.y());
+    if (length < 1e-9) {
+      return result;
+    }
+    outward /= length;
+    const double limit = kFieldInkMoveLimit * box.height();
+    // What the box can come to lie over on its way out: the candidates
+    // within it.
+    const double room = kFieldInkPadding + 1.0;
+    const QRectF reach = box.united(box.translated(outward * limit)).adjusted(-room, -room, room, room);
+    const std::optional<V2> reachMiddle = m_c.sketchAtF(reach.center());
+    if (!reachMiddle) {
+      return result;
+    }
+    const double reachRadius = std::hypot(reach.width(), reach.height()) / 2.0 * m_c.pixel();
+    const QString& hover = m_c.hover();
+    PreviewInk candidates;
+    QString under;
+    const auto take = [&](const QString& id, const PreviewInk& ink) {
+      if (!crossesInk(reach, ink) || !secondPick(id)) {
+        return;
+      }
+      candidates.segments.insert(candidates.segments.end(), ink.segments.begin(), ink.segments.end());
+      candidates.points.insert(candidates.points.end(), ink.points.begin(), ink.points.end());
+      if (under.isEmpty() && crossesInk(box.adjusted(-kFieldInkPadding, -kFieldInkPadding, kFieldInkPadding,
+                                                     kFieldInkPadding),
+                                         ink)) {
+        under = id;
+      }
+    };
+    // A point as the small square it is drawn as.
+    const auto square = [this](const V2& at) {
+      const QPointF s = m_c.toScreen(at);
+      return QRectF(s.x() - 4.0, s.y() - 4.0, 8.0, 8.0);
+    };
+    // The second pick under the pointer first (move() sets it as the
+    // hover), whatever it is: an axis or the origin as the place it is
+    // picked at.
+    if (!hover.isEmpty()) {
+      PreviewInk ink;
+      if (const CurveData* c = model.curve(hover); c != nullptr && c->axis.isEmpty() && !model.isAxisOrOrigin(hover)) {
+        const QPolygonF drawn = m_c.screenPath(c->curve.sample(3.0 * m_c.pixel()), c->curve.isClosed());
+        for (int i = 1; i < drawn.size(); ++i) {
+          ink.segments.emplace_back(drawn.at(i - 1), drawn.at(i));
+        }
+      } else if (const auto h = model.handle(hover)) {
+        ink.segments.emplace_back(m_c.toScreen(h->at), m_c.toScreen(h->tip));
+        ink.points.push_back(square(h->tip));
+      } else if (const auto s = model.segment(hover)) {
+        ink.segments.emplace_back(m_c.toScreen(s->from), m_c.toScreen(s->to));
+      } else if (const auto at = model.pointAt(hover); at && !model.isAxisOrOrigin(hover)) {
+        ink.points.push_back(square(*at));
+      } else {
+        ink.points.push_back(square(m_cursor));
+      }
+      take(hover, ink);
+    }
+    // The sketch's points and curves, the body edges and vertices the view
+    // adds (mitcad#256, mitcad#866); the axes and the origin run across the
+    // view, and count only under the pointer (below).
+    for (const PointData& p : model.points) {
+      if (p.id != hover && p.axis.isEmpty() && !model.isAxisOrOrigin(p.id) && dist(p.at, *reachMiddle) <= reachRadius) {
+        PreviewInk ink;
+        ink.points.push_back(square(p.at));
+        take(p.id, ink);
+      }
+    }
+    for (const CurveData& c : model.curves) {
+      if (c.id == hover || !c.axis.isEmpty() || model.isAxisOrOrigin(c.id) ||
+          c.curve.distanceTo(*reachMiddle) > reachRadius) {
+        continue;
+      }
+      PreviewInk ink;
+      const QPolygonF drawn = m_c.screenPath(c.curve.sample(3.0 * m_c.pixel()), c.curve.isClosed());
+      for (int i = 1; i < drawn.size(); ++i) {
+        ink.segments.emplace_back(drawn.at(i - 1), drawn.at(i));
+      }
+      take(c.id, ink);
+    }
+    // A Control Point Spline's control polygon segments (mitcad#4706), of
+    // the splines whose segments a click picks (SketchController::segmentAt).
+    for (const CurveData& c : model.curves) {
+      if (c.reference || projectedEntity(model, c.id)) {
+        continue;
+      }
+      for (const SketchModel::SegmentPick& s : model.segmentsOf(c)) {
+        const QString id = SketchModel::segmentId(s.curve, s.a, s.b);
+        if (id != hover && Curve2::line(s.from, s.to).distanceTo(*reachMiddle) <= reachRadius) {
+          PreviewInk ink;
+          ink.segments.emplace_back(m_c.toScreen(s.from), m_c.toScreen(s.to));
+          take(id, ink);
+        }
+      }
+    }
+    // A Fit Point Spline's tangent handles (mitcad#3619): the line to the
+    // tip, and the tip a click picks.
+    for (const SketchController::HandleTip& tip : m_c.toolHandleTips()) {
+      const QString id = SketchModel::handleId(tip.curve, tip.point, tip.after);
+      if (id != hover) {
+        PreviewInk ink;
+        ink.segments.emplace_back(m_c.toScreen(tip.at), m_c.toScreen(tip.tip));
+        ink.points.push_back(square(tip.tip));
+        take(id, ink);
+      }
+    }
+    const std::optional<QRectF> moved = valueClearOfPicks(box, pointer, outward, candidates, kFieldInkPadding, limit);
+    if (!moved || under.isEmpty()) {
+      return result;
+    }
+    const std::optional<V2> movedAt = m_c.sketchAtF(moved->center());
+    if (!movedAt) {
+      return result;
+    }
+    result.at = *movedAt;
+    result.moved = true;
+    result.candidate = under;
+    result.offset = QLineF(box.center(), moved->center()).length();
+    return result;
+  }
+
+  // The direction, in the sketch, in which the value of a dimension of one
+  // pick moves away from what it measures: square to a line or a handle
+  // on the pointer's side, up or down for a horizontal distance, left or
+  // right for a vertical one, out from a circle's, an arc's or an
+  // ellipse's centre through the pointer. None for any other.
+  std::optional<V2> offsetOf(const DimensionData& d, const SketchModel& model) const {
+    const V2 c = m_cursor;
+    const auto side = [&c](const V2& from, const V2& along) {
+      const V2 n = perp(unit(along));
+      return dot(c - from, n) < 0.0 ? -n : n;
+    };
+    const auto field = [&d](const char* key) { return d.json.value(QLatin1String(key)).toString(); };
+    if (d.type == QStringLiteral("length")) {
+      const CurveData* line = model.curve(field("line"));
+      if (line != nullptr && line->isLine() && dist(line->curve.a, line->curve.b) > 1e-9) {
+        return side(line->curve.a, line->curve.b - line->curve.a);
+      }
+    } else if (d.type == QStringLiteral("horizontal_distance") || d.type == QStringLiteral("vertical_distance")) {
+      const auto a = model.pointAt(field("a"));
+      const auto b = model.pointAt(field("b"));
+      if (a && b) {
+        const V2 middle = (*a + *b) / 2.0;
+        if (d.type == QStringLiteral("horizontal_distance")) {
+          return V2{0.0, c.y < middle.y ? -1.0 : 1.0};
+        }
+        return V2{c.x < middle.x ? -1.0 : 1.0, 0.0};
+      }
+    } else if (d.type == QStringLiteral("handle_length")) {
+      const auto h = model.handle(field("handle"));
+      if (h && dist(h->at, h->tip) > 1e-9) {
+        return side(h->at, h->tip - h->at);
+      }
+    } else if (d.type == QStringLiteral("segment_length")) {
+      // A control polygon segment (mitcad#4706), as a line.
+      const auto s = model.segment(field("segment"));
+      if (s && dist(s->from, s->to) > 1e-9) {
+        return side(s->from, s->to - s->from);
+      }
+    } else {
+      // A circle's or an arc's radius or diameter, an arc's length or sweep
+      // (mitcad#4709), an ellipse's axis.
+      const CurveData* curve = model.curve(field("curve"));
+      if (curve == nullptr) {
+        curve = model.curve(field("arc"));
+      }
+      if (curve == nullptr) {
+        curve = model.curve(field("ellipse"));
+      }
+      if (curve != nullptr && dist(c, curve->curve.center) > 1e-9) {
+        return unit(c - curve->curve.center);
+      }
+    }
+    return std::nullopt;
+  }
+
+  // For UI tests: the value moved off the pointer for a second pick under
+  // its box (mitcad#4689), and back on it, each once.
+  void logValuePlace() {
+    const ValuePlace value = valuePlace();
+    const QString movedFor = value.moved ? value.candidate : QString();
+    if (movedFor == m_movedFor) {
+      return;
+    }
+    if (!movedFor.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Sketch Dimension preview moved off the pointer: %1 (%2 px)")
+                                .arg(movedFor)
+                                .arg(qRound(value.offset));
+    } else {
+      qDebug().noquote() << QStringLiteral("Sketch Dimension preview back on the pointer");
+    }
+    m_movedFor = movedFor;
+  }
+
   // The dimension the picks and the cursor make (without its value); while
   // the value is typed, the place it was put at.
   std::optional<DimensionData> decide() const { return decide(m_picks); }
 
   std::optional<DimensionData> decide(const QStringList& picks) const {
     const SketchModel& model = view();
-    const V2 cursor = m_state == State::Edit ? m_placed : m_cursor;
+    // While the value is typed, the pointer's place when it was placed:
+    // the value itself may lie off it (mitcad#4689).
+    const V2 cursor = m_state == State::Edit ? m_decidedAt : m_cursor;
     DimensionData d;
     const auto set = [&d](const QString& type, std::initializer_list<std::pair<const char*, QString>> fields) {
       d.type = type;
@@ -1087,6 +1487,33 @@ private:
       }
     } else if (handles) {
       return std::nullopt;
+    } else if (std::any_of(picks.begin(), picks.end(),
+                           [&model](const QString& pick) { return model.isSegment(pick); })) {
+      // A Control Point Spline's control polygon segment (mitcad#4706): its
+      // length alone; with a line or a sketch axis, the angle on the line's
+      // side the value is placed on; with another segment, the angle
+      // between their directions.
+      if (picks.size() == 1) {
+        set(QStringLiteral("segment_length"), {{"segment", picks.first()}});
+      } else if (picks.size() == 2) {
+        const bool first = model.isSegment(picks[0]);
+        const QString segment = first ? picks[0] : picks[1];
+        const QString to = first ? picks[1] : picks[0];
+        const auto s = model.segment(segment);
+        std::optional<V2> direction;
+        if (const auto other = model.segment(to)) {
+          direction = other->to - other->from;
+        } else {
+          direction = model.lineDirection(to);
+        }
+        if (!direction || to == segment) {
+          return std::nullopt;
+        }
+        set(QStringLiteral("segment_angle"), {{"segment", segment}, {"to", to}});
+        d.json.insert(QStringLiteral("reverse"), dot(cursor - (s->from + s->to) / 2.0, *direction) < 0.0);
+      } else {
+        return std::nullopt;
+      }
     } else if (picks.size() == 1) {
       const CurveData* c = model.curve(picks.first());
       if (c == nullptr) {
@@ -1109,6 +1536,12 @@ private:
         } else {
           set(QStringLiteral("length"), {{"line", c->id}});
         }
+      } else if (c->isArc() && m_alongArc) {
+        // An arc's length along its curve or its sweep, as the menu chose
+        // (mitcad#4709): the whole stored sweep, also at 180 degrees and
+        // more.
+        set(*m_alongArc == ArcMeasure::Length ? QStringLiteral("arc_length") : QStringLiteral("arc_angle"),
+            {{"arc", c->id}});
       } else if (c->isCircle() || c->isArc()) {
         // As Preferences › Sketch says (Auto: a circle's diameter, an
         // arc's radius), unless the menu or the value editor's R/Ø switch
@@ -1193,9 +1626,11 @@ private:
             d.json.insert(QStringLiteral("side"), QStringLiteral("inside"));
           }
         } else {
-          // A point, or another circle's centre.
+          // A point, or another circle's centre; not a midpoint, which
+          // the model takes only in the distances between points and from
+          // a line (mitcad#4587).
           const auto at = model.pointAt(other);
-          if (!at || other == circle->center) {
+          if (!at || other == circle->center || model.isMidpoint(other)) {
             return std::nullopt;
           }
           set(QStringLiteral("tangent_point_distance"), {{"circle", circle->id}, {"point", other}});
@@ -1247,7 +1682,12 @@ private:
         if (!line->isLine() || !model.pointAt(point)) {
           return std::nullopt;
         }
-        if (line->centerline) {
+        // A line's own midpoint lies on it: nothing to measure; a midpoint
+        // is measured from a centre line as from any line (mitcad#4587).
+        if (model.midpointCurve(point) == line->id) {
+          return std::nullopt;
+        }
+        if (line->centerline && !model.isMidpoint(point)) {
           set(QStringLiteral("linear_diameter"), {{"axis", line->id}, {"entity", point}});
         } else {
           set(QStringLiteral("point_line_distance"), {{"point", point}, {"line", line->id}});
@@ -1279,17 +1719,30 @@ private:
       reset();
       return;
     }
+    // Where the preview showed the value, for the log of where it lands
+    // (mitcad#4792).
+    m_shownValue = m_c.overlay().previewValuePainted();
+    // Where its box was drawn (mitcad#4689): off the pointer while a second
+    // pick lay under it; the pointer still decided the dimension.
+    const ValuePlace drawnAt = valuePlace();
+    m_movedFor.clear();
+    if (drawnAt.moved) {
+      qDebug().noquote() << QStringLiteral("Sketch Dimension value placed off the pointer, where its box was drawn "
+                                           "(%1 px from the pointer)")
+                                .arg(qRound(drawnAt.offset));
+    }
     if (m_driven) {
       // A driven one has no value to type: added where it is placed.
-      add(d->json, m_cursor, QString());
+      add(d->json, drawnAt.at, QString());
       return;
     }
     m_state = State::Edit;
-    m_placed = m_cursor;
+    m_placed = drawnAt.at;
+    m_decidedAt = m_cursor;
     m_c.setHover(QString());
     prompt();
     const bool angle = d->type == QStringLiteral("angle") || d->type == QStringLiteral("arc_angle") ||
-                       d->type == QStringLiteral("handle_angle");
+                       d->type == QStringLiteral("handle_angle") || d->type == QStringLiteral("segment_angle");
     // As the readouts show it (mitcad#3401); taken unchanged, the value
     // measured with every digit.
     const QString value = angle ? angleNumberText(d->measured, m_c.angleStyle()) : m_c.formatLength(d->measured);
@@ -1322,6 +1775,31 @@ private:
         m_c.setEditorExact(shown, exactText(now->measured / m_c.lengthScale()));
         return shown;
       });
+    }
+  }
+
+  // For UI tests (mitcad#4792): where the added dimension `id` (of `kind`)
+  // shows its value, in window pixels (a click there reaches it), and
+  // whether that is where the preview showed it before the placing click.
+  void logPlacedValue(const QString& id, const QString& kind) {
+    const QRectF box = m_c.overlay().dimensionTextRect(id);
+    if (box.isEmpty()) {
+      return;
+    }
+    const QPoint window = m_c.viewer().mapTo(m_c.viewer().window(), QPoint(0, 0));
+    const QPointF placed = box.center();
+    const auto windowText = [&window](const QPointF& at) {
+      return QStringLiteral("%1,%2").arg(qRound(at.x() + window.x())).arg(qRound(at.y() + window.y()));
+    };
+    if (m_shownValue && std::hypot(m_shownValue->x() - placed.x(), m_shownValue->y() - placed.y()) <= 1.5) {
+      qDebug().noquote() << QStringLiteral("Sketch Dimension placed %1 (%2): its value where the preview showed it, at %3")
+                                .arg(id, kind, windowText(placed));
+    } else {
+      qDebug().noquote() << QStringLiteral("Sketch Dimension placed %1 (%2): the preview showed its value %3, placed at %4")
+                                .arg(id, kind,
+                                     m_shownValue ? QStringLiteral("at %1").arg(windowText(*m_shownValue))
+                                                  : QStringLiteral("nowhere"),
+                                     windowText(placed));
     }
   }
 
@@ -1443,11 +1921,13 @@ private:
       kind = type + QStringLiteral(" signed");
     }
     if (chosenDriven) {
-      // As asked in the menu: what it measures, as the view shows it.
+      // As asked in the menu: what it measures, as the view shows it; an
+      // angle and an arc's sweep (mitcad#4709) in degrees.
+      const bool angular = type == QStringLiteral("angle") || type == QStringLiteral("arc_angle") ||
+                           type == QStringLiteral("handle_angle");
+      const double shown = d == nullptr ? 0.0 : angular ? d->measured * 180.0 / kPi : d->measured / m_c.lengthScale();
       qDebug().noquote() << QStringLiteral("Added driven dimension %1 %2 = %3")
-                                .arg(id, kind,
-                                     d != nullptr ? QString::number(d->measured / m_c.lengthScale(), 'f', 2)
-                                                  : QString());
+                                .arg(id, kind, d != nullptr ? QString::number(shown, 'f', 2) : QString());
     } else if (driven && !blocker.isEmpty()) {
       // Not what was asked, and one item blocks it (mitcad#2090): the
       // warning says its kind (one whole message for each, mitcad#3303),
@@ -1480,6 +1960,7 @@ private:
     if (d != nullptr && d->signedOffset) {
       qDebug().noquote() << QStringLiteral("Dimension %1 shows %2").arg(id, m_c.overlay().dimensionText(*d));
     }
+    logPlacedValue(id, kind);
     // For UI tests: the sector an angle measures, as drawn (mitcad#296).
     if (d != nullptr && d->type == QStringLiteral("angle")) {
       if (const auto rays = angleRays(*d, m_c.model())) {
@@ -1508,10 +1989,23 @@ private:
   // placement, in the menu or the value editor (mitcad#3213); none: as
   // Preferences › Sketch says.
   std::optional<bool> m_diameter;
+  // An arc's length or sweep chosen in the menu for this placement
+  // (mitcad#4709), in place of its radius or diameter; none: radial.
+  std::optional<ArcMeasure> m_alongArc;
   // The preference, read as each placement starts.
   CircleDimension m_circleDefault = CircleDimension::Auto;
   V2 m_cursor;
   V2 m_placed;
+  // The pointer's place when the value was placed, which decides the
+  // dimension while its value is typed; m_placed may lie off it
+  // (mitcad#4689).
+  V2 m_decidedAt;
+  // The second pick the preview's value was last logged moved off for;
+  // empty while it is on the pointer.
+  QString m_movedFor;
+  // Where the preview showed the value at the placing click (view pixels),
+  // for the log of where it landed (mitcad#4792).
+  std::optional<QPointF> m_shownValue;
   // view(): the sketch with the body geometry, and when it was made.
   mutable SketchModel m_view;
   mutable std::pair<int, int> m_viewKey{-1, -1};
@@ -1525,8 +2019,12 @@ int needed(const QString& type, const QStringList& picks, const SketchModel& mod
     return 1;
   }
   if (type == QStringLiteral("horizontal_vertical")) {
-    // A line or a spline's tangent handle (mitcad#3619) alone.
-    return !picks.isEmpty() && (isLine(model, picks.first()) || model.isHandle(picks.first())) ? 1 : 2;
+    // A line, a spline's tangent handle (mitcad#3619) or a control polygon
+    // segment (mitcad#4706) alone.
+    return !picks.isEmpty() && (isLine(model, picks.first()) || model.isHandle(picks.first()) ||
+                                model.isSegment(picks.first()))
+               ? 1
+               : 2;
   }
   if (type == QStringLiteral("symmetric")) {
     return 3;
@@ -1651,6 +2149,33 @@ QString handleRefusal(const QString& type, const QStringList& picks, const QStri
   return model.lineDirection(entity) ? QString() : QObject::tr("pick a line or a spline handle");
 }
 
+// Why `entity` cannot be the next pick where a control polygon segment is
+// picked or to be picked (mitcad#4706); empty when it can. The constraints
+// that take handles take segments: Horizontal/Vertical on one, Parallel
+// and Perpendicular with a line, a sketch axis or another segment, Equal
+// with a line or another segment.
+QString segmentRefusal(const QString& type, const QStringList& picks, const QString& entity,
+                       const SketchModel& model) {
+  if (!takesHandles(type)) {
+    return QObject::tr("it does not take a control polygon segment");
+  }
+  if (type == QStringLiteral("horizontal_vertical")) {
+    return picks.isEmpty() ? QString() : QObject::tr("pick a second point");
+  }
+  if (picks.isEmpty()) {
+    return {};
+  }
+  const bool segment = model.isSegment(entity);
+  const bool first = model.isSegment(picks.first());
+  if (type == QStringLiteral("equal") && model.isAxisOrOrigin(entity)) {
+    return QObject::tr("it does not take the sketch's axes");
+  }
+  if (segment) {
+    return first || model.lineDirection(picks.first()) ? QString() : QObject::tr("pick a line");
+  }
+  return model.lineDirection(entity) ? QString() : QObject::tr("pick a line or a control polygon segment");
+}
+
 // Why `entity` cannot be the next pick; empty when it can (mitcad#865: a
 // refused pick says why on the status line).
 QString refusal(const QString& type, const QStringList& picks, const QString& entity, const SketchModel& model) {
@@ -1666,6 +2191,11 @@ QString refusal(const QString& type, const QStringList& picks, const QString& en
   if (model.isHandle(entity) ||
       std::any_of(picks.begin(), picks.end(), [&model](const QString& p) { return model.isHandle(p); })) {
     return handleRefusal(type, picks, entity, model);
+  }
+  // A control polygon segment, or a pick with one (mitcad#4706).
+  if (model.isSegment(entity) ||
+      std::any_of(picks.begin(), picks.end(), [&model](const QString& p) { return model.isSegment(p); })) {
+    return segmentRefusal(type, picks, entity, model);
   }
   const bool point = isPoint(model, entity);
   const CurveData* curve = model.curve(entity);
@@ -1768,16 +2298,17 @@ QString refusal(const QString& type, const QStringList& picks, const QString& en
                                                                            : QObject::tr("pick a circle or an arc");
   }
   if (type == QStringLiteral("midpoint")) {
+    const bool lineOrArc = curve != nullptr && (curve->isLine() || curve->isArc());
     if (index == 0) {
-      return (point || (curve != nullptr && (curve->isLine() || curve->isArc())))
-                 ? QString()
-                 : QObject::tr("pick a point, a line or an arc");
+      return (point || lineOrArc) ? QString() : QObject::tr("pick a point, a line or an arc");
     }
     if (pickedPoints() > 0) {
-      return curve != nullptr && (curve->isLine() || curve->isArc()) ? QString()
-                                                                     : QObject::tr("pick a line or an arc");
+      return lineOrArc ? QString() : QObject::tr("pick a line or an arc");
     }
-    return point ? QString() : QObject::tr("pick a point");
+    // A line or arc first: a point at its middle, or a second line or arc
+    // whose midpoint joins its midpoint (mitcad#4629, GitHub
+    // mitcad/Mitcad#1605).
+    return (point || lineOrArc) ? QString() : QObject::tr("pick a point, a line or an arc");
   }
   if (type == QStringLiteral("symmetric")) {
     // A line to mirror about, or a point (the origin, a standalone point, a
@@ -1805,6 +2336,19 @@ QString refusal(const QString& type, const QStringList& picks, const QString& en
 bool acceptable(const QString& type, const QStringList& picks, const QString& entity,
                 const SketchModel& model) {
   return refusal(type, picks, entity, model).isEmpty();
+}
+
+// Whether Midpoint's two picks are two lines or arcs (mitcad#4629, GitHub
+// mitcad/Mitcad#1605), whose midpoints it joins: added as the Coincident of
+// the two midpoints (build).
+bool joinsMidpoints(const QString& type, const QStringList& picks, const SketchModel& model) {
+  if (type != QStringLiteral("midpoint") || picks.size() != 2) {
+    return false;
+  }
+  return std::all_of(picks.begin(), picks.end(), [&model](const QString& id) {
+    const CurveData* c = model.curve(id);
+    return c != nullptr && (c->isLine() || c->isArc());
+  });
 }
 
 // Where the spline of a Perpendicular with a line was clicked (mitcad#3946),
@@ -1836,6 +2380,14 @@ QJsonObject build(const QString& type, const QStringList& picks, const SketchMod
     }
     return k;
   };
+  if (joinsMidpoints(type, picks, model)) {
+    // Midpoint on two lines or arcs (mitcad#4629, GitHub
+    // mitcad/Mitcad#1605): their midpoints coincident, as Coincident
+    // joins two midpoints; no point is made.
+    const QString first = SketchModel::midpointId(picks[0]);
+    const QString second = SketchModel::midpointId(picks[1]);
+    return obj(QStringLiteral("coincident"), {{"point", first}, {"entity", second}});
+  }
   if (type == QStringLiteral("coincident") || type == QStringLiteral("midpoint")) {
     // A point of the sketch first, else a midpoint (mitcad#3356).
     const bool firstPoint = isPoint(model, picks[0]) || (isPosition(model, picks[0]) && !isPoint(model, picks[1]));
@@ -1860,6 +2412,20 @@ QJsonObject build(const QString& type, const QStringList& picks, const SketchMod
   if (picks.size() == 2 && model.isHandle(picks[1])) {
     // A line first, then the handle.
     return obj(QStringLiteral("handle_") + type, {{"handle", picks[1]}, {"to", picks[0]}});
+  }
+  // On a control polygon segment (mitcad#4706).
+  if (const auto s = model.segment(picks[0])) {
+    if (type == QStringLiteral("horizontal_vertical")) {
+      const V2 d = s->to - s->from;
+      return obj(std::abs(d.x) >= std::abs(d.y) ? QStringLiteral("segment_horizontal")
+                                                : QStringLiteral("segment_vertical"),
+                 {{"segment", picks[0]}});
+    }
+    return obj(QStringLiteral("segment_") + type, {{"segment", picks[0]}, {"to", picks[1]}});
+  }
+  if (picks.size() == 2 && model.isSegment(picks[1])) {
+    // A line first, then the segment.
+    return obj(QStringLiteral("segment_") + type, {{"segment", picks[1]}, {"to", picks[0]}});
   }
   if (type == QStringLiteral("horizontal_vertical")) {
     if (picks.size() == 1) {
@@ -2316,6 +2882,8 @@ public:
   // Fit Point Spline handles (mitcad#3619), for the constraints that take
   // them.
   bool picksHandles() const override { return takesHandles(m_type); }
+  // And control polygon segments of Control Point Splines (mitcad#4706).
+  bool picksSegments() const override { return takesHandles(m_type); }
 
   void start() override {
     takeSelection();
@@ -2336,6 +2904,11 @@ public:
     }
     const QString entity = entityAt(snap.screen);
     if (entity.isEmpty()) {
+      return;
+    }
+    // The spline or the control polygon segment lying on it, whichever was
+    // not picked (mitcad#4706).
+    if (swapOverlap(snap.screen, entity)) {
       return;
     }
     // A pick the constraint does not take says why (mitcad#865).
@@ -2363,7 +2936,11 @@ public:
     m_picks << entity;
     m_clicks.push_back(snap.at);
     bool refused = false;
+    QString added;
     if (static_cast<int>(m_picks.size()) >= needed(m_type, m_picks, view())) {
+      // Midpoint on two lines or arcs (mitcad#4629): the hint says that
+      // their midpoints were joined, not a point put at a middle.
+      const bool joined = joinsMidpoints(m_type, m_picks, view());
       // Where each pick was clicked, when all were (not when the first came
       // from the selection).
       const std::vector<V2> clicks = m_clicks.size() == static_cast<std::size_t>(m_picks.size())
@@ -2382,6 +2959,10 @@ public:
         giveBackSelection(retained);
         return;
       }
+      if (!refused && joined) {
+        added = QObject::tr("%1 added: the midpoints of the two curves coincide.").arg(name());
+        qDebug().noquote() << QStringLiteral("Midpoint joined the midpoints of two curves");
+      }
     }
     // The accepted picks in the selection's colour (mitcad#3648, GitHub
     // mitcad/Mitcad#1243): the geometry the constraint takes, apart from
@@ -2393,7 +2974,7 @@ public:
     // A refused constraint keeps its reason on the status line instead of
     // the prompt (mitcad#865).
     if (!refused) {
-      prompt();
+      prompt(added);
     }
   }
 
@@ -2600,8 +3181,59 @@ private:
   // of it where the view shows it and in sight (mitcad#3237, as Sketch
   // Dimension picks them, mitcad#866), read again after the bodies
   // changed, or the sketch's origin or an axis (mitcad#500); Fix/Unfix
-  // takes only the sketch's entities.
+  // takes only the sketch's entities. Where it takes them, a control
+  // polygon segment nearer than the curve, or lying on its own spline that
+  // the constraint does not take (mitcad#4706); a point, a midpoint or a
+  // handle stays the pick.
   QString entityAt(const QPointF& screen) const {
+    const QString entity = entityWithoutSegments(screen);
+    if (!takesHandles(m_type) || view().isHandle(entity)) {
+      return entity;
+    }
+    const bool takesCurve = !entity.isEmpty() && pickRefusal(m_picks, entity).isEmpty();
+    return m_c.segmentOr(screen, entity, takesCurve);
+  }
+
+  // A second click on a spline picked already, where one of its control
+  // polygon segments lies on it (Degree 1, a straight stretch;
+  // mitcad#4706): the segment takes its place among the picks, and a
+  // second click on that segment there gives the spline back. Whether it
+  // swapped.
+  bool swapOverlap(const QPointF& screen, const QString& entity) {
+    if (!takesHandles(m_type) || entity.isEmpty()) {
+      return false;
+    }
+    // The spline and the segment lying on it under the pointer.
+    QString segment;
+    QString curve;
+    if (const auto s = view().segment(entity)) {
+      if (m_c.overlappingSegment(screen, s->curve) == entity) {
+        segment = entity;
+        curve = s->curve;
+      }
+    } else {
+      segment = m_c.overlappingSegment(screen, entity);
+      curve = entity;
+    }
+    if (segment.isEmpty() || curve.isEmpty()) {
+      return false;
+    }
+    const bool curvePicked = m_picks.contains(curve);
+    const QString was = curvePicked ? curve : segment;
+    const QString other = curvePicked ? segment : curve;
+    const int index = static_cast<int>(m_picks.indexOf(was));
+    if (index < 0 || m_picks.contains(other) || !pickRefusal(m_picks.mid(0, index), other).isEmpty()) {
+      return false;
+    }
+    m_picks[index] = other;
+    qDebug().noquote() << QStringLiteral("%1 pick %2 swapped for %3 lying on it").arg(name(), was, other);
+    m_c.setPicked(m_picks, SketchController::PickedLook::Selection);
+    m_c.setHover(other);
+    prompt();
+    return true;
+  }
+
+  QString entityWithoutSegments(const QPointF& screen) const {
     if (m_type == QStringLiteral("fix")) {
       return m_c.entityAt(screen, PickAll);
     }
@@ -2635,7 +3267,10 @@ private:
 
   // Whether `curve` rather than its midpoint `midpoint`, both under the
   // pointer, is the next pick (mitcad#3403): the constraint takes the curve
-  // and not the midpoint there, or the curve completes it on its own.
+  // and not the midpoint there, or the curve completes it on its own
+  // (middlePicksCurve), but not in Coincident, whose pick at the middle is
+  // the midpoint also after a point or a midpoint (mitcad#4629, GitHub
+  // mitcad/Mitcad#1605).
   bool curveBeforeMidpoint(const QString& curve, const QString& midpoint) const {
     if (!pickRefusal(m_picks, curve).isEmpty()) {
       return false;
@@ -2644,7 +3279,7 @@ private:
       return true;
     }
     const QStringList withCurve = QStringList(m_picks) << curve;
-    return static_cast<int>(withCurve.size()) >= needed(m_type, withCurve, view());
+    return middlePicksCurve(m_type, static_cast<int>(withCurve.size()) >= needed(m_type, withCurve, view()));
   }
 
   // Why `entity` cannot be the next pick after `picks` (refusal()), or a
@@ -2666,7 +3301,7 @@ private:
     return m_view;
   }
 
-  void prompt() const {
+  void prompt(const QString& added = QString()) const {
     // A line's or arc's midpoint counts as a point (mitcad#3356).
     const QString what = m_type == QStringLiteral("coincident")
                              ? QObject::tr("a point or midpoint and a point, midpoint or curve; two curve ends "
@@ -2674,7 +3309,9 @@ private:
                          // A Fit Point Spline's handle too (mitcad#3619).
                          : m_type == QStringLiteral("horizontal_vertical")
                              ? QObject::tr("a line or a spline handle, or two points or midpoints")
-                         : m_type == QStringLiteral("midpoint")     ? QObject::tr("a point and a line or arc")
+                         // Two lines or arcs join their midpoints (mitcad#4629).
+                         : m_type == QStringLiteral("midpoint")
+                             ? QObject::tr("a point and a line or arc, or two lines or arcs")
                          // A line mirrors, a point is a center (mitcad#3394).
                          : m_type == QStringLiteral("symmetric")
                              ? (m_picks.size() >= 2 ? QObject::tr("a line to mirror about or a point as the center")
@@ -2694,7 +3331,10 @@ private:
                          : m_type == QStringLiteral("collinear")
                              ? QObject::tr("two lines, or a line and a straight body edge")
                              : QObject::tr("two lines");
-    m_c.hint(QObject::tr("%1: pick %2 (%3 picked).").arg(name(), what).arg(m_picks.size()));
+    const QString pick = QObject::tr("%1: pick %2 (%3 picked).").arg(name(), what).arg(m_picks.size());
+    // What the last click added, before the prompt for the next one
+    // (mitcad#4629): Midpoint on two lines or arcs joined their midpoints.
+    m_c.hint(added.isEmpty() ? pick : QStringLiteral("%1 %2").arg(added, pick));
   }
 
   QString m_type;

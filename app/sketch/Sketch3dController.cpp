@@ -30,6 +30,7 @@
 #include "../framework/NoticePlaces.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
+#include "../view/PlaneAndConstructionColors.hpp"
 #include "../view/SelectionLook.hpp"
 #include "../framework/Cursors.hpp"
 #include "PointMarkers.hpp"
@@ -476,6 +477,18 @@ protected:
     for (const QPolygonF& polygon : controlPolygons()) {
       painter.drawPolyline(polygon);
     }
+    // The segments picked and the one under the pointer (mitcad#4706):
+    // solid, in the selection's and the hover's color.
+    const Sketch3dModel& model = m_c.model();
+    const QStringList picked = m_c.pickedSegments();
+    QStringList shown = picked;
+    shown << m_c.hoverSegment();
+    for (const QString& id : shown) {
+      if (const auto s = model.segment(id)) {
+        painter.setPen(QPen(picked.contains(id) ? selectionColor() : hoverColor(), 2.0));
+        painter.drawLine(onScreen(s->from), onScreen(s->to));
+      }
+    }
     // The curvature comb (mitcad#3636), also during a drag.
     paintComb(painter, halo, dark);
     // End tangent handles: a line with a round grip.
@@ -668,7 +681,8 @@ private:
     const bool dark = halo.lightnessF() < 0.5;
     const QColor axisColours[] = {axisColor(0, dark), axisColor(1, dark), axisColor(2, dark)};
     const QColor drawColour = viewColor(ColorRole::SketchPreview, dark);
-    const QColor constructionColour = viewColor(ColorRole::SketchConstruction, dark);
+    // Construction curve color (Preferences › Sketch, mitcad#4680).
+    const QColor constructionColour = constructionCurveColor();
     const auto polygon = [this](const std::vector<Xyz>& points) {
       QPolygonF out;
       for (const Xyz& p : points) {
@@ -985,6 +999,11 @@ QStringList Sketch3dController::selectionTexts() const {
       texts << text;
     }
   }
+  // The control polygon segments picked (mitcad#4706).
+  for (const QString& id : pickedSegments()) {
+    texts << tr("Control polygon segment of %1")
+                 .arg(describeEntity(m_model, m_model.segment(id)->curve, m_hooks.names));
+  }
   return texts;
 }
 
@@ -1001,6 +1020,10 @@ QStringList Sketch3dController::selectionDetails() const {
     if (!text.isEmpty()) {
       texts << text;
     }
+  }
+  // The control polygon segments picked (mitcad#4706), by their ids.
+  for (const QString& id : pickedSegments()) {
+    texts << QStringLiteral("%1: control polygon segment").arg(id);
   }
   return texts;
 }
@@ -1121,6 +1144,10 @@ bool Sketch3dController::eventFilter(QObject* watched, QEvent* event) {
     // While a tool draws, the left button is its own (mitcad#1525); with
     // none, a press on a point, a curve or a tangent handle drags it, and
     // a source pick takes the click (mitcad#1526).
+    // A panel over the sketch (mitcad#4707) takes the view's picks.
+    if (m_paused) {
+      return QObject::eventFilter(watched, event);
+    }
     if (isActive() && toolActive() && toolMouse(event)) {
       return true;
     }
@@ -1167,6 +1194,18 @@ void Sketch3dController::logPlaces() {
   for (const Sketch3dOverlay::Handle& handle : m_overlay->handles()) {
     lines << QStringLiteral("3D sketch tangent handle %1/%2 at %3")
                  .arg(handle.spline, handle.point, windowPlace(handle.to, window));
+  }
+  // The middle of each control polygon segment of a control-point spline
+  // (mitcad#4836), where a click picks it (segmentPick): "3D sketch
+  // segment F2/c5:p2-p3 at x,y".
+  if (m_model.hasFrame) {
+    for (const Sketch3dCurve& curve : m_model.curves) {
+      for (const Sketch3dModel::Segment& s : m_model.segmentsOf(curve)) {
+        const Xyz middle{(s.from[0] + s.to[0]) / 2.0, (s.from[1] + s.to[1]) / 2.0, (s.from[2] + s.to[2]) / 2.0};
+        lines << QStringLiteral("3D sketch segment %1/%2 at %3")
+                     .arg(m_uid, s.id(), windowPlace(m_overlay->onScreen(middle), window));
+      }
+    }
   }
   // The saved dimensions' labels and an axis button's guide (mitcad#2662):
   // where they are, for checks that a label stays beside what it

@@ -57,6 +57,10 @@ private:
   void update(bool all);
   void keep();
   void updateButtons();
+  // The log lines a UI test reads (mitcad#4647): the tree as shown after
+  // each reading, and the selected row.
+  void logTree() const;
+  void logSelection() const;
 
   DocumentHost& m_host;
   Query m_query;

@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: MIT
+//! Mount Component's Count and Spacing (mitcad#4606), with the mock kernel:
+//! `build_mount_preview` with `repeat` answers where each copy goes (its
+//! offset and its move from where the component is now), so that the panel
+//! draws the copies; the mount made with the same fields puts them there.
+//!
+//! The bracket is a plate 40 x 40 x 4 on XY lying on its underside, the
+//! face frame `base` there, as in the Mount Component tests of mitcad#4345.
+
+use serde_json::{Value, json};
+
+use mitcad_model::Document;
+use mitcad_model::ids::ComponentUid;
+use mitcad_model::test_support::def;
+use mitcad_model::testing::MockKernel;
+use mitcad_model_api::DocumentApi;
+use mitcad_model_tests_support::test_library::*;
+
+/// Geometric comparisons allow a micrometre.
+const EPS: f64 = 1e-3;
+
+/// A bracket with four 5.5 mm hole frames; the active component again after.
+fn bracket(doc: &mut Document<MockKernel>) -> ComponentUid {
+    let parent = doc.active_component();
+    command(doc, json!({"cmd": "create_component", "name": "Bracket"})).unwrap();
+    let made = doc.active_component();
+    doc.add_feature(
+        &def(json!({"type": "box", "plane": "xy", "corner": [-20, -20],
+                    "length": 40, "width": 40, "height": 4, "operation": "new_body"})),
+        None,
+    )
+    .unwrap();
+    doc.add_feature(
+        &def(json!({"type": "joint_origin",
+                    "geometry": {"origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0]},
+                    "mount": {"name": "base", "kind": "face"}})),
+        Some("mount:base"),
+    )
+    .unwrap();
+    for (k, (x, y)) in [(-12.0, -12.0), (12.0, -12.0), (12.0, 12.0), (-12.0, 12.0)]
+        .iter()
+        .enumerate()
+    {
+        let hole = format!("hole_{}", k + 1);
+        doc.add_feature(
+            &def(json!({"type": "joint_origin",
+                        "geometry": {"origin": [x, y, 0], "normal": [0, 0, -1],
+                                     "x_axis": [1, 0, 0]},
+                        "mount": {"name": hole, "kind": "hole", "diameter": 5.5}})),
+            Some(&format!("mount:{hole}")),
+        )
+        .unwrap();
+    }
+    command(
+        doc,
+        json!({"cmd": "activate_component", "component": parent.to_string()}),
+    )
+    .unwrap();
+    doc.recompute();
+    made
+}
+
+/// The fields of a mount on the standing p40's x+ side, `offset` from
+/// `from`, repeated `count` times `distance` apart.
+fn fields(profile: &Value, made: ComponentUid, from: &str, offset: f64, count: u32) -> Value {
+    json!({
+        "component": made.to_string(),
+        "at": {"occurrence": profile["occurrence"], "point": [20.0, 0.0, 500.0],
+               "offset": offset, "from": from},
+        "hole": {"kind": "drill", "depth": "through"},
+        "repeat": {"count": count, "distance": 100},
+    })
+}
+
+/// A move's translation (the last column of its rows).
+fn translation(moved: &Value) -> [f64; 3] {
+    let rows = moved.as_array().unwrap();
+    std::array::from_fn(|r| rows[r][3].as_f64().unwrap())
+}
+
+fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+    ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+}
+
+fn offsets(preview: &Value) -> Vec<f64> {
+    preview["copies"]
+        .as_array()
+        .map(|c| c.iter().map(|e| e["offset"].as_f64().unwrap()).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn the_preview_of_a_repeat_says_where_each_copy_goes_and_the_mount_puts_them_there() {
+    let mut doc = design();
+    let profile = first(&mut doc, "p40", [0.0, 0.0, 0.0], 1000.0);
+    all_ok(&doc);
+    let made = bracket(&mut doc);
+
+    // Three from end A, 100 apart: the copies at 200 and 300, each moved
+    // 100 further along the profile than the one before.
+    let mut asked = fields(&profile, made, "a", 100.0, 3);
+    asked["query"] = json!("build_mount_preview");
+    let preview = query(&doc, asked);
+    assert_eq!(offsets(&preview), vec![200.0, 300.0], "{preview}");
+    let first_at = translation(&preview["moved"]);
+    for (k, copy) in preview["copies"].as_array().unwrap().iter().enumerate() {
+        let at = translation(&copy["moved"]);
+        assert!(
+            (distance(at, first_at) - 100.0 * (k + 1) as f64).abs() < EPS,
+            "copy {} moved to {at:?}, the first to {first_at:?}",
+            k + 1
+        );
+        assert_eq!(copy["side"], preview["side"], "{copy}");
+    }
+
+    // From end B the copies go towards end A.
+    let mut asked = fields(&profile, made, "b", 300.0, 3);
+    asked["query"] = json!("build_mount_preview");
+    assert_eq!(offsets(&query(&doc, asked)), vec![200.0, 100.0]);
+
+    // Count 1: no copies to show.
+    let mut asked = fields(&profile, made, "a", 100.0, 1);
+    asked["query"] = json!("build_mount_preview");
+    assert!(query(&doc, asked).get("copies").is_none());
+
+    // The preview changed nothing; the mount puts the copies where it said.
+    assert!(
+        query(&doc, json!({"query": "build_mounts"}))["mounts"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let mut mount = fields(&profile, made, "a", 100.0, 3);
+    mount["cmd"] = json!("build_mount");
+    let answer = command(&mut doc, mount).unwrap();
+    all_ok(&doc);
+    assert_eq!(answer["copies"].as_array().unwrap().len(), 3, "{answer}");
+    let mounts = query(&doc, json!({"query": "build_mounts"}));
+    let mut placed: Vec<f64> = mounts["mounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["mount"]["at"]["offset"].as_f64().unwrap())
+        .collect();
+    placed.sort_by(f64::total_cmp);
+    assert_eq!(placed, vec![100.0, 200.0, 300.0], "{mounts}");
+
+    // A repeat of more than 1000 is refused in words.
+    let mut asked = fields(&profile, made, "a", 100.0, 1001);
+    asked["query"] = json!("build_mount_preview");
+    let refused = doc.query(&asked.to_string()).unwrap_err().to_string();
+    assert!(refused.contains("at most 1000 copies"), "{refused}");
+}

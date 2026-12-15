@@ -1,0 +1,139 @@
+# SPDX-License-Identifier: MIT
+# Intersection Curve from the Sketch tab (mitcad#4713, GitHub
+# mitcad/Mitcad#1621), on sketch-intersection-curve.json's sketches:
+# Sketch1 (F1) on XZ with a half circle of radius 20 below XY, Sketch2 (F2)
+# on XY with the line c1 at y = 10 and the short line c4 beyond the arc,
+# Sketch3 (F3) on YZ with a 4 mm circle at the curve's top.
+#   1. Narrow (the toolbar's groups collapsed): while Sketch2 is edited,
+#      Intersection Curve is available and Helix Curve, another feature
+#      without profiles, is not; Sketch › Create › Project / Intersect ›
+#      Intersection Curve finishes the sketch and opens the panel; Esc
+#      cancels it and adds nothing.
+#   2. Wide: the arc and the far line picked from the Sketch entry's panel:
+#      refused in the model's words, the curves do not cross.
+#   3. The arc and the line at y = 10: OK adds IntersectionCurve1 (F4), the
+#      half circle lifted to y = 10, of Sketch1 and Sketch2 as the Solid
+#      entry makes it, drawn under Browser › Construction.
+#   4. Sweep takes it as its path; a move of Sketch2's line to y = 12 moves
+#      the curve with it.
+# Run by tools/ui-sketch-intersection-curve-test.sh in the Floating and the
+# Docked layout.
+wait-idle 30
+key F6
+wait-idle
+
+# 1. Narrow: the Sketch entry finishes the sketch and opens the panel.
+window-resize 900 700
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)$' 20
+wait-idle
+expect-command-enabled solid.intersection_curve true
+expect-command-enabled solid.helix_curve false
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+wait-log '^Ribbon menu SKETCH/CREATE: .*Project / Intersect > \[[^]]*Intersect with Options… \| Intersection Curve( \||\])' 10
+popup 'Project / Intersect/Intersection Curve'
+wait-log '^Sketch finished$' 30
+wait-log '^Command Intersection Curve started' 30
+expect-no-log '^Ribbon menu disabled SKETCH/CREATE/References: .*Intersection Curve'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-intersection-curve-narrow.png'
+mark
+key Escape
+wait-log '^Command Intersection Curve cancelled' 10
+wait-idle
+expect-no-log '^Added intersection curve'
+
+# 2. Wide: curves that do not cross are refused in the model's words.
+window-resize 1440 1000
+wait-idle
+key F6
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)$' 20
+wait-idle
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+wait-log '^Ribbon menu SKETCH/CREATE: ' 10
+popup 'Project / Intersect/Intersection Curve'
+wait-log '^Sketch finished$' 30
+wait-log '^Command Intersection Curve started' 30
+wait-idle
+click-logged '^Panel Intersection Curve input first at '
+wait-idle
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Intersection Curve First Curves: 1 sketch curve \[sketch curve c1 of F1\]' 10
+wait-idle
+click-logged '^Panel Intersection Curve input second at '
+wait-idle
+click-logged '^Sketch entity F2/c4 at '
+wait-log '^Intersection Curve Second Curves: 1 sketch curve \[sketch curve c4 of F2\]' 10
+wait-log '^Preview Intersection Curve: failed: .*do not cross' 30
+wait-idle
+mark
+key Escape
+wait-log '^Command Intersection Curve cancelled' 10
+wait-idle
+
+# 3. The arc and the line at y = 10: the linked curve, as the Solid entry
+#    makes it.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)$' 20
+wait-idle
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+wait-log '^Ribbon menu SKETCH/CREATE: ' 10
+popup 'Project / Intersect/Intersection Curve'
+wait-log '^Sketch finished$' 30
+wait-log '^Command Intersection Curve started' 30
+wait-idle
+click-logged '^Panel Intersection Curve input first at '
+wait-idle
+click-logged '^Sketch entity F1/c1 at '
+wait-log '^Intersection Curve First Curves: 1 sketch curve \[sketch curve c1 of F1\]' 10
+wait-idle
+click-logged '^Panel Intersection Curve input second at '
+wait-idle
+click-logged '^Sketch entity F2/c1 at '
+wait-log '^Intersection Curve Second Curves: 1 sketch curve \[sketch curve c1 of F2\]' 10
+wait-log '^Preview Intersection Curve: ok' 30
+wait-idle
+mark
+key Return
+wait-log '^Added intersection curve of 1 and 1 curve\(s\)' 30
+wait-log '^Construction shown: IntersectionCurve1' 30
+wait-idle
+expect-ever '^Browser Root/Construction/IntersectionCurve1 at ' 30
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.type' '^intersection_curve$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.first.sketch' '^F1$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.second.sketch' '^F2$'
+expect-model-text '{"query":"feature_curves"}' 'uid=F4.name' '^IntersectionCurve1$'
+expect-model-text '{"query":"feature_curves"}' 'uid=F4.points.0.1' '^(10|9\.999\d*|10\.000\d*)$'
+screenshot '${MITCAD_TEST_WORK}/sketch-intersection-curve-added.png'
+
+# 4. A Sweep along it; the curve follows a move of Sketch2's line.
+mark
+command solid.sweep
+wait-log '^Command Sweep started' 10
+wait-log '^Sweep Profiles: 1 profile \[profile r\{c1\} of F3\]' 10
+wait-idle
+click-logged '^Panel Sweep input path at '
+wait-idle
+click-logged '^Timeline IntersectionCurve1 at '
+wait-log '^Sweep Path: 1 feature \[feature F4\]' 10
+wait-log '^Preview Sweep: ok' 30
+wait-idle
+mark
+key Return
+wait-log '^Added sweep \(New Body\) along 1 curve\(s\)' 30
+wait-idle
+expect-model-text '{"query":"feature","uid":"F5"}' 'def.path.feature' '^F4$'
+mark
+model-command '{"cmd":"sketch.drag","sketch":"F2","entity":"c1","by":[0,2]}'
+wait-idle
+expect-model-text '{"query":"feature_curves"}' 'uid=F4.points.0.1' '^(12|11\.999\d*|12\.000\d*)$'
+expect-never 'Recompute failed|OCCT view event failed|The document was read while a job computes it'

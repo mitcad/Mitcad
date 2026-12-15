@@ -180,6 +180,8 @@ const TestDriver::StepSpec kSpecs[] = {
     {"drag-from", 3, 3, TestDriver::kInputOfMain},
     {"type-in", 2, 2, TestDriver::kInputOfMain},
     {"command", 1, 1, TestDriver::kInputOfMain},
+    // At once, also while the model computes (mitcad#4673).
+    {"command-now", 1, 1, TestDriver::kPlain},
     {"open-file", 1, 1, TestDriver::kInputOfMain},
     {"open-file-now", 1, 1, TestDriver::kPlain},
     {"file-dialog", 2, 4, TestDriver::kInputOfMain},
@@ -1547,6 +1549,67 @@ void TestDriver::tick() {
 // ---------------------------------------------------------------------------
 // Events
 
+// The keyboard focus that a press gives, as the platform's click gives it
+// (mitcad#4695). Qt does it only for spontaneous mouse events
+// (QApplication::notify, giveFocusAccordingToFocusPolicy): from the pressed
+// widget up to its window, the first enabled one under the point that takes
+// the focus on a click (and its focus proxy, if it has one) gets it; a widget
+// on the way that has the focus already keeps it. The driver's events are
+// sent, not spontaneous, so the driver does it here. For now only for the
+// timeline's strip and History list, whose keys (F2, Delete, Ctrl+F) follow a
+// click on them, and for any click while the keyboard is in one of them or in
+// the Sketch item list that takes their place in a sketch (and their focus
+// with it): a click in the 3D view then takes it back, as a person's does, so
+// that the view's keys (Extend to Meet's Tab) reach the view again. Elsewhere
+// the focus stays where it was, as the other scripts expect.
+static bool inDriverClickFocusArea(const QWidget* widget) {
+  for (; widget != nullptr && !widget->isWindow(); widget = widget->parentWidget()) {
+    const QString name = widget->objectName();
+    if (name == QLatin1String("timelineStrip") || name == QLatin1String("timelineHistoryList") ||
+        name == QLatin1String("sketchItemList")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static bool takesDriverClickFocus(const QWidget* widget) {
+  return widget->objectName() == QLatin1String("timelineStrip") ||
+         widget->objectName() == QLatin1String("timelineHistoryList") ||
+         inDriverClickFocusArea(QApplication::focusWidget());
+}
+
+static void giveClickFocus(QWidget* pressed, const QPoint& global) {
+  const auto onClick = [](const QWidget* widget) {
+    return (widget->focusPolicy() & Qt::ClickFocus) == Qt::ClickFocus;
+  };
+  for (QWidget* widget = pressed; widget != nullptr; widget = widget->parentWidget()) {
+    QWidget* proxy = widget;
+    while (proxy->focusProxy() != nullptr) {
+      proxy = proxy->focusProxy();
+    }
+    if (widget->isEnabled() && widget->rect().contains(widget->mapFromGlobal(global)) && onClick(widget) &&
+        onClick(proxy)) {
+      if (!takesDriverClickFocus(widget)) {
+        return;
+      }
+      // The click activates its window first, as the system does.
+      QWidget* window = widget->window();
+      if (QApplication::activeWindow() != window) {
+        QT_WARNING_PUSH
+        QT_WARNING_DISABLE_DEPRECATED
+        QApplication::setActiveWindow(window);
+        QT_WARNING_POP
+      }
+      widget->setFocus(Qt::MouseFocusReason);
+      return;
+    }
+    if (widget->isWindow() || proxy->hasFocus()) {
+      return;
+    }
+  }
+}
+
 void TestDriver::sendKey(const KeyPress& press) {
   if (mac::test::sendKey(press.key, press.modifiers, press.text)) return;
   QWidget* window = nullptr;
@@ -1873,6 +1936,8 @@ void TestDriver::sendMouse(QEvent::Type kind, const QPoint& windowPos, Qt::Mouse
       QApplication::setActiveWindow(window); // as the system does for a click
       QT_WARNING_POP
     }
+    // The focus before the press reaches the widget, as Qt gives it.
+    giveClickFocus(target, top->mapToGlobal(windowPos));
   }
   const QPoint global = top->mapToGlobal(windowPos);
   const QPoint local = target->mapFromGlobal(global);
@@ -2268,6 +2333,36 @@ void TestDriver::run(const Step& step) {
     QWidget* field = window ? window->findChild<QWidget*>(a.at(0)) : nullptr;
     QComboBox* found = qobject_cast<QComboBox*>(field);
     if (!found && field) { found = field->findChild<QComboBox*>(); }
+    if (!found && field) {
+      // A choice shown as a row of icon buttons (InputDef::choiceIcons,
+      // mitcad#4784: Extrude's Extent, Direction and Start): its button
+      // whose option has the label, clicked as a person clicks it, so that
+      // the scripts written for its drop-down keep their meaning.
+      QToolButton* option = nullptr;
+      bool iconRow = false;
+      for (QToolButton* button : field->findChildren<QToolButton*>()) {
+        if (!button->property("choiceLabel").isValid()) { continue; }
+        iconRow = true;
+        if (button->property("choiceLabel").toString() == a.at(1)) { option = button; }
+      }
+      if (iconRow) {
+        if (mac::test::active() || option == nullptr || !option->isVisible() || !option->isEnabled()) {
+          fail(line, QStringLiteral("qt-choice needs a shown, enabled icon button '%1' in '%2'")
+                         .arg(a.at(1), a.at(0))); return;
+        }
+        // Below its panel's fold it is scrolled into view first, as a combo.
+        if (!QRegion(option->rect()).subtracted(option->visibleRegion()).isEmpty()) {
+          for (QWidget* parent = option->parentWidget(); parent; parent = parent->parentWidget()) {
+            if (auto* scroll = qobject_cast<QScrollArea*>(parent)) {
+              scroll->ensureWidgetVisible(option, 0, 0);
+            }
+          }
+        }
+        qInfo().noquote() << QStringLiteral("Qt choice: clicked icon button '%1' in '%2'").arg(a.at(1), a.at(0));
+        option->click();
+        return;
+      }
+    }
     const QPointer<QComboBox> combo(found);
     const int row = combo ? combo->findText(a.at(1), Qt::MatchExactly | Qt::MatchCaseSensitive) : -1;
     const QPersistentModelIndex index = row >= 0 ? combo->model()->index(row, combo->modelColumn(), combo->rootModelIndex())
@@ -2916,6 +3011,25 @@ void TestDriver::run(const Step& step) {
         mainWindow);
 
     // --- The mouse at sketch points
+  } else if (name == QLatin1String("command-now")) {
+    // As a key or a menu entry while a job computes the model (mitcad#4673:
+    // Send Feedback during a preview that does not end): the action as it
+    // is enabled now, without waiting for the model.
+    QAction* action = mainWindow->findChild<QAction*>(QStringLiteral("command_") + a.at(0));
+    if (action == nullptr) {
+      fail(line, QStringLiteral("no command '%1'").arg(a.at(0)));
+      return;
+    }
+    if (!action->isEnabled()) {
+      fail(line, QStringLiteral("the command '%1' is not enabled").arg(a.at(0)));
+      return;
+    }
+    const QPointer<QAction> target(action);
+    queue([target] {
+      if (target != nullptr) {
+        target->trigger();
+      }
+    });
   } else if (name == QLatin1String("command")) {
     QAction* action = mainWindow->findChild<QAction*>(QStringLiteral("command_") + a.at(0));
     if (action == nullptr) {
@@ -3070,8 +3184,10 @@ void TestDriver::run(const Step& step) {
               }
             }
           }
-          const int slash = entry.indexOf(QLatin1Char('/'));
-          if (slash > 0) {
+          // A submenu whose own title has a slash ("Project / Intersect/
+          // Intersection Curve", mitcad#4713): each slash in turn.
+          for (int slash = entry.indexOf(QLatin1Char('/')); slash > 0;
+               slash = entry.indexOf(QLatin1Char('/'), slash + 1)) {
             const QString head = entry.left(slash);
             for (QAction* action : menu->actions()) {
               if (action->menu() != nullptr && action->isEnabled() &&

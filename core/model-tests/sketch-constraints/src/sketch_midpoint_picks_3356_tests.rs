@@ -282,7 +282,7 @@ fn midpoints_of_other_curves_and_of_their_own_curve_are_refused() {
         &mut d,
         add(json!({"type": "coincident", "point": "p10", "entity": "c9:mid"})),
     );
-    assert!(error.contains("expected line or arc"), "{error}");
+    assert!(error.contains("is not a line or an arc"), "{error}");
     let error = rejected(
         &mut d,
         add(json!({"type": "coincident", "point": "c3:mid", "entity": "c3"})),

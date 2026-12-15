@@ -2,7 +2,10 @@
 // The color roles (mitcad#1041, docs/ui-conventions.md "Colors"): the role
 // table is complete and in the enum's order; every text role reads at
 // least 4.5:1 and every indicator 3:1 on the light and the dark chrome's
-// surfaces, every fill under its text and every badge under its mark; the
+// surfaces, every fill under its text and every badge under its mark; a
+// hidden Browser row's name on every row card (TextHidden) and in the Docked
+// layout further from a shown name (TextHiddenDocked, mitcad#4676; a selected
+// one keeps TextHidden on the selection's band, mitcad#4723); the
 // status hues stay reserved: the domain palettes keep away from the error's
 // red and the warning's yellow; the AppKit chrome's shared tables (the
 // command inputs, the components) read the roles.
@@ -263,6 +266,86 @@ void hiddenRowTests() {
   }
 }
 
+// A hidden Browser row's name in the Docked layout (mitcad#4676, GitHub
+// mitcad/Mitcad#1612): TextHiddenDocked at least 4.5:1 on every solid
+// surface a Docked row is drawn on (the window, the panels, the raised
+// controls, and white on a light theme), on the Rows background's box (the
+// panel palette's card material over the panel) and under its hover tint
+// (the text at 8%), light and dark; a wider step from a shown row's name
+// (Text) than TextHidden's: at least 2:1 on the dark theme (TextHidden's
+// 1.2:1 there was what the report could not tell apart), and more than
+// TextHidden's on either theme. The active component's tint keeps
+// TextHidden (browser_active_highlight, component_palettes), and so does the
+// selection's band, where TextHidden keeps 4.5:1 (mitcad#4723).
+void hiddenDockedRowTests() {
+  for (const bool dark : {false, true}) {
+    const QColor docked = themeColor(ColorRole::TextHiddenDocked, dark);
+    const QColor hidden = themeColor(ColorRole::TextHidden, dark);
+    const QColor shown = themeColor(ColorRole::Text, dark);
+    const QColor panel = themeColor(ColorRole::Surface, dark);
+    QColor hover = shown;
+    hover.setAlphaF(0.08f);
+    QPalette panelPalette;
+    panelPalette.setColor(QPalette::Window, panel);
+    CHECK(isDarkPalette(panelPalette) == dark);
+    const QColor box = over(cardFillColor(panelPalette), panel);
+    std::vector<QColor> backgrounds = surfaces(dark);
+    backgrounds.push_back(box);
+    backgrounds.push_back(over(hover, box));
+    for (const QColor& background : backgrounds) {
+      check(contrastRatio(docked, background) >= 4.5, "contrastRatio(docked, background) >= 4.5", __LINE__,
+            QStringLiteral("%1 on %2").arg(docked.name(), background.name()));
+      // Still dimmer than a shown name there.
+      check(contrastRatio(shown, background) > contrastRatio(docked, background),
+            "contrastRatio(shown, background) > contrastRatio(docked, background)", __LINE__,
+            QStringLiteral("%1 on %2").arg(docked.name(), background.name()));
+    }
+    // The selection's band (mitcad#4723): the action blue at 30% (24% in an
+    // inactive window) over the panel (paintRowBand), and with the Rows
+    // background at 30% (16%) over the row's box (BrowserTree::paintRowBox).
+    // The same blue for every component palette: the band does not take a
+    // component's colour. TextHiddenDocked measures about 3.5:1 (light) and
+    // 3.3:1 (dark) on the active band, under 4.5:1, so a selected hidden
+    // Docked row's name is drawn in TextHidden (BrowserDelegate::
+    // shownNameRole), which keeps 4.5:1 on every band and stays dimmer than
+    // a shown name there.
+    const QColor action = themeColor(ColorRole::Action, dark);
+    std::vector<QColor> bands;
+    for (const float alpha : {0.30f, 0.24f}) {
+      QColor fill = action;
+      fill.setAlphaF(alpha);
+      bands.push_back(over(fill, panel));
+    }
+    for (const float alpha : {0.30f, 0.16f}) {
+      QColor fill = action;
+      fill.setAlphaF(alpha);
+      bands.push_back(over(fill, box));
+    }
+    for (const QColor& band : bands) {
+      check(contrastRatio(hidden, band) >= 4.5, "contrastRatio(hidden, band) >= 4.5", __LINE__,
+            QStringLiteral("%1 on %2").arg(hidden.name(), band.name()));
+      check(contrastRatio(shown, band) > contrastRatio(hidden, band),
+            "contrastRatio(shown, band) > contrastRatio(hidden, band)", __LINE__,
+            QStringLiteral("%1 on %2").arg(hidden.name(), band.name()));
+    }
+    // Further from Text than TextHidden: darker on a dark theme, lighter on
+    // a light one.
+    CHECK(contrastRatio(docked, shown) > contrastRatio(hidden, shown));
+    CHECK(dark ? docked.lightness() < hidden.lightness() : docked.lightness() > hidden.lightness());
+    if (dark) {
+      CHECK(contrastRatio(docked, shown) >= 2.0);
+    }
+    // A grey, as TextHidden: no hue that reads as a state.
+    CHECK(docked.hsvSaturationF() < 0.15);
+  }
+  // Text and TextHidden as they were (the Floating rows, the disabled
+  // palette and the other lists keep them).
+  CHECK(themeColor(ColorRole::TextHidden, false) == QColor(0x4c, 0x52, 0x5c));
+  CHECK(themeColor(ColorRole::TextHidden, true) == QColor(0xd0, 0xd4, 0xda));
+  CHECK(themeColor(ColorRole::Text, false) == QColor(0x1d, 0x20, 0x26));
+  CHECK(themeColor(ColorRole::Text, true) == QColor(0xe6, 0xe8, 0xec));
+}
+
 // How far apart two hues are, in degrees (0 to 180).
 double hueDistance(const QColor& a, const QColor& b) {
   const double d = std::abs(a.hsvHueF() - b.hsvHueF()) * 360.0;
@@ -519,6 +602,7 @@ int colorRoleTests() {
   tableTests();
   contrastTests();
   hiddenRowTests();
+  hiddenDockedRowTests();
   boostTintTests();
   discordPillTests();
   formulaSyntaxTests();

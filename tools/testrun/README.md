@@ -71,7 +71,8 @@ tools\dev-env\msvc.cmd build\dev\mitcad-testrun.exe --build build\dev --schedule
 `status.txt` (a line per failure as it happens: kind, test, `priority
 lane`, log, note; then `finished`), `report.txt` (the end report),
 `results.tsv` (a row per test: result, start, wall, CPU, peak, limit,
-prediction, lane; with [cluster nodes](#cluster-nodes) the host) and
+prediction, the cores it booked, lane; with [cluster nodes](#cluster-nodes)
+the host) and
 `failures.tsv` (below). The exit status is 0 when every test passed or was
 skipped, 1 otherwise, 2 for a usage or listing error.
 
@@ -92,8 +93,11 @@ lost its lines past that.
 For each test that did not pass, the runner quotes the lines of its log
 that name its failures (`check failed`, `FAIL`, `has no translation`,
 `untranslated`, `expected` with `got`, `panicked at`, a speed check's
-`over its limit of`; at most 10, each cut
-to 300 characters, a last line counting the rest): under the test's
+`over its limit of`; each line once, at most 10, each cut
+to 300 characters, a last line counting the rest; past 10 the lines that
+name the failing unit, `check failed`, `--- FAILED`, `panicked at` and
+`TestDriver: FAIL`, are kept first, so that a test of many units such as
+`app.unit` keeps its failing one, mitcad#4881): under the test's
 failure in the progress output and in `report.txt` (`| <line>`), and in
 `failures.tsv` (a row per line: test, result, line). `tools/check-all.sh`
 prints them after its list of failed tests, a line each:
@@ -119,8 +123,13 @@ whose every line must reach its log and whose stderr lines are quoted.
   and `MemoryMax` is the hard limit. Not `memory.peak`: it counts the
   cache of every file the test wrote or read, which the kernel reclaims
   under the limit (a fresh cargo test build showed a 16 GiB peak). The CPU time comes from `wait4`'s rusage of ctest and the
-  children it waited for. Without a scope the peak is the largest single
-  process's (`ru_maxrss`).
+  children it waited for, or the scope's `cpu.stat` `usage_usec`
+  (sampled while the test runs) where that is more: a test ended at its
+  timeout leaves its children unreaped, and rusage then counted only
+  ctest's own (mitcad#4837: the `f3d.corpus_designs` parts that timed out
+  were measured at 0.7 s of CPU in 189 s, predicted at 0.05 cores and
+  placed beside more tests on a node). Without a scope the peak is the
+  largest single process's (`ru_maxrss`).
   The scopes go into the slice of the user's systemd that the runner
   itself runs in (`--slice=`, the last `*.slice` below
   `user@<uid>.service` in `/proc/self/cgroup`), not into the user's
@@ -237,8 +246,17 @@ files' last runs too, `"files": { "<key>": { "wall": 41.3, "peak":
 for the other tests.
 
 The prediction of a test is the 90th percentile of its last runs' wall
-time, busy cores and peak memory, the memory times `--margin` (1.25). A
-test with no history:
+time, busy cores and peak memory, the memory times `--margin` (1.25).
+The wall time and the cores are read from the runs at a low load only
+(mitcad#4946, `profile::calm_runs`): each run keeps its host's mean load
+(`load`), and a run counts for them when its load is at most 0.5 or
+within 0.15 of the calmest kept run's (all of them count when they had
+about the same load); the memory is read from every run. A run on a full
+host is not the test's length: `cli.f3d_edit_reported` ran 116 to 137 s
+alone, 356 s once on a full host, and that run in the 90th percentile made
+it a long entry (`schedule::LONG_WALL`), which starts among the first at
+the compile gate, when the nodes fill up, so it ran slowly again and kept
+its prediction. A test with no history:
 
 - borrows the median prediction of its siblings that have one: the tests
   that require one of its fixtures or carry one of its labels (the crates'
@@ -296,6 +314,29 @@ Whenever a test ends, and every 0.5 s:
    predicted cores where higher (a test just started has not yet loaded
    the processors). `-j` caps the tests at once (default: the cores, or
    half of them while fewer than half of the tests have a history).
+   **CPU booking** (mitcad#4803, `schedule::books_cpu`): a test books its
+   own predicted cores (the p90 of its runs' CPU time over wall time) as it
+   books its memory: it starts only while that load plus its own share of
+   the host's cores stays within the gate, so a test of several cores does
+   not start beside a nearly full host just because the load is a little
+   below the gate (`cli.taper_many_edges_reported` and `ui-rvt-import` ran
+   220 to 1220 s in bundle checks by what ran beside them). A test books at
+   most the gate's share of the host's cores, so one predicted larger than
+   the host still starts once no other test of the run is there; a host
+   with none of the run's tests books nothing (the gate alone holds), so
+   another job's load below the gate never keeps a test from an idle node
+   for good. The same rule holds on the cluster's nodes and in the test
+   queue, for every client. The check script's UI tests book their
+   measured cores too (`queue::ui_cores`, from the CPU time `--record-ui`
+   keeps, [below](#ui-entries-at-once)); one core while a UI test has no
+   measured run. A planned corpus test books its children's measured
+   cores (mitcad#4839, `corpus::child_cores`, [below](#corpus-tests)),
+   not one core a child. `results.tsv`'s `predicted_cores` (mitcad#4883)
+   is what each test booked, beside `cpu_s / wall_s`, what it kept busy,
+   and `host` where: a test that goes past its booking, and what ran on a
+   host at once, read from the table alone. The UI entries' bookings are
+   their p90s from `--record-ui`'s runs (`queue::ui_cores`), their CPU
+   time in `ui-runs.tsv`.
 3. **Longest first:** each test's rank is its predicted wall time plus the
    longest chain of tests waiting for it (DEPENDS, fixtures).
    **The first claim on memory** (mitcad#2177, `schedule::claimant`): of
@@ -513,14 +554,26 @@ build/dev/core/mitcad-testrun --ui-cap --ui-max "$MITCAD_UI_JOBS"
 # no other while it runs with its room full, as the scheduler does):
 build/dev/core/mitcad-testrun --ui-rooms
 # Its UI runs, a line each in the order they ended (both attempts of a
-# test rerun alone): name, exit status, seconds, other UI entries beside it.
-printf 'ui-pick\t1\t40\t11\nui-pick\t0\t38\t0\n' > ui-runs.tsv
+# test rerun alone): name, exit status, seconds, other UI entries beside it,
+# and optionally the host it ran on (local or a node's address; check-all
+# writes it for the check history, the runner does not read it) and the
+# run's CPU time in seconds (empty: not measured).
+printf 'ui-pick\t1\t40\t11\t10.77.0.106\t52.1\nui-pick\t0\t38\t0\tlocal\t\n' > ui-runs.tsv
 build/dev/core/mitcad-testrun --record-ui ui-runs.tsv --ui-max "$MITCAD_UI_JOBS"
 ```
 
 `--record-ui` adds the runs to the profiles (exit status 0 passed, 124 and
 137 timed out, 77 skipped, others failed), which lowers or grows their
 rooms, and prints what the run taught; neither needs `--build`.
+
+The CPU time (mitcad#4803) comes from the check script's `run_ui`: on a
+node from `--on-node`, which leaves `<log>.usage` (one line, the CPU
+seconds and the peak bytes of the command's process tree on the node,
+emptied when the run starts), and on the machine of the run from bash's
+`time` (user and system time of the processes the test waited for). The
+`--queue-ui` client books each UI entry's p90 of CPU over wall time from
+those runs on its host (`queue::ui_cores`; runs without a CPU time do not
+count, one core while there are none).
 
 ## Corpus tests
 
@@ -531,16 +584,27 @@ files in child processes, several at once (`core/tests/parallel_runs.hpp`:
 among them, its imports with a debug build's own-start time, mitcad#847),
 mitcad#832. `rvt.corpus` (its project and its link check, keyed by the
 content ids they import), `dwg.corpus` (a drawing each) and `3dm.corpus` (a model each, mitcad#1715) do so too
-since mitcad#875; they run in `tools/check-all.sh`'s ctest step, which
+since mitcad#875 (`ifc.corpus`, a file each, since mitcad#4897: its 107
+files one after another kept one core busy for 250 to 400 s); they run in
+`tools/check-all.sh`'s ctest step, which
 gives them `--corpus-children` as the corpus step does its tests:
 
 - **Each file's time and peak.** For every corpus test the runner names
   a table in `MITCAD_CORPUS_RECORD` (`<out>/corpus/<test>.runs.tsv`), to
   which the test appends a line per child: the file's key (its path, or
   the label of a `mitcad_run_parallel` list), seconds, peak bytes and
-  `ok` or `failed`. The profiles keep each file's last run under the
-  test's `files`; a file not run for 60 days goes. `--no-record` leaves
-  them alone.
+  `ok` or `failed`, each line as its child ends, also one that ends
+  while a child before it in the test's order still runs (mitcad#4837:
+  written at the end only, a test that ran into its timeout recorded
+  nothing and never got the history that plans its children). The profiles keep each
+  file's last run under the test's `files`; a file not run for 60 days
+  goes. `--no-record` leaves them alone. A child that the memory gate
+  (`MITCAD_CORPUS_RESERVE`) holds back is named in the test's output when
+  it starts to wait and when it starts. `f3d.corpus_designs`' parts add
+  their designs' rows to the table they give the runner for the designs
+  without a time there (each row's `check time:` and `check memory:`,
+  else 2 GiB; `tools/cli/f3d-design-rows.cmake`), so that the gate does
+  not expect each child at the limit per child.
 - **The longest files first.** A test with files in its profile gets
   their times in the table `MITCAD_CORPUS_FILES` names
   (`<out>/corpus/<test>.files.tsv`: key, seconds, peak bytes). Its
@@ -557,7 +621,21 @@ gives them `--corpus-children` as the corpus step does its tests:
   children together within the machine's cores and their predicted
   memory (256 MiB per test and each child its test's largest file's peak
   times `--margin`) within the budget. So a long test gets more children
-  and a short one fewer, and they end at about the same time. A child's
+  and a short one fewer, and they end at about the same time.
+  **A child's cores** (mitcad#4839, `corpus::child_cores`): an import
+  child runs several threads, so each child counts the cores its test's
+  children kept busy, the p90 over the test's runs of its CPU time over
+  its files' seconds (at least 1, at most 8). The children share the
+  cores by them, a test planned for a node keeps them within the
+  smallest node's threads, and the test's predicted cores, which it
+  books on its host, are its children times them. Counted as one core
+  each, the f3d designs' children (3.5 cores), the dwg corpus's (3.1) and
+  the iam and ipt corpora's (1.5 to 1.7) booked a third to two thirds of
+  what they took: in the bundle checks of 14.12.2026 four of them filled
+  the node of `cli.taper_many_edges_reported` (one core, about 500 s
+  alone) with 12 to 14 busy threads of its 20, and it took 575 to 659 s.
+  The run's first lines name the cores of such children
+  (`f3d.corpus_designs.2 4 (2048M, 3.5 cores each)`). A child's
   memory limit, `MITCAD_CORPUS_MEMORY`, is `--limit-factor` times its
   test's largest peak of a file (a limit on committed memory, which
   exceeds the resident peak), never below the caller's
@@ -565,7 +643,12 @@ gives them `--corpus-children` as the corpus step does its tests:
   and hard memory limit follow its children. The corpus tests without
   files in their profile (their first run, or a test that imports in one
   process) keep the caller's variables, and their predictions are kept
-  out of the room the others share. The run's first lines name each
+  out of the room the others share. So does a test whose ctest
+  `ENVIRONMENT` declares more files (`MITCAD_CORPUS_COUNT=<n>`, the
+  `f3d.corpus_designs` parts' designs) than its profile has
+  (`corpus::demand_of`, mitcad#4837): a part ended by its timeout
+  recorded only the designs that finished, and planned by one design it
+  got one child, its other designs one after another. The run's first lines name each
   planned test's children; `--dry-run` shows the variables.
 - **A test that no longer imports in children** (mitcad#872): a corpus
   test that passes while its children recorded nothing, although its
@@ -579,10 +662,17 @@ gives them `--corpus-children` as the corpus step does its tests:
   free memory the runner gives each corpus test `MITCAD_CORPUS_RESERVE`
   (the reserve, unless the caller set it); a child beside others then
   starts only while the memory available (`MemAvailable`, or less where
-  a cgroup above is nearer its limit, its working set without the page
-  cache) exceeds the reserve by the child's expected peak (its file's
-  last, from `MITCAD_CORPUS_FILES`, else the limit per child), checked
-  again every 0.5 s (`parallel_runs.hpp`, `may_start`).
+  a cgroup above the test's own is nearer its limit, its working set
+  without the page cache) exceeds the reserve by the child's expected
+  peak (its file's last, from `MITCAD_CORPUS_FILES`, else the limit per
+  child), and the test's own scope (its memory limit less its working
+  set) still holds that peak, without the reserve; checked again every
+  0.5 s (`parallel_runs.hpp`, `may_start`). The reserve keeps memory for
+  the machine and the work beside the test, which the test's own scope
+  does not hold (mitcad#4837: on the cluster's nodes the 2 GiB reserve
+  was taken from the 4 GiB scope of a part without a history, and its
+  second design of 2 GiB waited with 4076 MiB left there, on every node
+  alike).
 
 ## Tests related to a change
 
@@ -643,6 +733,9 @@ on, found from the build itself:
   checkout's and the build folder's paths;
 - the files and folders of the source tree its command and environment
   name;
+- the files and folders it declares it reads (ctest's `REQUIRED_FILES`, for
+  a test that reads more than its command names, such as
+  `repo.translations` and the catalogues beside its list, mitcad#4815);
 - each program it runs or names (the test executable): the CMake targets it
   is built from, through their dependencies, from CMake's file API in the
   build folder (codemodel-v2): each target's folder (less the folders of
@@ -790,9 +883,50 @@ switch, off by default:
   because the tests left were those of this machine or waited for the
   cargo test build: the order, not the CPU gate, the agent's load reading
   (the whole node's CPU share, 0 to 100) or the lane. A node takes tests
-  up to its threads (`max_parallel`), its CPU gate (0.9 of its threads by
-  the running tests' predicted cores, or its measured load where higher)
-  and its memory budget (`cluster::node_budget`).
+  up to what its processor runs at full speed, rounded (`max_parallel`,
+  below; its threads before mitcad#4946), its CPU gate (0.9 of what its
+  processor runs at full speed, below, by the running tests' predicted
+  cores, or its measured busy threads where more) and its memory budget
+  (`cluster::node_budget`).
+- **By what its processor runs at full speed** (mitcad#4938). A node's
+  20 threads are 6 performance cores with two threads each and 8
+  efficiency cores. Up to about 6 busy threads each gets a performance
+  core of its own; past that, threads share a performance core or run on
+  an efficiency core and every test there slows, though a booking of 20
+  equal cores still shows room: `ui-rvt-import-corpus` (1.4 cores) ran
+  127 s beside 10.5 busy threads and 92 s beside 7, with no neighbour past
+  its booking. So a node is booked by its capacity in threads' worth
+  (`Reading::cores`, `processor::Processor::capacity`): each core's first
+  thread 1, each further thread of a core a share (`second-thread`,
+  0.25 by default) and an efficiency core a share of a performance core
+  (`efficiency-core`, 0.5): 6 + 6 × 0.25 + 8 × 0.5 = 11.5 for those
+  nodes, so at most 10.35 threads' worth of tests (0.9 of it) instead of
+  18. The tests' predicted cores and the agent's busy threads (its load
+  times its threads, `Reading::cpu_share`) are counted against that, and
+  it rounded is its most tests at once, at most its threads (mitcad#4946,
+  `cluster::node_limits`: 12 for those nodes, not 20; tests predicted at
+  less than a core each passed the CPU gate long after the processor was
+  full). Booked by their 20 threads, the nodes filled up to 18 busy
+  threads, and `cli.f3d_edit_reported` (116 to 137 s alone) ran 230 to
+  380 s and `cli.f3d_mirrored_assembly` (87 to 101 s) 153 to 296 s beside
+  10 to 19 busy cores of other tests, their CPU time 1.6 to 2 times as
+  long; booked by 11.5, two tests of two cores each have 6 one-core tests
+  beside them, not 14. The run's probe reads each node's
+  processor (`--node-exec` answers with it, read from the node's `/sys`:
+  the threads of each core, and the efficiency cores by the kernel's
+  `cpu_atom` list, else by a capacity or highest clock below 0.8 of the
+  fastest core's); the queue's service, which runs no probe, reads it once
+  over ssh (`processor::DUMP_COMMAND`) and places nothing on the node for
+  up to 8 s while it does. A node whose processor is not read, or read
+  with another thread count than its agent tells, counts its threads as
+  before. The shares are the owner's trade-off between tests at once on a
+  node (the check's length) and steady test times (the timing alarm's
+  use): a file `processor-shares` in the cluster's folder sets them
+  (lines `second-thread 0.25` and `efficiency-core 0.5`; `1` and `1` book
+  the threads as before), read at a run's start and by the service with
+  the node list. The run's first line names each node's capacity
+  (`20 threads, 11.5 at full speed: 6 performance cores (12 threads), 8
+  efficiency cores`) and the service's state file its `cores`.
 - **Which node.** The nodes are asked in the order of their room
   (`cluster::room`: the share left of the scarcer of their memory budget
   and their processors; of equal rooms the one with fewer tests running,
@@ -805,8 +939,10 @@ switch, off by default:
   predictions plus its available memory less `--node-reserve`, 2G by
   default, less the predictions of the tests started on it since the
   agent's reading, at most 85 % of its memory and never into the reserve,
-  `cluster::node_budget`), its threads as cores and as its most tests at
-  once, its own load for the CPU gate and the timing-sensitive tests, and
+  `cluster::node_budget`), what its processor runs at full speed as its
+  cores and, rounded, as its most tests at once, its own load (its busy
+  threads over those cores) for the CPU gate and the timing-sensitive
+  tests, and
   its own UI entries at once (`--ui-max` or `MITCAD_UI_JOBS` per host, each
   test's room among the UI entries on its host). An idle node takes only a
   test that fits its budget. Tests that stay here: those predicted larger
@@ -844,6 +980,17 @@ switch, off by default:
   take, and a rerun after its node was lost, start here as before. In big
   bundle checks such an entry ran 1095 s on the busy machine of the run
   against 650 to 710 s on a node, the check's last entry.
+  **Also while that machine is calm, if a node will take it** (mitcad#4067,
+  `cluster::will_take_any`): a node that admits it now, or one that could
+  be held for it (`cluster::drains_to`: tests running, refusing it only
+  for what those free, a budget that holds it once they have ended). The
+  load alone did not keep it off: at the compile gate the machine of the
+  run is calm for a moment (its build has just ended, its tests have not
+  started). In a big check an entry predicted 544 s and 4.2 GiB found the
+  nodes full of the check's longer entries at the gate, started here, ran
+  1307 s while the check's own tests filled this machine (498 s on a node
+  in the next check) and ended the run 11 minutes after the rest. When no node will take it (no node, none whose memory ever
+  holds it, an idle one that refuses it) it starts here as before.
 - **A node held for a long entry** (mitcad#4038, `cluster::drain_for`).
   Every long entry (predicted 240 s or more, `schedule::long_entry`; a
   rerun keeps its own rule) goes to a node that admits it before anything
@@ -975,7 +1122,13 @@ The tools a node has, which a UI test script must allow for (mitcad#2916):
 The placement is tested with fake nodes (`cluster.rs`, `schedule.rs`:
 the node with the most room first, the big tests, fixtures and RUN_SERIAL
 tests staying here, a node's own memory and UI entries, locks and tests
-alone across the hosts, a node filled up to its threads, the node with the
+alone across the hosts, a node filled up to its threads, a node of
+performance and efficiency cores filled up to what it runs at full speed
+and a test of 1.4 cores kept off it beside 10.5 busy threads (mitcad#4938;
+`processor.rs`: the processor read from a node's `/sys` and the shares'
+file), two two-core tests on such a node with 6 one-core tests or 10
+tenth-of-a-core tests beside them, not 14 or 18 (mitcad#4946), the node
+with the
 most room in its scarcer resource first, UI entries spread evenly, the
 tests only this machine can run first here, reruns alone on idle nodes
 first and a busy node held for a rerun that waits, a long entry kept off
@@ -1067,7 +1220,146 @@ runs one step:
   `state/node-test-profiles.json` in the cluster's folder, started as a copy
   of this machine's, since a node's home folder is its own). The tests'
   scopes are the runner's own, beside the step's scope, each with its
-  limit, as on this machine.
+  limit, as on this machine. It takes a node with 10G available
+  (`--node-least`, the check script's `MITCAD_CORPUS_NODE_LEAST`), not the
+  13G of the other steps, and its runner keeps a reserve of 2G there
+  (`--memory-reserve`, `MITCAD_CORPUS_RESERVE` for the tests' children;
+  `MITCAD_CORPUS_NODE_RESERVE`), not the tenth of this machine's memory
+  that the check keeps here (mitcad#4615). In the nodes' profiles of
+  13.12.2026 the step's 15 tests peaked at 8.1 GiB together at the most
+  (the sum of each test's largest peak; its largest file 1.6 GiB, a UI test
+  on a node at most 0.8 GiB): 10G runs them all at once beside the 2G
+  reserve, and takes a node that runs a few UI tests too. A node a remote
+  rustc has booked memory on (`mem.reserved_unused`, up to 13 GB) does not
+  take it. With 13G every check printed `corpus: no free node`: a node of
+  15.7 GiB had 12.9 to 13.7 GiB available even idle and with its temporary
+  folder clean ([below](#temporary-folders)).
+- **The corpus run's node through the queue (mitcad#4759).** With 10G the
+  checks still printed `corpus: no free node` (bundle-dev-862: 8.3 to 8.5
+  GiB available on each node, one with 4.3 GiB and one with none): the
+  corpus step starts after the build, beside the ctest step and the UI
+  tests, which go through the queue, and the queue had filled every node
+  to its budget before the step asked; the step asked once and ran on the
+  machine of the check, where it is the longest step (25 minutes). Now:
+  - **Its need, from the profiles.** All of its tests at once is not what
+    the step needs: its runner fits them into the memory it has, and its
+    longest tests set its time. `mitcad-testrun --memory-need` (with the
+    step's selection and the nodes' profiles; a dry run) prints what the
+    selected tests need on one host to end as early as with all of them at
+    once (`step_node::need`: the smallest budget, in steps of 64 MiB from
+    the largest test's prediction, at which they end within their longest
+    test's time when started longest first, each as soon as it fits beside
+    those running, `step_node::makespan`), with the runner's own process
+    (256 MiB, as a corpus test's parent is counted); the bytes alone on its
+    last line. By the nodes' profiles of 2.12.2026 that is 3.35 GiB for the
+    tests (the largest 2.35 GiB, the longest 947 s), 3.6 GiB with the
+    runner, against 10 GiB all at once. The check script
+    (`corpus_node_least`) gives the step that need beside the node's reserve
+    as `--node-least` (5.6G by those profiles), and its line with the
+    step's; `MITCAD_CORPUS_NODE_LEAST` fixes the floor instead, and from a
+    runner without `--memory-need` it stays 10G.
+  - **A node held for it.** With the check's tests through the queue
+    (`--queue`) the step is a client of the queue (`corpus-step`, in its
+    check) with one entry only a node runs (`Entry::node_only`), its claim
+    `--node-least` less `--node-reserve` (at most what the largest node may
+    give, less that reserve: the floor below). The queue holds a node for it as for a long entry
+    (`World::hold_for_long`: the first node that takes it now, else the one
+    whose running tests free the room once they end, `cluster::drain_for`):
+    that node takes no new entry of its check or of a newer check until it
+    has the room, the other nodes keep taking the check's tests and UI
+    entries. Its client is placed first within its check (`corpus-step`
+    before `ctest` and `ui`). It never starts on the machine of the runs
+    (`World::place_client`). Once it is given a node, the step takes that
+    node's lock as above (a node whose lock another step holds is left out
+    of its question) and runs there; while it runs it tells the queue so
+    every 30 s, and the queue keeps its whole claim out of that node's
+    budget for the other entries (less what the step tells it has grown
+    into, `World::node_host`): its runner takes its tests' memory over its
+    run, long after a reading would show it. At its end it tells the queue
+    it is done. A queue that answers with the machine of the runs (built
+    before mitcad#4759, without `node_only`) is left: the nodes' agents
+    decide as above. So the queue's program must be this runner's
+    (`--queue-install`, [below](#one-queue-for-the-cluster)) for the hold.
+  - **A bounded wait.** `--node-wait SECONDS` (the check script's
+    `MITCAD_CORPUS_NODE_WAIT`, 300 s; the other steps 0): when no node takes
+    the step now, it says so once (`no free node now (...): it waits for one
+    up to 300 s`), asks the queue every second (the agents every 5 s
+    without one), and runs here only when none took it within the wait
+    (`no free node within 300 s (...): it runs here`, with the nodes'
+    readings). Its line on a node says `given by the test queue` and how
+    long it waited. The check's total time does not grow: the corpus step
+    on a node took 950 s at most by those profiles against 1500 s here,
+    the UI tests beside it take 1100 to 1400 s, and the held node is one;
+    the queue holds at most half of the nodes for long entries.
+  - The check script passes `--node-wait` and `--queue` (and asks
+    `--memory-need`) only to a runner that has them (`NODE_WAITS`, from its
+    `--help`); an older pinned runner runs the step as before.
+- **What the node's corpus run was promised (mitcad#4759, second round).**
+  bundle-dev-866, the first check with the above, ran its corpus step on a
+  node, and f3d.corpus_designs failed: two designs that imported in full in
+  the check before (on the machine of the check) aborted on failed
+  allocations at 2.7 and 3.2 GiB. Nothing else had taken the node's
+  memory: each design's trace says `of 4.0 GiB (data limit)`, the
+  children's own limit on committed memory (RLIMIT_DATA, its peak's
+  history times `--limit-factor`, at least that test's 4 GiB floor in
+  `tools/cli/f3d-designs.cmake`). Two causes:
+  - **The nodes' profiles were twelve days old for the corpus tests.** The
+    node's runner reads the nodes' profiles (`NODE_PROFILES`), which learn
+    only while the corpus runs on a node: their runs of the design test
+    were of 1 and 2 December (1.6 GiB, 440 s) and its largest design peak
+    1.6 GiB, where this machine's profiles had 3.6 GiB (4.2 GiB and 1300 s
+    for the test). So its children got 4 GiB instead of 7.3 GiB, and the
+    step claimed 4.4 GiB of its node. Now the runner reads a second
+    profile file beside its own, `--profiles-also FILE` (read only): for
+    each selected test the newer of the two counts (`profile::fresher`:
+    each corpus file's newest run, and the newest `KEPT_RUNS` runs of
+    both in the order they started), and it prints how many tests had
+    newer runs or files there. The check script copies this machine's
+    profiles into the step's folder (`profiles-here.json`, which the node
+    shares; it does not share this machine's home folder) and passes it to
+    the memory need and to the run on the node (`corpus_profiles_also`,
+    only to a runner whose `--help` names the option, `PROFILES_ALSO`).
+    The run still records into the nodes' profiles alone.
+  - **The queue's program was built before mitcad#4054.** It read the
+    step's entry without `node_only` (a field it does not know reads as
+    nothing): it gave nodes by its own rules, with 7.3, 4.6 and 0 GiB
+    available for claims of 4.4 to 6.8 GiB in that check and the next
+    two, and held nothing on them while the step ran. Each answer of the
+    service now names the entry kinds it keeps (`Reply::kinds`,
+    `queue::KINDS`: `node_only`); a step's client uses the queue only when
+    its answer to the ping names that kind (`Link::keeps`), else it says
+    so (`the cluster's test queue holds no node for a step (its program is
+    older than mitcad#4759; ...)`) and the nodes' agents decide by the
+    memory each has available, within `--node-wait` as above.
+    `mitcad-testrun --queue-install` of this runner makes the queue hold
+    the node again.
+- **One floor for both paths (mitcad#4818).** bundle-dev-877's corpus step
+  needed 16.0 GiB by its profiles (30 tests, the largest 3.7 GiB), 18.0
+  GiB with the node's reserve. The queue capped its claim at what a node
+  may give (13.1 GiB of a node of 15.4 GiB, `cluster::node_cap`), but the
+  nodes' readings, which decide without the queue and give the reasons at
+  the end of the wait, still asked 18.0 GiB available, more than any
+  node's whole memory, so that path could never place the step. Now one
+  floor serves both (`step_node::floor`, from the agents' readings of the
+  nodes' memory before the step asks): a `--node-least` above what the
+  largest node may give is capped at that cap, and the queue's claim at
+  that cap less the node's reserve (the cap already leaves the node its
+  reserve: cap and reserve together are more than a node ever has
+  available). The step then says `its need of 18.0 GiB available is more
+  than a node may give (13.1 GiB): it asks for that, ...`; the nodes it
+  leaves out say `less than 13.1 GiB`, and a wait that ends here names the
+  capped need beside each node's reading (`its need: 18.0 GiB available,
+  capped at 13.1 GiB, what a node may give`). A need within the cap (the
+  13G of the build steps, the corpus step's need of the profiles of
+  2.12.2026) stays as it was. What its runner on the node does with less
+  than its need: its free budget (`--memory-budget free`) is the memory
+  available there less `--memory-reserve`, at most 85 % of the step's
+  scope limit, so it starts fewer tests at once; the corpus tests'
+  children at once come from that budget (`corpus::allocate`), while each
+  child's own data limit comes from its file's peak history (at most 95 %
+  of that limit, `plan_corpus`), not from the budget, so a smaller budget
+  means fewer children, never a smaller limit per child (bundle-dev-866's
+  failed allocations came from the old profiles above).
 - **One writer per target folder.** The check's test slot holds its tree.
   Within a check the steps write different folders (the build's
   `build/dev/cargo`, clippy's, the crates' test build's
@@ -1085,10 +1377,95 @@ What the nodes need for it, beyond what a test needs: the build's tools
 (cmake, ninja, the compilers, ccache, distcc, the Rust toolchain through the
 shared `~/.cargo` and `~/.rustup`), and the shared folders at the same
 paths. Its decisions are tested in `step_node.rs` (the order of the nodes,
-distcc's hosts, cargo's jobs, the lock) and with two fake nodes in
+distcc's hosts, cargo's jobs, the lock; mitcad#4759: the tests' end within a
+budget, a step's need from its tests' predictions, the step as an entry only
+a node runs; mitcad#4818: a need above every node's cap capped at it for the
+claim and the floor alike, a node selected by the capped floor and the
+others left out by it) and with two fake nodes in
 `tests/runs/step_node.rs` (the least loaded node, the next step on the other
-node while one holds it, too little memory, a lost node and the switch off:
-exit 75).
+node while one holds it, too little memory, a need above a node's cap with
+its capped floor and its line, a lost node and the switch off:
+exit 75; mitcad#4759: a wait for a node that ends here with its reason, a
+step that takes the node a queue of the test's own gives it, then tells
+the queue it is done, and a step that leaves a queue answering as a build
+before mitcad#4759 does and takes the node the agents' readings give). The
+newer history of two profile files is tested in `profile.rs`.
+
+### The corpus tests spread over the nodes
+
+The corpus run on one node (above) ran its tests within that node's room,
+one node's cores and memory at a time: 900 to 1700 s in December 2026,
+while the other nodes took the check's other tests (mitcad#4802). With
+`--node-only SECONDS` (a `--schedule` run with `--queue`) a run's tests are
+node-only entries of the queue (`Entry::node_only`, as the step's entry of
+mitcad#4759) for its first SECONDS (`runner::node_only_now`): each corpus
+test waits for a node of its own, the queue holds one for it as for a long
+entry (`World::hold_for_long`, at most half of the nodes at once) and
+keeps its whole claim out of that node's budget while it runs, and none
+starts on the machine of the runs. So the tests spread over the nodes, the
+longest first, and the step takes about its longest test. Past SECONDS the
+machine of the runs may take the tests no node took, so that a run never
+waits without end; a rerun, a test lost twice and a fixture's test keep
+their own placement. A planned corpus test's children are cut to the
+smallest node's room (`cluster::smallest_room`: its whole cores at full
+speed since mitcad#4938, each child
+its measured cores of them since mitcad#4839, and its
+`node_cap` for the parent and each child's predicted memory;
+`corpus::fit_children`), since the plan is made on the machine of the runs,
+whose room is larger than a node's: a test planned past it would fit no
+node. On a node its children keep the node's reserve (`test_env`). The
+run's placement line says so (`its tests only on nodes for its first N s`).
+A queue whose answers do not name the node-only entries among the kinds it
+keeps (`Link::keeps`, its program older than mitcad#4759) would read them
+as plain entries and start them here: the run leaves it then and places
+its own tests by the nodes' readings, as without a queue, and its placement
+line says so (`keeps no node-only entries`).
+
+The check script's corpus step does this when the runner has `--node-only`
+and the check's tests go through the queue (`corpus_spreads`): its runner
+runs here with `--queue --node-only` and `MITCAD_CORPUS_NODE_WAIT` (300 s),
+in place of the whole step on one node; `MITCAD_CORPUS_SPREAD=0` keeps the
+step on one node. Tested in `queue.rs` (node-only entries that do not fit
+one node beside each other go to two, none here, and wait without a node),
+`runner.rs` (the seconds), `cluster.rs` and `corpus.rs` (the smallest
+node's room and the children within it) and `options.rs`.
+
+**A test no node could take starts here at once (mitcad#4852).** In
+bundle-dev-884 to -888 `f3d.corpus_designs.1`, the step's longest test,
+never got a node: it started 217 to 486 s into the step, after the
+node-only time, here, and ran into its 352 s limit there, so the step ended
+with it (842 s in bundle-dev-887). Two causes, read from the runner's
+`results.tsv` and the profiles:
+- **Its claim was twice its need.** The runner planned it at two children
+  (two files) and predicted each child at its largest file's peak (3.2 GiB,
+  times the 1.25 margin): 8.3 GiB with the parent, against a measured 3.0
+  to 3.3 GiB. The nodes (15.3 GiB, 2 GiB reserve) had 0 to 7.5 GiB
+  available while the checks' UI tests and other steps ran there, so no
+  node's budget held 8.3 GiB, no node was held for it (`drain_for` asks a
+  budget that holds it), and as a node-only entry it waited; the same
+  checks' other corpus tests, 4 GiB at most, got nodes. Now a planned test's
+  prediction counts its children's files each once: its parent and the
+  `children` largest of its files' peaks, each times the margin
+  (`corpus::children_memory`; 4.5 GiB for that test), and the smallest
+  node's room cuts its children by the same sum (`corpus::fit_children`).
+  Each child's memory limit stays its largest file's, which any child may
+  import, and the plan of the children over this machine's room
+  (`corpus::allocate`) still counts each child at the largest peak.
+- **Nothing ended the wait but the node-only time.** A run's node-only
+  entry (`Entry::here_if_no_node`, which the runner sets with
+  `node_only`; a step's entry of mitcad#4759 does not) that no node could
+  take now starts on the machine of the runs at once (`World::strand`): the
+  queue holds no node for it, and no node it may use has a budget that
+  holds its claim (`World::could_take`: `cluster::may_leave` and the node's
+  budget with the queue's entries there counted back, as if they had
+  ended, whichever entry holds the node). It then waits for no node here
+  either (`Movable::for_a_node` off). A test some node could take keeps
+  waiting for it, a node held for it as before. A queue program older than
+  this reads the field as false and keeps the old wait.
+Tested in `corpus.rs` (the children's memory and the children within the
+room) and `queue.rs` (such a test starts here at once, also without any
+node, while one a busy node could take waits for that node and a step's
+entry never starts here).
 
 ## One queue for the cluster
 
@@ -1153,6 +1530,22 @@ tests of one check never filled the nodes the other left idle. The queue
     Once, for the service of 1.12.2026, which does not watch its program:
     `--queue-program <its program>` and then a restart of its user service
     between checks.
+  - **The queue follows the pin by itself (mitcad#4801).** On 14.12.2026
+    the queue still ran the copy of 1.12.2026 ("a build from before
+    mitcad#4054") while the pinned runner had moved on for days: nobody
+    had run the command above. The check pipeline's pin tool now runs it
+    whenever a pin is set, confirmed or rolled back, and at every check's
+    start (so a step it had to put off happens then): it installs the
+    current pin's runner with `--queue-install --queue-program <the
+    unit's program>`, then asks the queue with that runner's
+    `--queue-ping`. No second line: the queue runs the pin's rules. A
+    service from mitcad#4054 on with other rules starts the pin's runner
+    itself once no check asks it. An older one, which does not watch its
+    program, is restarted (`systemctl --user restart
+    mitcad-testrun-queue`) when its line says `0 checks`, else at a later
+    call. Every install, restart and wait is logged with its time (the
+    pin's queue log beside its state file) and printed into the log of
+    the check that started it.
 - **Its clients.** A scheduled run with `--queue` (the check script's
   ctest and corpus steps) and the check script's UI step
   (`--queue-ui FILE`) ask it at each decision: their ready entries (each
@@ -1295,7 +1688,11 @@ starting here while the other checks keep the nodes busy; mitcad#4054: the
 answers naming the service's rules and program, a client's note on other
 rules, a service just started waiting for the nodes' readings, the
 installed program and its replacement noticed, an entry of nearly five
-minutes going ahead of the lane) and by two runs
+minutes going ahead of the lane; mitcad#4759: a node held for a check's
+step until it has the room while the check's other entries go to the other
+nodes, the step's claim kept out of its node's budget while it runs, the
+step never on the machine of the runs, and the answers naming the entry
+kinds the service keeps) and by two runs
 of a build tree at once through a service of the test's own, with the UI
 entries' question and a run without an answer (`tests/runs/queue.rs`).
 
@@ -1409,6 +1806,47 @@ crate's test runs while the build step runs, the crate that links native
 code, the cargo test build and a test that is no crate's after it has
 passed, and that nothing more starts after it failed
 (`tests/runs/build_gate.rs`).
+
+## Temporary folders
+
+A node's `/tmp` is a tmpfs: what a test leaves there stays in the node's
+memory. On 13.12.2026 each node held 70 000+ entries of finished tests
+(`Mitcad-*` of Qt's temporary folders, `mitcad-print-export-*`,
+`mitcad-gltf-import-*` and others of the crates' tests), 1.0 to 2.1 GiB
+each, and no node had the memory the corpus step asked for (mitcad#4615,
+`src/scratch.rs`).
+
+- **A folder per test.** The node's side of a test or step (`--node-exec`,
+  which `--on-node` and `--step-on-node` use too) makes a folder of the
+  test's own in the node's temporary folder, `mitcad-test-<pid>-<seq>`
+  (mode 0700), and gives it to the test as `TMPDIR`, `TMP` and `TEMP` (the
+  runner's own `TMPDIR` among the forwarded variables is replaced). When
+  the test has ended, however it ended (passed, failed, crashed, or
+  stopped because the runner closed its input at its timeout), the folder
+  is removed with everything in it, read-only folders a test left
+  included. On Linux the runner does the same for each test it starts on
+  its own machine (a corpus step's runner on a node therefore gives each
+  corpus test a folder of its own inside the step's). A test that writes
+  to `/tmp` by its literal path, not through `TMPDIR`, still leaves its
+  files there for the sweep.
+- **The sweep.** The node's side of a test also sweeps the node's
+  temporary folder, at most once an hour (the stamp
+  `.mitcad-testrun-sweep` holds the time of the last finished sweep and is
+  its lock), in a thread beside the test, so the test does not wait for
+  it: an entry named `Mitcad-*` or `mitcad-*` that belongs to this user,
+  was last modified at least 6 hours ago, that no running process holds
+  (its working folder, an open file or its program beneath the entry, from
+  `/proc`) and, for a `mitcad-test-<pid>-*` folder, whose process no
+  longer runs, is removed. The compile gate's state
+  (`mitcad-compile-gate-*`) is never swept. A sweep cut short when its
+  process ends is done again by the next test.
+
+Tested in `scratch.rs` (a test's folder goes with what it holds, read-only
+folders included; which entries the sweep takes; the stamp), in
+`remote.rs` (a node's test that passes, fails, crashes or is stopped
+leaves no folder) and with two fake nodes in `tests/runs/cluster_nodes.rs`
+(after a run, neither the nodes' temporary folder nor this machine's
+holds anything, though a test left a folder in its own).
 
 ## Known limits
 

@@ -15,12 +15,13 @@
 #   3. The read let go: it ends cancelled, the dimension is added once, in
 #      one undo step. The wrapper checks that no item of the cancelled read
 #      was taken.
-# Run by tools/ui-sketch-read-gives-way-test.sh.
+# The Linux and macOS wrappers supply the fixture and enable frame logging.
 expect-ever 'View area'
 wait-idle
+capture-model-text readSketch '{"query":"timeline"}' 'features.name=Sketch2.uid'
 mark
 dblclick-logged '^Timeline Sketch2 at '
-wait-log '^Editing sketch F3 \(Sketch2\)'
+wait-log '^Editing sketch ${readSketch:re} \(Sketch2\)'
 key F6
 wait-idle
 capture-undo-depth baseline
@@ -41,6 +42,10 @@ wait-log '^Sketch value editor at ' 10
 key-now Return
 wait-log '^Computing body geometry: gives way after [0-9]+ ms$' 20
 wait-log '^Computing body geometry: waits to give way$' 10
+expect-model-busy true
+mark
+view-repaint-now
+wait-log '^Timing frame swap: ' 10
 expect-model-busy true
 
 # 3. The read let go: cancelled, the dimension added once.

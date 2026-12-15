@@ -46,3 +46,8 @@ mod custom_thread_basis_tests;
 // Thread libraries of one's own in My library and This project
 // (mitcad#4520).
 mod thread_library_tests;
+// Holes on every point of their sketch, and the placement sketch of holes
+// clicked on one face (mitcad#4777).
+mod hole_placement_sketch_4777_tests;
+// A hole's number of holes in the `feature` query (mitcad#4873).
+mod hole_count_4873_tests;

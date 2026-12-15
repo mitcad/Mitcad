@@ -266,7 +266,7 @@ ui_mark
 ui_step "cancel (Esc)"                   ui_key Escape
 ui_expect_new "Command Offset Plane cancelled" "Offset Plane cancelled"
 extrude_square
-ui_step "Start: Object"                  ui_choose "Panel Extrude input start" 2
+ui_step "Start: Object"                  ui_click_logged "Panel Extrude input start=object"
 ui_expect_new "Extrude: Start = Object" "the start is an object"
 expect_none "$ORIGIN_SHOWN" "the hidden origin stays hidden for Start Object"
 expect_none "Datum xy at" "no origin plane in the view"

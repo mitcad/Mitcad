@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: MIT
+# A drawing's Line Widths (mitcad#4683, mitcad#4870) on
+# drawing-line-widths.json: Drawing1 with a front view and no Line Widths
+# of its own (ISO 128: thin 0.18, thick 0.35, extra thick 0.7 mm).
+#   1. The sheet's panel (nothing selected): Drawing settings folded and
+#      opened again; Line Widths ISO 128, the sheet's pens ISO 128's, no
+#      Custom rows among the paper lengths.
+#   2. ASME Y14.2: one edit_drawing, the pens 0.3, 0.6 and 1.2 mm, still
+#      no Custom rows; one Ctrl+Z gives ISO 128 back (choice and pens),
+#      Redo ASME Y14.2 again.
+#   3. Custom: the pens ISO 128's (Custom without widths of its own), and
+#      Thin, Thick and Extra Thick Line Width shown with ISO 128's widths as
+#      their placeholders.
+#   4. 0.25 typed in Thin Line Width: thin_width sent, the thin pen 0.25,
+#      the thick ones unchanged.
+#   5. Undone a step at a time: the typed width (thin 0.18 again, the row
+#      empty), Custom (ASME Y14.2's pens, its rows gone), ASME Y14.2 (ISO
+#      128 and its pens).
+# Run by tools/ui-drawing-line-widths-test.sh (Linux), in the Floating and
+# the Docked layout.
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing pen widths: thin 0[.]18, thick 0[.]35, extra_thick 0[.]7$'
+wait-log '^Drawing paper lengths: (?!.*Line Width).*; Grid=5.mm$'
+wait-idle
+
+# 1. Drawing settings folded and opened; ISO 128 shown.
+mark
+invoke-widget drawingSettingsToggle click
+wait-log '^Drawing settings folded$'
+wait-idle
+expect-widget-property drawingDefaultLineWidths visible false
+mark
+invoke-widget drawingSettingsToggle click
+wait-log '^Drawing settings open$'
+wait-idle
+expect-widget-property drawingDefaultLineWidths visible true
+expect-widget-property drawingDefaultLineWidths currentText 'ISO 128'
+
+# 2. ASME Y14.2 changes the pens; one undo step gives ISO 128 back.
+mark
+qt-choice drawingDefaultLineWidths 'ASME Y14.2'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"line_widths":"asme_y14_2")'
+wait-log '^Drawing pen widths: thin 0[.]3, thick 0[.]6, extra_thick 1[.]2$'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-no-log '^Drawing paper lengths: .*Line Width'
+expect-widget-property drawingDefaultLineWidths currentText 'ASME Y14.2'
+mark
+key Ctrl+z
+wait-log '^Drawing pen widths: thin 0[.]18, thick 0[.]35, extra_thick 0[.]7$'
+wait-idle
+expect-widget-property drawingDefaultLineWidths currentText 'ISO 128'
+expect-no-log '^Drawing paper lengths: .*Line Width'
+mark
+command edit.redo
+wait-log '^Drawing pen widths: thin 0[.]3, thick 0[.]6, extra_thick 1[.]2$'
+wait-idle
+expect-widget-property drawingDefaultLineWidths currentText 'ASME Y14.2'
+
+# 3. Custom: its three rows, ISO 128's widths until one is typed.
+mark
+qt-choice drawingDefaultLineWidths 'Custom'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"line_widths":"custom")'
+wait-log '^Drawing pen widths: thin 0[.]18, thick 0[.]35, extra_thick 0[.]7$'
+wait-log '^Drawing paper lengths: .*; Grid=5.mm; Thin Line Width [(]mm[)]=\[0[.]18\]; Thick Line Width [(]mm[)]=\[0[.]35\]; Extra Thick Line Width [(]mm[)]=\[0[.]7\]$'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-widget-property drawingDefaultLineWidths currentText 'Custom'
+expect-widget-property drawingDefaultThinWidth placeholderText 0.18
+expect-widget-property drawingDefaultThickWidth placeholderText 0.35
+expect-widget-property drawingDefaultExtraThickWidth placeholderText 0.7
+
+# 4. A thin width typed: the thin pen alone changes.
+mark
+qt-type-now drawingDefaultThinWidth '0.25'
+key Return
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing")(?=.*"thin_width":0[.]25[,}])'
+wait-log '^Drawing pen widths: thin 0[.]25, thick 0[.]35, extra_thick 0[.]7$'
+wait-log '^Drawing paper lengths: .*; Thin Line Width [(]mm[)]=0[.]25; Thick Line Width [(]mm[)]=\[0[.]35\]; '
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-widget-property drawingDefaultThinWidth text 0.25
+
+# 5. Undone one step at a time, back to ISO 128.
+mark
+command edit.undo
+wait-log '^Drawing pen widths: thin 0[.]18, thick 0[.]35, extra_thick 0[.]7$'
+wait-log '^Drawing paper lengths: .*; Thin Line Width [(]mm[)]=\[0[.]18\]; '
+wait-idle
+expect-widget-property drawingDefaultLineWidths currentText 'Custom'
+mark
+command edit.undo
+wait-log '^Drawing pen widths: thin 0[.]3, thick 0[.]6, extra_thick 1[.]2$'
+wait-log '^Drawing paper lengths: (?!.*Line Width).*; Grid=5.mm$'
+wait-idle
+expect-widget-property drawingDefaultLineWidths currentText 'ASME Y14.2'
+mark
+command edit.undo
+wait-log '^Drawing pen widths: thin 0[.]18, thick 0[.]35, extra_thick 0[.]7$'
+wait-idle
+expect-widget-property drawingDefaultLineWidths currentText 'ISO 128'
+expect-no-log '^Drawing paper lengths: .*Line Width'
+expect-no-log '^Drawing closed'
+expect-never 'TestDriver: FAIL'

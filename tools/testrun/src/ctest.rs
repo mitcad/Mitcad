@@ -335,6 +335,11 @@ const QUOTE_CHARS: usize = 300;
 /// most `max`, each cut to 300 characters; when there are more, a last
 /// line counts the rest. Under `-V` only the test's own lines count (not
 /// ctest's header of the command and its environment, nor its summary).
+/// Each line once (a test that repeats its failure in a summary); when
+/// there are more than `max`, the lines that name the failing unit
+/// (`names_unit`) are kept first (mitcad#4881: a test of many units, such
+/// as app.unit or a crate's tests, keeps its failing unit whatever else it
+/// printed), the rest in the log's order.
 pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
     const HEADER: [&str; 4] = [
         "Test command:",
@@ -350,8 +355,8 @@ pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
         "Start ",
     ];
     let verbose = output.lines().any(|line| test_line(line).is_some());
-    let mut quoted = Vec::new();
-    let mut more = 0usize;
+    let mut found: Vec<String> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     let mut environment = false;
     for line in output.lines() {
         let text = if verbose {
@@ -379,13 +384,28 @@ pub fn failure_lines(output: &str, max: usize) -> Vec<String> {
         if !names_failure(text) {
             continue;
         }
-        if quoted.len() < max {
-            let cut: String = text.chars().take(QUOTE_CHARS).collect();
-            quoted.push(cut.replace('\t', " "));
-        } else {
-            more += 1;
+        let cut: String = text.chars().take(QUOTE_CHARS).collect();
+        let cut = cut.replace('\t', " ");
+        if seen.insert(cut.clone()) {
+            found.push(cut);
         }
     }
+    let more = found.len().saturating_sub(max);
+    let mut keep = vec![false; found.len()];
+    let mut kept = 0usize;
+    for unit_first in [true, false] {
+        for (i, line) in found.iter().enumerate() {
+            if kept < max && !keep[i] && (!unit_first || names_unit(line)) {
+                keep[i] = true;
+                kept += 1;
+            }
+        }
+    }
+    let mut quoted: Vec<String> = found
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(line, keep)| keep.then_some(line))
+        .collect();
     if more > 0 {
         let lines = if more == 1 { "line" } else { "lines" };
         quoted.push(format!("({more} more such {lines} in the log)"));
@@ -409,6 +429,20 @@ fn names_failure(text: &str) -> bool {
     }
     let lower = text.to_ascii_lowercase();
     lower.contains("expected") && lower.contains("got")
+}
+
+/// A failure line that names the failing unit (mitcad#4881): a C++ check's
+/// place (`file.cpp:N: check failed`), a Rust test's (`name --- FAILED`, a
+/// panic's `panicked at`), the app's test driver's step (`TestDriver:
+/// FAIL`).
+fn names_unit(text: &str) -> bool {
+    const UNITS: [&str; 4] = [
+        "check failed",
+        "--- FAILED",
+        "panicked at",
+        "TestDriver: FAIL",
+    ];
+    UNITS.iter().any(|unit| text.contains(unit))
 }
 
 /// A simple pattern: `*` matches any run of characters, the rest itself.
@@ -640,6 +674,31 @@ mod tests {
                  (8 s times the time scale 1 of MITCAD_TEST_TIME_SCALE)",
                 "p0007.cpp:55: check failed: within(seconds, 8.0, \"the check\")",
             ]
+        );
+    }
+
+    #[test]
+    fn failure_lines_keep_the_failing_unit_and_each_line_once() {
+        // mitcad#4881: a test of many units printed more failure lines than
+        // are quoted, its failing unit's last; and repeated its failure.
+        let mut log: String = (0..12)
+            .map(|i| format!("7: note: FAIL-safe mode {i}\n"))
+            .collect();
+        log.push_str("7: stereo.cpp:120: check failed: a == b\n");
+        log.push_str("7: stereo.cpp:120: check failed: a == b\n");
+        log.push_str("7: model::tests::drafts --- FAILED\n");
+        let lines = failure_lines(&log, 10);
+        assert_eq!(lines.len(), 11);
+        assert_eq!(lines[0], "note: FAIL-safe mode 0");
+        assert_eq!(lines[7], "note: FAIL-safe mode 7");
+        assert_eq!(lines[8], "stereo.cpp:120: check failed: a == b");
+        assert_eq!(lines[9], "model::tests::drafts --- FAILED");
+        assert_eq!(lines[10], "(4 more such lines in the log)");
+        // Under the most: every line once, in the log's order.
+        let twice = "7: x.cpp:3: check failed: y\n7: FAIL: z\n7: x.cpp:3: check failed: y\n";
+        assert_eq!(
+            failure_lines(twice, 10),
+            ["x.cpp:3: check failed: y", "FAIL: z"]
         );
     }
 

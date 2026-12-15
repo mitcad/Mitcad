@@ -56,6 +56,8 @@ struct PreferenceLink {
 inline constexpr char kShowProfilesLink[] = "show_profiles_on_open";
 inline constexpr char kExtrudeStartLink[] = "extrude_start";
 inline constexpr char kDefaultDistanceLink[] = "default_distance";
+// Project's Project the Face's Edges into a Sketch on a Face (mitcad#4700).
+inline constexpr char kProjectFaceLink[] = "project_face_on_create";
 
 struct CommandDef;
 struct InputDef;

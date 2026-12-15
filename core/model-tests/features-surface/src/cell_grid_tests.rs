@@ -3,12 +3,15 @@
 //! all the cells and one cut, the cells' faces named by their lattice
 //! index, the count in the panel's remark, trimmed cells within the
 //! field's prism, a fillet on a cell's edge through edits, and the
-//! refusals in words.
+//! refusals in words; Keep-Out Profiles of another sketch, their own edge
+//! cells, a save and reopen, and a plate of about 700 cells as one grid
+//! (mitcad#4775).
 
 use serde_json::{Value, json};
 
+use mitcad_model::FeatureDef;
 use mitcad_model::features::SketchPlane;
-use mitcad_model::features::cell_grid::cell_curve;
+use mitcad_model::features::cell_grid::{CellClip, cell_curve};
 use mitcad_model::ids::{BodyUid, FeatureUid};
 use mitcad_model::test_support::{def, extrude, num};
 use mitcad_model::testing::MockKernel;
@@ -290,14 +293,25 @@ fn the_refusals_are_in_words() {
         "{}",
         error(&p.doc, grid)
     );
-    // Too small for the field: more cells than one grid cuts, counted.
+    // Too small for the field: more cells than one grid cuts (1000 since
+    // mitcad#4775), counted; the grid of 265 cells refused before is one
+    // grid now.
     p.doc
         .edit_feature(grid, &def(p.grid(json!({"size": 4, "web": 1}))))
         .unwrap();
-    assert_eq!(
-        error(&p.doc, grid),
-        "the grid has 265 cells, more than the 250 one Cell Grid cuts: use larger cells or a \
-         smaller field"
+    assert_eq!(status(&p.doc, grid), FeatureStatus::Ok);
+    assert!(p.doc.remarks(grid)[0].0.starts_with("265 cells, "));
+    p.doc
+        .edit_feature(grid, &def(p.grid(json!({"size": 1.5, "web": 0.5}))))
+        .unwrap();
+    let refused = error(&p.doc, grid);
+    assert!(
+        refused.starts_with("the grid has ")
+            && refused.ends_with(
+                " cells, more than the 1000 one Cell Grid cuts: use larger cells or a smaller \
+                 field"
+            ),
+        "{refused}"
     );
     // Profiles of two sketches.
     let elsewhere = p.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
@@ -313,4 +327,231 @@ fn the_refusals_are_in_words() {
         .push(json!({"sketch": elsewhere, "region": region}));
     let mixed = add(&mut p.doc, two).unwrap_err();
     assert!(mixed.to_string().contains("one sketch"), "{mixed}");
+}
+
+// Keep-Out Profiles, their own edge cells and the larger cap (mitcad#4775).
+
+/// The count at the start of the grid's remark.
+fn cell_count(doc: &Document<MockKernel>, grid: FeatureUid) -> usize {
+    let remark = &doc.remarks(grid)[0].0;
+    remark
+        .split(' ')
+        .next()
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("a count in {remark:?}"))
+}
+
+/// Saved and opened again.
+fn reopened(doc: &Document<MockKernel>) -> Document<MockKernel> {
+    let mut opened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    opened.recompute();
+    opened
+}
+
+/// A keep-out circle of diameter 20 about the origin in a sketch of its own
+/// (Sketch3) on the plate's plane: its region.
+fn keep_out_sketch(p: &mut Plate) -> (FeatureUid, String) {
+    let keep = p.doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let region = p
+        .doc
+        .add_circle(keep, [0.0, 0.0], &num(20.0))
+        .unwrap()
+        .region
+        .to_string();
+    (keep, region)
+}
+
+#[test]
+fn keep_out_profiles_of_another_sketch_are_kept_clear_in_one_grid() {
+    let mut p = plate();
+    let (keep, region) = keep_out_sketch(&mut p);
+    let keepouts = json!([{"sketch": keep, "region": region}]);
+    let grid = p.add(json!({"keepouts": keepouts})).unwrap();
+    assert_eq!(status(&p.doc, grid), FeatureStatus::Ok);
+    // The circle keeps the cell on the origin and its six neighbours out
+    // (10 away, 6 from the circle's edge): 61 - 7.
+    assert_eq!(cell_count(&p.doc, grid), 54);
+    let names = faces(&p.doc, p.body);
+    assert!(!names.contains(&hexagon_side(grid, [0, 0], 0).to_string()));
+    assert!(!names.contains(&hexagon_side(grid, [1, 0], 0).to_string()));
+    assert!(names.contains(&hexagon_side(grid, [5, -1], 1).to_string()));
+    // The keep-out's sketch is one the grid reads.
+    assert!(
+        p.doc
+            .feature(grid)
+            .unwrap()
+            .def
+            .info()
+            .references()
+            .features
+            .contains(&keep)
+    );
+
+    // Trimmed at the keep-out alone: the cells within the field's prism,
+    // less the keep-out's prism, then the cut.
+    let (cuts, intersections) = (calls(&p.doc, "cut"), calls(&p.doc, "intersect"));
+    let before = sweeps_of(&p.doc, grid).len();
+    p.doc
+        .edit_feature(
+            grid,
+            &def(p.grid(json!({"keepouts": keepouts, "keepout_clip": "free"}))),
+        )
+        .unwrap();
+    assert_eq!(status(&p.doc, grid), FeatureStatus::Ok);
+    let remark = &p.doc.remarks(grid)[0].0;
+    // The cell on the origin lies wholly in the circle: left out.
+    assert!(
+        remark.starts_with("60 cells (54 whole, 6 trimmed), "),
+        "{remark}"
+    );
+    assert_eq!(calls(&p.doc, "intersect"), intersections + 1);
+    assert_eq!(calls(&p.doc, "cut"), cuts + 2);
+    // The cells, the field's prism and the keep-out's prism.
+    assert_eq!(sweeps_of(&p.doc, grid).len(), before + 3);
+
+    // Saved and opened again: the same definition and the same cells.
+    let opened = reopened(&p.doc);
+    assert_eq!(status(&opened, grid), FeatureStatus::Ok);
+    assert_eq!(opened.remarks(grid)[0].0, p.doc.remarks(grid)[0].0);
+    let FeatureDef::CellGrid(saved) = &opened.feature(grid).unwrap().def else {
+        panic!("not a cell grid")
+    };
+    assert_eq!(saved.keepouts.len(), 1);
+    assert_eq!(saved.keepouts[0].sketch, keep);
+    assert_eq!(saved.keepouts[0].region.to_string(), region);
+    assert_eq!(saved.keepout_clip, Some(CellClip::Free));
+    assert_eq!(saved.clip, CellClip::Whole);
+    // The file holds them by name.
+    let file = p.doc.to_json();
+    assert!(
+        file.contains("\"keepouts\"") && file.contains("\"keepout_clip\""),
+        "{file}"
+    );
+}
+
+#[test]
+fn a_fillet_on_a_cell_survives_adding_a_keep_out_elsewhere() {
+    let mut p = plate();
+    // The keep-out's sketch comes before the grid in the timeline; the grid
+    // takes it up later by an edit.
+    let (keep, region) = keep_out_sketch(&mut p);
+    let grid = p.add(json!({})).unwrap();
+    let edge = EdgeName::new(hexagon_side(grid, [3, 0], 0), hexagon_side(grid, [3, 0], 1));
+    let fillet = add(
+        &mut p.doc,
+        json!({"type": "fillet", "body": p.body, "edges": [edge.to_string()], "radius": 0.5}),
+    )
+    .unwrap();
+    assert_eq!(status(&p.doc, fillet), FeatureStatus::Ok);
+    // A keep-out about the origin: cell (3, 0) at (26, 15) keeps its place,
+    // its name and its fillet.
+    p.doc
+        .edit_feature(
+            grid,
+            &def(p.grid(json!({"keepouts": [{"sketch": keep, "region": region}]}))),
+        )
+        .unwrap();
+    assert_eq!(status(&p.doc, grid), FeatureStatus::Ok);
+    assert_eq!(status(&p.doc, fillet), FeatureStatus::Ok);
+    let names = faces(&p.doc, p.body);
+    let rounded = format!("{fillet}:fillet({edge})");
+    assert!(names.contains(&rounded), "{rounded} in {names:?}");
+}
+
+#[test]
+fn keep_out_profiles_are_refused_in_words() {
+    let mut p = plate();
+    // In another plane.
+    let side = p.doc.add_sketch(SketchPlane::Xz).unwrap().uid;
+    let off = p
+        .doc
+        .add_circle(side, [0.0, 5.0], &num(4.0))
+        .unwrap()
+        .region
+        .to_string();
+    let grid = p
+        .add(json!({"keepouts": [{"sketch": side, "region": off}]}))
+        .unwrap();
+    assert_eq!(
+        error(&p.doc, grid),
+        "the keep-out profiles must lie in the plane of the field's profiles"
+    );
+    // Of two sketches.
+    let (keep, region) = keep_out_sketch(&mut p);
+    let two = p
+        .add(json!({"keepouts": [{"sketch": keep, "region": region},
+                                 {"sketch": side, "region": off}]}))
+        .unwrap_err();
+    assert!(
+        two.to_string()
+            .contains("the keep-out profiles must come from one sketch"),
+        "{two}"
+    );
+    // The field's own region as a keep-out too.
+    let both = p
+        .add(json!({"keepouts": [{"sketch": p.field, "region": p.region}]}))
+        .unwrap_err();
+    assert!(
+        both.to_string()
+            .contains("a region is picked both as a profile and as a keep-out profile"),
+        "{both}"
+    );
+}
+
+/// A plate like the report's (320 x 180): two field rectangles of 145 x 160
+/// side by side, a circle of diameter 40 inside the left one, and a keep-out
+/// rectangle of 40 x 60 in a sketch of its own across both inner edges;
+/// hexagons of size 6 and web 2: about 700 cells, one grid, one sweep and
+/// one cut.
+#[test]
+fn a_plate_of_about_700_hexagons_is_one_grid() {
+    let mut doc = Document::new(MockKernel::default());
+    let plate = add(
+        &mut doc,
+        json!({"type": "box", "plane": "xy", "corner": [-160, -90], "length": 320, "width": 180,
+               "height": 10, "operation": "new_body"}),
+    )
+    .unwrap();
+    let field = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let left = doc
+        .add_rectangle(field, [-150.0, -80.0], &num(145.0), &num(160.0))
+        .unwrap()
+        .region
+        .to_string();
+    let right = doc
+        .add_rectangle(field, [5.0, -80.0], &num(145.0), &num(160.0))
+        .unwrap()
+        .region
+        .to_string();
+    doc.add_circle(field, [-77.0, 0.0], &num(40.0)).unwrap();
+    let keep = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let clear = doc
+        .add_rectangle(keep, [-20.0, -30.0], &num(40.0), &num(60.0))
+        .unwrap()
+        .region
+        .to_string();
+    let grid_of = |clip: &str| {
+        json!({"type": "cell_grid",
+               "profiles": [{"sketch": field, "region": left}, {"sketch": field, "region": right}],
+               "keepouts": [{"sketch": keep, "region": clear}],
+               "size": 6, "web": 2, "depth": 4, "direction": "positive", "clip": clip})
+    };
+    let cuts = calls(&doc, "cut");
+    let grid = add(&mut doc, grid_of("whole")).unwrap();
+    assert_eq!(status(&doc, grid), FeatureStatus::Ok);
+    let cells = cell_count(&doc, grid);
+    assert!((600..=1000).contains(&cells), "{cells}");
+    assert_eq!(sweeps_of(&doc, grid).len(), 1);
+    assert_eq!(calls(&doc, "cut"), cuts + 1);
+    let FeatureDef::CellGrid(saved) = &doc.feature(grid).unwrap().def else {
+        panic!("not a cell grid")
+    };
+    assert_eq!(saved.keepout_clip, None);
+    assert_eq!(saved.keepouts.len(), 1);
+    // Snapped edge cells too, still one grid.
+    doc.edit_feature(grid, &def(grid_of("snap"))).unwrap();
+    assert_eq!(status(&doc, grid), FeatureStatus::Ok);
+    let more = cell_count(&doc, grid);
+    assert!(more > cells && more <= 1000, "{cells} {more}");
+    assert!(!faces(&doc, BodyUid::new(plate, 0)).is_empty());
 }

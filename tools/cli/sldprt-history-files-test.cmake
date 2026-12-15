@@ -123,7 +123,13 @@ cmake_minimum_required(VERSION 3.24)
 #   a fixed plane; the same;
 # - 99d030f1: a part with a tapped hole suppressed in the file: placed by
 #   its sketch's own points, it comes in suppressed with its definition;
-#   the same.
+#   the same;
+# - 366c0464, 08fdb75a, 8e2936f1: parts whose patterns are suppressed in
+#   the file (no stored face ties them to the features they copy): each
+#   takes the features its list of object references names, and comes in
+#   suppressed with its definition; the first part's class references
+#   are tied all at once, so a fillet after a pattern is read too; the
+#   same.
 #
 # Each output also lists the replay's items, its line of outcomes and a
 # row per item with its type, and each report's replay is a full one
@@ -131,7 +137,14 @@ cmake_minimum_required(VERSION 3.24)
 # mitcad#3429). Skipped when the variable is not set or a
 # part is not found.
 #
-# cmake -DCLI=<mitcad-cli> -DWORK=<folder> -P sldprt-history-files-test.cmake
+# cmake -DCLI=<mitcad-cli> -DWORK=<folder> [-DRUNNER=<mitcad_run_parallel>]
+#       -P sldprt-history-files-test.cmake
+#
+# With RUNNER, each part is imported and checked in a child process of its
+# own (this script with -DID=<content id> -DPART=<file>), several at once
+# as the corpus tests do (MITCAD_CORPUS_JOBS, MITCAD_CORPUS_MEMORY;
+# MITCAD_CORPUS_JOBS=1 checks them one after another in this process): one
+# after another the parts took 420 s in a check (mitcad#4853).
 
 foreach(var CLI WORK)
   if(NOT DEFINED ${var})
@@ -140,6 +153,10 @@ foreach(var CLI WORK)
 endforeach()
 
 set(roots "$ENV{MITCAD_SLDPRT_CORPUS}")
+# (A child gets its part from its parent, with or without the variable.)
+if(DEFINED PART)
+  set(roots "-")
+endif()
 if(roots STREQUAL "")
   message(STATUS "sldprt history files: skipped (MITCAD_SLDPRT_CORPUS not set)")
   return()
@@ -151,7 +168,7 @@ endif()
 # The parts by content id, what the import's output must show for each
 # (its feature counts, then the outcome) and what its report must show
 # ("-": nothing). No value holds a semicolon, CMake's list separator.
-set(ids c7c42359 ba3672f5 d97cfbe5 31532138 4051bb4a 2afb21aa 02ec4862 9efd896b 3afd2200 e0e4c15b 98013100 f435b7a4 77207ee3 2979c693 faf382ca 940f37e5 002b8c53 10106e46 99548ff5 a51607d3 10bc4d53 ed89b4ea 522c69fa b6b9bc17 79a9026b 1d4be1b3 487c0e03 4fd98900 eef7dda3 5708f04e d8bf8265 d899b9d8 f49dfa7d 0e757089 96576483 0a617be3 9a30ae73 13f76f4b 8f8ea1bd 33eb752d 99d030f1)
+set(ids c7c42359 ba3672f5 d97cfbe5 31532138 4051bb4a 2afb21aa 02ec4862 9efd896b 3afd2200 e0e4c15b 98013100 f435b7a4 77207ee3 2979c693 faf382ca 940f37e5 002b8c53 10106e46 99548ff5 a51607d3 10bc4d53 ed89b4ea 522c69fa b6b9bc17 79a9026b 1d4be1b3 487c0e03 4fd98900 eef7dda3 5708f04e d8bf8265 d899b9d8 f49dfa7d 0e757089 96576483 0a617be3 9a30ae73 13f76f4b 8f8ea1bd 33eb752d 99d030f1 366c0464 08fdb75a 8e2936f1)
 set(counts_c7c42359 "feature history: extrude 1/1, fillet 1/1, sketch 1/1")
 set(counts_ba3672f5 "feature history: chamfer 1/1, extrude 1/1, sketch 2/2")
 set(counts_d97cfbe5 "feature history: extrude 1/1, hole 1/1, mirror 1/1, sketch 1/1")
@@ -193,6 +210,9 @@ set(counts_13f76f4b "feature history: chamfer 1/1, extrude 3/3, hole 1/1, sketch
 set(counts_8f8ea1bd "feature history: chamfer 1/1, circular pattern 1/1, extrude 3/3, fillet 1/1, hole 1/1, revolve 1/1, sketch 13/13")
 set(counts_33eb752d "feature history: extrude 1/1, hole 1/1, sketch 1/1")
 set(counts_99d030f1 "feature history: extrude 2/2, hole 3/3, linear pattern 1/1, sketch 2/2")
+set(counts_366c0464 "feature history: circular pattern 2/2, extrude 2/2, fillet 2/2, revolve 1/1, sketch 6/6")
+set(counts_08fdb75a "feature history: extrude 4/4, hole 4/4, linear pattern 5/5, sketch 5/5")
+set(counts_8e2936f1 "feature history: circular pattern 1/1, extrude 1/1, hole 1/1, revolve 1/1, sketch 2/2")
 set(report_c7c42359 "-")
 set(report_ba3672f5 "-")
 set(report_d97cfbe5 "MirrorFeature +parametric")
@@ -234,6 +254,9 @@ set(report_13f76f4b "CBORE for M6 Hex Socket Head Cap Screw1")
 set(report_8f8ea1bd "CBORE for M8 Hex Socket Head Cap Screw1")
 set(report_33eb752d "Diameter Hole1")
 set(report_99d030f1 "M6 Tapped Hole2")
+set(report_366c0464 "CirPattern2")
+set(report_08fdb75a "LPattern5")
+set(report_8e2936f1 "CirPattern1")
 set(replayed "replayed, its result is the stored bodies")
 # The replay's own rows in the output: its line of outcomes and a row per
 # item with its type (the import lab's rows per feature type).
@@ -278,6 +301,59 @@ set(row_13f76f4b "CBORE for M6 Hex Socket~ +ConstructionPlane +parametric")
 set(row_8f8ea1bd "CBORE for M8 Hex Socket~ +ConstructionPlane +parametric")
 set(row_33eb752d "Diameter Hole1~ +ConstructionPlane +parametric")
 set(row_99d030f1 "M6 Tapped Hole2 +HoleFeature +parametric")
+set(row_366c0464 "CirPattern2 +CircularPatternFeature +parametric")
+set(row_08fdb75a "LPattern5 +RectangularPatternFeature +parametric")
+set(row_8e2936f1 "CirPattern1 +CircularPatternFeature +parametric")
+
+# Imports part `part` (content id `id`) and checks it; writes "ok" or what
+# failed to <WORK>/<id>.result.
+function(check_part id part)
+  set(shown "${counts_${id}}")
+  set(reported "${report_${id}}")
+  set(report "${WORK}/${id}.json")
+  set(result_file "${WORK}/${id}.result")
+  execute_process(COMMAND "${CLI}" import-sldprt "${part}" --check --report "${report}"
+                  RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  string(FIND "${out}" "${shown}" at)
+  string(FIND "${out}" "${replayed}" replay_at)
+  if(NOT status EQUAL 0 OR at EQUAL -1 OR replay_at EQUAL -1)
+    file(WRITE "${result_file}" "${id}: expected \"${shown}\" and \"${replayed}\" (exit ${status}):\n${out}\n")
+    return()
+  endif()
+  if(NOT out MATCHES "timeline items: [0-9]+ parametric" OR NOT out MATCHES "${row_${id}}")
+    file(WRITE "${result_file}" "${id}: the output does not list the replay's items (\"${row_${id}}\"):\n${out}\n")
+    return()
+  endif()
+  # Replayed only as a full replay, never one the stored bodies replace
+  # (mitcad#3429).
+  set(result "")
+  if(EXISTS "${report}")
+    file(READ "${report}" json)
+    string(JSON result ERROR_VARIABLE json_error GET "${json}" history replay replay_result)
+  endif()
+  if(NOT result STREQUAL "matching")
+    file(WRITE "${result_file}" "${id}: the report's replay is not a full one (replay_result \"${result}\")\n")
+    return()
+  endif()
+  if(NOT reported STREQUAL "-")
+    if(NOT EXISTS "${report}")
+      file(WRITE "${result_file}" "${id}: the import wrote no report\n")
+      return()
+    endif()
+    file(READ "${report}" json)
+    if(NOT json MATCHES "${reported}")
+      file(WRITE "${result_file}" "${id}: the report does not show \"${reported}\"\n")
+      return()
+    endif()
+  endif()
+  file(WRITE "${result_file}" "ok")
+endfunction()
+
+# A child of the parallel run: one part.
+if(DEFINED PART)
+  check_part("${ID}" "${PART}")
+  return()
+endif()
 
 set(parts "")
 foreach(root IN LISTS roots)
@@ -304,55 +380,44 @@ foreach(candidate IN LISTS parts)
     endif()
   endif()
 endforeach()
-
-file(REMOVE_RECURSE "${WORK}")
-file(MAKE_DIRECTORY "${WORK}")
-set(failed "")
 foreach(id IN LISTS ids)
-  set(shown "${counts_${id}}")
-  set(reported "${report_${id}}")
-  set(part "${part_${id}}")
-  if(part STREQUAL "")
+  if(NOT DEFINED part_${id})
     message(STATUS "sldprt history files: skipped (no part ${id} in MITCAD_SLDPRT_CORPUS)")
     return()
   endif()
-  set(report "${WORK}/${id}.json")
-  execute_process(COMMAND "${CLI}" import-sldprt "${part}" --check --report "${report}"
-                  RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
-  string(FIND "${out}" "${shown}" at)
-  string(FIND "${out}" "${replayed}" replay_at)
-  if(NOT status EQUAL 0 OR at EQUAL -1 OR replay_at EQUAL -1)
-    string(APPEND failed "${id}: expected \"${shown}\" and \"${replayed}\" (exit ${status}):\n${out}\n")
-    continue()
+endforeach()
+
+file(REMOVE_RECURSE "${WORK}")
+file(MAKE_DIRECTORY "${WORK}")
+set(jobs "$ENV{MITCAD_CORPUS_JOBS}")
+if(DEFINED RUNNER AND NOT jobs STREQUAL "1")
+  set(list "${WORK}/parts.txt")
+  file(WRITE "${list}" "")
+  foreach(id IN LISTS ids)
+    file(APPEND "${list}" "${id}\t${CMAKE_COMMAND}\t-DCLI=${CLI}\t-DWORK=${WORK}\t-DID=${id}\t-DPART=${part_${id}}\t-P\t${CMAKE_CURRENT_LIST_FILE}\n")
+  endforeach()
+  execute_process(COMMAND "${RUNNER}" "${list}" RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
+  if(NOT status MATCHES "^[01]$")
+    message(FATAL_ERROR "${RUNNER}: ${out}")
   endif()
-  if(NOT out MATCHES "timeline items: [0-9]+ parametric" OR NOT out MATCHES "${row_${id}}")
-    string(APPEND failed "${id}: the output does not list the replay's items (\"${row_${id}}\"):\n${out}\n")
-    continue()
+else()
+  foreach(id IN LISTS ids)
+    check_part("${id}" "${part_${id}}")
+  endforeach()
+endif()
+set(failed "")
+foreach(id IN LISTS ids)
+  set(result "${id}: the child ended without a result")
+  if(EXISTS "${WORK}/${id}.result")
+    file(READ "${WORK}/${id}.result" result)
   endif()
-  # Replayed only as a full replay, never one the stored bodies replace
-  # (mitcad#3429).
-  set(result "")
-  if(EXISTS "${report}")
-    file(READ "${report}" json)
-    string(JSON result ERROR_VARIABLE json_error GET "${json}" history replay replay_result)
+  if(result STREQUAL "ok")
+    message(STATUS "ok   ${id}: ${counts_${id}}")
+  else()
+    string(APPEND failed "${result}\n")
   endif()
-  if(NOT result STREQUAL "matching")
-    string(APPEND failed "${id}: the report's replay is not a full one (replay_result \"${result}\")\n")
-    continue()
-  endif()
-  if(NOT reported STREQUAL "-")
-    if(NOT EXISTS "${report}")
-      string(APPEND failed "${id}: the import wrote no report\n")
-      continue()
-    endif()
-    file(READ "${report}" json)
-    if(NOT json MATCHES "${reported}")
-      string(APPEND failed "${id}: the report does not show \"${reported}\"\n")
-      continue()
-    endif()
-  endif()
-  message(STATUS "ok   ${id}: ${shown}")
 endforeach()
 if(NOT failed STREQUAL "")
   message(FATAL_ERROR "sldprt history files:\n${failed}")
 endif()
+

@@ -939,6 +939,18 @@ pub(crate) fn check_components(
             let [from, to] = b.origins();
             check_origin("from", &from).and_then(|()| check_origin("to", &to))
         }
+        // A Measured Parameter's picks (mitcad#4708).
+        FeatureDef::MeasuredParameter(m) => m.all_picks().try_for_each(|p| {
+            check_origin(
+                "picks",
+                &JointOrigin {
+                    occurrence: p.occurrence.clone(),
+                    geometry: p.geometry.clone(),
+                    direction: None,
+                    frame_override: None,
+                },
+            )
+        }),
         FeatureDef::ConstraintSet(set) => set.rows.iter().enumerate().try_for_each(|(i, row)| {
             row.origins().try_for_each(|(key, origin)| {
                 check_origin(&format!("{}: {key}", row_label(i, row.kind)), origin)
@@ -1056,6 +1068,11 @@ pub(crate) fn occurrences_used(def: &FeatureDef) -> Vec<OccurrenceUid> {
             .collect(),
         // BUILD's bound lengths (mitcad#375).
         FeatureDef::BoundLength(b) => [&b.from.occurrence.0[..], &b.to.occurrence.0[..]].concat(),
+        // A Measured Parameter's picks (mitcad#4708).
+        FeatureDef::MeasuredParameter(m) => m
+            .all_picks()
+            .flat_map(|p| p.occurrence.0.iter().copied())
+            .collect(),
         // An edge frame's edge and face (mitcad#1814).
         FeatureDef::EdgeFrame(e) => e.occurrence.0.clone(),
         // Motion links' picked geometry (mitcad#466) and the flexible
@@ -1236,6 +1253,12 @@ pub(crate) fn remap_occurrences(
             path(&mut b.from.occurrence.0);
             path(&mut b.to.occurrence.0);
         }
+        // A Measured Parameter's picks (mitcad#4708).
+        FeatureDef::MeasuredParameter(m) => {
+            for p in m.all_picks_mut() {
+                path(&mut p.occurrence.0);
+            }
+        }
         FeatureDef::EdgeFrame(e) => path(&mut e.occurrence.0),
         FeatureDef::ConstraintSet(set) => {
             for row in &mut set.rows {
@@ -1313,6 +1336,7 @@ pub(crate) fn leads_through(def: &FeatureDef, through: OccurrenceUid) -> bool {
             | FeatureDef::MotionLink(_)
             | FeatureDef::Envelope(_)
             | FeatureDef::RigidGroup(_)
+            | FeatureDef::MeasuredParameter(_)
     ) {
         return false;
     }
@@ -1442,6 +1466,14 @@ fn follow(
         FeatureDef::MotionLink(link) => {
             for origin in link.coupling.origins_mut() {
                 f.origin(origin);
+            }
+        }
+        // A Measured Parameter's picks (mitcad#4708).
+        FeatureDef::MeasuredParameter(m) => {
+            for p in m.all_picks_mut() {
+                if f.path(&mut p.occurrence.0) {
+                    f.geometry(&mut p.geometry);
+                }
             }
         }
         // An Envelope's source (mitcad#1276), with its bodies there.
@@ -4119,7 +4151,10 @@ fn fighting(
 /// flexible occurrence's component, that ties together what the joints
 /// that work against each other move is named among them, its parts
 /// painted (mitcad#2016: a joint of the parent against an inner rigid
-/// group).
+/// group). When their sides lie on different parts of one rigid placement
+/// that Flexible would free ([`rigid_placement_between`], mitcad#4701), the
+/// words name those parts and the placement and point to Flexible on its
+/// row, the placement painted too.
 fn solve_error(
     state: &DocState,
     mechanism: &Mechanism,
@@ -4185,14 +4220,34 @@ fn solve_error(
         let driven = targets
             .iter()
             .any(|(j, _)| mechanism.relation(*j).1.is_none());
-        let message = match (names.as_slice(), driven) {
-            ([one], _) => format!("{one} cannot hold: free one of its motions, or remove it"),
-            (_, false) => format!(
+        // Their sides on parts of one rigid placement that Flexible would
+        // free (mitcad#4701): that is why they work against each other.
+        let rigid = rigid_placement_between(state, mechanism, component, in_effect, &joints);
+        if let Some((_, _, Some(place))) = &rigid
+            && !places.contains(place)
+        {
+            places.push(place.clone());
+        }
+        let message = match (names.as_slice(), driven, &rigid) {
+            ([one], _, _) => format!("{one} cannot hold: free one of its motions, or remove it"),
+            (_, _, Some((at, parts, _))) if parts.len() == 2 => format!(
+                "{} work against each other: {} both move with {at}, which is rigid; select \
+                 Flexible on its row in the Browser so that its parts move apart",
+                list(&names),
+                list(parts)
+            ),
+            (_, _, Some((at, parts, _))) => format!(
+                "{} work against each other: {} all move with {at}, which is rigid; select \
+                 Flexible on its row in the Browser so that its parts move apart",
+                list(&names),
+                list(parts)
+            ),
+            (_, false, None) => format!(
                 "{} work against each other and cannot all hold: free a motion of one of \
                  them, or remove one of them",
                 list(&names)
             ),
-            (_, true) => format!(
+            (_, true, None) => format!(
                 "{} cannot all hold at their positions: free a motion of one of them, remove \
                  one of them, or drive only one of them",
                 list(&names)
@@ -4309,6 +4364,54 @@ fn tying_groups(
     out
 }
 
+/// The rigid placement of `component` that makes the solver's `joints`
+/// work against each other (mitcad#4701): their sides lie on different
+/// parts of one occurrence placed in `component` that Flexible would let
+/// move apart ([`flexible_would_free`], taken across the joints' sides as
+/// it is for one joint's two), so that the joints act on its one body.
+/// Its name, the names of those parts (in the order the joints have them)
+/// and its place; None when no such placement ties the joints' sides.
+///
+/// A Rigid Group's own solve ([`hold_group`]) never gives it: a member
+/// picked inside a rigid placement joins nothing ([`rigid_group_members`],
+/// mitcad#4012), so its rows' sides are never parts of one.
+fn rigid_placement_between(
+    state: &DocState,
+    mechanism: &Mechanism,
+    component: ComponentUid,
+    in_effect: &JointsState,
+    joints: &BTreeSet<JointId>,
+) -> Option<(String, Vec<String>, Option<crate::notice::NoticePlace>)> {
+    let assembly = &state.assembly;
+    let sides: Vec<&[OccurrenceUid]> = mechanism
+        .paths
+        .iter()
+        .filter(|(j, _, _)| joints.contains(j))
+        .flat_map(|(_, a, b)| [a.as_slice(), b.as_slice()])
+        .filter(|path| path.len() > 1)
+        .collect();
+    let freed = |side: &[OccurrenceUid]| {
+        sides
+            .iter()
+            .any(|other| flexible_would_free(assembly, in_effect, component, side, other))
+    };
+    let placed = sides.iter().find(|side| freed(side))?[0];
+    let mut parts: Vec<OccurrenceUid> = Vec::new();
+    for side in sides.iter().filter(|side| side[0] == placed && freed(side)) {
+        if !parts.contains(&side[1]) {
+            parts.push(side[1]);
+        }
+    }
+    Some((
+        assembly.occurrence_name(placed),
+        parts
+            .iter()
+            .map(|part| assembly.occurrence_name(*part))
+            .collect(),
+        occurrence_place(assembly, component, &[placed]),
+    ))
+}
+
 fn freedom(m: Motion) -> Freedom {
     match m {
         Motion::Tx => Freedom::Tx,
@@ -4371,6 +4474,10 @@ pub(crate) struct Mechanism {
     /// Units fixed as if grounded besides the grounded ones (a joint
     /// solve's [`held_units`], mitcad#3001).
     held: Vec<Unit>,
+    /// The paths from the component of the sides of each solver's joint
+    /// or constraint row in `sides` (mitcad#4701: which parts of a rigid
+    /// placement they are on, [`rigid_placement_between`]).
+    paths: Vec<(JointId, Vec<OccurrenceUid>, Vec<OccurrenceUid>)>,
 }
 
 /// A joint or constraint row of a [`Mechanism`]: its feature, its row, the
@@ -4450,6 +4557,7 @@ impl Mechanism {
             joints: Vec::new(),
             sides: Vec::new(),
             held,
+            paths: Vec::new(),
         };
         let groups = &state.groups;
         if all_units {
@@ -4490,6 +4598,7 @@ impl Mechanism {
                     .joints
                     .push((joint.uid, joint.row, joint.under.clone(), id));
                 mechanism.sides.push((id, a, b));
+                mechanism.paths.push((id, joint.a.clone(), joint.b.clone()));
                 continue;
             }
             let id = mechanism
@@ -4525,6 +4634,7 @@ impl Mechanism {
                 .joints
                 .push((joint.uid, None, joint.under.clone(), id));
             mechanism.sides.push((id, a, b));
+            mechanism.paths.push((id, joint.a.clone(), joint.b.clone()));
         }
         // Motion links (mitcad#466) between joints of the mechanism; a link
         // whose joint is left out (its sides move together) couples

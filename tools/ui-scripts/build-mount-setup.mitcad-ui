@@ -34,7 +34,7 @@ wait-idle
 mark
 click-view-point 4,80,250
 wait-log '^Mount Component: .* needs its mount setup' 30
-wait-log '^Message band: hint Mount Component: Click the flat face of the component that lies on the profile' 30
+wait-log '^Message band: hint Mount Component: Click the flat face that lies on the profile, or a round face for a shaft' 30
 wait-idle
 
 # 2. Its top face: its four holes of 5.5 mm picked with it.

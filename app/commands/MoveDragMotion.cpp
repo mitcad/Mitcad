@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include <QJsonArray>
 #include <QJsonValue>
@@ -236,6 +237,99 @@ std::optional<gp_Ax1> rotateRingAxis(const QJsonObject& kept, const QJsonValue& 
   const gp_Vec along(line->Direction());
   const gp_Pnt foot = line->Location().Translated(along * gp_Vec(line->Location(), center).Dot(along));
   return gp_Ax1(foot, line->Direction());
+}
+
+namespace {
+
+constexpr double kFullTurn = 6.283185307179586476925286766559;
+
+// `angle` plus or minus whole turns, nearest `to`.
+double nearTurn(double angle, double to) { return angle + kFullTurn * std::round((to - angle) / kFullTurn); }
+
+} // namespace
+
+FreeMove freeAnglesNear(const gp_Mat& rotation, const FreeMove& wanted) {
+  // R = Rz(c) Ry(b) Rx(a): its first column is (cos c cos b, sin c cos b,
+  // -sin b). The Z Angle first; then Rz(-c) R = Ry(b) Rx(a) gives the
+  // other two, so that the three always make R again, also where cos b is
+  // tiny and c is ill-defined.
+  const double halfTurn = kFullTurn / 2.0;
+  double zs[2] = {wanted.rz, wanted.rz};
+  int count = 1;
+  if (std::hypot(rotation.Value(1, 1), rotation.Value(2, 1)) > 1e-9) {
+    const double z = std::atan2(rotation.Value(2, 1), rotation.Value(1, 1));
+    // The other set: Rz(c + pi) Ry(pi - b) Rx(a + pi) is the same R.
+    zs[0] = nearTurn(z, wanted.rz);
+    zs[1] = nearTurn(z + halfTurn, wanted.rz);
+    count = 2;
+  }
+  FreeMove best = wanted;
+  double bestApart = std::numeric_limits<double>::infinity();
+  for (int i = 0; i < count; ++i) {
+    gp_Mat unturned;
+    unturned.SetRotation(gp_XYZ(0, 0, 1), -zs[i]);
+    // Ry(b) Rx(a): rows (cos b, sin b sin a, sin b cos a),
+    // (0, cos a, -sin a), (-sin b, cos b sin a, cos b cos a).
+    const gp_Mat yx = unturned.Multiplied(rotation);
+    FreeMove move = wanted;
+    move.rz = zs[i];
+    move.rx = nearTurn(std::atan2(-yx.Value(2, 3), yx.Value(2, 2)), wanted.rx);
+    move.ry = nearTurn(std::atan2(-yx.Value(3, 1), yx.Value(1, 1)), wanted.ry);
+    const double apart = std::abs(move.rx - wanted.rx) + std::abs(move.ry - wanted.ry) + std::abs(move.rz - wanted.rz);
+    if (apart < bestApart) {
+      bestApart = apart;
+      best = move;
+    }
+  }
+  return best;
+}
+
+FreeMove freeRingTurn(const FreeMove& start, int axis, double angle) {
+  if (axis < 0 || axis > 2 || !std::isfinite(angle)) {
+    return start;
+  }
+  gp_Mat turn;
+  turn.SetRotation(gp_XYZ(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0), angle);
+  // After the turn the inputs had: about the ring's axis as it is drawn.
+  const gp_Mat turned = turn.Multiplied(freeRotation(start.rx, start.ry, start.rz).VectorialPart());
+  // Read nearest the angles the dragged one alone would give: where they
+  // make the same turn (all angles 0 but the dragged one, any Z ring drag,
+  // a Y ring drag with the Z Angle 0) they are the result as they are.
+  FreeMove alone = start;
+  (axis == 0 ? alone.rx : axis == 1 ? alone.ry : alone.rz) += angle;
+  return freeAnglesNear(turned, alone);
+}
+
+void freeRingDragged(int axis, const CommandState& atStart, CommandState& state) {
+  static const char* const ids[] = {"rx", "ry", "rz"};
+  if (axis < 0 || axis > 2) {
+    return;
+  }
+  const QString key = QLatin1String(ids[axis]);
+  FreeMove start;
+  start.rx = atStart.value(QStringLiteral("rx"));
+  start.ry = atStart.value(QStringLiteral("ry"));
+  start.rz = atStart.value(QStringLiteral("rz"));
+  const double angle = state.value(key) - atStart.value(key);
+  if (!std::isfinite(start.rx) || !std::isfinite(start.ry) || !std::isfinite(start.rz) || !std::isfinite(angle)) {
+    return; // an angle that is no number: the dragged one alone, as before
+  }
+  const FreeMove turned = freeRingTurn(start, axis, angle);
+  const double angles[] = {turned.rx, turned.ry, turned.rz};
+  constexpr double degreesPerRadian = 57.29577951308232;
+  constexpr double radiansPerDegree = 3.14159265358979323846 / 180.0; // as a typed angle reads
+  for (int i = 0; i < 3; ++i) {
+    const QString id = QLatin1String(ids[i]);
+    if (std::abs(angles[i] - state.value(id)) <= 1e-9) {
+      continue; // as it is: its text kept
+    }
+    double shown = std::round(angles[i] * degreesPerRadian * 100.0) / 100.0;
+    if (shown == 0.0) {
+      shown = 0.0; // not "-0"
+    }
+    state.setText(id, QString::number(shown, 'g', 10) + QChar(0x00B0));
+    state.setValue(id, shown * radiansPerDegree);
+  }
 }
 
 } // namespace mitcad::cmd

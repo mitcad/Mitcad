@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-geom2d"
+description = "Plain 2D geometry of MitCad: curves, intersections, conics, offsets and corner fillets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Below the sketch (mitcad#4730), which re-exports its modules under their
+# old paths (`mitcad_sketch::geometry` and the rest). No OCCT, and no
+# dependency on the sketch, the solver or the model.
+[dependencies]
+# The profile's segment geometry (a curve's piece as a segment) and the
+# feature error text of refusals.
+mitcad-model-base = { path = "../model-base" }
+# Vector helpers on [f64; 2].
+mitcad-vec3 = { path = "../vec3" }

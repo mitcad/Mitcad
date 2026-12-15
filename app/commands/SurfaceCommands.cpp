@@ -25,11 +25,13 @@
 #include <gp_Pnt.hxx>
 
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/InputPicks.hpp"
 #include "../framework/OpeningEdges.hpp"
 #include "BlendSides.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "Commands.hpp"
+#include "LoftEdit.hpp"
 #include "LoftEnds.hpp"
 #include "PlaceInputs.hpp"
 
@@ -864,6 +866,71 @@ bool loftReversesPairing(const CommandState& state) {
   return loftPairsEdges(state) && state.checked(kLoftReversePairing);
 }
 
+// --- Saved surface lofts edited in the panel (mitcad#4625, LoftEdit.hpp)
+
+// What an edited surface loft keeps that the panel's controls do not hold:
+// each rail's and section's own chain flag and direction, and the saved
+// sections' boundaries.
+const QString kLoftKeptPaths = QStringLiteral("kept_paths");
+const QString kLoftKeptSections = QStringLiteral("kept_sections");
+
+// The centre line of an edited surface loft of profiles or faces, shown
+// while the loft has one (kLoftKeptCenterline's `shown`), with its frame
+// and orientation, which the panel does not show, kept for `build`.
+const QString kLoftCenterline = QStringLiteral("centerline");
+const QString kLoftKeptCenterline = QStringLiteral("kept_centerline");
+
+bool loftShowsCenterline(const CommandState& state) {
+  return state.object(kLoftKeptCenterline).value(QStringLiteral("shown")).toBool();
+}
+
+// Whether a saved path is curves or edges the panel's path inputs list.
+bool loftPathListed(const QJsonObject& path) {
+  return path.contains(QStringLiteral("curves")) || path.contains(QStringLiteral("curve")) ||
+         path.contains(QStringLiteral("edges")) || path.contains(QStringLiteral("openings")) ||
+         path.contains(QStringLiteral("feature"));
+}
+
+// What the Surface Loft panel shows of a saved loft's inputs
+// (loftEditBlocker): sections of sketch curves it lists, chains of edges,
+// profiles, faces and points it can pick; rails of curves, edges or free
+// edges; a centre line of curves or edges.
+LoftInputChecks surfaceLoftInputChecks(const CommandContext& context) {
+  LoftInputChecks checks;
+  checks.section = [&context](const QJsonObject& section) {
+    const QString type = str(section, "type");
+    if (type == QStringLiteral("curves")) {
+      return !section.value(QStringLiteral("curves")).toArray().isEmpty() && pathItems(section, context).has_value();
+    }
+    if (type == QStringLiteral("point")) {
+      return isShowable(section.value(QStringLiteral("point")), context);
+    }
+    if (type == QStringLiteral("edges")) {
+      return loftEdgeSectionItems(section, context).has_value();
+    }
+    return type == QStringLiteral("profile") || type == QStringLiteral("face");
+  };
+  checks.rail = [&context](const QJsonValue& rail) {
+    return loftPathListed(rail.toObject()) && sheetPathItems(rail, context).has_value();
+  };
+  checks.centerline = [&context](const QJsonValue& line) {
+    return loftPathListed(line.toObject()) && pathItems(line, context).has_value();
+  };
+  return checks;
+}
+
+// The sections of the Sections picks: an edited loft's saved sections
+// whole (keptSectionGroups), the rest as a new loft groups them by the
+// panel's Chain Selection.
+QVector<Selection> surfaceLoftSections(const CommandState& state, const CommandContext& context) {
+  const bool chain = state.checked(QStringLiteral("chain"));
+  return keptSectionGroups(state.items(QStringLiteral("sections")),
+                           state.object(kLoftKeptSections).value(QStringLiteral("groups")).toArray(),
+                           [&context, chain](const Selection& picks) {
+                             return loftSectionGroups(picks, context, chain);
+                           });
+}
+
 CommandDef surfaceLoftCommand(const CommandContext& context) {
   CommandDef def = surfaceCommand("surface.loft", QObject::tr("Surface Loft"), "surface-loft",
                                   QObject::tr("A surface through sections in order: curves, profiles, faces or "
@@ -917,6 +984,27 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
                      })
                      .withFreeEdges()},
                 QObject::tr("Add Rail"), QObject::tr("Rail %1"), 0),
+      // An edited surface loft's centre line (mitcad#4625), as the solid
+      // Loft's Centerline: shown while the loft has one, to replace or to
+      // clear; a new surface loft has none.
+      selectionInput(kLoftCenterline, QObject::tr("Centerline"), kPathKinds | SelectKind::Sketch, 0, 0)
+          .withTooltip(QObject::tr("Sketch curves or edges, joined end to end, an intersection curve, or a 3D "
+                                   "sketch's route"))
+          .withAccepts([&context](const SelectionItem& item) { return spatialPathTakes(item, context); })
+          .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
+            return spatialPathRefusal(item, context);
+          })
+          .withOnPick([](const SelectionItem& item, CommandState& state,
+                         const CommandContext& model) { takeWholeRoute(item, state, model, kLoftCenterline); },
+                      false)
+          .withItemsText([](const Selection& items, const CommandState& state, const CommandContext& model) {
+            return spatialRouteListing(items, false, keptPathReversed(state, kLoftCenterline), model,
+                                       kLoftCenterline);
+          })
+          .withItemsWords([](const Selection& items, const CommandState& state, const CommandContext& model) {
+            return spatialRouteWords(items, false, keptPathReversed(state, kLoftCenterline), model, kLoftCenterline);
+          })
+          .withVisible(loftShowsCenterline),
       // Sections of sketch curves and rails alike (mitcad#4049): off, a
       // section is the picked curves of one sketch, joined end to end.
       checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true)
@@ -944,9 +1032,12 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     QJsonArray sections;
     bool curves = false;
     bool profiles = false;
-    // One Chain Selection for sections and rails alike (mitcad#4049).
+    // One Chain Selection for sections and rails alike (mitcad#4049); an
+    // edited loft's sections and rails each chained as saved while their
+    // picks stay, and its saved sections whole (mitcad#4625).
     const bool chain = state.checked(QStringLiteral("chain"));
-    for (const Selection& group : loftSectionGroups(state.items(QStringLiteral("sections")), model, chain)) {
+    const QJsonObject keptPaths = state.object(kLoftKeptPaths);
+    for (const Selection& group : surfaceLoftSections(state, model)) {
       const SelectionItem& item = group.first();
       if (item.kind == SelectKind::Edge) {
         // A chain of a body's edges, named and free (mitcad#2395).
@@ -983,7 +1074,7 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
         QJsonObject section{{QStringLiteral("type"), QStringLiteral("curves")},
                             {QStringLiteral("sketch"), item.owner},
                             {QStringLiteral("curves"), names(group, SelectKind::SketchCurve)}};
-        if (chain) {
+        if (pathChainFlag(keptPaths, group, chain)) {
           section.insert(QStringLiteral("chain"), true);
         }
         sections.append(section);
@@ -1008,20 +1099,63 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
         continue;
       }
       // A 3D sketch's curves in their typed form, running as an edited
-      // rail ran; free edges as `openings` (mitcad#2820).
-      rails.append(sheetPathOf(picked, chain, result, key, model, keptPathReversed(state, key)));
+      // rail ran; free edges as `openings` (mitcad#2820); chained and
+      // turned as saved while its picks stay (mitcad#4625).
+      QJsonValue rail = sheetPathOf(picked, pathChainFlag(keptPaths, picked, chain), result, key, model,
+                                    keptPathReversed(state, key));
       if (!result.error.isEmpty()) {
         return result;
       }
+      addKeptReversed(rail, keptPaths, picked);
+      rails.append(rail);
+    }
+    // An edited loft's centre line (mitcad#4625): with profiles and faces,
+    // without rails, as the model takes it.
+    QJsonValue centerline;
+    const Selection line = state.items(kLoftCenterline);
+    if (!line.isEmpty()) {
+      if (!rails.isEmpty()) {
+        return Built::failure(QObject::tr("A loft has a centerline or rails, not both: remove the rails or clear "
+                                          "the centerline."),
+                              kLoftCenterline);
+      }
+      if (curves) {
+        return Built::failure(QObject::tr("A loft of sketch curves or edges has no centerline: clear the "
+                                          "centerline, or select profiles and faces."),
+                              kLoftCenterline);
+      }
+      centerline = pathOf(line, pathSavedChain(keptPaths, line), result, kLoftCenterline, model,
+                          keptPathReversed(state, kLoftCenterline));
+      if (!result.error.isEmpty()) {
+        return result;
+      }
+      addKeptReversed(centerline, keptPaths, line);
     }
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("loft")},
                            {QStringLiteral("sections"), sections},
                            {QStringLiteral("surface"), true},
                            {QStringLiteral("operation"), QStringLiteral("new_body")}};
-    // Start and End Condition (mitcad#2345).
+    // Start and End Condition (mitcad#2345); one Closed or Ruled excludes
+    // said in the panel (mitcad#4625).
     addLoftEnds(definition, state);
+    QString endInput;
+    const QString endsConflict = loftEndsConflict(state, &endInput);
+    if (!endsConflict.isEmpty()) {
+      return Built::failure(endsConflict, endInput);
+    }
     if (!rails.isEmpty()) {
       definition.insert(kLoftRails, rails);
+    }
+    // The centre line with its frame and orientation as saved
+    // (mitcad#4625; mitcad#543, mitcad#547).
+    if (!centerline.isNull() && !centerline.isUndefined()) {
+      definition.insert(kLoftCenterline, centerline);
+      const QJsonObject kept = state.object(kLoftKeptCenterline);
+      for (const QString& key : {QStringLiteral("frame"), QStringLiteral("orientation")}) {
+        if (kept.contains(key)) {
+          definition.insert(key, kept.value(key));
+        }
+      }
     }
     if (state.checked(QStringLiteral("closed"))) {
       definition.insert(QStringLiteral("closed"), true);
@@ -1043,12 +1177,17 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     // Chains of edges as their picks in chain order (mitcad#2395).
     Selection sections;
+    QVector<Selection> saved;
     if (const auto groups = loftSectionItems(feature, context)) {
       for (const Selection& group : *groups) {
         sections += group;
       }
+      saved = *groups;
     }
     state.setItems(QStringLiteral("sections"), sections);
+    // Each saved section stays one while its picks stay together
+    // (mitcad#4625): neighbouring chains that meet would group as one.
+    state.setObject(kLoftKeptSections, QJsonObject{{QStringLiteral("groups"), sectionGroupKeys(saved)}});
     QJsonArray entries;
     for (const QJsonValue& value : feature.value(QStringLiteral("sections")).toArray()) {
       for (const QJsonValue& entry : value.toObject().value(QStringLiteral("openings")).toArray()) {
@@ -1060,6 +1199,9 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     // Sharp (mitcad#4290).
     loadLoftEnds(feature, state, context);
     settleLoftEnds(state);
+    // Each rail's, section's and the centre line's own chain flag and
+    // direction (mitcad#4625), for `build`.
+    QJsonObject keptPaths;
     const QJsonArray rails = feature.value(kLoftRails).toArray();
     state.setRows(kLoftRails, static_cast<int>(rails.size()));
     bool chain = rails.isEmpty();
@@ -1068,22 +1210,50 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
       const QString key = CommandState::rowKey(kLoftRails, i, QStringLiteral("path"));
       if (const auto path = sheetPathItems(rails[i], context, &chained)) {
         state.setItems(key, *path);
+        keepPathFlags(keptPaths, *path, rails[i]);
       }
       // A 3D sketch's rail keeps its direction (mitcad#1550).
       keepPathDirection(rails[i], state, key);
       chain = chain || chained;
     }
-    // One Chain Selection for sections and rails alike (mitcad#4049): a
-    // section of sketch curves tells it where there is one (canEdit takes
-    // only rails that agree), else the rails.
+    // One Chain Selection for sections and rails alike (mitcad#4049): the
+    // first section of sketch curves tells it where there is one, else the
+    // rails; each section and rail chained otherwise keeps its own flag
+    // until it or Chain Selection changes (mitcad#4625).
+    bool told = false;
     for (const QJsonValue& value : feature.value(QStringLiteral("sections")).toArray()) {
       const QJsonObject section = value.toObject();
-      if (str(section, "type") == QStringLiteral("curves")) {
+      if (str(section, "type") != QStringLiteral("curves")) {
+        continue;
+      }
+      if (!told) {
         chain = section.value(QStringLiteral("chain")).toBool();
-        break;
+        told = true;
+      }
+      if (const auto curves = pathItems(section, context)) {
+        keepPathFlags(keptPaths, *curves, section);
       }
     }
     state.setChecked(QStringLiteral("chain"), chain);
+    keepPanelChain(keptPaths, chain);
+    // The centre line of a loft of profiles or faces (mitcad#4625), shown
+    // with its frame and orientation kept.
+    if (feature.contains(kLoftCenterline)) {
+      const QJsonValue line = feature.value(kLoftCenterline);
+      if (const auto path = pathItems(line, context)) {
+        state.setItems(kLoftCenterline, *path);
+        keepPathFlags(keptPaths, *path, line);
+      }
+      keepPathDirection(line, state, kLoftCenterline);
+      QJsonObject kept{{QStringLiteral("shown"), true}};
+      for (const QString& key : {QStringLiteral("frame"), QStringLiteral("orientation")}) {
+        if (feature.contains(key)) {
+          kept.insert(key, feature.value(key));
+        }
+      }
+      state.setObject(kLoftKeptCenterline, kept);
+    }
+    state.setObject(kLoftKeptPaths, keptPaths);
     state.setChecked(QStringLiteral("closed"), feature.value(QStringLiteral("closed")).toBool());
     state.setChecked(QStringLiteral("ruled"), feature.value(QStringLiteral("ruled")).toBool());
     // A surface loft without the field keeps its tangent edges (mitcad#2162).
@@ -1093,75 +1263,28 @@ CommandDef surfaceLoftCommand(const CommandContext& context) {
     // Reverse Edge Pairing (mitcad#4438); a loft saved before it has none.
     state.setChecked(kLoftReversePairing, feature.value(kLoftReversePairing).toBool());
   };
-  // Sections of one curve each (chained), or of curves of one sketch
-  // joined end to end (not chained, mitcad#4049), or profiles, faces and
-  // points that can be shown, and rails of curves or edges, sections and
-  // rails chained alike (one Chain Selection holds them), with end
-  // conditions (mitcad#2345) and without a centre line.
+  // Sections of sketch curves, chains of edges, and profiles, faces and
+  // points that can be shown; rails of curves, edges or free edges; a
+  // centre line of curves or edges (mitcad#4625); end conditions
+  // (mitcad#2345). Sections and rails chained differently, and saved
+  // sections that the picks would group as one, the panel keeps as saved
+  // (load, mitcad#4625); the notice names the first input it cannot show
+  // (editRefusal).
   def.canEdit = [&context](const QJsonObject& feature) {
-    if (!feature.value(QStringLiteral("surface")).toBool() || feature.contains(QStringLiteral("centerline"))) {
-      return false;
-    }
-    std::optional<bool> chained;
-    for (const QJsonValue& rail : feature.value(kLoftRails).toArray()) {
-      const QJsonObject o = rail.toObject();
-      const bool chain = o.value(QStringLiteral("chain")).toBool();
-      // Free edges too (mitcad#2820).
-      const bool shown = o.contains(QStringLiteral("curves")) || o.contains(QStringLiteral("curve")) ||
-                         o.contains(QStringLiteral("edges")) || o.contains(QStringLiteral("openings")) ||
-                         o.contains(QStringLiteral("feature"));
-      if (!shown || !sheetPathItems(rail, context) || (chained && *chained != chain)) {
-        return false;
-      }
-      chained = chain;
-    }
-    const QJsonArray all = feature.value(QStringLiteral("sections")).toArray();
-    bool edges = false;
-    bool unchained = false; // sections of picked curves joined end to end
-    for (const QJsonValue& value : all) {
-      const QJsonObject section = value.toObject();
-      const QString type = str(section, "type");
-      if (type == QStringLiteral("curves")) {
-        const bool chain = section.value(QStringLiteral("chain")).toBool();
-        const auto count = section.value(QStringLiteral("curves")).toArray().size();
-        if (count < 1 || (chain && count != 1) || (chained && *chained != chain)) {
-          return false;
-        }
-        chained = chain;
-        unchained = unchained || !chain;
-      } else if (type == QStringLiteral("point")) {
-        if (!isShowable(section.value(QStringLiteral("point")), context)) {
-          return false;
-        }
-      } else if (type == QStringLiteral("edges")) {
-        edges = true; // a chain of a body's edges (mitcad#2395)
-      } else if (type != QStringLiteral("profile") && type != QStringLiteral("face")) {
-        return false;
-      }
-    }
-    if (!edges && !unchained) {
-      return true;
-    }
-    // Chains of edges, and curves joined end to end, the panel shows as
-    // picks that make the same sections again: no two neighbouring chains
-    // of one body, or sections of one sketch, that meet.
-    const auto groups = loftSectionItems(feature, context);
-    if (!groups) {
-      return false;
-    }
-    Selection picks;
-    for (const Selection& group : *groups) {
-      picks += group;
-    }
-    return loftSectionGroups(picks, context, !unchained).size() == all.size();
+    return loftPanelEdits(feature, LoftPanel::Surface) &&
+           loftEditBlocker(feature, LoftPanel::Surface, surfaceLoftInputChecks(context)).isEmpty();
+  };
+  def.editRefusal = [&context](const QJsonObject& feature) {
+    return loftPanelEdits(feature, LoftPanel::Surface)
+               ? loftEditBlocker(feature, LoftPanel::Surface, surfaceLoftInputChecks(context))
+               : QString();
   };
   // The sections, a chain of edges one, curves joined end to end one with
-  // Chain Selection off (mitcad#2395, mitcad#4049).
+  // Chain Selection off (mitcad#2395, mitcad#4049), an edited loft's saved
+  // sections whole (mitcad#4625).
   def.describe = [](const CommandState& state, const CommandContext& context) {
-    const QString added = QStringLiteral("Added surface loft through %1 sections")
-                              .arg(loftSectionGroups(state.items(QStringLiteral("sections")), context,
-                                                     state.checked(QStringLiteral("chain")))
-                                       .size());
+    const QString added =
+        QStringLiteral("Added surface loft through %1 sections").arg(surfaceLoftSections(state, context).size());
     // Reverse Edge Pairing named as Blend Surface names it (mitcad#4438).
     return loftReversesPairing(state) ? added + QStringLiteral(" with reversed edge pairing") : added;
   };
@@ -1271,7 +1394,9 @@ QJsonValue sheetPathOf(const Selection& items, bool chain, Built& result, const 
   Selection open;
   for (const SelectionItem& item : items) {
     if (item.kind != SelectKind::Edge || item.owner != items.first().owner) {
-      result = Built::failure(QObject::tr("Select edges of one body."), input);
+      // Free edges with picks of another source (mitcad#4568): these
+      // paths take curve features, so a Composite Curve joins them.
+      result = Built::failure(mixedPathProblem(items, PathPicks::CurveFeatures), input);
       return QJsonValue();
     }
     (isOpeningEdge(item) ? open : named).append(item);
@@ -2537,6 +2662,37 @@ Selection curvesOf(const Selection& items, const QString& sketch) {
   return own;
 }
 
+// The curve features whose curves are among the items (a Blend Curve's and
+// the other curve features' picked in the view, the Browser or the
+// timeline, isFeatureCurve), in pick order, each once: Fill a Loop's
+// boundary curves and guides of curve features (mitcad#4714, GitHub #1623),
+// each written `{"feature"}`, taken whole at G0.
+QStringList curveFeatures(const Selection& items) {
+  QStringList features;
+  for (const SelectionItem& item : items) {
+    if (isFeatureCurve(item) && !features.contains(item.owner)) {
+      features << item.owner;
+    }
+  }
+  return features;
+}
+
+// Fill a Loop's entries of curve features as Edit Feature reloads them: each
+// `{"feature"}` alone, of a feature not listed before (`seen`, filled in),
+// whose curve the panel can pick (pathItems). False for any other entry.
+bool curveFeatureEntryEditable(const QJsonObject& entry, QStringList& seen, const CommandContext& context) {
+  const QString feature = str(entry, "feature");
+  if (entry.size() != 1 || feature.isEmpty() || seen.contains(feature)) {
+    return false;
+  }
+  const auto found = pathItems(entry, context);
+  if (!found || found->size() != 1) {
+    return false;
+  }
+  seen << feature;
+  return true;
+}
+
 // Whether a planar sketch's curves are among the items: Tangent to Sketch
 // Plane is for those (a 3D sketch has no one plane).
 bool hasPlanarCurves(const Selection& items, const CommandContext& context) {
@@ -2706,6 +2862,146 @@ void loadEdgeChains(const QVector<QJsonObject>& chains, CommandState& state, con
   state.setRows(kOwnContinuity, rows);
 }
 
+// --- A network's outer curves meeting faces (mitcad#4571, GitHub #1516)
+
+// Network's Own Continuity list: rows of a curve of Curves One Way or
+// Crossing Curves (the first or the last of its list), the face it meets
+// and the continuity it meets it with.
+const QString kCurveContinuity = QStringLiteral("curve_continuity");
+
+// A network's entry without what an Own Continuity row gives it: its
+// continuity, an edge's face beside it, a curve's face to meet.
+QJsonObject curveOnly(QJsonObject entry) {
+  entry.remove(QStringLiteral("continuity"));
+  entry.remove(QStringLiteral("to_face"));
+  if (entry.contains(QStringLiteral("body"))) {
+    entry.remove(QStringLiteral("face"));
+  }
+  return entry;
+}
+
+QJsonArray curvesOnly(const QJsonArray& entries) {
+  QJsonArray curves;
+  for (const QJsonValue& entry : entries) {
+    curves.append(curveOnly(entry.toObject()));
+  }
+  return curves;
+}
+
+// Each Own Continuity row's curve, among Curves One Way (`u`) and Crossing
+// Curves (`v`), given its continuity and its face: an edge the face beside
+// it (`face`, of the edge's body; none for an edge of one face), sketch
+// curves or a curve feature's curve the face they meet (`to_face`). The
+// model refuses an inner curve in words. False (with the error in
+// `result`) for a row's curve that is in neither list, a curve in two rows
+// or a curve without the face it meets.
+bool addCurveContinuity(QJsonArray& u, QJsonArray& v, const CommandState& state, Built& result) {
+  const Selection& ways = state.items(QStringLiteral("u"));
+  const Selection& crossing = state.items(QStringLiteral("v"));
+  QStringList given;
+  for (int i = 0; i < state.rows(kCurveContinuity); ++i) {
+    const CommandState row = state.row(kCurveContinuity, i);
+    const Selection& pick = row.items(QStringLiteral("curve"));
+    if (pick.isEmpty()) {
+      continue; // a row added but not picked yet changes nothing
+    }
+    const QString curveInput = CommandState::rowKey(kCurveContinuity, i, QStringLiteral("curve"));
+    const QString faceInput = CommandState::rowKey(kCurveContinuity, i, QStringLiteral("face"));
+    const auto inWays = ways.indexOf(pick.first());
+    const auto inCrossing = crossing.indexOf(pick.first());
+    if (inWays < 0 && inCrossing < 0) {
+      result = Built::failure(
+          QObject::tr("Pick a curve of Curves One Way or Crossing Curves in each Own Continuity row."), curveInput);
+      return false;
+    }
+    QJsonArray& list = inWays >= 0 ? u : v;
+    const int index = static_cast<int>(inWays >= 0 ? inWays : inCrossing);
+    const QString key = (inWays >= 0 ? QStringLiteral("u%1") : QStringLiteral("v%1")).arg(index);
+    if (given.contains(key)) {
+      result = Built::failure(QObject::tr("Give each curve its own continuity in one row only."), curveInput);
+      return false;
+    }
+    given << key;
+    const QString continuity = row.choice(QStringLiteral("continuity"));
+    if (continuity == QStringLiteral("g0")) {
+      continue; // through the curve only, as without a row
+    }
+    QJsonObject entry = list.at(index).toObject();
+    entry.insert(QStringLiteral("continuity"), continuity);
+    const Selection& face = row.items(QStringLiteral("face"));
+    if (entry.contains(QStringLiteral("body"))) {
+      // An edge: the face beside it, needed where it lies between two.
+      if (!face.isEmpty()) {
+        if (face.first().owner != str(entry, "body")) {
+          result = Built::failure(QObject::tr("Pick a face beside the edge, of the edge's body."), faceInput);
+          return false;
+        }
+        entry.insert(QStringLiteral("face"), face.first().name);
+      }
+    } else if (face.isEmpty()) {
+      result = Built::failure(QObject::tr("Pick the face that the curve meets."), faceInput);
+      return false;
+    } else {
+      entry.insert(QStringLiteral("to_face"), QJsonObject{{QStringLiteral("body"), face.first().owner},
+                                                          {QStringLiteral("face"), face.first().name}});
+    }
+    list.replace(index, entry);
+  }
+  return true;
+}
+
+// The Own Continuity rows of a loaded network: one for each entry of `u`
+// and `v` with a continuity, its curve the entry's pick (`items`, as
+// singleCurveItems reads the entries), its face the edge's face beside it
+// or the curve's face to meet.
+void loadCurveContinuity(const QJsonArray& u, const QJsonArray& v, const Selection& ways, const Selection& crossing,
+                         CommandState& state, const CommandContext& context) {
+  int rows = 0;
+  const auto add = [&](const QJsonArray& entries, const Selection& items) {
+    for (int i = 0; i < entries.size() && i < items.size(); ++i) {
+      const QJsonObject entry = entries.at(i).toObject();
+      const QString continuity = continuityOf(entry);
+      if (continuity == QStringLiteral("g0")) {
+        continue;
+      }
+      state.setItems(CommandState::rowKey(kCurveContinuity, rows, QStringLiteral("curve")), Selection{items.at(i)});
+      Selection face;
+      if (entry.contains(QStringLiteral("face"))) {
+        face = facesOf(str(entry, "body"), QJsonArray{entry.value(QStringLiteral("face"))}, context);
+      } else if (entry.contains(QStringLiteral("to_face"))) {
+        const QJsonObject toFace = entry.value(QStringLiteral("to_face")).toObject();
+        face = facesOf(str(toFace, "body"), QJsonArray{toFace.value(QStringLiteral("face"))}, context);
+      }
+      if (!face.isEmpty()) {
+        state.setItems(CommandState::rowKey(kCurveContinuity, rows, QStringLiteral("face")), face);
+      }
+      state.setChoice(CommandState::rowKey(kCurveContinuity, rows, QStringLiteral("continuity")), continuity);
+      ++rows;
+    }
+  };
+  add(u, ways);
+  add(v, crossing);
+  state.setRows(kCurveContinuity, rows);
+}
+
+// Whether the panel writes a network's entries as they are: a face only
+// with a continuity, a face to meet only on sketch curves or a curve
+// feature's curve.
+bool curveContinuityEditable(const QJsonArray& entries) {
+  for (const QJsonValue& value : entries) {
+    const QJsonObject entry = value.toObject();
+    const bool met = continuityOf(entry) != QStringLiteral("g0");
+    const bool edge = entry.contains(QStringLiteral("body"));
+    if (!met && (entry.contains(QStringLiteral("to_face")) || (edge && entry.contains(QStringLiteral("face"))))) {
+      return false;
+    }
+    if (met && !edge && !entry.contains(QStringLiteral("to_face"))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 CommandDef boundarySurfaceCommand(const CommandContext& context) {
   CommandDef def = surfaceCommand("surface.boundary", QObject::tr("Boundary Surface"), "boundary-surface",
                                   QObject::tr("A surface filling a loop of curves, or through a network of curves"));
@@ -2716,8 +3012,13 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
   def.inputs = {
       choiceInput(QStringLiteral("mode"), QObject::tr("Type"),
                   {{kLoop, QStringLiteral("Fill a Loop")}, {kNetwork, QStringLiteral("Network")}}, kLoop),
-      selectionInput(QStringLiteral("curves"), QObject::tr("Boundary Curves"), SelectKind::SketchCurve, 0, 0)
-          .withTooltip(QObject::tr("Sketch curves round the loop, of one sketch or several, 3D sketches too"))
+      // The curves of Blend Curves and other curve features too, each whole
+      // at G0 (mitcad#4714, GitHub #1623: curveFeatures, isPathItem).
+      selectionInput(QStringLiteral("curves"), QObject::tr("Boundary Curves"),
+                     SelectKind::SketchCurve | SelectKind::Feature, 0, 0)
+          .withTooltip(QObject::tr("Sketch curves round the loop, 3D sketches too, or whole curve features such as "
+                                   "blend curves"))
+          .withAccepts(isPathItem)
           .withVisible(loop),
       checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true)
           .withTooltip(QObject::tr("Also take the curves joined to the selected ones"))
@@ -2728,10 +3029,13 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
           .withVisible([loop, &context](const CommandState& state) {
             return loop(state) && hasPlanarCurves(state.items(QStringLiteral("curves")), context);
           }),
-      // Curves inside the loop the face runs through (mitcad#2526).
-      selectionInput(QStringLiteral("guides"), QObject::tr("Guide Curves"), SelectKind::SketchCurve, 0, 0)
-          .withTooltip(QObject::tr("Sketch curves inside the loop that the surface runs through, without "
-                                   "bounding or splitting it"))
+      // Curves inside the loop the face runs through (mitcad#2526), the
+      // curves of curve features too (mitcad#4714).
+      selectionInput(QStringLiteral("guides"), QObject::tr("Guide Curves"),
+                     SelectKind::SketchCurve | SelectKind::Feature, 0, 0)
+          .withTooltip(QObject::tr("Sketch curves or curve features inside the loop that the surface runs "
+                                   "through, not bounding it"))
+          .withAccepts(isPathItem)
           .withVisible(loop),
       // Where a curve's end lies on another curve, that curve is cut there
       // and the loop keeps the portions between its joins (mitcad#3212);
@@ -2767,7 +3071,16 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
                                 0, 1)
                      .withTooltip(QObject::tr("An edge or a face of the body whose chain this row is for"))
                      .withoutMeshes()
-                     .withFreeEdges(),
+                     .withFreeEdges()
+                     // The pointer over the field draws the whole chain in
+                     // the row's colour (mitcad#4636, GitHub #1520): every
+                     // Boundary Edges and Open Edges Of pick of its body.
+                     .withHoverPicks([](const CommandState& row) {
+                       const CommandState all = row.whole();
+                       Selection chains = all.items(QStringLiteral("edges"));
+                       chains += all.items(QStringLiteral("open_faces"));
+                       return chainPicks(row.items(QStringLiteral("chain")), chains);
+                     }),
                  choiceInput(QStringLiteral("continuity"), QObject::tr("Continuity"), kContinuity, kG1)
                      .withTooltip(QObject::tr("How the surface meets the faces beside this chain"))},
                 QObject::tr("Add Chain"), QObject::tr("Chain %1"), 0)
@@ -2791,6 +3104,23 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
           .withoutMeshes()
           .withFreeEdges()
           .withVisible(network),
+      // The outer curves meeting faces (mitcad#4571, GitHub #1516): a row
+      // for each, with the face it meets and the continuity.
+      listInput(kCurveContinuity, QObject::tr("Own Continuity"),
+                {selectionInput(QStringLiteral("curve"), QObject::tr("Curve"), kPathKinds, 0, 1)
+                     .withTooltip(QObject::tr("The first or the last of Curves One Way or of Crossing Curves"))
+                     .withAccepts(isPathItem)
+                     .withoutMeshes()
+                     .withFreeEdges(),
+                 selectionInput(QStringLiteral("face"), QObject::tr("Face"), SelectKind::Face, 0, 1)
+                     .withTooltip(QObject::tr("The face the curve meets: beside an edge, or along a sketch curve or "
+                                              "curve feature"))
+                     .withoutMeshes(),
+                 choiceInput(QStringLiteral("continuity"), QObject::tr("Continuity"), kContinuity, kG1)
+                     .withTooltip(QObject::tr("How the surface meets the face along this curve"))},
+                QObject::tr("Add Curve"), QObject::tr("Curve %1"), 0)
+          .withTooltip(QObject::tr("Outer curves that meet a face tangent or with curvature"))
+          .withVisible(network),
   };
   // Any sketch, 3D sketches too (mitcad#2198), a body, or curve features
   // alone, which its curve network takes (mitcad#4332).
@@ -2799,13 +3129,17 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("boundary_surface")}};
     if (state.choice(QStringLiteral("mode")) == kNetwork) {
-      const QJsonArray u = singleCurves(state.items(QStringLiteral("u")));
-      const QJsonArray v = singleCurves(state.items(QStringLiteral("v")));
+      QJsonArray u = singleCurves(state.items(QStringLiteral("u")));
+      QJsonArray v = singleCurves(state.items(QStringLiteral("v")));
       if (u.size() < 2) {
         return Built::failure(QObject::tr("Select two curves or more one way."), QStringLiteral("u"));
       }
       if (v.size() == 1) {
         return Built::failure(QObject::tr("Select two crossing curves or more, or none."), QStringLiteral("v"));
+      }
+      // The outer curves' continuity and faces (mitcad#4571).
+      if (!addCurveContinuity(u, v, state, result)) {
+        return result;
       }
       definition.insert(QStringLiteral("u"), u);
       if (!v.isEmpty()) {
@@ -2857,6 +3191,13 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
                               QStringLiteral("portions"));
       }
     }
+    // The curves of curve features, each whole at G0 and once, in pick
+    // order (mitcad#4714): the model joins them to the sketches' curves
+    // and the chains of edges and refuses a loop that does not close.
+    const QStringList boundaryFeatures = curveFeatures(curves);
+    for (const QString& feature : boundaryFeatures) {
+      boundary.append(QJsonObject{{QStringLiteral("feature"), feature}});
+    }
     // Each body's edges: named, whole openings picked by a free edge
     // (mitcad#1927) and the open edges of faces, one chain of the loop
     // (several bodies, each with its own continuity, mitcad#4146).
@@ -2871,7 +3212,8 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
     // curve a guide of its own, never chained.
     const Selection& guides = state.items(QStringLiteral("guides"));
     for (const SelectionItem& item : guides) {
-      if (curves.contains(item)) {
+      // A curve feature by its feature, wherever its curve was clicked.
+      if (isFeatureCurve(item) ? boundaryFeatures.contains(item.owner) : curves.contains(item)) {
         return Built::failure(QObject::tr("Select each curve as a boundary curve or as a guide curve, not both."),
                               QStringLiteral("guides"));
       }
@@ -2881,6 +3223,10 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
       const QJsonArray picked = names(curvesOf(guides, sketch), SelectKind::SketchCurve);
       guideEntries.append(QJsonObject{{QStringLiteral("sketch"), sketch}, {QStringLiteral("curves"), picked}});
     }
+    // A curve feature's curve one guide, whole (mitcad#4714).
+    for (const QString& feature : curveFeatures(guides)) {
+      guideEntries.append(QJsonObject{{QStringLiteral("feature"), feature}});
+    }
     if (!guideEntries.isEmpty()) {
       definition.insert(QStringLiteral("guides"), guideEntries);
     }
@@ -2889,12 +3235,19 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     if (feature.contains(QStringLiteral("u"))) {
       state.setChoice(QStringLiteral("mode"), kNetwork);
-      if (const auto u = singleCurveItems(feature.value(QStringLiteral("u")).toArray(), context)) {
+      const QJsonArray uEntries = feature.value(QStringLiteral("u")).toArray();
+      const QJsonArray vEntries = feature.value(QStringLiteral("v")).toArray();
+      // The curves alone; their continuity and faces into Own Continuity
+      // (mitcad#4571).
+      const auto u = singleCurveItems(curvesOnly(uEntries), context);
+      const auto v = singleCurveItems(curvesOnly(vEntries), context);
+      if (u) {
         state.setItems(QStringLiteral("u"), *u);
       }
-      if (const auto v = singleCurveItems(feature.value(QStringLiteral("v")).toArray(), context)) {
+      if (v) {
         state.setItems(QStringLiteral("v"), *v);
       }
+      loadCurveContinuity(uEntries, vEntries, u.value_or(Selection()), v.value_or(Selection()), state, context);
       return;
     }
     state.setChoice(QStringLiteral("mode"), kLoop);
@@ -2928,6 +3281,11 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
         }
         state.setChecked(QStringLiteral("chain"), entry.value(QStringLiteral("chain")).toBool());
         tangent = tangent || str(entry, "continuity") == kG1;
+      } else if (entry.contains(QStringLiteral("feature"))) {
+        // A curve feature's curve, whole (mitcad#4714), as pathItems reads it.
+        if (const auto items = pathItems(entry, context)) {
+          curves += *items;
+        }
       } else {
         chains.append(entry);
       }
@@ -2962,16 +3320,26 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
   // edges too since mitcad#3534).
   def.canEdit = [&context](const QJsonObject& feature) {
     if (feature.contains(QStringLiteral("u"))) {
-      return singleCurveItems(feature.value(QStringLiteral("u")).toArray(), context).has_value() &&
-             singleCurveItems(feature.value(QStringLiteral("v")).toArray(), context).has_value();
+      // Single curves, the outer ones with their continuity and faces as
+      // Own Continuity writes them (mitcad#4571).
+      const QJsonArray u = feature.value(QStringLiteral("u")).toArray();
+      const QJsonArray v = feature.value(QStringLiteral("v")).toArray();
+      return singleCurveItems(curvesOnly(u), context).has_value() &&
+             singleCurveItems(curvesOnly(v), context).has_value() && curveContinuityEditable(u) &&
+             curveContinuityEditable(v);
     }
     QStringList sketches;
     std::optional<bool> chain;
     std::optional<bool> tangent;
     QStringList bodies;
+    QStringList features; // curve features' curves, each once (mitcad#4714)
     for (const QJsonValue& value : feature.value(QStringLiteral("boundary")).toArray()) {
       const QJsonObject entry = value.toObject();
-      if (entry.contains(QStringLiteral("sketch"))) {
+      if (entry.contains(QStringLiteral("feature"))) {
+        if (!curveFeatureEntryEditable(entry, features, context)) {
+          return false;
+        }
+      } else if (entry.contains(QStringLiteral("sketch"))) {
         const QString sketch = str(entry, "sketch");
         const QString continuity = str(entry, "continuity");
         const bool chained = entry.value(QStringLiteral("chain")).toBool();
@@ -3001,10 +3369,18 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
       }
     }
     // Guide curves: one entry of each sketch's curves, unchained, no
-    // continuity (mitcad#2526).
+    // continuity (mitcad#2526), and curve features' curves alone, each once
+    // and not also a boundary curve (mitcad#4714).
     QStringList guideSketches;
+    QStringList guideFeatures = features;
     for (const QJsonValue& value : feature.value(QStringLiteral("guides")).toArray()) {
       const QJsonObject entry = value.toObject();
+      if (entry.contains(QStringLiteral("feature"))) {
+        if (!curveFeatureEntryEditable(entry, guideFeatures, context)) {
+          return false;
+        }
+        continue;
+      }
       const QString sketch = str(entry, "sketch");
       if (sketch.isEmpty() || guideSketches.contains(sketch) || entry.value(QStringLiteral("chain")).toBool() ||
           entry.contains(QStringLiteral("continuity")) || !pathItems(entry, context).has_value()) {
@@ -3016,9 +3392,19 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
     if (state.choice(QStringLiteral("mode")) == kNetwork) {
-      return QStringLiteral("Added boundary surface through %1 by %2 curves")
-          .arg(state.items(QStringLiteral("u")).size())
-          .arg(state.items(QStringLiteral("v")).size());
+      const QString through = QStringLiteral("Added boundary surface through %1 by %2 curves")
+                                  .arg(state.items(QStringLiteral("u")).size())
+                                  .arg(state.items(QStringLiteral("v")).size());
+      // The outer curves' own continuity (mitcad#4571).
+      QStringList own;
+      for (int i = 0; i < state.rows(kCurveContinuity); ++i) {
+        const CommandState row = state.row(kCurveContinuity, i);
+        if (!row.items(QStringLiteral("curve")).isEmpty()) {
+          own << row.choice(QStringLiteral("continuity"));
+        }
+      }
+      return own.isEmpty() ? through
+                           : through + QStringLiteral(", own continuity %1").arg(own.join(QStringLiteral(", ")));
     }
     const QString filling = QStringLiteral("Added boundary surface filling %1 curves and the open edges of %2 faces")
                                 .arg(state.items(QStringLiteral("curves")).size())

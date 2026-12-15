@@ -4,7 +4,10 @@
 //! "Decimals of physical properties"): the `set_physical_decimals` command
 //! and the `physical_decimals` query. Physical Properties (the `properties`
 //! answer's `decimals`) and the drawings' title blocks
-//! (`drawing_templates.rs`) show these quantities with them.
+//! (`drawing_templates.rs`) show these quantities with them. Beside them
+//! the design's Thousands separator (mitcad#4791, "Property value
+//! formats" in `commands.md`): `set_thousands_separator`, and the query's
+//! `thousands_separator`.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -22,6 +25,11 @@ named_enum! {
         "set_physical_decimals" => Set {
             decimals: Option<u8>,
         },
+        // Property values of 1000 and more with their digits grouped by
+        // three (mitcad#4791), or not.
+        "set_thousands_separator" => SetThousands {
+            on: bool,
+        },
     }
 }
 
@@ -35,11 +43,20 @@ pub(crate) fn run<K: Kernel>(
                 .map_err(|e| ApiError(e.to_string()))?;
             Ok(physical_decimals_json(doc))
         }
+        PhysicalDecimalsCommand::SetThousands { on } => {
+            doc.set_thousands_separator(on)
+                .map_err(|e| ApiError(e.to_string()))?;
+            Ok(physical_decimals_json(doc))
+        }
     }
 }
 
-/// The `physical_decimals` query: `{"decimals"}`, a number of decimals or
-/// null for the automatic texts.
+/// The `physical_decimals` query: `{"decimals", "thousands_separator"}`,
+/// a number of decimals or null for the automatic texts, and whether
+/// property values group their digits by three (mitcad#4791).
 pub(crate) fn physical_decimals_json<K: Kernel>(doc: &Document<K>) -> Value {
-    json!({"decimals": doc.physical_decimals()})
+    json!({
+        "decimals": doc.physical_decimals(),
+        "thousands_separator": doc.thousands_separator(),
+    })
 }

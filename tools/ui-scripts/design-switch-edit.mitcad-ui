@@ -1,0 +1,200 @@
+# SPDX-License-Identifier: MIT
+# The design switch by its keys against a click on the destination tab
+# (mitcad#4641), on the fixtures of edit-in-place-tabs.mitcad-ui (holder.mitcad
+# holding a plate of its own and linking part.mitcad, a cube), the part open
+# in a tab of its own (the holder's tab is 0, the part's 1), Ctrl+Tab in
+# recently used order:
+#   1. An unfinished command in the holder: Box, its Length "10 + 2.5" with
+#      "2.5" selected. Ctrl held, Ctrl+Tab, Ctrl let go: the part, as its
+#      tab's click shows it; the holder's tab: the command and its field as
+#      they were. The part's tab clicked, then Ctrl+Tab: the same. A held
+#      switch canceled with Esc: the holder, the command and the field
+#      unchanged, the keyboard back in the field.
+#   2. The part lent to Edit in Place in the holder, a box added and not
+#      finished: Ctrl held, Ctrl+Tab, Ctrl let go shows the lent part with
+#      its commands off and its notice, as its tab's click does; the
+#      holder's tab and Ctrl+Tab from the part both give the holder with its
+#      pending edit. A held switch canceled in the part and in the holder
+#      changes nothing. Finish with Discard.
+# Run by tools/ui-design-switch-edit-test.sh.
+wait-idle
+window-resize 1280 800
+wait-idle
+capture-document-window holder
+expect-model-bodies 2 9000
+
+# The part in a tab of its own; the holder shown again.
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/part[.]mitcad$'
+wait-idle
+expect-document-windows 2
+capture-document-window part
+focus-document-window holder
+wait-idle
+expect-document-tab-selected holder
+
+# 1. An unfinished command in the holder, its field typed in and partly
+# selected.
+mark
+command solid.box
+wait-log '^Command Box started$' 10
+wait-idle
+focus-widget input_length
+key ctrl+a
+type '10 + 2.5'
+key shift+Left shift+Left shift+Left
+wait-idle
+expect-text-selection input_length '10 + 2.5' '2.5'
+# By the keys: Ctrl held, Ctrl+Tab, Ctrl let go.
+mark
+key-down ctrl
+key ctrl+Tab
+wait-log "^Design switch started: 'holder' 'part'; selected 'part'$" 10
+key-up ctrl
+wait-log "^Design switch committed: 'part'$" 10
+expect-no-qt-popup
+expect-document-tab-selected part
+wait-idle
+expect-command-enabled view.full_screen true
+expect-model-bodies 1 1000
+# Back by the holder's tab: the command and its field as they were.
+mark
+click-logged '^Document tab 0 at '
+expect-document-tab-selected holder
+wait-idle
+expect-no-log '^Command Box cancelled$'
+expect-widget-property input_length visible true
+expect-text-selection input_length '10 + 2.5' '2.5'
+# By the part's tab: the same part; back by Ctrl+Tab: the same holder.
+mark
+click-logged '^Document tab 1 at '
+expect-document-tab-selected part
+wait-idle
+expect-command-enabled view.full_screen true
+expect-model-bodies 1 1000
+key ctrl+Tab
+wait-log "^Design switch at once: 'holder'$" 10
+expect-document-tab-selected holder
+wait-idle
+expect-no-log '^Command Box cancelled$'
+expect-widget-property input_length visible true
+expect-text-selection input_length '10 + 2.5' '2.5'
+# A held switch from the field, canceled with Esc: nothing changes.
+focus-widget input_length
+mark
+key-down ctrl
+key ctrl+Tab
+wait-log "^Design switch started: 'holder' 'part'; selected 'part'$" 10
+wait-log '^Design switch list shown$' 10
+key Escape
+wait-log '^Design switch canceled$' 10
+key-up ctrl
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Design switch committed: '
+expect-no-log '^Command Box cancelled$'
+expect-document-tab-selected holder
+expect-focus-widget input_length
+expect-text-selection input_length '10 + 2.5' '2.5'
+# The command ended.
+mark
+focus-main
+key Escape
+wait-log '^Command Box cancelled$' 10
+wait-idle
+expect-model-bodies 2 9000
+
+# 2. The part edited in place in the holder, a box added, not finished.
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: part[.]mitcad from its tab, 1 bodies of the assembly$'
+expect-log '^Edit in Place: part[.]mitcad lent to holder[.]mitcad$'
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[-10,-10],"length":5,"width":5,"height":5,"operation":"new_body"}}'
+expect-model-bodies 3 9125
+expect-document-modified yes
+wait-idle
+# By the keys to the lent part.
+mark
+key-down ctrl
+key ctrl+Tab
+wait-log "^Design switch started: 'holder' 'part'; selected 'part'$" 10
+key-up ctrl
+wait-log "^Design switch committed: 'part'$" 10
+expect-no-qt-popup
+expect-document-tab-selected part
+wait-idle
+wait-log '^Message band action: Show holder[.]mitcad$'
+expect-command-enabled view.full_screen false
+expect-command-enabled file.save false
+# Back by the holder's tab: the pending edit.
+mark
+click-logged '^Document tab 0 at '
+expect-document-tab-selected holder
+wait-idle
+expect-document-modified yes
+expect-model-bodies 3 9125
+expect-command-enabled assemble.finish_edit_in_place true
+expect-no-log '^Finish Edit in Place '
+# By the lent part's tab: the same as by the keys.
+mark
+click-logged '^Document tab 1 at '
+expect-document-tab-selected part
+wait-idle
+wait-log '^Message band action: Show holder[.]mitcad$'
+expect-command-enabled view.full_screen false
+expect-command-enabled file.save false
+# A held switch canceled in the lent part: it stays, as it was.
+mark
+key-down ctrl
+key ctrl+Tab
+wait-log "^Design switch started: 'part' 'holder'; selected 'holder'$" 10
+wait-log '^Design switch list shown$' 10
+key Escape
+wait-log '^Design switch canceled$' 10
+key-up ctrl
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Design switch committed: '
+expect-document-tab-selected part
+expect-command-enabled view.full_screen false
+expect-command-enabled file.save false
+# Back by Ctrl+Tab from the lent part: the same holder as by its tab.
+mark
+key ctrl+Tab
+wait-log "^Design switch at once: 'holder'$" 10
+expect-document-tab-selected holder
+wait-idle
+expect-document-modified yes
+expect-model-bodies 3 9125
+expect-command-enabled assemble.finish_edit_in_place true
+expect-no-log '^Finish Edit in Place '
+# A held switch canceled in the holder: the edit goes on.
+mark
+key-down ctrl
+key ctrl+Tab
+wait-log "^Design switch started: 'holder' 'part'; selected 'part'$" 10
+wait-log '^Design switch list shown$' 10
+key Escape
+wait-log '^Design switch canceled$' 10
+key-up ctrl
+wait-idle
+expect-no-qt-popup
+expect-no-log '^Design switch committed: '
+expect-no-log '^Finish Edit in Place '
+expect-document-tab-selected holder
+expect-document-modified yes
+expect-model-bodies 3 9125
+expect-command-enabled assemble.finish_edit_in_place true
+
+# Finish with Discard: the part back in its tab.
+mark
+command assemble.finish_edit_in_place
+focus-dialog '^Finish Edit in Place$|^Save the pending changes to part[.]mitcad'
+button '^Discard$'
+focus-main
+wait-log '^Edit in Place: part[.]mitcad back in its tab$'
+wait-idle
+expect-model-bodies 2 9000
+quit

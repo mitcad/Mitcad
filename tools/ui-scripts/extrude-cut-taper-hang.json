@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A tapered Extrude Cut whose preview does not end (mitcad#4673, GitHub mitcad/Mitcad#1625), tools/ui-extrude-cut-taper-hang-test.sh: a plate of 60 x 40 x 10 mm on the xy plane (F1, body F1.b0, 24000 mm3), and Sketch1 (F2) on its top face, facing down into it (its y axis along -y), with two circles about (30, 20, z 10): c2 of radius 12 and c3 of radius 6, whose ring is the profile the test cuts. The parameter spare is used by nothing: the test opens the design with spare = 2 mm, a change for Autosave to write. All geometry is synthetic."},
+  {"cmd": "add_parameter", "name": "spare", "value": "1 mm"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 60, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "frame": {"origin": [0, 0, 10], "x_axis": [1, 0, 0], "y_axis": [0, -1, 0]}, "entities": [
+    {"id": "p1", "type": "point", "at": [30, -20], "fixed": true},
+    {"id": "c2", "type": "circle", "center": "p1", "radius": 12},
+    {"id": "c3", "type": "circle", "center": "p1", "radius": 6}]}},
+  {"expect": {"bodies": 1}},
+  {"expect": {"total_volume": 24000, "tolerance": 1e-6}}
+]

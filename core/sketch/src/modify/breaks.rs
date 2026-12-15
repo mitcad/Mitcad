@@ -541,6 +541,36 @@ impl SketchEdit<'_> {
                 ),
             ));
         }
+        // Dimensions from its midpoint (mitcad#4587) go the same way.
+        let midpoint_dimensions: BTreeSet<ConstraintUid> = self
+            .def
+            .dimensions
+            .iter()
+            .filter(|d| d.kind.holds_middle_of(id))
+            .map(|d| d.id)
+            .collect();
+        if !midpoint_dimensions.is_empty() {
+            self.drop_constraints(&midpoint_dimensions);
+            let said = if midpoint_dimensions.len() == 1 {
+                "a dimension from the split curve's midpoint was removed: no piece has the old \
+                 middle"
+                    .to_owned()
+            } else {
+                format!(
+                    "{} dimensions from the split curve's midpoint were removed: no piece has the \
+                     old middle",
+                    midpoint_dimensions.len()
+                )
+            };
+            self.report.notes.push(crate::said(
+                said,
+                format!(
+                    "{} removed: midpoint of c{}, which no piece has",
+                    names(&midpoint_dimensions),
+                    id.0
+                ),
+            ));
+        }
         if !whole.is_empty() {
             let gone: BTreeSet<ConstraintUid> = whole.iter().copied().collect();
             self.drop_constraints(&gone);
@@ -560,7 +590,10 @@ impl SketchEdit<'_> {
         if let (false, Some((start, end))) = (lengths.is_empty(), old_ends) {
             for length in &lengths {
                 if let Some(d) = self.def.dimensions.iter_mut().find(|d| d.id == *length) {
-                    d.kind = DimensionKind::Distance { a: start, b: end };
+                    d.kind = DimensionKind::Distance {
+                        a: Ref::Point(start),
+                        b: Ref::Point(end),
+                    };
                 }
                 self.set_driven(*length, true)?;
             }

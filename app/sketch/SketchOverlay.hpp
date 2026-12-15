@@ -114,6 +114,12 @@ public:
     // Where the hit is taken (view pixels): the text's or the symbol's box
     // with its reach; the area a tooltip of the hit stays in (mitcad#4105).
     QRectF area;
+    // A crowded row's compact mark (mitcad#4575; `id` its first symbol's):
+    // the point or curve whose rest it stands for (the row's), and the ids
+    // of the row's symbols (a fixed entity's Fix by the entity), which a
+    // rest on it reveals. Empty for any other hit.
+    QString row;
+    QStringList members;
     bool valid() const { return kind != Kind::None; }
   };
   // Where a constraint's symbol is drawn (view pixels), its type and the
@@ -152,6 +158,9 @@ public:
   std::vector<Hit> hitsIn(const QRectF& area, bool crossing) const;
   // Where a dimension's value is drawn.
   QRectF dimensionTextRect(const QString& id) const;
+  // Where the last frame drew a running tool's preview dimension's value
+  // (the box's centre, view pixels); none when it drew none (mitcad#4792).
+  std::optional<QPointF> previewValuePainted() const { return m_previewValue; }
   // The text a dimension shows: its value, "fx:" for an expression,
   // parentheses when driven.
   QString dimensionText(const DimensionData& dimension) const;
@@ -214,6 +223,16 @@ public:
     bool revealed = false;
   };
   std::vector<DrawnAnnotation> drawnAnnotations() const;
+  // The crowded rows collapsed into a compact mark (mitcad#4575), in the
+  // order they are laid out: where the mark is drawn with its frame (view
+  // pixels), the point or curve of its row and its symbols' ids. Laid out
+  // whatever Show constraints says; drawn while it is on.
+  struct CompactMark {
+    QRectF rect;
+    QString entity;
+    QStringList members;
+  };
+  std::vector<CompactMark> compactMarks() const;
   // The symbol filter's types (symbolFilterType) of every symbol the
   // sketch has, whatever the Sketch Palette shows: the types its filter
   // lists (mitcad#3239), "fix" among them when a fixed point or curve has
@@ -283,6 +302,18 @@ private:
     std::optional<V2> at;
     // The first symbol of a row carries its leader when the row moves far.
     std::optional<QLineF> leader = std::nullopt;
+    // A crowded row that found no place near its point or curve, collapsed
+    // (mitcad#4575): its first symbol drawn once more nearby in a square
+    // frame (`mark`, with the row's symbols' ids in `members`), and the
+    // row's symbols (`collapsed`) drawn where the row was displaced only
+    // while the row is revealed. `row`: the row's point or curve.
+    bool mark = false;
+    bool collapsed = false;
+    QString row = QString();
+    QStringList members = QStringList();
+    // A collapsed row's first symbol: the leader from its mark, drawn
+    // instead of `leader` while the mark is.
+    std::optional<QLineF> markLeader = std::nullopt;
   };
   struct DimensionLayout {
     QString id;
@@ -366,8 +397,11 @@ private:
   void paintSplineHandles(QPainter& painter) const;
   // The control polygons of the control point splines (mitcad#4358): thin
   // dashed lines between each one's control points in its curve's colour
-  // dimmed, while the sketch is edited; nothing picks them. Logged when
-  // they change ("Sketch control polygons: c5 (0, 0) (10, 5) …").
+  // dimmed, while the sketch is edited. Logged when they change ("Sketch
+  // control polygons: c5 (0, 0) (10, 5) …"). The tools that take segments
+  // pick them (mitcad#4706): a segment picked or under the pointer is
+  // drawn solid in the selection or hover color, logged as "Sketch control
+  // polygon segments shown: c5:p1-p2 picked; c5:p2-p3 hover".
   void paintControlPolygons(QPainter& painter);
   // What a command's panel shows in the sketch (mitcad#1563): the points
   // its inputs picked with the sketch's snaps (Point to Point's, joined
@@ -394,6 +428,10 @@ private:
   // curves and points, the axes a command's input holds, a tool's picks and
   // the hover, each in its colour, later ones over earlier ones.
   std::vector<std::pair<QString, QColor>> idleHighlights() const;
+  // The hover's highlights alone (its block instance's members too), the
+  // last of idleHighlights; painted again over a tool's dimension preview
+  // (mitcad#4792).
+  std::vector<std::pair<QString, QColor>> hoverHighlights() const;
   // The colour a picking tool's accepted picks are painted in (mitcad#3648).
   QColor pickedColor() const;
   // Sketch entities (and body geometry as sketch entities, mitcad#256)
@@ -429,6 +467,19 @@ private:
   // or revealed).
   bool glyphRevealed(const Glyph& g) const;
   bool glyphShown(const Glyph& g) const;
+  // Of `laidOut` (glyphs()), those drawn and picked now (mitcad#4575): each
+  // glyphShown, but a collapsed row's mark while Show constraints is on,
+  // and its symbols only while one of them is drawn on its own (revealed,
+  // by the step list, a snap's alignment), then all of them while Show
+  // constraints is on.
+  std::vector<Glyph> shownGlyphs(std::vector<Glyph> laidOut) const;
+  // Where a symbol is drawn with its frame (a compact mark's is wider), and
+  // where a click takes it.
+  static QRectF glyphBounds(const Glyph& g);
+  static QRectF glyphPickArea(const Glyph& g);
+  // A symbol's hit (its constraint, or a fixed entity's Fix; a compact
+  // mark's with its row).
+  static Hit glyphHit(const Glyph& g);
   bool dimensionShown(const QString& id) const;
   // Logs "Sketch hover reveal drawn for <entity>: <n> dimension(s), <m> constraint
   // symbol(s); highlighted <ids>" while a reveal is drawn, and "none" once
@@ -488,6 +539,7 @@ private:
   // The last "Sketch viewport size" line logged; cleared when the overlay
   // hides.
   QString m_loggedViewportSize;
+  QString m_loggedReadoutPaint; // "Sketch readouts painted:" (mitcad#4543).
   // showings() (mitcad#2997).
   quint64 m_showings = 0;
   // The last "Sketch hover reveal drawn:" line logged (mitcad#3205).
@@ -495,6 +547,15 @@ private:
   QString m_loggedStepRevealDrawn;
   // The last "Sketch control polygons:" line logged (mitcad#4358).
   QString m_loggedControlPolygons;
+  // The last "Sketch control polygon segments shown:" line (mitcad#4706).
+  QString m_loggedSegments;
+  // Where the last frame drew a running tool's dimension value (the box's
+  // centre, view pixels; previewValuePainted, mitcad#4792): paintPreview is
+  // const.
+  mutable std::optional<QPointF> m_previewValue;
+  // The last "Sketch overlay hover over the preview:" line logged
+  // (mitcad#4792).
+  QString m_loggedHoverOverPreview;
 };
 
 } // namespace mitcad::sketch

@@ -3670,6 +3670,11 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
   CommandDef def;
   def.id = commandOf(type);
   def.name = operationName(type);
+  // 3D Milling's button (mitcad#4842): whole in English, the name's short
+  // form where it is longer than the room under an icon.
+  if (roughing) {
+    def.shortLabel = QCoreApplication::translate("RibbonLabel", "3D Roughing");
+  }
   for (const OperationKind& kind : kOperationKinds) {
     if (type == QLatin1String(kind.type)) {
       def.icon = QString::fromLatin1(kind.icon);

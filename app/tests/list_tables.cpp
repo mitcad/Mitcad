@@ -81,6 +81,16 @@ void csvTests() {
   // A field with a line break is quoted, its break kept inside the quotes.
   const ListTable broken{QString(), {s("Name")}, {{s("two\r\nlines")}}};
   CHECK(mitcad::build::csvOf({broken}) == s("Name\r\n\"two\r\nlines\"\r\n"));
+  // Property values grouped by thousands in the table (mitcad#4791): the
+  // CSV writes the row's own ungrouped texts, so a spreadsheet reads them
+  // as numbers; the plain text table shows them as the table does.
+  ListTable grouped{QString(), {s("Component"), s("Mass")}, {{s("Frame"), s("1,234.500 kg")}}};
+  grouped.csvRows = {QStringList{s("Frame"), s("1234.500 kg")}};
+  CHECK(mitcad::build::csvOf({grouped}) == s("Component,Mass\r\nFrame,1234.500 kg\r\n"));
+  CHECK(mitcad::build::textTableOf({grouped}).contains(s("1,234.500 kg")));
+  // CSV texts that do not match the rows are not used.
+  grouped.csvRows.append(QStringList{s("Other"), s("1 kg")});
+  CHECK(mitcad::build::csvOf({grouped}) == s("Component,Mass\r\nFrame,\"1,234.500 kg\"\r\n"));
 }
 
 void textTests() {

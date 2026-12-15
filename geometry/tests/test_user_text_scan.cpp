@@ -229,6 +229,9 @@ const Allowed kAllowed[] = {
      "trace_offset(): the face beyond an edge in the offset's developer trace (mitcad#4443), not a user text"},
     {"faceops.cpp", "offset_trace(\"  edge \"",
      "trace_offset(): an edge of a moved face in the offset's developer trace (mitcad#4443), not a user text"},
+    {"moved_seams.cpp", "about = \"face \" + std::to_string(f)",
+     "edges_near_seam(): a face looked at in the seam move's developer trace, printed by the Shell with "
+     "MITCAD_SHELL_TRACE (mitcad#4662), not a user text"},
 };
 
 bool allowed(const std::string& file, const std::string& text) {

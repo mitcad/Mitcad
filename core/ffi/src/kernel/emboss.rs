@@ -60,13 +60,16 @@ pub mod ffi {
         fn face_cone(shape: &Shape, face: &str) -> Result<ConeOutput>;
 
         /// The regions projected onto the face `face` of `body` and grown
-        /// along its normals, faces named after `feature` (mitcad#1091).
+        /// along its normals, faces named after `feature` (mitcad#1091);
+        /// onto `more_faces` of the body too, all of them together
+        /// (mitcad#4633).
         fn projected_emboss(
             feature: &str,
             frame: &Frame,
             regions: &[Region],
             body: &Shape,
             face: &str,
+            more_faces: &[String],
             projection: &EmbossProjection,
         ) -> Result<SharedPtr<Shape>>;
 

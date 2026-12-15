@@ -1,0 +1,381 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solid (BRepOffset_MakeOffset), the arc join: a removed top met only
+tangentially and crossed by a notch's back wall, where the top is a sphere
+cap or the body an extrusion of a closed spline (mitcad#4657, follow-up of
+mitcad#4591 and of patches 4483 and 4482).
+
+Patch 4483, with mitcad#4591's extension to tops that are not planar,
+keeps such a top as the wall's end over the notch and builds the strips
+along its edges. For the sphere-cap top (a cylinder of radius 20, its top a
+sphere of radius 100 meeting the side at z 25, rounded 4, the notch's back
+wall at y 17.0 or 17.6, shelled 2 inside, Rounded) and for patch 4372's
+spline extrusions (normal, thin and huge) the thick solid was not done:
+
+- BRepAlgo_Loop, SelectEdge: where the tubes along the notch's inner
+  corners cross the strip, two edges of the rounding's offset start at the
+  same point, its section with the strip running on between the tubes and
+  the tube's section turning away. The loop took the edge whose start lay
+  nearer in the surface's parameters, which the rounding of the curves
+  decided (0 against 8.9e-16 on the sphere top, 1.6e-7 on the thin spline
+  extrusion, whose rounding's offset runs about a thousand parameter units
+  per millimetre): the wire ran on between the tubes, never closed, and the
+  rounding's offset got no face. Starts within the vertex's tolerance of
+  the nearest one (the surface's resolution in each parameter) are now
+  tied, and the tangents decide: the face lies left of its edges, so the
+  wire takes the edge turning furthest left from the one it arrives on.
+- BRepOffset_Tool::ExtentFace: the back wall's offset, a plane, extended to
+  the sphere top meets it in a whole circle; the section between its
+  vertices was taken from the lower parameter to the higher, the long way
+  round the sphere. Of a section on a periodic curve the arc whose middle
+  lies nearer the edge extended is taken now: the lower parameter moved up
+  by the period, the vertex's parameters with it, and the section's curves
+  on surfaces that do not run on with it made again over the new range by
+  projection.
+- CutPointsRoundTangentCaps (patch 4483): on the huge spline extrusion
+  (2.4 m long) the point where a tube crosses the strip lay on the strip's
+  section with the rounding's offset one way only (one face's 2D
+  intersection missed it within its tolerance): the piece from the strip's
+  seam to it was lost, and the strip and the top were not done. A vertex
+  inside a section of a cap or strip with a face that is not a cap (and not
+  a section crossing them) is held both ways.
+
+Each body now gives one valid solid of the body less the cavity less the
+notch grown by the wall with round edges and corners: the sphere top
+8311.440 (17.0) and 8270.303 (17.6), the spline extrusions 8990.861,
+32319.90 and 576533882.9 mm3, within 1.5e-7 of the expected volumes.
+
+diff --git a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
+index 803542e2..23c506b7 100644
+--- a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
++++ b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
+@@ -23,6 +23,8 @@
+ #include <Geom2d_Curve.hxx>
+ #include <Geom_Curve.hxx>
+ #include <Geom_Surface.hxx>
++#include <GeomAdaptor_Surface.hxx>
++#include <gp_Vec2d.hxx>
+ #include <GeomLib.hxx>
+ #include <gp_Pnt.hxx>
+ #include <gp_Pnt2d.hxx>
+@@ -441,11 +443,22 @@ static bool SelectEdge(const TopoDS_Face&              F,
+       u = f;
+     }
+ 
+-    gp_Pnt2d P2, PV = C->Value(u);
++    gp_Pnt2d P2, PV;
++    gp_Vec2d aDIn;
++    C->D1(u, PV, aDIn);
++    if (CE.Orientation() != TopAbs_FORWARD)
++    {
++      aDIn.Reverse();
++    }
+ 
++    // (mitcad#4657) each candidate's start and its tangent leaving CV
++    NCollection_Sequence<gp_Pnt2d> aStarts;
++    NCollection_Sequence<gp_Vec2d> aDOuts;
+     for (itl.Initialize(LE); itl.More(); itl.Next())
+     {
+       const TopoDS_Edge& E = TopoDS::Edge(itl.Value());
++      gp_Vec2d           aDOut(0., 0.);
++      P2.SetCoord(RealLast(), RealLast());
+       if (!E.IsSame(CE))
+       {
+         C = BRep_Tool::CurveOnSurface(E, FForward, f, l);
+@@ -457,7 +470,11 @@ static bool SelectEdge(const TopoDS_Face&              F,
+         {
+           u = l;
+         }
+-        P2   = C->Value(u);
++        C->D1(u, P2, aDOut);
++        if (E.Orientation() != TopAbs_FORWARD)
++        {
++          aDOut.Reverse();
++        }
+         dist = PV.Distance(P2);
+         if (dist <= distmin)
+         {
+@@ -465,12 +482,69 @@ static bool SelectEdge(const TopoDS_Face&              F,
+           distmin = dist;
+         }
+       }
++      aStarts.Append(P2);
++      aDOuts.Append(aDOut);
+       k++;
+     }
+     if (kmin == 0)
+     {
+       return false;
+     }
++    // (mitcad#4657) Several edges starting where CE ends, at one point of
++    // the surface (three faces' sections meeting there: the wire may go on
++    // along CE's curve or turn onto the third face's section): the nearest
++    // was the one whose start the rounding of its curve put a hair nearer
++    // in the parameters, and the wire could run on past the face's corner
++    // and stay open. Those whose starts lie within CV's tolerance of the
++    // nearest one (the surface's resolution in each parameter) are tied, and
++    // the tangents decide among them: the face lies to the left of its
++    // edges, so the wire takes the one turning furthest to the left from CE.
++    {
++      const GeomAdaptor_Surface aGAS(BRep_Tool::Surface(FForward));
++      const double              aTolV  = BRep_Tool::Tolerance(CV);
++      const double              aURes  = std::max(aGAS.UResolution(aTolV), Precision::PConfusion());
++      const double              aVRes  = std::max(aGAS.VResolution(aTolV), Precision::PConfusion());
++      const gp_Pnt2d            aNear  = aStarts(kmin);
++      const auto                isTied = [&](const int theI) {
++        const gp_Pnt2d& aP = aStarts(theI);
++        return aP.X() < RealLast() && std::abs(aP.X() - aNear.X()) <= aURes
++               && std::abs(aP.Y() - aNear.Y()) <= aVRes;
++      };
++      int  aNbTied = 0;
++      bool bTurns  = aDIn.Magnitude() > gp::Resolution();
++      for (int i = 1; i <= aStarts.Length() && bTurns; ++i)
++      {
++        if (isTied(i))
++        {
++          ++aNbTied;
++          bTurns = aDOuts(i).Magnitude() > gp::Resolution();
++        }
++      }
++      if (aNbTied > 1 && bTurns)
++      {
++        double aBest = -RealLast();
++        for (int i = 1; i <= aStarts.Length(); ++i)
++        {
++          if (!isTied(i))
++          {
++            continue;
++          }
++          // the turn from CE's direction to the edge's, counterclockwise
++          // positive; going back along CE comes last
++          const double aPi   = std::acos(-1.);
++          double       aTurn = std::atan2(aDIn.Crossed(aDOuts(i)), aDIn.Dot(aDOuts(i)));
++          if (aTurn > aPi - Precision::Angular())
++          {
++            aTurn = -aPi;
++          }
++          if (aTurn > aBest)
++          {
++            aBest = aTurn;
++            kmin  = i;
++          }
++        }
++      }
++    }
+ 
+     k = 1;
+     itl.Initialize(LE);
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index b4dcf5e3..33256497 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -1187,6 +1187,47 @@ static void CutPointsRoundTangentCaps(const NCollection_List<TopoDS_Shape>&
+       }
+     }
+   }
++  // (mitcad#4657) The sections of the caps and strips with the faces that
++  // are not caps, not crossing them (the strip's section with the offset of
++  // the face tangent to the cap): a vertex inside one is where a third
++  // face's section crossing the strip (a tube's) ends, and the pieces on
++  // both sides of it serve the strip and that offset. The 2D intersections
++  // of the two faces put it there once each way, but on a body some metres
++  // across, the offset's parameters running far from its size, one of them
++  // missed the crossing within its tolerance and the vertex came one way
++  // only: the piece from the strip's seam to it was lost, and the strip
++  // and the cap were not done. Such a vertex is held both ways.
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aOffsetSections;
++  for (int i = 1; i <= aNbCaps; ++i)
++  {
++    if (!theAsDes->HasDescendant(aFaces(i)))
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator aItE(theAsDes->Descendant(aFaces(i))); aItE.More(); aItE.Next())
++    {
++      const TopoDS_Shape& aE = aItE.Value();
++      if (aE.ShapeType() != TopAbs_EDGE || theCrossing.Contains(aE) || theStripEnds.Contains(aE)
++          || aCapStripEdges.Contains(aE) || !theAsDes->HasAscendant(aE)
++          || theAsDes->Ascendant(aE).Extent() != 2)
++      {
++        continue;
++      }
++      int aNbOnCaps = 0;
++      for (NCollection_List<TopoDS_Shape>::Iterator aItF(theAsDes->Ascendant(aE)); aItF.More(); aItF.Next())
++      {
++        const int aIdx = aFaces.FindIndex(aItF.Value());
++        if (aIdx >= 1 && aIdx <= aNbCaps)
++        {
++          ++aNbOnCaps;
++        }
++      }
++      if (aNbOnCaps == 1)
++      {
++        aOffsetSections.Add(aE);
++      }
++    }
++  }
+   // A vertex the 2D intersections made on an edge at the end of another
+   // edge there, beside that edge's own vertex (a strip's seam crossing the
+   // tangent face's offset's edge at its closure), is that vertex: the
+@@ -1381,6 +1422,12 @@ static void CutPointsRoundTangentCaps(const NCollection_List<TopoDS_Shape>&
+           // (an edge the cap shares with its strip, mitcad#4482: both ways)
+           aWanted = 3;
+         }
++        else if (aOffsetSections.Contains(aS))
++        {
++          // (a strip's section with a face that is no cap: both ways,
++          // mitcad#4657)
++          aWanted = 3;
++        }
+         else if (!theCrossing.Contains(aS) && aOri(i) != 3)
+         {
+           // (inside other edges a vertex held one way drops the piece on
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index 02729769..39ad7246 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -6977,6 +6977,130 @@ static bool RunsToOneStop(
+ 
+ //=================================================================================================
+ 
++//! (mitcad#4657) theNE: the section on the extended face that replaces
++//! theE, its vertices theNV1 and theNV2 at theU1 and theU2. On a periodic
++//! curve the section runs between them by the shorter or the longer way
++//! round; ExtentFace takes the arc from the lower parameter to the higher.
++//! Where the other arc lies nearer theE (its middle nearer theE's middle),
++//! the lower parameter is moved up by the period (and the vertex with it),
++//! so that ExtentFace takes that arc.
++static void UnwrapPeriodicSection(const TopoDS_Edge&   theE,
++                                  const TopoDS_Edge&   theNE,
++                                  const TopoDS_Vertex& theNV1,
++                                  double&              theU1,
++                                  const TopoDS_Vertex& theNV2,
++                                  double&              theU2)
++{
++  if (theNV1.IsSame(theNV2) || std::abs(theU1 - theU2) <= Precision::PConfusion())
++  {
++    return;
++  }
++  double aF = 0., aL = 0.;
++  if (BRep_Tool::Curve(theNE, aF, aL).IsNull() || BRep_Tool::Curve(theE, aF, aL).IsNull())
++  {
++    return;
++  }
++  try
++  {
++    OCC_CATCH_SIGNALS
++    const BRepAdaptor_Curve aNC(theNE);
++    if (!aNC.IsPeriodic())
++    {
++      return;
++    }
++    const double            aT  = aNC.Period();
++    const BRepAdaptor_Curve aEC(theE);
++    const gp_Pnt            aPE = aEC.Value(0.5 * (aEC.FirstParameter() + aEC.LastParameter()));
++    const double            aLo = std::min(theU1, theU2), aHi = std::max(theU1, theU2);
++    if (aHi - aLo >= aT - Precision::PConfusion())
++    {
++      return;
++    }
++    const double aDLow   = aNC.Value(0.5 * (aLo + aHi)).Distance(aPE);
++    const double aDOther = aNC.Value(0.5 * (aHi + aLo + aT)).Distance(aPE);
++    if (aDOther >= aDLow)
++    {
++      return;
++    }
++    // The arc's range past the period: the curves the section has on
++    // surfaces that do not run on with it (not periodic) are made again over
++    // it, by projection.
++    const bool   bMoveV1 = theU1 < theU2;
++    const double aNewF   = bMoveV1 ? theU2 : theU1;
++    const double aNewL   = (bMoveV1 ? theU1 : theU2) + aT;
++    double       aF3, aL3;
++    const occ::handle<Geom_Curve> aC3 = BRep_Tool::Curve(theNE, aF3, aL3);
++    const double                  aTolE = BRep_Tool::Tolerance(theNE);
++    NCollection_List<occ::handle<Geom2d_Curve>> aPCs;
++    NCollection_List<occ::handle<Geom_Surface>> aSurfs;
++    NCollection_List<TopLoc_Location>           aLocs;
++    for (int i = 1;; ++i)
++    {
++      occ::handle<Geom2d_Curve> aPC;
++      occ::handle<Geom_Surface> aS;
++      TopLoc_Location           aLoc;
++      double                    aPF = 0., aPL = 0.;
++      BRep_Tool::CurveOnSurface(theNE, aPC, aS, aLoc, aPF, aPL, i);
++      if (aPC.IsNull())
++      {
++        break;
++      }
++      if (BRep_Tool::IsClosed(theNE, aS, aLoc))
++      {
++        // (a section along a surface's seam: left as it is)
++        return;
++      }
++      occ::handle<Geom2d_Curve> aBasis = aPC;
++      if (const occ::handle<Geom2d_TrimmedCurve> aTC = occ::down_cast<Geom2d_TrimmedCurve>(aPC))
++      {
++        aBasis = aTC->BasisCurve();
++      }
++      if (aBasis->IsPeriodic()
++          || (aBasis->FirstParameter() <= aNewF + Precision::PConfusion()
++              && aBasis->LastParameter() >= aNewL - Precision::PConfusion()))
++      {
++        aPCs.Append(occ::handle<Geom2d_Curve>());
++      }
++      else
++      {
++        const occ::handle<Geom_Surface> aST =
++          occ::down_cast<Geom_Surface>(aS->Transformed(aLoc.Transformation()));
++        const occ::handle<Geom2d_Curve> aNewPC =
++          GeomProjLib::Curve2d(new Geom_TrimmedCurve(aC3, aNewF, aNewL), aNewF, aNewL, aST);
++        if (aNewPC.IsNull())
++        {
++          return;
++        }
++        aPCs.Append(aNewPC);
++      }
++      aSurfs.Append(aS);
++      aLocs.Append(aLoc);
++    }
++    BRep_Builder              aBB;
++    const TopoDS_Vertex&      aV    = bMoveV1 ? theNV1 : theNV2;
++    const double              aNewU = (bMoveV1 ? theU1 : theU2) + aT;
++    const TopoDS_Vertex       aVI   = TopoDS::Vertex(aV.Oriented(TopAbs_INTERNAL));
++    NCollection_List<occ::handle<Geom_Surface>>::Iterator aItS(aSurfs);
++    NCollection_List<TopLoc_Location>::Iterator           aItL(aLocs);
++    for (NCollection_List<occ::handle<Geom2d_Curve>>::Iterator aItP(aPCs); aItP.More();
++         aItP.Next(), aItS.Next(), aItL.Next())
++    {
++      if (!aItP.Value().IsNull())
++      {
++        aBB.UpdateEdge(theNE, aItP.Value(), aItS.Value(), aItL.Value(), aTolE);
++      }
++      aBB.UpdateVertex(aVI, aNewU, theNE, aItS.Value(), aItL.Value(), BRep_Tool::Tolerance(aV));
++    }
++    aBB.UpdateVertex(aVI, aNewU, theNE, BRep_Tool::Tolerance(aV));
++    (bMoveV1 ? theU1 : theU2) = aNewU;
++  }
++  catch (const Standard_Failure&)
++  {
++  }
++}
++
++//=================================================================================================
++
+ void BRepOffset_Tool::ExtentFace(
+   const TopoDS_Face&                                                        F,
+   NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>& ConstShapes,
+@@ -7467,6 +7591,12 @@ void BRepOffset_Tool::ExtentFace(
+           //-------------------
+           // edge is not ferme.
+           //-------------------
++          // (mitcad#4657) A section on a periodic curve (a whole circle the
++          // extended face meets) between its vertices: of the two arcs
++          // between them, the one nearer the edge it extends. Taken as
++          // if the curve were not periodic, the arc from the lower parameter
++          // to the higher one can be the long arc round the other side.
++          UnwrapPeriodicSection(E, NE, NV1, U1, NV2, U2);
+           if (Or == TopAbs_FORWARD)
+           {
+             if (U1 > U2)

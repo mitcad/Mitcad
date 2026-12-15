@@ -135,7 +135,7 @@ fn anchors_are_points_centres_and_line_midpoints_only() {
         check(&index, what, anchors, mode, direction).unwrap_err()
     };
     assert!(err(&[p(1), c(2)], mode, None).contains("at least three"));
-    assert!(err(&[p(1), c(2), c(7)], mode, None).contains("is a ellipse"));
+    assert!(err(&[p(1), c(2), c(7)], mode, None).contains("c7 is no anchor"));
     assert!(err(&[p(1), c(2), p(1)], mode, None).contains("listed twice"));
     assert!(err(&[p(1), c(5), p(6)], mode, None).contains("c5 and p6 stand for the same point"));
     assert!(err(&[p(1), c(2), c(5)], SpacingMode::Along, None).contains("needs a direction"));

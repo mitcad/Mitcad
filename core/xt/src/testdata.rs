@@ -122,6 +122,13 @@ pub fn version_13_cube(size: f64) -> Vec<u8> {
     cube_written(size, false, Writer::version_13_part())
 }
 
+/// The cube as a version between 14 and 23 writes it (17 here): its schema
+/// embedded, every node type, the BODY too, equal to the base's
+/// (mitcad#4887).
+pub fn version_17_cube(size: f64, partition: bool) -> Vec<u8> {
+    cube_written(size, partition, Writer::version_17(partition))
+}
+
 fn cube_written(size: f64, partition: bool, mut w: Writer) -> Vec<u8> {
     let mut ids = Ids(0);
     let f = frame(&mut ids, partition);

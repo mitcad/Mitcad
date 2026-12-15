@@ -8,6 +8,7 @@
 #include <functional>
 #include <utility>
 
+#include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -28,8 +29,11 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QList>
 #include <QListWidget>
+#include <QMenu>
 #include <QMouseEvent>
+#include <QPair>
 #include <QPainter>
 #include <QPixmap>
 #include <QRect>
@@ -38,6 +42,7 @@
 #include <QScrollBar>
 #include <QStyledItemDelegate>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QSize>
 #include <QStyle>
 #include <QTimer>
@@ -99,6 +104,31 @@ QString sourceText(const QJsonObject& property) {
     notes << QObject::tr("edited");
   }
   return notes.isEmpty() ? source : QStringLiteral("%1, %2").arg(source, notes.join(QStringLiteral(", ")));
+}
+
+// Whether values of a base type take decimals of their own (mitcad#4791):
+// numbers and quantities, as the model's `takes_own_decimals`.
+bool takesDecimals(const QString& base) {
+  static const QStringList bases{QStringLiteral("number"), QStringLiteral("length"), QStringLiteral("area"),
+                                 QStringLiteral("volume"), QStringLiteral("mass"),   QStringLiteral("angle")};
+  return bases.contains(base);
+}
+
+// The largest number of decimals a property or the design takes (the
+// model's MAX_PHYSICAL_DECIMALS).
+constexpr int kMaxDecimals = 6;
+
+// A Decimals choice (mitcad#4791): Automatic (-1) or 0 to 6, `current`
+// chosen.
+QComboBox* decimalsChoice(int current) {
+  auto* choice = new QComboBox;
+  choice->addItem(QObject::tr("Automatic"), -1);
+  for (int d = 0; d <= kMaxDecimals; ++d) {
+    choice->addItem(QString::number(d), d);
+  }
+  choice->setCurrentIndex(std::max(0, choice->findData(current)));
+  choice->setAccessibleName(QObject::tr("Decimals"));
+  return choice;
 }
 
 // The standard types, as the model names them.
@@ -176,9 +206,16 @@ public:
       // (mitcad#4504), not as it is filled in.
       const QString written =
           index.sibling(index.row(), 0).data(kPropertyRole).toMap().value(QStringLiteral("written")).toString();
+      // A number shown rounded or grouped (mitcad#4791) is edited as its
+      // value, without thousands separators.
+      const QString plain =
+          index.sibling(index.row(), 0).data(kPropertyRole).toMap().value(QStringLiteral("edit_text")).toString();
       if (auto* line = qobject_cast<QLineEdit*>(editor); line != nullptr && !written.isEmpty()) {
         line->setText(written);
         qDebug().noquote() << QStringLiteral("Property sets editing as written: %1").arg(written);
+      } else if (line != nullptr && !plain.isEmpty()) {
+        line->setText(plain);
+        qDebug().noquote() << QStringLiteral("Property sets editing as its value: %1").arg(plain);
       }
     }
   }
@@ -333,7 +370,9 @@ class AddPropertyDialog : public QDialog {
   Q_DECLARE_TR_FUNCTIONS(mitcad::AddPropertyDialog)
 
 public:
-  AddPropertyDialog(DocumentHost& host, const QJsonArray& levels, const QStringList& types, QWidget* parent)
+  // `types`: the design's own types by name with their base types.
+  AddPropertyDialog(DocumentHost& host, const QJsonArray& levels, const QList<QPair<QString, QString>>& types,
+                    QWidget* parent)
       : QDialog(parent), m_host(host) {
     setWindowTitle(tr("Add Property"));
     auto* form = new QFormLayout(this);
@@ -345,9 +384,19 @@ public:
     m_set = new QLineEdit(QStringLiteral("Properties"));
     m_key = new QLineEdit;
     m_type = new QComboBox;
-    m_type->addItems(standardTypes());
-    m_type->addItems(types);
+    for (const QString& type : standardTypes()) {
+      m_type->addItem(type, type);
+    }
+    for (const auto& [name, base] : types) {
+      m_type->addItem(name, base);
+    }
     m_value = new QLineEdit;
+    // The property's own decimals (mitcad#4791), for numbers and
+    // quantities.
+    m_decimals = decimalsChoice(-1);
+    m_decimals->setObjectName(QStringLiteral("propertyAddDecimals"));
+    m_decimals->setToolTip(
+        tr("Automatic: masses, areas and volumes take the design's decimals, other values as many as they have"));
     m_error = new QLabel;
     m_error->setWordWrap(true);
     setErrorStyleSheet(m_error);
@@ -356,7 +405,13 @@ public:
     form->addRow(tr("Key"), m_key);
     form->addRow(tr("Type"), m_type);
     form->addRow(tr("Value"), m_value);
+    form->addRow(tr("Decimals"), m_decimals);
     form->addRow(m_error);
+    const auto typeChosen = [this] {
+      m_decimals->setEnabled(takesDecimals(m_type->currentData().toString()));
+    };
+    connect(m_type, &QComboBox::currentIndexChanged, this, typeChosen);
+    typeChosen();
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     form->addRow(buttons);
     mac::styleDialogButtons(buttons, nullptr, true);
@@ -377,9 +432,16 @@ private:
     if (!m_value->text().trimmed().isEmpty()) {
       command.insert(QStringLiteral("value"), m_value->text().trimmed());
     }
+    const int decimals = m_decimals->currentData().toInt();
+    if (m_decimals->isEnabled() && decimals >= 0) {
+      command.insert(QStringLiteral("decimals"), decimals);
+    }
     if (m_host.runModelCommand(command)) {
-      qDebug().noquote() << QStringLiteral("Added property %1/%2 (%3)")
-                                .arg(m_set->text().trimmed(), key, m_type->currentText());
+      qDebug().noquote() << QStringLiteral("Added property %1/%2 (%3)%4")
+                                .arg(m_set->text().trimmed(), key, m_type->currentText(),
+                                     command.contains(QStringLiteral("decimals"))
+                                         ? QStringLiteral(" with %1 decimals").arg(decimals)
+                                         : QString());
       accept();
       return;
     }
@@ -393,7 +455,40 @@ private:
   QLineEdit* m_key;
   QComboBox* m_type;
   QLineEdit* m_value;
+  QComboBox* m_decimals;
   QLabel* m_error;
+};
+
+// Decimals… of a property's row (mitcad#4791): its own decimals, or
+// Automatic: the design's for masses, areas and volumes, else as many as
+// the value has.
+class PropertyDecimalsDialog : public QDialog {
+  Q_DECLARE_TR_FUNCTIONS(mitcad::PropertyDecimalsDialog)
+
+public:
+  PropertyDecimalsDialog(const QString& key, int current, QWidget* parent) : QDialog(parent) {
+    setWindowTitle(tr("Decimals of %1").arg(key));
+    auto* form = new QFormLayout(this);
+    m_choice = decimalsChoice(current);
+    m_choice->setObjectName(QStringLiteral("propertyDecimalsChoice"));
+    m_choice->setToolTip(
+        tr("Automatic: masses, areas and volumes take the design's decimals, other values as many as they have"));
+    form->addRow(tr("Decimals"), m_choice);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Ok)->setObjectName(QStringLiteral("propertyDecimalsOk"));
+    form->addRow(buttons);
+    mac::styleDialogButtons(buttons, nullptr, true);
+    mac::styleDialog(this);
+    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    m_choice->setFocus();
+  }
+
+  // The decimals chosen; -1 for Automatic.
+  int decimals() const { return m_choice->currentData().toInt(); }
+
+private:
+  QComboBox* m_choice;
 };
 
 // Property Types: the design's own types, defined and removed here.
@@ -550,7 +645,24 @@ PropertySetsDialog::PropertySetsDialog(DocumentHost& host, QWidget* parent) : QD
   m_computed = new QCheckBox(tr("Computed values"));
   m_computed->setToolTip(tr("Also the values worked out from the design: volume, area, mass, length, thickness"));
   m_computed->setChecked(true);
+  // The design's number formats of property values (mitcad#4791): its
+  // Decimals of masses, areas and volumes, the one Physical Properties
+  // shows too, and its Thousands separator.
+  auto* decimalsLabel = new QLabel(tr("Decimals"));
+  m_decimals = decimalsChoice(-1);
+  m_decimals->setObjectName(QStringLiteral("propertySetsDecimals"));
+  m_decimals->setToolTip(tr("Decimals of masses, volumes and areas, saved with the design for its title blocks too"));
+  decimalsLabel->setBuddy(m_decimals);
+  m_thousands = new QCheckBox(tr("Thousands separator"));
+  m_thousands->setObjectName(QStringLiteral("propertySetsThousands"));
+  m_thousands->setToolTip(
+      tr("Group the digits of property values from 1000 up in title blocks and bills of materials"));
   top->addWidget(m_title, 1);
+  top->addWidget(decimalsLabel);
+  top->addWidget(m_decimals);
+  top->addSpacing(12);
+  top->addWidget(m_thousands);
+  top->addSpacing(12);
   top->addWidget(m_computed);
   layout->addLayout(top);
 
@@ -615,6 +727,11 @@ PropertySetsDialog::PropertySetsDialog(DocumentHost& host, QWidget* parent) : QD
   connect(m_remove, &QPushButton::clicked, this, &PropertySetsDialog::removeProperty);
   connect(m_types, &QPushButton::clicked, this, &PropertySetsDialog::editTypes);
   connect(m_computed, &QCheckBox::toggled, this, &PropertySetsDialog::refresh);
+  connect(m_decimals, &QComboBox::currentIndexChanged, this, &PropertySetsDialog::designDecimalsChosen);
+  connect(m_thousands, &QCheckBox::toggled, this, &PropertySetsDialog::thousandsToggled);
+  // Decimals… of a row (mitcad#4791).
+  m_table->setContextMenuPolicy(Qt::CustomContextMenu);
+  connect(m_table, &QWidget::customContextMenuRequested, this, &PropertySetsDialog::rowMenu);
   connect(m_table, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int column) {
     // A double click on Edit or ↺ is theirs alone: it never also opens the
     // value's editor (mitcad#827).
@@ -802,6 +919,8 @@ PropertySetsDialog::PropertySetsDialog(DocumentHost& host, QWidget* parent) : QD
 }
 
 void PropertySetsDialog::setTarget(const PropertyTarget& target) {
+  m_newTarget = m_newTarget || target.body != m_target.body || target.occurrence != m_target.occurrence ||
+                target.component != m_target.component;
   m_target = target;
   m_message->clear();
   refresh();
@@ -835,6 +954,27 @@ void PropertySetsDialog::refresh() {
     m_message->setText(mitcad::modelMessage(e.what()));
     m_answer = QJsonObject();
   }
+  // The design's number formats (mitcad#4791), as Physical Properties may
+  // have changed them.
+  try {
+    const QJsonObject format =
+        m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("physical_decimals")}});
+    const QJsonValue decimals = format.value(QStringLiteral("decimals"));
+    const QSignalBlocker quietDecimals(m_decimals);
+    const QSignalBlocker quietThousands(m_thousands);
+    m_decimals->setCurrentIndex(
+        std::max(0, m_decimals->findData(decimals.isDouble() ? std::clamp(decimals.toInt(), 0, kMaxDecimals) : -1)));
+    m_thousands->setChecked(format.value(QStringLiteral("thousands_separator")).toBool());
+  } catch (const std::exception&) {
+    // As they were.
+  }
+  const QString formatLog = QStringLiteral("Property sets format: decimals %1, thousands separator %2")
+                                .arg(m_decimals->currentText(),
+                                     m_thousands->isChecked() ? QStringLiteral("on") : QStringLiteral("off"));
+  if (isVisible() && formatLog != m_loggedFormat) {
+    m_loggedFormat = formatLog;
+    qDebug().noquote() << formatLog;
+  }
   // Folded sets stay folded.
   QSet<QString> folded;
   for (QTreeWidgetItemIterator it(m_table); *it != nullptr; ++it) {
@@ -843,8 +983,11 @@ void PropertySetsDialog::refresh() {
                     (*it)->data(kKey, kSetRole).toString());
     }
   }
+  // Another target's levels open at their top: the row current in the last
+  // one is not sought out, so the new body's own rows stay in sight.
+  const bool newTarget = std::exchange(m_newTarget, false);
   QString current;
-  if (QTreeWidgetItem* item = m_table->currentItem()) {
+  if (QTreeWidgetItem* item = m_table->currentItem(); item != nullptr && !newTarget) {
     current = rowName(item);
   }
   m_building = true;
@@ -942,6 +1085,13 @@ void PropertySetsDialog::refresh() {
           m_table->setCurrentItem(row);
         }
         QString logged = QStringLiteral("%1 = %2 (%3)").arg(rowName(row), row->text(kValue), row->text(kSource));
+        // Its own decimals (mitcad#4791), said in the value's tooltip too.
+        if (property.value(QStringLiteral("decimals")).isDouble()) {
+          const int own = property.value(QStringLiteral("decimals")).toInt();
+          logged += QStringLiteral(" decimals %1").arg(own);
+          const QString tip = tr("Its own decimals: %1").arg(own);
+          row->setToolTip(kValue, row->toolTip(kValue).isEmpty() ? tip : row->toolTip(kValue) + QLatin1Char('\n') + tip);
+        }
         if (!written.isEmpty()) {
           logged += QStringLiteral(" written %1").arg(written);
           if (property.contains(QStringLiteral("missing"))) {
@@ -970,6 +1120,9 @@ void PropertySetsDialog::refresh() {
         qDebug().noquote() << QStringLiteral("Property sets row: %1").arg(row);
       }
     }
+  }
+  if (newTarget) {
+    m_table->scrollToTop();
   }
   QTimer::singleShot(0, this, &PropertySetsDialog::logLayout);
 }
@@ -1463,7 +1616,9 @@ void PropertySetsDialog::edit(QTreeWidgetItem* item, int /*column*/) {
 void PropertySetsDialog::editChoice(QTreeWidgetItem* item, const QStringList& choices) {
   auto* combo = new QComboBox;
   combo->addItems(choices);
-  combo->setCurrentText(item->text(kValue));
+  // The choices are the values as written (mitcad#4791: not rounded).
+  const QString plain = item->data(kKey, kPropertyRole).toMap().value(QStringLiteral("edit_text")).toString();
+  combo->setCurrentText(plain.isEmpty() ? item->text(kValue) : plain);
   m_table->setItemWidget(item, kValue, combo);
   const QString name = rowName(item);
   const QString owner = item->data(kKey, kOwnerRole).toString();
@@ -1521,6 +1676,15 @@ void PropertySetsDialog::cellEdited(QTreeWidgetItem* item, int column) {
   // filled in again, nothing set.
   const QString written = property.value(QStringLiteral("written")).toString();
   if (!written.isEmpty() && typed == written.trimmed()) {
+    m_building = true;
+    item->setText(kValue, property.value(QStringLiteral("text")).toString());
+    m_building = false;
+    return;
+  }
+  // A number shown rounded or grouped left as its value (mitcad#4791):
+  // shown so again, nothing set.
+  const QString plain = property.value(QStringLiteral("edit_text")).toString();
+  if (!plain.isEmpty() && typed == plain.trimmed()) {
     m_building = true;
     item->setText(kValue, property.value(QStringLiteral("text")).toString());
     m_building = false;
@@ -1584,13 +1748,103 @@ void PropertySetsDialog::setValue(QTreeWidgetItem* item, const QString& typed) {
   });
 }
 
+void PropertySetsDialog::designDecimalsChosen() {
+  const int chosen = m_decimals->currentData().toInt();
+  qDebug().noquote() << QStringLiteral("Property sets decimals: %1").arg(m_decimals->currentText());
+  // The design's (mitcad#3189): Physical Properties and the title blocks
+  // take them too; one undo step.
+  if (!m_host.runModelCommand({{QStringLiteral("cmd"), QStringLiteral("set_physical_decimals")},
+                               {QStringLiteral("decimals"),
+                                chosen < 0 ? QJsonValue(QJsonValue::Null) : QJsonValue(chosen)}})) {
+    m_message->setText(mitcad::modelMessage(m_host.lastError()));
+  }
+  refresh();
+}
+
+void PropertySetsDialog::thousandsToggled(bool on) {
+  qDebug().noquote() << QStringLiteral("Property sets thousands separator: %1")
+                            .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
+  if (!m_host.runModelCommand(
+          {{QStringLiteral("cmd"), QStringLiteral("set_thousands_separator")}, {QStringLiteral("on"), on}})) {
+    m_message->setText(mitcad::modelMessage(m_host.lastError()));
+  }
+  refresh();
+}
+
+void PropertySetsDialog::rowMenu(const QPoint& at) {
+  QTreeWidgetItem* item = m_table->itemAt(at);
+  if (item == nullptr || item->data(kKey, kNameRole).toString().isEmpty() ||
+      item->data(kKey, kLevelRole).toString() == QStringLiteral("print")) {
+    return;
+  }
+  const QVariantMap property = item->data(kKey, kPropertyRole).toMap();
+  // A stored number or quantity of this level: a computed, an inherited
+  // or a library's value has none of its own.
+  const bool own = takesDecimals(property.value(QStringLiteral("base")).toString()) &&
+                   !property.value(QStringLiteral("read_only")).toBool() &&
+                   !property.value(QStringLiteral("inherited")).toBool() &&
+                   !property.value(QStringLiteral("standing")).toBool() &&
+                   property.value(QStringLiteral("source")).toString() != QStringLiteral("library");
+  QMenu menu(this);
+  QAction* decimals = menu.addAction(tr("Decimals…"));
+  decimals->setEnabled(own);
+  if (!own) {
+    decimals->setToolTip(tr("Only a number or quantity stored on this level has decimals of its own"));
+  }
+  menu.setToolTipsVisible(true);
+  qDebug().noquote() << QStringLiteral("Context menu: %1").arg(decimals->text());
+  const QPersistentModelIndex row(static_cast<PropertyTable*>(m_table)->indexOf(item, kKey));
+  if (menu.exec(m_table->viewport()->mapToGlobal(at)) != decimals) {
+    return;
+  }
+  // After the menu has closed.
+  QTimer::singleShot(0, this, [this, row] {
+    if (!row.isValid()) {
+      return;
+    }
+    QTreeWidgetItem* chosen = static_cast<PropertyTable*>(m_table)->itemOf(row);
+    if (chosen != nullptr) {
+      editDecimals(chosen);
+    }
+  });
+}
+
+void PropertySetsDialog::editDecimals(QTreeWidgetItem* item) {
+  const QVariantMap property = item->data(kKey, kPropertyRole).toMap();
+  const QString key = item->data(kKey, kNameRole).toString();
+  const QString name = rowName(item);
+  const QVariant current = property.value(QStringLiteral("decimals"));
+  PropertyDecimalsDialog dialog(key, current.isValid() ? current.toInt() : -1, this);
+  qDebug().noquote() << QStringLiteral("Property decimals dialog opened for %1").arg(name);
+  prepareModal(&dialog);
+  if (execDialog(&dialog) != QDialog::Accepted) {
+    return;
+  }
+  const int chosen = dialog.decimals();
+  const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("set_property")},
+                            {QStringLiteral("owner"), item->data(kKey, kOwnerRole).toString()},
+                            {QStringLiteral("set"), item->data(kKey, kSetRole).toString()},
+                            {QStringLiteral("key"), key},
+                            {QStringLiteral("decimals"),
+                             chosen < 0 ? QJsonValue(QJsonValue::Null) : QJsonValue(chosen)}};
+  if (m_host.runModelCommand(command)) {
+    m_message->clear();
+    qDebug().noquote() << QStringLiteral("Property %1 decimals: %2")
+                              .arg(name, chosen < 0 ? QStringLiteral("automatic") : QString::number(chosen));
+  } else {
+    m_message->setText(QStringLiteral("%1: %2").arg(key, mitcad::modelMessage(m_host.lastError())));
+    qDebug().noquote() << QStringLiteral("Property %1 decimals refused: %2").arg(name, m_host.lastError());
+  }
+  refresh();
+}
+
 void PropertySetsDialog::addProperty() {
-  QStringList own;
+  QList<QPair<QString, QString>> own;
   try {
     const QJsonObject answer =
         m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("property_types")}});
     for (const QJsonValue& value : answer.value(QStringLiteral("types")).toArray()) {
-      own << text(value.toObject(), "name");
+      own.append({text(value.toObject(), "name"), text(value.toObject(), "base")});
     }
   } catch (const std::exception&) {
     // Standard types only.
@@ -1706,6 +1960,8 @@ void PropertySetsDialog::logLayout() {
   lines << QStringLiteral("Property sets types at %1").arg(at(m_types, m_types->rect().center()));
   lines << QStringLiteral("Property sets forms at %1").arg(at(m_forms, m_forms->rect().center()));
   lines << QStringLiteral("Property sets computed at %1").arg(at(m_computed, QPoint(10, m_computed->height() / 2)));
+  lines << QStringLiteral("Property sets decimals at %1").arg(at(m_decimals, m_decimals->rect().center()));
+  lines << QStringLiteral("Property sets thousands at %1").arg(at(m_thousands, QPoint(10, m_thousands->height() / 2)));
   lines << QStringLiteral("Property sets close at %1").arg(at(m_close, m_close->rect().center()));
   const QString logged = lines.join(QLatin1Char('\n'));
   if (logged != m_logged) {

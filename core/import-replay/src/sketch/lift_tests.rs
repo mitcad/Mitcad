@@ -207,7 +207,10 @@ fn a_lifted_lines_dimension_measures_its_length_in_space() {
     use mitcad_model::{Parameters, ValueInput, expr::Unit};
     for kind in [
         DimensionKind::Length { line: p(3) },
-        DimensionKind::Distance { a: p(1), b: p(2) },
+        DimensionKind::Distance {
+            a: mitcad_model::sketch::Ref::Point(p(1)),
+            b: mitcad_model::sketch::Ref::Point(p(2)),
+        },
     ] {
         let mut params = Parameters::default();
         let owner = FeatureUid(1);

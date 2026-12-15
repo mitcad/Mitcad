@@ -2,8 +2,11 @@
 #include "ViewCubeLabel.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include <QFont>
+#include <QLatin1String>
+#include <QPainter>
 #include <QRectF>
 #include <QTransform>
 
@@ -50,5 +53,31 @@ QPainterPath viewCubeLabelPath(const QString& label, int face, int heightPercent
 }
 
 QString viewCubeFaceName(const QString& translated) { return translated.toUpper(); }
+
+QString cubeStyleId(CubeStyle style) {
+  return style == CubeStyle::Plain ? QStringLiteral("plain") : QStringLiteral("glass");
+}
+
+CubeStyle cubeStyleFromId(const QString& id) {
+  return id == QLatin1String("plain") ? CubeStyle::Plain : CubeStyle::Glass;
+}
+
+QImage plainCubeFace(int face, const QColor& fill, const QColor& line) {
+  const int n = std::max(face, 1);
+  QImage image(n, n, QImage::Format_ARGB32);
+  QColor ground = fill;
+  ground.setAlpha(255);
+  image.fill(ground);
+  QColor edge = line;
+  edge.setAlpha(255);
+  // Whole texels, so that the line is as sharp on every edge.
+  const int width = std::max(1, static_cast<int>(std::lround(n * kCubePlainLineShare)));
+  QPainter painter(&image);
+  painter.fillRect(0, 0, n, width, edge);
+  painter.fillRect(0, n - width, n, width, edge);
+  painter.fillRect(0, 0, width, n, edge);
+  painter.fillRect(n - width, 0, width, n, edge);
+  return image;
+}
 
 } // namespace mitcad

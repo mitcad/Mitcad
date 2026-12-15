@@ -253,6 +253,10 @@ struct FileOut<'a> {
     // there are any; their images are in `images`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     library_textures: Vec<LibraryTextureFile>,
+    // Property values with their digits grouped by three (mitcad#4791),
+    // when on.
+    #[serde(skip_serializing_if = "is_false")]
+    thousands_separator: bool,
     // The design's statistics (mitcad#1088), when anything of them is
     // known. Read apart from the definition (`file/mod.rs`, `load_parts`,
     // which takes it out before the unknown fields), so not in
@@ -475,6 +479,10 @@ struct FeatureOut<'a> {
     /// resize handles set it (mitcad#1748).
     #[serde(skip_serializing_if = "Option::is_none")]
     display_size: Option<f64>,
+    /// A construction plane or axis drawn at a size on the screen (Keep
+    /// Screen Size, mitcad#4634); left out when not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    screen_size: bool,
     /// What the importer that made it said (mitcad#170).
     #[serde(skip_serializing_if = "Option::is_none")]
     import_note: Option<&'a str>,
@@ -667,6 +675,7 @@ pub(super) fn save_with_conversation(
                 component: f.component,
                 visible: state.feature_visibility.get(&f.uid).copied(),
                 display_size: state.datum_display_sizes.get(&f.uid).copied(),
+                screen_size: state.datum_screen_sizes.contains(&f.uid),
                 import_note: state.import_notes.get(&f.uid).map(String::as_str),
                 acknowledged_warning: state.acknowledged_warnings.get(&f.uid).map(String::as_str),
                 split_pieces: state.split_pieces.get(&f.uid).map(|g| &g[..]),
@@ -775,6 +784,7 @@ pub(super) fn save_with_conversation(
             .drawings
             .iter()
             .filter(|d| assembly.exists(d.component))
+            .map(|d| &**d)
             .collect(),
         image_references: &state.image_references,
         tables: &state.tables,
@@ -822,6 +832,7 @@ pub(super) fn save_with_conversation(
         assembly_positions: &state.assembly_positions,
         name_formulas: state.name_formulas.to_json(),
         library_textures,
+        thousands_separator: state.thousands_separator,
         statistics,
         preview,
         conversation,
@@ -1268,6 +1279,8 @@ struct FeatureIn {
     visible: Option<bool>,
     /// How large a construction plane or axis is drawn (mitcad#1748).
     display_size: Option<f64>,
+    /// Drawn at a size on the screen (Keep Screen Size, mitcad#4634).
+    screen_size: bool,
     /// What the importer that made it said (mitcad#170).
     import_note: Option<String>,
     /// The text of its warning the user acknowledged (mitcad#1935).
@@ -1281,7 +1294,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 70] = [
+const TOP_FIELDS: [&str; 71] = [
     "format",
     "version",
     "units",
@@ -1397,6 +1410,8 @@ const TOP_FIELDS: [&str; 70] = [
     "name_formulas",
     // The texture sets fetched for library appearances (mitcad#4092).
     "library_textures",
+    // Property values with their digits grouped by three (mitcad#4791).
+    "thousands_separator",
 ];
 
 fn schema(message: impl Into<String>) -> FileError {
@@ -1502,6 +1517,15 @@ fn feature_in(i: usize, value: Value) -> Result<FeatureIn, FileError> {
             )));
         }
     };
+    let screen_size = match fields.remove("screen_size") {
+        None => false,
+        Some(Value::Bool(value)) => value,
+        Some(_) => {
+            return Err(schema(format!(
+                "features[{i}] ({name}): \"screen_size\" must be true or false"
+            )));
+        }
+    };
     let import_note = match fields.remove("import_note") {
         None => None,
         Some(Value::String(note)) => Some(note).filter(|n| !n.trim().is_empty()),
@@ -1536,6 +1560,7 @@ fn feature_in(i: usize, value: Value) -> Result<FeatureIn, FileError> {
         component,
         visible,
         display_size,
+        screen_size,
         import_note,
         acknowledged_warning,
         split_pieces,
@@ -2431,6 +2456,18 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             )
         })?,
     };
+    // Property values with their digits grouped by three (mitcad#4791);
+    // off in designs saved before.
+    let thousands_separator = match top.remove("thousands_separator") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(on)) => on,
+        Some(value) => {
+            return Err(damaged(
+                "the thousands separator of property values is damaged: true or false".to_owned(),
+                format!("thousands_separator: {value}"),
+            ));
+        }
+    };
     // Drawings (mitcad#707): definitions only; their views are projected
     // when they are asked for, so one whose subject is gone loads and says
     // why.
@@ -2639,6 +2676,12 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             && crate::document::has_display_size(&entries.last().expect("pushed above").def)
         {
             state.datum_display_sizes.insert(f.uid, size);
+        }
+        // Keep Screen Size too (mitcad#4634), only on a plane or an axis.
+        if f.screen_size
+            && crate::document::has_display_size(&entries.last().expect("pushed above").def)
+        {
+            state.datum_screen_sizes.insert(f.uid);
         }
         if let Some(text) = &f.suppressed_when {
             state.bindings.suppressed_when.insert(f.uid, text.clone());
@@ -3046,6 +3089,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         }
     }
     state.name_formulas = name_formulas;
+    state.thousands_separator = thousands_separator;
     state.prune_construction_sets();
     for (i, drawing) in drawings.iter().enumerate() {
         if !state.assembly.exists(drawing.component) {
@@ -3055,7 +3099,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             )));
         }
     }
-    state.drawings = drawings;
+    state.drawings = drawings.into_iter().map(Into::into).collect();
     state.image_references = image_references;
     state.point_clouds = point_clouds;
     state.render = render;

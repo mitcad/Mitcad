@@ -543,3 +543,240 @@ fn a_cut_at_a_plane_refuses_in_words() {
         other => panic!("{other:?}"),
     }
 }
+
+// ---------------------------------------------------------------------------
+// Print orientation (mitcad#2942): the body laid by it before the cuts, the
+// pieces and pins taking it as a direction.
+
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
+/// A body's `print_orientation` in the `bodies` query, or null.
+fn orientation_of(doc: &Document<MockKernel>, uid: BodyUid) -> Value {
+    query(doc, json!({"query": "bodies"}))
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["uid"] == uid.to_string())
+        .and_then(|b| b.get("print_orientation").cloned())
+        .unwrap_or(Value::Null)
+}
+
+/// The board laid by its print orientation (mitcad#2942): a 200 × 120 ×
+/// 20 mm board fits a bed 150 mm high as the design has it, and stays
+/// whole; standing on its end (down −X) it is 200 mm high, so it is cut
+/// across its length into two pieces 100 mm high with pins along X. The
+/// pieces and the pins take its direction down, by which a print plate
+/// lays them; undone, the board lies flat and whole again.
+#[test]
+fn a_board_standing_on_its_end_splits_by_the_bed_s_height() {
+    let (mut doc, board) = board(220.0, 200.0, 20.0);
+    let feature = split(&mut doc, board, json!({"bed_z": 150}));
+    assert_eq!(doc.status(feature), Some(&FeatureStatus::Ok));
+    assert_eq!(bodies(&doc).len(), 1);
+    assert_eq!(
+        doc.infos(feature),
+        ["The body fits the bed as it is: nothing to split."]
+    );
+    // The orientation evaluates the split again.
+    command(
+        &mut doc,
+        json!({"cmd": "set_print_orientation", "uid": board.to_string(), "down": [-1, 0, 0]}),
+    );
+    assert_eq!(doc.status(feature), Some(&FeatureStatus::Ok));
+    let found = bodies(&doc);
+    let names: Vec<&str> = found.iter().map(|(_, n, _, _)| n.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Shelf piece 1",
+            "Shelf piece 2",
+            "Shelf pin 1",
+            "Shelf pin 2"
+        ]
+    );
+    // The pieces are cut across the board's length at its middle, as it
+    // stands: back in the board's place in the design.
+    let (first, second) = (&found[0], &found[1]);
+    assert!(
+        near(first.2[0], 0.0) && near(first.3[0], 100.0),
+        "{first:?}"
+    );
+    assert!(
+        near(second.2[0], 100.0) && near(second.3[0], 200.0),
+        "{second:?}"
+    );
+    for piece in [first, second] {
+        assert!(
+            near(piece.2[1], 0.0) && near(piece.3[1], 120.0),
+            "{piece:?}"
+        );
+        assert!(near(piece.2[2], 0.0) && near(piece.3[2], 20.0), "{piece:?}");
+    }
+    // The pins lie along X across the cut, 24 mm long (3 times 8 mm, 0.4
+    // of 20 mm), through the middle of the thickness, spread along the
+    // 120 mm side.
+    let within = |low: f64, at: f64, high: f64| low <= at + 1e-6 && at <= high + 1e-6;
+    for (pin, y) in [(&found[2], 30.0), (&found[3], 90.0)] {
+        assert!(near(pin.2[0], 88.0) && near(pin.3[0], 112.0), "{pin:?}");
+        assert!(within(pin.2[1], y, pin.3[1]), "{pin:?}");
+        assert!(within(pin.2[2], 10.0, pin.3[2]), "{pin:?}");
+    }
+    let infos = doc.infos(feature).to_vec();
+    let pieces = "2 pieces, 20\u{a0}×\u{a0}120\u{a0}×\u{a0}100\u{a0}mm each, within \
+                  210\u{a0}×\u{a0}210\u{a0}mm (the bed less the margin).";
+    assert!(infos.contains(&pieces.to_owned()), "{infos:?}");
+    let laid = "Split as the body lies on the bed by its print orientation.";
+    assert!(infos.contains(&laid.to_owned()), "{infos:?}");
+    assert!(
+        doc.warnings(feature).is_empty(),
+        "{:?}",
+        doc.warnings(feature)
+    );
+    // Each piece and pin takes the board's direction down.
+    for (uid, _, _, _) in &found {
+        assert_eq!(
+            orientation_of(&doc, *uid),
+            json!({"down": [-1.0, 0.0, 0.0]}),
+            "{uid}"
+        );
+        let bed = doc.print_bed_down(*uid).unwrap().unwrap();
+        assert_eq!(bed.down, [-1.0, 0.0, 0.0]);
+    }
+    // A print plate lays a piece so: its −X turned straight down.
+    command(&mut doc, json!({"cmd": "add_print_plate", "name": "Shelf"}));
+    let piece = BodyUid::new(feature, 0);
+    command(
+        &mut doc,
+        json!({"cmd": "place_on_plate", "plate": "Shelf",
+               "items": [{"body": piece.to_string()}]}),
+    );
+    let layout = query(&doc, json!({"query": "plate_layout", "plate": "Shelf"}));
+    let placed = layout["bodies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["body"] == piece.to_string())
+        .unwrap_or_else(|| panic!("{layout}"));
+    let rows = &placed["transforms"][0];
+    let down: [f64; 3] = std::array::from_fn(|r| -rows[r][0].as_f64().unwrap());
+    assert!(
+        near(down[0], 0.0) && near(down[1], 0.0) && near(down[2], -1.0),
+        "{layout}"
+    );
+    // A piece's own orientation replaces its board's.
+    command(
+        &mut doc,
+        json!({"cmd": "set_print_orientation", "uid": piece.to_string(), "down": [0, 0, -1]}),
+    );
+    assert_eq!(
+        orientation_of(&doc, piece),
+        json!({"down": [0.0, 0.0, -1.0]})
+    );
+    assert_eq!(
+        orientation_of(&doc, BodyUid::new(feature, 1)),
+        json!({"down": [-1.0, 0.0, 0.0]})
+    );
+    // Undone back to before the orientation, the board is whole.
+    doc.undo();
+    doc.undo();
+    doc.undo();
+    doc.undo();
+    assert_eq!(
+        bodies(&doc)
+            .iter()
+            .map(|(u, _, _, _)| *u)
+            .collect::<Vec<_>>(),
+        [board]
+    );
+    assert_eq!(orientation_of(&doc, board), Value::Null);
+}
+
+/// A board whose print bed face is its top (mitcad#2942): split upside
+/// down, the pieces take the face's outward normal (+Z) as their
+/// direction down; a board without an orientation splits as before, its
+/// pieces with none.
+#[test]
+fn the_pieces_of_a_board_on_its_top_face_take_its_direction() {
+    let (mut doc, board) = board(220.0, 400.0, 20.0);
+    let top = doc
+        .body_shape(board)
+        .unwrap()
+        .faces
+        .iter()
+        .map(ToString::to_string)
+        .find(|f| f.contains(":end("))
+        .unwrap();
+    command(
+        &mut doc,
+        json!({"cmd": "set_print_orientation", "uid": board.to_string(), "face": top}),
+    );
+    let feature = split(&mut doc, board, json!({}));
+    assert_eq!(doc.status(feature), Some(&FeatureStatus::Ok));
+    let found = bodies(&doc);
+    assert_eq!(found.len(), 4, "{found:?}");
+    assert!(near(found[0].2[0], 0.0) && near(found[0].3[0], 200.0));
+    assert!(near(found[1].2[0], 200.0) && near(found[1].3[0], 400.0));
+    for (uid, _, _, _) in &found {
+        assert_eq!(
+            orientation_of(&doc, *uid),
+            json!({"down": [0.0, 0.0, 1.0]}),
+            "{uid}"
+        );
+    }
+    // Without an orientation: the same cuts, the pieces with none.
+    let (mut plain, flat) = board_of(20.0);
+    let feature = split(&mut plain, flat, json!({}));
+    let found = bodies(&plain);
+    assert_eq!(found.len(), 4, "{found:?}");
+    assert!(near(found[0].3[0], 200.0));
+    for (uid, _, _, _) in &found {
+        assert_eq!(orientation_of(&plain, *uid), Value::Null, "{uid}");
+    }
+    assert!(
+        !plain
+            .infos(feature)
+            .iter()
+            .any(|i| i.contains("print orientation")),
+        "{:?}",
+        plain.infos(feature)
+    );
+}
+
+/// A cut at a plane (mitcad#3779) is where the user says in the design:
+/// the body is not laid by its orientation for it, but the pieces and the
+/// pins still take the body's direction down (mitcad#2942).
+#[test]
+fn the_pieces_of_a_cut_at_a_plane_take_the_body_s_direction() {
+    let (mut doc, board) = board(220.0, 200.0, 20.0);
+    command(
+        &mut doc,
+        json!({"cmd": "set_print_orientation", "uid": board.to_string(), "down": [0, -1, 0]}),
+    );
+    let feature = split(
+        &mut doc,
+        board,
+        json!({"plane": plane_at(100.0), "points": points(&[[100.0, 60.0, 10.0]])}),
+    );
+    assert_eq!(doc.status(feature), Some(&FeatureStatus::Ok));
+    let found = bodies(&doc);
+    assert_eq!(found.len(), 3, "{found:?}");
+    // Cut at x = 100 in the design, as without an orientation.
+    assert!(near(found[0].2[0], 0.0) && near(found[0].3[0], 100.0));
+    assert!(near(found[1].2[0], 100.0) && near(found[1].3[0], 200.0));
+    for (uid, _, _, _) in &found {
+        assert_eq!(
+            orientation_of(&doc, *uid),
+            json!({"down": [0.0, -1.0, 0.0]}),
+            "{uid}"
+        );
+    }
+    assert!(
+        !doc.infos(feature)
+            .iter()
+            .any(|i| i.contains("print orientation")),
+        "{:?}",
+        doc.infos(feature)
+    );
+}

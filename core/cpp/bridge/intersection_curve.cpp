@@ -201,32 +201,55 @@ rust::Vec<CrossingCurve> offset_curve_on_face(const geometry::Shape& shape, rust
   return converted(geometry::offset_curve_on_face(shape, std::string(face), chain(source), distance));
 }
 
-CrossingCurve curve_on_face_with_ends(const geometry::Shape& shape, rust::Str face, rust::Slice<const double> points,
-                                      rust::Slice<const double> ends) {
+namespace {
+
+// The points of a curve on a face, three values each.
+std::vector<gp_Pnt> face_curve_points(rust::Slice<const double> points) {
   if (points.size() % 3 != 0) {
     throw std::invalid_argument("the points of a curve on a face need three coordinates each");
-  }
-  if (ends.size() != 14) {
-    throw std::invalid_argument("a curve on a face has two ends of seven values each");
   }
   std::vector<gp_Pnt> through;
   for (std::size_t i = 0; i + 2 < points.size(); i += 3) {
     through.emplace_back(points[i], points[i + 1], points[i + 2]);
   }
-  // As intersection_curve.rs's held_end writes them: the hold (0 free, 1
-  // at its point, 2 tangent, 3 curvature), the direction, the curvature.
-  const auto held = [&ends](std::size_t at) {
-    geometry::CurveOnFaceEnd end;
-    const double hold = ends[at];
-    end.hold = hold > 2.5   ? geometry::CurveOnFaceEnd::Hold::Curvature
-               : hold > 1.5 ? geometry::CurveOnFaceEnd::Hold::Tangent
-               : hold > 0.5 ? geometry::CurveOnFaceEnd::Hold::Point
-                            : geometry::CurveOnFaceEnd::Hold::Free;
-    end.tangent = gp_Vec(ends[at + 1], ends[at + 2], ends[at + 3]);
-    end.curvature = gp_Vec(ends[at + 4], ends[at + 5], ends[at + 6]);
-    return end;
-  };
-  return convert(geometry::curve_on_face(shape, std::string(face), through, held(0), held(7)));
+  return through;
+}
+
+// One held end of a curve on a face from `at` of `ends`, as
+// intersection_curve.rs's held_end writes them: the hold (0 free, 1 at its
+// point, 2 tangent, 3 curvature), the direction, the curvature.
+geometry::CurveOnFaceEnd face_curve_end(rust::Slice<const double> ends, std::size_t at) {
+  if (ends.size() != 14) {
+    throw std::invalid_argument("a curve on a face has two ends of seven values each");
+  }
+  geometry::CurveOnFaceEnd end;
+  const double hold = ends[at];
+  end.hold = hold > 2.5   ? geometry::CurveOnFaceEnd::Hold::Curvature
+             : hold > 1.5 ? geometry::CurveOnFaceEnd::Hold::Tangent
+             : hold > 0.5 ? geometry::CurveOnFaceEnd::Hold::Point
+                          : geometry::CurveOnFaceEnd::Hold::Free;
+  end.tangent = gp_Vec(ends[at + 1], ends[at + 2], ends[at + 3]);
+  end.curvature = gp_Vec(ends[at + 4], ends[at + 5], ends[at + 6]);
+  return end;
+}
+
+} // namespace
+
+CrossingCurve curve_on_face_with_ends(const geometry::Shape& shape, rust::Str face, rust::Slice<const double> points,
+                                      rust::Slice<const double> ends) {
+  const std::vector<gp_Pnt> through = face_curve_points(points);
+  return convert(geometry::curve_on_face(shape, std::string(face), through, face_curve_end(ends, 0),
+                                         face_curve_end(ends, 7)));
+}
+
+CrossingCurve curve_on_faces(const geometry::Shape& shape, rust::Slice<const rust::String> faces,
+                             rust::Slice<const double> points, rust::Slice<const double> ends) {
+  std::vector<std::string> names;
+  for (const rust::String& face : faces) {
+    names.push_back(std::string(face));
+  }
+  const std::vector<gp_Pnt> through = face_curve_points(points);
+  return convert(geometry::curve_on_faces(shape, names, through, face_curve_end(ends, 0), face_curve_end(ends, 7)));
 }
 
 } // namespace mitcad::bridge

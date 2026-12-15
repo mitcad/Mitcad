@@ -324,13 +324,19 @@ pub fn reach_below(below: &[f32; BELOW_SAMPLES], radius: f64, h: f64) -> f64 {
         .map_or(0.0, |i| radius * i as f64 / (BELOW_SAMPLES - 1) as f64)
 }
 
-fn positive(value: f64, what: &str) -> Result<(), String> {
+/// `value` above zero, else `refusal`: a whole message per size, chosen by
+/// the caller (mitcad#4798).
+fn positive(value: f64, refusal: &str) -> Result<(), String> {
     if value.is_finite() && value > 0.0 {
         Ok(())
     } else {
-        Err(format!("The router bit's {what} must be above zero."))
+        Err(refusal.to_owned())
     }
 }
+
+const DIAMETER: &str = "The router bit's diameter must be above zero.";
+const CUTTING_LENGTH: &str = "The router bit's cutting length must be above zero.";
+const RADIUS: &str = "The router bit's radius must be above zero.";
 
 impl RouterBit {
     /// The bearing's radius (zero without one).
@@ -368,12 +374,12 @@ impl RouterBit {
         let b = self.bearing_radius();
         match self.profile {
             RouterProfile::Straight => {
-                positive(self.diameter, "diameter")?;
-                positive(self.length, "cutting length")?;
+                positive(self.diameter, DIAMETER)?;
+                positive(self.length, CUTTING_LENGTH)?;
             }
             RouterProfile::Dovetail => {
-                positive(self.diameter, "diameter")?;
-                positive(self.length, "cutting length")?;
+                positive(self.diameter, DIAMETER)?;
+                positive(self.length, CUTTING_LENGTH)?;
                 if !(self.angle > 0.0 && self.angle < 45.0) {
                     return Err("A dovetail bit's angle must be between 0 and 45 degrees.".into());
                 }
@@ -387,7 +393,7 @@ impl RouterBit {
                 }
             }
             RouterProfile::Chamfer => {
-                positive(self.diameter, "diameter")?;
+                positive(self.diameter, DIAMETER)?;
                 if self.tip_diameter.is_some_and(|d| d >= self.diameter) {
                     return Err(
                         "The chamfer bit's tip must be narrower than its cutting diameter.".into(),
@@ -398,10 +404,10 @@ impl RouterBit {
                 }
             }
             RouterProfile::Roundover | RouterProfile::Cove | RouterProfile::Ogee => {
-                positive(self.radius, "radius")?;
+                positive(self.radius, RADIUS)?;
             }
             RouterProfile::Bead => {
-                positive(self.radius, "radius")?;
+                positive(self.radius, RADIUS)?;
                 if !(self.quirk.is_finite() && self.quirk >= 0.0) {
                     return Err("A beading bit's quirk must be zero or more.".into());
                 }

@@ -608,6 +608,9 @@ if(BUILD_TESTING)
   target_sources(test_geometry PRIVATE tests/test_press_pull.cpp)
   target_link_libraries(test_geometry PRIVATE mitcad_geometry_analysis)
   target_link_libraries(test_geometry PRIVATE mitcad_geometry mitcad_warnings)
+  # test_thread.cpp's speed check takes the time scale of a slower machine
+  # (mitcad#4718).
+  target_link_libraries(test_geometry PRIVATE mitcad_test_time_scale)
   # The suite in parts, a ctest each (geometry.suite.<part>, label
   # geometry_suite): the parts run beside each other and the test runner
   # profiles each, where the whole suite was one 250 s test that every
@@ -617,7 +620,7 @@ if(BUILD_TESTING)
   # table differ, so that no part is left without its ctest. A new part:
   # its name at the end of this list. A part long enough to hold up a
   # check runs as numbered parts of about equal time (thread.1-3,
-  # sweeps.1-5, mitcad#870).
+  # sweeps.1-5, mitcad#870; skin.1-2, mitcad#4858).
   set(geometry_suite_parts
     naming
     profile
@@ -641,7 +644,8 @@ if(BUILD_TESTING)
     sweeps.4
     sweeps.5
     text
-    skin
+    skin.1
+    skin.2
     persist
     cancel
     input_check
@@ -955,3 +959,22 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/dressup_crossing.cpp
   src/dressup_crossing.hpp)
+
+# Draft from a parting line: faces drafted from edges of the body, curved
+# and non-planar ones too, replaced by the surface through them whose
+# rulings make the draft angle with the pull direction (mitcad#4618).
+target_sources(mitcad_geometry PRIVATE
+  src/parting_draft.cpp
+  src/parting_draft.hpp)
+
+# Knurls: a knurled band of DIN 82 / ISO 13444 built at once on cylindrical
+# faces, straight, diagonal or crossed (mitcad#4614).
+target_sources(mitcad_geometry PRIVATE
+  src/knurl.cpp
+  include/mitcad/geometry/knurl.hpp)
+
+# Faces narrower than a tolerance taken out of the import's stored bodies,
+# their sides sewn into one edge (mitcad#4822).
+target_sources(mitcad_geometry PRIVATE
+  src/sliver_faces.cpp
+  include/mitcad/geometry/sliver_faces.hpp)

@@ -219,6 +219,24 @@
 //   collapse-card <object-name> true|false  use the card's chevron button
 //   expect-setting <key> <value>     the current saved QSettings value
 //   set-setting <key> <value>        saves a QSettings value (text)
+//   log-settings [key...]   logs, without a check, the settings this
+//                           process reads (mitcad#3940): "Settings store:
+//                           native|ini <file>", "Settings status: no
+//                           error|access error|format error" after a
+//                           sync, and "Setting <key>: <value>|(absent)"
+//   answer-save-panel <path> [seconds]  macOS: the next native save panel
+//                           (Qt's Cocoa file dialog; not with
+//                           --no-native-dialogs) answered with the path,
+//                           its folder and name set, then Save; armed
+//                           before the step that shows the panel, on a
+//                           timer of AppKit's modal loop (mitcad#3940).
+//                           Logs "Native save panel answered: <path>", or
+//                           "Native save panel not answered: <why>" after
+//                           the seconds (30), a panel shown then canceled;
+//                           after Save "Native save panel closed after
+//                           Save", or, still open 1 s later, its modal
+//                           session ended with OK by the driver (a stop
+//                           from a timer waits for an event: one is posted)
 //   update-fake-offer <seconds>      the updates offer the tests' fake
 //                           release from now on: MitCad 999.0.0, no
 //                           request, installable, "downloaded" in that
@@ -243,6 +261,9 @@
 //                              rows that paint the hovered option, mitcad#1794)
 //   click-row <objectName> <row>  hover-row, then the left button pressed and
 //                              released there: chooses the row as a click does
+//                              (both: <row> a tree's row by its path, 0/1/2,
+//                              the row among its parent's children at each
+//                              level, mitcad#4647)
 //   expect-timeline-hover <uids|none>  actual preview feature identifiers
 //   expect-timeline-tooltip <regex>  actual visible tooltip plain text
 //   capture-view-image <path>  save only the OCCT framebuffer
@@ -394,8 +415,10 @@
 //                           press, moves and release; a left one a window
 //                           selection, or a command's drag on its plane:
 //                           Place Component's cells, mitcad#3997)
-//   move-view-point <x,y,z>  the pointer moved there, no button held: the
-//                           view's hover over what is there (mitcad#3467)
+//   move-view-point <x,y,z> [mods]  the pointer moved there, no button
+//                           held, with the keys `mods` (ctrl, shift, alt,
+//                           meta joined by '+') held: the view's hover
+//                           over what is there (mitcad#3467, mitcad#4873)
 //   tooltip-view-point <x,y,z>  the tooltip request of a pointer resting at
 //                           a model point's place (mitcad#2265)
 //   drag-logged-to-view-point <regex> <x,y,z>  a drag from a logged place
@@ -605,9 +628,13 @@
 //                           all and type through its actual frontend editor
 //   qt-choice <id> <label> open a Qt combo (or a wrapper's child combo),
 //                           scrolled into its panel's view first, then
-//                           click its displayed enabled popup row
+//                           click its displayed enabled popup row; a
+//                           choice shown as a row of icon buttons
+//                           (InputDef::choiceIcons, mitcad#4784): click
+//                           its shown, enabled button of that label
 //   expect-input-text <id> <regex> check the actual Qt or AppKit field text
 //   expect-choice-text <id> <regex> check the option a Qt panel choice shows
+//                           (a combo's text, an icon row's pressed button)
 //   expect-model-parameter <name> <value|absent> [user|model|reference]
 //                           check a parameter in mm; kind defaults to user
 //   model-command <JSON object> send one synthetic model mutation through
@@ -615,6 +642,8 @@
 //                           still use pointer/key input for the action tested
 //   command <id>            trigger the command's action (objectName
 //                           "command_<id>": "sketch.create", "file.export")
+//   command-now <id>        the same at once, also while a job computes the
+//                           model, as a key or a menu entry (mitcad#4673)
 //   capture-document-window <name> remember the active document's actual window
 //   expect-document-frame-tabs <count> actual visible tab bar and document stack
 //   expect-document-frame-order <capture>... actual stack order after tab input
@@ -707,7 +736,7 @@
 //                           "TestDriver: floating <dock> <n> in sight:
 //                           '<title>', ..."
 // The interface walked (mitcad#1473, TestDriverWalk.cpp; the command walk,
-// tools/ui-command-walk-test.sh, which records every translation lookup in
+// tools/ui-command-walk.sh, which records every translation lookup in
 // English, mitcad#2755, and the menus of a language's start test,
 // tools/ui-language-start-lib.sh, mitcad#2793):
 //   walk-commands <regex> [exclude]  each command whose id matches the
@@ -832,6 +861,10 @@
 //                           a document frame's closes all its designs),
 //                           also while a menu's own event loop runs
 //                           (mitcad#3341)
+//   close-document <capture> close a captured design as its tab's × does
+//                           (WindowManager::closeDesign), with no input to
+//                           any window: also while a design list is open
+//                           (mitcad#4641)
 //   window-state normal|minimized|maximized|fullscreen change the document state
 //   expect-window-state normal|minimized|maximized|fullscreen await its actual
 //                           state (maximized: Qt windows only, mitcad#1710)
@@ -994,6 +1027,10 @@
 //                           queryAsync) before the model's work until
 //                           released, also through a cancel: a read that
 //                           gives way slowly (mitcad#3826)
+//   kernel-hang <seconds>   from now on the geometry kernel's calls that
+//                           may not return (core/ffi/src/kernel/abandon.rs)
+//                           first wait that long, deaf to any cancel, as
+//                           MITCAD_TEST_KERNEL_HANG; 0 for none (mitcad#4673)
 //   queue-cloud-action-refresh queue the real Cloud signals during a held
 //                           job, leaving a stale Revolve action to check
 //                           after the job.
@@ -1053,6 +1090,14 @@
 //                           subsequent input still uses its logged place
 //   focus-widget <objectName> focus a visible Qt widget in the target window
 //                           or active popup; it becomes screenshot-dialog's target
+//   expect-focus-widget <objectName> wait until the widget with the keyboard
+//                           has that name (mitcad#4641)
+//   expect-text-selection <objectName> <text> <selected>  wait until a named
+//                           line edit or text box of several lines (lines
+//                           joined by \n) in the target window has exactly
+//                           that text with exactly that part selected (''
+//                           for none), with or without the keyboard
+//                           (mitcad#4641)
 //   wheel-widget <objectName> <notches>  turn the wheel over the center of
 //                           a visible widget in the target window
 //   dialog-resize <w> <h>   resize the focused Qt dialog in logical pixels
@@ -1134,6 +1179,14 @@
 //                           buttons only (a dialog button box's left out);
 //                           names the texts that share one (mitcad#3068);
 //                           logs "TestDriver: mnemonics unique: …"
+//   expect-ampersands-hidden no visible plain-text label of the focused Qt
+//                           dialog (else the main window) shows its
+//                           shortcut marker as text: a label with a
+//                           mnemonic has a buddy (mitcad#4886: a form row
+//                           whose field is a layout gets none); names the
+//                           labels that show it; logs "TestDriver:
+//                           ampersands hidden: …" (vacuous on macOS, where
+//                           Qt reads no mnemonics)
 //   native-card-width <card> <w> drag a native side card's width handle
 //                           (native.projectsCard, native.sidebar or
 //                           native.inspectorCard) with AppKit mouse events
@@ -1182,6 +1235,8 @@
 //                           when the desktop's setting changes while Mitcad
 //                           runs (MITCAD_TEST_COLOR_SCHEME at a step of the
 //                           script's, mitcad#1104; Diagnostics.hpp)
+//   view-repaint-now        ask Qt to repaint the viewport even during a job;
+//                           MITCAD_LOG_TIMING=1 logs a presented frame
 //   window-repaint          once the paint watch's earlier round has ended,
 //                           the main window asks for a frame of its own
 //                           (QWindow::requestUpdate), which Qt answers with
@@ -1440,13 +1495,13 @@ private:
   void testNavigationGestureState();
   void testDragZoom();
   void testDeviceScroll();
-  void testPointerMoveNavigation();
+  void testPointerMoveNavigation(const QString& mode); // "" or "sketch-tool" (mitcad#4771)
   void testMiddleRightNavigation(const QString& afterTap); // mitcad#3138
   void setViewNavigation(const QString& scheme);
   void testNavigationControls(const QString& mode);
   void testMouseGestures(); // mitcad#3225
   void testThreeFingerNavigation(); // mitcad#3398
-  void testTouchpadThreeFingerNavigation(); // mitcad#3624
+  void testTouchpadThreeFingerNavigation(bool rawMacContacts = false); // mitcad#3622, mitcad#3624
   void testLeftRightNavigation(); // mitcad#3864
   void testCubeNavigateControls(); // mitcad#3794
   void testDefaultTouchpadPan(); // mitcad#3794

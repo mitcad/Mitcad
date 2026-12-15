@@ -1146,6 +1146,17 @@ ShapePtr replace_by_slab(const Shape& body, const std::vector<int>& faces, const
                           std::to_string(faces_area) + ", pieces " + std::to_string(pieces_area) +
                           " mm2); divided again with the target larger and a plane past it");
       division = divide(true);
+      // With MITCAD_SHELL_TRACE: whether the second division kept every
+      // piece of the faces (mitcad#4427: the half ring's flat lost the half
+      // of it beyond the wall's first part).
+      if (detail::shell_tracing()) {
+        double second_area = 0.0;
+        for (int s = 1; s <= division.source_images.Extent(); ++s) {
+          second_area += face_area(division.source_images(s));
+        }
+        detail::shell_trace("region: the second division's pieces of the faces, " + std::to_string(second_area) +
+                            " of " + std::to_string(faces_area) + " mm2");
+      }
     }
   }
   ShapeMap& source_images = division.source_images;

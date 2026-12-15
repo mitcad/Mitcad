@@ -447,14 +447,23 @@ impl TurningPost for TurnPost<'_> {
     }
 
     fn coolant(&self, out: &mut TurnOutput, coolant: Coolant) -> Result<(), CamError> {
-        let (line, what) = match coolant {
+        // A whole refusal per case (mitcad#4798); off always has a line.
+        let (line, refusal) = match coolant {
             Coolant::Off => (Some(&self.0.coolant_off), ""),
-            Coolant::Flood => (self.0.flood.as_ref(), "flood coolant"),
-            Coolant::Mist => (self.0.mist.as_ref(), "mist coolant"),
-            Coolant::Air => (self.0.air.as_ref(), "air blast"),
+            Coolant::Flood => (
+                self.0.flood.as_ref(),
+                "This post has no command for flood coolant.",
+            ),
+            Coolant::Mist => (
+                self.0.mist.as_ref(),
+                "This post has no command for mist coolant.",
+            ),
+            Coolant::Air => (
+                self.0.air.as_ref(),
+                "This post has no command for air blast.",
+            ),
         };
-        let line =
-            line.ok_or_else(|| CamError::new(format!("This post has no command for {what}.")))?;
+        let line = line.ok_or_else(|| CamError::new(refusal))?;
         emit(out, line, &Values::default(), false)
     }
 

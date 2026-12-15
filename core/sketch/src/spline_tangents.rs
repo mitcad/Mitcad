@@ -403,9 +403,8 @@ impl SketchEdit<'_> {
             return Err(crate::said(
                 "only a spline through fit points has tangent handles",
                 format!(
-                    "c{} is a {}: only a fit point spline has tangent handles",
-                    curve.0,
-                    kind.type_name()
+                    "c{} is not a fit point spline, which alone has tangent handles",
+                    curve.0
                 ),
             ));
         };

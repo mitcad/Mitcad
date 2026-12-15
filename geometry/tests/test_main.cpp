@@ -172,8 +172,10 @@ const Part kParts[] = {
     {"sweeps.4", test::sweeps_tests_4},
     {"sweeps.5", test::sweeps_tests_5},
     {"text", test::text_tests},
-    // Lofts with end conditions and rails, curve and surface fitting (P2).
-    {"skin", test::skin_tests},
+    // Lofts with end conditions and rails, curve and surface fitting (P2),
+    // in two parts that run beside each other (mitcad#4858).
+    {"skin.1", test::skin_tests_1},
+    {"skin.2", test::skin_tests_2},
     // Shapes with their names as bytes (P7d).
     {"persist", test::persist_tests},
     // Long operations stopped on request (P7e).

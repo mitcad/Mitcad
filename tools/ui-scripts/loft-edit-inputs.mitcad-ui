@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: MIT
+# Saved lofts edited in their panels (mitcad#4625, GitHub mitcad/Mitcad#1608),
+# on loft-edit-inputs.json (Loft1 F9: four circles along a three-line
+# Centerline; Loft2 F11: two circles along two rails, the first chained and
+# the second not; Loft3 F12: a surface loft along the Centerline; Loft4 F13:
+# a rail of fixed geometry):
+#   1. Loft1 from the timeline's strip opens in Loft with Guide Type
+#      Centerline; OK without a change keeps its four sections and its
+#      Centerline's three curves.
+#   2. Loft2 opens in Loft with Guide Type Rails; OK keeps each rail's own
+#      chain flag.
+#   3. Loft3 opens in Surface Loft; OK keeps its Centerline.
+#   4. Loft4 does not open: the notice names its second rail, and Edit
+#      Parameters stays offered.
+#   5. Preferences › Display › Timeline: History list. Loft2 from its row
+#      opens and keeps its rails again; Loft4 from its row names its rail.
+# Run by tools/ui-loft-edit-inputs-test.sh, tools/ui-windows-loft-edit-inputs-test.ps1
+# and tools/ui-macos-loft-edit-inputs-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Loft1: four profiles along a Centerline of three curves.
+wait-log '^Timeline Loft1 at ' 30
+wait-idle
+mark
+dblclick-logged '^Timeline Loft1 at '
+wait-log '^Editing F9 with Loft$' 30
+wait-log '^Preview Loft: ok' 60
+wait-idle
+expect-choice-text guide '^Centerline$'
+expect-no-log '^Panel Loft error: '
+mark
+key Return
+wait-log '^Edited F9$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F9"}' def.centerline '^\{"curves":\["c1","c4","c6"\],"sketch":"F8"\}$'
+expect-model-text '{"query":"feature","uid":"F9"}' def.sections.0.sketch '^F1$'
+expect-model-text '{"query":"feature","uid":"F9"}' def.sections.3.sketch '^F7$'
+expect-model-text '{"query":"feature","uid":"F9"}' def.sections.4 '^null$'
+
+# 2. Loft2: rails chained differently, each kept.
+mark
+dblclick-logged '^Timeline Loft2 at '
+wait-log '^Editing F11 with Loft$' 30
+wait-log '^Preview Loft: ok' 60
+wait-idle
+expect-choice-text guide '^Rails$'
+expect-no-log '^Panel Loft error: '
+mark
+key Return
+wait-log '^Edited F11$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F11"}' def.rails '^\[\{"chain":true,"curves":\["c1"\],"sketch":"F10"\},\{"curves":\["c4"\],"sketch":"F10"\}\]$'
+
+# 3. Loft3: a surface loft along a Centerline.
+mark
+dblclick-logged '^Timeline Loft3 at '
+wait-log '^Editing F12 with Surface Loft$' 30
+wait-log '^Preview Surface Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Surface Loft error: '
+mark
+key Return
+wait-log '^Edited F12$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F12"}' def.centerline '^\{"curves":\["c1","c4","c6"\],"sketch":"F8"\}$'
+expect-model-text '{"query":"feature","uid":"F12"}' def.surface '^true$'
+
+# 4. Loft4: its fixed rail named; no panel.
+mark
+dblclick-logged '^Timeline Loft4 at '
+wait-log '^Edit of F13 [(]loft[)]: no edit panel [(]Rail 2 is a path of fixed geometry, which the panel cannot pick[.][)]; Edit Parameters offered$' 30
+wait-idle
+expect-no-log '^Editing F13 with '
+
+# 5. The History list: the same from its rows.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+wait-log '^Timeline presentation: history list$'
+wait-log '^History list top edge at ' 30
+wait-idle
+sleep 300
+# The list shows about seven of its thirteen rows; the lofts are at its end.
+# Each wheel event scrolls it three rows at most, so four reach its end.
+mark
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wait-idle
+sleep 300
+wait-log '^History row Loft2 at ' 30
+wait-log '^History row Loft4 at ' 30
+wait-idle
+mark
+dblclick-logged '^History row Loft2 at '
+wait-log '^Editing F11 with Loft$' 30
+wait-log '^Preview Loft: ok' 60
+wait-idle
+expect-no-log '^Panel Loft error: '
+mark
+key Return
+wait-log '^Edited F11$' 60
+wait-idle
+expect-model-text '{"query":"feature","uid":"F11"}' def.rails '^\[\{"chain":true,"curves":\["c1"\],"sketch":"F10"\},\{"curves":\["c4"\],"sketch":"F10"\}\]$'
+# The edit may have refilled the list: scrolled to its end again. No mark
+# here: a list that stayed at its end logs no new places for the wheel, and
+# the rows it logged after the edit (since the mark before OK) still hold.
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wheel-logged '^History list top edge at ' -3
+wait-idle
+sleep 300
+wait-log '^History row Loft4 at ' 30
+wait-idle
+mark
+dblclick-logged '^History row Loft4 at '
+wait-log '^Edit of F13 [(]loft[)]: no edit panel [(]Rail 2 is a path of fixed geometry, which the panel cannot pick[.][)]; Edit Parameters offered$' 30
+wait-idle
+expect-no-log '^Editing F13 with '
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

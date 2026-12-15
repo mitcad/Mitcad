@@ -195,6 +195,11 @@ public:
   // overlay draws as the hover's ball while the view draws no point
   // markers (Show points off, mitcad#3625).
   const QString& hoverPoint() const { return m_hoverPoint; }
+  // The control polygon segments picked in the view and the one under the
+  // pointer (mitcad#4706), which the overlay draws solid in the selection's
+  // and the hover's color; editSelection() takes the picked ones.
+  QStringList pickedSegments() const;
+  const QString& hoverSegment() const { return m_hoverSegment; }
   // The selected entities of the sketch, described in words (one line
   // each), and the same for agents and the log, with the ids.
   QStringList selectionTexts() const;
@@ -634,6 +639,16 @@ private:
   void setEditNotice(const QString& notice);
   // A press on a tangent handle, a point or a curve of the sketch.
   bool grabAt(const QPointF& position);
+  // The control polygon segment a press at `position` picks
+  // (mitcad#4706), empty for none: one within a curve's pick distance,
+  // not where a handle's tip or a point is, and nearer than any curve; one
+  // lying on its own spline (Degree 1, a straight stretch) where that
+  // spline is selected already, so that a second click there takes the
+  // segment. pressSegment() picks it: alone, or added or taken away with
+  // Ctrl or Shift; a plain click on a picked segment lying on its spline
+  // selects the spline again.
+  QString segmentPick(const QPointF& position, bool* onSpline = nullptr) const;
+  bool pressSegment(const QPointF& position, Qt::KeyboardModifiers modifiers);
   void dragTo(const QPointF& position);
   void applyDragPreview();
   void commitDrag();
@@ -655,6 +670,12 @@ private:
   Sketch3dOverlay* m_overlay = nullptr;
   QString m_hoverText;
   QString m_hoverPoint; // mitcad#3625
+  // The control polygon segments picked in the view and the one under the
+  // pointer (mitcad#4706); a press that picked one, whose release is its
+  // own too.
+  QStringList m_segments;
+  QString m_hoverSegment;
+  bool m_segmentPressed = false;
   QString m_paletteHover;        // the palette's row under the pointer
   QJsonArray m_paletteHoverPlaces; // what the view paints for it
   std::optional<Relation3> m_axisGuide; // an axis button under the pointer (mitcad#2662)
@@ -784,6 +805,16 @@ private:
   CurvatureCombDrawing m_comb;
   double m_combScale = 0.0;
   QString m_combLogged;
+
+public:
+  // A panel over the sketch (mitcad#4707: Mirror and the patterns): while
+  // paused, a press in the view drags nothing and no tool runs; the view's
+  // picks go to the panel's inputs.
+  void setPaused(bool paused) { m_paused = paused; }
+  bool paused() const { return m_paused; }
+
+private:
+  bool m_paused = false;
 };
 
 } // namespace sketch

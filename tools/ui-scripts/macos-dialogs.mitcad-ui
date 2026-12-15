@@ -153,8 +153,12 @@ type '60 mm'
 key Return
 expect-log '^Parameter d1 expression: 60 mm = 60 mm$'
 expect-model-bodies 1 48000
-# Show the rightmost table column after the compact-layout checks.
+# Resize after the compact-layout checks and return to the tab holding width.
 dialog-resize 1040 440
+mark
+dialog-click-logged '^Parameters tab User Parameters at '
+wait-log '^Parameters tab shown: User Parameters$'
+wait-log '^Parameters width delete at '
 expect-widget-property parameterDelete_width enabled true
 dialog-click-logged '^Parameters width delete at '
 wait-log '^Deleted user parameter width by its row button$'

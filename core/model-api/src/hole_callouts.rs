@@ -249,7 +249,13 @@ impl<K: Kernel> HoleCalloutsLocal<K> for Document<K> {
         };
         Ok(hole_callout(
             &input,
-            def.count(),
+            // A hole on every point of its sketch (mitcad#4777): its points.
+            def.count_with(
+                |sketch| match self.feature(sketch).map(|entry| &entry.def) {
+                    Some(FeatureDef::Sketch(def)) => Some(def),
+                    _ => None,
+                },
+            ),
             input.thread_depth,
             units,
             CalloutStyle::Symbols,

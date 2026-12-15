@@ -13,12 +13,21 @@
 //! outline without a profile. A line's end moves onto the other curve's;
 //! ends farther apart, an end beside a joint of other curves and three
 //! ends close together stay as they are, so an open contour stays open.
+//!
+//! A spline by control points comes in the form the geometry kernel can
+//! build (mitcad#4682, `dxf_spline.rs`): one whose inner knot repeats
+//! more than its degree (a chain of Bézier pieces written as one spline)
+//! was kept as drawn, which the view could not draw nor a profile build, so
+//! its curves were gone after Finish Sketch. Fit points at the place of
+//! the one before go, and an elliptical arc whose ends meet is the ellipse
+//! or, a sliver, left out: the sketch refused the whole drawing for them.
 
 use std::collections::HashMap;
 use std::f64::consts::TAU;
 
 use mitcad_dxf::{Drawing, Geometry, Point2, Spline};
 
+use super::dxf_spline::{SplinePiece, kernel_pieces};
 use super::edit::SketchEdit;
 use super::{Entity, EntityKind, SketchText};
 use crate::ids::EntityUid;
@@ -151,21 +160,20 @@ fn curve_ends(drawing: &Drawing, place: &dyn Fn(Point2) -> [f64; 2]) -> Vec<Curv
                 push(on(*end_param), false);
             }
             Geometry::Spline(spline) => {
+                // The ends of the pieces the insertion makes (mitcad#4682).
                 let degree = spline.degree as usize;
-                let (n, knots) = (spline.control_points.len(), &spline.knots);
-                if degree >= 1 && n > degree && knots.len() == n + degree + 1 {
-                    let clamped = knots[..=degree].iter().all(|k| *k == knots[0])
-                        && knots[n..].iter().all(|k| *k == knots[n + degree]);
-                    if clamped {
-                        push(place(spline.control_points[0]), false);
-                        push(place(spline.control_points[n - 1]), false);
+                if has_control_polygon(spline) {
+                    for piece in control_pieces(spline).unwrap_or_default() {
+                        if piece.clamped_start(degree) {
+                            push(place(piece.control[0]), false);
+                        }
+                        if piece.clamped_end(degree) {
+                            push(place(piece.control[piece.control.len() - 1]), false);
+                        }
                     }
-                } else if let (Some(first), Some(last)) =
-                    (spline.fit_points.first(), spline.fit_points.last())
-                    && spline.fit_points.len() >= 2
-                {
-                    push(place(*first), false);
-                    push(place(*last), false);
+                } else if let Ok(fit) = fit_points(spline, place) {
+                    push(fit[0], false);
+                    push(fit[fit.len() - 1], false);
                 }
             }
             _ => {}
@@ -368,10 +376,25 @@ pub fn insert_drawing(
                     skip(&mut result, "an ellipse without size");
                     continue;
                 }
+                let minor_axis = major_axis.perp() * *ratio;
+                let on = |t: f64| {
+                    let p = *major_axis * t.cos() + minor_axis * t.sin();
+                    [c[0] + p.x, c[1] + p.y]
+                };
+                // Ends at one place (mitcad#4682): the sketch takes no
+                // elliptical arc without two ends, and refused the whole
+                // drawing for it. Nearly all round, it is the ellipse; a
+                // sliver is left out.
+                let (a, b) = (on(*start_param), on(*end_param));
+                let closed = (a[0] - b[0]).hypot(a[1] - b[1]) <= TOLERANCE;
+                if closed && (end_param - start_param).abs() < std::f64::consts::PI {
+                    skip(&mut result, "an elliptical arc too short to keep");
+                    continue;
+                }
                 let center = shared.at(edit, c);
                 // The end of the major axis is the ellipse's own handle.
                 let major_point = edit.add_point([c[0] + major_axis.x, c[1] + major_axis.y]);
-                if entity.geometry.is_full_ellipse() {
+                if closed || entity.geometry.is_full_ellipse() {
                     add_curve(
                         edit,
                         &mut result,
@@ -383,13 +406,12 @@ pub fn insert_drawing(
                     );
                     continue;
                 }
-                let minor_axis = major_axis.perp() * *ratio;
-                let on = |t: f64| {
-                    let p = *major_axis * t.cos() + minor_axis * t.sin();
-                    [c[0] + p.x, c[1] + p.y]
-                };
                 let start = shared.at_end(edit, on(*start_param));
                 let end = shared.at_end(edit, on(*end_param));
+                if start == end {
+                    skip(&mut result, "an elliptical arc too short to keep");
+                    continue;
+                }
                 add_curve(
                     edit,
                     &mut result,
@@ -402,8 +424,14 @@ pub fn insert_drawing(
                     },
                 );
             }
-            Geometry::Spline(spline) => match spline_kind(edit, &mut shared, spline, &place) {
-                Ok(kind) => add_curve(edit, &mut result, kind),
+            // A spline the kernel cannot build as it is drawn comes as the
+            // pieces it can (mitcad#4682).
+            Geometry::Spline(spline) => match spline_kinds(edit, &mut shared, spline, &place) {
+                Ok(kinds) => {
+                    for kind in kinds {
+                        add_curve(edit, &mut result, kind);
+                    }
+                }
                 Err(why) => skip(&mut result, &why),
             },
             Geometry::Text(text) => {
@@ -437,50 +465,94 @@ fn add_curve(edit: &mut SketchEdit<'_>, result: &mut DxfInsert, kind: EntityKind
     result.curves += 1;
 }
 
-/// A spline by its control points, knots and weights, or through its fit
-/// points; the ends of a clamped spline join other curves.
-fn spline_kind(
+/// Whether a spline comes by its control points (else by its fit points).
+fn has_control_polygon(spline: &Spline) -> bool {
+    let (degree, n) = (spline.degree as usize, spline.control_points.len());
+    degree >= 1 && n > degree && spline.knots.len() == n + degree + 1
+}
+
+/// A spline by its control points as the pieces the geometry kernel can
+/// build (mitcad#4682, `dxf_spline.rs`), in the drawing's place.
+fn control_pieces(spline: &Spline) -> Result<Vec<SplinePiece>, String> {
+    kernel_pieces(
+        spline.degree as usize,
+        &spline.control_points,
+        &spline.weights,
+        &spline.knots,
+        TOLERANCE,
+    )
+}
+
+/// A spline's fit points, placed, without a point at the place of the one
+/// before it (the spline through them needs distinct consecutive points);
+/// the last one kept is the drawing's last.
+fn fit_points(
+    spline: &Spline,
+    place: &dyn Fn(Point2) -> [f64; 2],
+) -> Result<Vec<[f64; 2]>, String> {
+    let all: Vec<[f64; 2]> = spline.fit_points.iter().map(|p| place(*p)).collect();
+    if !finite(&all) {
+        return Err("a spline that is not finite".to_owned());
+    }
+    let apart = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) > TOLERANCE;
+    let mut fit: Vec<[f64; 2]> = Vec::with_capacity(all.len());
+    for p in &all {
+        match fit.last() {
+            Some(last) if !apart(*last, *p) => {}
+            _ => fit.push(*p),
+        }
+    }
+    if fit.len() < 2 {
+        return Err("a spline whose fit points all lie at one place".to_owned());
+    }
+    if let (Some(kept), Some(last)) = (fit.last_mut(), all.last()) {
+        *kept = *last;
+    }
+    Ok(fit)
+}
+
+/// A spline by its control points, knots and weights (as the pieces the
+/// geometry kernel can build, mitcad#4682), or through its fit points; the
+/// ends of a clamped piece join other curves.
+fn spline_kinds(
     edit: &mut SketchEdit<'_>,
     shared: &mut SharedPoints,
     spline: &Spline,
     place: &dyn Fn(Point2) -> [f64; 2],
-) -> Result<EntityKind, String> {
+) -> Result<Vec<EntityKind>, String> {
     let degree = spline.degree as usize;
-    let n = spline.control_points.len();
-    if degree >= 1 && n > degree && spline.knots.len() == n + degree + 1 {
-        let control: Vec<[f64; 2]> = spline.control_points.iter().map(|p| place(*p)).collect();
-        if !finite(&control) || !spline.knots.iter().all(|k| k.is_finite()) {
+    if has_control_polygon(spline) {
+        let pieces = control_pieces(spline)?;
+        if !pieces
+            .iter()
+            .all(|piece| finite(&piece.control.iter().map(|p| place(*p)).collect::<Vec<_>>()))
+        {
             return Err("a spline that is not finite".to_owned());
         }
-        let knots = &spline.knots;
-        let clamped = knots[..=degree].iter().all(|k| *k == knots[0])
-            && knots[n..].iter().all(|k| *k == knots[n + degree]);
-        let mut ids = Vec::with_capacity(n);
-        for (i, p) in control.iter().enumerate() {
-            let end = i == 0 || i == n - 1;
-            ids.push(if clamped && end {
-                shared.at_end(edit, *p)
-            } else {
-                edit.add_point(*p)
+        let mut kinds = Vec::with_capacity(pieces.len());
+        for piece in pieces {
+            let n = piece.control.len();
+            let (start, end) = (piece.clamped_start(degree), piece.clamped_end(degree));
+            let mut ids = Vec::with_capacity(n);
+            for (i, p) in piece.control.iter().enumerate() {
+                let p = place(*p);
+                ids.push(if (i == 0 && start) || (i == n - 1 && end) {
+                    shared.at_end(edit, p)
+                } else {
+                    edit.add_point(p)
+                });
+            }
+            kinds.push(EntityKind::Spline {
+                degree: spline.degree,
+                control: ids,
+                weights: piece.weights,
+                knots: piece.knots,
             });
         }
-        let weights = if spline.is_rational() {
-            (0..n).map(|i| spline.weight(i)).collect()
-        } else {
-            Vec::new()
-        };
-        return Ok(EntityKind::Spline {
-            degree: spline.degree,
-            control: ids,
-            weights,
-            knots: knots.clone(),
-        });
+        return Ok(kinds);
     }
     if spline.fit_points.len() >= 2 {
-        let fit: Vec<[f64; 2]> = spline.fit_points.iter().map(|p| place(*p)).collect();
-        if !finite(&fit) {
-            return Err("a spline that is not finite".to_owned());
-        }
+        let fit = fit_points(spline, place)?;
         let last = fit.len() - 1;
         let points = fit
             .iter()
@@ -493,11 +565,11 @@ fn spline_kind(
                 }
             })
             .collect();
-        return Ok(EntityKind::FittedSpline {
+        return Ok(vec![EntityKind::FittedSpline {
             points,
             closed: false,
             tangents: Vec::new(),
-        });
+        }]);
     }
     Err("a spline without a valid control polygon or fit points".to_owned())
 }

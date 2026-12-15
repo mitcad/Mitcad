@@ -33,3 +33,6 @@ mod sketch_expression_points_1912_tests;
 // Insert Points: a file's x y coordinates as one spline or as points, an
 // airfoil at its chord and angle of attack (mitcad#2232).
 mod sketch_import_points_2232_tests;
+// A whole sketch edit merged into one undo step keeps a work step per tool
+// (mitcad#4790).
+mod sketch_steps_4790_tests;

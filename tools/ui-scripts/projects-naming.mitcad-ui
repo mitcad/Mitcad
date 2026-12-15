@@ -81,5 +81,58 @@ wait-log '^New Design: made .*/Gear\.mitcad in ' 30
 wait-log '^Projects panel: collapsed again after naming$' 30
 wait-log '^Projects panel: card collapsed$' 10
 expect-file '${MITCAD_TEST_SHOP}/Gear.mitcad'
+
+# 6. mitcad#4613: New Design from the Start page while the project's design
+# is open (the Projects card collapsed, as step 5 left it). The preset
+# canceled: nothing made, the page stays.
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-idle
+mark
+command file.new_with_preset
+focus-dialog '^New Design$'
+button '^Cancel$'
+focus-main
+wait-log '^New Design preset: canceled$' 10
+expect-widget-property startPage visible true
+expect-no-log '^Start page hidden$'
+expect-no-log '^Projects panel: naming a new design'
+# Hybrid chosen: the design view is back before the name is asked, the card
+# expanded for it, the proposed name selected in sight; Esc makes nothing
+# and collapses the card again.
+mark
+command file.new_with_preset
+focus-dialog '^New Design$'
+button '^Hybrid$' newDesignPresetHybrid
+focus-main
+wait-log '^New Design preset: hybrid \(asked\)$' 10
+wait-log '^Start page left by New Design in a project$' 10
+wait-log '^Start page hidden$' 10
+wait-log '^Projects panel: expanded for naming$' 10
+wait-log '^Projects panel: naming a new design in Shop: Design5$' 30
+wait-log '^Projects panel: name editor on Shop \(new\): "Design5", focused, all selected, in sight$' 10
+expect-widget-property startPage visible false
+key Escape
+wait-log '^Projects panel: new design cancelled$' 10
+wait-log '^Projects panel: collapsed again after naming$' 30
+expect-no-log '^New Design: made '
+# Quick New from the page (its New Design tile's command, the preset
+# remembered): a name typed and Enter make that one design in the project.
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-idle
+mark
+command file.new_design
+wait-log '^Start page left by New Design in a project$' 10
+wait-log '^Projects panel: expanded for naming$' 10
+wait-log '^Projects panel: name editor on Shop \(new\): "Design5", focused, all selected, in sight$' 30
+type Bracket
+key Return
+wait-log '^Projects panel: new design Bracket\.mitcad in ' 10
+wait-log '^New Design: made .*/Bracket\.mitcad in ' 30
+wait-log '^Projects panel: collapsed again after naming$' 30
+expect-file '${MITCAD_TEST_SHOP}/Bracket.mitcad'
 expect-never 'Projects panel: the name editor was not in sight'
 expect-never 'TestDriver: FAIL'

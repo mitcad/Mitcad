@@ -28,6 +28,7 @@ fn the_agents_reference_leaves_out_what_they_cannot_use() {
     let agents = reference_text(&permitted());
     let whole = concat!(
         include_str!("../../../model-api/src/commands.md"),
+        include_str!("../../../model-api/src/commands-3.md"),
         include_str!("../../../model-api/src/commands-2.md")
     );
     let sections = |text: &str| {

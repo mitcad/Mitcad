@@ -42,3 +42,5 @@ mod component_pattern_many_3721_tests;
 // A Pattern at Points with thousands of points: its sync and evaluation
 // find the copies through the assembly's indexes (mitcad#3760).
 mod point_pattern_many_3760_tests;
+// Knurl (mitcad#4614).
+mod knurl_tests;

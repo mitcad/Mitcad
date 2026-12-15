@@ -199,6 +199,10 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // Named widgets shown one below another in the order given, such as a
     // command's rows (mitcad#3729: Sheet Walls right below Operation).
     {"expect-widgets-in-order", 2, -1, TestDriver::kIdle},
+    // A text field's text and selection, and the widget with the keyboard
+    // (mitcad#4641: kept through a design switch).
+    {"expect-text-selection", 3, 3, TestDriver::kIdle},
+    {"expect-focus-widget", 1, 1, TestDriver::kIdle},
 };
 
 } // namespace
@@ -246,6 +250,13 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
       const QComboBox* combo = qobject_cast<QComboBox*>(field);
       if (!combo && field) { combo = field->findChild<QComboBox*>(); }
       if (combo) { m_waitDetail = QStringLiteral("shown '%1'").arg(combo->currentText()); }
+      if (!combo && field && field->property("currentText").isValid()) {
+        // A row of icon buttons (InputDef::choiceIcons, mitcad#4784): the
+        // pressed button's label, which the panel keeps on the row.
+        const QString shown = field->property("currentText").toString();
+        m_waitDetail = QStringLiteral("pressed '%1'").arg(shown);
+        return re.match(shown).hasMatch();
+      }
       return combo && re.match(combo->currentText()).hasMatch();
     }, 6, QStringLiteral("choice %1 did not show %2").arg(a.at(0), a.at(1)));
   } else if (name == QLatin1String("test-status-message")) {
@@ -977,6 +988,47 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
         },
         5, QStringLiteral("the widgets are not shown one below another in the order %1").arg(names.join(QStringLiteral(", "))),
         [this] { qDebug().noquote() << QStringLiteral("TestDriver: widgets in order: %1").arg(m_waitDetail); });
+  } else if (name == QLatin1String("expect-text-selection")) {
+    // A named text field's whole text and its selected part, exactly
+    // (mitcad#4641: kept through a design switch): a line edit, or a text
+    // box of several lines (its lines joined by \n), as the field has them
+    // with or without the keyboard.
+    const QString widgetName = a.at(0);
+    const QString text = a.at(1);
+    const QString selected = a.at(2);
+    whenReady(
+        [this, widgetName, text, selected] {
+          QWidget* field = namedWidget(targetWindow(), widgetName);
+          QString shown;
+          QString part;
+          if (auto* edit = qobject_cast<QLineEdit*>(field)) {
+            shown = edit->text();
+            part = edit->selectedText();
+          } else if (auto* lines = qobject_cast<QPlainTextEdit*>(field)) {
+            shown = lines->toPlainText();
+            part = lines->textCursor().selectedText();
+            part.replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
+          } else {
+            m_waitDetail = QStringLiteral("no single text field %1").arg(widgetName);
+            return false;
+          }
+          m_waitDetail = QStringLiteral("text '%1', selected '%2'").arg(shown, part);
+          return shown == text && part == selected;
+        },
+        5, QStringLiteral("field %1 does not have the text '%2' with '%3' selected").arg(widgetName, text, selected));
+  } else if (name == QLatin1String("expect-focus-widget")) {
+    // The widget with the keyboard, by its name (mitcad#4641: back in the
+    // field after a canceled design switch).
+    const QString widgetName = a.at(0);
+    whenReady(
+        [this, widgetName] {
+          const QWidget* focus = QApplication::focusWidget();
+          m_waitDetail = focus != nullptr ? QStringLiteral("%1 '%2'")
+                                                .arg(QString::fromLatin1(focus->metaObject()->className()), focus->objectName())
+                                          : QStringLiteral("none");
+          return focus != nullptr && focus->objectName() == widgetName;
+        },
+        5, QStringLiteral("the keyboard is not in %1").arg(widgetName));
   }
 }
 

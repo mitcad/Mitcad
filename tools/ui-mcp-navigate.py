@@ -11,8 +11,10 @@ a sketch on XY), opens it on Xvfb and runs this flow:
   - the live catalog lists ui_navigate; axes that are not six numbers from -1
     to 1 are refused;
   - a stream of ui_navigate calls (a turn about the view's up axis, about 50
-    calls a second for a second) turns the view: each reply says it navigates
-    and moves; then the calls stop: the view settles by itself (the same
+    calls a second for a second, at least 10 calls) turns the view: each
+    reply says it navigates and moves, also when a frame takes longer than
+    the 100 ms timeout (the reply is sent before the frame, so the next
+    call waits when it ends, mitcad#4717); then the calls stop: the view settles by itself (the same
     camera a little after the timeout and long after it), and the camera
     resource names the motion as this connection's, its notifications having
     come while it moved;
@@ -133,15 +135,22 @@ def look(bridge):
     return camera["camera"]
 
 
-def stream(bridge, axes, seconds):
-    """ui_navigate calls with `axes` about 50 a second for `seconds`; the
-    replies."""
+def stream(bridge, axes, seconds, at_least=0):
+    """ui_navigate calls with `axes` about 50 a second for `seconds`, and on
+    until `at_least` calls were made (a software renderer's frames may take
+    longer than the 20 ms between the calls, and the app takes a waiting
+    call when its frame ends); the replies."""
     replies = []
     deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
+    while time.monotonic() < deadline or len(replies) < at_least:
         replies.append(bridge.tool("ui_navigate", {"axes": axes}))
         time.sleep(0.02)
     return replies
+
+
+def unlike(replies, wanted):
+    """The replies (their indexes) for which `wanted` does not hold."""
+    return [(index, reply) for index, reply in enumerate(replies) if not wanted(reply)]
 
 
 def check_refusals(bridge, say):
@@ -157,12 +166,15 @@ def check_stream_and_settle(bridge, say):
     bridge.request("resources/subscribe", {"uri": CAMERA_URI})
     quiet(bridge, 0.5)
     bridge.notifications.clear()
-    replies = stream(bridge, TURN, 1.0)
-    check(len(replies) >= 10 and all(r["navigating"] is True and r["moving"] is True for r in replies),
-          "the stream's replies: " + repr(replies[:3]))
-    check(all(r["timeout_ms"] == 100 and r["rotation_locked"] is False
-              and set(r["camera"]) == {"eye", "target", "up", "height", "projection"} for r in replies),
-          "a reply: " + repr(replies[-1]))
+    began = time.monotonic()
+    replies = stream(bridge, TURN, 1.0, at_least=10)
+    took = time.monotonic() - began
+    stalled = unlike(replies, lambda r: r["navigating"] is True and r["moving"] is True)
+    check(not stalled, "of the stream's %d replies in %.2f s these did not navigate and move: %r"
+          % (len(replies), took, stalled[:3]))
+    wrong = unlike(replies, lambda r: r["timeout_ms"] == 100 and r["rotation_locked"] is False
+                   and set(r["camera"]) == {"eye", "target", "up", "height", "projection"})
+    check(not wrong, "of the stream's %d replies: %r" % (len(replies), wrong[:3]))
     stopped = time.monotonic()
     # The calls stopped: a little after the timeout the view keeps still.
     time.sleep(0.4)
@@ -179,8 +191,8 @@ def check_stream_and_settle(bridge, say):
     check(updates > 0 and resource["cause"] == "mcp" and resource["own"] is True
           and resource["client"] == "mitcad-navigate" and same_camera(resource["camera"], later, 1e-6),
           "the camera resource after the stream: %d notifications, %r" % (updates, resource))
-    say("ok   %d ui_navigate calls in a second turned the view %.1f degrees; with the calls stopped it settled;"
-        " %d camera notifications, the resource naming this connection" % (len(replies), turned, updates))
+    say("ok   %d ui_navigate calls in %.2f s turned the view %.1f degrees; with the calls stopped it settled;"
+        " %d camera notifications, the resource naming this connection" % (len(replies), took, turned, updates))
     bridge.request("resources/unsubscribe", {"uri": CAMERA_URI})
 
 

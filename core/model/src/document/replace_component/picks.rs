@@ -349,6 +349,11 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         // A Curve Through Points' points and supports are its component's
         // (mitcad#4130).
         D::CurveThroughPoints(_) => Links::None,
+        // A Measured Parameter's picks, each with its occurrence path
+        // (mitcad#4708), as a bound length's.
+        D::MeasuredParameter(_) => Links::Origins,
+        // A Knurl's faces are its component's (mitcad#4614).
+        D::Knurl(_) => Links::None,
     }
 }
 

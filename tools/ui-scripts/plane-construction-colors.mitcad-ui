@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Display › Plane color and Preferences › Sketch ›
+# Construction curve color (mitcad#4680, GitHub mitcad/Mitcad#1616) on
+# plane-construction-colors.json: Plane1 (F1) 20 above XY and Sketch1 (F2)
+# on XY with a circle and two construction lines from its centre. Read from
+# the view's logs: "View plane color: <choice>, <n> planes in <#fill>
+# [outlined <#outline>]" (OcctViewer::logPlaneColor, the colours the planes
+# are drawn in) and "Sketch constrained curves: ...; free construction <px>
+# px in <#rrggbb>, dashed" (logConstrainedCurves, the line as OCCT draws it).
+#   1. Fresh preferences: the planes and the construction lines in the
+#      default colours.
+#   2. Plane color #505a64 typed into the color dialog's HTML field, OK:
+#      saved, the planes filled in it with an outline of their own; the
+#      construction curves' colour not saved.
+#   3. Construction curve color #20a0a0 the same way on the Sketch page:
+#      saved, the finished sketch's construction lines in it, dashed.
+#   4. Sketch1 edited, its construction lines in #20a0a0, dashed; the
+#      planes keep their colour.
+# Run by tools/ui-plane-construction-colors-test.sh (Linux, Floating) and
+# tools/ui-macos-plane-construction-colors-test.sh (macOS, Floating), where
+# Preferences is the Settings window (no OK, a change saved as it is made);
+# MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences keeping
+# the changes (Return for OK, ctrl+w for the Settings window).
+wait-idle
+expect-ever '^View plane color: default, [1-9][0-9]* planes in #[0-9a-f]{6}$'
+expect-ever '^Sketch constrained curves: .*; free construction [0-9.]+ px in #[0-9a-f]{6}, dashed$'
+command view.home
+command view.fit
+wait-idle
+
+# 2. Plane color, OK.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget planeColor
+key space
+focus-dialog '^Plane Color$'
+key alt+h
+type '#505a64'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences plane color chosen: #505a64$'
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: plane color #505a64$'
+expect-setting view/planeColor '#505a64'
+wait-log '^View plane color: #505a64, [1-9][0-9]* planes in #505a64 outlined #[0-9a-f]{6}$'
+expect-no-log '^Preferences: construction curve color '
+wait-idle
+
+# 3. Construction curve color, OK.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+focus-widget constructionColor
+key space
+focus-dialog '^Construction Curve Color$'
+key alt+h
+type '#20a0a0'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences construction curve color chosen: #20a0a0$'
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: construction curve color #20a0a0$'
+expect-setting sketch/constructionColor '#20a0a0'
+wait-log '^Sketch constrained curves: .*; free construction [0-9.]+ px in #20a0a0, dashed$'
+expect-no-log '^Preferences: plane color '
+wait-idle
+
+# 4. In sketch mode.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 \(Sketch1\)' 30
+wait-idle
+expect-ever '^Sketch constrained curves: .*; free construction [0-9.]+ px in #20a0a0, dashed$'
+expect-no-log '^Sketch constrained curves: .*; free construction [0-9.]+ px in #(?!20a0a0)'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-ever '^View plane color: #505a64, [1-9][0-9]* planes in #505a64 outlined #[0-9a-f]{6}$'
+expect-never 'TestDriver: FAIL'

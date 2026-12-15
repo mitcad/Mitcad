@@ -11,6 +11,8 @@
 #   3. The view selected: its panel names what it shows and has Bend Notes
 #      (no Orientation, no Shows list); Bend Notes cleared sends bend_notes
 #      false.
+#   4. Selected again (mitcad#4696): its panel has Flip; checked, it sends
+#      flipped true and the view is drawn seen from the blank's other side.
 # Run by tools/ui-drawing-flat-pattern-view-test.sh (Linux),
 # tools/ui-windows-drawing-flat-pattern-view-test.ps1 (Windows) and
 # tools/ui-macos-drawing-flat-pattern-view-test.sh (macOS).
@@ -70,6 +72,23 @@ wait-idle
 mark
 click-logged '^Drawing panel drawingViewBendNotes at '
 wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"bend_notes":false)'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 4. Flip (mitcad#4696): the blank seen from its other side, this view
+# alone. The blank is as wide either way, so the view is still at (130, 150).
+mark
+key Escape
+wait-log '^Drawing selection cleared'
+wait-idle
+mark
+drawing-sheet-click 130 150
+wait-log '^Drawing view 1 selected'
+wait-log '^Drawing panel drawingViewFlatFlip at '
+wait-idle
+mark
+click-logged '^Drawing panel drawingViewFlatFlip at '
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"flipped":true)'
 expect-no-log '^Drawing command refused'
 wait-idle
 expect-never 'TestDriver: FAIL'

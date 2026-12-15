@@ -225,15 +225,9 @@ fn build_part_in(
         file_name(path),
         read.bodies.len()
     ));
-    warnings.extend(read.errors.iter().cloned());
-    if read.bodies.is_empty() {
-        warnings.push(if part.configurations.len() > 1 {
-            "the configuration taken keeps no bodies: the file was saved without that configuration's geometry"
-                .into()
-        } else {
-            "the part keeps no bodies".into()
-        });
-    }
+    // Why a stored body did not read; that the part keeps no bodies only
+    // when it really stores none (mitcad#4887).
+    warnings.extend(read.warnings(part.configurations.len() > 1));
     let source_name = format!("configuration {}", chosen.name);
     let schema = read
         .transmits
@@ -1019,17 +1013,25 @@ impl Document {
         let body_count = built.bodies.len();
         let mut warnings = built.warnings.clone();
         // The feature history, replayed and kept when it gives the stored
-        // bodies (mitcad#2930).
+        // bodies (mitcad#2930); in a part that keeps no body, only a history
+        // of sketches (a layout part), which has no body to give.
         let configuration = built.configuration.as_deref();
-        let (replayed, history) = if body_count > 0 && !options.no_history {
+        let (replayed, history) = if !options.no_history {
             self.replay_sldprt_history(path, configuration, &built.bodies, &built.read, &label)
         } else {
             (false, Value::Null)
         };
-        if let Some(reason) = history["reason"].as_str()
-            && history["replayable"] == true
-        {
-            warnings.push(format!("the feature history is not used: {reason}"));
+        // Why the history is not kept, as a warning in every case: not
+        // read, features not translated, or a replay not kept (mitcad#4551).
+        // A part that keeps no body and is no layout part has no history to
+        // use: its "keeps no bodies" warning says it.
+        let sketches_only = history["sketches_only"] == true;
+        if body_count > 0 || sketches_only {
+            warnings.extend(mitcad_sldprt::history::not_used_warning(&history));
+        }
+        // A layout part's sketches came in: its keeping no body is no fault.
+        if replayed && sketches_only {
+            warnings.retain(|w| w != "the part keeps no bodies");
         }
         if body_count > 0 && !replayed {
             let depth = self.0.undo_depth();
@@ -1070,7 +1072,10 @@ impl Document {
             .filter(|b| b["kind"] == "solid" && b["solid"] == true && b["valid"] == true)
             .count();
         let checks = vec![
-            json!({"name": "bodies stored", "expected": "> 0", "found": bodies.len(), "pass": !bodies.is_empty()}),
+            // (None in a part of sketches only, whose sketches came in.)
+            json!({"name": "bodies stored", "expected": "> 0, or none with a history of sketches only",
+                   "found": bodies.len(),
+                   "pass": !bodies.is_empty() || (replayed && history["sketches_only"] == true)}),
             json!({"name": "every body built", "expected": bodies.len(), "found": built_count, "pass": built_count == bodies.len()}),
             json!({"name": "every solid valid", "expected": solids, "found": valid_solids, "pass": valid_solids == solids}),
             json!({"name": "each body's box holds its own geometry", "expected": checked, "found": holds_own, "pass": holds_own == checked}),
@@ -1686,7 +1691,9 @@ fn history_summary(history: &Value) -> String {
         } else {
             kinds.join(", ")
         },
-        if history["replayed"] == true {
+        if history["replayed"] == true && history["sketches_only"] == true {
+            "replayed, its sketches are the design (it makes no body)".to_owned()
+        } else if history["replayed"] == true {
             "replayed, its result is the stored bodies".to_owned()
         } else {
             format!(

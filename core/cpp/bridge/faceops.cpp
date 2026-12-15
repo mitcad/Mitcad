@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "bridge/faceops.hpp"
 
+#include <array>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -98,6 +99,13 @@ std::shared_ptr<geometry::Shape> draft(rust::Str feature, const geometry::Shape&
   spec.tangent_chain = params.tangent_chain;
   for (const rust::String& edge : params.fixed_edges) {
     spec.fixed_edges.emplace_back(edge);
+  }
+  for (const rust::String& edge : params.parting_edges) {
+    spec.parting_edges.emplace_back(edge);
+  }
+  spec.other_side = params.other_side;
+  if (params.has_pull) {
+    spec.pull = std::array<double, 3>{params.pull[0], params.pull[1], params.pull[2]};
   }
   return geometry::draft(std::string(feature), body, spec);
 }

@@ -564,6 +564,9 @@ pub mod conversation;
 // A project's part numbering and the part numbers its designs store
 // (mitcad#3538).
 pub mod part_numbering;
+// Sketch splines saved in a form the geometry kernel cannot build, made in
+// the form it builds when the design loads (mitcad#4817).
+mod kernel_splines;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -1467,6 +1470,10 @@ fn load_parts(json: &str) -> Result<Loaded, FileError> {
     // A part placed from a library before its library gave its material
     // gets it now (mitcad#1817): never a silent default.
     state.settle_library_materials();
+    // Splines a sketch saved in a form the geometry kernel cannot build
+    // (Insert DXF before mitcad#4682) are made in the form it builds, the
+    // same curves, and the warnings say so (mitcad#4817).
+    warnings.extend(kernel_splines::settle(&mut state));
     Ok(Loaded {
         state,
         warnings,

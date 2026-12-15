@@ -12,6 +12,7 @@
 
 #include <QAction>
 #include <QClipboard>
+#include <QColor>
 #include <QEvent>
 #include <QFont>
 #include <QFontMetrics>
@@ -23,12 +24,14 @@
 #include <QMouseEvent>
 #include <QPaintEvent>
 #include <QPainter>
+#include <QPalette>
 #include <QPen>
 #include <QPointer>
 #include <QRect>
 #include <QRectF>
 #include <QResizeEvent>
 #include <QSizePolicy>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QtLogging>
@@ -464,6 +467,22 @@ template <class Label = QLabel> Label* lineLabel(const QString& text) {
 // A group's rows indented under its header's arrow.
 constexpr int kGroupIndent = 18;
 
+// Whether the card is drawn on a dark surface (mitcad#4674): the palette
+// of the first of it and its ancestors whose window is opaque, else the
+// application's. Not a translucent window's: the Floating box's sheet
+// tinted the card's window a translucent mid gray, which read as light on
+// a dark panel, and the highlighted row took the light theme's HoverFill
+// under the dark theme's light text.
+bool drawnDark(const QWidget* card) {
+  for (const QWidget* up = card; up != nullptr; up = up->parentWidget()) {
+    const QPalette& palette = up->palette();
+    if (palette.color(QPalette::Window).alpha() == 255) {
+      return isDarkPalette(palette);
+    }
+  }
+  return isDarkTheme();
+}
+
 } // namespace
 
 ResultRows::ResultRows(const QString& command, QWidget* parent) : QFrame(parent), m_command(command) {
@@ -476,15 +495,27 @@ ResultRows::ResultRows(const QString& command, QWidget* parent) : QFrame(parent)
 }
 
 void ResultRows::setFloatingStyle(bool floating) {
-  if (floating) {
-    setFrameShape(QFrame::NoFrame);
-    setStyleSheet(QStringLiteral(
-        "QFrame#commandResultRows { background: rgba(128, 128, 128, 18); border: none; border-radius: %1px; }")
-                      .arg(kControlRadius));
-  } else {
-    setStyleSheet(QString());
-    setFrameShape(QFrame::StyledPanel);
+  // The Floating box is painted (paintEvent), not a style sheet
+  // (mitcad#4674): a sheet set here gave every widget under it a fixed copy
+  // of its palette when it was polished, so that a row's colors no longer
+  // reached its labels, a theme change no longer reached the rows, and the
+  // sheet's translucent mid gray read as a light window.
+  m_floating = floating;
+  setFrameShape(floating ? QFrame::NoFrame : QFrame::StyledPanel);
+  update();
+}
+
+void ResultRows::paintEvent(QPaintEvent* event) {
+  if (!m_floating) {
+    QFrame::paintEvent(event);
+    return;
   }
+  // A rounded, lightly tinted box of the controls' radius, no border.
+  QPainter painter(this);
+  painter.setRenderHint(QPainter::Antialiasing);
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(QColor(128, 128, 128, 18));
+  painter.drawRoundedRect(QRectF(rect()), kControlRadius, kControlRadius);
 }
 
 void ResultRows::set(const Inspection& result) {
@@ -615,6 +646,7 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
     row.key = group < 0 ? value.name : QStringLiteral("%1 %2").arg(group + 1).arg(value.name);
     row.value = value.value;
     row.group = group;
+    row.parameter = !value.parameter.isEmpty();
     row.name = lineLabel(value.name);
     auto* shown = lineLabel<ResultValueLabel>(value.value);
     row.text = shown;
@@ -674,9 +706,12 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
     }
     const QString key = row.key;
     const QString text = row.value;
+    const bool parameter = row.parameter;
     for (QLabel* label : {row.name, row.text}) {
       QObject::connect(label, &QWidget::customContextMenuRequested, this,
-                       [this, key, text, label](const QPoint& point) { menu(key, text, label->mapToGlobal(point)); });
+                       [this, key, text, parameter, label](const QPoint& point) {
+                         menu(key, text, parameter, label->mapToGlobal(point));
+                       });
     }
     m_rows.push_back(row);
   }
@@ -687,29 +722,98 @@ void ResultRows::setHighlighted(const QString& key) {
     return;
   }
   m_highlighted = key;
-  const QColor fill = themeColor(ColorRole::HoverFill, palette());
-  for (Row& row : m_rows) {
-    const bool on = !key.isEmpty() && row.key == key;
-    if (on) {
-      QPalette shown = row.line->palette();
-      shown.setColor(QPalette::Window, fill);
-      row.line->setPalette(shown);
-    }
-    row.line->setAutoFillBackground(on);
-    row.line->update();
-  }
+  paintHighlight();
   qDebug().noquote() << (key.isEmpty() ? QStringLiteral("Panel %1 result highlight none").arg(m_command)
                                        : QStringLiteral("Panel %1 result %2 highlighted").arg(m_command, key));
 }
 
-void ResultRows::menu(const QString& key, const QString& value, const QPoint& global) {
+void ResultRows::paintHighlight() {
+  // HoverFill and its partner Text as one pair (mitcad#4674,
+  // docs/ui-conventions.md "The role table"), both of the surface the card
+  // is drawn on: the row's labels (the value painted on the decimal axis
+  // too, by its foreground role) take the row's text color, so that they
+  // never keep another theme's text on the fill. A row not highlighted
+  // inherits its palette again.
+  const bool dark = drawnDark(this);
+  const QColor fill = themeColor(ColorRole::HoverFill, dark);
+  const QColor text = themeColor(ColorRole::Text, dark);
+  for (Row& row : m_rows) {
+    const bool on = !m_highlighted.isEmpty() && row.key == m_highlighted;
+    if (on) {
+      QPalette shown;
+      shown.setColor(QPalette::Window, fill);
+      shown.setColor(QPalette::WindowText, text);
+      row.line->setPalette(shown);
+    } else if (row.line->testAttribute(Qt::WA_SetPalette)) {
+      row.line->setPalette(QPalette());
+    }
+    row.line->setAutoFillBackground(on);
+    row.line->update();
+    if (on) {
+      // What the highlighted row is drawn in, for the UI tests (mitcad#4780):
+      // the pair wanted, the surface it is of, and the colors its fill and
+      // its labels actually took.
+      const auto hex = [](const QColor& color) { return color.name(QColor::HexArgb); };
+      qDebug().noquote() << QStringLiteral("Panel %1 result %2 highlight: HoverFill %3, Text %4 of the %5 surface; "
+                                           "drawn fill %6%7, name %8, value %9")
+                                .arg(m_command, row.key, hex(fill), hex(text),
+                                     dark ? QStringLiteral("dark") : QStringLiteral("light"),
+                                     hex(row.line->palette().color(row.line->backgroundRole())),
+                                     row.line->autoFillBackground() ? QString() : QStringLiteral(" (not filled)"),
+                                     hex(row.name->palette().color(row.name->foregroundRole())),
+                                     hex(row.text->palette().color(row.text->foregroundRole())));
+    }
+  }
+}
+
+void ResultRows::changeEvent(QEvent* event) {
+  QFrame::changeEvent(event);
+  switch (event->type()) {
+  case QEvent::PaletteChange:
+  case QEvent::ApplicationPaletteChange:
+  case QEvent::StyleChange:
+  case QEvent::ParentChange:
+    // The theme changed with a row highlighted: its pair of the new theme,
+    // once the new palette has reached the card's ancestors.
+    if (!m_highlighted.isEmpty() && !m_highlightPending) {
+      m_highlightPending = true;
+      QTimer::singleShot(0, this, [this] {
+        m_highlightPending = false;
+        paintHighlight();
+      });
+    }
+    break;
+  default:
+    break;
+  }
+}
+
+void ResultRows::menu(const QString& key, const QString& value, bool parameter, const QPoint& global) {
   // No parent, and this guarded: the panel may close while the menu's own
   // event loop runs.
   const QPointer<ResultRows> self(this);
   QMenu menu;
   QAction* copy = menu.addAction(tr("Copy"));
-  qDebug().noquote() << QStringLiteral("Context menu: Copy");
-  if (execMenu(&menu, global) != copy || self.isNull()) {
+  // The value as a parameter later features use (mitcad#4708, Measure).
+  QAction* make = nullptr;
+  if (parameter && m_rowParameter) {
+    make = menu.addAction(tr("Make Parameter…"));
+    qDebug().noquote() << QStringLiteral("Context menu: Copy | Make Parameter…");
+  } else {
+    qDebug().noquote() << QStringLiteral("Context menu: Copy");
+  }
+  QAction* chosen = execMenu(&menu, global);
+  if (self.isNull()) {
+    return;
+  }
+  if (make != nullptr && chosen == make) {
+    qDebug().noquote() << QStringLiteral("Panel %1 result %2: Make Parameter…").arg(m_command, key);
+    if (m_rowParameter) {
+      m_rowParameter(key);
+    }
+    return;
+  }
+  if (chosen != copy) {
     return;
   }
   // The design's unit only (mitcad#4288): Measure's other unit is shown,

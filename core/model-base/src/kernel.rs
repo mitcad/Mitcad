@@ -3245,6 +3245,107 @@ pub trait Kernel: Send {
             "offset faces carrying their tangent faces",
         ))
     }
+
+    // Curves across several faces (mitcad#4640; `features::curve_on_face`).
+
+    /// The curve on the faces `faces` of `shape` (two or more, joined into
+    /// one through edges they share) through `points` in order, each end
+    /// held as `ends` says ([`Kernel::curve_on_face_with_ends`]; free ends
+    /// for none): each point belongs to the chosen face nearest to it and
+    /// is taken to that face's nearest point; the points of one face in a
+    /// row are fitted in its surface parameters, and where the next point
+    /// lies on another face the curve crosses an edge the two share, at the
+    /// place a provisional fit through all the points finds, with the same
+    /// place, direction and curvature along the faces on both sides
+    /// (carried over a sharp edge as the faces would unfold), all pieces
+    /// joined into one 3D curve. An error in words, with the faces, when
+    /// the faces do not meet at edges, when two points one after the other
+    /// lie on faces that share no edge, and as
+    /// [`Kernel::curve_on_face_with_ends`] otherwise. The shape is left as
+    /// it is.
+    fn curve_on_faces(
+        &self,
+        _shape: &Self::Shape,
+        _faces: &[FaceName],
+        _points: &[Vec3],
+        _ends: &[FaceCurveEnd; 2],
+    ) -> Result<Curve3, KernelError> {
+        Err(KernelError::Unsupported("curves on several faces"))
+    }
+
+    // Knurls (mitcad#4614; `features/knurl.rs`).
+
+    /// The body with knurled bands on cylindrical faces ([`KnurlSpec`]):
+    /// each band built at once over the developed face, its ring of
+    /// material cut out of the body and the knurled band glued in its
+    /// place; with the knurled bands alone, for the preview. Faces of the
+    /// knurl are named `<feature>:knurl(<face>)#k`, the grooves' end walls
+    /// `<feature>:knurl_end_low(<face>)` and `..._high(<face>)`. A face that
+    /// is not cylindrical or is a hole's wall, a band past the face's ends,
+    /// grooves too deep for their spacing and material under the face that
+    /// is not whole all round the band are refused in words. The body is
+    /// not changed.
+    fn knurl(
+        &self,
+        _body: &Self::Shape,
+        _spec: &KnurlSpec<'_>,
+    ) -> Result<Knurled<Self::Shape>, KernelError> {
+        Err(KernelError::Unsupported("knurls"))
+    }
+
+    // Sketch curves the kernel cannot build (mitcad#4817;
+    // `features::sketch`).
+
+    /// Why the kernel cannot build `curve` as an edge (as the view draws a
+    /// sketch's curves and the profiles are built), in words; None when it
+    /// can. The sketch's recompute names a curve it cannot build in its
+    /// warnings instead of the curve vanishing from the view.
+    fn curve_refusal(&self, _curve: &Curve3) -> Result<Option<String>, KernelError> {
+        Err(KernelError::Unsupported(
+            "checking that a curve can be built",
+        ))
+    }
+
+    // Faces narrower than a tolerance (mitcad#4822; the import's stored
+    // bodies before an item runs on them).
+
+    /// `body` with each face narrower than `tolerance` (mm) turned into one
+    /// edge: a face every point of whose edges lies within `tolerance` of
+    /// another of its edges (both sides of the band within the tolerance of
+    /// each other along its whole length), and whose area is at most
+    /// `tolerance` times half its perimeter, is taken out of its shell where
+    /// the kernel's shape check finds its solid invalid at it (a sliver; a
+    /// valid solid keeps its narrow faces, they are its own), and the faces
+    /// around it are sewn within `tolerance`, its ends' vertices merged. A
+    /// new body is built; the body is not changed. Ok(None) when the body
+    /// has no such face. Fails when a shell does not close again.
+    fn clean_sliver_faces(
+        &self,
+        _body: &Self::Shape,
+        _tolerance: f64,
+    ) -> Result<Option<SliverCleaned<Self::Shape>>, KernelError> {
+        Err(KernelError::Unsupported(
+            "faces narrower than a tolerance taken out",
+        ))
+    }
+
+    // The widest edge a change added (mitcad#4837; the .f3d import's change
+    // check, `geometric.rs`).
+
+    /// [`Kernel::changed_volume`] with the largest tolerance of an edge of
+    /// the faces the change added, mm (0 when it added none): an edge the
+    /// geometry kernel left off its faces and widened its tolerance to
+    /// cover the gap (a rounding's end built wrongly), as opposed to the
+    /// micrometres a stored or walked face's edges carry.
+    fn changed_volume_and_widest_edge(
+        &self,
+        _before: &[&Self::Shape],
+        _after: &[&Self::Shape],
+    ) -> Result<(f64, f64, f64), KernelError> {
+        // (The same words as `changed_volume`'s: what is missing is the
+        // changed volume.)
+        Err(KernelError::Unsupported("changed volume"))
+    }
 }
 
 /// What holds one end of a curve on a face (mitcad#4145,
@@ -3802,7 +3903,23 @@ pub struct ShellFace {
 /// the other side tilts by `angle2` against the pull direction. With
 /// `fixed_edges` (one straight edge per face, in the faces' order,
 /// mitcad#2834) each face turns about its own fixed edge instead, the plane
-/// giving only the pull direction; empty: about the plane.
+/// giving only the pull direction; empty: about the plane. With
+/// `parting_edges` (a parting line, curved and non-planar edges too,
+/// mitcad#4618) the faces are drafted from the parting line instead: each
+/// face is replaced by the surface through its parting edges whose rulings
+/// make `angle` with the pull direction, trimmed by its neighbours; `faces`
+/// empty, the faces at the parting line on its pull side are drafted, or
+/// with `other_side` those on its other side. The plane, or `pull` where
+/// given, gives only the pull direction (no `fixed_edges`). With
+/// `tangent_chain` the parting line runs on along the edges that continue
+/// it smoothly, the faces given or not (mitcad#4819). With `angle2`
+/// (mitcad#4819) the faces on both sides are drafted: those on the pull
+/// side by `angle` along the pull direction, those on the other side by
+/// `angle2` against it; `faces` empty, the faces on both sides of each
+/// edge, given, each on the side it lies on (`other_side` unused).
+/// `pull` (mitcad#4619), a unit vector, is the pull direction apart from
+/// the plane (before `flip`); the faces still turn about the plane or their
+/// fixed edges, or are drafted from their parting line. None: the plane's.
 pub struct DraftSpec<'a, S> {
     pub faces: &'a [FaceName],
     pub plane: ToolInput<'a, S>,
@@ -3811,6 +3928,9 @@ pub struct DraftSpec<'a, S> {
     pub flip: bool,
     pub tangent_chain: bool,
     pub fixed_edges: &'a [EdgeName],
+    pub parting_edges: &'a [EdgeName],
+    pub other_side: bool,
+    pub pull: Option<[f64; 3]>,
 }
 
 /// What a face operation works against.
@@ -4500,6 +4620,13 @@ pub struct ThreadSpec<'a> {
     /// (`pitch_diameter` is not used). A modelled straight thread of one
     /// start without extra clearance only; 0: flat crests and roots.
     pub rounding: f64,
+    /// A modelled thread's faces whole (mitcad#4833): the pieces of each
+    /// flank, root and crest, a turn each, joined into one face over all
+    /// the turns (and the edges along one curve between the same two faces
+    /// into one edge), each joined face holding its pieces' names, the
+    /// geometry as it was; as the bodies stored in files keep threads.
+    /// Without it each turn's piece is a face of its own.
+    pub whole_faces: bool,
 }
 
 /// A thread undercut (mitcad#3137: ISO 4755 on an external thread, a
@@ -4945,6 +5072,13 @@ pub struct EmbossProjectSpec<'a, S> {
     pub body: &'a S,
     /// The face's name in the body: the reference as it is found there.
     pub face: &'a FaceName,
+    /// Further faces of the body (mitcad#4633), found as `face` is: the
+    /// profiles are projected onto all the faces together, so that a
+    /// profile may cross the edges between them and its piece spans
+    /// several faces, grown along each one's normals into one solid. A
+    /// profile is refused only when its projection falls partly or wholly
+    /// off all of them. Empty: `face` alone.
+    pub more_faces: &'a [FaceName],
     pub direction: [f64; 3],
     pub depth: f64,
     /// The walls tilted from the normals (mitcad#1547), radians, signed as
@@ -5559,4 +5693,63 @@ pub struct RuledBand {
     pub name: String,
     pub from: Curve3,
     pub to: Curve3,
+}
+
+// Knurls (mitcad#4614).
+/// The form of a knurl (DIN 82, ISO 13444).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KnurlForm {
+    /// Grooves along the axis (RAA).
+    Straight,
+    /// Grooves winding as a left-hand thread's (RBL).
+    DiagonalLeft,
+    /// Grooves winding as a right-hand thread's (RBR).
+    DiagonalRight,
+    /// Both diagonal sets crossing, raised points (RGE).
+    CrossedRaised,
+    /// Both diagonal sets crossing, sunken points (RGV).
+    CrossedSunken,
+}
+
+/// One face of a [`KnurlSpec`]: the grooves of each set round it and their
+/// depth below the face (mm).
+#[derive(Debug, Clone, PartialEq)]
+pub struct KnurlFace {
+    pub face: FaceName,
+    pub teeth: u32,
+    pub depth: f64,
+}
+
+/// Input of [`Kernel::knurl`]. Developed onto the face, each groove is a
+/// 90-degree V with a sharp root, `depth` deep; the teeth between keep a
+/// flat on the face's own cylinder. The grooves of the diagonal and
+/// crossed forms lie at `angle` (radians) to the axis. `part`: the whole
+/// face without, else (length, offset, measured from the end the
+/// cylinder's axis points to) as a thread's.
+#[derive(Debug, Clone, Copy)]
+pub struct KnurlSpec<'a> {
+    pub feature: FeatureUid,
+    pub form: KnurlForm,
+    pub angle: f64,
+    pub faces: &'a [KnurlFace],
+    pub part: Option<(f64, f64, bool)>,
+}
+
+/// What [`Kernel::knurl`] gives: the knurled body and the knurled bands
+/// alone.
+#[derive(Debug, Clone)]
+pub struct Knurled<S> {
+    pub body: S,
+    pub band: S,
+}
+
+// Faces narrower than a tolerance (mitcad#4822).
+/// What [`Kernel::clean_sliver_faces`] gives: the new body, how many faces
+/// it took out, and a line per face it took out or kept near the limit
+/// (width and length in mm), for the import's trace.
+#[derive(Debug, Clone)]
+pub struct SliverCleaned<S> {
+    pub body: S,
+    pub faces: usize,
+    pub details: String,
 }

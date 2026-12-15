@@ -215,13 +215,12 @@ void test_cut_through_a_tube_then_bored() {
   CHECK(bottom.faces >= 1 && bottom.cylinders == bottom.faces);
   // Bored to z = 3, and bored through below: the bore's wall and the
   // groove's bottom lie on one cylinder, and every face on the radius must
-  // be that cylinder. They stay faces of their own: the groove's bottom
-  // winds round the axis (2.6 turns; the bore's seam cuts it into whole
-  // turns), which the face merge after a boolean leaves apart
-  // (detail::join_same_surfaces, winds_round), and OCCT's face merge alone
-  // makes an invalid body of such strips over several periods. One face
-  // there, as the bodies stored in files have it, needs a join of its own
-  // (mitcad#4461, open).
+  // be that cylinder. Bored to z = 3, they stay faces of their own: the
+  // groove's bottom winds round the axis (2.6 turns; the bore's seam cuts
+  // it into whole turns) and runs on beyond the bore's wall, which the face
+  // merge after a boolean leaves apart (detail::join_same_surfaces,
+  // winds_round). Bored through, the pieces tile a band round the axis,
+  // which the join makes one face (mitcad#4611, geometry.join_coil_band).
   const ShapePtr bored = cut(*threaded, *cylinder("F4", -1, kBottom, 4));
   if (!bored) {
     return;

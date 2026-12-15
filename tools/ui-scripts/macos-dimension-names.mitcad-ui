@@ -87,4 +87,62 @@ wait-log '^Camera direction -1 0 0 up 0 0 1'
 expect-no-log '^Parameter label Sketch1 '
 screenshot-screen '${MITCAD_TEST_WORK}/cancelled-right.png'
 screenshot '${MITCAD_TEST_WORK}/cancelled-right-reference-composite.png'
+
+# No labels while a selection takes the picks (mitcad#4699): a new Extrude
+# from the top, the rectangle picked, a click into Distance shows the
+# labels, the Profiles button hides them at once; a click where the
+# height's label was (the second rectangle lies under it) picks that
+# profile and puts no name in; a click into Distance shows them again and
+# a click on the height's label inserts d2.
+mark
+command view.top
+wait-log '^Camera direction 0 0 -1 '
+command view.fit
+wait-idle 30
+sleep 400
+mark
+command solid.extrude
+expect-log '^Command Extrude started' 10
+wait-log '^Pick places:' 20
+wait-idle 30
+# Extrude takes the sketch's unused outline itself (the second rectangle):
+# Manual Profile Selection empties Profiles, so that each click below adds
+# one.
+mark
+click-logged '^Panel Extrude input manual_profiles at '
+wait-log '^Extrude Manual Profile Selection on: Profiles hold 0 of F1$'
+wait-idle 30
+mark
+click-pick 'profile F1/r[{]c1[[]c4,c2'
+wait-log '^Extrude Profiles: 1 profile'
+wait-idle 30
+mark
+click-logged '^Panel Extrude input distance at '
+wait-log '^Parameter labels for Extrude: Sketch1 k5 d1'
+wait-log '^Parameter label Sketch1 k6 d2 at '
+mark
+click-logged '^Panel Extrude input profiles at '
+wait-log '^Parameter labels for Extrude hidden$'
+wait-idle 30
+sleep 400
+expect-no-log '^Parameter labels for Extrude: '
+mark
+click-logged '^Parameter label Sketch1 k6 d2 at '
+wait-log '^Extrude Profiles: 2 profiles'
+wait-idle 30
+expect-no-log '^Parameter label picked'
+expect-no-log '^Panel Extrude input distance: inserted'
+expect-no-log '^Parameter labels for Extrude: '
+mark
+click-logged '^Panel Extrude input distance at '
+wait-log '^Parameter labels for Extrude: Sketch1 k5 d1'
+wait-log '^Parameter label Sketch1 k6 d2 at '
+type-in '^Panel Extrude input distance at ' '2*'
+mark
+click-logged '^Parameter label Sketch1 k6 d2 at '
+wait-log '^Parameter label picked: d2 [(]Sketch1 k6[)]$'
+wait-log '^Panel Extrude input distance: inserted d2, now 2[*]d2$'
+expect-no-log '^Extrude Profiles: 3 profiles'
+key Escape
+wait-log '^Command Extrude cancelled$'
 quit

@@ -3,10 +3,13 @@
 // a BrowserPanel with a shown and a hidden body in its Bodies folder, in the
 // Docked and the Floating layout, on the light and the dark theme. The
 // hidden body's row paints its item icon at 40% opacity, as the dimmed
-// light bulb, and keeps its name's TextHidden and its closed eye unfaded;
-// the shown body's row paints its icon whole. The History list's rows,
-// which borrow the Browser's painting (browserRows::installDelegate), keep
-// their icons whole.
+// light bulb, and keeps its closed eye unfaded; its name is in the
+// layout's grey (mitcad#4676, GitHub mitcad/Mitcad#1612): TextHiddenDocked
+// in the Docked layout, TextHidden in the Floating one, and TextHidden on
+// the active component's tint and, selected, on the selection's band in
+// either (mitcad#4723); the shown body's row paints its
+// icon whole. The History list's rows, which borrow the Browser's painting
+// (browserRows::installDelegate), keep their icons whole.
 #include "UnitTests.hpp"
 #include "browser/BrowserPanel.hpp"
 #include "browser/BrowserRows.hpp"
@@ -23,6 +26,7 @@
 #include <QColor>
 #include <QIcon>
 #include <QImage>
+#include <QItemSelectionModel>
 #include <QModelIndex>
 #include <QPainter>
 #include <QPalette>
@@ -206,7 +210,101 @@ void panelTests(ChromeStyle style, const char* layout, bool dark) {
         report(layout, dark, "the hidden body's eye is faded", bulbAlpha(hidden));
       }
       CHECK(hidden.text != shown.text);
-      CHECK(hidden.text.rgb() == themeColor(ColorRole::TextHidden, dark).rgb());
+      // The name's grey by the layout (mitcad#4676): the Docked panel's
+      // TextHiddenDocked, further from the shown name's Text; a Floating
+      // card's TextHidden as it was.
+      const ColorRole grey = style == ChromeStyle::Floating ? ColorRole::TextHidden : ColorRole::TextHiddenDocked;
+      if (hidden.text.rgb() != themeColor(grey, dark).rgb()) {
+        report(layout, dark, "the hidden body's name is not in its layout's grey", static_cast<int>(hidden.text.rgb()));
+      }
+      CHECK(shown.text.rgb() == themeColor(ColorRole::Text, dark).rgb());
+      // The hidden body selected (mitcad#4723): on the selection's band its
+      // name in TextHidden in either layout, the grey that keeps 4.5:1 on
+      // the band (TextHiddenDocked would not); unselected again, in its
+      // layout's grey.
+      QItemSelectionModel* selection = tree->selectionModel();
+      CHECK(selection != nullptr);
+      if (selection != nullptr) {
+        selection->select(hiddenRow, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+        const QColor selected = paintedRow(tree, hiddenRow).text;
+        if (selected.rgb() != themeColor(ColorRole::TextHidden, dark).rgb()) {
+          report(layout, dark, "the selected hidden body's name is not in TextHidden",
+                 static_cast<int>(selected.rgb()));
+        }
+        selection->clearSelection();
+        const QColor unselected = paintedRow(tree, hiddenRow).text;
+        if (unselected.rgb() != themeColor(grey, dark).rgb()) {
+          report(layout, dark, "the hidden body's name is not in its layout's grey once unselected",
+                 static_cast<int>(unselected.rgb()));
+        }
+      }
+    }
+  }
+  QApplication::setPalette(before);
+  setChromeStyle(was);
+}
+
+DocumentSnapshot::Occurrence occurrence(const QString& uid, const QString& name, const QString& component,
+                                        bool visible) {
+  DocumentSnapshot::Occurrence made;
+  made.uid = uid;
+  made.name = name;
+  made.path = uid;
+  made.component = component;
+  made.visible = visible;
+  return made;
+}
+
+// A hidden component's header under the active component's tint
+// (mitcad#4676): the root with Bracket (C1) placed twice, Bracket:1 hidden
+// and Bracket:2 shown, Cover (C2) placed once and hidden; Bracket active
+// with the highlight on. In the Docked layout the hidden header on the tint
+// (Bracket:1) keeps TextHidden, the grey that reads on every component
+// colour's tint; the hidden header off it (Cover:1) is in TextHiddenDocked.
+// In the Floating layout both in TextHidden.
+void tintedHeaderTests(ChromeStyle style, const char* layout, bool dark) {
+  const ChromeStyle was = chromeStyle();
+  const QPalette before = QApplication::palette();
+  setChromeStyle(style);
+  QApplication::setPalette(themePalette(dark));
+  {
+    DocumentSnapshot snapshot;
+    DocumentSnapshot::Component root;
+    root.uid = QStringLiteral("C0");
+    root.name = QStringLiteral("Root");
+    DocumentSnapshot::Component bracket;
+    bracket.uid = QStringLiteral("C1");
+    bracket.name = QStringLiteral("Bracket");
+    DocumentSnapshot::Component cover;
+    cover.uid = QStringLiteral("C2");
+    cover.name = QStringLiteral("Cover");
+    snapshot.components << root << bracket << cover;
+    snapshot.occurrences << occurrence(QStringLiteral("O1"), QStringLiteral("Bracket:1"), QStringLiteral("C1"), false)
+                         << occurrence(QStringLiteral("O2"), QStringLiteral("Bracket:2"), QStringLiteral("C1"), true)
+                         << occurrence(QStringLiteral("O3"), QStringLiteral("Cover:1"), QStringLiteral("C2"), false);
+    snapshot.activeComponent = QStringLiteral("C1");
+    BrowserPanel panel;
+    panel.rebuild(snapshot, false);
+    panel.setHighlightActive(true);
+    auto* tree = panel.findChild<QTreeWidget*>();
+    CHECK(tree != nullptr);
+    if (tree != nullptr) {
+      const QModelIndex tintedRow = rowNamed(tree, QStringLiteral("Bracket:1"));
+      const QModelIndex plainRow = rowNamed(tree, QStringLiteral("Cover:1"));
+      CHECK(tintedRow.isValid() && plainRow.isValid());
+      CHECK(panel.activeTint(QStringLiteral("Root/Bracket:1")).isValid());
+      CHECK(!panel.activeTint(QStringLiteral("Root/Cover:1")).isValid());
+      const QColor tinted = paintedRow(tree, tintedRow).text;
+      const QColor plain = paintedRow(tree, plainRow).text;
+      if (tinted.rgb() != themeColor(ColorRole::TextHidden, dark).rgb()) {
+        report(layout, dark, "the hidden header on the active tint is not in TextHidden",
+               static_cast<int>(tinted.rgb()));
+      }
+      const ColorRole grey = style == ChromeStyle::Floating ? ColorRole::TextHidden : ColorRole::TextHiddenDocked;
+      if (plain.rgb() != themeColor(grey, dark).rgb()) {
+        report(layout, dark, "the hidden header off the tint is not in its layout's grey",
+               static_cast<int>(plain.rgb()));
+      }
     }
   }
   QApplication::setPalette(before);
@@ -239,6 +337,8 @@ int browserHiddenIconTests() {
   for (const bool dark : {false, true}) {
     panelTests(ChromeStyle::Docked, "Docked", dark);
     panelTests(ChromeStyle::Floating, "Floating", dark);
+    tintedHeaderTests(ChromeStyle::Docked, "Docked", dark);
+    tintedHeaderTests(ChromeStyle::Floating, "Floating", dark);
   }
   historyListTests(ChromeStyle::Docked, "Docked");
   historyListTests(ChromeStyle::Floating, "Floating");

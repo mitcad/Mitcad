@@ -96,8 +96,9 @@ pub(super) fn bend_numbers<K: Kernel>(
 pub(super) trait DrawingFlatOps<K: Kernel> {
     /// A body's developed blank as the cut sheet takes it: its Flat
     /// Pattern with its own settings (a new item's when it has none), or
-    /// why it cannot be made, in words.
-    fn flat_pattern_of(&self, body: BodyUid) -> Result<Pattern<K::Shape>, String>;
+    /// why it cannot be made, in words. `flipped` (mitcad#4696, a view's
+    /// Flip): seen from the other side of the body's Seen From.
+    fn flat_pattern_of(&self, body: BodyUid, flipped: bool) -> Result<Pattern<K::Shape>, String>;
 
     /// What a view projects of a body it shows: the body's shape, or its
     /// Flat Pattern's developed solid.
@@ -157,7 +158,7 @@ pub(super) trait DrawingFlatOps<K: Kernel> {
 }
 
 impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
-    fn flat_pattern_of(&self, body: BodyUid) -> Result<Pattern<K::Shape>, String> {
+    fn flat_pattern_of(&self, body: BodyUid, flipped: bool) -> Result<Pattern<K::Shape>, String> {
         if self.body_shape(body).is_none() {
             return Err(mitcad_model::notice::FeatureError::new("a body is gone")
                 .with_detail(format!("the body {body} is gone"))
@@ -165,7 +166,7 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
         }
         // In words for a person, the ids for agents (mitcad#1741).
         let outcome = self
-            .developed_flat_pattern(body)
+            .developed_flat_pattern_seen(body, flipped)
             .map_err(|e| e.to_string())?;
         if let Err(failure) = &*outcome {
             return Err(mitcad_model::notice::FeatureError::new(format!(
@@ -184,7 +185,7 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
 
     fn shown_shape(&self, s: &Shown) -> Result<K::Shape, String> {
         if s.flat {
-            let pattern = self.flat_pattern_of(s.body)?;
+            let pattern = self.flat_pattern_of(s.body, s.flipped)?;
             return match &*pattern {
                 Ok(pattern) => Ok(pattern.solid.clone()),
                 Err(failure) => Err(failure.diagnostics.join("; ")),
@@ -204,7 +205,11 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
         // not the folded body): what it is made of, as it is now.
         let mut fp = Fingerprint::new("drawing-flat-pattern-v1");
         fp.str(&s.body.to_string()).u128(version);
-        match self.flat_pattern_of(s.body) {
+        // Each side of a flipped view's blank its own (mitcad#4696).
+        if s.flipped {
+            fp.str("flipped");
+        }
+        match self.flat_pattern_of(s.body, s.flipped) {
             Ok(pattern) => {
                 if let Ok(pattern) = &*pattern {
                     fp.str(&pattern.sheet_version)
@@ -242,7 +247,7 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
     }
 
     fn flat_axes(&self, s: &Shown) -> Result<(Vec3, Vec3), String> {
-        let pattern = self.flat_pattern_of(s.body)?;
+        let pattern = self.flat_pattern_of(s.body, s.flipped)?;
         let Ok(pattern) = &*pattern else {
             return Err("the Flat Pattern cannot be made".to_owned());
         };
@@ -297,7 +302,7 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
         if !s.flat {
             return Ok(Vec::new());
         }
-        let pattern = self.flat_pattern_of(s.body)?;
+        let pattern = self.flat_pattern_of(s.body, s.flipped)?;
         let Ok(pattern) = &*pattern else {
             return Ok(Vec::new());
         };
@@ -361,7 +366,7 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
         // A Lofted Flange's facet lines (mitcad#2512): thin, as edges
         // between faces that meet smoothly.
         if s.flat
-            && let Ok(pattern) = self.flat_pattern_of(s.body)
+            && let Ok(pattern) = self.flat_pattern_of(s.body, s.flipped)
             && let Ok(pattern) = &*pattern
         {
             let frame = &pattern.frame;
@@ -387,7 +392,7 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
         if !s.flat {
             return Ok(Vec::new());
         }
-        let pattern = self.flat_pattern_of(s.body)?;
+        let pattern = self.flat_pattern_of(s.body, s.flipped)?;
         let Ok(pattern) = &*pattern else {
             return Ok(Vec::new());
         };
@@ -445,6 +450,12 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
             .collect();
         let mut bends: Vec<BendId> = lines.iter().map(|l| l.bend).collect();
         bends.dedup();
+        // The side it is seen from (mitcad#4696): the body's Seen From, or
+        // its other side when the view is flipped.
+        let seen_from = self
+            .flat_pattern_of(s.body, s.flipped)
+            .ok()
+            .and_then(|pattern| pattern.as_ref().as_ref().ok().map(|p| p.def.reference_side));
         json!({
             "body": s.body,
             "name": s.name,
@@ -456,6 +467,8 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
             "up": lines.iter().filter(|l| l.up).count(),
             "down": lines.iter().filter(|l| !l.up).count(),
             "bend_notes": notes,
+            "flipped": s.flipped,
+            "seen_from": seen_from,
             "bend_lines": entries,
             // Its Tears' cut lines on the sheet (mitcad#4188), each slit
             // one line from its mouth to its bottom.

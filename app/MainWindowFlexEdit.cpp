@@ -10,11 +10,17 @@
 // to the handles first (MainWindow::cancel, keyPressEvent).
 // featureDoubleClicked: the double-click in the view, for a Flex item and
 // for any other feature's item (mitcad#4143, app/COMMANDS.md "Double-click
-// in the view edits the feature").
+// in the view edits the feature"); editFeatureAtClick keeps the click's
+// place for the edit it opens (mitcad#4637: Fillet's and Chamfer's handles
+// on the edge nearest it).
 #include "MainWindow.hpp"
+
+#include <cmath>
 
 #include <QApplication>
 #include <QJsonArray>
+
+#include <Graphic3d_Camera.hxx>
 
 #include "commands/BuildMountCommand.hpp"
 #include "commands/Commands.hpp"
@@ -156,7 +162,7 @@ bool MainWindow::featureDoubleClicked(const Selection& items, Qt::KeyboardModifi
   m_editClickUid.clear();
   if (flex) {
     qDebug().noquote() << QStringLiteral("Flex: double-click on %1 opens its edit session").arg(uid);
-    editFeature(uid);
+    editFeatureAtClick(uid);
     return true;
   }
   // An item of a mounted component, or of a screw its mount added: Mount
@@ -164,7 +170,7 @@ bool MainWindow::featureDoubleClicked(const Selection& items, Qt::KeyboardModifi
   const QString mount = mountFeatureOfItem(items.front(), model());
   if (!mount.isEmpty() && editorOf(mount) != nullptr) {
     qDebug().noquote() << QStringLiteral("Double-click on a mounted component opens the edit of its mount (%1)").arg(mount);
-    editFeature(mount);
+    editFeatureAtClick(mount);
     return true;
   }
   if (byBody) {
@@ -180,8 +186,61 @@ bool MainWindow::featureDoubleClicked(const Selection& items, Qt::KeyboardModifi
     return false;
   }
   qDebug().noquote() << QStringLiteral("Double-click on an item of %1 opens Edit %2").arg(uid, name);
-  editFeature(uid);
+  editFeatureAtClick(uid);
   return true;
+}
+
+// The double-click that opened an edit (mitcad#4637): where it was, in the
+// view's logical pixels, and the view as it showed the design then (a copy
+// of its camera and its size), so a point is measured from the click as
+// the person saw it, whatever the view does during the edit.
+struct MainWindow::EditClick {
+  QPointF position;
+  occ::handle<Graphic3d_Camera> camera;
+  double width = 0.0;
+  double height = 0.0;
+};
+
+void MainWindow::editFeatureAtClick(const QString& uid) {
+  std::shared_ptr<EditClick> click;
+  const occ::handle<Graphic3d_Camera>& camera = m_viewer->viewCamera();
+  if (!camera.IsNull() && m_viewer->width() > 0 && m_viewer->height() > 0) {
+    click = std::make_shared<EditClick>();
+    click->position = m_viewer->clickPosition();
+    click->camera = new Graphic3d_Camera(camera);
+    click->width = m_viewer->width();
+    click->height = m_viewer->height();
+  }
+  // Read while editFeature starts the session (its first handles), then
+  // for that session only: a later edit or command started any other way
+  // has no click.
+  m_editClick = click;
+  m_editClickSession = nullptr;
+  m_editClickStarting = true;
+  editFeature(uid);
+  m_editClickStarting = false;
+  m_editClickSession = m_session.data();
+  if (m_editClickSession.isNull()) {
+    m_editClick.reset();
+  }
+}
+
+std::optional<double> MainWindow::editClickDistance(const gp_Pnt& point) const {
+  if (!m_editClick) {
+    return std::nullopt;
+  }
+  if (!m_editClickStarting && (m_editClickSession.isNull() || m_editClickSession.data() != m_session.data())) {
+    return std::nullopt;
+  }
+  // As OcctViewer::toWidgetF, with the camera of the click.
+  const gp_Pnt ndc = m_editClick->camera->Project(point);
+  const double x = (ndc.X() + 1.0) * 0.5 * m_editClick->width;
+  const double y = (1.0 - ndc.Y()) * 0.5 * m_editClick->height;
+  const double distance = std::hypot(x - m_editClick->position.x(), y - m_editClick->position.y());
+  if (!std::isfinite(distance)) {
+    return std::nullopt;
+  }
+  return distance;
 }
 
 void MainWindow::updateFlexEdit() {

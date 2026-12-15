@@ -495,6 +495,14 @@ pub use curve_through_points::{
 // Open sketch curves of a split's or a trim's tool lengthened by Extend
 // Splitting Tool (mitcad#4509).
 pub(crate) mod tool_curves;
+// Measured Parameter: a value Measure measures kept in a read-only
+// parameter at its place in the timeline (mitcad#4708).
+pub mod measured_parameter;
+pub use measured_parameter::{MeasuredParameterDef, MeasuredPick, MeasuredValue};
+// Knurl: a knurled band of DIN 82 / ISO 13444 on cylindrical faces
+// (mitcad#4614).
+pub mod knurl;
+pub use knurl::{KnurlDef, KnurlForm};
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -750,6 +758,10 @@ feature_types! {
     PrintRegions(PrintRegionsDef),
     // Curve Through Points (mitcad#4130).
     CurveThroughPoints(CurveThroughPointsDef),
+    // Measured Parameter (mitcad#4708).
+    MeasuredParameter(MeasuredParameterDef),
+    // Knurl (mitcad#4614).
+    Knurl(KnurlDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -846,6 +858,14 @@ impl FeatureDef {
             FeatureDef::Flex(flex) => {
                 out.extend(
                     flex.profile
+                        .iter()
+                        .filter_map(|p| p.link.as_ref().map(|link| (p.sketch, link))),
+                );
+            }
+            // A Cell Grid's Keep-Out Profiles (mitcad#4775).
+            FeatureDef::CellGrid(grid) => {
+                out.extend(
+                    grid.keepouts
                         .iter()
                         .filter_map(|p| p.link.as_ref().map(|link| (p.sketch, link))),
                 );
@@ -1359,6 +1379,11 @@ pub(crate) struct Env<'a, S> {
     /// one whose name did not, which a change of the feature's inputs
     /// made; the same inputs give the same places again.
     pub edge_places: &'a crate::recompute::EdgePlaces,
+    /// The open command previews this feature (mitcad#4588): a saved
+    /// explicit cut scope then finds every component its cut reaches, for
+    /// the Affected components list, where a recompute reads only what the
+    /// scope names (`extrude_scope::CutScope::discover`).
+    pub lists_targets: bool,
 }
 
 // (References only: an evaluation and its preview's extra see the same,
@@ -1652,7 +1677,9 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
     /// A body's print orientation as it was assigned: its print bed face
     /// (mitcad#731) or its direction (mitcad#2910), None without one; a
     /// read, so that a result that used it is evaluated again when it
-    /// changes (print-shaped holes, mitcad#1515).
+    /// changes (print-shaped holes, mitcad#1515). A piece of a Split for
+    /// the print bed without one of its own has its body's as a direction
+    /// (mitcad#2942, [`EvalContext::bed_piece_orientation`]).
     pub(crate) fn print_orientation(
         &mut self,
         body: BodyUid,
@@ -1666,7 +1693,9 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
         if !self.reads.contains(&read) {
             self.reads.push(read);
         }
-        orientation
+        // A piece of a Split for the print bed without one of its own takes
+        // its body's (mitcad#2942).
+        orientation.or_else(|| self.bed_piece_orientation(body))
     }
 
     /// The layer height the design prints with, its print process's

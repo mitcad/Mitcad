@@ -48,7 +48,10 @@
 //!   hidden edges). A pictorial view (at an angle to the axis) draws the
 //!   thread on its cylinder the same way: ISO 6410 has no pictorial
 //!   representation, and this is the simplified one ISO 128 allows there.
-//!   A taper pipe thread's crest and root lines follow its taper.
+//!   A taper pipe thread's crest and root lines follow its taper. A thread
+//!   whose face does not fit it (a bore of 36 tapped M40x3, whose crests
+//!   lie at 36.75) has no lines to replace and is not drawn; the view's
+//!   lines that show the misfit are noted ([`ThreadMiss`], mitcad#4628).
 
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -59,7 +62,7 @@ use mitcad_vec3::vec2::{add as add2, dot as dot2, norm as len2, scale as mul2, s
 use mitcad_vec3::{add, cross, dot, norm, scale, sub, unit_div as unit};
 
 use super::compose::edge_pen;
-use super::sheet::Pen;
+use super::sheet::{LineWidths, Pen};
 use super::{P2, ViewCurve, ViewEdge, ViewEdgeKind, ViewProjection, ViewSpec, ViewSpline};
 
 /// A fillet or chamfer smaller than this many visible pen widths on the
@@ -70,7 +73,13 @@ pub const DETAIL_PENS: f64 = 2.0;
 /// a sharp corner: twice the visible pen's width, ISO 128-20's least
 /// distance between parallel lines.
 pub fn detail_size() -> f64 {
-    DETAIL_PENS * Pen::Thick.width()
+    detail_size_with(&LineWidths::ISO_128)
+}
+
+/// [`detail_size`] with a drawing's Line Widths (mitcad#4683): twice its
+/// wide line.
+pub fn detail_size_with(widths: &LineWidths) -> f64 {
+    DETAIL_PENS * Pen::Thick.width_in(widths)
 }
 
 // --- Curves --------------------------------------------------------------
@@ -374,10 +383,16 @@ struct Neighbour {
 /// simplified (see the module's text), at `scale` sheet millimetres per
 /// view millimetre.
 pub fn simplified(edges: &[ViewEdge], scale: f64) -> Vec<ViewEdge> {
+    simplified_with(edges, scale, &LineWidths::ISO_128)
+}
+
+/// [`simplified`] with a drawing's Line Widths (mitcad#4683): details and
+/// short edges measured by the pens it draws them with.
+pub fn simplified_with(edges: &[ViewEdge], scale: f64, widths: &LineWidths) -> Vec<ViewEdge> {
     if !(scale > 0.0 && scale.is_finite()) || edges.is_empty() {
         return edges.to_vec();
     }
-    let detail = detail_size() / scale;
+    let detail = detail_size_with(widths) / scale;
     let mut work: Vec<Option<ViewEdge>> = edges.iter().cloned().map(Some).collect();
     let mut protected = vec![false; work.len()];
     let ran_on = sharp_corners(&mut work, &mut protected, detail);
@@ -392,7 +407,7 @@ pub fn simplified(edges: &[ViewEdge], scale: f64) -> Vec<ViewEdge> {
         COINCIDENT / scale,
         PATH_COINCIDENT / scale,
     );
-    short_edges(&mut work, &protected, scale, detail);
+    short_edges(&mut work, &protected, scale, detail, widths);
     work.into_iter().flatten().collect()
 }
 
@@ -404,8 +419,14 @@ pub fn simplified(edges: &[ViewEdge], scale: f64) -> Vec<ViewEdge> {
 /// the projection drew in pieces of a few tenths of a millimetre where it
 /// runs from a tube onto the fillet, lost every piece and was drawn with a
 /// gap of over a millimetre in an isometric view at 1:2.
-fn short_edges(work: &mut [Option<ViewEdge>], protected: &[bool], scale: f64, detail: f64) {
-    let width = |e: &ViewEdge| edge_pen(e.visible, e.kind).width() / scale;
+fn short_edges(
+    work: &mut [Option<ViewEdge>],
+    protected: &[bool],
+    scale: f64,
+    detail: f64,
+    widths: &LineWidths,
+) {
+    let width = |e: &ViewEdge| edge_pen(e.visible, e.kind).width_in(widths) / scale;
     let short: Vec<bool> = work
         .iter()
         .enumerate()
@@ -2025,9 +2046,117 @@ pub fn with_threads(
     spec: &ViewSpec,
     threads: &[ThreadInput],
 ) -> ViewProjection {
+    with_threads_noted(projection, spec, threads).0
+}
+
+/// A thread the convention leaves out of a view because the face it is on
+/// does not fit it (mitcad#4628): none of the view's lines lie on its crest
+/// or root, and lines of its body run along its axis over at least half its
+/// length at another diameter, near its crest (within a thread's depth on
+/// the material's side, or between its crest and its root). A thread the
+/// view does not draw for any other reason (hidden where the view shows no
+/// hidden lines, behind a section's plane, along no line at all) is no
+/// miss: nothing shows that its face does not fit it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ThreadMiss {
+    /// Its index among the threads given.
+    pub thread: usize,
+    /// The diameter of the face's lines the view draws (model mm).
+    pub measured: f64,
+    /// The diameter they would lie on to fit: an internal thread's minor
+    /// one (its crests, the bore of a tapped hole), an external one's
+    /// major one.
+    pub expected: f64,
+    /// Those lines, as the view draws them: a detail's circle or a break
+    /// that leaves none of them leaves the miss out of sight too.
+    pub lines: Vec<ViewEdge>,
+}
+
+/// What shows that a thread's face does not fit it: the diameter of the
+/// lines that show it, and those lines.
+struct Misfit {
+    measured: f64,
+    lines: Vec<ViewEdge>,
+}
+
+/// A thread's crest and root radii where it starts: an internal thread's
+/// crest is its minor diameter, an external one's its major one.
+fn crest_and_root(thread: &ThreadInput) -> (f64, f64) {
+    if thread.internal {
+        (thread.minor / 2.0, thread.major / 2.0)
+    } else {
+        (thread.major / 2.0, thread.minor / 2.0)
+    }
+}
+
+/// Whether a radius lies where a face that does not fit a thread would
+/// (mitcad#4628): off its crest and its root by more than `tol`, from a
+/// thread's depth beyond its crest (on the material's side) to its root.
+/// Not for a taper pipe thread, whose diameters change along it.
+fn misfit_radius(thread: &ThreadInput, r: f64, tol: f64) -> bool {
+    let (crest, root) = crest_and_root(thread);
+    let depth = (thread.major - thread.minor) / 2.0;
+    if thread.taper > 0.0 || (r - crest).abs() <= tol || (r - root).abs() <= tol {
+        return false;
+    }
+    if thread.internal {
+        r >= crest - depth && r < root
+    } else {
+        r > root && r <= crest + depth
+    }
+}
+
+/// Of the lines off a thread's radii found along its axis (`off`: each one's
+/// radius, what of the thread's length it runs over and the line), those
+/// that show its face does not fit it: of one radius (within `tol`), the
+/// one nearest the crest that runs over at least half its `length`.
+fn misfit_along(
+    thread: &ThreadInput,
+    mut off: Vec<(f64, [f64; 2], ViewEdge)>,
+    length: f64,
+    tol: f64,
+) -> Option<Misfit> {
+    off.retain(|(r, _, _)| misfit_radius(thread, *r, tol));
+    let (crest, _) = crest_and_root(thread);
+    off.sort_by(|a, b| (a.0 - crest).abs().total_cmp(&(b.0 - crest).abs()));
+    let mut done = vec![false; off.len()];
+    for i in 0..off.len() {
+        if done[i] {
+            continue;
+        }
+        let members: Vec<usize> = (i..off.len())
+            .filter(|&k| !done[k] && (off[k].0 - off[i].0).abs() <= tol)
+            .collect();
+        for &k in &members {
+            done[k] = true;
+        }
+        let covered: f64 = merged(members.iter().map(|&k| off[k].1).collect(), tol)
+            .iter()
+            .map(|s| s[1] - s[0])
+            .sum();
+        if covered >= 0.5 * length {
+            let measured =
+                2.0 * members.iter().map(|&k| off[k].0).sum::<f64>() / members.len() as f64;
+            return Some(Misfit {
+                measured,
+                lines: members.iter().map(|&k| off[k].2.clone()).collect(),
+            });
+        }
+    }
+    None
+}
+
+/// [`with_threads`], with the threads it leaves out because their faces do
+/// not fit them ([`ThreadMiss`], mitcad#4628).
+pub fn with_threads_noted(
+    projection: &ViewProjection,
+    spec: &ViewSpec,
+    threads: &[ThreadInput],
+) -> (ViewProjection, Vec<ThreadMiss>) {
     let mut edges = projection.edges.clone();
     let mut added = Vec::new();
-    for thread in threads {
+    let mut misses = Vec::new();
+    for (index, thread) in threads.iter().enumerate() {
         if !(thread.major > thread.minor && thread.minor > 0.0) {
             continue;
         }
@@ -2037,8 +2166,18 @@ pub fn with_threads(
         let length = norm(sub(thread.end, thread.start));
         let along = dot(axis, spec.toward_eye);
         let s = spec.project(thread.start);
+        let mut missed = |misfit: Option<Misfit>| {
+            if let Some(m) = misfit {
+                misses.push(ThreadMiss {
+                    thread: index,
+                    measured: m.measured,
+                    expected: 2.0 * crest_and_root(thread).0,
+                    lines: m.lines,
+                });
+            }
+        };
         if along.abs() > 1.0 - 1e-6 {
-            end_on(&mut edges, &mut added, s, thread, length);
+            missed(end_on(&mut edges, &mut added, s, thread, length));
             continue;
         }
         let Some(u) = vec2::unit(sub2(spec.project(thread.end), s)) else {
@@ -2055,22 +2194,25 @@ pub fn with_threads(
             axis,
             toward_eye: spec.toward_eye,
         };
-        across(
+        missed(across(
             &mut edges,
             &mut added,
             &frame,
             thread,
             spec,
             projection.polygonal,
-        );
+        ));
     }
     edges.extend(added);
-    ViewProjection {
-        edges,
-        cuts: projection.cuts.clone(),
-        cut_sources: projection.cut_sources.clone(),
-        polygonal: projection.polygonal,
-    }
+    (
+        ViewProjection {
+            edges,
+            cuts: projection.cuts.clone(),
+            cut_sources: projection.cut_sources.clone(),
+            polygonal: projection.polygonal,
+        },
+        misses,
+    )
 }
 
 /// A thread's axis in a view that does not look along it: from `s` along
@@ -2114,6 +2256,32 @@ impl Axial {
 
     fn pictorial(&self) -> bool {
         self.along > 1e-4
+    }
+
+    /// Of a curve's view points, when they run straight along the axis on
+    /// one side of it (within `tol` of one distance across, one way along
+    /// it over more than `tol`): its first and its last (mitcad#4628: a
+    /// bore's or a shaft's outline the kernel gives as a polyline or a
+    /// spline, no helix).
+    fn straight_along(&self, points: &[P2], tol: f64) -> Option<(P2, P2)> {
+        let (&first, &last) = (points.first()?, points.last()?);
+        let local: Vec<[f64; 2]> = points.iter().map(|p| self.local(*p)).collect();
+        let (lo, hi) = local
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| {
+                (lo.min(q[1]), hi.max(q[1]))
+            });
+        let along: Vec<f64> = local.iter().map(|q| q[0]).collect();
+        let reach = (along[along.len() - 1] - along[0]).abs();
+        let lengthwise =
+            vec2::unit(sub2(last, first)).is_some_and(|d| dot2(d, self.u).abs() > 0.99);
+        (points.len() >= 2
+            && lo * hi > 0.0
+            && hi - lo <= tol
+            && lengthwise
+            && reach > tol * self.per_length
+            && one_way(&along, tol * self.per_length))
+        .then_some((first, last))
     }
 
     /// Of a curve's view points, in a view across the axis: when they all
@@ -2294,6 +2462,12 @@ struct Round {
 /// simplified representation as ISO 128 allows for pictorial views): the
 /// crests' outlines wide, the roots' narrow, and where no face ends it,
 /// the thread's end as the half of its crest circle the eye sees, wide.
+///
+/// A straight curve along the axis off the crest's and the root's radii
+/// (a bore's or a shaft's outline the kernel gives as a polyline or a
+/// spline) stays, as a line there does: it is no helix (mitcad#4628).
+/// When nothing of the thread is drawn, the lines along its axis off its
+/// radii tell whether its face does not fit it ([`misfit_along`]).
 fn across(
     edges: &mut Vec<ViewEdge>,
     added: &mut Vec<ViewEdge>,
@@ -2301,7 +2475,7 @@ fn across(
     thread: &ThreadInput,
     spec: &ViewSpec,
     polygonal: bool,
-) {
+) -> Option<Misfit> {
     let length = f.length;
     let depth = (thread.major - thread.minor) / 2.0;
     let tol = 0.1 * depth + 1e-6;
@@ -2342,6 +2516,22 @@ fn across(
     let mut ended = [false; 2];
     // Radii of what is left out, by where along the axis: the taper's way.
     let mut radii: Vec<(f64, f64)> = Vec::new();
+    // The body's lines along the axis off the crest's and the root's
+    // radii: each one's radius, what of the thread it runs over, and the
+    // line (mitcad#4628).
+    let mut off: Vec<(f64, [f64; 2], ViewEdge)> = Vec::new();
+    let mut off_radius = |a: [f64; 2], b: [f64; 2], edge: &ViewEdge| {
+        let (ta, tb) = (f.t_of(a), f.t_of(b));
+        let (lo, hi) = (ta.min(tb).max(0.0), ta.max(tb).min(length));
+        if a[1] * b[1] > 0.0
+            && (a[1].abs() - b[1].abs()).abs() <= tol
+            && !on_radius(a[1])
+            && !on_radius(b[1])
+            && hi - lo > tol
+        {
+            off.push(((a[1].abs() + b[1].abs()) / 2.0, [lo, hi], edge.clone()));
+        }
+    };
     let all = std::mem::take(edges);
     let mut fates: Vec<Fate> = Vec::with_capacity(all.len());
     for edge in &all {
@@ -2359,10 +2549,16 @@ fn across(
         // A line, or a curve straight and square to the axis (a face's
         // edge square to it seen edge on, such as a hole's mouth, which
         // the kernel may give as a polyline or a spline, mitcad#4240):
-        // its ends, and whether it is known to be square to the axis.
+        // its ends, and whether it is known to be square to the axis. A
+        // curve straight along the axis (a bore's or a shaft's outline as a
+        // polyline or a spline) is taken as a line there is (mitcad#4628):
+        // no helix runs so.
         let segment = match &edge.curve {
             ViewCurve::Line(a, b) => Some((*a, *b, false)),
-            _ => f.square_ends(&points, tol).map(|(a, b)| (a, b, true)),
+            _ => f
+                .square_ends(&points, tol)
+                .map(|(a, b)| (a, b, true))
+                .or_else(|| f.straight_along(&points, tol).map(|(a, b)| (a, b, false))),
         };
         let fate = match segment {
             Some((a, b, square_curve)) => {
@@ -2386,6 +2582,9 @@ fn across(
                 } else {
                     let inside = f.inside(la, half, tol) && f.inside(lb, half, tol);
                     let lengthwise = direction.is_some_and(|d| dot2(d, f.u).abs() > 0.99);
+                    if lengthwise {
+                        off_radius(la, lb, edge);
+                    }
                     // Both ends on a crest's or a root's radius, on one
                     // side of the axis: on the thread's surface.
                     let on_surface = la[1] * lb[1] > 0.0 && on_radius(la[1]) && on_radius(lb[1]);
@@ -2497,7 +2696,8 @@ fn across(
     let visible = merged(std::mem::take(&mut spans[1]), reach);
     let hidden = without(&merged(std::mem::take(&mut spans[0]), reach), &visible);
     if visible.is_empty() && hidden.is_empty() {
-        return;
+        // Nothing of the thread drawn: whether its face does not fit it.
+        return misfit_along(thread, off, length, tol);
     }
     // A taper pipe thread starts at its narrow end when external, at its
     // wide end when internal: which end that is, from what was left out
@@ -2612,6 +2812,7 @@ fn across(
             source: thread.pen_source(ViewEdgeKind::Sharp),
         });
     }
+    None
 }
 
 /// The span along the axis of what of a line (in the thread's own
@@ -2818,14 +3019,15 @@ fn joined_pieces(all: &[ViewEdge], fates: &mut [Fate], on_radius: impl Fn(P2) ->
 
 /// A thread in a view along its axis, about `center`: the diameters where
 /// it starts (a taper pipe thread's change over its `length` widens what
-/// is left out).
+/// is left out). When nothing of it is drawn, the circles of its body about
+/// its axis tell whether its face does not fit it ([`misfit_end_on`]).
 fn end_on(
     edges: &mut Vec<ViewEdge>,
     added: &mut Vec<ViewEdge>,
     center: P2,
     thread: &ThreadInput,
     length: f64,
-) {
+) -> Option<Misfit> {
     let outer = thread.major / 2.0;
     let inner = thread.minor / 2.0;
     let depth = outer - inner;
@@ -2880,7 +3082,9 @@ fn end_on(
         }
     }
     *edges = kept;
-    let Some(seen) = seen else { return };
+    let Some(seen) = seen else {
+        return misfit_end_on(edges, center, thread, tol, from..=to);
+    };
     // Each circle as what it stands for is seen: behind a nut's face the
     // crests are hidden while its bore shows the bolt's end.
     let crest_seen = near[0].unwrap_or(seen);
@@ -2909,6 +3113,45 @@ fn end_on(
         },
         source: thread.pen_source(ViewEdgeKind::ThreadRoot),
     });
+    None
+}
+
+/// Of a view along a thread's axis that draws nothing of it, what shows
+/// that its face does not fit it (mitcad#4628): its body's circles about
+/// the axis (within `tol` of `center`) of one radius off the thread's radii
+/// that [`end_on`] takes for none of its lines (outside `drawn`), going
+/// half the way round or more together; of those, the radius nearest the
+/// crest.
+fn misfit_end_on(
+    edges: &[ViewEdge],
+    center: P2,
+    thread: &ThreadInput,
+    tol: f64,
+    drawn: std::ops::RangeInclusive<f64>,
+) -> Option<Misfit> {
+    let (crest, _) = crest_and_root(thread);
+    let mut found: Vec<(f64, f64, &ViewEdge)> = edges
+        .iter()
+        .filter(|e| thread.owns(e))
+        .filter_map(|e| {
+            let (c, r, angle) = circle_of(&e.curve, tol)?;
+            (vec2::distance(c, center) <= tol
+                && !drawn.contains(&r)
+                && misfit_radius(thread, r, tol))
+            .then_some((r, angle, e))
+        })
+        .collect();
+    found.sort_by(|a, b| (a.0 - crest).abs().total_cmp(&(b.0 - crest).abs()));
+    let first = found.first()?.0;
+    let group: Vec<&(f64, f64, &ViewEdge)> = found
+        .iter()
+        .filter(|(r, _, _)| (r - first).abs() <= tol)
+        .collect();
+    let angle: f64 = group.iter().map(|(_, a, _)| a).sum();
+    (angle >= PI - 1e-9).then(|| Misfit {
+        measured: 2.0 * group.iter().map(|(r, _, _)| r).sum::<f64>() / group.len() as f64,
+        lines: group.iter().map(|(_, _, e)| (*e).clone()).collect(),
+    })
 }
 
 #[cfg(test)]

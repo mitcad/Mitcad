@@ -9,5 +9,9 @@
   {"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": {"origin": [0, 0, 5], "normal": [0, 0, 1], "x_axis": [1, 0, 0]},
     "mount": {"name": "grid", "kind": "grid", "pitch": [42, 42], "cells": [2, 1]}}},
   {"cmd": "activate_component", "component": "Root"},
-  {"expect": {"bodies": 2}}
+  {"comment": "mitcad#2865: plate.mitcad (component-options-card-plate.json, made beside it; run in its folder, so that the link is plate.mitcad) linked: a design without options, whose Browser row has no gear. 100 mm3 at x 200."},
+  {"cmd": "insert_component", "path": "plate.mitcad"},
+  {"expect": {"bodies": 3}},
+  {"expect": {"query": {"query": "components"}, "result": {
+    "components": [{"uid": "C0"}, {"name": "Baseplate"}, {"name": "plate", "link": "plate.mitcad"}]}}}
 ]

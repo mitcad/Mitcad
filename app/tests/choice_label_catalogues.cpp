@@ -138,9 +138,16 @@ int choiceLabelCatalogueTests() {
       }
     }
     if (missing > 0) {
-      std::fprintf(stderr, "choice_label_catalogues: %s: %d of %d texts the panels look up in Choice untranslated\n",
-                   code.toUtf8().constData(), missing, static_cast<int>(texts.size()));
-      ++failures;
+      // An integration line's check (MITCAD_UNTRANSLATED_ALLOWED=1, set by the
+      // check for simulation and features) carries untranslated texts until its
+      // merge into dev, where they are translated: there they are notes.
+      const bool allowed = qEnvironmentVariable("MITCAD_UNTRANSLATED_ALLOWED") == QLatin1String("1");
+      std::fprintf(stderr, "choice_label_catalogues: %s: %d of %d texts the panels look up in Choice untranslated%s\n",
+                   code.toUtf8().constData(), missing, static_cast<int>(texts.size()),
+                   allowed ? " (allowed on an integration line)" : "");
+      if (!allowed) {
+        ++failures;
+      }
     }
   }
 

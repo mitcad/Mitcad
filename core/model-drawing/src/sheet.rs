@@ -12,6 +12,41 @@ use super::template::ImageKind;
 use mitcad_model::appearance::ImageData;
 use mitcad_model::drawing::annotate_def::AnnotationColor;
 
+/// The widths of a drawing's three line classes, mm (mitcad#4683, Drawing
+/// settings' Line Widths): narrow, wide and extra wide. The hatching's and
+/// the frame's widths are not among them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LineWidths {
+    pub thin: f64,
+    pub thick: f64,
+    pub extra_thick: f64,
+}
+
+impl LineWidths {
+    /// ISO 128's 0.35 series: 0.18, 0.35 and 0.7 mm, every drawing's
+    /// until it chooses others.
+    pub const ISO_128: Self = Self::of(mitcad_model::drawing::def::ISO_128_LINE_WIDTHS);
+
+    const fn of(widths: [f64; 3]) -> Self {
+        Self {
+            thin: widths[0],
+            thick: widths[1],
+            extra_thick: widths[2],
+        }
+    }
+
+    /// A drawing's Line Widths as its Drawing settings give them.
+    pub fn of_drawing(defaults: &mitcad_model::drawing::def::DrawingDefaults) -> Self {
+        Self::of(defaults.line_widths())
+    }
+}
+
+impl Default for LineWidths {
+    fn default() -> Self {
+        Self::ISO_128
+    }
+}
+
 /// The kinds of line (ISO 128-2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pen {
@@ -67,21 +102,31 @@ impl Pen {
         Self::PhantomExtraThick,
     ];
 
-    /// The line width, mm: ISO 128's 0.35 series (mitcad#1112), wide
+    /// The line width, mm, by ISO 128's 0.35 series (mitcad#1112), wide
     /// lines twice as wide as narrow ones and extra wide ones twice as wide
     /// as wide ones (narrow, wide, extra wide at 1:2:4; the extra wide line
-    /// mitcad#1402). The one table of widths: the PDF and SVG writers take
-    /// them from here and the application's sheet from the drawing query
-    /// (`pens`).
+    /// mitcad#1402): [`Pen::width_in`] with [`LineWidths::ISO_128`], what
+    /// a drawing without Line Widths of its own draws.
     pub fn width(self) -> f64 {
+        self.width_in(&LineWidths::ISO_128)
+    }
+
+    /// The line width, mm, with a drawing's Line Widths (mitcad#4683):
+    /// every pen of a width class takes its width (narrow: Thin, Hidden,
+    /// Chain, Phantom; wide and extra wide with their dashed, long dash
+    /// dotted and long dash double dotted forms), while the hatching's and
+    /// the frame's stay. The one table of widths: the PDF, SVG and DXF
+    /// writers take them from here with the sheet's [`Sheet::widths`], and
+    /// the application's sheet from the drawing query (`pens`).
+    pub fn width_in(self, widths: &LineWidths) -> f64 {
         match self {
-            Self::Thick | Self::DashedThick | Self::ChainThick | Self::PhantomThick => 0.35,
+            Self::Thick | Self::DashedThick | Self::ChainThick | Self::PhantomThick => widths.thick,
             Self::ExtraThick
             | Self::DashedExtraThick
             | Self::ChainExtraThick
-            | Self::PhantomExtraThick => 0.7,
+            | Self::PhantomExtraThick => widths.extra_thick,
             // ISO 128 draws hidden outlines with the narrow line.
-            Self::Thin | Self::Chain | Self::Hidden | Self::Phantom => 0.18,
+            Self::Thin | Self::Chain | Self::Hidden | Self::Phantom => widths.thin,
             Self::Hatch => 0.13,
             Self::Frame => 0.5,
         }
@@ -275,6 +320,9 @@ pub struct Sheet {
     pub height: f64,
     pub title: String,
     pub groups: Vec<Group>,
+    /// Its drawing's Line Widths (mitcad#4683): the widths its pens are
+    /// written with ([`Pen::width_in`]).
+    pub widths: LineWidths,
 }
 
 impl Sheet {

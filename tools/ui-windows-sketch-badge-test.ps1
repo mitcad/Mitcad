@@ -12,7 +12,8 @@
 #      open): editing Sketch31 (its row, double-click) puts its badge and
 #      the pointer's place above it clear of every floating card, right of
 #      the Browser card, which reaches down past the badge's row; with the
-#      pointer in the view too.
+#      pointer in the view too. Both rows share a width and left edge
+#      (mitcad#4493, mitcad#4543).
 #   2. English plurals: the badge says "Sketch31: <n> degrees of freedom",
 #      never "degree(s)".
 #   3. The edit rolls the timeline back to Sketch31: the labels are rolled
@@ -130,6 +131,10 @@ function Expect-Clear([string]$Description) {
       $hit = (Covering $b[0] $b[1] $b[2] $b[3]) + (Covering $b[4] $b[5] $b[6] $b[7])
       if ($hit -eq '') {
         Write-Host "ok   ${Description}: the badge at $($b[0]),$($b[1]) $($b[2])x$($b[3]), the pointer's place at $($b[4]),$($b[5]) $($b[6])x$($b[7]), under no card"
+        if ($b[0] -ne $b[4] -or $b[2] -ne $b[6]) {
+          Ui-Fail "${Description}: the badge (x $($b[0]), width $($b[2])) and pointer's place (x $($b[4]), width $($b[6])) do not align"
+        }
+        Write-Host "ok   both rows $($b[2]) px wide from x $($b[0])"
         return $b
       }
     }

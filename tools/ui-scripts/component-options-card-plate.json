@@ -1,0 +1,7 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design without options for the component options card UI test (mitcad#2865, tools/ui-component-options-card-test.sh): one plate of 10 x 10 x 1 mm (100 mm3) at x 200, out of the baseplate's way, with no parameters and no configurations. Linked into the test's design, its Browser row has no gear."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [200, 0], "length": 10, "width": 10, "height": 1,
+    "operation": "new_body"}},
+  {"expect": {"bodies": 1}}
+]

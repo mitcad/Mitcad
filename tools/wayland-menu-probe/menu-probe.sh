@@ -154,3 +154,6 @@ echo "--- the shell's own lines about the client"
 grep -i "error\|popup\|protocol\|WL:\|remote\|screen ?cast\|pipewire" "$out/shell.log" | grep -v "^$" | head -20 | cut -c1-230
 echo "--- pipewire / wireplumber errors"
 grep -i "error\|fail" "$out/pipewire.log" "$out/wireplumber.log" | head -8 | cut -c1-200
+# A diagnosis tool: the last grep finding nothing (no PipeWire errors) is no
+# failure of the run (mitcad#4229: both runs ended with 1 under pipefail).
+exit 0

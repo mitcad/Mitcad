@@ -37,6 +37,10 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
         pasted_from_elsewhere: Default::default(),
+        cleaned_bodies: Default::default(),
+        cleaned_bases: Default::default(),
+        cleaning: false,
+        finishing: false,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
@@ -278,6 +282,36 @@ fn pattern_provenance_marks_only_omitted_dressup_inputs() {
             json!({"origin": [0.0, 0.0, 0.0], "direction": [1.0, 0.0, 0.0]})
         );
         assert_eq!(direction["distance"].as_f64(), Some(distance), "{vector:?}");
+    }
+    // A symmetric direction (mitcad#4975): the file puts an even count's
+    // extra copy ahead of the original, MitCad's symmetric direction behind
+    // it, so the direction is turned round (its distance negated), and back
+    // where the stored vector already turns it.
+    for (vector, symmetric, distance) in [
+        ([1.0, 0.0, 0.0], true, -10.0),
+        ([-1.0, 0.0, 0.0], true, 10.0),
+        ([1.0, 0.0, 0.0], false, 10.0),
+    ] {
+        let item = serde_json::from_value(
+            json!({"index": 4, "objectType": "RectangularPatternFeature",
+            "detail": {"inputEntities": [plain.clone()],
+                       "directionOneEntity": {"kind": "construction_axis", "origin": "X"},
+                       "directionOne": vector,
+                       "isSymmetricInDirectionOne": symmetric,
+                       "quantityOne": {"kind": "parameter", "value": 4.0, "unit": ""},
+                       "distanceOne": {"kind": "parameter", "value": 1.0, "unit": "cm"}}}),
+        )
+        .unwrap();
+        let candidates = importer
+            .translate_op("RectangularPatternFeature", &item)
+            .unwrap();
+        let direction = &candidates[0].defs[0]["direction1"];
+        assert_eq!(direction["symmetric"], symmetric, "{vector:?}");
+        assert_eq!(
+            direction["distance"].as_f64(),
+            Some(distance),
+            "{vector:?} {symmetric}"
+        );
     }
     // A tapped hole's pattern copies its thread with it (mitcad#719).
     let item = serde_json::from_value(json!({"index": 6, "objectType": "CircularPatternFeature",
@@ -1366,6 +1400,10 @@ fn a_pattern_of_a_pattern_also_tries_the_inner_patterns_features_once() {
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
         pasted_from_elsewhere: Default::default(),
+        cleaned_bodies: Default::default(),
+        cleaned_bases: Default::default(),
+        cleaning: false,
+        finishing: false,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
@@ -1566,6 +1604,10 @@ fn a_mirror_of_an_extrusion_up_to_an_object_also_tries_it_mirrored_as_it_is() {
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
         pasted_from_elsewhere: Default::default(),
+        cleaned_bodies: Default::default(),
+        cleaned_bases: Default::default(),
+        cleaning: false,
+        finishing: false,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,
@@ -1889,6 +1931,10 @@ fn a_mirror_of_an_extrusion_that_changed_nothing_mirrors_the_tool_that_holds_it(
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
         pasted_from_elsewhere: Default::default(),
+        cleaned_bodies: Default::default(),
+        cleaned_bases: Default::default(),
+        cleaning: false,
+        finishing: false,
         unchanged,
         defined: Default::default(),
         at_final: false,
@@ -2142,6 +2188,10 @@ fn an_ipt_mirror_of_a_fillet_tries_its_edges_by_name_first() {
         translating: None,
         cut_sources: std::cell::OnceCell::new(),
         pasted_from_elsewhere: Default::default(),
+        cleaned_bodies: Default::default(),
+        cleaned_bases: Default::default(),
+        cleaning: false,
+        finishing: false,
         unchanged: Default::default(),
         defined: Default::default(),
         at_final: false,

@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# Ctrl+W with Ctrl+Tab removed from Next Design (mitcad#4641): the wrapper
+# opens "Overflow test design D01" with Next Design's key changed to Alt+Q in
+# the settings; this opens D02 and D03 in tabs of the same window. Ctrl+Tab
+# does nothing, and Ctrl+W closes the shown design (D03), then D02.
+# Run by tools/ui-design-switch-cases-test.sh.
+expect-ever 'View area' 30
+window-resize 1280 800
+wait-idle
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D02.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d02
+mark
+open-file '${MITCAD_TEST_WORK}/Overflow test design D03.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle
+capture-document-window d03
+expect-document-frame-tabs 3
+expect-document-frame-list-button shown
+
+# Ctrl+Tab without its command: nothing.
+mark
+key ctrl+Tab
+wait-idle
+expect-no-log '^Design switch '
+expect-no-log '^Document tab stepped '
+expect-document-tab-selected d03
+
+# Ctrl+W closes the shown design, and again the next one shown.
+mark
+key ctrl+w
+expect-document-window-gone d03
+expect-document-windows 2
+wait-idle
+expect-document-tab-selected d02
+key ctrl+w
+expect-document-window-gone d02
+expect-document-windows 1
+wait-idle
+expect-never 'TestDriver: FAIL'

@@ -5,6 +5,9 @@
 # Parameter labels follow menu-driven camera changes and pixel-scroll events
 # without giving the distance field's keyboard focus to the viewport (#1179).
 # Synthetic scroll coverage is separate from physical-trackpad acceptance.
+# A second rectangle lies under the height's label: in the Qt run, a new
+# Extrude's Profiles button hides the labels and a click there picks that
+# profile (mitcad#4699).
 # Usage: bash tools/ui-macos-dimension-names-test.sh <app> <cli> <out> qt|native
 set -u
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -26,6 +29,7 @@ cat > "$MITCAD_TEST_WORK/setup.json" <<'JSON'
   {"cmd":"sketch.set_dimension_text","sketch":"F1","dimension":"k5","text":[20,-10]},
   {"cmd":"sketch.set_dimension_text","sketch":"F1","dimension":"k6","text":[50,12]},
   {"cmd":"sketch.add_dimension","sketch":"F1","dimension":{"type":"length","line":"c4"},"driven":true,"text":[-10,12]},
+  {"cmd":"sketch.add_rectangle","sketch":"F1","corner":[44,0],"width":24,"height":25},
   {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F1","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"distance","distance":10},"operation":"new_body"}},
   {"cmd":"set_feature_visible","uid":"F1","visible":true}
 ]

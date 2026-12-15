@@ -88,9 +88,24 @@ bool projectFaceOnCreate() {
   return qgetenv("MITCAD_SKETCH_PROJECT_FACE").trimmed() != "0";
 }
 
-void saveProjectFaceOnCreate(bool on) { QSettings().setValue(QLatin1String(kProjectFaceSetting), on); }
+// Saved or reset here, by Preferences or by Project's panel (mitcad#4700):
+// the other one shows it (SketchPreferenceNotifier::projectFaceChanged).
+void saveProjectFaceOnCreate(bool on) {
+  const bool before = projectFaceOnCreate();
+  QSettings().setValue(QLatin1String(kProjectFaceSetting), on);
+  if (on != before) {
+    emit SketchPreferenceNotifier::instance().projectFaceChanged(on);
+  }
+}
 
-void resetProjectFaceOnCreate() { QSettings().remove(QLatin1String(kProjectFaceSetting)); }
+void resetProjectFaceOnCreate() {
+  const bool before = projectFaceOnCreate();
+  QSettings().remove(QLatin1String(kProjectFaceSetting));
+  const bool after = projectFaceOnCreate();
+  if (after != before) {
+    emit SketchPreferenceNotifier::instance().projectFaceChanged(after);
+  }
+}
 
 // Hide a sketch when a feature uses it (mitcad#2393, mitcad#3414; the
 // setting itself in UsedSketchHiding.cpp).
@@ -297,6 +312,27 @@ void setSessionShowPoints(bool on) { sessionPoints() = on; }
 
 } // namespace mitcad::sketch
 
+// Show center points (mitcad#4705).
+namespace mitcad::sketch {
+
+namespace {
+
+const char* const kShowCenterPointsSetting = "sketch/showCenterPoints";
+
+} // namespace
+
+bool showCenterPoints() { return QSettings().value(QLatin1String(kShowCenterPointsSetting), true).toBool(); }
+
+void saveShowCenterPoints(bool on) {
+  const bool before = showCenterPoints();
+  QSettings().setValue(QLatin1String(kShowCenterPointsSetting), on);
+  if (on != before) {
+    emit SketchPreferenceNotifier::instance().centerPointsChanged(on);
+  }
+}
+
+} // namespace mitcad::sketch
+
 // Show Autoselect after sketching (mitcad#3797).
 namespace mitcad::sketch {
 
@@ -329,19 +365,16 @@ bool linkProjectionsByDefault() { return QSettings().value(QLatin1String(kLinkPr
 
 void saveLinkProjectionsByDefault(bool on) { QSettings().setValue(QLatin1String(kLinkProjectedSetting), on); }
 
-// Show axes for the session (mitcad#4352).
+// Show axes (mitcad#4352), saved since mitcad#4630.
 namespace {
 
-bool& sessionAxes() {
-  static bool axes = true;
-  return axes;
-}
+const char* const kShowAxesSetting = "sketch/showAxes";
 
 } // namespace
 
-bool sessionShowAxes() { return sessionAxes(); }
+bool showSketchAxes() { return QSettings().value(QLatin1String(kShowAxesSetting), true).toBool(); }
 
-void setSessionShowAxes(bool on) { sessionAxes() = on; }
+void saveShowSketchAxes(bool on) { QSettings().setValue(QLatin1String(kShowAxesSetting), on); }
 
 } // namespace mitcad::sketch
 
@@ -353,6 +386,83 @@ void saveKeepSelectionAfterConstraint(bool on) {
   if (storeKeepSelectionAfterConstraint(on)) {
     emit SketchPreferenceNotifier::instance().keepSelectionChanged(on);
   }
+}
+
+} // namespace mitcad::sketch
+
+// Project's Geometry Type (mitcad#4700, GitHub mitcad/Mitcad#1618).
+namespace mitcad::sketch {
+
+namespace {
+
+const char* const kProjectGeometryTypeSetting = "sketch/projectGeometryType";
+
+} // namespace
+
+bool projectAsConstruction() {
+  return QSettings().value(QLatin1String(kProjectGeometryTypeSetting)).toString() == QStringLiteral("construction");
+}
+
+void saveProjectAsConstruction(bool on) {
+  QSettings().setValue(QLatin1String(kProjectGeometryTypeSetting),
+                       on ? QStringLiteral("construction") : QStringLiteral("normal"));
+}
+
+// Pause alignment hints with (mitcad#4771).
+namespace {
+
+const char* const kHintPauseKeySetting = "sketch/alignmentHintsPauseKey";
+
+} // namespace
+
+QString hintPauseKeyId(HintPauseKey choice) {
+  switch (choice) {
+  case HintPauseKey::Alt:
+    return QStringLiteral("alt");
+  case HintPauseKey::Shift:
+    return QStringLiteral("shift");
+  case HintPauseKey::AltOrShift:
+    break;
+  }
+  return QStringLiteral("alt-or-shift");
+}
+
+HintPauseKey hintPauseKeyOf(const QString& id) {
+  if (id == QStringLiteral("alt")) {
+    return HintPauseKey::Alt;
+  }
+  if (id == QStringLiteral("shift")) {
+    return HintPauseKey::Shift;
+  }
+  return HintPauseKey::AltOrShift;
+}
+
+HintPauseKey hintPauseKey() {
+  return hintPauseKeyOf(QSettings().value(QLatin1String(kHintPauseKeySetting)).toString());
+}
+
+void saveHintPauseKey(HintPauseKey choice) {
+  QSettings().setValue(QLatin1String(kHintPauseKeySetting), hintPauseKeyId(choice));
+}
+
+Qt::KeyboardModifiers hintPauseKeys(HintPauseKey choice) {
+  switch (choice) {
+  case HintPauseKey::Alt:
+    return Qt::AltModifier;
+  case HintPauseKey::Shift:
+    return Qt::ShiftModifier;
+  case HintPauseKey::AltOrShift:
+    break;
+  }
+  return Qt::AltModifier | Qt::ShiftModifier;
+}
+
+bool pausesAlignmentHints(Qt::KeyboardModifiers modifiers) {
+  // Without either key nothing is read: the hover's moves stay cheap.
+  if ((modifiers & (Qt::AltModifier | Qt::ShiftModifier)) == Qt::NoModifier) {
+    return false;
+  }
+  return (modifiers & hintPauseKeys(hintPauseKey())) != Qt::NoModifier;
 }
 
 } // namespace mitcad::sketch

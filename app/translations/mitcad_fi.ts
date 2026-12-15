@@ -995,6 +995,30 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Pituus</translation>
     </message>
     <message>
+        <source>Total length</source>
+        <translation>Kokonaispituus</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Pinta-ala</translation>
+    </message>
+    <message>
+        <source>Total area</source>
+        <translation>Kokonaispinta-ala</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Tilavuus</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Halkaisija</translation>
+    </message>
+    <message>
+        <source>Minimum distance</source>
+        <translation>Pienin etäisyys</translation>
+    </message>
+    <message>
         <source>Low</source>
         <translation>Matala</translation>
     </message>
@@ -1515,6 +1539,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>PP-kennolevy 5 mm</translation>
     </message>
     <message>
+        <source>As Edge Cells</source>
+        <translation>Reunasolujen mukaan</translation>
+    </message>
+    <message>
         <source>Metric</source>
         <translation>Metrinen</translation>
     </message>
@@ -1537,6 +1565,26 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Tangent to Face</source>
         <translation>Tangentti tahkoon</translation>
+    </message>
+    <message>
+        <source>Straight (RAA)</source>
+        <translation>Suora (RAA)</translation>
+    </message>
+    <message>
+        <source>Diagonal Left (RBL)</source>
+        <translation>Vino vasen (RBL)</translation>
+    </message>
+    <message>
+        <source>Diagonal Right (RBR)</source>
+        <translation>Vino oikea (RBR)</translation>
+    </message>
+    <message>
+        <source>Crossed, Raised Points (RGE)</source>
+        <translation>Ristikkäinen, koholla olevat pisteet (RGE)</translation>
+    </message>
+    <message>
+        <source>Crossed, Sunken Points (RGV)</source>
+        <translation>Ristikkäinen, painuneet pisteet (RGV)</translation>
     </message>
     <message>
         <source>New Body</source>
@@ -1955,6 +2003,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Irrallinen: tämä pituus</translation>
     </message>
     <message>
+        <source>Turns freely</source>
+        <translation>Pyörii vapaasti</translation>
+    </message>
+    <message>
         <source>End A</source>
         <translation>Pää A</translation>
     </message>
@@ -2331,6 +2383,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Kulma</translation>
     </message>
     <message>
+        <source>Placement Sketch</source>
+        <translation>Sijoitusluonnos</translation>
+    </message>
+    <message>
         <source>From Two Edges</source>
         <translation>Kahdesta reunasta</translation>
     </message>
@@ -2635,6 +2691,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Koordinaatistosta koordinaatistoon</translation>
     </message>
     <message>
+        <source>Component Origin</source>
+        <translation>Komponentin origo</translation>
+    </message>
+    <message>
+        <source>Point</source>
+        <translation>Piste</translation>
+    </message>
+    <message>
         <source>Free Move</source>
         <translation>Vapaa siirto</translation>
     </message>
@@ -2669,6 +2733,30 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Adjust</source>
         <translation>Sovita</translation>
+    </message>
+    <message>
+        <source>Sketch YZ Plane</source>
+        <translation>Luonnoksen YZ-taso</translation>
+    </message>
+    <message>
+        <source>Sketch ZX Plane</source>
+        <translation>Luonnoksen ZX-taso</translation>
+    </message>
+    <message>
+        <source>Sketch XY Plane</source>
+        <translation>Luonnoksen XY-taso</translation>
+    </message>
+    <message>
+        <source>Sketch X Axis</source>
+        <translation>Luonnoksen X-akseli</translation>
+    </message>
+    <message>
+        <source>Sketch Y Axis</source>
+        <translation>Luonnoksen Y-akseli</translation>
+    </message>
+    <message>
+        <source>Sketch Z Axis</source>
+        <translation>Luonnoksen Z-akseli</translation>
     </message>
     <message>
         <source>Extent</source>
@@ -3975,6 +4063,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Erilliset palat</translation>
     </message>
     <message>
+        <source>Fixed Plane</source>
+        <translation>Kiinteä taso</translation>
+    </message>
+    <message>
+        <source>Parting Line</source>
+        <translation>Jakolinja</translation>
+    </message>
+    <message>
         <source>Grid</source>
         <translation>Ruudukko</translation>
     </message>
@@ -5051,6 +5147,13 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     </message>
 </context>
 <context>
+    <name>DrawingRibbonLabel</name>
+    <message>
+        <source>Finish</source>
+        <translation>Pinnanlaatu</translation>
+    </message>
+</context>
+<context>
     <name>DrawingStaleView</name>
     <message numerus="yes">
         <source>%n body(s) not shown</source>
@@ -5537,6 +5640,30 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Napsauta kaaren keskipistettä, sen alkua ja sitten loppua (vastapäivään)</translation>
     </message>
     <message>
+        <source>Circle</source>
+        <translation>Ympyrä</translation>
+    </message>
+    <message>
+        <source>Draws a circle on the sheet or in a view, outside the design</source>
+        <translation>Piirtää ympyrän arkille tai kuvantoon mallin ulkopuolelle</translation>
+    </message>
+    <message>
+        <source>Click the circle&apos;s center, then a point on it</source>
+        <translation>Napsauta ympyrän keskipistettä ja sitten sen pistettä</translation>
+    </message>
+    <message>
+        <source>Rectangle</source>
+        <translation>Suorakulmio</translation>
+    </message>
+    <message>
+        <source>Draws a rectangle on the sheet or in a view, outside the design</source>
+        <translation>Piirtää suorakulmion arkille tai kuvantoon mallin ulkopuolelle</translation>
+    </message>
+    <message>
+        <source>Click two opposite corners of the rectangle</source>
+        <translation>Napsauta suorakulmion kahta vastakkaista kulmaa</translation>
+    </message>
+    <message>
         <source>Hatch</source>
         <translation>Viivoitus</translation>
     </message>
@@ -5819,6 +5946,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Bend Notes</source>
         <translation>Taivutusmerkinnät</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>Käännä</translation>
     </message>
     <message>
         <source>Projected View</source>
@@ -6119,6 +6250,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Y-hitsi</translation>
     </message>
     <message>
+        <source>Bevel Butt with Broad Root Face (Left Chamfer)</source>
+        <translation>Viistehitsi leveällä juuripinnalla (vasen viiste)</translation>
+    </message>
+    <message>
+        <source>Bevel Butt with Broad Root Face (Right Chamfer)</source>
+        <translation>Viistehitsi leveällä juuripinnalla (oikea viiste)</translation>
+    </message>
+    <message>
         <source>U Butt</source>
         <translation>U-hitsi</translation>
     </message>
@@ -6208,6 +6347,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>A section view shows no hidden edges</source>
         <translation>Leikkauskuvanto ei näytä piilosärmiä</translation>
+    </message>
+    <message>
+        <source>Draws the view&apos;s edges over its shaded faces</source>
+        <translation>Piirtää kuvannon särmät sen varjostettujen tahkojen päälle</translation>
+    </message>
+    <message>
+        <source>Only a shaded view can leave out its edges</source>
+        <translation>Vain varjostettu kuvanto voi jättää särmänsä pois</translation>
     </message>
 </context>
 <context>
@@ -11641,6 +11788,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Valitse yhden kappaleen särmiä.</translation>
     </message>
     <message>
+        <source>Curves of different sketches, bodies or curve features are not one path: join them with Composite Curve (the Solid tab&apos;s Create › Curves), then pick that one curve here.</source>
+        <translation>Eri luonnosten, kappaleiden tai käyrätoimintojen käyrät eivät ole yksi reitti: yhdistä ne Yhdistelmäkäyrällä (Solidi-välilehden Luo › Käyrät) ja valitse sitten tässä tuo yksi käyrä.</translation>
+    </message>
+    <message>
         <source>Select curves of one sketch.</source>
         <translation>Valitse yhden luonnoksen käyriä.</translation>
     </message>
@@ -11845,6 +11996,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Pick both parts inside the component the joint is in.</source>
         <translation>Poimi molemmat osat siitä komponentista, jossa liitos on.</translation>
+    </message>
+    <message>
+        <source>A pick lies outside the component that keeps the parameter. Pick only what that component holds, or activate a component that holds every pick.</source>
+        <translation>Poiminta on sen komponentin ulkopuolella, jolla parametri on. Poimi vain se, mitä komponentti sisältää, tai aktivoi komponentti, joka sisältää kaikki poimitut.</translation>
+    </message>
+    <message>
+        <source>The two picks lie in different placements of the component that keeps the parameter. Pick both in one placement.</source>
+        <translation>Kaksi poimintaa on parametrin pitävän komponentin eri sijoituksissa. Poimi molemmat samasta sijoituksesta.</translation>
     </message>
     <message>
         <source>Offset Plane</source>
@@ -12105,6 +12264,26 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>A solid body, of this component or another</source>
         <translation>Kiinteä kappale, tästä tai toisesta komponentista</translation>
+    </message>
+    <message>
+        <source>Display Size</source>
+        <translation>Näyttökoko</translation>
+    </message>
+    <message>
+        <source>How large the plane is drawn, its square&apos;s side. Empty: fitted to what it is made from.</source>
+        <translation>Kuinka suureksi taso piirretään, sen neliön sivu. Tyhjä: sovitetaan siihen, mistä se muodostetaan.</translation>
+    </message>
+    <message>
+        <source>How long the axis is drawn. Empty: fitted to what it is made from.</source>
+        <translation>Kuinka pitkäksi akseli piirretään. Tyhjä: sovitetaan siihen, mistä se muodostetaan.</translation>
+    </message>
+    <message>
+        <source>%1 × %2</source>
+        <translation>%1 × %2</translation>
+    </message>
+    <message>
+        <source>Enter a display size greater than zero and no larger than one kilometer.</source>
+        <translation>Anna näyttökoko, joka on suurempi kuin nolla ja enintään yksi kilometri.</translation>
     </message>
     <message>
         <source>A frame and plane: at 0 mm Offset, through Origin with Z Axis as its normal</source>
@@ -13059,6 +13238,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Kenttä: yhden luonnoksen profiilit; profiilin sisällä oleva silmukka jätetään vapaaksi</translation>
     </message>
     <message>
+        <source>Keep-Out Profiles</source>
+        <translation>Kieltoprofiilit</translation>
+    </message>
+    <message>
+        <source>Profiles in the field&apos;s plane kept clear as drawn</source>
+        <translation>Kentän tasossa olevat profiilit, jotka jätetään vapaiksi sellaisinaan kuin ne on piirretty</translation>
+    </message>
+    <message>
         <source>A polygon cell&apos;s sides, 3 to 64</source>
         <translation>Monikulmiosolun sivut, 3–64</translation>
     </message>
@@ -13104,6 +13291,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Solut, joiden läpi reuna kulkee: jätetään pois, leikataan omia viivojaan pitkin tai rajataan</translation>
     </message>
     <message>
+        <source>Keep-Out Edge Cells</source>
+        <translation>Kieltoprofiilien reunasolut</translation>
+    </message>
+    <message>
+        <source>Cells the edges of keep-outs and of loops in the field cross</source>
+        <translation>Solut, joiden läpi kieltoprofiilien ja kentän silmukoiden reunat kulkevat</translation>
+    </message>
+    <message>
         <source>Margin</source>
         <translation>Reunavara</translation>
     </message>
@@ -13120,16 +13315,16 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Tahko</translation>
     </message>
     <message>
-        <source>The face to emboss: planar, wrapped (cylinder, cone) or projected; none: sketch plane</source>
-        <translation>Kohokuvioitava tahko: tasomainen, kiedottu (sylinteri, kartio) tai projisoitu; ei mitään: luonnostaso</translation>
-    </message>
-    <message>
         <source>Method</source>
         <translation>Menetelmä</translation>
     </message>
     <message>
         <source>Emboss raises the areas that closed curves bound: click inside one. For a wall along a curve, use Thin Extrude or Web.</source>
         <translation>Kohokuvio nostaa suljettujen käyrien rajaamat alueet: napsauta jonkin sisällä. Käyrää pitkin kulkevaan seinämään käytä komentoa Ohut pursotus tai Seinämä.</translation>
+    </message>
+    <message>
+        <source>The face to emboss, or faces of one body to project onto; none: sketch plane</source>
+        <translation>Kohokuvioitava tahko tai yhden kappaleen tahkot, joille projisoidaan; ei mitään: luonnostaso</translation>
     </message>
     <message>
         <source>Wrap keeps the profiles&apos; lengths around the face; Projection projects them onto it</source>
@@ -13148,8 +13343,8 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Nosto tai upotus</translation>
     </message>
     <message>
-        <source>Out of the material (joined) or into it (cut)</source>
-        <translation>Materiaalista ulos (liitetty) tai siihen (leikattu)</translation>
+        <source>Select faces of one body.</source>
+        <translation>Valitse yhden kappaleen tahkoja.</translation>
     </message>
     <message>
         <source>Along Axis</source>
@@ -13174,6 +13369,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Profiles of one sketch; click a text&apos;s outline for the whole text</source>
         <translation>Yhden luonnoksen profiilit; napsauta tekstin ääriviivaa koko tekstiä varten</translation>
+    </message>
+    <message>
+        <source>Raised and joined, sunk and cut, or raised as a new body or component</source>
+        <translation>Nostettu ja liitetty, upotettu ja leikattu tai nostettu uudeksi kappaleeksi tai komponentiksi</translation>
     </message>
     <message>
         <source>Rotation</source>
@@ -13764,16 +13963,8 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Päästö</translation>
     </message>
     <message>
-        <source>Tilts faces about where they meet a fixed plane</source>
-        <translation>Kallistaa tahkoja niiden ja kiinteän tason kohtauskohdan ympäri</translation>
-    </message>
-    <message>
         <source>Plane</source>
         <translation>Taso</translation>
-    </message>
-    <message>
-        <source>The fixed plane: its normal is the pull direction</source>
-        <translation>Kiinteä taso: sen normaali on vetosuunta</translation>
     </message>
     <message>
         <source>Faces</source>
@@ -13804,12 +13995,72 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Omapaksuisten tahkojen on oltava kuoritun kappaleen tahkoja.</translation>
     </message>
     <message>
+        <source>Tilts faces about a fixed plane or drafts them from a parting line</source>
+        <translation>Kallistaa tahkoja kiinteän tason ympäri tai päästää ne jakolinjasta</translation>
+    </message>
+    <message>
+        <source>The plane the faces turn about; its normal is the pull direction unless one is given</source>
+        <translation>Taso, jonka ympäri tahkot kääntyvät; sen normaali on vetosuunta, ellei sitä ole annettu</translation>
+    </message>
+    <message>
+        <source>The direction to draft along: a plane&apos;s normal, an edge&apos;s direction or a round face&apos;s axis</source>
+        <translation>Päästön suunta: tason normaali, särmän suunta tai pyöreän tahkon akseli</translation>
+    </message>
+    <message>
+        <source>A plane&apos;s normal, an edge&apos;s direction or a round face&apos;s axis; none: the plane&apos;s normal</source>
+        <translation>Tason normaali, särmän suunta tai pyöreän tahkon akseli; ei mitään: tason normaali</translation>
+    </message>
+    <message>
+        <source>Fixed Edges</source>
+        <translation>Kiinteät särmät</translation>
+    </message>
+    <message>
+        <source>A straight edge on each face that the face turns about instead of the plane</source>
+        <translation>Suora särmä kullakin tahkolla, jonka ympäri tahko kääntyy tason sijaan</translation>
+    </message>
+    <message>
+        <source>Parting Line</source>
+        <translation>Jakolinja</translation>
+    </message>
+    <message>
+        <source>The edges the faces beside them are drafted from, curved ones too</source>
+        <translation>Särmät, joista viereiset tahkot päästetään, myös kaarevat</translation>
+    </message>
+    <message>
         <source>Draft Sides</source>
         <translation>Päästön puolet</translation>
     </message>
     <message>
         <source>Flip Pull Direction</source>
         <translation>Käännä vetosuunta</translation>
+    </message>
+    <message>
+        <source>Other Side</source>
+        <translation>Vastakkainen puoli</translation>
+    </message>
+    <message>
+        <source>Draft the faces on the other side of the parting line</source>
+        <translation>Päästä jakolinjan toisella puolella olevat tahkot</translation>
+    </message>
+    <message>
+        <source>Select the pull direction.</source>
+        <translation>Valitse vetosuunta.</translation>
+    </message>
+    <message>
+        <source>Fixed Edges: pick one straight edge on each face.</source>
+        <translation>Kiinteät särmät: poimi yksi suora särmä kustakin tahkosta.</translation>
+    </message>
+    <message>
+        <source>Draft Sides: a draft about fixed edges drafts one side.</source>
+        <translation>Päästön puolet: kiinteiden särmien ympäri tehty päästö päästää yhden puolen.</translation>
+    </message>
+    <message>
+        <source>Select the plane.</source>
+        <translation>Valitse taso.</translation>
+    </message>
+    <message>
+        <source>Select the plane or a pull direction.</source>
+        <translation>Valitse taso tai vetosuunta.</translation>
     </message>
     <message>
         <source>Offset Face</source>
@@ -14118,16 +14369,16 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Tangenttipaino</translation>
     </message>
     <message>
-        <source>0.1 to 2: how far the curvature continuous rounding keeps to the faces before it turns</source>
-        <translation>0,1–2: kuinka kauas kaarevuusjatkuva pyöristys seuraa tahkoja ennen kääntymistään</translation>
-    </message>
-    <message>
         <source>Add Set</source>
         <translation>Lisää joukko</translation>
     </message>
     <message>
         <source>Set %1</source>
         <translation>Joukko %1</translation>
+    </message>
+    <message>
+        <source>0.1 to 2: how far the rounding keeps to the faces before it turns; tangent at 1: circular</source>
+        <translation>0,1–2: kuinka pitkään pyöristys pysyy pintojen mukana ennen kääntymistä; tangentti arvolla 1: ympyrä</translation>
     </message>
     <message>
         <source>Mid Radii</source>
@@ -15094,10 +15345,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Kiinnitä komponentti</translation>
     </message>
     <message>
-        <source>Puts any component on a profile and cuts its holes into the profile</source>
-        <translation>Asettaa minkä tahansa komponentin profiilille ja leikkaa sen reiät profiiliin</translation>
-    </message>
-    <message>
         <source>In the design: click it; From Library… and From Web… bring one in first</source>
         <translation>Mallissa: napsauta sitä; Kirjastosta… ja Verkosta… tuovat komponentin ensin malliin</translation>
     </message>
@@ -15108,10 +15355,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Mount Face</source>
         <translation>Kiinnitystahko</translation>
-    </message>
-    <message>
-        <source>Its flat face that lies on the profile; only when it has no mount setup yet</source>
-        <translation>Sen tasainen tahko, joka on profiilia vasten; vain jos sillä ei ole vielä kiinnitysasetusta</translation>
     </message>
     <message>
         <source>Mount Holes</source>
@@ -15134,8 +15377,84 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Napsauta sen kiinnitysreikiä</translation>
     </message>
     <message>
+        <source>A shaft of Ø%1 mm into a hole of Ø%2 mm</source>
+        <translation>Ø%1 mm:n akseli Ø%2 mm:n reikään</translation>
+    </message>
+    <message>
+        <source>Into a hole of Ø%1 mm</source>
+        <translation>Ø%1 mm:n reikään</translation>
+    </message>
+    <message>
+        <source>Its end flush with the hole&apos;s mouth</source>
+        <translation>Sen pää tasan reiän suun kanssa</translation>
+    </message>
+    <message>
+        <source>Its end %1 mm into the hole</source>
+        <translation>Sen pää %1 mm reiän sisällä</translation>
+    </message>
+    <message>
+        <source>Its end %1 mm out of the hole</source>
+        <translation>Sen pää %1 mm reiän ulkopuolella</translation>
+    </message>
+    <message>
+        <source>Rigid in the hole</source>
+        <translation>Jäykkä reiässä</translation>
+    </message>
+    <message>
+        <source>Turns freely about its axis</source>
+        <translation>Pyörii vapaasti akselinsa ympäri</translation>
+    </message>
+    <message>
+        <source>Click a hole to put the shaft in: its round face or its rim</source>
+        <translation>Napsauta reikää, johon akseli tulee: sen pyöreää tahkoa tai reunaa</translation>
+    </message>
+    <message>
+        <source>Click the hole the shaft goes into.</source>
+        <translation>Napsauta reikää, johon akseli menee.</translation>
+    </message>
+    <message>
+        <source>Puts a component on a profile, cutting its holes, or a shaft into a hole</source>
+        <translation>Kiinnittää komponentin profiiliin ja leikkaa sen reiät tai kiinnittää akselin reikään</translation>
+    </message>
+    <message>
+        <source>Click the flat face that lies on the profile, or a round face for a shaft</source>
+        <translation>Napsauta profiilia vasten olevaa tasaista tahkoa tai akselin pyöreää tahkoa</translation>
+    </message>
+    <message>
+        <source>Its flat face that lies on the profile, or a round face: a shaft into a hole</source>
+        <translation>Sen profiilia vasten oleva tasainen tahko tai pyöreä tahko: akseli reikään</translation>
+    </message>
+    <message>
         <source>Its holes on that face: a rim, a hole&apos;s wall or a slot&apos;s edge; same-size holes are marked</source>
         <translation>Sen reiät tuolla tahkolla: reuna tai reiän seinämä, ura mistä tahansa särmästään; saman kokoiset reiät merkitään</translation>
+    </message>
+    <message>
+        <source>Click a hole: its round face or its rim.</source>
+        <translation>Napsauta reikää: sen pyöreää tahkoa tai reunaa.</translation>
+    </message>
+    <message>
+        <source>The hole the shaft goes into: its round face or its rim</source>
+        <translation>Reikä, johon akseli menee: sen pyöreä tahko tai reuna</translation>
+    </message>
+    <message>
+        <source>How far its end goes into the hole past the mouth; 0: flush</source>
+        <translation>Kuinka pitkälle sen pää menee reikään suun ohi; 0: tasan</translation>
+    </message>
+    <message>
+        <source>Turns freely about its axis, or Rigid at the Angle</source>
+        <translation>Pyörii vapaasti akselinsa ympäri tai Jäykkä Kulman mukaisessa kulmassa</translation>
+    </message>
+    <message>
+        <source>Its turn about its axis</source>
+        <translation>Sen kierto akselinsa ympäri</translation>
+    </message>
+    <message>
+        <source>The round face&apos;s other end into the hole</source>
+        <translation>Pyöreän tahkon toinen pää reikään</translation>
+    </message>
+    <message>
+        <source>How much smaller than the hole the shaft may be without a warning</source>
+        <translation>Kuinka paljon reikää pienempi akseli saa olla ilman varoitusta</translation>
     </message>
     <message>
         <source>Click a side of the profile, not its end.</source>
@@ -15160,6 +15479,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>End for end along the profile</source>
         <translation>Käännä päästä päähän profiilin suunnassa</translation>
+    </message>
+    <message>
+        <source>How many to mount along the side, this one first; each copy has its own holes</source>
+        <translation>Kuinka monta kiinnitetään reunaa pitkin, tämä ensimmäisenä; jokaisella kopiolla on omat reikänsä</translation>
+    </message>
+    <message>
+        <source>From one to the next along the profile, away from the end From names</source>
+        <translation>Yhdestä seuraavaan profiilia pitkin, poispäin päästä, jonka Lähtökohta nimeää</translation>
     </message>
     <message>
         <source>Profile Hole</source>
@@ -15237,9 +15564,20 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <source>Pick the component&apos;s mount face.</source>
         <translation>Poimi komponentin kiinnitystahko.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n copy(ies) after it along the side, %1 apart, each with its own holes.</source>
+        <translation>
+            <numerusform>%n kopio sen jälkeen reunaa pitkin, %1 välein, omine reikineen.</numerusform>
+            <numerusform>%n kopiota sen jälkeen reunaa pitkin, %1 välein, kukin omine reikineen.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>The component is mounted; its screws were left out: %1</source>
         <translation>Komponentti on kiinnitetty; sen ruuvit jätettiin pois: %1</translation>
+    </message>
+    <message>
+        <source>The component is mounted; its copies were not made: %1</source>
+        <translation>Komponentti on kiinnitetty; sen kopioita ei tehty: %1</translation>
     </message>
     <message>
         <source>Click one of its holes on that face: all holes of its size are marked</source>
@@ -15440,6 +15778,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Tulostusmuoto</translation>
     </message>
     <message>
+        <source>Not here: further holes go on the same face</source>
+        <translation>Ei tässä: lisäreiät tehdään samalle tahkolle</translation>
+    </message>
+    <message>
         <source>%1 in</source>
         <translation>%1 in</translation>
     </message>
@@ -15491,9 +15833,44 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <source>How far above the hole&apos;s circle the flat roof is printed, so that its bridge sags onto it</source>
         <translation>Kuinka paljon reiän ympyrän yläpuolelle tasakatto tulostetaan, jotta sen silta painuu ympyrän tasolle</translation>
     </message>
+    <message numerus="yes">
+        <source>%n holes; %1 + click on the face adds one or takes one out</source>
+        <translation>
+            <numerusform>%n reikä; %1 + napsautus tahkoon lisää yhden tai poistaa yhden</numerusform>
+            <numerusform>%n reikää; %1 + napsautus tahkoon lisää yhden tai poistaa yhden</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 + click on the face adds another hole</source>
+        <translation>%1 + napsautus tahkoon lisää toisen reiän</translation>
+    </message>
+    <message>
+        <source>Holes</source>
+        <translation>Reiät</translation>
+    </message>
+    <message>
+        <source>Hole %1</source>
+        <translation>Reikä %1</translation>
+    </message>
+    <message>
+        <source>Add Hole</source>
+        <translation>Lisää reikä</translation>
+    </message>
+    <message>
+        <source>Take out</source>
+        <translation>Poista</translation>
+    </message>
+    <message>
+        <source>Next hole</source>
+        <translation>Seuraava reikä</translation>
+    </message>
     <message>
         <source>The screw the hole is for; it sizes the hole and its recesses</source>
         <translation>Ruuvi, jota varten reikä on; se määrää reiän ja sen upotusten mitat</translation>
+    </message>
+    <message>
+        <source>The last hole is not on its face; click the face again</source>
+        <translation>Viimeinen reikä ei ole tahkollaan; napsauta tahkoa uudelleen</translation>
     </message>
     <message>
         <source>Threads on cylindrical faces: cosmetic, or modeled into the geometry</source>
@@ -16735,6 +17112,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>How far a mirrored point may lie from the body and still match</source>
         <translation>Kuinka kaukana kappaleesta peilattu piste saa olla ja silti täsmätä</translation>
+    </message>
+    <message>
+        <source>Thousands separator</source>
+        <translation>Tuhaterotin</translation>
+    </message>
+    <message>
+        <source>Group the digits of property values from 1000 up in title blocks and bills of materials</source>
+        <translation>Ryhmittele ominaisuusarvojen numerot tuhansista alkaen nimiöissä ja osaluetteloissa</translation>
     </message>
     <message>
         <source>Physical Properties</source>
@@ -19061,6 +19446,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Puuttuva kappale</translation>
     </message>
     <message>
+        <source>Select the pivot point: a vertex, a point or a circle&apos;s center.</source>
+        <translation>Valitse kiertopiste: kärkipiste, piste tai ympyrän keskipiste.</translation>
+    </message>
+    <message>
         <source>Along</source>
         <translation>Suunta</translation>
     </message>
@@ -19171,6 +19560,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Move Object</source>
         <translation>Siirrettävä kohde</translation>
+    </message>
+    <message>
+        <source>What the angles turn about and the distances move from</source>
+        <translation>Piste, jonka ympäri kulmat kääntyvät ja josta etäisyydet lähtevät</translation>
+    </message>
+    <message>
+        <source>A vertex, a point or a circle&apos;s center</source>
+        <translation>Kärkipiste, piste tai ympyrän keskipiste</translation>
     </message>
     <message>
         <source>Create Copy</source>
@@ -19423,18 +19820,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Copies left out, by number (2, 5): click the dots in the view</source>
         <translation>Pois jätetyt kopiot numeroittain (2, 5): napsauta näkymän pisteitä</translation>
-    </message>
-    <message>
-        <source>A mounted component repeats along its profile only: leave Direction 2 empty.</source>
-        <translation>Kiinnitetty komponentti toistuu vain profiilinsa suuntaisesti: jätä Suunta 2 tyhjäksi.</translation>
-    </message>
-    <message>
-        <source>A mounted component repeats by the distance from one to the next: choose Spacing.</source>
-        <translation>Kiinnitetty komponentti toistuu yhdestä seuraavaan mitatulla etäisyydellä: valitse Jakoväli.</translation>
-    </message>
-    <message>
-        <source>Repeat Mounted Component</source>
-        <translation>Toista kiinnitetty komponentti</translation>
     </message>
     <message>
         <source>Pattern Mounted Component</source>
@@ -21028,6 +21413,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Leikkaa profiilit levyn paksuuden läpi tai rajaa tasaiset tahkot tasoon</translation>
     </message>
     <message>
+        <source>The flat face the sketch lies on or is parallel to; a second face is cut too</source>
+        <translation>Tasainen tahko, jolla luonnos on tai jonka suuntainen se on; myös toinen tahko leikataan</translation>
+    </message>
+    <message>
+        <source>How far the cut reaches along the sketch&apos;s normal; Symmetric: through all on both sides</source>
+        <translation>Kuinka pitkälle leikkaus ulottuu luonnoksen normaalia pitkin; Symmetrinen: läpi molemmille puolille</translation>
+    </message>
+    <message>
         <source>The plane the faces are trimmed to</source>
         <translation>Taso, johon tahkot rajataan</translation>
     </message>
@@ -21042,6 +21435,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Flat faces whose free ends are trimmed, such as flange walls</source>
         <translation>Tasaiset tahkot, joiden vapaat päät rajataan, kuten laippojen seinämät</translation>
+    </message>
+    <message>
+        <source>Select two faces of one sheet.</source>
+        <translation>Valitse yhden levyn kaksi tahkoa.</translation>
     </message>
     <message>
         <source>%1, bend %2</source>
@@ -21896,10 +22293,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Leikattava ohutlevykappale tai jokin sen tahkoista</translation>
     </message>
     <message>
-        <source>How far the cut reaches along the sketch&apos;s normal: All, or a Distance</source>
-        <translation>Kuinka pitkälle leikkaus ulottuu luonnoksen normaalin suunnassa: Kaikki tai Etäisyys</translation>
-    </message>
-    <message>
         <source>On: cuts against the sketch&apos;s normal</source>
         <translation>Päällä: leikkaa luonnoksen normaalia vastaan</translation>
     </message>
@@ -22016,10 +22409,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Levyleikkaus</translation>
     </message>
     <message>
-        <source>The flat face the sketch lies on</source>
-        <translation>Tasainen tahko, jolla luonnos on</translation>
-    </message>
-    <message>
         <source>Across Bends</source>
         <translation>Taivutusten yli</translation>
     </message>
@@ -22092,8 +22481,116 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Keskipiste</translation>
     </message>
     <message>
+        <source>only while a 3D sketch is edited</source>
+        <translation>vain 3D-luonnosta muokattaessa</translation>
+    </message>
+    <message>
+        <source>Points and curves of the 3D sketch; a curve&apos;s points go with it</source>
+        <translation>3D-luonnoksen pisteet ja käyrät; käyrän pisteet seuraavat sen mukana</translation>
+    </message>
+    <message>
+        <source>No 3D sketch is being edited.</source>
+        <translation>3D-luonnosta ei ole muokattavana.</translation>
+    </message>
+    <message>
+        <source>Mirrored copies of 3D sketch geometry across a plane, kept symmetric</source>
+        <translation>3D-luonnoksen geometrian peilatut kopiot tason yli, pidetään symmetrisinä</translation>
+    </message>
+    <message>
+        <source>A plane or a planar face; none: the sketch plane chosen below</source>
+        <translation>Taso tai tasomainen tahko; ei mitään: alla valittu luonnostaso</translation>
+    </message>
+    <message>
+        <source>Sketch Plane</source>
+        <translation>Luonnostaso</translation>
+    </message>
+    <message>
+        <source>The plane of the sketch&apos;s own frame the copies are mirrored across</source>
+        <translation>Luonnoksen oman koordinaatiston taso, jonka yli kopiot peilataan</translation>
+    </message>
+    <message>
+        <source>Copies of 3D sketch geometry along up to three directions</source>
+        <translation>3D-luonnoksen geometrian kopiot enintään kolmeen suuntaan</translation>
+    </message>
+    <message>
+        <source>Direction %1</source>
+        <translation>Suunta %1</translation>
+    </message>
+    <message>
+        <source>An axis, a straight edge or another sketch&apos;s line; none: the sketch axis chosen below</source>
+        <translation>Akseli, suora särmä tai toisen luonnoksen viiva; ei mitään: alla valittu luonnoksen akseli</translation>
+    </message>
+    <message>
+        <source>Sketch Axis %1</source>
+        <translation>Luonnoksen akseli %1</translation>
+    </message>
+    <message>
+        <source>Quantity %1</source>
+        <translation>Määrä %1</translation>
+    </message>
+    <message>
+        <source>The instances along the direction, the original included</source>
+        <translation>Esiintymät suunnassa, alkuperäinen mukaan lukien</translation>
+    </message>
+    <message>
+        <source>Distance Type %1</source>
+        <translation>Etäisyystyyppi %1</translation>
+    </message>
+    <message>
+        <source>Spacing: copy to copy; Extent: first copy to last</source>
+        <translation>Jako: kopiosta kopioon; Ulottuma: ensimmäisestä kopiosta viimeiseen</translation>
+    </message>
+    <message>
+        <source>Spacing %1</source>
+        <translation>Jako %1</translation>
+    </message>
+    <message>
+        <source>Symmetric %1</source>
+        <translation>Symmetrinen %1</translation>
+    </message>
+    <message>
+        <source>Copies on both sides of the original (an odd quantity)</source>
+        <translation>Kopiot alkuperäisen molemmin puolin (pariton määrä)</translation>
+    </message>
+    <message>
+        <source>Copies the other way along the direction</source>
+        <translation>Kopiot suunnan vastakkaiseen suuntaan</translation>
+    </message>
+    <message>
+        <source>The quantity must be at least 1.</source>
+        <translation>Määrän on oltava vähintään 1.</translation>
+    </message>
+    <message>
         <source>The quantity must be at least 2.</source>
         <translation>Määrän on oltava vähintään 2.</translation>
+    </message>
+    <message>
+        <source>Copies of 3D sketch geometry around an axis, and again around a second one</source>
+        <translation>3D-luonnoksen geometrian kopiot akselin ympäri ja uudelleen toisen akselin ympäri</translation>
+    </message>
+    <message>
+        <source>An axis, an edge, another sketch&apos;s line or a cylinder; none: the sketch axis below</source>
+        <translation>Akseli, särmä, toisen luonnoksen viiva tai sylinteri; ei mitään: alla oleva luonnoksen akseli</translation>
+    </message>
+    <message>
+        <source>Sketch Axis</source>
+        <translation>Luonnoksen akseli</translation>
+    </message>
+    <message>
+        <source>A second axis the copies turn about again; none: the sketch axis chosen below</source>
+        <translation>Toinen akseli, jonka ympäri kopiot kiertyvät vielä; ei mitään: alla valittu luonnoksen akseli</translation>
+    </message>
+    <message>
+        <source>Sketch Axis 2</source>
+        <translation>Luonnoksen akseli 2</translation>
+    </message>
+    <message>
+        <source>The instances about the second axis, the first ones included; 1: none</source>
+        <translation>Esiintymät toisen akselin ympäri, ensimmäiset mukaan lukien; 1: ei mitään</translation>
+    </message>
+    <message>
+        <source>Copies on both sides about the second axis, the angle centered</source>
+        <translation>Kopiot toisen akselin molemmin puolin, kulma keskitettynä</translation>
     </message>
     <message>
         <source>One Direction: copies along the direction; Symmetric: on both sides (an odd quantity)</source>
@@ -22280,6 +22777,26 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Jokainen valittu särmä, tahko, kärki, käyrä, akseli tai piste projisoidaan heti</translation>
     </message>
     <message>
+        <source>Project the Face&apos;s Edges into a Sketch on a Face</source>
+        <translation>Projisoi tahkon särmät luonnokseen tahkolla</translation>
+    </message>
+    <message>
+        <source>The next sketch on a planar face starts with the face&apos;s outline; also in Preferences</source>
+        <translation>Seuraava tasomaisen tahkon luonnos alkaa tahkon ääriviivalla; myös Asetuksissa</translation>
+    </message>
+    <message>
+        <source>The type of the next picks and of a new face sketch&apos;s outline; Construction bounds no profile</source>
+        <translation>Seuraavien valintojen ja uuden tahkoluonnoksen ääriviivan tyyppi; Apugeometria ei rajaa profiilia</translation>
+    </message>
+    <message>
+        <source>Project: the next picks are construction geometry (X).</source>
+        <translation>Projisoi: seuraavat valinnat ovat apugeometriaa (X).</translation>
+    </message>
+    <message>
+        <source>Project: the next picks are normal geometry (X).</source>
+        <translation>Projisoi: seuraavat valinnat ovat tavallista geometriaa (X).</translation>
+    </message>
+    <message>
         <source>Project with Options…</source>
         <translation>Projisoi asetuksilla…</translation>
     </message>
@@ -22370,6 +22887,38 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>The edge on the curve that takes the place of the gone source; the pointer over a row shows it</source>
         <translation>Käyrän särmä, joka tulee poistuneen lähteen tilalle; osoitin rivin päällä näyttää sen</translation>
+    </message>
+    <message>
+        <source>Project Sketch Again</source>
+        <translation>Projisoi luonnos uudelleen</translation>
+    </message>
+    <message>
+        <source>Brings a projected earlier sketch up to date, or follows another in its place</source>
+        <translation>Päivittää projisoidun aiemman luonnoksen tai seuraa sen tilalla toista</translation>
+    </message>
+    <message>
+        <source>Projected Sketch</source>
+        <translation>Projisoitu luonnos</translation>
+    </message>
+    <message>
+        <source>The earlier sketch projected whole into this one</source>
+        <translation>Aiempi luonnos projisoituna kokonaisena tähän luonnokseen</translation>
+    </message>
+    <message>
+        <source>Replacement</source>
+        <translation>Korvaus</translation>
+    </message>
+    <message>
+        <source>An earlier sketch to follow instead; empty: the projected sketch as it is now</source>
+        <translation>Aiempi luonnos, jota seurataan sen sijaan; tyhjä: projisoitu luonnos sellaisena kuin se nyt on</translation>
+    </message>
+    <message>
+        <source>%1 (%2 of %3)</source>
+        <translation>%1 (%2/%3)</translation>
+    </message>
+    <message>
+        <source>This sketch projects no earlier sketch as a whole</source>
+        <translation>Tämä luonnos ei projisoi yhtään aiempaa luonnosta kokonaisena</translation>
     </message>
     <message>
         <source>Convert to Unlinked Sketch Geometry</source>
@@ -23756,12 +24305,12 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Kokonaiset kappaleet, tahkot ja särmät yhdestä tai useammasta kappaleesta missä tahansa komponentissa</translation>
     </message>
     <message>
-        <source>Sketch curves round the loop, of one sketch or several, 3D sketches too</source>
-        <translation>Luonnoskäyrät silmukan ympäri, yhdestä tai useasta luonnoksesta, myös 3D-luonnoksista</translation>
-    </message>
-    <message>
         <source>The surface leaves the curves of planar sketches along their sketch&apos;s plane</source>
         <translation>Pinta lähtee tasoluonnosten käyristä niiden luonnostason suuntaisesti</translation>
+    </message>
+    <message>
+        <source>Sketch curves or curve features inside the loop that the surface runs through, not bounding it</source>
+        <translation>Luonnoskäyriä tai käyräpiirteitä silmukan sisällä, joiden läpi pinta kulkee ja jotka eivät rajaa sitä</translation>
     </message>
     <message>
         <source>Boundary Edges</source>
@@ -24064,6 +24613,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Pura siirtymäpiirteen kierre yhdistämällä poikkileikkausten toiset päät</translation>
     </message>
     <message>
+        <source>A loft has a centerline or rails, not both: remove the rails or clear the centerline.</source>
+        <translation>Siirtymäpiirteellä on keskiviiva tai kiskot, ei molempia: poista kiskot tai tyhjennä keskiviiva.</translation>
+    </message>
+    <message>
+        <source>A loft of sketch curves or edges has no centerline: clear the centerline, or select profiles and faces.</source>
+        <translation>Luonnoskäyristä tai särmistä muodostetulla siirtymäpiirteellä ei ole keskiviivaa: tyhjennä keskiviiva tai valitse profiilit ja tahkot.</translation>
+    </message>
+    <message>
         <source>Join the edges&apos; other ends, to untwist the blend</source>
         <translation>Yhdistä särmien toiset päät liitospinnan kierron poistamiseksi</translation>
     </message>
@@ -24084,6 +24641,22 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Anna kullekin ketjulle oma jatkuvuus vain yhdellä rivillä.</translation>
     </message>
     <message>
+        <source>Pick a curve of Curves One Way or Crossing Curves in each Own Continuity row.</source>
+        <translation>Poimi käyrä kohdasta Käyrät yhteen suuntaan tai Ristikkäiset käyrät jokaiselle Oma jatkuvuus -riville.</translation>
+    </message>
+    <message>
+        <source>Give each curve its own continuity in one row only.</source>
+        <translation>Anna kullekin käyrälle oma jatkuvuus vain yhdellä rivillä.</translation>
+    </message>
+    <message>
+        <source>Pick a face beside the edge, of the edge&apos;s body.</source>
+        <translation>Poimi särmän vieressä oleva tahko särmän kappaleesta.</translation>
+    </message>
+    <message>
+        <source>Pick the face that the curve meets.</source>
+        <translation>Poimi tahko, jonka käyrä kohtaa.</translation>
+    </message>
+    <message>
         <source>Boundary Surface</source>
         <translation>Reunapinta</translation>
     </message>
@@ -24096,16 +24669,16 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Reunakäyrät</translation>
     </message>
     <message>
+        <source>Sketch curves round the loop, 3D sketches too, or whole curve features such as blend curves</source>
+        <translation>Luonnoskäyriä silmukan ympärillä, myös 3D-luonnoksia, tai kokonaisia käyräpiirteitä, kuten liitoskäyriä</translation>
+    </message>
+    <message>
         <source>Tangent to Sketch Plane</source>
         <translation>Luonnostason suuntainen</translation>
     </message>
     <message>
         <source>Guide Curves</source>
         <translation>Ohjauskäyrät</translation>
-    </message>
-    <message>
-        <source>Sketch curves inside the loop that the surface runs through, without bounding or splitting it</source>
-        <translation>Silmukan sisällä olevat luonnoskäyrät, joiden kautta pinta kulkee rajaamatta tai jakamatta sitä</translation>
     </message>
     <message>
         <source>Portions to Keep</source>
@@ -24170,6 +24743,34 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>None, or two or more sketch curves, edges or curve features crossing every curve one way</source>
         <translation>Ei yhtään tai vähintään kaksi luonnoskäyrää, särmää tai käyräpiirrettä, jotka ylittävät jokaisen yhteen suuntaan kulkevan käyrän</translation>
+    </message>
+    <message>
+        <source>Curve</source>
+        <translation>Käyrä</translation>
+    </message>
+    <message>
+        <source>The first or the last of Curves One Way or of Crossing Curves</source>
+        <translation>Ensimmäinen tai viimeinen käyrä kohdasta Käyrät yhteen suuntaan tai Ristikkäiset käyrät</translation>
+    </message>
+    <message>
+        <source>The face the curve meets: beside an edge, or along a sketch curve or curve feature</source>
+        <translation>Tahko, jonka käyrä kohtaa: särmän vieressä tai luonnoskäyrän tai käyräpiirteen mukaisesti</translation>
+    </message>
+    <message>
+        <source>How the surface meets the face along this curve</source>
+        <translation>Miten pinta kohtaa tahkon tämän käyrän kohdalla</translation>
+    </message>
+    <message>
+        <source>Add Curve</source>
+        <translation>Lisää käyrä</translation>
+    </message>
+    <message>
+        <source>Curve %1</source>
+        <translation>Käyrä %1</translation>
+    </message>
+    <message>
+        <source>Outer curves that meet a face tangent or with curvature</source>
+        <translation>Ulkokäyrät, jotka kohtaavat tahkon tangentiaalisesti tai kaarevuudella</translation>
     </message>
     <message>
         <source>Select two curves or more one way.</source>
@@ -24300,10 +24901,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Poimi luonnoksen käyrät näkymässä.</translation>
     </message>
     <message>
-        <source>Select one intersection curve or helix curve.</source>
-        <translation>Valitse yksi leikkauskäyrä tai kierukkakäyrä.</translation>
-    </message>
-    <message>
         <source>%1.</source>
         <translation>%1.</translation>
     </message>
@@ -24410,6 +25007,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>How far the takeoff reaches: 1 leaves at about the pace the sections are apart (0 to 10)</source>
         <translation>Kuinka pitkälle lähtö ulottuu: 1 lähtee suunnilleen poikkileikkausten välin tahdissa (0–10)</translation>
+    </message>
+    <message>
+        <source>A closed loft takes no start or end condition: choose Free, or clear Closed.</source>
+        <translation>Suljettu siirtymäpiirre ei ota alku- tai loppuehtoa: valitse Vapaa tai tyhjennä Suljettu.</translation>
+    </message>
+    <message>
+        <source>A ruled loft takes no start or end condition: choose Free, or clear Ruled.</source>
+        <translation>Suoraviivainen siirtymäpiirre ei ota alku- tai loppuehtoa: valitse Vapaa tai tyhjennä Suoraviivainen.</translation>
     </message>
     <message>
         <source>Loft</source>
@@ -24540,19 +25145,12 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>Käyrä tahkolla</translation>
     </message>
     <message>
-        <source>A free curve through points picked on a face, lying on the face</source>
-        <translation>Vapaa käyrä tahkolta valittujen pisteiden kautta, tahkon pinnalla</translation>
+        <source>A free curve on one face or several that meet, through points picked on them</source>
+        <translation>Vapaa käyrä yhdellä tahkolla tai useilla toisiinsa liittyvillä tahkoilla, niille valittujen pisteiden kautta</translation>
     </message>
     <message>
-        <source>The face the curve lies on, and the points it runs through, clicked on it</source>
-        <translation>Tahko, jolla käyrä on, ja pisteet, joiden kautta se kulkee, napsautettuina tahkolta</translation>
-    </message>
-    <message numerus="yes">
-        <source>1 face, %n point(s)</source>
-        <translation>
-            <numerusform>1 tahko, %n piste</numerusform>
-            <numerusform>1 tahko, %n pistettä</numerusform>
-        </translation>
+        <source>One face, or several of one body meeting at edges, the curve lies on; click its points on them</source>
+        <translation>Yksi tahko tai useita saman kappaleen särmillä kohtaavia tahkoja, joilla käyrä on; napsauta sen pisteet niille</translation>
     </message>
     <message>
         <source>How the start meets another curve: at its end, along it, or with its curvature too</source>
@@ -24597,6 +25195,10 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>Click the face at two points or more where the curve runs.</source>
         <translation>Napsauta tahkoa kahdessa tai useammassa kohdassa, joiden kautta käyrä kulkee.</translation>
+    </message>
+    <message>
+        <source>Pick faces of one body: the curve lies on faces that meet at edges.</source>
+        <translation>Valitse yhden kappaleen tahkoja: käyrä on tahkoilla, jotka kohtaavat särmillä.</translation>
     </message>
     <message>
         <source>Offset Curve</source>
@@ -26393,6 +26995,34 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
         <translation>%1 kelvollista, %2 virheellistä, %3 rakentamatta</translation>
     </message>
     <message>
+        <source>The bodies only: the part&apos;s feature history was not read.</source>
+        <translation>Vain kappaleet: osan piirrehistoriaa ei luettu.</translation>
+    </message>
+    <message>
+        <source>The bodies only: the part&apos;s feature history was not read: %1.</source>
+        <translation>Vain kappaleet: osan piirrehistoriaa ei luettu: %1.</translation>
+    </message>
+    <message>
+        <source>%1 %2 of %3</source>
+        <translation>%1 %2/%3</translation>
+    </message>
+    <message>
+        <source>The part&apos;s feature history came in, its replay giving the stored bodies.&lt;br&gt;Features read (translated of read): %1.</source>
+        <translation>Osan piirrehistoria tuotiin, ja sen toisto antoi tallennetut kappaleet.&lt;br&gt;Luetut piirteet (muunnetut luetuista): %1.</translation>
+    </message>
+    <message>
+        <source>The bodies only: the part&apos;s feature history is not used: %1.&lt;br&gt;Features read (translated of read): %2.</source>
+        <translation>Vain kappaleet: osan piirrehistoriaa ei käytetä: %1.&lt;br&gt;Luetut piirteet (muunnetut luetuista): %2.</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;Not translated:</source>
+        <translation>&lt;br&gt;Muuntamatta:</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;&amp;nbsp;&amp;nbsp;and %1 more not translated</source>
+        <translation>&lt;br&gt;&amp;nbsp;&amp;nbsp;ja %1 muuta muuntamatta</translation>
+    </message>
+    <message>
         <source>%1 bodies, the shapes FreeCAD stored (the history was not imported).</source>
         <translation>%1 kappaletta, FreeCADin tallentamat muodot (historiaa ei tuotu).</translation>
     </message>
@@ -26467,10 +27097,6 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (assembly, %2)&lt;br&gt;%3; %4 sub-assemblies, %5 occurrences placed.&lt;br&gt;Checked against the file: %6 of %7 parts&apos; bodies lie within the boxes it stores for them.&lt;br&gt;The parts&apos; bodies only: their feature history is not imported.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt; (kokoonpano, %2)&lt;br&gt;%3; %4 alikokoonpanoa, %5 esiintymää sijoitettu.&lt;br&gt;Tarkistettu tiedostoa vasten: osien kappaleet ovat niille tallennettujen laatikoiden sisällä: %6/%7.&lt;br&gt;Vain osien kappaleet: niiden piirrehistoriaa ei tuoda.</translation>
-    </message>
-    <message>
-        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file, one base feature: %5.&lt;br&gt;The bodies only: the part&apos;s feature history is not imported.</source>
-        <translation>&lt;b&gt;%1&lt;/b&gt; (osa, %2, konfiguraatio %3)&lt;br&gt;Tiedostoon tallennettuja kappaleita %4, yksi peruspiirre: %5.&lt;br&gt;Vain kappaleet: osan piirrehistoriaa ei tuoda.</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2, view %3, from %4)&lt;br&gt;%5 products: %6.&lt;br&gt;%7 bodies, %8 features, %9 type shapes as components; %10 storey planes, %11 grid axes.&lt;br&gt;Checked against the file: %12 of %13 element volumes agree with its quantities.</source>
@@ -26611,6 +27237,14 @@ Tarkista internetyhteys ja avaa tutoriaali uudelleen.</translation>
     <message>
         <source>What comes in:</source>
         <translation>Mukaan tulee:</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file: %5.&lt;br&gt;%6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (osa, %2, konfiguraatio %3)&lt;br&gt;Tiedostoon tallennettuja kappaleita %4: %5.&lt;br&gt;%6</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;%1&lt;/b&gt; (part, %2, configuration %3)&lt;br&gt;%4 bodies stored in the file, one base feature: %5.&lt;br&gt;%6</source>
+        <translation>&lt;b&gt;%1&lt;/b&gt; (osa, %2, konfiguraatio %3)&lt;br&gt;Tiedostoon tallennettuja kappaleita %4, yksi peruspiirre: %5.&lt;br&gt;%6</translation>
     </message>
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt; (%2)&lt;br&gt;%3 timeline items: %4.&lt;br&gt;%5 bodies. %6</source>
@@ -28932,8 +29566,12 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Pilko: napsauta käyrää pilkkoaksesi sen kohdista, joissa napsautuksen ympärillä olevat käyrät leikkaavat sen tai pisteet ovat sillä.</translation>
     </message>
     <message>
-        <source>Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or vertex (projected onto the sketch plane), a sketch axis or the origin, or a Fit Point Spline&apos;s handle, then right-click for Driven.</source>
-        <translation>Luonnosmitta: poimi luonnoksen viiva, ympyrä, kaari tai piste, kappaleen särmä tai kärkipiste (projisoidaan luonnostasolle), luonnoksen akseli tai origo tai sovituspistesplinin kahva; oikea napsautus tekee mitasta ohjatun.</translation>
+        <source>Arc Length</source>
+        <translation>Kaaren pituus</translation>
+    </message>
+    <message>
+        <source>Arc Angle</source>
+        <translation>Kaaren kulma</translation>
     </message>
     <message>
         <source>the body geometry could not be projected</source>
@@ -28958,6 +29596,14 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>pick a line or a spline handle</source>
         <translation>poimi viiva tai splinin kahva</translation>
+    </message>
+    <message>
+        <source>it does not take a control polygon segment</source>
+        <translation>se ei hyväksy ohjausmonikulmion janaa</translation>
+    </message>
+    <message>
+        <source>pick a line or a control polygon segment</source>
+        <translation>poimi viiva tai ohjausmonikulmion jana</translation>
     </message>
     <message>
         <source>there is no sketch geometry there</source>
@@ -28992,6 +29638,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>se ei ota luonnoksen akseleita</translation>
     </message>
     <message>
+        <source>Sketch Dimension: pick a line, circle, arc or point, of the sketch or a body edge or vertex (projected onto the sketch plane), a sketch axis or the origin, a Fit Point Spline&apos;s handle or a control polygon segment, then right-click for Driven.</source>
+        <translation>Luonnosmitta: poimi viiva, ympyrä, kaari tai piste luonnoksesta tai kappaleen särmä tai kärkipiste (projisoituna luonnostasolle), luonnoksen akseli tai origo, sovituspistesplinin kahva tai ohjausmonikulmion jana ja valitse sitten hiiren kakkospainikkeella Ohjattu.</translation>
+    </message>
+    <message>
         <source>pick a point or curve of the sketch too: body edges and vertices stay where the body has them</source>
         <translation>valitse myös luonnoksen piste tai käyrä: kappaleen särmät ja kärkipisteet pysyvät siellä, missä kappale ne pitää</translation>
     </message>
@@ -29012,8 +29662,16 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>splini on kohtisuora vain viivaan nähden: poimi viiva</translation>
     </message>
     <message>
+        <source>%1 added: the midpoints of the two curves coincide.</source>
+        <translation>%1 lisätty: kahden käyrän keskipisteet yhtyvät.</translation>
+    </message>
+    <message>
         <source>%1 added.</source>
         <translation>%1 lisätty.</translation>
+    </message>
+    <message>
+        <source>a point and a line or arc, or two lines or arcs</source>
+        <translation>piste ja viiva tai kaari, tai kaksi viivaa tai kaarta</translation>
     </message>
     <message>
         <source>two lines, two circles or arcs, or two spline handles</source>
@@ -29144,10 +29802,6 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>poimi viiva tai kaari</translation>
     </message>
     <message>
-        <source>pick a point</source>
-        <translation>poimi piste</translation>
-    </message>
-    <message>
         <source>pick a curve of the first one&apos;s kind</source>
         <translation>poimi ensimmäisen kanssa samanlainen käyrä</translation>
     </message>
@@ -29182,10 +29836,6 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>a line or a spline handle, or two points or midpoints</source>
         <translation>viiva tai splinin kahva tai kaksi pistettä tai keskipistettä</translation>
-    </message>
-    <message>
-        <source>a point and a line or arc</source>
-        <translation>piste ja viiva tai kaari</translation>
     </message>
     <message>
         <source>an entity</source>
@@ -29697,7 +30347,7 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     </message>
     <message>
         <source>Open</source>
-        <translation>Avaa</translation>
+        <translation>Avoin</translation>
     </message>
     <message>
         <source>%1, target gone</source>
@@ -29721,7 +30371,7 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     </message>
     <message>
         <source>Resolution by %1</source>
-        <translation>Ratkaisu (%1)</translation>
+        <translation>Ratkaisun tekijä: %1</translation>
     </message>
     <message>
         <source>Comment %1 (%2), %3: %4</source>
@@ -31379,8 +32029,8 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>MitCadin vieressä ei ole renderöintiprosessia</translation>
     </message>
     <message>
-        <source>Rendered frames use the render settings of Render Image</source>
-        <translation>Renderöidyt kuvat käyttävät Renderöi kuva -toiminnon renderöintiasetuksia</translation>
+        <source>Rendered, or the view&apos;s style in a rendered view: rendered as Render Image does</source>
+        <translation>Renderöity, tai näkymän tyyli renderöidyssä näkymässä: renderöidään samoin kuin Renderöi kuva tekee</translation>
     </message>
     <message>
         <source>St&amp;yle:</source>
@@ -31395,8 +32045,8 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Seuraa osia</translation>
     </message>
     <message>
-        <source>Follow the parts moves and zooms evenly from the first frame&apos;s fit to the last&apos;s</source>
-        <translation>Osien seuranta siirtää ja zoomaa tasaisesti ensimmäisen kuvan sovituksesta viimeisen kuvan sovitukseen</translation>
+        <source>Follow the parts keeps the moving parts in the frame</source>
+        <translation>Seuraa osia pitää liikkuvat osat kuvassa</translation>
     </message>
     <message>
         <source>Framin&amp;g:</source>
@@ -31505,6 +32155,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Could not export the animation at frame %1: %2</source>
         <translation>Animaatiota ei voitu viedä kuvassa %1: %2</translation>
+    </message>
+    <message>
+        <source>Framing the parts…</source>
+        <translation>Rajataan osia…</translation>
     </message>
     <message>
         <source>Could not follow the parts: no body is shown.</source>
@@ -33743,6 +34397,146 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <source>threads per inch</source>
         <translation>kierrettä tuumalla</translation>
     </message>
+    <message>
+        <source>Measured Parameter</source>
+        <translation>Mitattu parametri</translation>
+    </message>
+    <message>
+        <source>A value measured in the design, kept in a read-only parameter later features use</source>
+        <translation>Suunnittelusta mitattu arvo, joka säilytetään kirjoitussuojatussa parametrissa, jota myöhemmät ominaisuudet käyttävät</translation>
+    </message>
+    <message>
+        <source>What is measured: one pick, or several edges or faces for a total</source>
+        <translation>Mitattava kohde: yksi poiminta tai useita särmiä tai tahkoja kokonaisarvoa varten</translation>
+    </message>
+    <message>
+        <source>What the distance or the angle is measured to</source>
+        <translation>Mihin etäisyys tai kulma mitataan</translation>
+    </message>
+    <message>
+        <source>Which value of the picks the parameter keeps</source>
+        <translation>Mikä poimintojen arvoista tallennetaan parametriin</translation>
+    </message>
+    <message>
+        <source>Pick what to measure</source>
+        <translation>Poimi mitattava kohde</translation>
+    </message>
+    <message>
+        <source>Pick what the distance or the angle is measured to</source>
+        <translation>Poimi, mihin etäisyys tai kulma mitataan</translation>
+    </message>
+    <message>
+        <source>Sketch curves, fixed planes and frames cannot be measured here</source>
+        <translation>Luonnoskäyriä, kiinteitä tasoja ja kehyksiä ei voi mitata tässä</translation>
+    </message>
+    <message>
+        <source>Make a measured parameter from a value of Measure</source>
+        <translation>Tee mitattu parametri Mittaa-työkalun arvosta</translation>
+    </message>
+    <message>
+        <source>Parameter %1, read-only</source>
+        <translation>Parametri %1, kirjoitussuojattu</translation>
+    </message>
+    <message>
+        <source>Parameter %1 = %2, read-only</source>
+        <translation>Parametri %1 = %2, kirjoitussuojattu</translation>
+    </message>
+    <message>
+        <source>Make Parameter</source>
+        <translation>Tee parametri</translation>
+    </message>
+    <message>
+        <source>Type a name for the parameter.</source>
+        <translation>Anna parametrille nimi.</translation>
+    </message>
+    <message>
+        <source>Make Parameter…</source>
+        <translation>Tee parametri…</translation>
+    </message>
+    <message>
+        <source>Fixed Plane tilts faces about a plane; Parting Line drafts them from edges of the body</source>
+        <translation>Kiinteä taso kallistaa tahkoja tason ympäri; Jakolinja päästää ne kappaleen särmistä</translation>
+    </message>
+    <message>
+        <source>Knurl</source>
+        <translation>Uurrutus</translation>
+    </message>
+    <message>
+        <source>A knurled grip on the round side of a shaft: straight, diagonal or crossed</source>
+        <translation>Uurrettu ote akselin pyöreällä sivulla: suora, vino tai ristikkäinen</translation>
+    </message>
+    <message>
+        <source>Round sides of shafts: cylindrical faces on the outside</source>
+        <translation>Akselien pyöreät sivut: ulkopuoliset sylinteritahkot</translation>
+    </message>
+    <message>
+        <source>The grooves along the axis, winding left or right, or both crossing</source>
+        <translation>Urat akselin suuntaisesti, vasemmalle tai oikealle kiertyen tai molemmat ristikkäin</translation>
+    </message>
+    <message>
+        <source>Across the grooves; the teeth are rounded to close round the face</source>
+        <translation>Urien poikki; hampaat pyöristetään niin, että ne sulkeutuvat tahkon ympäri</translation>
+    </message>
+    <message>
+        <source>Custom Pitch</source>
+        <translation>Oma jako</translation>
+    </message>
+    <message>
+        <source>Measured From</source>
+        <translation>Mitattu kohdasta</translation>
+    </message>
+    <message>
+        <source>The end of the face the offset is measured from</source>
+        <translation>Tahkon pää, josta siirtymä mitataan</translation>
+    </message>
+    <message>
+        <source>Profile %1 is a point the panel cannot pick.</source>
+        <translation>Profiili %1 on piste, jota paneeli ei voi poimia.</translation>
+    </message>
+    <message>
+        <source>Section %1 is a point the panel cannot pick.</source>
+        <translation>Poikkileikkaus %1 on piste, jota paneeli ei voi poimia.</translation>
+    </message>
+    <message>
+        <source>Profile %1 is a profile of curves the panel cannot show: its curves are chained differently or keep only portions of curves.</source>
+        <translation>Profiili %1 on käyristä muodostuva profiili, jota paneeli ei voi näyttää: sen käyrät on ketjutettu toisin tai siinä on vain osia käyristä.</translation>
+    </message>
+    <message>
+        <source>Section %1 is a profile of curves, which the panel cannot show.</source>
+        <translation>Poikkileikkaus %1 on käyristä muodostuva profiili, jota paneeli ei voi näyttää.</translation>
+    </message>
+    <message>
+        <source>Section %1 is a chain of edges the panel cannot show.</source>
+        <translation>Poikkileikkaus %1 on särmäketju, jota paneeli ei voi näyttää.</translation>
+    </message>
+    <message>
+        <source>Section %1 holds sketch curves the panel cannot show.</source>
+        <translation>Poikkileikkaus %1 sisältää luonnoskäyriä, joita paneeli ei voi näyttää.</translation>
+    </message>
+    <message>
+        <source>Profile %1 is an input the panel cannot show.</source>
+        <translation>Profiili %1 on syöte, jota paneeli ei voi näyttää.</translation>
+    </message>
+    <message>
+        <source>Section %1 is an input the panel cannot show.</source>
+        <translation>Poikkileikkaus %1 on syöte, jota paneeli ei voi näyttää.</translation>
+    </message>
+    <message>
+        <source>Rail %1 is a path of fixed geometry, which the panel cannot pick.</source>
+        <translation>Kisko %1 on kiinteästä geometriasta muodostuva reitti, jota paneeli ei voi poimia.</translation>
+    </message>
+    <message>
+        <source>Rail %1 holds curves or edges the panel cannot show.</source>
+        <translation>Kisko %1 sisältää käyriä tai särmiä, joita paneeli ei voi näyttää.</translation>
+    </message>
+    <message>
+        <source>The centerline is a path of fixed geometry, which the panel cannot pick.</source>
+        <translation>Keskiviiva on kiinteästä geometriasta muodostuva reitti, jota paneeli ei voi poimia.</translation>
+    </message>
+    <message>
+        <source>The centerline holds curves or edges the panel cannot show.</source>
+        <translation>Keskiviiva sisältää käyriä tai särmiä, joita paneeli ei voi näyttää.</translation>
+    </message>
 </context>
 <context>
     <name>QPlatformTheme</name>
@@ -33887,6 +34681,142 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
 <context>
     <name>RibbonLabel</name>
     <message>
+        <source>Add Light</source>
+        <translation>Lisää valo</translation>
+    </message>
+    <message>
+        <source>3D Roughing</source>
+        <translation>3D-rouhinta</translation>
+    </message>
+    <message>
+        <source>Turn Roughing</source>
+        <translation>Rouhinta</translation>
+    </message>
+    <message>
+        <source>Gear Drive</source>
+        <translation>Hammaspyörä</translation>
+    </message>
+    <message>
+        <source>Midplane</source>
+        <translation>Keskitaso</translation>
+    </message>
+    <message>
+        <source>Offset Curve</source>
+        <translation>Siirretty käyrä</translation>
+    </message>
+    <message>
+        <source>Casework</source>
+        <translation>Kaluste</translation>
+    </message>
+    <message>
+        <source>Finger Joint</source>
+        <translation>Sormiliitos</translation>
+    </message>
+    <message>
+        <source>End Cap</source>
+        <translation>Päätykansi</translation>
+    </message>
+    <message>
+        <source>Cut List</source>
+        <translation>Leikkuulista</translation>
+    </message>
+    <message>
+        <source>Rotate 90°</source>
+        <translation>Kierrä 90°</translation>
+    </message>
+    <message>
+        <source>Base View</source>
+        <translation>Peruskuvanto</translation>
+    </message>
+    <message>
+        <source>Explode</source>
+        <translation>Räjäytä</translation>
+    </message>
+    <message>
+        <source>Revolve</source>
+        <translation>Pyöräytys</translation>
+    </message>
+    <message>
+        <source>Fix/Unfix</source>
+        <translation>Kiinnitä</translation>
+    </message>
+    <message>
+        <source>Contour</source>
+        <translation>Ääriviiva</translation>
+    </message>
+    <message>
+        <source>Patch</source>
+        <translation>Paikkaus</translation>
+    </message>
+    <message>
+        <source>Timber</source>
+        <translation>Puutavara</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Ulkoasu</translation>
+    </message>
+    <message>
+        <source>Rendered</source>
+        <translation>Renderöity</translation>
+    </message>
+    <message>
+        <source>Units</source>
+        <translation>Yksiköt</translation>
+    </message>
+    <message>
+        <source>Plates</source>
+        <translation>Alustat</translation>
+    </message>
+    <message>
+        <source>Joint</source>
+        <translation>Liitos</translation>
+    </message>
+    <message>
+        <source>Chamfer</source>
+        <translation>Viiste</translation>
+    </message>
+    <message>
+        <source>Coincident</source>
+        <translation>Yhtenevä</translation>
+    </message>
+    <message>
+        <source>Parallel</source>
+        <translation>Yhdensuunt.</translation>
+    </message>
+    <message>
+        <source>Tangent</source>
+        <translation>Tangentti</translation>
+    </message>
+    <message>
+        <source>Connector</source>
+        <translation>Liitin</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>Käännä</translation>
+    </message>
+    <message>
+        <source>Welds</source>
+        <translation>Hitsit</translation>
+    </message>
+    <message>
+        <source>Save Shot</source>
+        <translation>Tallenna</translation>
+    </message>
+    <message>
+        <source>Look Through</source>
+        <translation>Katso tästä</translation>
+    </message>
+    <message>
+        <source>Pick Up</source>
+        <translation>Kopioi ulkoasu</translation>
+    </message>
+    <message>
+        <source>Bead</source>
+        <translation>Palko</translation>
+    </message>
+    <message>
         <source>Mount</source>
         <translation>Kiinnitä</translation>
     </message>
@@ -33908,7 +34838,7 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     </message>
     <message>
         <source>Bend Table</source>
-        <translation>Taivutustaulukko</translation>
+        <translation>Taivutukset</translation>
     </message>
     <message>
         <source>New Setup</source>
@@ -33916,7 +34846,7 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     </message>
     <message>
         <source>Auto Constrain</source>
-        <translation>Rajoita automaattisesti</translation>
+        <translation>Autorajoitus</translation>
     </message>
     <message>
         <source>Fasteners</source>
@@ -33940,7 +34870,7 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     </message>
     <message>
         <source>Send to Slicer</source>
-        <translation>Lähetä viipaloijaan</translation>
+        <translation>Viipaloijaan</translation>
     </message>
     <message>
         <source>Offset</source>
@@ -34084,7 +35014,7 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     </message>
     <message>
         <source>Flat View</source>
-        <translation>Levityskuvanto</translation>
+        <translation>Levityskuva</translation>
     </message>
     <message>
         <source>Projected</source>
@@ -34659,6 +35589,74 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <source>Close-up of the points under the pointer</source>
         <translation>Lähikuva osoittimen alla olevista pisteistä</translation>
     </message>
+    <message>
+        <source>%1: unavailable</source>
+        <translation>%1: ei saatavilla</translation>
+    </message>
+    <message>
+        <source>%1: unavailable (%2)</source>
+        <translation>%1: ei saatavilla (%2)</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Massa</translation>
+    </message>
+    <message>
+        <source>no material</source>
+        <translation>ei materiaalia</translation>
+    </message>
+    <message>
+        <source>a body has no material</source>
+        <translation>kappaleella ei ole materiaalia</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Materiaali</translation>
+    </message>
+    <message>
+        <source>Mixed</source>
+        <translation>Sekalainen</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>ei mitään</translation>
+    </message>
+    <message>
+        <source>Total length</source>
+        <translation>Kokonaispituus</translation>
+    </message>
+    <message>
+        <source>Total length of edges</source>
+        <translation>Särmien kokonaispituus</translation>
+    </message>
+    <message>
+        <source>Total length of curves</source>
+        <translation>Käyrien kokonaispituus</translation>
+    </message>
+    <message>
+        <source>Total area</source>
+        <translation>Kokonaisala</translation>
+    </message>
+    <message>
+        <source>Total area of faces</source>
+        <translation>Tahkojen kokonaisala</translation>
+    </message>
+    <message>
+        <source>Total area of profiles</source>
+        <translation>Profiilien kokonaisala</translation>
+    </message>
+    <message>
+        <source>Total area of bodies</source>
+        <translation>Kappaleiden kokonaisala</translation>
+    </message>
+    <message>
+        <source>Total volume</source>
+        <translation>Kokonaistilavuus</translation>
+    </message>
+    <message>
+        <source>Total mass</source>
+        <translation>Kokonaismassa</translation>
+    </message>
 </context>
 <context>
     <name>SelectionKind</name>
@@ -35192,6 +36190,18 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Splinin pituus</translation>
     </message>
     <message>
+        <source>Select a control polygon segment and a line, an arc or circle (its normal) or another segment.</source>
+        <translation>Valitse ohjausmonikulmion jana ja viiva, kaari tai ympyrä (sen normaali) tai toinen jana.</translation>
+    </message>
+    <message>
+        <source>Select a control polygon segment and a line or another segment.</source>
+        <translation>Valitse ohjausmonikulmion jana ja viiva tai toinen jana.</translation>
+    </message>
+    <message>
+        <source>A control polygon segment takes Length, Delta X, Y and Z, Angle, Parallel, Perpendicular, Equal and the axis alignments.</source>
+        <translation>Ohjausmonikulmion janalle voi asettaa seuraavat: Pituus, Delta X, Y ja Z, Kulma, Yhdensuuntainen, Kohtisuora, Yhtä suuri sekä akselikohdistukset.</translation>
+    </message>
+    <message>
         <source>%1 and %2 are coincident already</source>
         <translation>%1 ja %2 ovat jo yhteneviä</translation>
     </message>
@@ -35270,6 +36280,14 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Select points attached to a source, or a reference curve with points on it.</source>
         <translation>Valitse lähteeseen linkitettyjä pisteitä tai viitekäyrä, jolla on pisteitä.</translation>
+    </message>
+    <message>
+        <source>Select one control polygon segment: its true length.</source>
+        <translation>Valitse yksi ohjausmonikulmion jana: sen todellinen pituus.</translation>
+    </message>
+    <message>
+        <source>Select one control polygon segment: the signed offset from its first point to its second.</source>
+        <translation>Valitse yksi ohjausmonikulmion jana: etumerkillinen siirtymä sen ensimmäisestä pisteestä toiseen.</translation>
     </message>
     <message>
         <source>Select one line: its true length.</source>
@@ -35456,12 +36474,24 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Normaalin suunta</translation>
     </message>
     <message>
+        <source>Segment axis alignment</source>
+        <translation>Janan akselikohdistus</translation>
+    </message>
+    <message>
+        <source>Segment direction alignment</source>
+        <translation>Janan suuntakohdistus</translation>
+    </message>
+    <message>
         <source>Offset</source>
         <translation>Siirtymä</translation>
     </message>
     <message>
         <source>In-plane dimension</source>
         <translation>Tasomitta</translation>
+    </message>
+    <message>
+        <source>Segment Length</source>
+        <translation>Janan pituus</translation>
     </message>
     <message>
         <source>Dimension</source>
@@ -36779,6 +37809,13 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     </message>
 </context>
 <context>
+    <name>WeldLabel</name>
+    <message>
+        <source>Bead</source>
+        <translation>Hitsipalko</translation>
+    </message>
+</context>
+<context>
     <name>WhereUsedDimension</name>
     <message>
         <source>Angle</source>
@@ -36851,6 +37888,14 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Radius</source>
         <translation>Säde</translation>
+    </message>
+    <message>
+        <source>Segment angle</source>
+        <translation>Janan kulma</translation>
+    </message>
+    <message>
+        <source>Segment length</source>
+        <translation>Janan pituus</translation>
     </message>
     <message>
         <source>Spacing</source>
@@ -37037,7 +38082,7 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     </message>
     <message>
         <source>Draft</source>
-        <translation>Luonnos</translation>
+        <translation>Päästö</translation>
     </message>
     <message>
         <source>Draft Angle</source>
@@ -38322,6 +39367,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Lisää ominaisuus</translation>
     </message>
     <message>
+        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
+        <translation>Automaattinen: massat, pinta-alat ja tilavuudet käyttävät mallin desimaaleja, muut arvot niin monta kuin niillä on</translation>
+    </message>
+    <message>
         <source>Level</source>
         <translation>Kohde</translation>
     </message>
@@ -38340,6 +39389,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Value</source>
         <translation>Arvo</translation>
+    </message>
+    <message>
+        <source>Decimals</source>
+        <translation>Desimaalit</translation>
     </message>
 </context>
 <context>
@@ -40183,6 +41236,14 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Luo levityksen piirustus…</translation>
     </message>
     <message>
+        <source>Project Sketch Again</source>
+        <translation>Projisoi luonnos uudelleen</translation>
+    </message>
+    <message>
+        <source>Keep Screen Size</source>
+        <translation>Säilytä ruutukoko</translation>
+    </message>
+    <message>
         <source>New Point Cloud Deviation</source>
         <translation>Uusi pistepilven poikkeama</translation>
     </message>
@@ -40455,6 +41516,10 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
         <translation>Laajenna</translation>
     </message>
     <message>
+        <source>Edit Hole Positions</source>
+        <translation>Muokkaa reikien paikkoja</translation>
+    </message>
+    <message>
         <source>Re-attach…</source>
         <translation>Linkitä uudelleen…</translation>
     </message>
@@ -40571,6 +41636,22 @@ Yhdessä pidettyinä komponentit saavat: %2</translation>
     <message>
         <source>Component: %1</source>
         <translation>Komponentti: %1</translation>
+    </message>
+    <message>
+        <source>Set: the first of %1, mounted by a pattern</source>
+        <translation>Joukko: ensimmäinen kohteesta %1, kiinnitetty kuviolla</translation>
+    </message>
+    <message>
+        <source>Set: the first of %1, %2 apart</source>
+        <translation>Joukko: ensimmäinen kohteesta %1, %2 välein</translation>
+    </message>
+    <message>
+        <source>Set: copy %1 of %2 of %3, mounted by a pattern</source>
+        <translation>Joukko: kopio %1/%2 kohteesta %3, kiinnitetty kuviolla</translation>
+    </message>
+    <message>
+        <source>Set: copy %1 of %2 of %3, %4 apart</source>
+        <translation>Joukko: kopio %1/%2 kohteesta %3, %4 välein</translation>
     </message>
     <message>
         <source>Mount setup: %1</source>
@@ -52458,6 +53539,14 @@ Lisää tallennetun mallin.</translation>
         <translation>Tulostusalustan suunnittelu</translation>
     </message>
     <message>
+        <source>%1: this face is already set as the print bed face.</source>
+        <translation>%1: tämä tahko on jo valittu tulostusalustan tahkoksi.</translation>
+    </message>
+    <message>
+        <source>%1: this face is now the print bed face.</source>
+        <translation>%1: tämä tahko on nyt tulostusalustan tahko.</translation>
+    </message>
+    <message>
         <source>Bed Face</source>
         <translation>Alustan tahko</translation>
     </message>
@@ -55961,6 +57050,10 @@ Nimi:</translation>
         <translation>Valmistus</translation>
     </message>
     <message>
+        <source>Edit Hole Positions</source>
+        <translation>Muokkaa reikien paikkoja</translation>
+    </message>
+    <message>
         <source>Open Cage as Form</source>
         <translation>Avaa häkki Form-piirteenä</translation>
     </message>
@@ -56063,6 +57156,10 @@ Nimi:</translation>
     <message>
         <source>Transparent</source>
         <translation>Läpinäkyvä</translation>
+    </message>
+    <message>
+        <source>Keep Screen Size</source>
+        <translation>Säilytä ruutukoko</translation>
     </message>
     <message>
         <source>Selectable</source>
@@ -56574,6 +57671,14 @@ Nimi:</translation>
         <translation>Lopeta ensin luonnos: %1</translation>
     </message>
     <message>
+        <source>%1: finish what is open first.</source>
+        <translation>%1: lopeta ensin se, mikä on auki.</translation>
+    </message>
+    <message>
+        <source>%1 is not available in this sketch.</source>
+        <translation>%1 ei ole käytettävissä tässä luonnoksessa.</translation>
+    </message>
+    <message>
         <source>Command canceled.</source>
         <translation>Komento peruttiin.</translation>
     </message>
@@ -56649,6 +57754,14 @@ Nimi:</translation>
         <translation>Katso kohtisuoraan: valitse ensin taso, tasomainen tahko tai luonnos.</translation>
     </message>
     <message>
+        <source>Measuring…</source>
+        <translation>Mitataan…</translation>
+    </message>
+    <message>
+        <source>No totals: more than %1 items are selected</source>
+        <translation>Ei yhteissummia: valittuna on yli %1 kohdetta</translation>
+    </message>
+    <message>
         <source>&lt;b&gt;No command&lt;/b&gt;&lt;br&gt;Press S to search for a command, or right-click the selection for the commands that fit it.</source>
         <translation>&lt;b&gt;Ei komentoa&lt;/b&gt;&lt;br&gt;Hae komentoa painamalla S, tai näe valintaan sopivat komennot napsauttamalla sitä hiiren kakkospainikkeella.</translation>
     </message>
@@ -56668,8 +57781,16 @@ Nimi:</translation>
         <translation>Mittaukset eivät ole käytettävissä</translation>
     </message>
     <message>
+        <source>Mass and material unavailable</source>
+        <translation>Massa ja materiaali eivät ole saatavilla</translation>
+    </message>
+    <message>
         <source>Maximum distance: largest nearest-face gap in either direction</source>
         <translation>Suurin etäisyys: suurin lähimmän tahkon väli kumpaan tahansa suuntaan</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Between faces&lt;/b&gt;</source>
+        <translation>&lt;b&gt;Tahkojen välillä&lt;/b&gt;</translation>
     </message>
     <message>
         <source>&lt;b&gt;Between faces&lt;/b&gt;&lt;br&gt;Measurements unavailable</source>
@@ -59754,6 +60875,18 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
         <translation>Luonnos peruttu: luonnoksen %1 muutokset peruttiin; Tee uudelleen palauttaa ne.</translation>
     </message>
     <message>
+        <source>Brings the canceled sketch work back as Finish Sketch would have left it</source>
+        <translation>Palauttaa perutun luonnostyön sellaisena kuin Lopeta luonnos olisi sen jättänyt</translation>
+    </message>
+    <message>
+        <source>The canceled sketch cannot be brought back here: the design changed after it was canceled.</source>
+        <translation>Peruttua luonnosta ei voi palauttaa tässä: malli muuttui sen peruuttamisen jälkeen.</translation>
+    </message>
+    <message>
+        <source>Finish the open sketch or command first; Redo then brings back the canceled sketch.</source>
+        <translation>Lopeta ensin avoin luonnos tai komento; Tee uudelleen palauttaa sitten perutun luonnoksen.</translation>
+    </message>
+    <message>
         <source>Published Parameters</source>
         <translation>Julkaistut parametrit</translation>
     </message>
@@ -60664,6 +61797,62 @@ Poistetaanko silti? Nuo muutokset menetetään.</translation>
     <message>
         <source>Shows the design of the tab on the left</source>
         <translation>Näyttää vasemmalla olevan välilehden mallin</translation>
+    </message>
+    <message>
+        <source>none of its tools applies here</source>
+        <translation>mikään sen työkaluista ei sovellu tähän</translation>
+    </message>
+    <message>
+        <source>Cycle Lines</source>
+        <translation>Käy viivat läpi</translation>
+    </message>
+    <message>
+        <source>Starts the Lines tools in turn, the first one when none runs</source>
+        <translation>Käynnistää Viivat-työkalut vuorotellen, ensimmäisen, jos mikään ei ole käynnissä</translation>
+    </message>
+    <message>
+        <source>Cycle Rectangles</source>
+        <translation>Käy suorakulmiot läpi</translation>
+    </message>
+    <message>
+        <source>Starts the Rectangles tools in turn, the first one when none runs</source>
+        <translation>Käynnistää Suorakulmiot-työkalut vuorotellen, ensimmäisen, jos mikään ei ole käynnissä</translation>
+    </message>
+    <message>
+        <source>Cycle Circles</source>
+        <translation>Käy ympyrät läpi</translation>
+    </message>
+    <message>
+        <source>Starts the Circles tools in turn, the first one when none runs</source>
+        <translation>Käynnistää Ympyrät-työkalut vuorotellen, ensimmäisen, jos mikään ei ole käynnissä</translation>
+    </message>
+    <message>
+        <source>Cycle Arcs</source>
+        <translation>Käy kaaret läpi</translation>
+    </message>
+    <message>
+        <source>Starts the Arcs tools in turn, the first one when none runs</source>
+        <translation>Käynnistää Kaaret-työkalut vuorotellen, ensimmäisen, jos mikään ei ole käynnissä</translation>
+    </message>
+    <message>
+        <source>only while a line, rectangle, circle or arc tool is on</source>
+        <translation>vain viiva-, suorakulmio-, ympyrä- tai kaarityökalun ollessa käytössä</translation>
+    </message>
+    <message>
+        <source>Next Sketch Tool</source>
+        <translation>Seuraava luonnostyökalu</translation>
+    </message>
+    <message>
+        <source>Starts the next tool of the family of the tool that runs</source>
+        <translation>Käynnistää käynnissä olevan työkalun ryhmän seuraavan työkalun</translation>
+    </message>
+    <message>
+        <source>Previous Sketch Tool</source>
+        <translation>Edellinen luonnostyökalu</translation>
+    </message>
+    <message>
+        <source>Starts the previous tool of the family of the tool that runs</source>
+        <translation>Käynnistää käynnissä olevan työkalun ryhmän edellisen työkalun</translation>
     </message>
 </context>
 <context>
@@ -62914,6 +64103,14 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>nimi = arvo nimeää tämän kentän oman parametrin.</translation>
     </message>
     <message>
+        <source>This is the value&apos;s own parameter: a value cannot use itself.</source>
+        <translation>Tämä on arvon oma parametri: arvo ei voi käyttää itseään.</translation>
+    </message>
+    <message>
+        <source>The design has no such parameter now.</source>
+        <translation>Mallissa ei ole nyt tällaista parametria.</translation>
+    </message>
+    <message>
         <source>Insert Parameter…</source>
         <translation>Lisää parametri…</translation>
     </message>
@@ -63139,6 +64336,10 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Luku yksiköttömälle luvulle; Teksti tekstille</translation>
     </message>
     <message>
+        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters tab to put it on the form. A model parameter is moved to User Parameters first.</source>
+        <translation>Ei vielä julkaistuja parametreja. Napsauta parametrin ★-merkkiä Käyttäjäparametrit-välilehdellä, niin se tulee lomakkeelle. Mallin parametri siirretään ensin käyttäjäparametreihin.</translation>
+    </message>
+    <message>
         <source>Where Used…</source>
         <translation>Käyttökohteet…</translation>
     </message>
@@ -63274,12 +64475,16 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Poista käyttäjäparametri (kun mikään ei käytä sitä)</translation>
     </message>
     <message>
-        <source>No published parameters yet. Click a parameter&apos;s ★ in the User Parameters or Model Parameters tab to put it on the form.</source>
-        <translation>Ei vielä julkaistuja parametreja. Napsauta parametrin ★-merkkiä Käyttäjäparametrit- tai Malliparametrit-välilehdellä, niin se tulee lomakkeelle.</translation>
-    </message>
-    <message>
         <source>&amp;Edit Formula…</source>
         <translation>&amp;Muokkaa kaavaa…</translation>
+    </message>
+    <message>
+        <source>Only user parameters are published: move it to User Parameters first (its context menu)</source>
+        <translation>Vain käyttäjäparametrit julkaistaan: siirrä se ensin käyttäjäparametreihin (sen pikavalikosta)</translation>
+    </message>
+    <message>
+        <source>Only user parameters are published</source>
+        <translation>Vain käyttäjäparametrit julkaistaan</translation>
     </message>
     <message>
         <source>Uses %1</source>
@@ -63447,6 +64652,17 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>%1: will be refused: %2</source>
         <translation>%1: hylätään: %2</translation>
+    </message>
+    <message>
+        <source>Move %1 to User Parameters</source>
+        <translation>Siirrä %1 käyttäjäparametreihin</translation>
+    </message>
+    <message numerus="yes">
+        <source>Move %n Parameter(s) to User Parameters</source>
+        <translation>
+            <numerusform>Siirrä %n parametri käyttäjäparametreihin</numerusform>
+            <numerusform>Siirrä %n parametria käyttäjäparametreihin</numerusform>
+        </translation>
     </message>
     <message>
         <source>User parameters groups User Parameters alone; All parameters groups both tabs</source>
@@ -63981,6 +65197,10 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>Each sketch opens with it; the box here changes the open sketch only.</source>
         <translation>Jokainen luonnos avautuu tällä arvolla; tämä ruutu muuttaa vain avoinna olevaa luonnosta.</translation>
+    </message>
+    <message>
+        <source>The next sketch on a planar face starts with the face&apos;s outline; the box here changes the setting itself.</source>
+        <translation>Seuraava tasomaisen tahkon luonnos alkaa tahkon ääriviivalla; tämän ruudun valinta muuttaa itse asetusta.</translation>
     </message>
     <message>
         <source>Settings</source>
@@ -64545,6 +65765,21 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::PropertyDecimalsDialog</name>
+    <message>
+        <source>Decimals of %1</source>
+        <translation>Kohteen %1 desimaalit</translation>
+    </message>
+    <message>
+        <source>Automatic: masses, areas and volumes take the design&apos;s decimals, other values as many as they have</source>
+        <translation>Automaattinen: massat, pinta-alat ja tilavuudet käyttävät mallin desimaaleja, muut arvot niin monta kuin niillä on</translation>
+    </message>
+    <message>
+        <source>Decimals</source>
+        <translation>Desimaalit</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::PropertyFormEditor</name>
     <message>
         <source>Text</source>
@@ -64797,6 +66032,22 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Myös mallista lasketut arvot: tilavuus, pinta-ala, massa, pituus, paksuus</translation>
     </message>
     <message>
+        <source>Decimals</source>
+        <translation>Desimaalit</translation>
+    </message>
+    <message>
+        <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
+        <translation>Massojen, tilavuuksien ja pinta-alojen desimaalit; tallennetaan malliin myös sen nimiöitä varten</translation>
+    </message>
+    <message>
+        <source>Thousands separator</source>
+        <translation>Tuhaterotin</translation>
+    </message>
+    <message>
+        <source>Group the digits of property values from 1000 up in title blocks and bills of materials</source>
+        <translation>Ryhmittele ominaisuusarvojen numerot tuhansista alkaen nimiöissä ja osaluetteloissa</translation>
+    </message>
+    <message>
         <source>Property</source>
         <translation>Ominaisuus</translation>
     </message>
@@ -64873,6 +66124,10 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
         <translation>Oma tyyppi, pohjana %1</translation>
     </message>
     <message>
+        <source>Its own decimals: %1</source>
+        <translation>Omat desimaalit: %1</translation>
+    </message>
+    <message>
         <source>Edit</source>
         <translation>Muokkaa</translation>
     </message>
@@ -64943,6 +66198,14 @@ Näet tämän istunnon viestit napsauttamalla.</translation>
     <message>
         <source>Another part of the project has the number %1: give this part another one.</source>
         <translation>Projektin toisella osalla on numero %1: anna tälle osalle jokin toinen.</translation>
+    </message>
+    <message>
+        <source>Decimals…</source>
+        <translation>Desimaalit…</translation>
+    </message>
+    <message>
+        <source>Only a number or quantity stored on this level has decimals of its own</source>
+        <translation>Vain tällä tasolla tallennetulla luvulla tai suureella on omat desimaalit</translation>
     </message>
 </context>
 <context>
@@ -66891,7 +68154,7 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     </message>
     <message>
         <source>Render All</source>
-        <translation>Renderöi kaikki</translation>
+        <translation>Kaikki kuvat</translation>
     </message>
     <message>
         <source>Search appearances</source>
@@ -67453,6 +68716,10 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>Palaute</translation>
     </message>
     <message>
+        <source>the design is still being computed; send the report without it, or preview the report again once the computation has ended</source>
+        <translation>suunnittelua lasketaan vielä; lähetä raportti ilman sitä tai esikatsele raportti uudelleen, kun laskenta on päättynyt</translation>
+    </message>
+    <message>
         <source>the design cannot be read here</source>
         <translation>mallia ei voi lukea tässä</translation>
     </message>
@@ -67467,6 +68734,18 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>The debug log is %1: drag it into the form to attach it.</source>
         <translation>Vianetsintäloki on %1: liitä se vetämällä lomakkeeseen.</translation>
+    </message>
+    <message>
+        <source>The imported file is copied to %1, open in your file manager. It is larger than the 25 MB an issue takes: e-mail it to %2 and write its name in the issue.</source>
+        <translation>Tuotu tiedosto on kopioitu kansioon %1, joka on avattu tiedostonhallintaan. Se on suurempi kuin 25 MB, jonka ilmoitus sallii: lähetä se sähköpostilla osoitteeseen %2 ja kirjoita sen nimi ilmoitukseen.</translation>
+    </message>
+    <message>
+        <source>The imported file is copied to %1, open in your file manager: drag it into the form to attach it, or e-mail it to %2 and write its name in the issue.</source>
+        <translation>Tuotu tiedosto on kopioitu kansioon %1, joka on avattu tiedostonhallintaan: liitä se vetämällä se lomakkeeseen tai lähetä se sähköpostilla osoitteeseen %2 ja kirjoita sen nimi ilmoitukseen.</translation>
+    </message>
+    <message>
+        <source>Could not copy the imported file: it can no longer be read.</source>
+        <translation>Tuotua tiedostoa ei voitu kopioida: sitä ei voi enää lukea.</translation>
     </message>
     <message>
         <source>Could not make the design&apos;s zip: %1</source>
@@ -67766,6 +69045,10 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
     <message>
         <source>Copy</source>
         <translation>Kopioi</translation>
+    </message>
+    <message>
+        <source>Make Parameter…</source>
+        <translation>Tee parametri…</translation>
     </message>
 </context>
 <context>
@@ -72175,8 +73458,136 @@ Mitä ei ole lähetetty %n sekunnissa, lähetetään kun projekti seuraavan kerr
         <translation>&amp;Suuntakuutio:</translation>
     </message>
     <message>
+        <source>Light sources</source>
+        <translation>Valonlähteet</translation>
+    </message>
+    <message>
+        <source>Preview of the light sources</source>
+        <translation>Valonlähteiden esikatselu</translation>
+    </message>
+    <message>
+        <source>A sphere and a box lit as the 3D view lights shaded bodies</source>
+        <translation>Pallo ja laatikko valaistuna samoin kuin 3D-näkymä valaisee varjostetut kappaleet</translation>
+    </message>
+    <message>
+        <source>Horizontal Angle</source>
+        <translation>Vaakakulma</translation>
+    </message>
+    <message>
+        <source>Vertical Angle</source>
+        <translation>Pystykulma</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Väri</translation>
+    </message>
+    <message>
+        <source>Intensity</source>
+        <translation>Voimakkuus</translation>
+    </message>
+    <message>
         <source> %</source>
         <translation> %</translation>
+    </message>
+    <message>
+        <source>Main light</source>
+        <translation>Päävalo</translation>
+    </message>
+    <message>
+        <source>Main Light Color</source>
+        <translation>Päävalon väri</translation>
+    </message>
+    <message>
+        <source>The strongest light, which shapes the faces</source>
+        <translation>Voimakkain valo, joka muotoilee tahkot</translation>
+    </message>
+    <message>
+        <source>Backlight</source>
+        <translation>Vastavalo</translation>
+    </message>
+    <message>
+        <source>Backlight Color</source>
+        <translation>Vastavalon väri</translation>
+    </message>
+    <message>
+        <source>A light from behind the model that brings out its outline and faces turned away</source>
+        <translation>Mallin takaa tuleva valo, joka tuo esiin sen ääriviivan ja poispäin käännetyt tahkot</translation>
+    </message>
+    <message>
+        <source>Fill light</source>
+        <translation>Täytevalo</translation>
+    </message>
+    <message>
+        <source>Fill Light Color</source>
+        <translation>Täytevalon väri</translation>
+    </message>
+    <message>
+        <source>A weaker light from the other side that lifts the shadows of the main light</source>
+        <translation>Heikompi valo toiselta puolelta, joka vaalentaa päävalon varjoja</translation>
+    </message>
+    <message>
+        <source>%1, horizontal angle</source>
+        <translation>%1, vaakakulma</translation>
+    </message>
+    <message>
+        <source>Where the light comes from around the view: 0° from the viewer, positive from the right</source>
+        <translation>Mistä valo tulee näkymän ympäri: 0° katsojan suunnasta, positiivinen oikealta</translation>
+    </message>
+    <message>
+        <source>%1, vertical angle</source>
+        <translation>%1, pystykulma</translation>
+    </message>
+    <message>
+        <source>How high the light comes from: 0° level with the view, positive from above</source>
+        <translation>Kuinka korkealta valo tulee: 0° näkymän tasolta, positiivinen ylhäältä</translation>
+    </message>
+    <message>
+        <source>%1, color</source>
+        <translation>%1, väri</translation>
+    </message>
+    <message>
+        <source>The color of the light</source>
+        <translation>Valon väri</translation>
+    </message>
+    <message>
+        <source>%1, intensity</source>
+        <translation>%1, voimakkuus</translation>
+    </message>
+    <message>
+        <source>How strong the light is; the lights together set how bright the faces are</source>
+        <translation>Valon voimakkuus; valot yhdessä määräävät, kuinka kirkkaita tahkot ovat</translation>
+    </message>
+    <message>
+        <source>The color of the light that reaches every face alike</source>
+        <translation>Jokaiseen tahkoon samalla tavalla yltävän valon väri</translation>
+    </message>
+    <message>
+        <source>Ambient light</source>
+        <translation>Ympäristövalo</translation>
+    </message>
+    <message>
+        <source>Light that reaches every face alike, so that no face is black</source>
+        <translation>Valo, joka yltää jokaiseen tahkoon samalla tavalla, jotta mikään tahko ei ole musta</translation>
+    </message>
+    <message>
+        <source>Ambient light, color</source>
+        <translation>Ympäristövalo, väri</translation>
+    </message>
+    <message>
+        <source>Ambient light, intensity</source>
+        <translation>Ympäristövalo, voimakkuus</translation>
+    </message>
+    <message>
+        <source>How strong the light that reaches every face is</source>
+        <translation>Kuinka voimakas jokaiseen tahkoon yltävä valo on</translation>
+    </message>
+    <message>
+        <source>Ambient Light Color</source>
+        <translation>Ympäristövalon väri</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Esikatselu</translation>
     </message>
     <message>
         <source>Anaglyph 3D: how far apart the eyes are; more gives more depth</source>
@@ -72543,6 +73954,7 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
     <message>
         <source>Off</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: none.</extracomment>
         <translation>Pois</translation>
     </message>
     <message>
@@ -72778,6 +74190,38 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>&amp;Piilota luonnos, kun piirre käyttää sitä:</translation>
     </message>
     <message>
+        <source>Alt or Shift</source>
+        <translation>Alt tai Shift</translation>
+    </message>
+    <message>
+        <source>Alt</source>
+        <translation>Alt</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>The key that pauses Line extensions and Point alignment while a sketch tool draws</source>
+        <translation>Näppäin, joka keskeyttää viivojen jatkeet ja pistekohdistuksen luonnostyökalun piirtäessä</translation>
+    </message>
+    <message>
+        <source>Pause align&amp;ment hints with:</source>
+        <translation>Keskeytä kohdistusvihjeet &amp;näppäimellä:</translation>
+    </message>
+    <message>
+        <source>The color of construction curves in sketches</source>
+        <translation>Apukäyrien väri luonnoksissa</translation>
+    </message>
+    <message>
+        <source>Construction Curve Color</source>
+        <translation>Apukäyrän väri</translation>
+    </message>
+    <message>
+        <source>Construction curve color:</source>
+        <translation>Apukäyrän väri:</translation>
+    </message>
+    <message>
         <source>How wide projected curves are drawn; Thin is as wide as other curves</source>
         <translation>Kuinka leveinä projisoidut käyrät piirretään; Ohut on yhtä leveä kuin muut käyrät</translation>
     </message>
@@ -72812,6 +74256,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Show s&amp;ketch points</source>
         <translation>Näytä luonnosten p&amp;isteet</translation>
+    </message>
+    <message>
+        <source>Show center points</source>
+        <translation>Näytä keskipisteet</translation>
+    </message>
+    <message>
+        <source>With Show points off, also draw circle, arc and ellipse center points; hidden ones still snap</source>
+        <translation>Kun Näytä pisteet on pois päältä, piirtää myös ympyröiden, kaarten ja ellipsien keskipisteet; piilotetut kohdistuvat silti</translation>
     </message>
     <message>
         <source>Show A&amp;utoselect after sketching</source>
@@ -72912,6 +74364,59 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>%1 (%2)</source>
         <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>2x</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: two samples per pixel.</extracomment>
+        <translation>2x</translation>
+    </message>
+    <message>
+        <source>4x</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: four samples per pixel.</extracomment>
+        <translation>4x</translation>
+    </message>
+    <message>
+        <source>8x</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: eight samples per pixel.</extracomment>
+        <translation>8x</translation>
+    </message>
+    <message>
+        <source>Four samples, or none with Intel graphics on Windows</source>
+        <translation>Neljä näytettä, tai ei yhtään Intelin grafiikalla Windowsissa</translation>
+    </message>
+    <message>
+        <source>Jagged edges, the fastest drawing</source>
+        <translation>Rosoiset reunat, nopein piirto</translation>
+    </message>
+    <message>
+        <source>Set by the environment variable %1</source>
+        <translation>Ympäristömuuttujan %1 asettama</translation>
+    </message>
+    <message>
+        <source>Smooths the 3D view&apos;s edges; more samples look smoother but draw slower</source>
+        <translation>Pehmentää 3D-näkymän reunoja; mitä enemmän näytteitä, sitä pehmeämpi mutta hitaampi piirto</translation>
+    </message>
+    <message>
+        <source>Anti-aliasing:</source>
+        <translation>Reunanpehmennys:</translation>
+    </message>
+    <message>
+        <source>Glass</source>
+        <extracomment>The orientation cube&apos;s style: its see-through faces with a sheen.</extracomment>
+        <translation>Lasi</translation>
+    </message>
+    <message>
+        <source>Plain</source>
+        <extracomment>The orientation cube&apos;s style: one solid color with lines along the faces&apos; edges.</extracomment>
+        <translation>Yksivärinen</translation>
+    </message>
+    <message>
+        <source>Glass: see-through faces; Plain: one solid color with lines along the faces&apos; edges</source>
+        <translation>Lasi: läpinäkyvät tahkot; Yksivärinen: yksi tasainen väri ja viivat tahkojen särmiä pitkin</translation>
+    </message>
+    <message>
+        <source>Style:</source>
+        <translation>Tyyli:</translation>
     </message>
     <message>
         <source>The orientation cube&apos;s size, with its arrows and Home button</source>
@@ -73539,6 +75044,7 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     </message>
     <message>
         <source>Auto</source>
+        <extracomment>The 3D view&apos;s anti-aliasing: the usual choice for this computer&apos;s graphics.</extracomment>
         <translation>Automaattinen</translation>
     </message>
     <message>
@@ -73558,8 +75064,60 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Varoituksen paikka:</translation>
     </message>
     <message>
+        <source>Lines</source>
+        <translation>Rivit</translation>
+    </message>
+    <message>
+        <source>Which lines the selection card shows of the selected items, and their totals</source>
+        <translation>Mitkä rivit valintakortti näyttää valituista kohteista ja niiden yhteissummista</translation>
+    </message>
+    <message>
+        <source>Component</source>
+        <translation>Komponentti</translation>
+    </message>
+    <message>
+        <source>Body</source>
+        <translation>Kappale</translation>
+    </message>
+    <message>
+        <source>Area</source>
+        <translation>Ala</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Tilavuus</translation>
+    </message>
+    <message>
+        <source>Mass</source>
+        <translation>Massa</translation>
+    </message>
+    <message>
+        <source>Material</source>
+        <translation>Materiaali</translation>
+    </message>
+    <message>
+        <source>Totals</source>
+        <translation>Yhteissummat</translation>
+    </message>
+    <message>
+        <source>Selection card:</source>
+        <translation>Valintakortti:</translation>
+    </message>
+    <message>
         <source>Origin &amp;planes:</source>
         <translation>O&amp;rigon tasot:</translation>
+    </message>
+    <message>
+        <source>The color of the origin planes and construction planes in the view</source>
+        <translation>Origotasojen ja aputasojen väri näkymässä</translation>
+    </message>
+    <message>
+        <source>Plane Color</source>
+        <translation>Tason väri</translation>
+    </message>
+    <message>
+        <source>Plane color:</source>
+        <translation>Tason väri:</translation>
     </message>
     <message>
         <source>A design with unsaved changes is saved or asked about first, as when MitCad quits.</source>
@@ -75762,6 +77320,22 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Näyttää vain valitun osaluettelorakenteen komponentit, kuten normaalit tai ostettavat</translation>
     </message>
     <message>
+        <source>Clear &amp;Filters</source>
+        <translation>Poista &amp;suodattimet</translation>
+    </message>
+    <message>
+        <source>Shows every row of the list again</source>
+        <translation>Näyttää taas kaikki luettelon rivit</translation>
+    </message>
+    <message>
+        <source>Filters the rows by this column: text anywhere in it, * and ? as wildcards</source>
+        <translation>Suodattaa rivit tämän sarakkeen mukaan: teksti missä tahansa kohdassa, * ja ? jokerimerkkeinä</translation>
+    </message>
+    <message>
+        <source>Filtered by “%1”</source>
+        <translation>Suodatus: ”%1”</translation>
+    </message>
+    <message>
         <source>Assign &amp;Missing Part Numbers</source>
         <translation>Anna &amp;puuttuvat osanumerot</translation>
     </message>
@@ -75874,6 +77448,37 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>Weld</source>
         <translation>Hitsi</translation>
+    </message>
+    <message>
+        <source>Shown for the rows under it that match the filters</source>
+        <translation>Näytetään sen alla olevista riveistä ne, jotka vastaavat suodattimia</translation>
+    </message>
+    <message>
+        <source>Sorted A-Z: a click sorts Z-A</source>
+        <translation>Lajiteltu A-Z: napsautus lajittelee Z-A</translation>
+    </message>
+    <message>
+        <source>Sorted Z-A: a click shows the list&apos;s own order</source>
+        <translation>Lajiteltu Z-A: napsautus näyttää luettelon oman järjestyksen</translation>
+    </message>
+    <message>
+        <source>Not sorted: a click sorts A-Z by this column</source>
+        <translation>Ei lajiteltu: napsautus lajittelee tämän sarakkeen mukaan A-Z</translation>
+    </message>
+    <message numerus="yes">
+        <source>Showing %1 of %n row(s)</source>
+        <translation>
+            <numerusform>Näytetään %1 / %n rivistä</numerusform>
+            <numerusform>Näytetään %1 / %n rivistä</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Shows the rows with this text in the column; * and ? are wildcards</source>
+        <translation>Näyttää rivit, joiden sarakkeessa on tämä teksti; * ja ? ovat jokerimerkkejä</translation>
+    </message>
+    <message>
+        <source>Filter %1</source>
+        <translation>Suodatin: %1</translation>
     </message>
     <message>
         <source>New Cut Sheet</source>
@@ -76742,6 +78347,18 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Yksinkertainen nimiö</translation>
     </message>
     <message>
+        <source>The Sheet&apos;s (%1)</source>
+        <translation>Arkin (%1)</translation>
+    </message>
+    <message>
+        <source>The unit of the lengths below on every sheet; The Sheet&apos;s follows the sheet&apos;s Units</source>
+        <translation>Alla olevien pituuksien yksikkö jokaisella arkilla; Arkin noudattaa arkin yksiköitä</translation>
+    </message>
+    <message>
+        <source>Paper Units</source>
+        <translation>Paperin yksiköt</translation>
+    </message>
+    <message>
         <source>Automatic</source>
         <translation>Automaattinen</translation>
     </message>
@@ -76750,16 +78367,8 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Desimaalit</translation>
     </message>
     <message>
-        <source>The letters&apos; height of the drawing&apos;s dimensions and annotations without their own, mm</source>
-        <translation>Piirustuksen mittojen ja merkintöjen kirjainkorkeus, kun niillä ei ole omaa, mm</translation>
-    </message>
-    <message>
         <source>A text height is a size in millimeters, not %1.</source>
         <translation>Tekstin korkeus on koko millimetreinä, ei %1.</translation>
-    </message>
-    <message>
-        <source>A text height is more than 0 and at most 100 mm.</source>
-        <translation>Tekstin korkeus on yli 0 ja enintään 100 mm.</translation>
     </message>
     <message>
         <source>Text Height (mm)</source>
@@ -76913,30 +78522,6 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Keskiviivan kuvio</translation>
     </message>
     <message>
-        <source>How much further every end of the center marks and centerlines added by hand reaches, mm</source>
-        <translation>Kuinka paljon pidemmälle käsin lisättyjen keskiömerkkien ja keskiviivojen jokainen pää ulottuu, mm</translation>
-    </message>
-    <message>
-        <source>A center line&apos;s extra reach is from -100 to 100 mm.</source>
-        <translation>Keskiviivan lisäulottuma on -100–100 mm.</translation>
-    </message>
-    <message>
-        <source>Center Line Reach (mm)</source>
-        <translation>Keskiviivan ulottuma (mm)</translation>
-    </message>
-    <message>
-        <source>How far a section&apos;s letter stands behind its arrow on the cutting line, mm</source>
-        <translation>Kuinka kaukana leikkauksen kirjain on nuolensa takana leikkausviivalla, mm</translation>
-    </message>
-    <message>
-        <source>A section letter&apos;s gap is from 0 to 100 mm.</source>
-        <translation>Leikkauskirjaimen etäisyys on 0–100 mm.</translation>
-    </message>
-    <message>
-        <source>Section Letter Gap (mm)</source>
-        <translation>Leikkauskirjaimen etäisyys (mm)</translation>
-    </message>
-    <message>
         <source>New section views cut only along their line, not across the whole view</source>
         <translation>Uudet leikkauskuvannot leikkaavat vain viivaansa pitkin, eivät koko kuvannon poikki</translation>
     </message>
@@ -76951,6 +78536,14 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>Show Dimension Drag Box</source>
         <translation>Näytä mitan raahauslaatikko</translation>
+    </message>
+    <message>
+        <source>The step of the grid that views and annotations snap to: one of the list or any typed</source>
+        <translation>Ruudukon askel, johon näkymät ja merkinnät tarttuvat: yksi luettelon arvoista tai mikä tahansa kirjoitettu</translation>
+    </message>
+    <message>
+        <source>A drawing&apos;s grid step is from %1 to %2.</source>
+        <translation>Piirustuksen ruudukon askel on %1–%2.</translation>
     </message>
     <message>
         <source>Hidden: it and its annotations are not on the sheet.</source>
@@ -77184,12 +78777,76 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Kuvanto %1 vanhentunut: %2</translation>
     </message>
     <message>
+        <source>The letters&apos; height of the drawing&apos;s dimensions and annotations without their own, %1</source>
+        <translation>Piirustuksen niiden mittojen ja merkintöjen kirjainten korkeus, joilla ei ole omaa, %1</translation>
+    </message>
+    <message>
+        <source>A text height is a length (%1), not %2.</source>
+        <translation>Tekstin korkeus on pituus (%1), ei %2.</translation>
+    </message>
+    <message>
+        <source>A text height is more than 0 and at most %1.</source>
+        <translation>Tekstin korkeus on suurempi kuin 0 ja enintään %1.</translation>
+    </message>
+    <message>
+        <source>Text Height (%1)</source>
+        <translation>Tekstin korkeus (%1)</translation>
+    </message>
+    <message>
         <source>Component keeps the view&apos;s orientation when the assembly moves or turns the component</source>
         <translation>Komponentti säilyttää kuvannon suunnan, kun kokoonpano siirtää tai kääntää komponenttia</translation>
     </message>
     <message>
         <source>Only a single component or subassembly is oriented in its own axes</source>
         <translation>Vain yksittäinen komponentti tai alikokoonpano suunnataan omien akseliensa mukaan</translation>
+    </message>
+    <message>
+        <source>How much further every end of the center marks and centerlines added by hand reaches, %1</source>
+        <translation>Kuinka paljon pidemmälle käsin lisättyjen keskimerkkien ja keskiviivojen jokainen pää ulottuu, %1</translation>
+    </message>
+    <message>
+        <source>A center line&apos;s extra reach is from %1 to %2.</source>
+        <translation>Keskiviivan lisäulottuma on %1–%2.</translation>
+    </message>
+    <message>
+        <source>Center Line Reach (%1)</source>
+        <translation>Keskiviivan ulottuma (%1)</translation>
+    </message>
+    <message>
+        <source>How far every extension line stands off the edge, corner or center mark it starts from, %1</source>
+        <translation>Kuinka kauas jokainen apuviiva jää reunasta, kulmasta tai keskimerkistä, josta se alkaa, %1</translation>
+    </message>
+    <message>
+        <source>An extension line&apos;s gap is from %1 to %2.</source>
+        <translation>Apuviivan väli on %1–%2.</translation>
+    </message>
+    <message>
+        <source>Extension Line Gap (%1)</source>
+        <translation>Apuviivan väli (%1)</translation>
+    </message>
+    <message>
+        <source>How far a section&apos;s letter stands behind its arrow on the cutting line, %1</source>
+        <translation>Kuinka kauas leikkauksen kirjain on nuolensa takana leikkausviivalla, %1</translation>
+    </message>
+    <message>
+        <source>A section letter&apos;s gap is from %1 to %2.</source>
+        <translation>Leikkauskirjaimen väli on %1–%2.</translation>
+    </message>
+    <message>
+        <source>Section Letter Gap (%1)</source>
+        <translation>Leikkauskirjaimen väli (%1)</translation>
+    </message>
+    <message>
+        <source>The letters&apos; height of the views&apos; labels and of the section and detail letters, %1</source>
+        <translation>Kuvantojen nimien sekä leikkaus- ja detaljikirjainten kirjainten korkeus, %1</translation>
+    </message>
+    <message>
+        <source>A view label&apos;s height is from %1 to %2.</source>
+        <translation>Kuvannon nimen korkeus on %1–%2.</translation>
+    </message>
+    <message>
+        <source>View Label Height (%1)</source>
+        <translation>Kuvannon nimen korkeus (%1)</translation>
     </message>
     <message>
         <source>Linked View %1</source>
@@ -77268,6 +78925,34 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Keskiömerkin pää</translation>
     </message>
     <message>
+        <source>Intersection of two edges of %1</source>
+        <translation>Kahden särmän (%1) leikkauspiste</translation>
+    </message>
+    <message>
+        <source>Intersection of two circles of %1</source>
+        <translation>Kahden ympyrän (%1) leikkauspiste</translation>
+    </message>
+    <message>
+        <source>Intersection of edge and circle of %1</source>
+        <translation>Särmän ja ympyrän (%1) leikkauspiste</translation>
+    </message>
+    <message>
+        <source>Intersection of edge of %1 and edge of %2</source>
+        <translation>Särmän (%1) ja särmän (%2) leikkauspiste</translation>
+    </message>
+    <message>
+        <source>Intersection of edge of %1 and circle of %2</source>
+        <translation>Särmän (%1) ja ympyrän (%2) leikkauspiste</translation>
+    </message>
+    <message>
+        <source>Intersection of circle of %1 and edge of %2</source>
+        <translation>Ympyrän (%1) ja särmän (%2) leikkauspiste</translation>
+    </message>
+    <message>
+        <source>Intersection of circle of %1 and circle of %2</source>
+        <translation>Ympyrän (%1) ja ympyrän (%2) leikkauspiste</translation>
+    </message>
+    <message>
         <source>Line of Edge Extension</source>
         <translation>Särmän jatkeen viiva</translation>
     </message>
@@ -77336,32 +79021,60 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Desimaalierotin</translation>
     </message>
     <message>
-        <source>How far every extension line stands off the edge, corner or center mark it starts from, mm</source>
-        <translation>Kuinka kauas jokainen apuviiva jää reunasta, kulmasta tai keskimerkistä, josta se alkaa, mm</translation>
+        <source>ISO 128</source>
+        <translation>ISO 128</translation>
     </message>
     <message>
-        <source>An extension line&apos;s gap is from 0 to 10 mm.</source>
-        <translation>Apuviivan rako on 0–10 mm.</translation>
+        <source>ASME Y14.2</source>
+        <translation>ASME Y14.2</translation>
     </message>
     <message>
-        <source>Extension Line Gap (mm)</source>
-        <translation>Apuviivojen rako (mm)</translation>
+        <source>Custom</source>
+        <translation>Mukautettu</translation>
     </message>
     <message>
-        <source>The letters&apos; height of the views&apos; labels and of the section and detail letters, mm</source>
-        <translation>Kuvantojen nimikkeiden sekä leikkaus- ja detaljikirjainten korkeus, mm</translation>
+        <source>The widths of the drawing&apos;s thin, thick and extra thick lines</source>
+        <translation>Piirustuksen ohuiden, paksujen ja erittäin paksujen viivojen leveydet</translation>
     </message>
     <message>
-        <source>A view label&apos;s height is from 1.8 to 20 mm.</source>
-        <translation>Kuvannon nimikkeen korkeus on 1.8-20 mm.</translation>
+        <source>Line Widths</source>
+        <translation>Viivanleveydet</translation>
     </message>
     <message>
-        <source>View Label Height (mm)</source>
-        <translation>Kuvannon nimikkeen korkeus (mm)</translation>
+        <source>A line&apos;s width is from %1 to %2.</source>
+        <translation>Viivan leveys on %1–%2.</translation>
     </message>
     <message>
-        <source>The step of the grid that views and annotations snap to</source>
-        <translation>Ruudukon askel, johon kuvannot ja merkinnät kohdistuvat</translation>
+        <source>The width of thin lines: dimensions, hidden edges, center lines, %1</source>
+        <translation>Ohuiden viivojen leveys: mitat, piilotetut särmät, keskiviivat, %1</translation>
+    </message>
+    <message>
+        <source>Thin Line Width (%1)</source>
+        <translation>Ohuen viivan leveys (%1)</translation>
+    </message>
+    <message>
+        <source>The width of thick lines: visible edges, %1</source>
+        <translation>Paksujen viivojen leveys: näkyvät särmät, %1</translation>
+    </message>
+    <message>
+        <source>Thick Line Width (%1)</source>
+        <translation>Paksun viivan leveys (%1)</translation>
+    </message>
+    <message>
+        <source>The width of extra thick lines chosen with Edit Line, %1</source>
+        <translation>Komennolla Muokkaa viivaa valittujen erittäin paksujen viivojen leveys, %1</translation>
+    </message>
+    <message>
+        <source>Extra Thick Line Width (%1)</source>
+        <translation>Erittäin paksun viivan leveys (%1)</translation>
+    </message>
+    <message>
+        <source>Show the blank from the other side of the body&apos;s Seen From</source>
+        <translation>Näytä aihio toiselta puolelta kuin kappaleen Katsottuna puolelta</translation>
+    </message>
+    <message>
+        <source>Flip</source>
+        <translation>Käännä</translation>
     </message>
     <message>
         <source>New placements are not checked yet: review Shows or use Update from Model.</source>
@@ -77394,6 +79107,54 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>Placement</source>
         <translation>Sijoitus</translation>
+    </message>
+    <message>
+        <source>Edges</source>
+        <translation>Särmät</translation>
+    </message>
+    <message>
+        <source>Draws the view&apos;s threads by the drawing convention; off, as their edges show them</source>
+        <translation>Piirtää näkymän kierteet piirustusstandardin mukaisesti; pois päältä niiden särminä</translation>
+    </message>
+    <message>
+        <source>Thread Symbols</source>
+        <translation>Kierresymbolit</translation>
+    </message>
+    <message>
+        <source>Takes its parent&apos;s breaks across the axis both views share, so that they stay in line</source>
+        <translation>Perii vanhemmaltaan katkaisut niiden akselin suunnassa, jonka molemmat näkymät jakavat, jotta ne pysyvät kohdakkain</translation>
+    </message>
+    <message>
+        <source>Inherit Break</source>
+        <translation>Peri katkaisu</translation>
+    </message>
+    <message>
+        <source>Where the band taken out starts, model millimeters from the view&apos;s origin</source>
+        <translation>Mistä poistettu kaista alkaa, mallin millimetreinä näkymän origosta</translation>
+    </message>
+    <message>
+        <source>Where the band taken out ends, model millimeters from the view&apos;s origin</source>
+        <translation>Mihin poistettu kaista päättyy, mallin millimetreinä näkymän origosta</translation>
+    </message>
+    <message>
+        <source>A break&apos;s side is a place in millimeters, not %1.</source>
+        <translation>Katkaisun sivu on paikka millimetreinä, ei %1.</translation>
+    </message>
+    <message>
+        <source>Break Start (mm)</source>
+        <translation>Katkaisun alku (mm)</translation>
+    </message>
+    <message>
+        <source>Break End (mm)</source>
+        <translation>Katkaisun loppu (mm)</translation>
+    </message>
+    <message>
+        <source>Break %1 Start (mm)</source>
+        <translation>Katkaisun %1 alku (mm)</translation>
+    </message>
+    <message>
+        <source>Break %1 End (mm)</source>
+        <translation>Katkaisun %1 loppu (mm)</translation>
     </message>
     <message>
         <source>Depth Value</source>
@@ -77444,6 +79205,14 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Piirrä raja uudelleen kuvannossa, jonka osaleikkaus se on.</translation>
     </message>
     <message>
+        <source>Both sides of the band are at the same place: click the other side elsewhere.</source>
+        <translation>Kaistan molemmat puolet ovat samassa kohdassa: napsauta toista puolta muualta.</translation>
+    </message>
+    <message>
+        <source>The edge is on the middle of the detail: click the edge elsewhere.</source>
+        <translation>Reuna on detaljikuvannon keskellä: napsauta reunaa muualta.</translation>
+    </message>
+    <message>
         <source>Nothing round there: click a circle, an arc or a rounded face.</source>
         <translation>Siinä ei ole mitään pyöreää: napsauta ympyrää, kaarta tai pyöristettyä tahkoa.</translation>
     </message>
@@ -77484,12 +79253,32 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         </translation>
     </message>
     <message>
+        <source>Re-attach %1 %2: click the edge, circle or corner for pick %3 of %4 (Enter: keep it, Esc: cancel)</source>
+        <translation>Linkitä %1 %2 uudelleen: napsauta särmää, ympyrää tai kulmaa poimintaa %3/%4 varten (Enter: säilytä, Esc: peruuta)</translation>
+    </message>
+    <message>
         <source>Re-attach %1 %2: click the edge, circle or corner it should use (Esc: cancel)</source>
         <translation>Linkitä %1 %2 uudelleen: napsauta särmää, ympyrää tai kulmaa, jota sen pitää käyttää (Esc peruuttaa)</translation>
     </message>
     <message>
+        <source>Balloon %1 is re-attached; no Bill of Materials lists what it points at.</source>
+        <translation>Osanumero %1 on linkitetty uudelleen; mikään osaluettelo ei listaa sitä, mihin se osoittaa.</translation>
+    </message>
+    <message>
+        <source>Balloon %1 is re-attached and now shows item %2.</source>
+        <translation>Osanumero %1 on linkitetty uudelleen ja näyttää nyt nimikkeen %2.</translation>
+    </message>
+    <message>
         <source>Click on the view the annotation is on.</source>
         <translation>Napsauta kuvantoa, jossa merkintä on.</translation>
+    </message>
+    <message>
+        <source>An angle takes a straight edge or line there: click one of the view.</source>
+        <translation>Kulma vaatii tähän suoran särmän tai viivan: napsauta yhtä näkymästä.</translation>
+    </message>
+    <message>
+        <source>It takes a circle, an arc or a rounded face: click one of the view.</source>
+        <translation>Se vaatii ympyrän, kaaren tai pyöristetyn tahkon: napsauta yhtä näkymästä.</translation>
     </message>
     <message>
         <source>Re-attach…</source>
@@ -77794,6 +79583,62 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>Title</source>
         <translation>Otsikko</translation>
+    </message>
+    <message>
+        <source>The shown columns in their order on the sheet</source>
+        <translation>Näytettävät sarakkeet arkilla järjestyksessään</translation>
+    </message>
+    <message>
+        <source>Move Up</source>
+        <translation>Siirrä ylös</translation>
+    </message>
+    <message>
+        <source>Move Down</source>
+        <translation>Siirrä alas</translation>
+    </message>
+    <message>
+        <source>Column Order</source>
+        <translation>Sarakkeiden järjestys</translation>
+    </message>
+    <message>
+        <source>Empty: the column&apos;s own header</source>
+        <translation>Tyhjä: sarakkeen oma otsikko</translation>
+    </message>
+    <message>
+        <source>Column Header</source>
+        <translation>Sarakkeen otsikko</translation>
+    </message>
+    <message>
+        <source>Auto: as wide as its widest text; with a width its texts wrap</source>
+        <translation>Auto: leveimmän tekstinsä levyinen; leveydellä tekstit rivittyvät</translation>
+    </message>
+    <message>
+        <source>Column Width (mm)</source>
+        <translation>Sarakkeen leveys (mm)</translation>
+    </message>
+    <message>
+        <source>Where the column&apos;s header and cells sit in their cells</source>
+        <translation>Missä sarakkeen otsikko ja solut sijaitsevat soluissaan</translation>
+    </message>
+    <message>
+        <source>Alignment</source>
+        <translation>Tasaus</translation>
+    </message>
+    <message>
+        <source>A column width is a size in millimeters, not %1.</source>
+        <translation>Sarakkeen leveys on mitta millimetreinä, ei %1.</translation>
+    </message>
+    <message>
+        <source>Auto: as high as its texts; a row of more lines is taller</source>
+        <translation>Auto: tekstiensä korkuinen; useampirivinen rivi on korkeampi</translation>
+    </message>
+    <message>
+        <source>A row height is a size in millimeters, not %1.</source>
+        <translation>Rivin korkeus on mitta millimetreinä, ei %1.</translation>
+    </message>
+    <message>
+        <source>Row Height (mm)</source>
+        <translation>Rivin korkeus (mm)</translation>
     </message>
     <message>
         <source>%1 Items Selected</source>
@@ -80084,6 +81929,10 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Koko &amp;alue</translation>
     </message>
     <message>
+        <source>The i&amp;mported file</source>
+        <translation>&amp;Tuotu tiedosto</translation>
+    </message>
+    <message>
         <source>The screenshot came out empty, so it is not attached. Try again, or send the report without it.</source>
         <translation>Kuvakaappaus oli tyhjä, joten sitä ei liitetä. Yritä uudelleen tai lähetä raportti ilman sitä.</translation>
     </message>
@@ -80186,6 +82035,26 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>The pasted picture; drag on it to crop</source>
         <translation>Liitetty kuva; rajaa vetämällä sen päällä</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <translation>Ei löytynyt</translation>
+    </message>
+    <message>
+        <source>The file the design was imported from is no longer where it was</source>
+        <translation>Tiedosto, josta malli tuotiin, ei ole enää siellä, missä se oli</translation>
+    </message>
+    <message>
+        <source>The file the design was imported from, as it is, private</source>
+        <translation>Tiedosto, josta malli tuotiin, sellaisenaan, yksityinen</translation>
+    </message>
+    <message>
+        <source>The file the design came from</source>
+        <translation>Tiedosto, josta malli on peräisin</translation>
+    </message>
+    <message>
+        <source>The file the design was imported from, in the design&apos;s zip or beside it</source>
+        <translation>Tiedosto, josta malli tuotiin, mallin zip-tiedostossa tai sen vieressä</translation>
     </message>
     <message>
         <source>To MitCad Cloud without an account</source>
@@ -80564,6 +82433,34 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <translation>Se on suurempi kuin ilmoitukseen mahtuvat 25 Mt: lähetä se sähköpostilla osoitteeseen %1 ja kirjoita sen nimi ilmoitukseen.</translation>
     </message>
     <message>
+        <source>Imported file (the file the design came from)</source>
+        <translation>Tuotu tiedosto (tiedosto, josta malli on peräisin)</translation>
+    </message>
+    <message>
+        <source>Imported file (the file the design came from, to attach or e-mail)</source>
+        <translation>Tuotu tiedosto (tiedosto, josta malli on peräisin, liitettäväksi tai lähetettäväksi sähköpostilla)</translation>
+    </message>
+    <message>
+        <source>%1 is no longer where the design was imported from, so it cannot go with the report.</source>
+        <translation>Tiedosto %1 ei ole enää siellä, mistä malli tuotiin, joten sitä ei voi liittää raporttiin.</translation>
+    </message>
+    <message>
+        <source>%1, %2. It is sent as it is, byte for byte; names in it are not masked.</source>
+        <translation>%1, %2. Se lähetetään sellaisenaan, tavu tavulta; sen nimiä ei peitetä.</translation>
+    </message>
+    <message>
+        <source>%1, %2. It goes into the design&apos;s zip as it is; names in it are not masked.</source>
+        <translation>%1, %2. Se menee mallin zip-tiedostoon sellaisenaan; sen nimiä ei peitetä.</translation>
+    </message>
+    <message>
+        <source>%1, %2. Send copies it into a folder and opens it, to attach it to the issue or e-mail it; names in it are not masked.</source>
+        <translation>%1, %2. Lähetä kopioi sen kansioon ja avaa kansion, jotta voit liittää tiedoston ilmoitukseen tai lähettää sen sähköpostilla; sen nimiä ei peitetä.</translation>
+    </message>
+    <message>
+        <source>The imported file is always private, as the design</source>
+        <translation>Tuotu tiedosto on aina yksityinen, kuten malli</translation>
+    </message>
+    <message>
         <source>Session logs</source>
         <translation>Istuntolokit</translation>
     </message>
@@ -80602,6 +82499,10 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>%1 keeps reports private.</source>
         <translation>%1 pitää raportit yksityisinä.</translation>
+    </message>
+    <message>
+        <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. The imported file goes only into a folder Send opens, which you attach or e-mail yourself.</source>
+        <translation>Lähetä avaa selaimessasi palvelun %1 ilmoituslomakkeen tämä raportti täytettynä. Mitään ei lähetetä, ennen kuin lähetät lomakkeen siellä. Ilmoitukset ovat julkisia. Tuotu tiedosto menee vain kansioon, jonka Lähetä avaa, ja liität sen tai lähetät sen sähköpostilla itse.</translation>
     </message>
     <message>
         <source>Send opens the issue form of %1 in your web browser with this report filled in. Nothing is sent until you submit the form there. Issues are public. Your design and its files are never attached.</source>
@@ -81380,6 +83281,10 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
         <source>Pasted: %1.</source>
         <translation>Liitetty: %1.</translation>
     </message>
+    <message>
+        <source>Control polygon segment of %1</source>
+        <translation>Kohteen %1 ohjausmonikulmion jana</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::sketch::Sketch3dPalette</name>
@@ -81414,10 +83319,6 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>Comb the selected curves, else the splines, with their inflection points</source>
         <translation>Näytä valittujen käyrien, muuten splinien, kaarevuuskampa käännepisteineen</translation>
-    </message>
-    <message>
-        <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
-        <translation>LUONNOS-välilehden Piste, Viiva, kaaret ja splinit piirtävät avaruuteen, ja Luonnoksen pyöristys pyöristää viivojen nurkkia; Yhtenevä, Tangentti, Yhtä suuri, Kiinnitä, Keskipiste ja Luonnosmitta koskevat valintaa, Kohdista viivat asettaa viivat luonnoksen tai mallin akselien X-, Y- tai Z-suuntaisiksi, samoin yllä olevat ehdot ja mitat (muun muassa Yhdensuuntainen, Kohtisuora, Kulma, Symmetrinen, Samankeskinen, Kaarevuus ja Tasolla); muut 2D-luonnoksen työkalut eivät sovellu 3D-luonnokseen. Siirrä pistettä, käyrää tai tangenttikahvaa vetämällä.</translation>
     </message>
     <message>
         <source>Place points on the XY plane through the anchor</source>
@@ -81732,6 +83633,10 @@ Uloskirjautuminen kirjaa ulos myös tämän tietokoneen muut Codex-ohjelmat, jot
     <message>
         <source>Rotate</source>
         <translation>Kierto</translation>
+    </message>
+    <message>
+        <source>Point, Line, the arcs and the splines of the SKETCH tab draw in space, and Sketch Fillet rounds corners of lines; Coincident, Tangent, Equal, Fix, Midpoint and Sketch Dimension apply to the selection, Align lines along sets lines along X, Y or Z of the sketch&apos;s or the design&apos;s axes, and the relations and dimensions above (Parallel, Perpendicular, Angle, Symmetric, Concentric, Curvature, On Plane among them); Mirror, Rectangular Pattern and Circular Pattern copy the selection across a plane, along directions or around axes; the other 2D sketch tools do not apply to a 3D sketch. Drag a point, a curve or a tangent handle to move it.</source>
+        <translation>Luonnos-välilehden Piste, Viiva, kaaret ja splinit piirtävät avaruuteen, ja Luonnoksen pyöristys pyöristää viivojen kulmia; Yhtenevä, Tangentti, Yhtä suuri, Kiinnitä, Keskipiste ja Luonnosmitta koskevat valintaa, Kohdista viivat asettaa viivat luonnoksen tai mallin X-, Y- tai Z-akselin suuntaisiksi, ja yllä olevat rajoitteet ja mitat (muun muassa Yhdensuuntainen, Kohtisuora, Kulma, Symmetrinen, Samankeskinen, Kaarevuus, Tasolla); Peilaus, Suorakulmainen kuvio ja Ympyräkuvio kopioivat valinnan tason yli, suuntiin tai akselien ympäri; muut 2D-luonnostyökalut eivät koske 3D-luonnosta. Vedä pistettä, käyrää tai tangenttikahvaa siirtääksesi sitä.</translation>
     </message>
     <message>
         <source>Type an angle and press Enter to rotate the plane about the manipulator&apos;s %1 axis</source>

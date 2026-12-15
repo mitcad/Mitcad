@@ -197,7 +197,11 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # Replace face carrying its tangent chain (mitcad#4429).
   kernel/replace_carried.rs
   # Offset of faces carrying its tangent chain (mitcad#4531).
-  kernel/offset_carried.rs)
+  kernel/offset_carried.rs
+  # Knurls (mitcad#4614).
+  kernel/knurl.rs
+  # Faces narrower than a tolerance taken out of stored bodies (mitcad#4822).
+  kernel/sliver_faces.rs)
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/boolean.cpp
   cpp/bridge/boolean.hpp
@@ -494,6 +498,14 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/offset_carried.cpp
   cpp/bridge/offset_carried.hpp)
+# Knurls (mitcad#4614).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/knurl.cpp
+  cpp/bridge/knurl.hpp)
+# Faces narrower than a tolerance taken out of stored bodies (mitcad#4822).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/sliver_faces.cpp
+  cpp/bridge/sliver_faces.hpp)
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.
@@ -1022,7 +1034,15 @@ if(BUILD_TESTING)
   # containers; its corpus test reads MITCAD_SLDPRT_CORPUS and skips
   # without it.
   mitcad_cargo_test(core.xt mitcad-xt)
-  mitcad_cargo_test(core.sldprt mitcad-sldprt RELEASE)
+  # The reading times of the three slow parts of many exact intersections
+  # (core/sldprt/tests/read/reading_time.rs, mitcad#4516, mitcad#4610), a
+  # ctest each, so that each part's time stands on its own line in a
+  # check's log (mitcad#4693); the 10x targets against the times before
+  # mitcad#4516 are about 38 s, 42 s and 3.8 s. The rest in core.sldprt.rest.
+  mitcad_cargo_test(core.sldprt mitcad-sldprt RELEASE PARTS
+    reading_time_1 reading_time::a_part_of_many_exact_intersections_reads_in_time
+    reading_time_2 reading_time::a_second_part_of_many_exact_intersections_reads_in_time
+    reading_time_3 reading_time::a_third_part_of_many_exact_intersections_reads_in_time)
   # The whole corpus under MITCAD_SLDPRT_CORPUS (mitcad#2929, mitcad#2930;
   # core/sldprt/tests/read/: corpus.rs, every container and XT body;
   # history_corpus.rs, every part's feature history; mates_corpus.rs,
@@ -1049,6 +1069,10 @@ if(BUILD_TESTING)
   # the sides found by their names; moved from the bridges' crate, which
   # has no test binary (mitcad#4444).
   mitcad_cargo_test(core.import-sldprt mitcad-import-sldprt)
+  # The plain 2D geometry below the sketch (mitcad#4730; no OCCT): curves,
+  # intersections, conics, Extend to Meet's meeting points, offsets and
+  # corner fillets, with the unit tests that moved with them.
+  mitcad_cargo_test(core.geom2d mitcad-geom2d)
 
   # The fixtures that build the test binaries, and the documentation tests
   # (cargo with the fixture's packages, so that it builds nothing again).
@@ -1079,6 +1103,20 @@ if(BUILD_TESTING)
       list(APPEND cargo_build_environment "CARGO_INCREMENTAL=${incremental}")
     endif()
     list(APPEND cargo_build_environment ${MITCAD_RUST_CACHE_ENVIRONMENT})
+    # Linux: the crates' examples and programs that cargo test --no-run
+    # builds here are on the dev profile, not the test profile, so the
+    # top-level "unpacked" split (CMakeLists.txt) still made each incremental
+    # session hard-link their .dwo files into examples/ under a new name,
+    # hundreds to over a thousand a day in a check folder (mitcad#4907, after
+    # mitcad#4765 turned the split off for the test profile). This folder
+    # (core/cargo-test) builds the dev profile without the split; the
+    # library build (Corrosion) keeps "unpacked". The doctests share the
+    # folder and get the same setting, so they reuse the build's units.
+    # Windows (rustc accepts only "packed") and macOS are unchanged.
+    if(UNIX AND NOT APPLE)
+      list(FILTER cargo_build_environment EXCLUDE REGEX "^CARGO_PROFILE_DEV_SPLIT_DEBUGINFO=")
+      list(APPEND cargo_build_environment "CARGO_PROFILE_DEV_SPLIT_DEBUGINFO=off")
+    endif()
     add_test(NAME core.cargo_build${suffix}
       COMMAND "${CMAKE_COMMAND}" "-DCARGO=${Rust_CARGO_CACHED}" "-DMANIFEST=${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml"
               "-DLIST=${CMAKE_CURRENT_BINARY_DIR}/cargo-test/tests-${profile}.tsv"

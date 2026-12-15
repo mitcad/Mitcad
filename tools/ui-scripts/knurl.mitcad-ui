@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+# Knurl (mitcad#4614; app/COMMANDS.md "Knurl"), on knurl.json (a shaft 10
+# across and 12 long, F1, its side F1:side0):
+#   1. Knurl: the shaft's side picked with the panel's Crossed, Raised
+#      Points and a pitch of 1 mm; the preview (the knurled band) builds,
+#      and while it shows, the panel's message already says how the teeth
+#      were rounded to close round the face (mitcad#4861): pi 10 cos 30 =
+#      27.2 across the grooves, 27 teeth 1.0077 mm apart.
+#   2. OK: the knurl is added, no feature fails, and the remark says the
+#      same.
+#   3. Edited from its timeline cell: it opens as it was; Straight and a
+#      pitch of 0.8 mm from the series, OK: the feature takes them.
+# Run by tools/ui-knurl-test.sh (Linux), tools/ui-windows-knurl-test.ps1
+# (Windows) and tools/ui-macos-knurl-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. The shaft's side picked.
+mark
+command solid.knurl
+wait-log '^Command Knurl started' 30
+wait-idle
+command view.fit
+wait-idle
+mark
+click-pick 'face F1[.]b0/F1:side0 at'
+wait-log '^Preview Knurl: ok, remark: 27 teeth close round the face, 1[.]0077 mm apart across the grooves' 120
+wait-log '^Panel Knurl message: information: .*27 teeth close round the face, 1[.]0077 mm apart across the grooves' 30
+wait-idle
+expect-choice-text form '^Crossed, Raised Points [(]RGE[)]$'
+
+# 2. OK: added, the teeth said.
+mark
+button '^OK$'
+wait-log '^Added knurl \(Crossed, Raised Points \(RGE\)\)$' 120
+wait-log '^Feature remark: 27 teeth close round the face, 1[.]0077 mm apart across the grooves' 30
+wait-idle
+expect-never 'Failed features: [^n]'
+
+# 3. Edited from the timeline: Straight at 0.8 mm.
+mark
+context-menu-logged '^Timeline Knurl1 at ' 'Edit Feature'
+wait-log '^Preview Knurl: ok' 120
+wait-idle
+expect-choice-text form '^Crossed, Raised Points [(]RGE[)]$'
+expect-choice-text series '^1 mm$'
+mark
+qt-choice input_form 'Straight (RAA)'
+wait-log '^Preview Knurl: ok' 120
+wait-idle
+mark
+qt-choice input_series '0.8 mm'
+wait-log '^Preview Knurl: ok' 120
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited F2' 120
+wait-idle
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.form' '^straight$'
+expect-never 'Failed features: [^n]'

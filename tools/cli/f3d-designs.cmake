@@ -33,6 +33,18 @@
 # - where a row says `replay matches: yes`, the report's `replay_result` is
 #   "matching": the replay's own final bodies are the stored ones, their
 #   face counts included (mitcad#4313);
+# - where a row gives a `surface deviation:` (mm), every body stored in the
+#   file has a body in the import whose surface lies within it of the
+#   stored one's (the body comparison's `max_deviation`; mitcad#4677);
+#   without it, every distance the comparison measured is within the
+#   import's geometric tolerance (the report's `geometric_tolerance`, 0.01
+#   mm; mitcad#4794), so a new difference shows (bodies it did not measure,
+#   of over 300 faces or past its time, are not checked so);
+# - the final bodies' face counts differ from the stored bodies' by at
+#   most the row's `face difference:` in all (the sum over the stored
+#   bodies; 0 without it, mitcad#4794): a known difference, its cause and
+#   ticket in the row's comments, and any new one fails; a difference
+#   that became smaller is named on a line of its own, to lower the row;
 # - where a row names items `retried:`, those items may be
 #   parametric after a retry on the file's exact state (an item whose
 #   replay deviates within the tolerance but whose operation builds only on
@@ -58,9 +70,15 @@
 # With RUNNER (mitcad_run_parallel) each design is checked in a child
 # process of its own, several at once (MITCAD_CORPUS_JOBS, not 1; the
 # longest first by the designs' own times when the test runner gives them,
-# mitcad#832); each child is this script with DESIGN and DESIGN_FILE. A
-# child may commit the larger of MITCAD_CORPUS_MEMORY and 4G (a design's
-# import has taken over 2G) and has no time limit of its own (the designs'
+# mitcad#832); each child is this script with DESIGN and DESIGN_FILE. The
+# runner gets every design's expected time and peak (the test runner's
+# table of their last runs, the rows' check time and check memory for the
+# others; f3d_design_files_table, mitcad#4837), so that its memory gate
+# does not expect each child at the limit per child, and its lines go
+# straight into the test's output, each design's as it ends. A
+# child may commit the largest of MITCAD_CORPUS_MEMORY, 4G (a design's
+# import has taken over 2G) and twice the largest `check memory:` of the
+# designs it checks (mitcad#4782) and has no time limit of its own (the designs'
 # limits above and ctest's TIMEOUT hold); each child gets SLOWER, for
 # its time limit and its own-start time. (With the designs at once, a
 # thread's sizing offset ran past its 2 s of wall time beside the others
@@ -72,8 +90,20 @@
 # On a slower machine SLOWER is MITCAD_TEST_TIME_SCALE times more
 # (mitcad#2683): the designs' limits and their own-start time alike.
 #
+# With PART and PARTS (mitcad#4782) only the designs of part PART of PARTS
+# are checked, the rows dealt by their `check time:` as
+# f3d_design_parts (f3d-design-rows.cmake) deals them: the ctests
+# f3d.corpus_designs.1 to .PARTS, which the test runner spreads over the
+# nodes and slots like any other tests, each with a TIMEOUT from its own
+# designs' known-good check times (one test of all the designs, 61 of them
+# in 2206 s of children, hid a slowed design until it ran into its 1500 s
+# timeout under a check's load). The test's first line names the part's
+# designs and their limit, its lines and its failure name the part; a row file that
+# cannot be read and the rows out of the test are reported by part 1 only
+# (the row is in no part).
+#
 #   cmake -DCLI=<mitcad-cli> -DWORK=<dir> [-DSLOWER=<factor>] [-DRUNNER=<mitcad_run_parallel>]
-#         [-DROWS=<folder of row files>] -P f3d-designs.cmake
+#         [-DROWS=<folder of row files>] [-DPART=<k> -DPARTS=<n>] -P f3d-designs.cmake
 
 cmake_minimum_required(VERSION 3.24)
 
@@ -94,12 +124,54 @@ endif()
 set(designs "${f3d_designs}")
 set(in_reference_folder "${f3d_in_reference_folder}")
 set(problems "${f3d_row_problems}")
+set(out_of_test "${f3d_out_of_test}")
+set(check_memory "${f3d_check_memory}")
+
+# One part of the designs (mitcad#4782): dealt by their check times, as the
+# configure step dealt them for the parts' timeouts.
+set(part_name "")
+set(list_name "designs.txt")
+if(DEFINED PART AND NOT DEFINED DESIGN)
+  if(NOT PARTS MATCHES "^[1-9][0-9]*$" OR NOT PART MATCHES "^[1-9][0-9]*$" OR PART GREATER PARTS)
+    message(FATAL_ERROR "f3d designs: PART and PARTS are whole numbers, 1 <= PART <= PARTS (not ${PART} of ${PARTS})")
+  endif()
+  # The lab-queued designs are in no part (f3d_design_deal).
+  f3d_design_deal(${PARTS} ${designs})
+  set(designs "${f3d_part_${PART}}")
+  set(part_name " (part ${PART} of ${PARTS})")
+  set(list_name "designs-${PART}.txt")
+  set(part_ids "")
+  foreach(design IN LISTS designs)
+    string(REGEX REPLACE "\\|.*" "" id "${design}")
+    list(APPEND part_ids "${id}")
+  endforeach()
+  list(LENGTH part_ids part_count)
+  list(JOIN part_ids ", " part_shown)
+  # Printed first, so that a part that runs into its TIMEOUT has named its
+  # designs and the limit they make.
+  message("f3d designs: part ${PART} of ${PARTS}: ${part_count} designs, ${f3d_part_${PART}_seconds} s of check time "
+          "(limit ${f3d_part_${PART}_timeout} s): ${part_shown}")
+  # The configure step dealt them with the environment it had: a different
+  # deal now (a row file or the lab queue changed since) is named.
+  if(DEFINED TIMEOUT AND NOT TIMEOUT STREQUAL "${f3d_part_${PART}_timeout}")
+    message("f3d designs: part ${PART}'s TIMEOUT is ${TIMEOUT} s from the configure step, its designs now make "
+            "${f3d_part_${PART}_timeout} s (the lab queue or the rows changed since; configure again)")
+  endif()
+  # A broken row file, the rows out of the test and the lab-queued designs
+  # are in no part: part 1 names them (the lab queue's line below).
+  if(PART GREATER 1)
+    set(problems "")
+    set(out_of_test "")
+  else()
+    list(APPEND designs ${f3d_queued_rows})
+  endif()
+endif()
 
 # Fails the test with the problems found so far, if any.
 function(fail_on_problems)
   if(problems)
     string(REPLACE ";" "\n  " shown "${problems}")
-    message(FATAL_ERROR "f3d designs:\n  ${shown}")
+    message(FATAL_ERROR "f3d designs${part_name}:\n  ${shown}")
   endif()
 endfunction()
 
@@ -108,6 +180,21 @@ function(hundredths seconds out)
   string(REPLACE "." "" digits "${seconds}")
   string(REGEX REPLACE "^0+([0-9])" "\\1" digits "${digits}")
   set(${out} "${digits}" PARENT_SCOPE)
+endfunction()
+
+# Seconds as the report gives them (a JSON number, any number of decimals)
+# in hundredths; 0 for what is not one.
+function(report_hundredths seconds out)
+  set(cs 0)
+  if(seconds MATCHES "^([0-9]+)(\\.([0-9]*))?$")
+    set(whole "${CMAKE_MATCH_1}")
+    set(fraction "${CMAKE_MATCH_3}00")
+    string(SUBSTRING "${fraction}" 0 2 fraction)
+    string(REGEX REPLACE "^0+([0-9])" "\\1" fraction "${fraction}")
+    string(REGEX REPLACE "^0+([0-9])" "\\1" whole "${whole}")
+    math(EXPR cs "${whole} * 100 + ${fraction}")
+  endif()
+  set(${out} "${cs}" PARENT_SCOPE)
 endfunction()
 
 # A size as MITCAD_CORPUS_MEMORY gives it (bytes, or with K, M or G) in
@@ -135,28 +222,9 @@ if(DEFINED DESIGN)
   set(found_ids "${DESIGN}")
   set(path_${DESIGN} "${DESIGN_FILE}")
 endif()
-foreach(variable MITCAD_F3D_CORPUS MITCAD_F3D_BACKUP)
-  if(DEFINED ENV{${variable}})
-    string(REPLACE ";" ":" value "$ENV{${variable}}")
-    string(REPLACE ":" ";" value "${value}")
-    foreach(folder IN LISTS value)
-      if(IS_DIRECTORY "${folder}")
-        list(APPEND folders "${folder}")
-        # The reported files beside it (mitcad#1175).
-        get_filename_component(parent "${folder}" DIRECTORY)
-        file(GLOB reported LIST_DIRECTORIES true "${parent}/*-reported")
-        foreach(r IN LISTS reported)
-          if(IS_DIRECTORY "${r}")
-            list(APPEND folders "${r}")
-          endif()
-        endforeach()
-      endif()
-    endforeach()
-  endif()
-endforeach()
-if(folders)
-  list(REMOVE_DUPLICATES folders)
-endif()
+# (f3d-design-rows.cmake: the corpus folders and the reported ones beside
+# them, mitcad#1175.)
+f3d_design_folders(folders)
 if(NOT folders AND NOT DEFINED DESIGN)
   message("f3d designs: skipped (MITCAD_F3D_CORPUS and MITCAD_F3D_BACKUP name no folder)")
   return()
@@ -183,11 +251,11 @@ if(NOT DEFINED DESIGN)
     endif()
   endforeach()
   set(designs "${checked}")
-  lab_queue_line("f3d designs" ${left_out})
+  lab_queue_line("f3d designs${part_name}" ${left_out})
   # The rows out of the test (mitcad#4252: what the list kept as commented
   # out rows).
-  if(f3d_out_of_test)
-    list(JOIN f3d_out_of_test ", " names)
+  if(out_of_test)
+    list(JOIN out_of_test ", " names)
     message("f3d designs: out of the test by their row files, not checked: ${names}")
   endif()
   if(NOT designs)
@@ -282,9 +350,27 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN AND NOT jobs STREQUAL "1")
     if(memory LESS 4096)
       set(memory 4096)
     endif()
+    # Twice the largest known peak of the designs checked here (their rows'
+    # `check memory:`, mitcad#4782), as the test runner gives a corpus test
+    # with a history: a part without its own history yet got 4G, and
+    # 6de035fa's import (3.2G at its peak) ran out of it.
+    foreach(entry IN LISTS check_memory)
+      string(REGEX REPLACE ":.*" "" entry_id "${entry}")
+      string(REGEX REPLACE ".*:" "" entry_mib "${entry}")
+      foreach(design IN LISTS designs)
+        string(REGEX REPLACE "\\|.*" "" id "${design}")
+        if(id STREQUAL entry_id)
+          math(EXPR twice "2 * ${entry_mib}")
+          if(twice GREATER memory)
+            set(memory ${twice})
+          endif()
+        endif()
+      endforeach()
+    endforeach()
     set(memory "${memory}M")
   endif()
-  set(list "${WORK}/designs.txt")
+  # (A list of its own per part: the parts run at once in one WORK.)
+  set(list "${WORK}/${list_name}")
   file(WRITE "${list}" "")
   set(not_found "")
   foreach(design IN LISTS designs)
@@ -305,12 +391,24 @@ if(DEFINED RUNNER AND NOT DEFINED DESIGN AND NOT jobs STREQUAL "1")
   foreach(id IN LISTS not_found)
     message("f3d designs: ${id} not found, not checked")
   endforeach()
-  execute_process(COMMAND "${RUNNER}" --memory "${memory}" --file-timeout 0 "${list}"
-                  RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE out)
-  string(REGEX REPLACE "\n$" "" shown "${out}")
-  message("${shown}")
+  # The designs' expected times and peaks for the runner's start order and
+  # memory gate (mitcad#4837, f3d_design_files_table): the test runner's
+  # table of their last runs, and the rows' for the designs it lacks.
+  set(given "")
+  if(DEFINED ENV{MITCAD_CORPUS_FILES} AND EXISTS "$ENV{MITCAD_CORPUS_FILES}")
+    file(READ "$ENV{MITCAD_CORPUS_FILES}" given)
+  endif()
+  f3d_design_files_table(table "${given}" MEMORY ${check_memory} ROWS ${designs})
+  string(REGEX REPLACE "\\.txt$" "-files.tsv" files_name "${list_name}")
+  file(WRITE "${WORK}/${files_name}" "${table}")
+  set(ENV{MITCAD_CORPUS_FILES} "${WORK}/${files_name}")
+  # The runner's lines straight into the test's output (mitcad#4837): each
+  # design's as it ends, so that a part that runs into its TIMEOUT has
+  # named the designs that finished, their times, and a design that waited
+  # for memory.
+  execute_process(COMMAND "${RUNNER}" --memory "${memory}" --file-timeout 0 "${list}" RESULT_VARIABLE status)
   if(NOT status EQUAL 0)
-    list(APPEND problems "a design failed (FAILED lines above), or ${RUNNER} could not run them (exit ${status})")
+    list(APPEND problems "a design${part_name} failed (FAILED lines above), or ${RUNNER} could not run them (exit ${status})")
   endif()
   fail_on_problems()
   return()
@@ -342,6 +440,17 @@ foreach(design IN LISTS designs)
   set(replay_matches "")
   if(field_count GREATER 6)
     list(GET fields 6 replay_matches)
+  endif()
+  set(deviation "")
+  if(field_count GREATER 7)
+    list(GET fields 7 deviation)
+  endif()
+  set(face_difference "")
+  if(field_count GREATER 9)
+    list(GET fields 9 face_difference)
+  endif()
+  if(face_difference STREQUAL "")
+    set(face_difference 0)
   endif()
   string(REPLACE "," ";" parametric "${parametric}")
   string(REPLACE "," ";" inferred "${inferred}")
@@ -375,10 +484,19 @@ foreach(design IN LISTS designs)
   string(JSON count LENGTH "${report}" designs 0 items)
   math(EXPR last "${count} - 1")
   set(fell "")
+  set(item_times "")
   foreach(i RANGE ${last})
     string(JSON name GET "${report}" designs 0 items ${i} name)
     string(JSON type GET "${report}" designs 0 items ${i} type)
     string(JSON outcome GET "${report}" designs 0 items ${i} outcome)
+    # Its time on the import's clock (mitcad#4796), for the slowest items
+    # in the design's line below.
+    string(JSON item_seconds ERROR_VARIABLE item_seconds_missing GET "${report}" designs 0 items ${i} seconds)
+    string(JSON item_index GET "${report}" designs 0 items ${i} index)
+    if(NOT item_seconds_missing)
+      report_hundredths("${item_seconds}" item_cs)
+      list(APPEND item_times "${item_cs}:#${item_index}")
+    endif()
     string(JSON retry ERROR_VARIABLE retry_missing GET "${report}" designs 0 items ${i} exact_retry)
     string(JSON provenance ERROR_VARIABLE provenance_missing GET "${report}" designs 0 items ${i}
            input_provenance)
@@ -468,6 +586,16 @@ foreach(design IN LISTS designs)
       list(APPEND problems "${id}: ${hidden_set} of the file's ${hidden} hidden bodies hidden")
     endif()
   endif()
+  # The final bodies against the stored ones (f3d_design_body_checks in
+  # f3d-design-rows.cmake): their surfaces within the row's `surface
+  # deviation:` (mm, mitcad#4677), or within the import's geometric
+  # tolerance where the row gives none, and their face counts within its
+  # `face difference:` (0 without it; mitcad#4794).
+  f3d_design_body_checks("${report}" "${id}" "${deviation}" "${face_difference}")
+  list(APPEND problems ${f3d_body_problems})
+  foreach(note IN LISTS f3d_body_notes)
+    message("f3d designs: ${note}")
+  endforeach()
   # The phases' times from the trace.
   file(STRINGS "${WORK}/${id}.trace" reading REGEX "file read: inputs found in [0-9.]+ s")
   file(STRINGS "${WORK}/${id}.trace" items REGEX "^import: \\[[0-9.]+\\] item [0-9]+:")
@@ -507,8 +635,27 @@ foreach(design IN LISTS designs)
   hundredths("${reading}" reading_cs)
   hundredths("${replay}" replay_cs)
   math(EXPR beside "${reading_cs} + ${applying}")
+  # The three slowest items with their times (mitcad#4796): a design that
+  # slows down names the items that did, by their places on the timeline.
+  list(SORT item_times COMPARE NATURAL ORDER DESCENDING)
+  set(slowest "")
+  foreach(entry IN LISTS item_times)
+    list(LENGTH slowest shown_count)
+    if(shown_count GREATER_EQUAL 3)
+      break()
+    endif()
+    string(REGEX REPLACE "^([0-9]+):(.*)$" "\\1" entry_cs "${entry}")
+    string(REGEX REPLACE "^([0-9]+):(.*)$" "\\2" entry_item "${entry}")
+    math(EXPR entry_whole "${entry_cs} / 100")
+    math(EXPR entry_fraction "${entry_cs} % 100")
+    if(entry_fraction LESS 10)
+      set(entry_fraction "0${entry_fraction}")
+    endif()
+    list(APPEND slowest "${entry_item} ${entry_whole}.${entry_fraction} s")
+  endforeach()
+  string(REPLACE ";" ", " slowest "${slowest}")
   message("f3d designs: ${id}: ${took} s in all, reading ${reading} s, replay ${replay} s, appearances "
-          "${applying} cs; falling back: ${fell}")
+          "${applying} cs; slowest items: ${slowest}; falling back: ${fell}")
   if(beside GREATER replay_cs)
     list(APPEND problems "${id}: reading (${reading} s) and the appearances (${applying} cs) took longer than the replay (${replay} s)")
   endif()

@@ -23,7 +23,7 @@ use std::fmt::Write as _;
 use super::P2;
 use super::pdf_image::{self, PdfImage};
 use super::shade::{self, Gradient};
-use super::sheet::{Anchor, Item, Pen, Sheet, font_size, is_wide, text_width};
+use super::sheet::{Anchor, Item, LineWidths, Pen, Sheet, font_size, is_wide, text_width};
 use super::svg_image::{self, Cap, Join, Segment, Shape, Subpath, SvgImage};
 use super::template::ImageKind;
 use super::trim_number;
@@ -372,12 +372,19 @@ fn text_runs(text: &str, east: Option<EastAsian>) -> Vec<(Option<EastAsian>, Vec
         .collect()
 }
 
-fn set_pen(content: &mut String, pen: Pen, current: &mut Option<Pen>) {
+/// A pen's width (by the sheet's Line Widths, mitcad#4683) and dashes, when
+/// it is not the one in use.
+fn set_pen(content: &mut String, pen: Pen, current: &mut Option<Pen>, widths: &LineWidths) {
     if *current == Some(pen) {
         return;
     }
     let dashes: Vec<String> = pen.dashes().iter().map(|d| n(*d)).collect();
-    let _ = writeln!(content, "{} w [{}] 0 d", n(pen.width()), dashes.join(" "));
+    let _ = writeln!(
+        content,
+        "{} w [{}] 0 d",
+        n(pen.width_in(widths)),
+        dashes.join(" ")
+    );
     *current = Some(pen);
 }
 
@@ -526,7 +533,7 @@ fn content(
             }
             match item {
                 Item::Line { pen: p, a, b } => {
-                    set_pen(&mut text, *p, &mut pen);
+                    set_pen(&mut text, *p, &mut pen, &sheet.widths);
                     let _ = writeln!(
                         text,
                         "{} {} m {} {} l S",
@@ -543,7 +550,7 @@ fn content(
                     start,
                     end,
                 } => {
-                    set_pen(&mut text, *p, &mut pen);
+                    set_pen(&mut text, *p, &mut pen, &sheet.widths);
                     arc_path(&mut text, *center, *radius, *start, *end);
                     let closed = end - start >= TAU - 1e-9;
                     let _ = writeln!(text, "{}", if closed { "s" } else { "S" });
@@ -556,7 +563,7 @@ fn content(
                     if points.len() < 2 {
                         continue;
                     }
-                    set_pen(&mut text, *p, &mut pen);
+                    set_pen(&mut text, *p, &mut pen, &sheet.widths);
                     let _ = write!(text, "{} {} m", n(points[0][0]), n(points[0][1]));
                     for q in &points[1..] {
                         let _ = write!(text, " {} {} l", n(q[0]), n(q[1]));
@@ -599,7 +606,7 @@ fn content(
                         Form::Vector(svg) => vector_image(&mut text, &svg.placed(*at, *size)),
                         Form::Outline => {
                             // A file that cannot be read: its outline.
-                            set_pen(&mut text, Pen::Thin, &mut pen);
+                            set_pen(&mut text, Pen::Thin, &mut pen, &sheet.widths);
                             let _ = writeln!(
                                 text,
                                 "{} {} {} {} re S",
@@ -912,6 +919,7 @@ mod tests {
             height: 50.0,
             title: "Shaded".to_owned(),
             groups: vec![group],
+            widths: Default::default(),
         };
         let mut images = Images::new();
         let mut shadings = Vec::new();
@@ -978,6 +986,7 @@ mod tests {
             height: 210.0,
             title: "Sheet1".to_owned(),
             groups: vec![group],
+            widths: Default::default(),
         }
     }
 

@@ -9,6 +9,9 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonValue>
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSysInfo>
@@ -874,6 +877,44 @@ QString displayPlatformDiagnosticsLine(const QString& current, bool crash, const
     return QStringLiteral("Display platform: not recorded by the run that crashed; this run: %1").arg(current);
   }
   return QStringLiteral("Display platform: %1").arg(current);
+}
+
+namespace {
+
+// A design's report says it went wrong: it stopped early, or its verdict
+// is an error.
+bool designHadErrors(const QJsonObject& design) {
+  if (design.value(QStringLiteral("stopped")).isObject()) {
+    return true;
+  }
+  return design.value(QStringLiteral("verdict")).toObject().value(QStringLiteral("status")).toString() ==
+         QLatin1String("error");
+}
+
+} // namespace
+
+bool importHadErrors(const QJsonObject& result) {
+  if (designHadErrors(result)) {
+    return true;
+  }
+  const QJsonArray notices = result.value(QStringLiteral("notices")).toArray();
+  for (const QJsonValue& notice : notices) {
+    if (notice.toObject().value(QStringLiteral("level")).toString() == QLatin1String("error")) {
+      return true;
+    }
+  }
+  // An .f3d file's designs, or every other import's report itself.
+  const QJsonObject report = result.value(QStringLiteral("report")).toObject();
+  if (designHadErrors(report)) {
+    return true;
+  }
+  const QJsonArray designs = report.value(QStringLiteral("designs")).toArray();
+  return std::any_of(designs.begin(), designs.end(),
+                     [](const QJsonValue& design) { return designHadErrors(design.toObject()); });
+}
+
+QString importedFileZipName(const QString& path) {
+  return QStringLiteral("mitcad-report/imported/") + QFileInfo(path).fileName();
 }
 
 } // namespace mitcad::report

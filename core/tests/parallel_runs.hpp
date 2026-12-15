@@ -77,6 +77,20 @@ std::string format_size(std::uint64_t bytes);
 
 // The memory this process may still use (bytes; 0 when unknown).
 std::uint64_t available_memory();
+
+// The memory available to this process (bytes), in two parts
+// (mitcad#4837). `shared`: what the machine has free (MemAvailable on
+// Linux), less where a cgroup above this process's own is nearer its
+// limit (a check's slice, the jobs' slice: memory shared with other work);
+// 0 when unknown. `own`: what this process's own cgroup still allows
+// (memory.max less its working set: the scope a test runner gives each
+// test, which holds this test alone); 0 when it has no limit (or outside
+// Linux), at least 1 when it has one. available_memory() is the smaller.
+struct MemoryRoom {
+  std::uint64_t shared = 0;
+  std::uint64_t own = 0;
+};
+MemoryRoom memory_room();
 int processor_count();
 // min(cores / 4, available memory / memory per child), at least 1.
 int default_jobs(std::uint64_t memory);
@@ -98,10 +112,14 @@ std::string executable_path(const char* argv0);
 // bytes, tab-separated; the test runner writes it from its profiles), and
 // the longest files start first (start_order). Each child's time and peak
 // are appended to the table MITCAD_CORPUS_RECORD names (key, seconds, peak
-// bytes, "ok" or "failed"), which the runner adds to its profiles. With
-// MITCAD_CORPUS_RESERVE (bytes or a size) a child beside others starts
-// only when may_start allows it, its expected peak the table's (else the
-// limit per child).
+// bytes, "ok" or "failed"), which the runner adds to its profiles: each
+// row as its child ends (at the latest before done() is called for it),
+// also one that ends while a child before it in the commands' order still
+// runs, so that a test ended by its timeout keeps the rows of the
+// children that finished (mitcad#4837). With MITCAD_CORPUS_RESERVE (bytes or a size) a child beside
+// others starts only when may_start allows it, its expected peak the
+// table's (else the limit per child); a child held back is named on
+// standard error when it starts to wait and when it starts.
 void run_all(const std::vector<Command>& commands, const Settings& settings,
              const std::function<void(std::size_t, const Outcome&)>& done, const std::vector<double>& weights = {},
              const std::vector<std::string>& keys = {});
@@ -115,12 +133,18 @@ std::map<std::string, std::uint64_t> read_file_peaks(const std::string& path);
 // Whether a child may start now under the reserve MITCAD_CORPUS_RESERVE
 // (mitcad#872, set by the test runner's budget from the free memory): with
 // none running it always may (so that the run goes on); otherwise the
-// memory available now must exceed the reserve by the child's expected
-// peak. A reserve of 0 or an unknown available memory (0) holds nothing
-// back. run_all asks it before each start beside others and waits for a
-// child to end or the memory to come free (another job, an agent's build,
-// may take it during the run).
-bool may_start(int running, std::uint64_t available, std::uint64_t reserve, std::uint64_t expected);
+// shared memory available now must exceed the reserve by the child's
+// expected peak, and the test's own limit (room.own, where it has one)
+// must still hold that peak, without the reserve: the reserve keeps memory
+// for the machine and the other work beside the test, which its own
+// scope does not hold (mitcad#4837: on a cluster node, whose test scopes
+// are 4 GiB for a test without a history, the reserve of 2 GiB taken from
+// the scope's own room held every second design back). A reserve of 0
+// holds nothing back, an unknown shared memory (0) only the own limit.
+// run_all asks it before each start beside others and waits for a child
+// to end or the memory to come free (another job, an agent's build, may
+// take it during the run).
+bool may_start(int running, const MemoryRoom& room, std::uint64_t reserve, std::uint64_t expected);
 
 // What orders the start of the commands, the largest first: a command's
 // file's own seconds where `known` has its key; else its weight times the

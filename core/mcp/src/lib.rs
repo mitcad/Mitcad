@@ -105,11 +105,14 @@ pub const IMAGE_INLINE_BYTES: u64 = catalog::SCREENSHOT_INLINE_BYTES;
 /// Resource containing the model's command and query reference.
 pub const COMMANDS_URI: &str = "mitcad://reference/commands";
 
-/// The reference is one text kept in two files, each under the repository's
-/// size limit for a file (`commands.md` and the sections it moved to
-/// `commands-2.md`).
+/// The reference is one text kept in three files, each under the
+/// repository's size limit for a file (`commands.md` and the sections it
+/// moved to `commands-2.md` and `commands-3.md`, mitcad#4940). The moved
+/// sections of `commands-3.md` come before those of `commands-2.md`, as
+/// they did while they were in `commands.md`.
 const COMMANDS_REFERENCE: &str = concat!(
     include_str!("../../model-api/src/commands.md"),
+    include_str!("../../model-api/src/commands-3.md"),
     include_str!("../../model-api/src/commands-2.md")
 );
 

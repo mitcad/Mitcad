@@ -1502,8 +1502,8 @@ impl SketchEdit<'_> {
         // Below the geometry, one row each, the vertical ones left of it.
         let text = [0.5 * at[0], low[1] - run.gap * (1.0 + run.rows[0] as f64)];
         let kind = DimensionKind::HorizontalDistance {
-            a: origin,
-            b: p,
+            a: Ref::Point(origin),
+            b: Ref::Point(p),
             signed: at[0].abs() <= run.tol,
         };
         if self.try_dimension(run, kind, text, [0.0, -1.0])? {
@@ -1511,8 +1511,8 @@ impl SketchEdit<'_> {
         }
         let text = [low[0] - run.gap * (1.0 + run.rows[1] as f64), 0.5 * at[1]];
         let kind = DimensionKind::VerticalDistance {
-            a: origin,
-            b: p,
+            a: Ref::Point(origin),
+            b: Ref::Point(p),
             signed: at[1].abs() <= run.tol,
         };
         if self.try_dimension(run, kind, text, [-1.0, 0.0])? {

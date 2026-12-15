@@ -441,27 +441,22 @@ bool isShowable(const QJsonValue& ref, const CommandContext& context) {
   return itemOf(ref, context).isValid();
 }
 
-QJsonValue pathOf(const Selection& items, bool chain, Built& error, const QString& input) {
+QJsonValue pathOf(const Selection& items, bool chain, Built& error, const QString& input, PathPicks picks) {
   if (items.isEmpty()) {
     return QJsonValue();
   }
-  const SelectKind kind = items.first().kind;
-  // The curve of an Intersection Curve (mitcad#1405), alone.
-  if (kind == SelectKind::Feature) {
-    if (items.size() > 1) {
-      error = Built::failure(QObject::tr("Select one intersection curve or helix curve."), input);
-      return QJsonValue();
-    }
-    return QJsonObject{{QStringLiteral("feature"), items.first().owner}};
+  // Picks of several sources, whichever came first (mitcad#4568): the
+  // field keeps them for correction, and an input that takes curve
+  // features says to join them with Composite Curve.
+  const QString mixed = mixedPathProblem(items, picks);
+  if (!mixed.isEmpty()) {
+    error = Built::failure(mixed, input);
+    return QJsonValue();
   }
-  for (const SelectionItem& item : items) {
-    if (item.kind != kind || item.owner != items.first().owner) {
-      error = Built::failure(kind == SelectKind::Edge
-                                 ? QObject::tr("Select edges of one body.")
-                                 : QObject::tr("Select curves of one sketch."),
-                             input);
-      return QJsonValue();
-    }
+  const SelectKind kind = items.first().kind;
+  // A curve feature (an Intersection Curve's, mitcad#1405), alone.
+  if (kind == SelectKind::Feature) {
+    return QJsonObject{{QStringLiteral("feature"), items.first().owner}};
   }
   if (kind == SelectKind::Edge) {
     return QJsonObject{{QStringLiteral("body"), items.first().owner},
@@ -520,7 +515,7 @@ QJsonValue pathOf(const Selection& items, bool chain, Built& error, const QStrin
     return item.kind == SelectKind::SketchCurve && item.owner == items.first().owner;
   });
   if (!curves || !isSpatialSketch(items.first().owner, context)) {
-    return pathOf(items, chain, error, input);
+    return pathOf(items, chain, error, input, PathPicks::CurveFeatures);
   }
   QStringList names;
   for (const SelectionItem& item : items) {
@@ -1940,18 +1935,36 @@ QString planeCurveRefusal(const SelectionItem& item, const CommandContext& conte
 // ---------------------------------------------------------------------------
 // Assembly cut scopes (mitcad#200; Revolve and Hole since mitcad#2160)
 
-void initializeCutScope(CommandState& state, const CommandContext& model) {
+void initializeCutScope(CommandState& state, const CommandContext& model, bool ownerOnly) {
   const QJsonObject components = model.queryObject({{QStringLiteral("query"), QStringLiteral("components")}});
   QJsonValue component = state.object(QStringLiteral("cut_owner")).value(QStringLiteral("component"));
   if (component.isUndefined()) {
     component = components.value(QStringLiteral("active"));
   }
+  // A new cut of a part in an assembly starts with its own component alone
+  // (mitcad#4588): parts that overlap it, as parts modeled at the origin
+  // do before they are assembled, start unchecked and can be checked. An
+  // assembly's cut (its component places others), and one in a design of
+  // one part, find their targets automatically.
+  const QString owner = component.toString();
+  const QJsonArray assemblies = assemblyComponents(components);
+  const bool own = ownerOnly && !assemblies.isEmpty() && !assemblies.contains(QJsonValue(owner));
+  QJsonObject targets{{QStringLiteral("type"), QStringLiteral("automatic")},
+                      {QStringLiteral("excluded"), QJsonArray()},
+                      {QStringLiteral("excluded_bodies"), QJsonArray()}};
+  if (own) {
+    // At the occurrence the cut is seen through; the profile's, when the
+    // cut is built, takes its place (ownTargetAtContext).
+    targets = {{QStringLiteral("type"), QStringLiteral("explicit")},
+               {QStringLiteral("included"),
+                QJsonArray{QJsonObject{{QStringLiteral("component"), component},
+                                       {QStringLiteral("occurrence"), firstOccurrencePath(components, owner)}}}},
+               {QStringLiteral("excluded_bodies"), QJsonArray()}};
+  }
   state.setObject(QStringLiteral("cut_scope"),
                   {{QStringLiteral("context"), QJsonObject{{QStringLiteral("component"), component},
                                                             {QStringLiteral("occurrence"), QString()}}},
-                   {QStringLiteral("targets"), QJsonObject{{QStringLiteral("type"), QStringLiteral("automatic")},
-                                                            {QStringLiteral("excluded"), QJsonArray()},
-                                                            {QStringLiteral("excluded_bodies"), QJsonArray()}}}});
+                   {QStringLiteral("targets"), targets}});
   state.setChecked(QStringLiteral("cut_context_from_profile"), true);
   const QJsonObject document = model.queryObject({{QStringLiteral("query"), QStringLiteral("document")}});
   state.setObject(QStringLiteral("cut_view"),
@@ -1978,8 +1991,36 @@ bool cutTargetsReported(QJsonObject& report, CommandState& state, bool cutting, 
   if (view.isEmpty() || scope.isEmpty() || !cutting || !report.contains(QStringLiteral("cut_targets"))) {
     return false;
   }
+  // A new cut of its own component alone (mitcad#4588) names it where the
+  // preview's row has it, the profile's occurrence, so that the row's
+  // check, and what the view hides of it, edit that entry.
+  bool placed = false;
+  const QJsonObject context = scope.value(QStringLiteral("context")).toObject();
+  const QString owner = context.value(QStringLiteral("component")).toString();
+  for (const QJsonValue& value :
+       report.value(QStringLiteral("cut_targets")).toObject().value(QStringLiteral("rows")).toArray()) {
+    const QJsonObject row = value.toObject();
+    if (row.value(QStringLiteral("component")).toString() != owner) {
+      continue;
+    }
+    QJsonObject where = context;
+    where.insert(QStringLiteral("occurrence"), row.value(QStringLiteral("occurrence")));
+    QJsonObject moved = scope;
+    moved.insert(QStringLiteral("context"), where);
+    ownTargetAtContext(moved);
+    moved.insert(QStringLiteral("context"), context);
+    if (moved != scope) {
+      scope = moved;
+      placed = true;
+      qDebug().noquote() << QStringLiteral("%1: own component at %2").arg(command, where.value(QStringLiteral("occurrence")).toString());
+    }
+    break;
+  }
   const bool changed = excludeHiddenCutTargets(scope, view, report);
   state.setObject(QStringLiteral("cut_view"), view);
+  if (placed) {
+    state.setObject(QStringLiteral("cut_scope"), scope);
+  }
   if (changed) {
     state.setObject(QStringLiteral("cut_scope"), scope);
     const QJsonObject targets = scope.value(QStringLiteral("targets")).toObject();
@@ -1991,7 +2032,30 @@ bool cutTargetsReported(QJsonObject& report, CommandState& state, bool cutting, 
                                        QJsonDocument(targets.value(QStringLiteral("excluded_bodies")).toArray())
                                            .toJson(QJsonDocument::Compact)));
   }
-  return changed;
+  return changed || placed;
+}
+
+void ownTargetAtContext(QJsonObject& scope) {
+  const QJsonObject context = scope.value(QStringLiteral("context")).toObject();
+  QJsonObject targets = scope.value(QStringLiteral("targets")).toObject();
+  if (targets.value(QStringLiteral("type")).toString() != QStringLiteral("explicit")) {
+    return;
+  }
+  const QJsonValue owner = context.value(QStringLiteral("component"));
+  QJsonArray included;
+  bool own = false;
+  for (const QJsonValue& value : targets.value(QStringLiteral("included")).toArray()) {
+    if (value.toObject().value(QStringLiteral("component")) != owner) {
+      included.append(value);
+    } else if (!own) {
+      // The own component is cut in its definition, at the context only
+      // (mitcad#769): it keeps its place in the list.
+      included.append(context);
+      own = true;
+    }
+  }
+  targets.insert(QStringLiteral("included"), included);
+  scope.insert(QStringLiteral("targets"), targets);
 }
 
 void loadCutScope(const QJsonObject& feature, CommandState& state, const CommandContext& context, bool cutting) {
@@ -2218,6 +2282,74 @@ Choices savedPositionChoices(const CommandContext& context) {
     saved.append({id, position.value(QStringLiteral("name")).toString()});
   }
   return saved;
+}
+
+// Measured picks read from the feature's component (mitcad#4787).
+
+QString activeComponentUid(const CommandContext& context) {
+  try {
+    const QString active = componentsOf(context).value(QStringLiteral("active")).toString();
+    return active.isEmpty() ? QStringLiteral("C0") : active;
+  } catch (const std::exception&) {
+    return QStringLiteral("C0");
+  }
+}
+
+std::optional<OccurrenceFrom> occurrenceFrom(const QString& path, const QString& component,
+                                             const CommandContext& context) {
+  if (component.isEmpty() || component == QStringLiteral("C0")) {
+    return OccurrenceFrom{QString(), path};
+  }
+  QHash<QString, QString> placed; // an occurrence's path from the root: its component
+  eachOccurrence(context,
+                 [&placed](const QJsonObject& node, const QString& at) { placed.insert(at, str(node, "component")); });
+  const QStringList steps = path.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+  for (qsizetype i = 1; i <= steps.size(); ++i) {
+    const QString at = steps.mid(0, i).join(QLatin1Char('/'));
+    if (placed.value(at) == component) {
+      return OccurrenceFrom{at, steps.mid(i).join(QLatin1Char('/'))};
+    }
+  }
+  return std::nullopt;
+}
+
+QString measuredPicksFrom(QJsonObject& definition, const QString& component, const CommandContext& context) {
+  if (component.isEmpty() || component == QStringLiteral("C0")) {
+    return QString(); // the root reads the paths as the view picks them
+  }
+  const QString value = str(definition, "value");
+  const bool between = value == QStringLiteral("distance") || value == QStringLiteral("minimum_distance") ||
+                       value == QStringLiteral("angle");
+  QJsonObject placed = definition;
+  std::optional<QString> placement;
+  for (const QString& key : {QStringLiteral("picks"), QStringLiteral("second")}) {
+    if (!definition.contains(key)) {
+      continue;
+    }
+    QJsonArray picks = definition.value(key).toArray();
+    for (qsizetype i = 0; i < picks.size(); ++i) {
+      QJsonObject pick = picks.at(i).toObject();
+      const std::optional<OccurrenceFrom> from = occurrenceFrom(str(pick, "occurrence"), component, context);
+      if (!from) {
+        return QObject::tr("A pick lies outside the component that keeps the parameter. Pick only what that "
+                           "component holds, or activate a component that holds every pick.");
+      }
+      if (between && placement && *placement != from->at) {
+        return QObject::tr("The two picks lie in different placements of the component that keeps the "
+                           "parameter. Pick both in one placement.");
+      }
+      placement = from->at;
+      if (from->inside.isEmpty()) {
+        pick.remove(QStringLiteral("occurrence"));
+      } else {
+        pick.insert(QStringLiteral("occurrence"), from->inside);
+      }
+      picks.replace(i, pick);
+    }
+    placed.insert(key, picks);
+  }
+  definition = placed;
+  return QString();
 }
 
 } // namespace mitcad::cmd

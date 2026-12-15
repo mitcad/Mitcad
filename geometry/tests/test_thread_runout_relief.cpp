@@ -406,6 +406,11 @@ void test_shell_following_a_thread_at_a_relief() {
     CHECK(!inside(*result, polar(0.6, 45.0 * k, 0.85)));
     // Its top's wall.
     CHECK(inside(*result, polar(0.6, 45.0 * k, 0.95)));
+    // Hollow out to its side's wall (radius 0.9), past the thread's crest,
+    // pitch and wall (0.85), where the void was cut off before
+    // (mitcad#4769), and that wall.
+    CHECK(!inside(*result, polar(0.875, 45.0 * k, 0.5)));
+    CHECK(inside(*result, polar(0.95, 45.0 * k, 0.5)));
   }
 }
 

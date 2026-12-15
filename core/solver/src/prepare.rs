@@ -176,6 +176,20 @@ enum TanPlan {
         end: usize,
         other: usize,
     },
+    // A line touching a full ellipse (mitcad#4623).
+    /// A line and a full ellipse (`oval`) touching at a point on both: the
+    /// line square to the ellipse's normal there.
+    EllipseLineAt {
+        line: usize,
+        oval: usize,
+        x: usize,
+    },
+    /// A line and a full ellipse touching at the ellipse's contact
+    /// parameter: that point on the line, the line along the ellipse there.
+    EllipseLine {
+        line: usize,
+        oval: usize,
+    },
 }
 
 // Perpendicular to a spline or to the offset of a curve (mitcad#3902).
@@ -773,6 +787,24 @@ fn tangent_plan(
                 },
             }
         }
+        // A line and a full ellipse (mitcad#4623): at a point on both (an
+        // end of the line held on the ellipse by a coincident, the chosen
+        // one when it is), else at the contact parameter.
+        (0, 2)
+            if matches!(
+                sys.entities[hi].as_ref().expect("live").data,
+                EntityData::Ellipse { .. }
+            ) =>
+        {
+            match common(&on[lo], &on[hi]) {
+                Some(x) => TanPlan::EllipseLineAt {
+                    line: lo,
+                    oval: hi,
+                    x,
+                },
+                None => TanPlan::EllipseLine { line: lo, oval: hi },
+            }
+        }
         // A line at an end of an elliptical arc (mitcad#3233): the chosen
         // end, else the one the line ends at (setup_tangent allows only a
         // shared end).
@@ -1322,6 +1354,53 @@ fn tangent_equations(b: &mut Builder, rec: &ConstraintRec, plan: &TanPlan) {
                         centre: x.p(v, x.centre(round)),
                         r: x.rad(v, round),
                         tangent,
+                    }
+                });
+            }
+        }
+        // A line touching a full ellipse (mitcad#4623).
+        TanPlan::EllipseLineAt {
+            line,
+            oval,
+            x: contact,
+        } => b.push(z, |v, x| {
+            let (c, a, minor) = x.oval(oval);
+            let (p1, p2) = x.line(line);
+            EqKind::TanEllipseLineAt {
+                e: x.p(v, contact),
+                c: x.p(v, c),
+                a: x.p(v, a),
+                b: v.v(minor),
+                l1: x.p(v, p1),
+                l2: x.p(v, p2),
+            }
+        }),
+        TanPlan::EllipseLine { line, oval } => {
+            let t = rec.params[0];
+            for along in [false, true] {
+                b.push(z, |v, x| {
+                    let (c, a, minor) = x.oval(oval);
+                    let (p1, p2) = x.line(line);
+                    let (c, a, minor, t) = (x.p(v, c), x.p(v, a), v.v(minor), v.v(t));
+                    let (l1, l2) = (x.p(v, p1), x.p(v, p2));
+                    if along {
+                        EqKind::DirEllipse {
+                            c,
+                            a,
+                            b: minor,
+                            t,
+                            l1,
+                            l2,
+                        }
+                    } else {
+                        EqKind::EllipseOnLine {
+                            c,
+                            a,
+                            b: minor,
+                            t,
+                            l1,
+                            l2,
+                        }
                     }
                 });
             }

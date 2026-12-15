@@ -54,7 +54,9 @@ PrecisionCursorLayout precisionCursorLayout(qreal dpr, qreal scale = 1.0, bool c
 // it, mitcad#3652): the construction badge (PrecisionCursorLayout's
 // `construction`) beside the tool's, an opaque white plate in a dark
 // outline with construction geometry's mark, a broken diagonal in the
-// construction orange (SketchConstruction) on a dark rim, so that it reads
+// construction curves' colour (Preferences › Sketch › Construction curve
+// color, the SketchConstruction orange by default, mitcad#4680;
+// constructionCurveColor) on a dark rim, so that it reads
 // by its shape and its dark edge on light and dark scenes, with either
 // High-contrast pointer setting; nothing else of the picture changes.
 QPixmap precisionCursorPixmap(const QString& toolIcon, qreal dpr, bool snapping, qreal scale = 1.0,

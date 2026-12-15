@@ -248,8 +248,30 @@ pub fn abandonable<H: KernelCalls, T: Send + 'static>(
     hooks: H,
     call: impl FnOnce() -> Result<T, KernelError> + Send + 'static,
 ) -> Result<T, KernelError> {
+    abandonable_within(hooks, kernel_time_limit(), call)
+}
+
+/// As [`abandonable`], but given up on a cancel only, never at the
+/// kernel's time limit: for a call whose valid runs can take longer than
+/// the limit (a tapered extrusion of an outline of hundreds of segments,
+/// whose walls meet, took minutes, mitcad#2881), so that no limit tells a
+/// slow one from one that does not return, while a Cancel still returns
+/// control at once (mitcad#4673). Without a monitor it runs on this
+/// thread.
+pub fn abandonable_on_cancel<H: KernelCalls, T: Send + 'static>(
+    hooks: H,
+    call: impl FnOnce() -> Result<T, KernelError> + Send + 'static,
+) -> Result<T, KernelError> {
+    abandonable_within(hooks, None, call)
+}
+
+/// [`abandonable`] with the time limit `limit` (None for none).
+fn abandonable_within<H: KernelCalls, T: Send + 'static>(
+    hooks: H,
+    limit: Option<Duration>,
+    call: impl FnOnce() -> Result<T, KernelError> + Send + 'static,
+) -> Result<T, KernelError> {
     let stopping = hooks.current();
-    let limit = kernel_time_limit();
     let hang = test_hang_time();
     if stopping.is_none() && limit.is_none() {
         test_hang(hang);
@@ -526,6 +548,49 @@ mod tests {
             time_limit_message(Duration::from_secs(300)),
             "the geometry kernel did not finish within 300 s; the operation was given up"
         );
+    }
+
+    /// A call given up on a cancel only (mitcad#4673): the time limit does
+    /// not fail it, it gives its result however long it takes; a cancel
+    /// gives it up as [`abandonable`] does.
+    #[test]
+    fn a_call_given_up_on_a_cancel_only_outlasts_the_time_limit() {
+        let _counting = COUNTING.lock().unwrap_or_else(PoisonError::into_inner);
+        settle();
+        let monitor = Arc::new(RecomputeMonitor::new());
+        let start = Instant::now();
+        let got = with_test_settings(
+            Some(Duration::from_millis(100)),
+            Some(Duration::from_millis(500)),
+            || interruptible(&monitor, || abandonable_on_cancel(Plain, || Ok(1))),
+        );
+        assert_eq!(got, Ok(1));
+        assert!(start.elapsed() >= Duration::from_millis(500));
+        // Without a monitor, on this thread.
+        let here = std::thread::current().id();
+        let ran = with_test_settings(Some(Duration::from_millis(100)), None, || {
+            abandonable_on_cancel(Plain, move || Ok(std::thread::current().id()))
+        });
+        assert_eq!(ran, Ok(here));
+        // A cancel gives it up.
+        let canceller = {
+            let monitor = Arc::clone(&monitor);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                monitor.cancel();
+                Instant::now()
+            })
+        };
+        let got = with_test_settings(
+            Some(Duration::from_secs(60)),
+            Some(Duration::from_secs(2)),
+            || interruptible(&monitor, || abandonable_on_cancel(Plain, || Ok(1))),
+        );
+        let returned = Instant::now();
+        let cancelled = canceller.join().unwrap();
+        assert_eq!(got, Err(KernelError::failed(CANCELLED_MESSAGE)));
+        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the 2 s hang time set above.
+        assert!(returned.duration_since(cancelled) < Duration::from_secs(1));
     }
 
     #[test]

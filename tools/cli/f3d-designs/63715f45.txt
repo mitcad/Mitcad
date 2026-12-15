@@ -9,7 +9,16 @@
 # `rounded` profile, the end found by a probe a twentieth of a pitch
 # past it and a sizing of the face alone bring both in. Every item
 # parametric but the canvas (#0) and the occurrences (#1, #7, #11),
-# which build nothing. The threads' faces are split every turn (116
-# faces against the file's 38), the stored bodies' volumes within 2e-5.
+# which build nothing. The threads' flanks come in whole, their rounded
+# crests' and roots' arcs (rational surfaces) a face a turn: joined too,
+# they took both threads, on faces sized by offsets, past the time the
+# import gives them, and both fell back (mitcad#4833). The stored
+# bodies' volumes within 2e-5.
+# Final bodies against the stored ones (mitcad#4794, the checks of
+# 14.12.2026, all the threads' faces a turn each then): 78 faces more in
+# all from the thread #4 on (mitcad#4833), the surfaces within 0.00014 mm
+# where measured.
+face difference: 78
 parametric: #2,#3,#4,#5,#6,#8,#9,#10,#12,#13,#14,#15
 volume tolerance: 1e-4
+check time: 23

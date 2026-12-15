@@ -105,7 +105,10 @@ QJsonObject baseView(const QString& drawing, int sheet, const ToolPicks& picks,
   command.insert(QStringLiteral("style"),
                  QJsonObject{{QStringLiteral("hidden_lines"), yes(optionValue(tool, options, QStringLiteral("hidden_lines")))},
                              {QStringLiteral("tangent_edges"), yes(optionValue(tool, options, QStringLiteral("tangent_edges")))},
-                             {QStringLiteral("shaded"), yes(optionValue(tool, options, QStringLiteral("shaded")))}});
+                             {QStringLiteral("shaded"), yes(optionValue(tool, options, QStringLiteral("shaded")))},
+                             // Edges (mitcad#4621): a shaded view's strokes
+                             // over its faces, on unless turned off.
+                             {QStringLiteral("edges"), yes(optionValue(tool, options, QStringLiteral("edges")))}});
   return command;
 }
 
@@ -118,9 +121,12 @@ QJsonObject flatPatternViewTool(const QString& drawing, int sheet, const ToolPic
   }
   const DrawingToolDef& tool = *drawingTool(QStringLiteral("drawing.flat_pattern_view"));
   const QPointF at = picks.points.first();
+  // Flip at placement (mitcad#4781): the blank seen from the other side of
+  // the body's Seen From from the start.
   return flatPatternView(drawing, sheet, optionValue(tool, options, QStringLiteral("subject")),
                          optionValue(tool, options, QStringLiteral("scale")),
-                         yes(optionValue(tool, options, QStringLiteral("bend_notes"))), &at);
+                         yes(optionValue(tool, options, QStringLiteral("bend_notes"))), &at,
+                         yes(optionValue(tool, options, QStringLiteral("flipped"))));
 }
 
 QJsonObject projectedView(const QString& drawing, int sheet, const ToolPicks& picks,
@@ -504,6 +510,39 @@ QJsonObject sketchArc(const QString& drawing, int sheet, const ToolPicks& picks,
                  QJsonArray{point(picks.points[0]), point(picks.points[1]), point(picks.points[2])});
   command.insert(QStringLiteral("width"), toolOption("drawing.arc", options, "width"));
   command.insert(QStringLiteral("pattern"), toolOption("drawing.arc", options, "pattern"));
+  return command;
+}
+
+// A circle (mitcad#4685): a whole arc about the first click through the
+// second, which ends where it starts.
+QJsonObject sketchCircle(const QString& drawing, int sheet, const ToolPicks& picks,
+                         const QHash<QString, QString>& options) {
+  if (picks.points.size() < 2 || picks.points[0] == picks.points[1]) {
+    return {};
+  }
+  QJsonObject command =
+      drawnOutside(drawing, sheet, picks, QStringLiteral("arc"), toolOption("drawing.circle", options, "attach"));
+  command.insert(QStringLiteral("points"),
+                 QJsonArray{point(picks.points[0]), point(picks.points[1]), point(picks.points[1])});
+  command.insert(QStringLiteral("width"), toolOption("drawing.circle", options, "width"));
+  command.insert(QStringLiteral("pattern"), toolOption("drawing.circle", options, "pattern"));
+  return command;
+}
+
+// A rectangle (mitcad#4685): its two opposite corners; the model makes its
+// four lines in one step.
+QJsonObject sketchRectangle(const QString& drawing, int sheet, const ToolPicks& picks,
+                            const QHash<QString, QString>& options) {
+  // No width or no height: nothing to draw.
+  if (picks.points.size() < 2 || std::abs(picks.points[0].x() - picks.points[1].x()) < 1e-9 ||
+      std::abs(picks.points[0].y() - picks.points[1].y()) < 1e-9) {
+    return {};
+  }
+  QJsonObject command = drawnOutside(drawing, sheet, picks, QStringLiteral("rectangle"),
+                                     toolOption("drawing.rectangle", options, "attach"));
+  command.insert(QStringLiteral("points"), QJsonArray{point(picks.points[0]), point(picks.points[1])});
+  command.insert(QStringLiteral("width"), toolOption("drawing.rectangle", options, "width"));
+  command.insert(QStringLiteral("pattern"), toolOption("drawing.rectangle", options, "pattern"));
   return command;
 }
 
@@ -939,6 +978,21 @@ void addAnnotationTools(QVector<DrawingToolDef>& tools) {
                  choice(QStringLiteral("width"), Text::tr("Width"), widthChoices(), QStringLiteral("thin")),
                  choice(QStringLiteral("pattern"), Text::tr("Pattern"), patternChoices(), QStringLiteral("continuous"))},
                 &sketchArc, false, QString(), nullptr, nullptr, true});
+  // A circle and a rectangle (mitcad#4685), with Line's options.
+  tools.append({QStringLiteral("drawing.circle"), Text::tr("Circle"), QStringLiteral("circle"),
+                Text::tr("Draws a circle on the sheet or in a view, outside the design"), SheetPick::CirclePoints,
+                Text::tr("Click the circle's center, then a point on it"),
+                {attach(QStringLiteral("view")),
+                 choice(QStringLiteral("width"), Text::tr("Width"), widthChoices(), QStringLiteral("thin")),
+                 choice(QStringLiteral("pattern"), Text::tr("Pattern"), patternChoices(), QStringLiteral("continuous"))},
+                &sketchCircle, false, QString(), nullptr, nullptr, true});
+  tools.append({QStringLiteral("drawing.rectangle"), Text::tr("Rectangle"), QStringLiteral("rectangle"),
+                Text::tr("Draws a rectangle on the sheet or in a view, outside the design"),
+                SheetPick::Corners, Text::tr("Click two opposite corners of the rectangle"),
+                {attach(QStringLiteral("view")),
+                 choice(QStringLiteral("width"), Text::tr("Width"), widthChoices(), QStringLiteral("thin")),
+                 choice(QStringLiteral("pattern"), Text::tr("Pattern"), patternChoices(), QStringLiteral("continuous"))},
+                &sketchRectangle, false, QString(), nullptr, nullptr, true});
   // A closed area of a view hatched (mitcad#3323): section hatching's
   // angle and spacing by default.
   tools.append({QStringLiteral("drawing.hatch"), Text::tr("Hatch"), QStringLiteral("drawing-hatch"),
@@ -1048,7 +1102,10 @@ QVector<DrawingToolDef> makeTools() {
                         QString()),
                  check(QStringLiteral("hidden_lines"), Text::tr("Hidden Edges"), false),
                  check(QStringLiteral("tangent_edges"), Text::tr("Tangent Edges"), false),
-                 check(QStringLiteral("shaded"), Text::tr("Shaded"), false)},
+                 check(QStringLiteral("shaded"), Text::tr("Shaded"), false),
+                 // A shaded view's strokes over its faces (mitcad#4621);
+                 // the panel offers it while Shaded is on.
+                 check(QStringLiteral("edges"), Text::tr("Edges"), true)},
                 &baseView, false, QString(), nullptr, nullptr, false});
   // A sheet-metal body's Flat Pattern (mitcad#2446): Shows lists only the
   // Flat Patterns (the workspace's, flatPatternChoices), the first chosen.
@@ -1057,7 +1114,9 @@ QVector<DrawingToolDef> makeTools() {
                 SheetPick::Point, Text::tr("Click where the Flat Pattern goes"),
                 {choice(QStringLiteral("subject"), Text::tr("Shows"), {}, QString()),
                  choice(QStringLiteral("scale"), Text::tr("Scale"), scaleChoices(true), QStringLiteral("fit")),
-                 check(QStringLiteral("bend_notes"), Text::tr("Bend Notes"), true)},
+                 check(QStringLiteral("bend_notes"), Text::tr("Bend Notes"), true),
+                 // The view's Flip from the start (mitcad#4781), off by default.
+                 check(QStringLiteral("flipped"), Text::tr("Flip"), false)},
                 &flatPatternViewTool, false, QString(), nullptr, nullptr, false});
   tools.append({QStringLiteral("drawing.projected_view"), Text::tr("Projected View"),
                 QStringLiteral("drawing-projected-view"), Text::tr("Projects a view from one beside it"),
@@ -1155,7 +1214,8 @@ int toolGroup(const DrawingToolDef& tool) {
   if (id == QStringLiteral("drawing.center_mark") || id == QStringLiteral("drawing.centerline") ||
       id == QStringLiteral("drawing.line") || id == QStringLiteral("drawing.arc") ||
       id == QStringLiteral("drawing.hatch") || id == QStringLiteral("drawing.center_pattern") ||
-      id == QStringLiteral("drawing.edge_extension")) {
+      id == QStringLiteral("drawing.edge_extension") || id == QStringLiteral("drawing.circle") ||
+      id == QStringLiteral("drawing.rectangle")) {
     return 1;
   }
   if (id == QStringLiteral("drawing.dimension") || id == QStringLiteral("drawing.ordinate") ||
@@ -1222,6 +1282,11 @@ QStringList toolKeywords(const QString& id) {
     out << QStringLiteral("sheet metal") << QStringLiteral("bend order") << QStringLiteral("flat pattern");
   } else if (id == QStringLiteral("drawing.line") || id == QStringLiteral("drawing.arc")) {
     out << QStringLiteral("sketch");
+  } else if (id == QStringLiteral("drawing.circle")) {
+    // mitcad#4685.
+    out << QStringLiteral("sketch") << QStringLiteral("pitch circle") << QStringLiteral("bolt circle");
+  } else if (id == QStringLiteral("drawing.rectangle")) {
+    out << QStringLiteral("sketch") << QStringLiteral("box") << QStringLiteral("frame");
   } else if (id == QStringLiteral("drawing.hatch")) {
     // mitcad#3323.
     out << QStringLiteral("hatch fill") << QStringLiteral("area") << QStringLiteral("sketch");
@@ -1357,7 +1422,7 @@ int firstFlatPattern(const QList<QPair<QString, QString>>& choices) {
 }
 
 QJsonObject flatPatternView(const QString& drawing, int sheet, const QString& choice, const QString& scale,
-                            bool bendNotes, const QPointF* at) {
+                            bool bendNotes, const QPointF* at, bool flipped) {
   QJsonObject subject = subjectOf(choice);
   if (subject.value(QStringLiteral("type")).toString() != QStringLiteral("flat_pattern")) {
     return {};
@@ -1365,6 +1430,10 @@ QJsonObject flatPatternView(const QString& drawing, int sheet, const QString& ch
   // On when left out (the model's default).
   if (!bendNotes) {
     subject.insert(QStringLiteral("bend_notes"), false);
+  }
+  // Off when left out (mitcad#4781).
+  if (flipped) {
+    subject.insert(QStringLiteral("flipped"), true);
   }
   QJsonObject command = view(drawing, sheet, QStringLiteral("base"));
   command.insert(QStringLiteral("subject"), subject);
@@ -1751,11 +1820,12 @@ QJsonObject viewEdit(const QString& drawing, int view, const QString& field, con
   if (field == QStringLiteral("scale")) {
     command.insert(QStringLiteral("scale"), value == QStringLiteral("auto") ? QStringLiteral("parent") : value);
   } else if (field == QStringLiteral("hidden_lines") || field == QStringLiteral("tangent_edges") ||
-             field == QStringLiteral("shaded")) {
+             field == QStringLiteral("shaded") || field == QStringLiteral("edges")) {
     QJsonObject changed;
-    for (const char* key : {"hidden_lines", "tangent_edges", "shaded", "polygonal"}) {
+    for (const char* key : {"hidden_lines", "tangent_edges", "shaded", "polygonal", "edges"}) {
       const QString name = QString::fromLatin1(key);
-      changed.insert(name, style.value(name).toBool(false));
+      // Edges (mitcad#4621) is on unless the style says otherwise.
+      changed.insert(name, style.value(name).toBool(name == QStringLiteral("edges")));
     }
     changed.insert(field, yes(value));
     command.insert(QStringLiteral("style"), changed);
@@ -1764,8 +1834,14 @@ QJsonObject viewEdit(const QString& drawing, int view, const QString& field, con
              field == QStringLiteral("center_marks") ||
              field == QStringLiteral("retrieved_dimensions") || field == QStringLiteral("model_annotations") ||
              field == QStringLiteral("bend_notes") ||
+             // A Flat Pattern view's Flip (mitcad#4696).
+             field == QStringLiteral("flipped") ||
              // Warn When View Is Out of Date (mitcad#3649).
-             field == QStringLiteral("warn_out_of_date")) {
+             field == QStringLiteral("warn_out_of_date") ||
+             // Inherit Break (mitcad#4712).
+             field == QStringLiteral("inherit_breaks") ||
+             // Thread Symbols (mitcad#4690): the view's own.
+             field == QStringLiteral("thread_symbols")) {
     command.insert(field, yes(value));
   } else if (field == QStringLiteral("radius")) {
     bool number = false;
@@ -1925,6 +2001,13 @@ QJsonObject annotationEdit(const QString& drawing, int annotation, const QString
     return {};
   }
   return command;
+}
+
+QString annotationName(const QString& type, const QJsonObject& entry) {
+  if (type == QStringLiteral("arc") && entry.value(QStringLiteral("circle")).toBool()) {
+    return Text::tr("Circle");
+  }
+  return annotationName(type);
 }
 
 QString annotationName(const QString& type) {
@@ -2105,6 +2188,22 @@ QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, co
     command.insert(field, text == QStringLiteral("true"));
     return command;
   }
+  // Paper Units (mitcad#4580): the unit its paper lengths are shown in;
+  // empty for the sheet's Units.
+  if (field == QStringLiteral("paper_units")) {
+    if (text.isEmpty()) {
+      command.insert(field, QJsonValue(QJsonValue::Null));
+      return command;
+    }
+    static const QStringList units{QStringLiteral("mm"), QStringLiteral("cm"), QStringLiteral("m"),
+                                   QStringLiteral("in"), QStringLiteral("ft"), QStringLiteral("um"),
+                                   QStringLiteral("mil")};
+    if (!units.contains(text)) {
+      return {};
+    }
+    command.insert(field, text);
+    return command;
+  }
   // Decimal Separator (mitcad#4118): the numbers the drawing writes with a
   // point or a comma.
   if (field == QStringLiteral("decimal_separator")) {
@@ -2112,6 +2211,30 @@ QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, co
       return {};
     }
     command.insert(field, text);
+    return command;
+  }
+  // Line Widths (mitcad#4683): ISO 128, ASME Y14.2 or the drawing's own.
+  if (field == QStringLiteral("line_widths")) {
+    if (text != QStringLiteral("iso_128") && text != QStringLiteral("asme_y14_2") && text != QStringLiteral("custom")) {
+      return {};
+    }
+    command.insert(field, text);
+    return command;
+  }
+  // Custom's Thin, Thick and Extra Thick Line Width (mitcad#4683): empty
+  // for ISO 128's, else 0.05 to 2 mm.
+  if (field == QStringLiteral("thin_width") || field == QStringLiteral("thick_width") ||
+      field == QStringLiteral("extra_thick_width")) {
+    if (text.isEmpty()) {
+      command.insert(field, QJsonValue(QJsonValue::Null));
+      return command;
+    }
+    bool number = false;
+    const double width = text.toDouble(&number);
+    if (!number || !std::isfinite(width) || width < 0.05 || width > 2.0) {
+      return {};
+    }
+    command.insert(field, width);
     return command;
   }
   return {};
@@ -2136,15 +2259,31 @@ QList<QPair<QString, QString>> hatchAngleChoices() {
   return {{QStringLiteral("45"), Text::tr("45°")}, {QStringLiteral("135"), Text::tr("135°")}};
 }
 
+bool drawsOutside(SheetPick pick) {
+  return pick == SheetPick::Segment || pick == SheetPick::ArcPoints || pick == SheetPick::CirclePoints ||
+         pick == SheetPick::Corners;
+}
+
 QJsonObject withPointRefs(QJsonObject command, const ToolPicks& picks, const QVector<SnappedPoint>& snapped) {
   const QString type = command.value(QStringLiteral("type")).toString();
   const int view = command.value(QStringLiteral("view")).toInt();
-  if ((type != QStringLiteral("line") && type != QStringLiteral("arc")) || view <= 0) {
+  if ((type != QStringLiteral("line") && type != QStringLiteral("arc") && type != QStringLiteral("rectangle")) ||
+      view <= 0) {
     return command;
+  }
+  // One reference per point of the command (mitcad#4685): a circle's point
+  // on it is its start and its end, a rectangle's corners are its clicks.
+  QVector<QPointF> points;
+  for (const QJsonValue& value : command.value(QStringLiteral("points")).toArray()) {
+    const QJsonArray xy = value.toArray();
+    points.append(QPointF(xy.at(0).toDouble(), xy.at(1).toDouble()));
+  }
+  if (points.isEmpty()) {
+    points = picks.points;
   }
   QJsonArray refs;
   bool any = false;
-  for (const QPointF& point : picks.points) {
+  for (const QPointF& point : std::as_const(points)) {
     // The snap of this click: on the view the item is drawn in, at the
     // point the click took.
     QJsonValue ref(QJsonValue::Null);
@@ -2384,6 +2523,10 @@ QList<QPair<QString, QString>> weldSymbolChoices(bool none) {
               {QStringLiteral("v"), Text::tr("V Butt")},
               {QStringLiteral("bevel"), Text::tr("Bevel Butt (Half V)")},
               {QStringLiteral("y"), Text::tr("Y Butt")},
+              // A bevel with a broad root face in both hands (mitcad#4710),
+              // named for the side its sloping branch is on.
+              {QStringLiteral("bevel_root_face_left"), Text::tr("Bevel Butt with Broad Root Face (Left Chamfer)")},
+              {QStringLiteral("bevel_root_face_right"), Text::tr("Bevel Butt with Broad Root Face (Right Chamfer)")},
               {QStringLiteral("u"), Text::tr("U Butt")},
               {QStringLiteral("j"), Text::tr("J Butt")},
               {QStringLiteral("flare_v"), Text::tr("Flare V")},

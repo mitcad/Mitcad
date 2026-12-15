@@ -1137,11 +1137,19 @@ pub(crate) fn footprint<K: crate::kernel::Kernel>(
         _ if def.active_cut_scope().is_some() => {
             all = false;
             let scope = def.active_cut_scope().expect("checked");
-            ctx.reads.push(crate::recompute::Read::Assembly(
-                crate::features::extrude_scope::assembly_key(&ctx.env),
-            ));
+            // A saved explicit scope reads only what it names (mitcad#4588):
+            // its places, and the bodies of the components it includes.
+            let named_only = scope.reads_named_only(ctx);
+            if named_only {
+                scope.read_places(ctx);
+            } else {
+                ctx.reads.push(crate::recompute::Read::Assembly(
+                    crate::features::extrude_scope::assembly_key(&ctx.env),
+                ));
+            }
             let components: Vec<_> = std::iter::once(ComponentUid::ROOT)
                 .chain(ctx.env.assembly.components.iter().map(|c| c.uid))
+                .filter(|c| !named_only || scope.included().iter().any(|t| t.component == *c))
                 .collect();
             for component in components {
                 // Discovery reads the set even when empty: a repaired or new

@@ -16,5 +16,11 @@
 # turn with them. Nothing falls back.
 # The holes whose inputs are not all read (unknown) are named with the
 # inferred ones; the items the user named are given by their places.
+# Final bodies against the stored ones (mitcad#4794, the checks of
+# 14.12.2026): one body 322 faces against 106, the modelled threads of
+# the tapped holes from #10 on in many more faces than the file's
+# (mitcad#4833); the volumes agree within 8e-6.
+face difference: 216
 parametric: Extrude1,Extrude2,Extrude3,Extrude4,Extrude5,Extrude9,Extrude10,Hole1,Hole2,Hole3,Hole5,Hole6,Hole7,Hole8,C-Pattern2,C-Pattern6,#24,#32,C-Pattern8,#38,#39,#41,#42,#43,#44,#46,#48,#49,#50,#51,#53,#54,#55,#56,#57
 inferred: Plane2,Plane3,Hole2,Hole3,Hole5,Hole6,Hole7,Hole8,#24,#32,#41,#43,#49
+check time: 31

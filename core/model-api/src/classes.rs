@@ -92,6 +92,7 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("clear_face_appearances", Model),
     ("set_feature_visible", Model),
     ("set_datum_display_size", Model),
+    ("set_datum_screen_size", Model),
     ("acknowledge_warnings", Model),
     ("add_named_view", Model),
     ("delete_named_view", Model),
@@ -798,6 +799,21 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // Where a sketch of a component placed several times was made
     // (mitcad#4478): display state.
     ("set_sketch_place", Model),
+    // Project Sketch Again: a whole sketch's projection brought up to date
+    // (mitcad#4678).
+    ("sketch.project_sketch_again", Model),
+    // A shaft mounted into a hole (mitcad#4605).
+    ("build_mount_shaft", Model),
+    // Move to User Parameters of any model parameter (mitcad#4788).
+    ("move_to_user_parameters", Model),
+    // Property values with their digits grouped by three (mitcad#4791).
+    ("set_thousands_separator", Model),
+    // A 3D sketch's Mirror, Rectangular Pattern and Circular Pattern and
+    // their edit (mitcad#4707).
+    ("sketch3d.mirror", Model),
+    ("sketch3d.rectangular_pattern", Model),
+    ("sketch3d.circular_pattern", Model),
+    ("sketch3d.edit_pattern", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1271,6 +1287,8 @@ const QUERIES: &[(&str, ApiClass)] = &[
     // Thread libraries of one's own (mitcad#4520): their list files read.
     ("thread_library", FileIo),
     ("thread_library_import", FileIo),
+    // A shaft mounted into a hole: its preview (mitcad#4605).
+    ("build_mount_shaft_preview", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

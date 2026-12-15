@@ -13,6 +13,11 @@
 // thickening offset then grows the piece into a solid along the face's
 // normals: the piece, its offset, and walls along the normals on its free
 // edges.
+//
+// Several faces of the body (mitcad#4633) are one target: the faces share
+// their edges, so the common part of a region's prism with them is one
+// piece across the edges it crosses, its flux the sum over its faces, and
+// the piece is grown as a shell of those faces along each one's normals.
 
 #include "mitcad/geometry/emboss.hpp"
 
@@ -149,13 +154,30 @@ std::string regions_of(const detail::SweepFace& profile) {
   return text;
 }
 
+// The faces the profiles are projected onto (mitcad#4633: one or several of
+// the body), and how messages say them.
+struct Picked {
+  std::vector<std::string> names;
+
+  // For the person: "the face", or "the faces" when there are several.
+  std::string said() const { return names.size() == 1 ? "the face" : "the faces"; }
+  // For agents: "face F1:side0", or "faces F1:a, F1:b".
+  std::string named() const {
+    std::string text = names.size() == 1 ? "face " : "faces ";
+    for (std::size_t i = 0; i < names.size(); ++i) {
+      text += (i == 0 ? "" : ", ") + names[i];
+    }
+    return text;
+  }
+};
+
 // An error about the profile `profile` (mitcad#1612): the person reads "the
 // profile" and `said`, agents "the profile <its region keys>" and `named`;
-// the face `face` is painted where one is given.
+// the faces `faces` are painted where they are given.
 std::string profile_error(const detail::SweepFace& profile, const std::string& said, const std::string& named,
-                          const std::string& face = std::string()) {
+                          const Picked& faces = Picked()) {
   std::vector<ErrorPlace> places;
-  if (!face.empty()) {
+  for (const std::string& face : faces.names) {
     places.push_back(face_place(face));
   }
   return placed_error("the profile" + said, "the profile " + regions_of(profile) + named, places);
@@ -259,10 +281,12 @@ struct Piece {
 };
 
 // The region projected along `along` onto the target's faces: the piece of
-// them it covers. Throws when it misses them or lies partly off them.
+// them it covers, one face or several joined by the edges they share
+// (mitcad#4633: a piece across the edge between two picked faces). Throws
+// when it misses them or lies partly off them.
 std::vector<TopoDS_Face> projected_piece(const TopoDS_Shape& target, const detail::SweepFace& profile,
                                          const Frame& frame, const gp_Vec& along, double reach,
-                                         const std::string& face_ref) {
+                                         const Picked& picked) {
   gp_Trsf back;
   back.SetTranslation(along * -reach);
   const ShapePtr prism = detail::named_prism(detail::transformed(profile, back), along * (2.0 * reach), {}, {});
@@ -276,8 +300,8 @@ std::vector<TopoDS_Face> projected_piece(const TopoDS_Shape& target, const detai
   common.SetNonDestructive(true);
   detail::build(common);
   if (!common.IsDone() || common.HasErrors()) {
-    throw std::runtime_error(profile_error(profile, " could not be projected onto the face",
-                                           " could not be projected onto face " + face_ref, face_ref));
+    throw std::runtime_error(profile_error(profile, " could not be projected onto " + picked.said(),
+                                           " could not be projected onto " + picked.named(), picked));
   }
   // The sketch plane's normal; the direction crosses the plane (one in it
   // is refused), so along . normal is not zero.
@@ -300,8 +324,8 @@ std::vector<TopoDS_Face> projected_piece(const TopoDS_Shape& target, const detai
     pieces.push_back(std::move(piece));
   }
   if (pieces.empty()) {
-    throw std::invalid_argument(profile_error(profile, " misses the face along the projection",
-                                              " misses face " + face_ref + " along the projection", face_ref));
+    throw std::invalid_argument(profile_error(profile, " misses " + picked.said() + " along the projection",
+                                              " misses " + picked.named() + " along the projection", picked));
   }
   // Ahead of the sketch plane, the nearest first; then behind it, the
   // nearest first.
@@ -318,9 +342,10 @@ std::vector<TopoDS_Face> projected_piece(const TopoDS_Shape& target, const detai
   const double across = area.Mass() * std::abs(along.Dot(normal));
   const Piece& piece = pieces.front();
   if (std::abs(std::abs(piece.flux) - across) > kCovered * across) {
-    const std::string off = " along the projection (or past where the face turns away from it)";
-    throw std::invalid_argument(profile_error(profile, " falls partly off the face" + off,
-                                              " falls partly off face " + face_ref + off, face_ref));
+    const std::string off = " along the projection (or past where " + picked.said() + " turn" +
+                            (picked.names.size() == 1 ? "s" : "") + " away from it)";
+    throw std::invalid_argument(profile_error(profile, " falls partly off " + picked.said() + off,
+                                              " falls partly off " + picked.named() + off, picked));
   }
   return piece.faces;
 }
@@ -665,7 +690,7 @@ ShapePtr planar_tapered(const std::string& feature, const detail::SweepFace& pro
 // top, and the faces are sewn into the solid.
 ShapePtr tapered(const std::string& feature, const detail::SweepFace& profile, const std::vector<TopoDS_Face>& piece,
                  const TopoDS_Shape& target, const Frame& frame, const gp_Vec& along, double reach,
-                 const std::string& face_ref, double depth, double taper) {
+                 const Picked& picked, double depth, double taper) {
   const std::string regions = regions_of(profile);
   const detail::MovedLoops loops =
       detail::moved_loops(profile.face, std::abs(depth) * std::tan(taper), regions);
@@ -684,7 +709,7 @@ ShapePtr tapered(const std::string& feature, const detail::SweepFace& profile, c
   }
   const Segments foot_segments(profile, frame, along);
   const Segments top_segments(moved, frame, along);
-  const std::vector<TopoDS_Face> top_piece = projected_piece(target, moved, frame, along, reach, face_ref);
+  const std::vector<TopoDS_Face> top_piece = projected_piece(target, moved, frame, along, reach, picked);
   const ShapePtr top_solid = grown(feature, moved, top_piece, depth, top_segments);
   const NameList start = detail::cap_names(feature, "start", profile);
   const NameList end = detail::cap_names(feature, "end", profile);
@@ -888,15 +913,27 @@ ShapePtr projected_emboss(const Shape& body, const EmbossProjectSpec& spec) {
     BRep_Builder builder;
     TopoDS_Compound pieces;
     builder.MakeCompound(pieces);
-    const std::vector<int> found = body.find_faces(spec.face);
-    if (found.empty()) {
-      throw std::invalid_argument(no_face_error(spec.face));
-    }
-    for (const int i : found) {
-      builder.Add(pieces, body.face(i));
+    // The picked face and the further ones (mitcad#4633), each face of the
+    // body once: the faces of one body share their edges, so a projected
+    // region's piece runs on across them.
+    Picked picked;
+    picked.names.push_back(spec.face);
+    picked.names.insert(picked.names.end(), spec.more_faces.begin(), spec.more_faces.end());
+    std::vector<int> taken;
+    for (const std::string& name : picked.names) {
+      const std::vector<int> found = body.find_faces(name);
+      if (found.empty()) {
+        throw std::invalid_argument(no_face_error(name));
+      }
+      for (const int i : found) {
+        if (std::find(taken.begin(), taken.end(), i) == taken.end()) {
+          taken.push_back(i);
+          builder.Add(pieces, body.face(i));
+        }
+      }
     }
     detail::require_surfaces(pieces, "emboss");
-    // The booleans and offsets below work on a copy of the face.
+    // The booleans and offsets below work on a copy of the faces.
     const detail::InputCopy copy(pieces);
     const TopoDS_Shape& target = copy.shape();
     const std::vector<detail::SweepFace> profiles = detail::region_faces(spec.feature, spec.frame, spec.regions);
@@ -909,7 +946,7 @@ ShapePtr projected_emboss(const Shape& body, const EmbossProjectSpec& spec) {
     const double reach = 2.0 * std::sqrt(box.SquareExtent()) + 1.0;
     std::vector<ShapePtr> parts;
     for (const detail::SweepFace& profile : profiles) {
-      const std::vector<TopoDS_Face> piece = projected_piece(target, profile, spec.frame, along, reach, spec.face);
+      const std::vector<TopoDS_Face> piece = projected_piece(target, profile, spec.frame, along, reach, picked);
       if (spec.taper == 0.0) {
         parts.push_back(grown(spec.feature, profile, piece, spec.depth, Segments(profile, spec.frame, along)));
       } else {
@@ -918,7 +955,7 @@ ShapePtr projected_emboss(const Shape& body, const EmbossProjectSpec& spec) {
         // resolves them (mitcad#1851).
         ShapePtr built;
         try {
-          built = tapered(spec.feature, profile, piece, target, spec.frame, along, reach, spec.face, spec.depth,
+          built = tapered(spec.feature, profile, piece, target, spec.frame, along, reach, picked, spec.depth,
                           spec.taper);
         } catch (const Cancelled&) {
           throw;

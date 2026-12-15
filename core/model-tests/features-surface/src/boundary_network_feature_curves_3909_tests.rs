@@ -6,8 +6,9 @@
 //! between their ends crossing them: the kernel gets the blends' curves in
 //! the order listed, the feature refers to both blends, the design file
 //! keeps the entries, an edited blend recomputes the surface, a failure's
-//! detail names the blends, and a feature that makes no curve, an entry of
-//! two kinds and a feature's curve in a loop are refused in words.
+//! detail names the blends, and a feature that makes no curve and an entry
+//! of two kinds are refused in words. The same curves also bound a loop
+//! (mitcad#4714; boundary_loop_feature_curves_4714_tests.rs).
 
 use serde_json::{Value, json};
 
@@ -221,14 +222,39 @@ fn a_feature_curve_is_refused_where_a_network_cannot_take_it() {
             "v": [{"feature": "F3", "sketch": "F1", "curves": ["c3"]}, {"feature": "F4"}]}}),
     );
     assert!(error.contains("one of them"), "{error}");
-    // A loop is filled through sketch curves and edges.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "boundary_surface",
-            "boundary": [{"sketch": "F1", "curves": ["c3"]}, {"feature": "F3"},
-                         {"sketch": "F2", "curves": ["c3"]}, {"feature": "F4"}]}}),
-    );
-    assert!(error.contains("a curve of a network"), "{error}");
     // Nothing was added.
     assert!(doc.feature(uid("F5")).is_none());
+}
+
+/// The same four curves as a loop (mitcad#4714, GitHub mitcad/Mitcad#1623:
+/// once refused as a network's curves only): the lines and the blends
+/// joined end to end round the loop, the blends whole at G0, and the
+/// surface follows both blends.
+#[test]
+fn the_network_curves_also_bound_a_loop() {
+    let mut doc = bridge();
+    let surface = add(
+        &mut doc,
+        json!({"type": "boundary_surface",
+               "boundary": [{"sketch": "F1", "curves": ["c3"]}, {"feature": "F3"},
+                            {"sketch": "F2", "curves": ["c3"]}, {"feature": "F4"}]}),
+    );
+    assert_eq!(surface, "F5");
+    assert_eq!(status(&doc, "F5"), FeatureStatus::Ok);
+    let spec = specs(&doc).last().cloned().expect("a boundary surface");
+    assert!(
+        spec.starts_with("boundary_surface(F5: loop [curves "),
+        "{spec}"
+    );
+    // In the loop's order from the first line's start: up the first line,
+    // across the second blend, back down the second line, the first blend.
+    let second = spec.find("curves F4:curve1 g0").expect("the second blend");
+    let first = spec.find("curves F3:curve1 g0").expect("the first blend");
+    assert!(second < first, "{spec}");
+    let references = doc.feature(uid("F5")).unwrap().def.references();
+    assert!(
+        references.features.contains(&uid("F3")) && references.features.contains(&uid("F4")),
+        "{:?}",
+        references.features
+    );
 }

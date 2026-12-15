@@ -69,14 +69,25 @@ double area(const TopoDS_Shape& shape);
 // that is not a face.
 double boundary_length(const TopoDS_Shape& face);
 
-// A planar face's boundary length split into its outer boundary and its
-// holes (mitcad#4132, Measure's "Outer" and "Inner" under "Total boundary
-// length"): `outer` the outer wire's length, `inner` every other wire's
-// added together, by boundary_length's rules (each edge once, seams and
-// degenerated edges left out; an edge of the outer wire counts as outer),
-// so that outer + inner is boundary_length. A face that is not planar (a
-// flat spline face counts as planar) or has no hole with a length gives
-// none. Throws Error for a shape that is not a face.
+// A face's boundary length split into its outer boundary and its holes
+// (Measure's "Outer" and "Inner" under "Total boundary length"), by
+// boundary_length's rules (each edge once, seams and degenerated edges left
+// out), so that outer + inner is boundary_length.
+// - A planar face (mitcad#4132; a flat spline face counts as planar):
+//   `outer` the outer wire's length, `inner` every other wire's added
+//   together (an edge of the outer wire counts as outer).
+// - A curved face (mitcad#4688: cylindrical, conical, spherical, toroidal,
+//   free-form): its boundary traced into closed loops on the surface, cut
+//   at seams and poles and joined across them (a hole that crosses a seam
+//   is one loop). A loop that runs round the surface (both rims of a
+//   cylindrical band, a ring round a sphere's pole) goes through and is
+//   outer; a loop that closes on itself is outer when the face lies inside
+//   it (a trimmed patch's outline) and inner when the face lies outside it
+//   (a cutout's rim). A closed surface bounded only by cutouts (a sphere or
+//   a torus with holes) has outer 0.
+// A face with no hole with a length (a band without holes) gives none, so
+// does a curved face whose boundary does not close into loops (an edge
+// inside the face). Throws Error for a shape that is not a face.
 struct BoundarySplit {
   double outer = 0.0;
   double inner = 0.0;

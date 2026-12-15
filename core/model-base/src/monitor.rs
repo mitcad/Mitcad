@@ -26,11 +26,14 @@
 // The memory guard of model commands (mitcad#1480).
 pub mod memory_guard;
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use crate::ids::FeatureUid;
 
 /// Progress of a recompute and a request to stop it; shared between the
 /// thread that computes and the one that shows the progress.
@@ -65,7 +68,14 @@ pub struct RecomputeMonitor {
     /// Why it was cancelled, when not on the user's request
     /// ([`RecomputeMonitor::cancel_because`]).
     reason: Mutex<Option<String>>,
+    /// The features that must build: a recompute stops at the first of
+    /// them that fails ([`RecomputeMonitor::stop_at_failure_of`]).
+    must_build: Mutex<BTreeSet<FeatureUid>>,
 }
+
+/// The reason of a monitor cancelled because a feature that must build
+/// failed ([`RecomputeMonitor::stop_at_failure_of`], mitcad#4795).
+pub const MUST_BUILD_FAILED: &str = "a feature that must build failed";
 
 /// A job's question to its user ([`RecomputeMonitor::ask`]).
 #[derive(Debug, Default)]
@@ -125,6 +135,7 @@ impl Default for RecomputeMonitor {
             deadline: None,
             question: Mutex::new(Question::default()),
             reason: Mutex::new(None),
+            must_build: Mutex::new(BTreeSet::new()),
         }
     }
 }
@@ -324,6 +335,37 @@ impl RecomputeMonitor {
     pub fn finish(&self, total: usize) {
         self.position.store(total, Ordering::Relaxed);
         self.total.store(total, Ordering::Relaxed);
+    }
+
+    /// The recomputes it is given stop at the first of `features` that
+    /// fails (from the cache or evaluated), cancelling it with
+    /// [`MUST_BUILD_FAILED`] (mitcad#4795): a job whose change is of no use
+    /// once one of them fails (the `.f3d` import's retry of an item with
+    /// features suppressed long before it built again, which rebuilt every
+    /// feature after them for minutes though the next one failed at once)
+    /// gives up there, the command refused and the document as it was.
+    /// Replaces the features given before; none (the start) stops nowhere.
+    pub fn stop_at_failure_of(&self, features: impl IntoIterator<Item = FeatureUid>) {
+        let mut must = self
+            .must_build
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *must = features.into_iter().collect();
+    }
+
+    /// The feature `feature` failed in a recompute: stops it where the
+    /// feature must build ([`RecomputeMonitor::stop_at_failure_of`]).
+    pub fn feature_failed(&self, feature: FeatureUid) -> Result<(), Cancelled> {
+        let must = self
+            .must_build
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(&feature);
+        if must {
+            self.cancel_because(MUST_BUILD_FAILED);
+            return Err(Cancelled);
+        }
+        Ok(())
     }
 
     fn check(&self) -> Result<(), Cancelled> {

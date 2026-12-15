@@ -93,13 +93,10 @@ impl SketchEdit<'_> {
         let (curve, is_diameter) = match &self.def.dimensions[i].kind {
             DimensionKind::Radius { curve } => (*curve, false),
             DimensionKind::Diameter { curve } => (*curve, true),
-            other => {
+            _ => {
                 return Err(crate::said(
                     "the dimension is not a radius or a diameter",
-                    format!(
-                        "dimension {id} is a {}, not a radius or a diameter",
-                        other.type_name()
-                    ),
+                    format!("dimension {id} is not a radius or a diameter"),
                 ));
             }
         };

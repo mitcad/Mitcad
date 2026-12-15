@@ -6,14 +6,18 @@
 # each at 10 mm and 1 degree, two valid solids; one outline and both at
 # 100 mm, where the taper's walls meet, each previewed and added, valid
 # solids or the taper's error in words, mitcad-cli going on (skipped
-# without the design). The 100 mm cases take minutes.
+# without the design). The 100 mm cases take minutes: each case is a ctest
+# of its own (cli.taper_many_edges_reported.<case>, mitcad#4858), its own
+# work folder, so that the three run beside each other.
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
-  add_test(NAME cli.taper_many_edges_reported
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/taper-many-edges-reported-test.py"
-            --cli "$<TARGET_FILE:mitcad-cli>"
-            --work "${CMAKE_CURRENT_BINARY_DIR}/taper-many-edges-reported")
-  set_tests_properties(cli.taper_many_edges_reported PROPERTIES TIMEOUT 1800
-    ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
-    SKIP_REGULAR_EXPRESSION "taper many edges reported: skipped")
+  foreach(taper_case IN ITEMS control upper both)
+    add_test(NAME cli.taper_many_edges_reported.${taper_case}
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/taper-many-edges-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>" --case ${taper_case}
+              --work "${CMAKE_CURRENT_BINARY_DIR}/taper-many-edges-reported-${taper_case}")
+    set_tests_properties(cli.taper_many_edges_reported.${taper_case} PROPERTIES TIMEOUT 1800
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "taper many edges reported: skipped")
+  endforeach()
 endif()

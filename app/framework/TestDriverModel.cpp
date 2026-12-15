@@ -162,6 +162,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // A read off the UI thread held, also through a cancel (true|false,
     // mitcad#3826).
     {"hold-model-query", 1, 1, TestDriver::kPlain},
+    // The geometry kernel's calls that may not return wait this many
+    // seconds first, deaf to any cancel (0: none; mitcad#4673), from now.
+    {"kernel-hang", 1, 1, TestDriver::kPlain},
 };
 
 } // namespace
@@ -176,11 +179,27 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     const QJsonDocument query = QJsonDocument::fromJson(a.at(1).toUtf8());
     if (!window || !query.isObject()) { fail(line, QStringLiteral("capture-model-number requires a document and JSON query")); return; }
     QJsonValue value = window->queryOrError(query.object());
-    // A number in the path indexes an array (`parts.0.length`, mitcad#1814).
+    // A number in the path indexes an array (`parts.0.length`, mitcad#1814);
+    // a part `key=value` takes an array's first object whose `key` is that
+    // text, as in expect-model-text (`entities.id=p25.at.0`, mitcad#4629).
     for (const QString& part : a.at(2).split(QLatin1Char('.'))) {
+      const qsizetype equals = part.indexOf(QLatin1Char('='));
       bool isPathIndex = false;
       const int pathIndex = part.toInt(&isPathIndex);
-      value = isPathIndex && value.isArray() ? value.toArray().at(pathIndex) : value.toObject().value(part);
+      if (equals > 0 && value.isArray()) {
+        const QString key = part.left(equals);
+        const QString wanted = part.mid(equals + 1);
+        QJsonValue found;
+        for (const QJsonValue& entry : value.toArray()) {
+          if (entry.toObject().value(key).toString() == wanted) {
+            found = entry;
+            break;
+          }
+        }
+        value = found;
+      } else {
+        value = isPathIndex && value.isArray() ? value.toArray().at(pathIndex) : value.toObject().value(part);
+      }
     }
     if (!value.isDouble() || !std::isfinite(value.toDouble())) {
       fail(line, QStringLiteral("model query path '%1' is not a finite number").arg(a.at(2))); return;
@@ -566,6 +585,16 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
                       : name == QLatin1String("hold-model-edit")  ? session.m_testHoldEdit
                                                                    : session.m_testHoldDisplay;
     gate->store(a.at(0) == QStringLiteral("true"));
+  } else if (name == QLatin1String("kernel-hang")) {
+    // As MITCAD_TEST_KERNEL_HANG (core/ffi/src/kernel/abandon.rs), set
+    // once the design is open (mitcad#4673: its own extrusions computed as
+    // usual, the next tapered one's call does not return).
+    double seconds = 0.0;
+    if (!toNumber(a.at(0), seconds) || !std::isfinite(seconds) || seconds < 0.0) {
+      fail(line, QStringLiteral("kernel-hang <seconds, 0 for none>")); return;
+    }
+    set_test_kernel_hang(seconds);
+    qDebug().noquote() << QStringLiteral("Test kernel hang: %1 s").arg(seconds);
   } else if (name == QLatin1String("expect-model-busy")) {
     auto* window = qobject_cast<MainWindow*>(mainWindow);
     if (!window || (a.at(0) != QStringLiteral("true") && a.at(0) != QStringLiteral("false"))) {

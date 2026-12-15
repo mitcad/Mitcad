@@ -83,6 +83,53 @@ QString arrowPlace(const QPointF& point) {
   return QStringLiteral("%1,%2").arg(point.x(), 0, 'f', 6).arg(point.y(), 0, 'f', 6);
 }
 
+// A point of the sheet (mm) as the balloon logs write it (mitcad#4659).
+QString sheetPlace(const QPointF& point) {
+  return QStringLiteral("%1,%2").arg(point.x(), 0, 'f', 2).arg(point.y(), 0, 'f', 2);
+}
+
+// How close two places of a balloon's preview are to be the same (sheet
+// mm, mitcad#4659).
+constexpr double kSamePlace = 0.01;
+
+bool samePlace(const QPointF& a, const QPointF& b) {
+  return std::abs(a.x() - b.x()) <= kSamePlace && std::abs(a.y() - b.y()) <= kSamePlace;
+}
+
+// The group of the sheet's groups with this id; empty when there is none.
+QJsonObject groupNamed(const QJsonArray& groups, const QString& id) {
+  for (const QJsonValue& value : groups) {
+    const QJsonObject group = value.toObject();
+    if (group.value(QStringLiteral("id")).toString() == id) {
+      return group;
+    }
+  }
+  return {};
+}
+
+// A balloon's group as the model draws it (mitcad#4659): its number (its
+// first text), where that text goes and where its leader (its first line,
+// drawn from its circle to its anchor) ends. False without either.
+bool balloonParts(const QJsonObject& group, QString* number, QPointF* at, QPointF* tip) {
+  bool text = false;
+  bool line = false;
+  for (const QJsonValue& value : group.value(QStringLiteral("items")).toArray()) {
+    const QJsonObject item = value.toObject();
+    if (!text && item.contains(QStringLiteral("text"))) {
+      *number = item.value(QStringLiteral("text")).toString();
+      *at = pointOf(item.value(QStringLiteral("at")));
+      text = true;
+    } else if (!line && item.contains(QStringLiteral("line"))) {
+      const QJsonArray ends = item.value(QStringLiteral("line")).toArray();
+      if (ends.size() == 2) {
+        *tip = pointOf(ends.at(1));
+        line = true;
+      }
+    }
+  }
+  return text && line;
+}
+
 // A pill of words over the sheet (the tool's hint, the job's note, the
 // hover words): white on a dark, translucent backing, as over the 3D view.
 void drawPill(QPainter& painter, const QRectF& pill, const QString& text) {
@@ -423,6 +470,10 @@ void DrawingSheetView::setTitleBlockEditor(TitleBlockEditor* editor) {
 void DrawingSheetView::setSheet(const QJsonObject& sheet) {
   // The views' new lines are here (mitcad#1997).
   clearUpdating();
+  // An edit timed to the screen (mitcad#4659): its sheet came.
+  if (m_editClock.isValid()) {
+    m_editSheetCame = true;
+  }
   setDraggedCallout({});
   const double w = sheet.value(QStringLiteral("width")).toDouble(297.0);
   const double h = sheet.value(QStringLiteral("height")).toDouble(210.0);
@@ -563,6 +614,11 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
         const double r = arc.value(QStringLiteral("radius")).toDouble();
         const double start = arc.value(QStringLiteral("start")).toDouble();
         const double end = arc.value(QStringLiteral("end")).toDouble();
+        if (entry->arcRadius <= 0.0) {
+          entry->arcCenter = c;
+          entry->arcRadius = r;
+          entry->arcTurn = end - start;
+        }
         constexpr int kSteps = 24;
         QPointF last(c.x() + r * std::cos(start), c.y() + r * std::sin(start));
         for (int i = 1; i <= kSteps; ++i) {
@@ -947,6 +1003,19 @@ void DrawingSheetView::logAnnotations() {
     if (!a.broken && !a.arrow.isEmpty()) {
       arrows << QStringLiteral("Drawing hole callout %1 arrow at %2").arg(a.id).arg(arrowPlace(a.arrow.first()));
     }
+    // A balloon's number, where it goes and where its leader ends, sheet
+    // mm (mitcad#4659: its drag preview and its drop are compared with
+    // it).
+    if (!a.broken && a.type == QStringLiteral("balloon")) {
+      QString number;
+      QPointF at;
+      QPointF tip;
+      if (balloonParts(groupNamed(m_groups, QStringLiteral("A%1").arg(a.id)), &number, &at, &tip)) {
+        arrows << QStringLiteral("Drawing balloon %1: number %2 at %3, leader to %4")
+                      .arg(a.id)
+                      .arg(number, sheetPlace(at), sheetPlace(tip));
+      }
+    }
     // Where a line is drawn and how many lines a hatch draws, sheet mm
     // (mitcad#3323: they follow the design).
     if (a.type == QStringLiteral("line") && !a.lines.isEmpty()) {
@@ -957,11 +1026,53 @@ void DrawingSheetView::logAnnotations() {
                     .arg(l.y1(), 0, 'f', 2)
                     .arg(l.x2(), 0, 'f', 2)
                     .arg(l.y2(), 0, 'f', 2);
+    } else if (a.type == QStringLiteral("arc") && a.arcRadius > 0.0) {
+      // A drawn arc or circle about where it is now (mitcad#4685).
+      constexpr double kTurn = 6.283185307179586;
+      arrows << QStringLiteral("Drawing %1 %2 about %3,%4, radius %5")
+                    .arg(a.arcTurn >= kTurn - 1e-6 ? QStringLiteral("circle") : QStringLiteral("arc"))
+                    .arg(a.id)
+                    .arg(a.arcCenter.x(), 0, 'f', 2)
+                    .arg(a.arcCenter.y(), 0, 'f', 2)
+                    .arg(a.arcRadius, 0, 'f', 2);
     } else if (a.type == QStringLiteral("hatch")) {
       arrows << QStringLiteral("Drawing hatch %1: %2 lines%3")
                     .arg(a.id)
                     .arg(a.lines.size())
                     .arg(a.broken ? QStringLiteral(", broken") : QString());
+    }
+    // A table's columns as drawn (mitcad#4758): in their order, each by its
+    // key with its header, alignment and width (sheet mm), and its grid's
+    // height, so that a UI test sees what Column Order, a column's fields,
+    // Row Height and a border's drag changed.
+    const QJsonObject grid = a.json.value(QStringLiteral("grid")).toObject();
+    if (!a.broken && !grid.isEmpty()) {
+      const QJsonArray x = grid.value(QStringLiteral("x")).toArray();
+      const QJsonArray columns = a.json.value(QStringLiteral("columns")).toArray();
+      const QJsonObject formats =
+          a.json.value(QStringLiteral("table")).toObject().value(QStringLiteral("column_formats")).toObject();
+      QHash<QString, QString> headers;
+      for (const QJsonValue& value : a.json.value(QStringLiteral("available")).toArray()) {
+        const QJsonObject column = value.toObject();
+        headers.insert(column.value(QStringLiteral("column")).toString(),
+                       column.value(QStringLiteral("header")).toString());
+      }
+      QStringList shown;
+      for (qsizetype i = 0; i < columns.size(); ++i) {
+        const QString key = columns.at(i).toString();
+        const QString width = i + 1 < x.size()
+                                  ? QString::number(x.at(i + 1).toDouble() - x.at(i).toDouble(), 'f', 1)
+                                  : QStringLiteral("?");
+        shown << QStringLiteral("%1 \"%2\" %3 %4")
+                     .arg(key, headers.value(key, key),
+                          formats.value(key).toObject().value(QStringLiteral("align")).toString(QStringLiteral("left")),
+                          width);
+      }
+      // One pass of arg(), so that a typed header with a % in it stays as
+      // it is.
+      const double high = grid.value(QStringLiteral("top")).toDouble() - grid.value(QStringLiteral("bottom")).toDouble();
+      arrows << QStringLiteral("Drawing table %1 columns: %2; %3 mm high")
+                    .arg(QString::number(a.id), shown.join(QStringLiteral(" | ")), QString::number(high, 'f', 1));
     }
   }
   const QString text = parts.join(QStringLiteral(" | "));
@@ -993,6 +1104,56 @@ void DrawingSheetView::selectAnnotation(int id) {
   }
   emit annotationSelected(chosen);
   update();
+}
+
+void DrawingSheetView::setTableColumn(int annotation, const QString& column) {
+  m_tableColumnAnnotation = column.isEmpty() ? 0 : annotation;
+  m_tableColumn = column;
+  // The selected column's border's place for UI tests (mitcad#4758).
+  logPlaces();
+}
+
+bool DrawingSheetView::tableBorderAt(const QPointF& sheet, TableBorder* border) const {
+  TableBorder found;
+  if (!tableBorder(&found)) {
+    return false;
+  }
+  // Within a few pixels of the border, along the grid's height.
+  const double reach = std::max(0.8, 4.0 / m_zoom);
+  if (std::abs(sheet.x() - found.right) > reach || sheet.y() > found.top + reach || sheet.y() < found.bottom - reach) {
+    return false;
+  }
+  *border = found;
+  return true;
+}
+
+bool DrawingSheetView::tableBorder(TableBorder* border) const {
+  if (m_tableColumnAnnotation == 0 || m_tableColumnAnnotation != m_selectedAnnotation || selectionSize() != 1) {
+    return false;
+  }
+  const SheetAnnotation* table = annotation(m_tableColumnAnnotation);
+  if (table == nullptr || table->broken) {
+    return false;
+  }
+  const QJsonArray columns = table->json.value(QStringLiteral("columns")).toArray();
+  const QJsonObject grid = table->json.value(QStringLiteral("grid")).toObject();
+  const QJsonArray x = grid.value(QStringLiteral("x")).toArray();
+  qsizetype index = -1;
+  for (qsizetype i = 0; i < columns.size(); ++i) {
+    if (columns.at(i).toString() == m_tableColumn) {
+      index = i;
+    }
+  }
+  if (index < 0 || index + 1 >= x.size()) {
+    return false;
+  }
+  TableBorder found;
+  found.left = x.at(index).toDouble();
+  found.right = x.at(index + 1).toDouble();
+  found.top = grid.value(QStringLiteral("top")).toDouble();
+  found.bottom = grid.value(QStringLiteral("bottom")).toDouble();
+  *border = found;
+  return true;
 }
 
 QList<int> DrawingSheetView::selectedViews() const {
@@ -1206,11 +1367,19 @@ int DrawingSheetView::annotationAt(const QPointF& sheet) const {
   return best;
 }
 
-QPen DrawingSheetView::sheetPen(const QJsonObject& pens, const QString& name, double zoom) {
+QPen DrawingSheetView::sheetPen(const QJsonObject& pens, const QString& name, double zoom, bool centerMark) {
   QPen pen = penOf(pens, name);
   const double own = pen.widthF();
-  // At least a pixel wide on the screen.
-  const double width = zoom > 0.0 ? std::max(own, 1.0 / zoom) : own;
+  double minimumPixels = 1.0;
+  if (centerMark) {
+    // Keep a center mark's weight relative to its outline when the outline
+    // reaches its one-pixel minimum (mitcad#4258).
+    const double outline = pens.value(QStringLiteral("thick")).toObject().value(QStringLiteral("width")).toDouble(0.35);
+    if (own > 0.0 && own < outline) {
+      minimumPixels = own / outline;
+    }
+  }
+  const double width = zoom > 0.0 ? std::max(own, minimumPixels / zoom) : own;
   if (width <= own) {
     return pen;
   }
@@ -1442,11 +1611,11 @@ void DrawingSheetView::holdStill() {
 
 bool DrawingSheetView::asksHover() const {
   // An annotation tool's picks (and, mitcad#1272, while one pick of the
-  // Dimension tool's Auto is placed); a line's or an arc's snapping
-  // clicks; a section's line's or a break's (mitcad#1362), until it is
-  // placed.
-  return (m_pick == SheetPick::Picks && (!m_placing || m_picksWhilePlacing)) || m_pick == SheetPick::Segment ||
-         m_pick == SheetPick::ArcPoints || (m_pick == SheetPick::Line && !m_placing);
+  // Dimension tool's Auto is placed); a line's, an arc's, a circle's or a
+  // rectangle's snapping clicks (mitcad#4685); a section's line's or a
+  // break's (mitcad#1362), until it is placed.
+  return (m_pick == SheetPick::Picks && (!m_placing || m_picksWhilePlacing)) || drawsOutside(m_pick) ||
+         (m_pick == SheetPick::Line && !m_placing);
 }
 
 QPointF DrawingSheetView::lineEnd(const QPointF& at, const std::optional<QPointF>& snap, bool freely,
@@ -1500,6 +1669,7 @@ void DrawingSheetView::setDragSnap(bool snapped, const QPointF& delta, const QSt
     return;
   }
   setDraggedCallout(preview);
+  logBalloonPreview(snapped, delta);
   if (snapped == m_dragSnapped && delta == m_dragSnap && hint == m_snapHint) {
     return;
   }
@@ -1537,6 +1707,51 @@ void DrawingSheetView::setViewDragSnap(bool snapped, const QPointF& delta) {
   update();
 }
 
+void DrawingSheetView::setLabelDragSnap(bool snapped, const QPointF& delta) {
+  if (m_drag != Drag::Label && m_drag != Drag::Letter) {
+    return;
+  }
+  if (snapped == m_viewDragSnapped && delta == m_viewDragSnap) {
+    return;
+  }
+  m_viewDragSnapped = snapped;
+  m_viewDragSnap = delta;
+  update();
+}
+
+void DrawingSheetView::setGridSnap(std::function<std::optional<QPointF>(int view, const QPointF& at)> snap) {
+  m_gridSnap = std::move(snap);
+}
+
+void DrawingSheetView::setPickRefused(std::function<bool(const ToolPicks& picks, const QPointF& next)> refused) {
+  m_pickRefused = std::move(refused);
+}
+
+std::optional<QPointF> DrawingSheetView::gridClick(const QPointF& at, bool freely) const {
+  if (freely || !m_gridSnap || m_placing) {
+    return std::nullopt;
+  }
+  if (m_pick != SheetPick::Line && m_pick != SheetPick::Segment && m_pick != SheetPick::ArcPoints &&
+      m_pick != SheetPick::Circle) {
+    return std::nullopt;
+  }
+  return m_gridSnap(m_picks.points.isEmpty() ? viewAt(at) : m_picks.view, at);
+}
+
+QPointF DrawingSheetView::landing() const {
+  if (!m_gridPointer) {
+    return m_pointer;
+  }
+  // A break's side on the grid first; a line's or an arc's point at the
+  // model's point the pointer is near, else on the grid.
+  if (m_pick != SheetPick::Line) {
+    if (const std::optional<QPointF> point = hoverPoint()) {
+      return *point;
+    }
+  }
+  return *m_gridPointer;
+}
+
 void DrawingSheetView::setDraggedCallout(const QJsonObject& preview) {
   if (preview == m_draggedCallout) {
     return;
@@ -1564,6 +1779,111 @@ bool DrawingSheetView::draggedTogether() const {
   return (m_drag == Drag::View || m_drag == Drag::Annotation) && m_dragSelection && m_dragMoved && m_gridShown;
 }
 
+void DrawingSheetView::logBalloonPreview(bool snapped, const QPointF& delta) {
+  const SheetAnnotation* dragged = annotation(m_dragView);
+  if (dragged == nullptr || dragged->type != QStringLiteral("balloon") || m_draggedCallout.isEmpty()) {
+    return;
+  }
+  QString number;
+  QPointF at;
+  QPointF tip;
+  QString drawnNumber;
+  QPointF drawnAt;
+  QPointF drawnTip;
+  if (!balloonParts(m_draggedCallout.value(QStringLiteral("group")).toObject(), &number, &at, &tip) ||
+      !balloonParts(groupNamed(m_groups, QStringLiteral("A%1").arg(m_dragView)), &drawnNumber, &drawnAt, &drawnTip)) {
+    return;
+  }
+  // Its number goes with the pointer, or with the drag's snap (the grid);
+  // its leader stays on its anchor.
+  const QPointF moved = at - drawnAt;
+  const QString where = samePlace(moved, m_dragOffset)       ? QStringLiteral("at the pointer")
+                        : snapped && samePlace(moved, delta) ? QStringLiteral("at its snap")
+                                                             : QStringLiteral("off the pointer by %1 mm")
+                                                                   .arg(distance(moved, m_dragOffset), 0, 'f', 2);
+  const QString leader = samePlace(tip, drawnTip)
+                             ? QStringLiteral("from its anchor")
+                             : QStringLiteral("to %1, off its anchor %2").arg(sheetPlace(tip), sheetPlace(drawnTip));
+  const QString line = QStringLiteral("Drawing balloon %1 drag preview: number %2 at %3 moved by %4 %5, leader %6")
+                           .arg(m_dragView)
+                           .arg(number, sheetPlace(at), sheetPlace(moved), where, leader);
+  if (line != m_loggedBalloonPreview) {
+    m_loggedBalloonPreview = line;
+    qDebug().noquote() << line;
+  }
+}
+
+bool DrawingSheetView::cancelDrag() {
+  QString what;
+  switch (m_drag) {
+  case Drag::Annotation:
+    what = QStringLiteral("annotation %1").arg(m_dragView);
+    break;
+  case Drag::View:
+    what = QStringLiteral("view %1").arg(m_dragView);
+    break;
+  case Drag::Label:
+    what = QStringLiteral("view %1 label").arg(m_dragView);
+    break;
+  case Drag::Letter:
+    what = QStringLiteral("view %1 letter").arg(m_dragView);
+    break;
+  case Drag::DetailCircle:
+    what = QStringLiteral("detail %1 circle").arg(m_dragView);
+    break;
+  case Drag::CutCorner:
+  case Drag::CutLeg:
+  case Drag::Arrow:
+    what = QStringLiteral("view %1 section line").arg(m_dragView);
+    break;
+  case Drag::Box:
+    what = QStringLiteral("selection box");
+    break;
+  case Drag::TableColumn:
+    // A table's column's border (mitcad#4704): its width stays.
+    what = QStringLiteral("table %1 column %2 border").arg(m_dragView).arg(m_tableColumn);
+    break;
+  default:
+    return false;
+  }
+  if (m_dragSelection) {
+    what = QStringLiteral("selection");
+  }
+  m_drag = Drag::None;
+  m_dragCancelled = true;
+  m_dragMoved = false;
+  m_dragTip = false;
+  m_dragSelection = false;
+  m_shiftToggle = false;
+  m_boxAdds = false;
+  m_dragSnapped = false;
+  m_viewDragSnapped = false;
+  m_dragOffset = QPointF();
+  m_snapHint.clear();
+  m_loggedBalloonPreview.clear();
+  // The old one shows again where it was (the sheet picture left out a
+  // dragged balloon's or a hole callout's group).
+  setDraggedCallout({});
+  qDebug().noquote() << QStringLiteral("Drawing drag canceled (Esc): %1").arg(what);
+  emit dragCancelled();
+  update();
+  return true;
+}
+
+void DrawingSheetView::markEdit(const QString& what) {
+  if (m_editClock.isValid() && !m_editSheetCame && m_editClock.elapsed() < kEditMarkKeptMs) {
+    return;
+  }
+  m_editWhat = what;
+  m_editSheetCame = false;
+  m_editClock.start();
+}
+
+void DrawingSheetView::clearEdit() {
+  m_editClock.invalidate();
+  m_editSheetCame = false;
+}
+
 bool DrawingSheetView::draggedAlone() const {
   // A tip slid along its edge (mitcad#1295) does not snap.
   return m_drag == Drag::Annotation && !m_dragSelection && !m_dragTip && m_dragMoved;
@@ -1575,12 +1895,22 @@ void DrawingSheetView::askSnap(bool freely) {
   } else if (m_drag == Drag::View && !m_dragSelection && m_dragMoved && m_gridShown) {
     // A view's place on the grid (mitcad#4137).
     emit viewDragged(m_dragView, m_dragOffset, freely);
+  } else if ((m_drag == Drag::Label || m_drag == Drag::Letter) && m_dragMoved && m_gridShown) {
+    // A label's or a letter's anchor on the grid (mitcad#4635).
+    emit labelDragged(m_dragView, m_drag == Drag::Letter ? m_dragLetter : -1, m_dragOffset, freely);
   } else if (draggedTogether()) {
     // Several by the grid's snap of the one under the pointer.
     emit selectionDragged(m_drag == Drag::View ? m_dragView : 0, m_drag == Drag::Annotation ? m_dragView : 0,
                           m_dragOffset, freely);
   } else if (m_placing && m_pick == SheetPick::Picks && m_pointerIn) {
     emit placingMoved(m_pointer, freely);
+  } else if (m_pointerIn && m_drag == Drag::None) {
+    // A tool's click on the grid (mitcad#4635), or as clicked.
+    const std::optional<QPointF> gridded = gridClick(m_pointer, freely);
+    if (gridded != m_gridPointer) {
+      m_gridPointer = gridded;
+      update();
+    }
   }
 }
 
@@ -1772,6 +2102,7 @@ void DrawingSheetView::setPick(SheetPick pick, bool place) {
     m_parentView = 0;
   }
   setCursor(pick == SheetPick::None ? Qt::ArrowCursor : Qt::CrossCursor);
+  m_overTableBorder = false;
   placeStaleMarkers();
   update();
 }
@@ -2080,6 +2411,16 @@ void DrawingSheetView::logPlaces() {
       lines << QStringLiteral("Drawing annotation %1 tip at %2 (%3)").arg(a.id).arg(inWindow(tipCenter(a.tip)), kind);
     }
   }
+  // The selected table column's right border, the middle of its height,
+  // which a drag moves while the table is selected alone (mitcad#4758).
+  {
+    TableBorder border;
+    if (tableBorder(&border)) {
+      lines << QStringLiteral("Drawing table %1 column %2 border at %3")
+                   .arg(m_tableColumnAnnotation)
+                   .arg(m_tableColumn, inWindow({border.right, (border.top + border.bottom) / 2.0}));
+    }
+  }
   const QString text = lines.join(QLatin1Char('\n'));
   if (text == m_loggedPlaces) {
     return;
@@ -2112,6 +2453,7 @@ void DrawingSheetView::resetPicks() {
   m_loggedPreview.clear();
   m_snapped = false;
   m_snapHint.clear();
+  m_gridPointer.reset();
   if (m_drag == Drag::OutOfView) {
     m_drag = Drag::None;
   }
@@ -2165,6 +2507,19 @@ void DrawingSheetView::paintSheet(qreal ratio, const QString& why) {
                             .arg(m_motionSteps);
   m_motionSteps = 0;
   m_paintWhy = QStringLiteral("changed");
+  // An edit's time to the screen (mitcad#4659): each paint after its
+  // sheet came, until its shaded layers are painted too.
+  if (m_editClock.isValid() && m_editSheetCame) {
+    const int painting = shadeLayersPending();
+    qDebug().noquote() << QStringLiteral("Drawing %1 shown in %2 ms (%3, %4 shaded layers painting)")
+                              .arg(m_editWhat)
+                              .arg(m_editClock.elapsed())
+                              .arg(why)
+                              .arg(painting);
+    if (painting == 0) {
+      clearEdit();
+    }
+  }
 }
 
 void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
@@ -2310,11 +2665,21 @@ void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
       }
     }
   }
+  // A table's column's border being dragged (mitcad#4704): where it goes.
+  if (m_drag == Drag::TableColumn && m_dragMoved) {
+    const double x = std::max(m_dragBorder.left, m_dragBorder.right + m_dragOffset.x());
+    QPen pen(kSelected, 1.5, Qt::DashLine);
+    pen.setCosmetic(true);
+    painter.setPen(pen);
+    painter.setBrush(Qt::NoBrush);
+    painter.drawLine(toWidget({x, m_dragBorder.top}), toWidget({x, m_dragBorder.bottom}));
+  }
   // A view's label being dragged (mitcad#1909): where it goes.
   if (m_drag == Drag::Label && m_dragMoved) {
     const SheetView* dragged = view(m_dragView);
     if (dragged != nullptr && !dragged->labelBox.isEmpty()) {
-      const QRectF box = dragged->labelBox.translated(m_dragOffset);
+      // Its anchor on the sheet's grid (mitcad#4635).
+      const QRectF box = dragged->labelBox.translated(m_viewDragSnapped ? m_viewDragSnap : m_dragOffset);
       QPen pen(kSelected, 1.5, Qt::DashLine);
       pen.setCosmetic(true);
       painter.setPen(pen);
@@ -2327,7 +2692,8 @@ void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
   if (m_drag == Drag::Letter && m_dragMoved) {
     const SheetView* dragged = view(m_dragView);
     if (dragged != nullptr && !dragged->letterBoxes[m_dragLetter].isEmpty()) {
-      const QRectF box = dragged->letterBoxes[m_dragLetter].translated(m_dragOffset);
+      const QRectF box =
+          dragged->letterBoxes[m_dragLetter].translated(m_viewDragSnapped ? m_viewDragSnap : m_dragOffset);
       QPen pen(kSelected, 1.5, Qt::DashLine);
       pen.setCosmetic(true);
       painter.setPen(pen);
@@ -2446,9 +2812,10 @@ void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
     if (m_pick == SheetPick::Line) {
       // To where the click would go (mitcad#1362): the point it snaps to,
       // or turned onto a multiple of 45 degrees with its angle beside it.
+      // A break's side on the grid first (mitcad#4635).
       double angle = -1.0;
-      const QPointF end = toWidget(
-          lineEnd(m_pointer, hoverPoint(), dragsFreely(QGuiApplication::keyboardModifiers()), &angle));
+      const QPointF end = toWidget(lineEnd(m_pointer, m_gridPointer ? m_gridPointer : hoverPoint(),
+                                           dragsFreely(QGuiApplication::keyboardModifiers()), &angle));
       // The corners so far of a line of more than one leg (mitcad#3954),
       // and a ring on the last one where a click ends an offset section's.
       QPolygonF corners;
@@ -2465,16 +2832,54 @@ void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
         paintSnapHint(painter, end, tr("%1°").arg(QString::number(angle, 'g', 4)));
       }
     } else if (m_pick == SheetPick::Segment) {
-      painter.drawLine(first, now);
-    } else if (m_pick == SheetPick::Circle) {
-      const double r = distance(first, now);
+      // To where the click lands (mitcad#4635: on the grid).
+      painter.drawLine(first, toWidget(landing()));
+    } else if (m_pick == SheetPick::Circle || m_pick == SheetPick::CirclePoints) {
+      // A detail's circle through where its edge's click lands
+      // (mitcad#4635: on the grid), or a drawn circle about its centre
+      // (mitcad#4685) with its radius to the pointer (its landing: the
+      // grid leaves it out).
+      const double r = distance(first, toWidget(landing()));
       painter.drawEllipse(first, r, r);
+      if (m_pick == SheetPick::CirclePoints) {
+        painter.drawLine(first, now);
+      }
+    } else if (m_pick == SheetPick::Corners) {
+      // A rectangle from its first corner to the pointer (mitcad#4685).
+      painter.drawRect(QRectF(first, now).normalized());
     } else if (m_pick == SheetPick::ArcPoints) {
       // The arc's centre, then its circle through the start (mitcad#729).
-      painter.drawLine(first, now);
+      const QPointF target = landing();
+      painter.drawLine(first, toWidget(target));
       if (m_picks.points.size() > 1) {
         const double r = distance(first, toWidget(m_picks.points[1]));
         painter.drawEllipse(first, r, r);
+        // While the clicks land on the grid (mitcad#4635), the arc its end
+        // click there makes: from its start counter-clockwise to the
+        // circle's point in the direction of the target (arc_through), a
+        // dot on its end, which is the target only when that lies on the
+        // circle.
+        const QPointF center = m_picks.points.first();
+        const QPointF start = m_picks.points[1];
+        const double radius = distance(center, start);
+        if (m_gridPointer && radius > 0.0 && distance(center, target) > 0.0) {
+          const double from = std::atan2(start.y() - center.y(), start.x() - center.x());
+          double to = std::atan2(target.y() - center.y(), target.x() - center.x());
+          while (to <= from + 1e-12) {
+            to += 2.0 * kPi;
+          }
+          QPen arc(kSelected, 2.0);
+          arc.setCosmetic(true);
+          painter.save();
+          painter.setPen(arc);
+          painter.drawArc(QRectF(first.x() - r, first.y() - r, 2.0 * r, 2.0 * r),
+                          static_cast<int>(std::lround(from * 180.0 / kPi * 16.0)),
+                          static_cast<int>(std::lround((to - from) * 180.0 / kPi * 16.0)));
+          const QPointF end = center + QPointF(std::cos(to), std::sin(to)) * radius;
+          painter.setBrush(kSelected);
+          painter.drawEllipse(toWidget(end), 3.0, 3.0);
+          painter.restore();
+        }
       }
     } else if (m_pick == SheetPick::Polygon) {
       // A local section's boundary so far (mitcad#3519), on to the
@@ -2489,6 +2894,19 @@ void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
         painter.drawEllipse(first, kPolygonClose, kPolygonClose);
       }
     }
+  }
+  // Where a tool's click lands on the grid (mitcad#4635): a small cross on
+  // the point, also before its first click.
+  if (m_pointerIn && m_gridPointer && !m_placing) {
+    const QPointF mark = toWidget(landing());
+    const double arm = 5.0;
+    painter.save();
+    QPen cross(kSelected, 1.5);
+    cross.setCosmetic(true);
+    painter.setPen(cross);
+    painter.drawLine(mark - QPointF(arm, 0.0), mark + QPointF(arm, 0.0));
+    painter.drawLine(mark - QPointF(0.0, arm), mark + QPointF(0.0, arm));
+    painter.restore();
   }
   if (m_drag == Drag::OutOfView && m_dragMoved) {
     if (const SheetView* v = view(m_dragView)) {
@@ -2599,8 +3017,11 @@ void DrawingSheetView::paintAnnotations(QPainter& painter) const {
     // A dimension dragged alone is drawn where it goes, the model's
     // preview of it (mitcad#3466): its whole box only with Show Dimension
     // Drag Box, or until the first preview comes; its spacing hint stays.
-    const bool previewOnly = dragged && a.id == m_dragView && draggedAlone() && !m_dragBox &&
-                             isDimensionType(a.type) && !m_draggedCallout.isEmpty();
+    // A balloon dragged alone is drawn so too, its circle, number and
+    // leader in place of its outline (mitcad#4620).
+    const bool previewOnly =
+        dragged && a.id == m_dragView && draggedAlone() && !m_draggedCallout.isEmpty() &&
+        ((isDimensionType(a.type) && !m_dragBox) || a.type == QStringLiteral("balloon"));
     if (!previewOnly) {
       painter.drawRect(drawn);
     }
@@ -2882,10 +3303,8 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
   bool dim = false;
   // The group's ink: black, or an annotation's own color (mitcad#3188).
   QColor ink(Qt::black);
-  const auto withPen = [&](const QString& name) {
-    // At least a pixel wide on the screen, the dashes where the paper has
-    // them (mitcad#2477).
-    QPen pen = sheetPen(m_pens, name, m_zoom);
+  const auto withPen = [&](const QString& name, bool centerMark) {
+    QPen pen = sheetPen(m_pens, name, m_zoom, centerMark);
     pen.setColor(dim ? kUpdatingInk : ink);
     painter.setPen(pen);
     painter.setBrush(Qt::NoBrush);
@@ -2930,14 +3349,17 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
     if (!shown(groupValue)) {
       continue;
     }
-    const auto found = scaled.constFind(groupValue.toObject().value(QStringLiteral("id")).toString());
+    const QJsonObject group = groupValue.toObject();
+    const QString id = group.value(QStringLiteral("id")).toString();
+    const bool centerMark = group.value(QStringLiteral("class")).toString() == QStringLiteral("center-mark");
+    const auto found = scaled.constFind(id);
     dim = found != scaled.cend();
-    ink = groupInk(groupValue.toObject());
+    ink = groupInk(group);
     const QPointF place = dim ? found->place : QPointF();
     const double factor = dim ? found->factor : 1.0;
     // Its shaded layer under its lines (mitcad#4558).
     if (frame != nullptr) {
-      const QString slot = m_layeredGroups.value(groupValue.toObject().value(QStringLiteral("id")).toString());
+      const QString slot = m_layeredGroups.value(id);
       const auto layer = slot.isEmpty() ? m_shadeLayers.constEnd() : m_shadeLayers.constFind(slot);
       if (layer != m_shadeLayers.constEnd() && !layer->image.isNull()) {
         painter.save();
@@ -2952,12 +3374,12 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
       painter.scale(factor, factor);
       painter.translate(-place);
     }
-    for (const QJsonValue& itemValue : groupValue.toObject().value(QStringLiteral("items")).toArray()) {
+    for (const QJsonValue& itemValue : group.value(QStringLiteral("items")).toArray()) {
       const QJsonObject item = itemValue.toObject();
       const QString pen = item.value(QStringLiteral("pen")).toString();
       if (item.contains(QStringLiteral("line"))) {
         const QJsonArray line = item.value(QStringLiteral("line")).toArray();
-        withPen(pen);
+        withPen(pen, centerMark);
         painter.drawLine(pointOf(line.at(0)), pointOf(line.at(1)));
       } else if (item.contains(QStringLiteral("arc"))) {
         const QJsonObject arc = item.value(QStringLiteral("arc")).toObject();
@@ -2965,7 +3387,7 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
         const double r = arc.value(QStringLiteral("radius")).toDouble();
         const double start = arc.value(QStringLiteral("start")).toDouble();
         const double end = arc.value(QStringLiteral("end")).toDouble();
-        withPen(pen);
+        withPen(pen, centerMark);
         QPainterPath path;
         path.moveTo(c.x() + r * std::cos(start), c.y() + r * std::sin(start));
         // Counter-clockwise on the sheet, whose y runs up here as in the
@@ -2974,7 +3396,7 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
                    -(end - start) * 180.0 / kPi);
         painter.drawPath(path);
       } else if (item.contains(QStringLiteral("polyline"))) {
-        withPen(pen);
+        withPen(pen, centerMark);
         const QPolygonF points = polygonOf(item.value(QStringLiteral("polyline")));
         if (item.value(QStringLiteral("closed")).toBool()) {
           painter.drawPolygon(points);
@@ -3085,6 +3507,8 @@ void DrawingSheetView::mousePressEvent(QMouseEvent* event) {
   m_dragSnapped = false;
   m_viewDragSnapped = false;
   m_dragTip = false;
+  m_dragCancelled = false;
+  m_loggedBalloonPreview.clear();
   setDraggedCallout({});
   if (event->button() == Qt::MiddleButton) {
     m_drag = Drag::Pan;
@@ -3130,6 +3554,15 @@ void DrawingSheetView::mousePressEvent(QMouseEvent* event) {
         break;
       }
       m_shiftToggle = true;
+    }
+    // A selected table's selected column's right border (mitcad#4704): a
+    // drag sets the column's width; the rest of the table moves it.
+    if (!m_shiftToggle && tableBorderAt(at, &m_dragBorder)) {
+      m_drag = Drag::TableColumn;
+      m_dragView = m_tableColumnAnnotation;
+      m_dragFrom = at;
+      m_dragOffset = QPointF();
+      break;
     }
     // A selected section's line on its parent (mitcad#3954): a drag on one
     // of its handles moves a corner or a leg of its cut, or an arrow along
@@ -3299,6 +3732,10 @@ void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
     } else if (m_drag == Drag::View && !m_dragSelection && m_dragMoved && m_gridShown) {
       // A view dragged alone: its place on the grid (mitcad#4137).
       emit viewDragged(m_dragView, m_dragOffset, dragsFreely(event->modifiers()));
+    } else if ((m_drag == Drag::Label || m_drag == Drag::Letter) && m_dragMoved && m_gridShown) {
+      // A label or a letter: its anchor on the sheet's grid (mitcad#4635).
+      emit labelDragged(m_dragView, m_drag == Drag::Letter ? m_dragLetter : -1, m_dragOffset,
+                        dragsFreely(event->modifiers()));
     } else if (draggedTogether()) {
       // Several: by the grid's snap of the one under the pointer.
       emit selectionDragged(m_drag == Drag::View ? m_dragView : 0, m_drag == Drag::Annotation ? m_dragView : 0,
@@ -3307,6 +3744,7 @@ void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
     update();
     return;
   case Drag::Box:
+  case Drag::TableColumn:
     m_dragOffset = at - m_dragFrom;
     m_dragMoved = m_dragMoved || distance(m_dragOffset, QPointF()) * m_zoom > 3.0;
     update();
@@ -3349,6 +3787,16 @@ void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
     update();
     return;
   }
+  // Over a selected table's column border that a drag resizes
+  // (mitcad#4704): the resize cursor.
+  if (m_pick == SheetPick::None) {
+    TableBorder border;
+    const bool onBorder = tableBorderAt(at, &border);
+    if (onBorder != m_overTableBorder) {
+      m_overTableBorder = onBorder;
+      setCursor(onBorder ? Qt::SizeHorCursor : Qt::ArrowCursor);
+    }
+  }
   const int under = viewAt(at);
   const int note = m_pick == SheetPick::None ? annotationAt(at) : 0;
   // Over a view's label its view shows hovered (mitcad#1909: a drag there
@@ -3362,9 +3810,13 @@ void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
       hovered = lettered;
     }
   }
-  const bool hoverChanged = !wasIn || hovered != m_hovered || note != m_hoveredAnnotation;
+  // Where a tool's click would land on the grid (mitcad#4635).
+  const std::optional<QPointF> gridded = gridClick(at, dragsFreely(event->modifiers()));
+  const bool hoverChanged =
+      !wasIn || hovered != m_hovered || note != m_hoveredAnnotation || gridded != m_gridPointer;
   m_hovered = hovered;
   m_hoveredAnnotation = note;
+  m_gridPointer = gridded;
   // A projected view's box beside its parent, a section's or a detail's
   // where it goes (mitcad#725).
   if (((m_placing && (m_pick == SheetPick::Line || m_pick == SheetPick::Circle)) ||
@@ -3413,14 +3865,19 @@ void DrawingSheetView::leaveEvent(QEvent* event) {
   m_pointerIn = false;
   m_hovered = 0;
   m_hoveredAnnotation = 0;
-  if (m_pick == SheetPick::Picks || m_pick == SheetPick::Segment || m_pick == SheetPick::ArcPoints ||
-      m_pick == SheetPick::Line) {
+  m_gridPointer.reset();
+  if (m_pick == SheetPick::Picks || drawsOutside(m_pick) || m_pick == SheetPick::Line) {
     emit hoverRequested(-1, QPointF());
   }
   update();
 }
 
 void DrawingSheetView::mouseDoubleClickEvent(QMouseEvent* event) {
+  if (event->button() == Qt::MiddleButton) {
+    fit();
+    event->accept();
+    return;
+  }
   if (event->button() != Qt::LeftButton || m_pick != SheetPick::None || m_blockEditor != nullptr) {
     // As a press: a tool takes its clicks as they come.
     mousePressEvent(event);
@@ -3510,6 +3967,14 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
       m_drag = Drag::None;
       return;
     }
+  }
+  // The release of a drag Esc ended (mitcad#4659): nothing moves, nothing
+  // is picked.
+  if (m_dragCancelled && event->button() == Qt::LeftButton) {
+    m_dragCancelled = false;
+    m_drag = Drag::None;
+    update();
+    return;
   }
   const QPointF at = toSheet(event->position());
   // Shift or Alt with the click or at the drag's end: placed freely
@@ -3645,6 +4110,23 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
     update();
     return;
   }
+  if (drag == Drag::TableColumn) {
+    // A table's column's right border dragged (mitcad#4704): its width,
+    // one step; the model refuses one too narrow for its text.
+    if (m_dragMoved) {
+      const double width = m_dragBorder.right + m_dragOffset.x() - m_dragBorder.left;
+      qDebug().noquote() << QStringLiteral("Drawing table %1 column %2 dragged to %3 mm")
+                                .arg(m_dragView)
+                                .arg(m_tableColumn)
+                                .arg(width, 0, 'f', 1);
+      if (width > 0.0) {
+        emit tableColumnResized(m_dragView, m_tableColumn, width);
+      }
+    }
+    m_dragMoved = false;
+    update();
+    return;
+  }
   if (drag == Drag::Annotation && m_dragTip) {
     // A datum's triangle or a frame's arrow: its tip slides along its
     // edge, the square or the frame following (mitcad#1295); a note's or a
@@ -3730,13 +4212,30 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
     const int on = first ? under : m_picks.view;
     const bool freely = dragsFreely(m_releaseModifiers);
     std::optional<QPointF> snap;
-    if (!freely && m_pointSnap) {
+    // A break's side on the sheet's grid before the model's points
+    // (mitcad#4635); a section's line's clicks have no grid.
+    bool gridded = false;
+    if (!freely && m_gridSnap) {
+      snap = m_gridSnap(on, at);
+      gridded = snap.has_value();
+    }
+    if (!snap && !freely && m_pointSnap) {
       snap = m_pointSnap(on, at);
     }
     double angle = -1.0;
     const QPointF point = lineEnd(at, snap, freely, &angle);
     if (angle >= 0.0) {
       qDebug().noquote() << QStringLiteral("Drawing snap: section line at %1 degrees").arg(angle, 0, 'f', 0);
+    }
+    // A next click the tool turns down (mitcad#4635: a break's two sides
+    // at one place): the pick waits for another.
+    if (!first && m_pickRefused && m_pickRefused(m_picks, point)) {
+      qDebug().noquote() << QStringLiteral("Drawing point %1 at %2,%3 turned down: the same place")
+                                .arg(m_picks.points.size() + 1)
+                                .arg(point.x(), 0, 'f', 1)
+                                .arg(point.y(), 0, 'f', 1);
+      update();
+      break;
     }
     if (first) {
       m_picks.view = under;
@@ -3756,7 +4255,8 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
                                 .arg(m_picks.points.size())
                                 .arg(point.x(), 0, 'f', 1)
                                 .arg(point.y(), 0, 'f', 1)
-                                .arg(snap ? QStringLiteral(" (snapped)")
+                                .arg(gridded ? QStringLiteral(" (on the grid)")
+                                     : snap  ? QStringLiteral(" (snapped)")
                                      : angle >= 0.0
                                          ? QStringLiteral(" (at %1 degrees)").arg(angle, 0, 'f', 0)
                                          : QString());
@@ -3775,17 +4275,37 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
     }
     break;
   }
-  case SheetPick::Circle:
+  case SheetPick::Circle: {
+    // Its middle and its edge on the sheet's grid (mitcad#4635: a detail's
+    // circle); Shift or Alt: where clicked.
+    const std::optional<QPointF> gridded = gridClick(at, dragsFreely(m_releaseModifiers));
+    const QPointF point = gridded.value_or(at);
     if (m_picks.points.isEmpty()) {
       if (under == 0) {
         break;
       }
       m_picks.view = under;
-      m_picks.points.append(at);
+      m_picks.points.append(point);
+      if (gridded) {
+        qDebug().noquote() << QStringLiteral("Drawing circle middle at %1,%2 (on the grid)")
+                                  .arg(point.x(), 0, 'f', 1)
+                                  .arg(point.y(), 0, 'f', 1);
+      }
     } else {
-      const double radius = distance(m_picks.points.first(), at);
+      // An edge the tool turns down (on its middle): another click.
+      if (m_pickRefused && m_pickRefused(m_picks, point)) {
+        qDebug().noquote() << QStringLiteral("Drawing circle edge at %1,%2 turned down: on its middle")
+                                  .arg(point.x(), 0, 'f', 1)
+                                  .arg(point.y(), 0, 'f', 1);
+        update();
+        break;
+      }
+      const double radius = distance(m_picks.points.first(), point);
       if (!(radius > 0.0)) {
         break;
+      }
+      if (gridded) {
+        qDebug().noquote() << QStringLiteral("Drawing circle radius %1 (on the grid)").arg(radius, 0, 'f', 2);
       }
       m_picks.radius = radius;
       if (m_place) {
@@ -3797,6 +4317,7 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
       emit picked(picks);
     }
     break;
+  }
   case SheetPick::Picks:
     // The workspace asks the model what the click picks; beside every
     // view, on an Edge Extension's or a drawn Line's view (mitcad#4500).
@@ -3813,9 +4334,12 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
     startPlacing();
     break;
   case SheetPick::Segment:
-  case SheetPick::ArcPoints: {
+  case SheetPick::ArcPoints:
+  case SheetPick::CirclePoints:
+  case SheetPick::Corners: {
     // Anywhere on the sheet (mitcad#729): the view under the first click
-    // is the one it may be drawn in.
+    // is the one it may be drawn in. A circle and a rectangle (mitcad#4685)
+    // take two clicks, as a line does.
     if (m_picks.points.isEmpty()) {
       m_picks.view = under;
     }
@@ -3829,14 +4353,25 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
         snapped = true;
       }
     }
+    // Near no such point, on the grid of the view it is drawn in or of the
+    // sheet (mitcad#4635).
+    bool gridded = false;
+    if (!snapped) {
+      if (const std::optional<QPointF> to = gridClick(at, dragsFreely(m_releaseModifiers))) {
+        point = *to;
+        gridded = true;
+      }
+    }
     m_picks.points.append(point);
     m_hoverMarks = QJsonArray();
     qDebug().noquote() << QStringLiteral("Drawing point %1 at %2,%3%4")
                               .arg(m_picks.points.size())
                               .arg(point.x(), 0, 'f', 1)
                               .arg(point.y(), 0, 'f', 1)
-                              .arg(snapped ? QStringLiteral(" (snapped)") : QString());
-    const qsizetype needed = m_pick == SheetPick::Segment ? 2 : 3;
+                              .arg(snapped   ? QStringLiteral(" (snapped)")
+                                   : gridded ? QStringLiteral(" (on the grid)")
+                                             : QString());
+    const qsizetype needed = m_pick == SheetPick::ArcPoints ? 3 : 2;
     if (m_picks.points.size() >= needed) {
       const ToolPicks picks = m_picks;
       resetPicks();
@@ -3999,6 +4534,11 @@ void DrawingSheetView::keyPressEvent(QKeyEvent* event) {
     }
     break;
   case Qt::Key_Escape:
+    // A drag under way ends where it began (mitcad#4659), the selection
+    // as it is.
+    if (cancelDrag()) {
+      return;
+    }
     // The workspace says what goes: the picks so far, the tool, the
     // selection or the drawing.
     emit toolCancelled();

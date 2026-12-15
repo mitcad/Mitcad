@@ -782,6 +782,11 @@ fn turn_move(spec: &mut MoveSpec, turn: Turn, negated: &mut Vec<ParamId>) {
                 *matrix = crate::assembly::matrix_rows(&turn.conjugate(&t));
             }
         }
+        // A free move by values keeps its values (mitcad#4583): its pivot
+        // and axes turn, so that they give the turned motion.
+        MoveSpec::FreeValues { pivot, axes, .. } => {
+            crate::features::moves::free_values_carried(pivot, axes, &turn.transform());
+        }
         MoveSpec::TranslateXyz { x, y, z } | MoveSpec::PointToPosition { x, y, z, .. } => {
             permute(x, y, z)
         }

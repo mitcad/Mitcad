@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <limits>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -426,6 +427,74 @@ void checkUnmeshableHighlight() {
   CHECK(region->Attributes()->IsAutoTriangulation());
 }
 
+// The same guard for a body the view no longer shows (mitcad#4652): the
+// timeline's hover takes a feature's faces from hidden bodies too, and the
+// view keeps the bodies that left it with faces their display job could
+// not mesh (UnmeshableBodies, noted when OcctViewer::removeBody takes them
+// away). Among the shown bodies alone the hidden body's bare face is not
+// found, as before the fix; with the record it is, and the highlight's
+// presentation does not mesh it. A body no job meshed is not noted; a body
+// noted twice is kept once; one the document let go is forgotten, the
+// record holding none alive.
+void checkUnmeshableHiddenBody() {
+  BRepBuilderAPI_MakePolygon bowTie(gp_Pnt(0, 0, 0), gp_Pnt(10, 10, 0), gp_Pnt(10, 0, 0), gp_Pnt(0, 10, 0), true);
+  const TopoDS_Shape crossed = BRepBuilderAPI_MakeFace(gp_Pln(), bowTie.Wire(), true).Shape();
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  builder.Add(compound, BRepPrimAPI_MakeBox(gp_Pnt(20.0, 0.0, 0.0), 10.0, 20.0, 30.0).Shape());
+  builder.Add(compound, crossed);
+  CHECK(mitcad::io::mesh_all_in_place({compound}, mitcad::viewMeshOptions()) == 1);
+  auto hidden = std::make_shared<mitcad::geometry::Shape>(compound);
+  hidden->set_display_meshed();
+  CHECK(!mitcad::viewMeshes(*hidden));
+  const std::weak_ptr<mitcad::geometry::Shape> watched = hidden;
+
+  // The feature's faces, as the timeline's hover takes them from the body.
+  TopoDS_Compound all;
+  builder.MakeCompound(all);
+  for (TopExp_Explorer it(compound, TopAbs_FACE); it.More(); it.Next()) {
+    builder.Add(all, it.Current());
+  }
+  // The view shows another body only: the hidden one's face is not found.
+  const mitcad::geometry::Shape other(BRepPrimAPI_MakeBox(10.0, 10.0, 10.0).Shape());
+  CHECK(mitcad::unmeshableHighlightFaces(all, {&other}) == 0);
+
+  mitcad::UnmeshableBodies record;
+  CHECK(record.size() == 0);
+  record.note(hidden);
+  record.note(hidden);
+  CHECK(record.size() == 1);
+  // A body no job meshed, and none at all: not noted.
+  auto unmeshed = std::make_shared<mitcad::geometry::Shape>(compound);
+  CHECK(mitcad::viewMeshes(*unmeshed));
+  record.note(unmeshed);
+  record.note(nullptr);
+  CHECK(record.size() == 1);
+  {
+    const std::vector<std::shared_ptr<const mitcad::geometry::Shape>> alive = record.alive();
+    CHECK(alive.size() == 1);
+    std::vector<const mitcad::geometry::Shape*> bodies{&other};
+    for (const auto& body : alive) {
+      bodies.push_back(body.get());
+    }
+    CHECK(mitcad::unmeshableHighlightFaces(all, bodies) == 1);
+    const occ::handle<AIS_Shape> highlight = new AIS_Shape(all);
+    CHECK(highlight->Attributes()->IsAutoTriangulation());
+    mitcad::limitPresentationMeshing(highlight->Shape(), highlight->Attributes(),
+                                     mitcad::unmeshableHighlightFaces(highlight->Shape(), bodies) == 0);
+    CHECK(!highlight->Attributes()->IsAutoTriangulation());
+  }
+
+  // The document lets the body go: the record keeps nothing alive and
+  // forgets it at the next note.
+  hidden.reset();
+  CHECK(watched.expired());
+  CHECK(record.alive().empty());
+  record.note(nullptr);
+  CHECK(record.size() == 0);
+}
+
 // A body a job meshed for display to the end keeps its meshes in the
 // view's drawers (mitcad#878): the 9 m dome's sphere meshes within the face
 // bound, with a deviation coarser than the drawers' 0.01 mm, so a drawer
@@ -702,6 +771,7 @@ MITCAD_BUNDLED_TEST_ARGS(view_tessellation) {
     checkHeldFace(drawer);
     checkUnmeshable();
     checkUnmeshableHighlight();
+    checkUnmeshableHiddenBody();
     checkJobMeshesKept(drawer);
     checkFunnel();
   } catch (const Standard_Failure& error) {

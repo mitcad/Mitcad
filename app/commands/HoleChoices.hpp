@@ -10,6 +10,7 @@
 // holePresetChoices, HolePresets.hpp, mitcad#3934.)
 
 #include <QCoreApplication>
+#include <QJsonObject>
 #include <QPair>
 #include <QString>
 #include <QVector>
@@ -17,8 +18,13 @@
 namespace mitcad::cmd {
 
 // The placement choice's name of a placement kept as it was (`type`:
-// `face_offsets`, `cylinder_offset`, `plane`, else the earlier positions).
+// `face_offsets`, `cylinder_offset`, `plane`, `sketch_points` on every
+// point of its placement sketch (mitcad#4777), else the earlier
+// positions).
 inline QString holeKeptPlacementName(const QString& type) {
+  if (type == QStringLiteral("sketch_points")) {
+    return QCoreApplication::translate("Choice", "Placement Sketch");
+  }
   if (type == QStringLiteral("face_offsets")) {
     return QCoreApplication::translate("Choice", "From Two Edges");
   }
@@ -29,6 +35,16 @@ inline QString holeKeptPlacementName(const QString& type) {
     return QCoreApplication::translate("Choice", "On a Plane");
   }
   return QCoreApplication::translate("Choice", "Earlier Positions");
+}
+
+// The sketch whose points place a hole (`def`, the feature's definition):
+// a From Sketch hole's, or its placement sketch's (mitcad#4777), which the
+// hole's menu opens as Edit Hole Positions; empty for another placement.
+inline QString holePositionsSketch(const QJsonObject& def) {
+  const QJsonObject placement = def.value(QStringLiteral("placement")).toObject();
+  return placement.value(QStringLiteral("type")).toString() == QStringLiteral("sketch_points")
+             ? placement.value(QStringLiteral("sketch")).toString()
+             : QString();
 }
 
 // The Placement row: by a pick or from a sketch's points; a hole made

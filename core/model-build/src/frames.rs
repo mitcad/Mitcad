@@ -833,20 +833,29 @@ fn wall_span(w: &WallGeo, walls: &[WallGeo]) -> WallSpan {
     };
     for (k, end) in w.joins.iter().enumerate() {
         let Some(lead) = end else { continue };
-        let which = if k == 0 { "start" } else { "end" };
+        // Whole messages for the start and the end, no English word as a
+        // parameter (mitcad#4616).
         let Some(x) = walls.iter().find(|o| o.lead == Some(*lead)) else {
-            span.warnings.push(format!(
-                "{}: the wall frame its {which} joins is gone",
-                w.name
-            ));
+            span.warnings.push(if k == 0 {
+                format!("{}: the wall frame its start joins is gone", w.name)
+            } else {
+                format!("{}: the wall frame its end joins is gone", w.name)
+            });
             continue;
         };
         let along = dot(w.u, x.n);
         if along.abs() < 0.1 {
-            span.warnings.push(format!(
-                "{}: its {which} runs along {}, it does not butt against it",
-                w.name, x.name
-            ));
+            span.warnings.push(if k == 0 {
+                format!(
+                    "{}: its start runs along {}, it does not butt against it",
+                    w.name, x.name
+                )
+            } else {
+                format!(
+                    "{}: its end runs along {}, it does not butt against it",
+                    w.name, x.name
+                )
+            });
             continue;
         }
         if k == 0 && w.start_on_end {
@@ -2750,10 +2759,12 @@ impl<K: Kernel> FramesCrateOps<K> for Document<K> {
             None => stud.clone(),
         };
         let plates = def.plates.clone().unwrap_or_default();
-        let count = |n: Option<u32>, which: &str| -> Result<usize, ModelError> {
+        // Whole messages for the bottom and the top plates (mitcad#4616).
+        let count = |n: Option<u32>, bottom: bool| -> Result<usize, ModelError> {
             match n.unwrap_or(1) {
                 n @ 1..=2 => Ok(n as usize),
-                n => Err(refuse(format!("{name}: {n} {which} plates; one or two"))),
+                n if bottom => Err(refuse(format!("{name}: {n} bottom plates; one or two"))),
+                n => Err(refuse(format!("{name}: {n} top plates; one or two"))),
             }
         };
         let mut warnings = Vec::new();
@@ -2776,8 +2787,8 @@ impl<K: Kernel> FramesCrateOps<K> for Document<K> {
             length,
             height: self.mm(&def.height, 2400.0)?,
             spacing: self.mm(&def.spacing, 600.0)?,
-            bottom: count(plates.bottom, "bottom")?,
-            top: count(plates.top, "top")?,
+            bottom: count(plates.bottom, true)?,
+            top: count(plates.top, false)?,
             stud,
             plate,
             header,

@@ -3054,15 +3054,17 @@ namespace {
 const Choices kSheetCutTypes = {{QStringLiteral("profiles"), QStringLiteral("Profiles")},
                                 {QStringLiteral("straight"), QStringLiteral("Straight")},
                                 {QStringLiteral("plane"), QStringLiteral("To Plane")}};
-// How far a straight cut reaches along the sketch's normal.
+// How far a straight cut reaches along the sketch's normal; Symmetric
+// (mitcad#4697, GitHub #1628) through all on both sides of the sketch.
 const Choices kSheetCutExtents = {{QStringLiteral("through_all"), QStringLiteral("All")},
-                                  {QStringLiteral("distance"), QStringLiteral("Distance")}};
+                                  {QStringLiteral("distance"), QStringLiteral("Distance")},
+                                  {QStringLiteral("symmetric"), QStringLiteral("Symmetric")}};
 // Their labels for the catalogues: the panel translates them in the
 // context Choice (choiceLabel, framework/CommandPanel.cpp).
 [[maybe_unused]] constexpr const char* kSheetCutTypeLabels[] = {
     QT_TRANSLATE_NOOP("Choice", "Profiles"), QT_TRANSLATE_NOOP("Choice", "Straight"),
     QT_TRANSLATE_NOOP("Choice", "To Plane"), QT_TRANSLATE_NOOP("Choice", "All"),
-    QT_TRANSLATE_NOOP("Choice", "Distance")};
+    QT_TRANSLATE_NOOP("Choice", "Distance"), QT_TRANSLATE_NOOP("Choice", "Symmetric")};
 
 bool cutToPlane(const CommandState& state) {
   return state.choice(QStringLiteral("cut_type")) == QStringLiteral("plane");
@@ -3081,6 +3083,15 @@ bool cutDeveloped(const CommandState& state) { return !cutToPlane(state) && !cut
 bool straightByDistance(const CommandState& state) {
   return cutStraight(state) && state.choice(QStringLiteral("extent")) == QStringLiteral("distance");
 }
+
+// A straight cut through all on both sides (mitcad#4697).
+bool straightSymmetric(const CommandState& state) {
+  return cutStraight(state) && state.choice(QStringLiteral("extent")) == QStringLiteral("symmetric");
+}
+
+// Flip only where the side changes the cut: not for Symmetric, which
+// reaches both sides.
+bool straightFlips(const CommandState& state) { return cutStraight(state) && !straightSymmetric(state); }
 
 // The sheet a straight cut cuts: the one sheet of the design, when there is
 // one, else none (picked in the panel).
@@ -3115,13 +3126,17 @@ Built buildStraightCut(const CommandState& state, const CommandContext& context)
   if (straightByDistance(state)) {
     extent = {{QStringLiteral("type"), QStringLiteral("distance")},
               {QStringLiteral("distance"), state.expression(QStringLiteral("distance"))}};
+  } else if (straightSymmetric(state)) {
+    extent = {{QStringLiteral("type"), QStringLiteral("symmetric")}};
   }
   result.def = {{QStringLiteral("type"), QStringLiteral("sheet_cut")},
                 {QStringLiteral("body"), bodies.first().owner},
                 {QStringLiteral("mode"), QStringLiteral("straight")},
                 {QStringLiteral("extent"), extent},
                 {QStringLiteral("profiles"), profileRefsOf(profiles, state, context)}};
-  if (state.checked(QStringLiteral("straight_flip"))) {
+  // A Flip left on from another extent is hidden with Symmetric and not
+  // saved: both sides are cut either way.
+  if (straightFlips(state) && state.checked(QStringLiteral("straight_flip"))) {
     result.def.insert(QStringLiteral("flip"), true);
   }
   return result;
@@ -3178,8 +3193,9 @@ CommandDef sheetCutCommand(const CommandContext& context) {
                                    "To Plane: trims flat faces")),
       selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"), SelectKind::Profile, 1, 0)
           .withVisible(cutByProfiles),
-      selectionInput(QStringLiteral("stationary"), QObject::tr("Face"), SelectKind::Face, 1, 1)
-          .withTooltip(QObject::tr("The flat face the sketch lies on"))
+      // A second face parallel to the first cuts it too (mitcad#4772).
+      selectionInput(QStringLiteral("stationary"), QObject::tr("Face"), SelectKind::Face, 1, 2)
+          .withTooltip(QObject::tr("The flat face the sketch lies on or is parallel to; a second face is cut too"))
           .withAccepts(isPanelFace)
           .withVisible(cutDeveloped),
       selectionInput(QStringLiteral("bends"), QObject::tr("Across Bends"), SelectKind::Face, 0, 0)
@@ -3210,7 +3226,8 @@ CommandDef sheetCutCommand(const CommandContext& context) {
           })
           .withVisible(cutStraight),
       choiceInput(QStringLiteral("extent"), QObject::tr("Extent"), kSheetCutExtents, QStringLiteral("through_all"))
-          .withTooltip(QObject::tr("How far the cut reaches along the sketch's normal: All, or a Distance"))
+          .withTooltip(QObject::tr("How far the cut reaches along the sketch's normal; Symmetric: through all "
+                                   "on both sides"))
           .withVisible(cutStraight),
       valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("10 mm"))
           .withStepMinimum(0.0, true)
@@ -3218,7 +3235,7 @@ CommandDef sheetCutCommand(const CommandContext& context) {
           .withVisible(straightByDistance),
       flipInput(QStringLiteral("straight_flip"), QObject::tr("Flip"))
           .withTooltip(QObject::tr("On: cuts against the sketch's normal"))
-          .withVisible(cutStraight),
+          .withVisible(straightFlips),
       // To Plane (mitcad#2675).
       // A sketch's profile or curve clicked here is no plane: why, in the
       // status bar, instead of a click that does nothing (mitcad#3088).
@@ -3267,8 +3284,22 @@ CommandDef sheetCutCommand(const CommandContext& context) {
     Built result;
     const Selection& profiles = state.items(QStringLiteral("profiles"));
     // Profiles of several sketches are one cut (mitcad#209).
-    const SelectionItem fixed = state.items(QStringLiteral("stationary")).first();
+    const Selection& faces = state.items(QStringLiteral("stationary"));
+    const SelectionItem fixed = faces.first();
     const QJsonObject panel = pickedPanel(fixed, context, result, QStringLiteral("stationary"));
+    // A second face, parallel to the sketch (a channel's other flange), is
+    // cut from the same profiles (mitcad#4772); the front and the back of
+    // one face are that face once.
+    QJsonObject second;
+    if (faces.size() > 1 && result.error.isEmpty()) {
+      if (faces.at(1).owner != fixed.owner) {
+        return Built::failure(QObject::tr("Select two faces of one sheet."), QStringLiteral("stationary"));
+      }
+      second = pickedPanel(faces.at(1), context, result, QStringLiteral("stationary"));
+      if (second == panel) {
+        second = QJsonObject();
+      }
+    }
     QJsonArray bends;
     for (const SelectionItem& item : state.items(QStringLiteral("bends"))) {
       const QJsonObject bend = pickedBend(item, context, result, QStringLiteral("bends"));
@@ -3284,6 +3315,9 @@ CommandDef sheetCutCommand(const CommandContext& context) {
                   {QStringLiteral("stationary"), panel},
                   {QStringLiteral("open_bends"), bends},
                   {QStringLiteral("profiles"), profileRefsOf(profiles, state, context)}};
+    if (!second.isEmpty()) {
+      result.def.insert(QStringLiteral("second_stationary"), second);
+    }
     return result;
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
@@ -3309,6 +3343,8 @@ CommandDef sheetCutCommand(const CommandContext& context) {
       if (str(extent, "type") == QStringLiteral("distance")) {
         state.setChoice(QStringLiteral("extent"), QStringLiteral("distance"));
         loadValue(state, QStringLiteral("distance"), extent.value(QStringLiteral("distance")), feature, context);
+      } else if (str(extent, "type") == QStringLiteral("symmetric")) {
+        state.setChoice(QStringLiteral("extent"), QStringLiteral("symmetric"));
       } else {
         state.setChoice(QStringLiteral("extent"), QStringLiteral("through_all"));
       }
@@ -3317,7 +3353,12 @@ CommandDef sheetCutCommand(const CommandContext& context) {
     }
     state.setChoice(QStringLiteral("cut_type"), QStringLiteral("profiles"));
     loadProfiles(state, QStringLiteral("profiles"), feature.value(QStringLiteral("profiles")).toArray());
-    state.setItems(QStringLiteral("stationary"), {panelFace(body, feature.value(QStringLiteral("stationary")).toObject())});
+    // Its second face (mitcad#4772), when it cuts two.
+    Selection faces{panelFace(body, feature.value(QStringLiteral("stationary")).toObject())};
+    if (feature.contains(QStringLiteral("second_stationary"))) {
+      faces.append(panelFace(body, feature.value(QStringLiteral("second_stationary")).toObject()));
+    }
+    state.setItems(QStringLiteral("stationary"), faces);
     Selection bends;
     for (const QJsonValue& bend : feature.value(QStringLiteral("open_bends")).toArray()) {
       bends.append(bendFace(body, bend.toObject()));
@@ -3333,13 +3374,16 @@ CommandDef sheetCutCommand(const CommandContext& context) {
     if (cutStraight(state)) {
       return QStringLiteral("Added straight sheet cut of %1 profile(s) %2%3")
           .arg(state.items(QStringLiteral("profiles")).size())
-          .arg(straightByDistance(state) ? QStringLiteral("for ") + state.text(QStringLiteral("distance"))
-                                         : QStringLiteral("through all"))
-          .arg(state.checked(QStringLiteral("straight_flip")) ? QStringLiteral(" flipped") : QString());
+          .arg(straightByDistance(state)  ? QStringLiteral("for ") + state.text(QStringLiteral("distance"))
+               : straightSymmetric(state) ? QStringLiteral("through all on both sides")
+                                          : QStringLiteral("through all"))
+          .arg(straightFlips(state) && state.checked(QStringLiteral("straight_flip")) ? QStringLiteral(" flipped")
+                                                                                     : QString());
     }
-    return QStringLiteral("Added sheet cut of %1 profile(s) across %2 bend(s)")
+    return QStringLiteral("Added sheet cut of %1 profile(s) across %2 bend(s)%3")
         .arg(state.items(QStringLiteral("profiles")).size())
-        .arg(state.items(QStringLiteral("bends")).size());
+        .arg(state.items(QStringLiteral("bends")).size())
+        .arg(state.items(QStringLiteral("stationary")).size() > 1 ? QStringLiteral(" on two faces") : QString());
   };
   return def;
 }

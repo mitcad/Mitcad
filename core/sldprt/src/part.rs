@@ -74,6 +74,61 @@ pub struct PartBodies {
     pub errors: Vec<String>,
 }
 
+impl PartBodies {
+    /// Whether these are a configuration's imported features' own bodies:
+    /// every transmit that gave bodies is one of its
+    /// `Config-<id>-FeatureBodies/` streams (no partition keeps the
+    /// configuration's bodies). Then [`PartFile::imported_bodies`] reads
+    /// the same streams and nodes, and a history that starts from its
+    /// imported body takes these, built once (mitcad#4882: the part's
+    /// stream was read and built twice).
+    pub fn are_imported_features_of(&self, configuration: u32) -> bool {
+        let prefix = format!("config-{configuration}-featurebodies/");
+        let mut giving = self.transmits.iter().filter(|t| t.bodies > 0).peekable();
+        self.source == BodySource::ImportedFeatures
+            && !self.bodies.is_empty()
+            && giving.peek().is_some()
+            && giving.all(|t| t.stream.to_ascii_lowercase().starts_with(&prefix))
+    }
+
+    /// The import's warnings about these bodies: why a stored body could
+    /// not be read (each reason once), and that the part (`several`: the
+    /// configuration taken of several) keeps no bodies only when none
+    /// came in and none failed to read either: a part whose stored body
+    /// does not read is not a part without bodies (mitcad#4887).
+    pub fn warnings(&self, several: bool) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for e in &self.errors {
+            if !out.contains(e) {
+                out.push(e.clone());
+            }
+        }
+        if self.bodies.is_empty() && self.errors.is_empty() {
+            out.push(if several {
+                "the configuration taken keeps no bodies: the file was saved without that configuration's geometry"
+                    .into()
+            } else {
+                "the part keeps no bodies".into()
+            });
+        }
+        out
+    }
+}
+
+/// Why a stored body's transmit could not be read, in words: the modeller
+/// version that wrote it when no transmit of that version has been checked
+/// to read (its layout is the likelier cause than damage), else the
+/// reader's reason.
+fn not_read(data: &[u8], why: &str) -> String {
+    match mitcad_xt::read::header(data).ok().and_then(|h| h.version) {
+        Some(v) if !mitcad_xt::schema::version_checked(v) => format!(
+            "the stored body could not be read: XT data of modeller version {}, which this import does not read",
+            mitcad_xt::schema::major_version(v)
+        ),
+        _ => format!("the stored body could not be read: {why}"),
+    }
+}
+
 /// A part file.
 pub struct PartFile {
     pub container: Container,
@@ -152,7 +207,9 @@ impl PartFile {
         if let Some(stream) = self.container.get(&body) {
             match body_stream(stream) {
                 Ok(data) => read_transmit(&body, &data, TransmitKind::Part, options, &mut out),
-                Err(e) => out.errors.push(format!("a stored body: {e}")),
+                Err(e) => out
+                    .errors
+                    .push(format!("the stored body could not be read: {e}")),
             }
         }
         if !out.bodies.is_empty() {
@@ -192,7 +249,9 @@ fn read_transmits(
     for t in xt_transmits(stream) {
         match t {
             Ok(data) => read_transmit(name, &data, kind, options, out),
-            Err(e) => out.errors.push(format!("a stored body: {e}")),
+            Err(e) => out
+                .errors
+                .push(format!("the stored body could not be read: {e}")),
         }
     }
 }
@@ -236,7 +295,7 @@ fn read_transmit(
     let file = match XtFile::parse(data) {
         Ok(f) => f,
         Err(e) => {
-            out.errors.push(format!("a stored body: {e}"));
+            out.errors.push(not_read(data, &e.to_string()));
             return;
         }
     };
@@ -363,7 +422,34 @@ mod tests {
             assert_eq!(b.bodies.len(), 1);
             let (_, hi) = b.bodies[0].geometry_box.unwrap();
             assert!((hi[0] - 20.0).abs() < 1e-9);
+            // The same streams as its imported features' bodies: a history
+            // starting from them takes these (mitcad#4882).
+            let id = part.active().unwrap().id;
+            assert!(b.are_imported_features_of(id));
+            assert!(!b.are_imported_features_of(id + 1));
+            let own = part.imported_bodies(id, &Options::default());
+            let giving = |p: &PartBodies| {
+                p.transmits
+                    .iter()
+                    .filter(|t| t.bodies > 0)
+                    .cloned()
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(giving(&own), giving(&b));
+            assert_eq!(own.bodies.len(), b.bodies.len());
         }
+        // A part whose partition keeps its bodies: its imported features'
+        // bodies (none here) are read on their own.
+        let part = PartFile::parse(write::part(
+            ContainerKind::Compound,
+            &[("Default", 0, true, testdata::cube(0.01, true))],
+        ))
+        .unwrap();
+        assert!(
+            !part
+                .bodies(0, &Options::default())
+                .are_imported_features_of(0)
+        );
     }
 
     #[test]
@@ -387,6 +473,73 @@ mod tests {
             .bodies(0, &Options::default());
         assert_eq!(b.source, BodySource::None);
         assert_eq!(b.errors.len(), 1);
+    }
+
+    /// A part of an older program: its partition a version 17 transmit
+    /// whose schema gives the BODY as the base's. Its body came in as
+    /// nothing ("a negative node index"); now it reads (mitcad#4887).
+    #[test]
+    fn a_version_17_partition_s_body_comes_in() {
+        for kind in [ContainerKind::Compound, ContainerKind::Records] {
+            let bytes = write::part(
+                kind,
+                &[(
+                    "Configuration 0",
+                    0,
+                    true,
+                    testdata::version_17_cube(0.01, true),
+                )],
+            );
+            let part = PartFile::parse(bytes).unwrap();
+            let b = part.bodies(0, &Options::default());
+            assert!(b.errors.is_empty(), "{:?}", b.errors);
+            assert_eq!(b.source, BodySource::Partition);
+            assert_eq!(b.bodies.len(), 1);
+            assert_eq!(b.bodies[0].body.faces.len(), 6);
+            assert_eq!(b.transmits[0].modeller_version, Some(1_700_229));
+            assert!(b.warnings(false).is_empty(), "{:?}", b.warnings(false));
+        }
+    }
+
+    /// A stored body that does not read gives one warning saying so and
+    /// why, naming the modeller version when no transmit of it has been
+    /// checked to read, and not also that the part keeps no bodies
+    /// (mitcad#4887).
+    #[test]
+    fn a_stored_body_that_does_not_read_gives_one_warning() {
+        let cut = |data: Vec<u8>| data[..data.len() / 2].to_vec();
+        let warnings = |xt: Vec<u8>| {
+            let bytes = write::part(ContainerKind::Compound, &[("Configuration 0", 0, true, xt)]);
+            let part = PartFile::parse(bytes).unwrap();
+            let b = part.bodies(0, &Options::default());
+            assert!(b.bodies.is_empty());
+            assert_eq!(b.source, BodySource::None);
+            b.warnings(false)
+        };
+        // A version no transmit of has been seen: the version is named.
+        assert_eq!(
+            warnings(cut(testdata::version_17_cube(0.01, true))),
+            vec![
+                "the stored body could not be read: XT data of modeller version 17, which this \
+                 import does not read"
+                    .to_owned()
+            ]
+        );
+        // A version read before: the reader's reason.
+        assert_eq!(
+            warnings(cut(testdata::cube(0.01, true))),
+            vec!["the stored body could not be read: the XT data ends early".to_owned()]
+        );
+        // A part that stores no body at all says so.
+        let empty = PartBodies {
+            source: BodySource::None,
+            bodies: Vec::new(),
+            transmits: Vec::new(),
+            errors: Vec::new(),
+        };
+        assert_eq!(empty.warnings(false), vec!["the part keeps no bodies"]);
+        assert_eq!(empty.warnings(true).len(), 1);
+        assert!(empty.warnings(true)[0].starts_with("the configuration taken keeps no bodies"));
     }
 
     #[test]

@@ -38,7 +38,14 @@ enum class SheetPick {
   ArcPoints, // three clicks anywhere: an arc's centre, start and end (mitcad#729)
   Polygon,   // the corners of a closed boundary, the first on a view, closed by a click on the first again
              // (a local section's, mitcad#3519)
+  CirclePoints, // two clicks anywhere: a circle's centre, then a point on it (mitcad#4685)
+  Corners,      // two clicks anywhere: a rectangle's opposite corners, its sides along the sheet (mitcad#4685)
 };
+
+// Whether a tool's clicks draw outside the model, anywhere on the sheet,
+// each snapping on a view to a point (Line, Arc, Circle and Rectangle,
+// mitcad#729, mitcad#4685).
+bool drawsOutside(SheetPick pick);
 
 // How near the first corner of a Polygon pick a click closes it, pixels.
 constexpr double kPolygonClose = 8.0;
@@ -93,10 +100,12 @@ struct SnappedPoint {
   QJsonObject pick;
 };
 
-// A Line's or an Arc's command drawn in a view with what its points refer
-// to (mitcad#3323): each point that snapped to a point of the model on that
-// view keeps its pick (`refs`, one per point, null for the others). The
-// command as it was when none did, or when it is drawn on the sheet.
+// A Line's, an Arc's, a Circle's or a Rectangle's command drawn in a view
+// with what its points refer to (mitcad#3323, mitcad#4685): each point of
+// the command at a click that snapped to a point of the model on that view
+// keeps its pick (`refs`, one per point of `points`, null for the others; a
+// Circle's point on it twice, as its start and its end). The command as it
+// was when none did, or when it is drawn on the sheet.
 QJsonObject withPointRefs(QJsonObject command, const ToolPicks& picks, const QVector<SnappedPoint>& snapped);
 
 // An annotation's tool that picks until a click finds nothing (a baseline
@@ -224,10 +233,11 @@ int firstFlatPattern(const QList<QPair<QString, QString>>& choices);
 // Pattern View's click, and Create Drawing of Flat Pattern): a base view of
 // the Flat Pattern `choice` ("flat:F3.b0") with its bend notes on or off,
 // at `scale` ("fit" or empty: the model fits it to the sheet), its middle
-// at `at` (sheet mm; null: the model's place, the sheet's middle). Empty
-// when `choice` is no Flat Pattern.
+// at `at` (sheet mm; null: the model's place, the sheet's middle), flipped
+// (seen from the other side of the body's Seen From, mitcad#4781) when
+// `flipped`. Empty when `choice` is no Flat Pattern.
 QJsonObject flatPatternView(const QString& drawing, int sheet, const QString& choice, const QString& scale,
-                            bool bendNotes, const QPointF* at);
+                            bool bendNotes, const QPointF* at, bool flipped = false);
 // The command search's other words of the Flat Pattern's drawing commands
 // (mitcad#2446: Flat Pattern View, Create Drawing of Flat Pattern): "flat",
 // "unfold", "blank", "development", "sheet metal".
@@ -384,8 +394,10 @@ QList<QPair<QString, QString>> hatchAngleChoices();
 // else a pattern of patternChoices), "center_reach" (-100 to 100 mm) and
 // "letter_gap" (0 to 100 mm; empty: none), "sections_along_line" and
 // "drag_box" ("true", "false"); its grid (mitcad#4137): "grid" (0.1 to 100
-// mm; empty: none) and "snap_grid" ("true", "false"); empty for a value the
-// field cannot take.
+// mm; empty: none) and "snap_grid" ("true", "false"); its Paper Units
+// (mitcad#4580): "paper_units" (mm, cm, m, in, ft, um, mil; empty: the
+// sheet's Units); empty for a value the field cannot take. Lengths are paper
+// mm: a field in another unit converts first (PaperUnits.hpp).
 QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, const QString& value);
 
 // The widths and the patterns a line or an arc drawn outside the model
@@ -397,6 +409,9 @@ QList<QPair<QString, QString>> patternChoices();
 // The annotation's name in the panel and the undo history: "Dimension",
 // "Center Mark", "Note", … for the model's type.
 QString annotationName(const QString& type);
+// As above for the `drawing` query's entry of an annotation of that type: a
+// whole arc (`"circle": true`, the Circle tool's, mitcad#4685) is "Circle".
+QString annotationName(const QString& type, const QJsonObject& entry);
 
 // The log's lines of the views' projections a drawing command or the
 // `drawing` query answered with (its `projections`, mitcad#1033), one per

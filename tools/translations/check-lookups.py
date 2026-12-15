@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """Every text the interface looks up is translated in that context (mitcad#2755).
 
-The command walk (tools/ui-command-walk-test.sh, its Windows and macOS twins)
+The command walk (tools/ui-command-walk.sh, its Windows and macOS twins)
 records every translation lookup MitCad makes while it walks the interface
 (MITCAD_RECORD_LOOKUPS, app/framework/Language.cpp): the context, the source
 text, the disambiguation and whether the language's catalogue found it in
@@ -498,7 +498,7 @@ def main():
         print("translation lookups: %s" % error)
         return 1
     if not listed:
-        print("translation lookups: %s holds no lookup: run the command walk (tools/ui-command-walk-test.sh), "
+        print("translation lookups: %s holds no lookup: run the command walk (tools/ui-command-walk.sh), "
               "which writes it, and commit it" % path)
         return 1
     root = os.path.dirname(os.path.dirname(os.path.abspath(args.translations)))

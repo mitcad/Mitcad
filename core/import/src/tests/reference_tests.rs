@@ -3064,3 +3064,117 @@ fn a_relationship_is_measured_with_a_part_inside_a_copy_where_its_document_has_i
     let t = doc.path_transform(&[first, pin]).translation;
     assert!((t[2] - 2.0).abs() < 1e-6, "{t:?}\n{text}");
 }
+
+#[test]
+fn an_extrusion_up_to_a_face_of_the_part_placed_twice_is_linked_through_the_occurrence_its_context_names()
+ {
+    // mitcad#4996: an extrusion of the assembly's own rectangle up to the
+    // part's top face (10 mm up), the part placed twice (5 mm and 20 mm
+    // along x, both occurrences sharing one copy); the face's reference
+    // carries the placement of the occurrence it was picked in (the
+    // second). Before, the extrusion's link to the face's body found two
+    // paths to its component and the item failed ("its objects are on
+    // another component, and Part is not placed once").
+    let guid = "0a0a0a0a-0000-4000-8000-00000000d0c0";
+    let mut part = Document::new(MockKernel::default());
+    let part_report = import(&mut part, &part_dump());
+    let block = format!("{}.b0", part_report.items[1].features[0]);
+    let stored = HashMap::from([("BREP.part.smbh#1".to_owned(), block.parse().unwrap())]);
+    let sources = HashMap::from([(
+        PART_URN.to_owned(),
+        Referenced {
+            document: &part,
+            occurrence_guids: &part_report.components.occurrence_guids,
+            occurrence_objects: &part_report.components.occurrence_objects,
+            name: "Part".to_owned(),
+            stored_bodies: &stored,
+            entity_bodies: &NO_ENTITIES,
+            object_guids: None,
+        },
+    )]);
+    let mut v = serde_json::to_value(cut_by_a_referenced_body_dump(guid)).unwrap();
+    let mut second = v["occurrences"][0].clone();
+    second["transform"][0][3] = json!(2.0);
+    second["_f3d"]["object_id"] = json!(11);
+    second["_f3d"]["guids"] = json!(["c0ffee00-0000-4000-8000-0000000000c2"]);
+    v["occurrences"].as_array_mut().unwrap().push(second);
+    // The part's top face at (10, 10, 10) mm in the part, picked in the
+    // second occurrence.
+    let face = json!({
+        "kind": "face", "objectType": "BRepFace",
+        "point_on_face": [1.0, 1.0, 1.0], "normal_at_point": [0.0, 0.0, 1.0],
+        "geometry": {"type": "Plane", "origin": [1.0, 1.0, 1.0], "normal": [0.0, 0.0, 1.0]},
+        "_f3d": {"document": guid, "object_id": 77, "context": [
+            [1.0, 0.0, 0.0, 2.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0]
+        ]}
+    });
+    let mut item = extrude(2, 0, "NewBodyFeatureOperation", "d2");
+    let detail = item["detail"].as_object_mut().unwrap();
+    detail.remove("taperAngleOne");
+    detail.insert(
+        "extentOne".to_owned(),
+        json!({"_type": "ToEntityExtentDefinition", "entity": face}),
+    );
+    v["timeline"]["items"][2] = item;
+    let dump = dump(v);
+    let run = |kernel: MockKernel| {
+        let mut doc = Document::new(kernel);
+        let report = crate::import_design_with(
+            &mut doc,
+            &dump,
+            &mut NoGeometry,
+            &Options::default(),
+            Some(&sources),
+        );
+        (doc, report)
+    };
+
+    // The top face of the part's copy as the replay names it.
+    let (first, report) = run(MockKernel::default());
+    let component = report.components.inserted[0].component;
+    let top = first
+        .bodies_of_components(&[component])
+        .iter()
+        .flat_map(|b| b.shape.faces.iter())
+        .map(ToString::to_string)
+        .find(|f| f.contains(":end("))
+        .unwrap_or_else(|| panic!("the copy's top face\n{}", report.text()));
+    // The mock finds a face through a point by its sphere: one of radius
+    // 10 mm about (10, 10, 0) mm passes through the face's point there
+    // with the face's normal.
+    let kernel = MockKernel::default();
+    kernel
+        .projected_faces
+        .borrow_mut()
+        .insert(top, ([10.0, 10.0, 0.0], 10.0));
+    let (doc, report) = run(kernel);
+    let extrusion = &report.items[2];
+    assert_eq!(extrusion.outcome, Outcome::Parametric, "{}", report.text());
+    let paths = doc.assembly().paths_to(component);
+    assert_eq!(paths.len(), 2);
+    // The occurrence 20 mm along x.
+    let second = paths
+        .iter()
+        .find(|p| {
+            doc.assembly()
+                .occurrence(p[0])
+                .is_some_and(|o| (o.transform.translation[0] - 20.0).abs() < 1e-9)
+        })
+        .expect("the second occurrence");
+    let uid: FeatureUid = extrusion.features[0].parse().unwrap();
+    let def: Value = serde_json::from_str(
+        &doc.query(&format!(r#"{{"query": "feature", "uid": "{uid}"}}"#))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(def["def"]["extent"]["object"]["type"], "face", "{def}");
+    let links = def["def"]["object_links"]
+        .as_object()
+        .unwrap_or_else(|| panic!("object links\n{def}"));
+    assert_eq!(links.len(), 1, "{def}");
+    let link = links.values().next().unwrap();
+    assert_eq!(link["source"], json!(second[0].to_string()), "{def}");
+}

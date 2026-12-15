@@ -54,7 +54,7 @@ mod tests {
             uid: DrawingUid(1),
             name: "Drawing1".to_owned(),
             component: ComponentUid::ROOT,
-            sheets: names.iter().map(|n| DrawingSheet::new(*n)).collect(),
+            sheets: names.iter().map(|n| DrawingSheet::new(*n).into()).collect(),
             revisions: Vec::new(),
             exported: 0,
             defaults: Default::default(),

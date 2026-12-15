@@ -1475,7 +1475,10 @@ void test_loft_face_holes() {
 
 } // namespace
 
-void skin_tests() {
+// In two parts that run beside each other (mitcad#4858: the whole took
+// over five minutes, the lofts with rails of a spline and a line over three
+// of them).
+void skin_tests_1() {
   guarded("interpolation with end derivatives", test_interpolation);
   guarded("piecewise cubic Hermite interpolation", test_hermite);
   guarded("blends between neighbouring values", test_blend);
@@ -1488,6 +1491,9 @@ void skin_tests() {
   guarded("lofts from faces with holes", test_loft_face_holes);
   guarded("lofts with mirrored rails on rounded sections", test_loft_rails_rounded);
   guarded("lofts with mirrored spline rails through four sections", test_loft_rails_four_sections);
+}
+
+void skin_tests_2() {
   guarded("lofts with rails of a spline and a line", test_loft_rails_chained);
   guarded("lofts with a rail they cannot follow", test_loft_rail_not_followed);
 }

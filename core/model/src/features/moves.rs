@@ -19,7 +19,7 @@ use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureEntry, FeatureInfo, FeatureOutput,
     OccurrencePath, References, is_false,
 };
-use mitcad_vec3::{cross, dot, scale as scaled, sub, unit};
+use mitcad_vec3::{add, cross, dot, scale as scaled, sub, unit};
 
 use crate::assembly::{Assembly, inverse};
 use crate::datum::{DatumAxis, DatumKind, DatumPlane, Vec3};
@@ -54,6 +54,42 @@ pub enum MoveSpec<P = ParamId> {
     /// Rows of a rotation and a translation, `[[r00, r01, r02, tx], …]`
     /// (the `defineAsFreeMove` matrix of .f3d designs, in millimetres).
     Free { matrix: [[f64; 4]; 3] },
+    /// A free move by its values, as Move/Copy's and Move Face's Free Move
+    /// give it (mitcad#4583): distances `x`, `y`, `z` (mm) and angles
+    /// `x_angle`, `y_angle`, `z_angle` (radians), each a value or an
+    /// expression, about `pivot` (in the feature's component's
+    /// coordinates, the origin when left out):
+    /// `p -> A R Aᵀ (p - pivot) + pivot + A (x, y, z)` with
+    /// `R = Rz Ry Rx`, the turns right-handed about the axes. `axes` (the
+    /// rows of a rotation `A`, the identity when left out) is set only
+    /// where the design's coordinates were turned under the feature
+    /// (Reorient Design, a move into another component): the values then
+    /// keep the motion they gave.
+    ///
+    /// `pivot_kind` (mitcad#4926, `middle` when left out) is what the
+    /// panel's Pivot chose: `middle` and `component_origin` are written
+    /// as the numbers of `pivot`; with `point`, `pivot_point` (and its
+    /// `pivot_point_occurrence`, as Point to Point's `from`) is the pivot,
+    /// resolved where the feature finds it, so that the move follows the
+    /// point, and `pivot` is not used.
+    FreeValues {
+        x: P,
+        y: P,
+        z: P,
+        x_angle: P,
+        y_angle: P,
+        z_angle: P,
+        #[serde(default)]
+        pivot: Vec3,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        axes: Option<[[f64; 3]; 3]>,
+        #[serde(default, skip_serializing_if = "FreePivot::is_middle")]
+        pivot_kind: FreePivot,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pivot_point: Option<GeomRef>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pivot_point_occurrence: Option<OccurrencePath>,
+    },
     /// Along the model axes.
     TranslateXyz { x: P, y: P, z: P },
     /// Along an axis (an edge's own direction).
@@ -100,6 +136,26 @@ pub enum MoveSpec<P = ParamId> {
         from: MoveFrame<P>,
         to: MoveFrame<P>,
     },
+}
+
+/// What a free move by values turns about (mitcad#4926), as the panel's
+/// Pivot chose it: the middle of what moves, the origin of the moved
+/// component (or of the component the moved bodies are in), or a picked
+/// point (`pivot_point`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FreePivot {
+    #[default]
+    Middle,
+    ComponentOrigin,
+    Point,
+}
+
+impl FreePivot {
+    /// Whether it is the default, [`FreePivot::Middle`].
+    pub fn is_middle(&self) -> bool {
+        *self == FreePivot::Middle
+    }
 }
 
 /// A frame of Coordinate System to Coordinate System (mitcad#3223): an
@@ -475,6 +531,9 @@ pub enum MotionBasis {
     PointToPoint { from: Vec3, to: Vec3 },
     /// Moves by the position minus `point`.
     PointToPosition { point: Vec3 },
+    /// A free move by values' picked pivot point as resolved
+    /// (mitcad#4926): the panel draws the handles there.
+    FreePivot { pivot: Vec3 },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -539,6 +598,33 @@ impl<P> MoveSpec<P> {
     ) -> Result<MoveSpec<Q>, E> {
         Ok(match self {
             MoveSpec::Free { matrix } => MoveSpec::Free { matrix: *matrix },
+            // A free move's values (mitcad#4583); the angles' slots have
+            // `angle` in their names, so they are angles.
+            MoveSpec::FreeValues {
+                x,
+                y,
+                z,
+                x_angle,
+                y_angle,
+                z_angle,
+                pivot,
+                axes,
+                pivot_kind,
+                pivot_point,
+                pivot_point_occurrence,
+            } => MoveSpec::FreeValues {
+                x: f("transform.x", x)?,
+                y: f("transform.y", y)?,
+                z: f("transform.z", z)?,
+                x_angle: f("transform.x_angle", x_angle)?,
+                y_angle: f("transform.y_angle", y_angle)?,
+                z_angle: f("transform.z_angle", z_angle)?,
+                pivot: *pivot,
+                axes: *axes,
+                pivot_kind: *pivot_kind,
+                pivot_point: pivot_point.clone(),
+                pivot_point_occurrence: pivot_point_occurrence.clone(),
+            },
             MoveSpec::TranslateXyz { x, y, z } => MoveSpec::TranslateXyz {
                 x: f("transform.x", x)?,
                 y: f("transform.y", y)?,
@@ -632,7 +718,15 @@ impl<P> MoveSpec<P> {
                 references.extend(to.placed_references());
                 references
             }
-            MoveSpec::Free { .. } | MoveSpec::TranslateXyz { .. } => Vec::new(),
+            // A free move's picked pivot point (mitcad#4926).
+            MoveSpec::FreeValues {
+                pivot_point: Some(point),
+                pivot_point_occurrence,
+                ..
+            } => vec![(point, pivot_point_occurrence.as_ref())],
+            MoveSpec::Free { .. } | MoveSpec::FreeValues { .. } | MoveSpec::TranslateXyz { .. } => {
+                Vec::new()
+            }
         }
     }
 
@@ -668,7 +762,14 @@ impl<P> MoveSpec<P> {
                 references.extend(to.placed_references_mut());
                 references
             }
-            MoveSpec::Free { .. } | MoveSpec::TranslateXyz { .. } => Vec::new(),
+            MoveSpec::FreeValues {
+                pivot_point: Some(point),
+                pivot_point_occurrence,
+                ..
+            } => vec![(point, pivot_point_occurrence)],
+            MoveSpec::Free { .. } | MoveSpec::FreeValues { .. } | MoveSpec::TranslateXyz { .. } => {
+                Vec::new()
+            }
         }
     }
 
@@ -691,6 +792,26 @@ impl MoveSpec {
     pub(crate) fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         match self {
             Self::Free { matrix } => free_transform(matrix).map(|_| ()),
+            Self::FreeValues {
+                pivot,
+                axes,
+                pivot_kind,
+                pivot_point,
+                ..
+            } => {
+                check_free_values(*pivot, axes.as_ref())?;
+                // A picked pivot point with Pivot Point only (mitcad#4926).
+                match (pivot_kind, pivot_point) {
+                    (FreePivot::Point, Some(point)) => point.check(ctx, Want::Point),
+                    (FreePivot::Point, None) => {
+                        Err("a free move about a point needs its pivot point".to_owned())
+                    }
+                    (_, Some(_)) => Err(
+                        "a free move has a pivot point only when it turns about a point".to_owned(),
+                    ),
+                    (_, None) => Ok(()),
+                }
+            }
             Self::TranslateXyz { .. } => Ok(()),
             Self::TranslateAlong { axis, .. } | Self::Rotate { axis, .. } => {
                 axis.check(ctx, Want::Axis)
@@ -764,6 +885,41 @@ impl MoveSpec {
         picked.extend(parent);
         let transform = match self {
             Self::Free { matrix } => free_transform(matrix)?,
+            Self::FreeValues {
+                x,
+                y,
+                z,
+                x_angle,
+                y_angle,
+                z_angle,
+                pivot,
+                axes,
+                pivot_point,
+                pivot_point_occurrence,
+                ..
+            } => {
+                // A picked pivot point where the feature finds it
+                // (mitcad#4926), reported for the panel's handles.
+                let pivot = match pivot_point {
+                    Some(point) => {
+                        let at = placed_point(ctx, point, pivot_point_occurrence.as_ref(), &picked)
+                            .map_err(|e| format!("pivot point: {e}"))?;
+                        ctx.move_basis = Some(MotionBasis::FreePivot { pivot: at });
+                        at
+                    }
+                    None => *pivot,
+                };
+                free_values_transform(
+                    [ctx.param(*x)?, ctx.param(*y)?, ctx.param(*z)?],
+                    [
+                        ctx.param(*x_angle)?,
+                        ctx.param(*y_angle)?,
+                        ctx.param(*z_angle)?,
+                    ],
+                    pivot,
+                    axes.as_ref(),
+                )?
+            }
             Self::TranslateXyz { x, y, z } => {
                 Transform::translation([ctx.param(*x)?, ctx.param(*y)?, ctx.param(*z)?])
             }
@@ -949,6 +1105,83 @@ fn free_transform(matrix: &[[f64; 4]; 3]) -> Result<Transform, String> {
     } else {
         Err("a free move must be a rotation and a translation".to_owned())
     }
+}
+
+/// Checks a free move by values' fixed parts (mitcad#4583): a pivot of
+/// numbers, and axes that are a rotation.
+fn check_free_values(pivot: Vec3, axes: Option<&[[f64; 3]; 3]>) -> Result<(), String> {
+    if !pivot.iter().all(|v| v.is_finite()) {
+        return Err("a free move's pivot must be a point".to_owned());
+    }
+    if let Some(axes) = axes {
+        let turn = Transform {
+            linear: *axes,
+            translation: [0.0; 3],
+        };
+        if !(turn.is_finite() && turn.is_rigid()) {
+            return Err("a free move's axes must be a rotation".to_owned());
+        }
+    }
+    Ok(())
+}
+
+/// A free move by values as a transform (mitcad#4583): turned about the
+/// pivot by `angles` (about X, then Y, then Z, right-handed; the panel's
+/// order) and moved by `moved`, both along `axes` (the rows of a
+/// rotation, the identity when none):
+/// `p -> A R Aᵀ (p - pivot) + pivot + A moved`.
+pub(crate) fn free_values_transform(
+    moved: Vec3,
+    angles: Vec3,
+    pivot: Vec3,
+    axes: Option<&[[f64; 3]; 3]>,
+) -> Result<Transform, String> {
+    check_free_values(pivot, axes)?;
+    if !moved.iter().chain(angles.iter()).all(|v| v.is_finite()) {
+        return Err("a free move's distances and angles must be numbers".to_owned());
+    }
+    let about = |axis: Vec3, angle: f64| {
+        Transform::rotation([0.0; 3], axis, angle).expect("a unit axis direction")
+    };
+    let mut turn = about([0.0, 0.0, 1.0], angles[2])
+        .after(&about([0.0, 1.0, 0.0], angles[1]))
+        .after(&about([1.0, 0.0, 0.0], angles[0]));
+    let mut moved = moved;
+    if let Some(axes) = axes {
+        let axes = Transform {
+            linear: *axes,
+            translation: [0.0; 3],
+        };
+        turn = axes.after(&turn).after(&inverse(&axes));
+        moved = axes.apply_vector(moved);
+    }
+    Ok(Transform::translation(add(pivot, moved))
+        .after(&turn)
+        .after(&Transform::translation(scaled(pivot, -1.0))))
+}
+
+/// A free move by values with its pivot and axes taken by a rigid change
+/// of the coordinates they are in (`by`: from the old coordinates into the
+/// new ones; Reorient Design, a move into another component), so that its
+/// values give the same motion there (mitcad#4583): the pivot is placed by
+/// `by`, and the axes turned by it (left out again when they come back to
+/// the identity).
+pub(crate) fn free_values_carried(
+    pivot: &mut Vec3,
+    axes: &mut Option<[[f64; 3]; 3]>,
+    by: &Transform,
+) {
+    *pivot = by.apply_point(*pivot);
+    let old = Transform {
+        linear: axes.unwrap_or(Transform::IDENTITY.linear),
+        translation: [0.0; 3],
+    };
+    let turned = Transform {
+        linear: by.linear,
+        translation: [0.0; 3],
+    }
+    .after(&old);
+    *axes = (turned.linear != Transform::IDENTITY.linear).then_some(turned.linear);
 }
 
 /// Checks a list of bodies to move, scale or align.

@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: MIT
+# The pointer over a selection field's button draws its picks in its colour
+# (mitcad#4636, GitHub mitcad/Mitcad#1520), on the walls of
+# tools/ui-surface-boundary-chains-test.sh after its first part:
+# BoundarySurface1 fills the loop of the high wall's bottom edge (F5.b0,
+# z 15, at Edge Continuity), Sides' lines and the low wall's top edge
+# (F2.b0, z 5, its Own Continuity row at G2). The walls and the filled
+# surface lie in y = 0, x from 0 to 20.
+#   1. Edited, the row's Chain is the low wall's edge, which Boundary
+#      Edges (purple, Input4) holds too: the edge is purple. The pointer
+#      over the row's Chain field draws it in the row's orange (Input2);
+#      the high wall's edge stays purple; leaving the field, purple again.
+#   2. The row's Chain picked by the low wall's bottom edge (a single free
+#      edge, z 0, in no other input; the field takes single free edges, so
+#      a click on the 5 mm wall's face picks that edge): the pointer over
+#      the field draws the whole chain, that edge and the low wall's
+#      Boundary Edges edge (z 5), orange.
+# Run by tools/ui-surface-boundary-chains-test.sh (Linux).
+wait-idle
+command view.iso
+wait-log '^View iso$'
+command view.fit
+wait-idle
+
+mark
+dblclick-logged '^Timeline BoundarySurface1 at '
+expect-log 'Editing F7 with Boundary Surface'
+wait-log '^Preview Boundary Surface: ok' 30
+wait-log '^Panel Boundary Surface input own_continuity[.]0[.]chain at ' 30
+wait-idle 30
+screenshot-view '${MITCAD_TEST_WORK}/chains-hover-start.png'
+expect-view-point-pixel 10,0,5 nearer Input4 Input2
+
+# 1. The row's Chain field under the pointer: the low wall's edge orange.
+mark
+hover-logged '^Panel Boundary Surface input own_continuity[.]0[.]chain at '
+wait-log '^Panel Boundary Surface pick own_continuity[.]0[.]chain hovered: field ' 30
+wait-log '^Boundary Surface field own_continuity[.]0[.]chain highlighted in #ff8c00: [^;]* of F2[.]b0$' 30
+wait-idle 30
+screenshot-view '${MITCAD_TEST_WORK}/chains-hover-edge.png'
+expect-view-point-pixel 10,0,5 nearer Input2 Input4
+expect-view-point-pixel 10,0,15 nearer Input4 Input2
+mark
+leave-widget select_own_continuity.0.chain
+wait-log '^Panel Boundary Surface pick own_continuity[.]0[.]chain left$' 30
+wait-log '^Boundary Surface field highlighted: none$' 30
+wait-idle 30
+expect-view-point-pixel 10,0,5 nearer Input4 Input2
+
+# 2. The row's Chain by the low wall's bottom edge: the whole chain on
+# hover.
+mark
+button '.' select_own_continuity.0.chain
+wait-idle 30
+click-view-point 10,0,0
+wait-log '^Boundary Surface Chain: 1 edge .*10,0,0.* of F2[.]b0' 30
+# That edge is on no chain of the loop, so the row brings no new preview;
+# only the picks' drawing is checked here.
+wait-idle 30
+expect-view-point-pixel 10,0,5 nearer Input4 Input2
+mark
+hover-logged '^Panel Boundary Surface input own_continuity[.]0[.]chain at '
+wait-log '^Panel Boundary Surface pick own_continuity[.]0[.]chain hovered: field ' 30
+wait-log '^Boundary Surface field own_continuity[.]0[.]chain highlighted in #ff8c00: edge [^;]*10,0,0[^;]* of F2[.]b0; edge [^;]* of F2[.]b0$' 30
+wait-idle 30
+screenshot-view '${MITCAD_TEST_WORK}/chains-hover-chain.png'
+expect-view-point-pixel 10,0,5 nearer Input2 Input4
+expect-view-point-pixel 10,0,15 nearer Input4 Input2
+mark
+leave-widget select_own_continuity.0.chain
+wait-log '^Boundary Surface field highlighted: none$' 30
+wait-idle 30
+expect-view-point-pixel 10,0,5 nearer Input4 Input2
+
+mark
+button '^Cancel$'
+wait-idle 30
+expect-never 'TestDriver: FAIL|OCCT view event failed|Recompute failed'

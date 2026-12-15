@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/SurfaceCommands.cpp core/model/src/features/boundary_surface.rs
 # check-all sources: geometry/src/surface_fills.cpp core/cpp/bridge/surface_fills.cpp tools/cli
+# check-all sources: app/framework/InputPicks.cpp tools/ui-scripts/surface-boundary-chains-hover.mitcad-ui
 # Boundary Surface's Fill a Loop over the edges of two surface bodies, each
 # chain with its own continuity (mitcad#4146, GitHub mitcad/Mitcad#1393),
 # through the real UI (core/model-api/src/commands.md, "A loop over the
@@ -19,6 +20,12 @@
 #     wall's chain at G1; the preview fills. The row set to G2, OK and saved:
 #     the definition keeps the high wall's entry at G0 and the low wall's
 #     at G2.
+#   - The saved design opened again with the driver's steps
+#     (tools/ui-scripts/surface-boundary-chains-hover.mitcad-ui,
+#     mitcad#4636, GitHub mitcad/Mitcad#1520): the pointer over the row's
+#     Chain field draws the low wall's chain in the row's colour over
+#     Boundary Edges' purple, the whole chain when the row's pick is the
+#     wall's bottom edge; leaving the field, purple again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-surface-boundary-chains-test.sh
@@ -104,4 +111,21 @@ expect_file "$FILE" "$CHAINS" "[('F5.b0', 'g0'), ('F2.b0', 'g2')]" "the low wall
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_crashed && ui_fail "the application crashed"
 ui_stop_app
+
+echo "--- the pointer over the row's Chain field draws its chain in the row's colour (mitcad#4636)"
+export MITCAD_TEST_WORK=$WORK MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_INPUT=$ROOT/tools/ui-scripts/surface-boundary-chains-hover.mitcad-ui
+ui_start_app --ui=qt --no-mcp --open "$FILE"
+for _ in $(seq 1 900); do
+  kill -0 "$UI_RUNNER" 2> /dev/null || break
+  sleep 0.2
+done
+kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the chain field hover's driver timed out"
+wait "$UI_RUNNER" || { tail -n 80 "$UI_LOG" >&2; ui_fail "the chain field hover's steps failed"; }
+UI_RUNNER=""
+unset MITCAD_TEST_INPUT
+ui_expect_log "Boundary Surface field own_continuity.0.chain highlighted in #ff8c00: " \
+  "the row's Chain field under the pointer draws its chain orange"
+ui_expect_log "Boundary Surface field highlighted: none" "leaving the field returns the chain to purple"
+ui_expect_log "TestDriver: done" "the chain field hover's steps passed"
 ui_finish "surface boundary over the edges of two bodies"

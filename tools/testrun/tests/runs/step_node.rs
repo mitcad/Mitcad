@@ -14,6 +14,8 @@
 //! - While a step holds node-b, the next one takes node-a.
 //! - A lost node, too little memory and the switch off: exit 75, the
 //!   reason on the standard error, so that the caller runs it here.
+//! - A need above what a node may give: the nodes measured against the
+//!   capped floor, and the line says so (mitcad#4818).
 //!
 //! Linux only: the other loopback addresses are not there on macOS, and the
 //! cluster is a Linux check's.
@@ -54,7 +56,8 @@ fn scratch(test: &str) -> PathBuf {
 
 /// A fake `ssh` in `bin`: the options dropped, the address the word before
 /// `--`; with `ssh.lost-<address>` beside it a lost node (exit 255), else
-/// the command after `--` run here.
+/// the command after `--` run here, with the nodes' temporary folder
+/// `node-tmp` beside `bin` (a node's `/tmp`, which the node's side sweeps).
 fn fake_ssh(bin: &Path) {
     fs::create_dir_all(bin).unwrap();
     let script = bin.join("ssh");
@@ -68,6 +71,9 @@ fn fake_ssh(bin: &Path) {
          \x20 echo \"ssh: connect to host $address port 22: No route to host\" >&2\n\
          \x20 exit 255\n\
          fi\n\
+         TMPDIR=\"${0%/bin/ssh}/node-tmp\"\n\
+         export TMPDIR\n\
+         mkdir -p \"$TMPDIR\"\n\
          exec sh -c \"$*\"\n",
     )
     .unwrap();
@@ -232,14 +238,61 @@ fn a_step_runs_on_the_least_loaded_free_node_or_here() {
         &root,
         &on,
         port,
-        &["--node-least", "20G", "--log", "big.log"],
+        &["--node-least", "13G", "--log", "big.log"],
         &["true"],
     );
     let (code, said) = finish(child);
     assert_eq!(code, Some(75), "{said}");
     assert!(said.contains("no free node"), "{said}");
-    assert!(said.contains("less than 20.0 GiB"), "{said}");
+    assert!(said.contains("less than 13.0 GiB"), "{said}");
     assert!(said.contains("it runs here"), "{said}");
+
+    // A need above what a node may give (mitcad#4818): capped at the node's
+    // cap (85 % of 16 GiB, 13.6 GiB), the nodes left out by that, not by
+    // the need, and the line says why.
+    let child = start(
+        &root,
+        &on,
+        port,
+        &["--node-least", "20G", "--log", "capped.log"],
+        &["true"],
+    );
+    let (code, said) = finish(child);
+    assert_eq!(code, Some(75), "{said}");
+    assert!(
+        said.contains("its need of 20.0 GiB available is more than a node may give (13.6 GiB)"),
+        "{said}"
+    );
+    assert!(said.contains("less than 13.6 GiB"), "{said}");
+    assert!(!said.contains("less than 20.0 GiB"), "{said}");
+    assert!(
+        said.contains("its need: 20.0 GiB available, capped at 13.6 GiB"),
+        "{said}"
+    );
+
+    // With a wait (mitcad#4759): it waits for a node that long, then runs
+    // here, the reason logged.
+    let since = Instant::now();
+    let child = start(
+        &root,
+        &on,
+        port,
+        &[
+            "--node-least",
+            "20G",
+            "--node-wait",
+            "2",
+            "--log",
+            "wait.log",
+        ],
+        &["true"],
+    );
+    let (code, said) = finish(child);
+    assert_eq!(code, Some(75), "{said}");
+    assert!(since.elapsed() >= Duration::from_secs(2), "{said}");
+    assert!(said.contains("it waits for one up to 2 s"), "{said}");
+    assert!(said.contains("no free node within 2 s"), "{said}");
+    assert!(said.contains("less than 13.6 GiB"), "{said}");
 
     // The node lost (ssh 255): here.
     fs::write(root.join("bin/ssh.lost-127.0.0.7"), "").unwrap();
@@ -261,5 +314,153 @@ fn a_step_runs_on_the_least_loaded_free_node_or_here() {
     let (code, said) = finish(child);
     assert_eq!(code, Some(75), "{said}");
     assert!(said.contains("the cluster's switch is off"), "{said}");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+/// The cluster's test queue, stopped when this goes.
+struct Queue(Child);
+
+impl Drop for Queue {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn a_step_takes_the_node_the_test_queue_gives_it() {
+    // mitcad#4759: through the queue (`--queue`), which asks the same fake
+    // agents, the step's claim (8G less the reserve of 2G) is held on a node
+    // that has the room, and the step runs there with its lock.
+    let root = scratch("a_step_through_the_queue");
+    fake_ssh(&root.join("bin"));
+    let on = cluster(&root, "cluster", true);
+    let port = agents();
+    let socket = std::env::temp_dir().join(format!("mitcad-tq-step-{}.sock", std::process::id()));
+    let service = Queue(
+        Command::new(env!("CARGO_BIN_EXE_mitcad-testrun"))
+            .arg("--serve")
+            .arg("--cluster")
+            .arg(&on)
+            .arg("--queue-socket")
+            .arg(&socket)
+            .arg("--queue-state")
+            .arg(root.join("queue.json"))
+            .env("MITCAD_CLUSTER_AGENT_PORT", port.to_string())
+            .env_remove("MITCAD_CLUSTER")
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let since = Instant::now();
+    while mitcad_testrun::queue::ping(&socket).is_err() {
+        assert!(
+            since.elapsed() < Duration::from_secs(30),
+            "the queue does not answer"
+        );
+        thread::sleep(Duration::from_millis(100));
+    }
+    let socket_arg = socket.to_string_lossy().into_owned();
+    let child = start(
+        &root,
+        &on,
+        port,
+        &[
+            "--queue",
+            "--queue-socket",
+            &socket_arg,
+            "--queue-check",
+            "check-a",
+            "--node-least",
+            "8G",
+            "--node-wait",
+            "60",
+            "--log",
+            "corpus.log",
+        ],
+        &["sh", "-c", "echo ran; exit 4"],
+    );
+    let (code, said) = finish(child);
+    assert_eq!(code, Some(4), "{said}");
+    assert!(
+        said.contains("as corpus-step of the check check-a"),
+        "{said}"
+    );
+    assert!(said.contains("until one has 6.0 GiB for it"), "{said}");
+    assert!(said.contains("given by the test queue"), "{said}");
+    let log = fs::read_to_string(root.join("corpus.log")).unwrap();
+    assert!(log.contains("ran"), "{log}\n{said}");
+    // It said done: the queue holds nothing for it any more.
+    let state = mitcad_testrun::queue::exchange(&socket, &mitcad_testrun::queue::Request::State)
+        .unwrap()
+        .state
+        .unwrap();
+    assert_eq!(state["checks"].as_array().map(Vec::len), Some(0), "{state}");
+    drop(service);
+    let _ = fs::remove_file(&socket);
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_step_leaves_a_queue_that_holds_no_node_for_it() {
+    // mitcad#4759, bundle-dev-866: the queue's program was built before
+    // mitcad#4054 and knew no node-only entry; it gave the corpus step a
+    // node without the room for its claim and held nothing for it there.
+    // A queue of this test answers as such a build does (no rules, no
+    // kinds) and gives every entry the busy node-a: the step leaves it and
+    // the agents decide (the least loaded node-b).
+    use std::io::{BufRead, BufReader};
+    use std::os::unix::net::UnixListener;
+    let root = scratch("a_step_beside_an_old_queue");
+    fake_ssh(&root.join("bin"));
+    let on = cluster(&root, "cluster", true);
+    let port = agents();
+    let socket = std::env::temp_dir().join(format!("mitcad-tq-old-{}.sock", std::process::id()));
+    let _ = fs::remove_file(&socket);
+    let listener = UnixListener::bind(&socket).unwrap();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else {
+                continue;
+            };
+            let mut line = String::new();
+            if BufReader::new(&stream).read_line(&mut line).is_err() {
+                continue;
+            }
+            let mut writer = &stream;
+            let _ = writeln!(
+                writer,
+                r#"{{"format":1,"start":[{{"name":"corpus","host":"node-a"}}],"note":"an old queue"}}"#
+            );
+        }
+    });
+    let socket_arg = socket.to_string_lossy().into_owned();
+    let child = start(
+        &root,
+        &on,
+        port,
+        &[
+            "--queue",
+            "--queue-socket",
+            &socket_arg,
+            "--queue-check",
+            "check-a",
+            "--node-least",
+            "8G",
+            "--node-wait",
+            "60",
+            "--log",
+            "corpus.log",
+        ],
+        &["sh", "-c", "echo ran; exit 5"],
+    );
+    let (code, said) = finish(child);
+    assert_eq!(code, Some(5), "{said}");
+    assert!(said.contains("holds no node for a step"), "{said}");
+    assert!(said.contains("on node-b (127.0.0.7)"), "{said}");
+    assert!(!said.contains("given by the test queue"), "{said}");
+    let log = fs::read_to_string(root.join("corpus.log")).unwrap();
+    assert!(log.contains("ran"), "{log}\n{said}");
+    let _ = fs::remove_file(&socket);
     fs::remove_dir_all(&root).unwrap();
 }

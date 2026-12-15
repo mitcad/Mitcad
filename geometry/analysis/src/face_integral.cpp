@@ -40,12 +40,21 @@
 // The direction across is the one the surface needs fewer pieces in (along
 // a cylinder's axis, not around it). The number of points is fixed by the
 // geometry, so a face always measures the same.
+//
+// The integrals across the face are taken piece by piece for many boundary
+// points at once (settle), so that a B-spline surface's evaluation keeps
+// its span's polynomial from point to point; each point's sum still takes
+// its pieces and points in order, so the result is the same to the last
+// bit. The volume and surface integrals can be taken in one pass, and the
+// volume integral of the face reversed with them (integrate_face_both,
+// mitcad#4882).
 
 #include "face_integral.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <vector>
 
 #include <Adaptor3d_Curve.hxx>
@@ -372,11 +381,59 @@ std::vector<double> curve_breaks(const Geom2dAdaptor_Curve& curve) {
   return breaks;
 }
 
+// The sums of both integrands at once: the volume's (r.N) and the
+// surface's (|N|), each kept only when wanted (the other stays zero).
+struct Pair {
+  Sums volume;
+  Sums surface;
+
+  void add(const Pair& other, double weight) {
+    volume.add(other.volume, weight);
+    surface.add(other.surface, weight);
+  }
+};
+
+// The divergence theorem: the volume r.N / 3, its moments r r.N / 4 and
+// r r r.N / 5.
+Sums volume_of(const Sums& total) {
+  Sums volume;
+  volume.add(total, 1.0);
+  volume.m /= 3.0;
+  volume.x /= 4.0;
+  volume.y /= 4.0;
+  volume.z /= 4.0;
+  volume.xx /= 5.0;
+  volume.yy /= 5.0;
+  volume.zz /= 5.0;
+  volume.xy /= 5.0;
+  volume.xz /= 5.0;
+  volume.yz /= 5.0;
+  return volume;
+}
+
+// The sums of the face reversed: every one negated, as integrating the
+// reversed face gives them to the last bit (its normal is the negated one,
+// and a negated product or sum rounds to the negated value).
+Sums negated(const Sums& s) {
+  Sums out;
+  out.m = -s.m;
+  out.x = -s.x;
+  out.y = -s.y;
+  out.z = -s.z;
+  out.xx = -s.xx;
+  out.yy = -s.yy;
+  out.zz = -s.zz;
+  out.xy = -s.xy;
+  out.xz = -s.xz;
+  out.yz = -s.yz;
+  return out;
+}
+
 class FaceIntegrator {
 public:
-  FaceIntegrator(const TopoDS_Face& face, const gp_Pnt& at, Integral integral)
+  FaceIntegrator(const TopoDS_Face& face, const gp_Pnt& at, bool volume, bool surface)
       : forward_(TopoDS::Face(face.Oriented(TopAbs_FORWARD))), surface_(forward_, true),
-        reversed_(face.Orientation() == TopAbs_REVERSED), at_(at), integral_(integral) {
+        reversed_(face.Orientation() == TopAbs_REVERSED), at_(at), want_volume_(volume), want_surface_(surface) {
     u_.first = surface_.FirstUParameter();
     u_.last = surface_.LastUParameter();
     v_.first = surface_.FirstVParameter();
@@ -389,7 +446,9 @@ public:
            !Precision::IsInfinite(v_.first) && !Precision::IsInfinite(v_.last);
   }
 
-  GProp_GProps run() {
+  // The face's sums of the integrands wanted (the volume's before the
+  // divergence theorem's factors, volume_of).
+  Pair run() {
     describe(surface_, u_, v_);
     u_.breaks = surface_breaks(surface_, true);
     v_.breaks = surface_breaks(surface_, false);
@@ -397,18 +456,16 @@ public:
     v_.finish();
     along_u_ = u_.cuts.size() <= v_.cuts.size();
 
-    Sums total;
+    Pair total;
     if (forward_.NbChildren() == 0) {
       // Natural bounds: the rectangle's side at the far end of the inner
       // parameter is the only one that adds anything.
       if (along_u_) {
         boundary(Geom2dAdaptor_Curve(new Geom2d_Line(gp_Pnt2d(u_.last, v_.first), gp_Dir2d(0.0, 1.0)), 0.0,
-                                     v_.last - v_.first),
-                 total);
+                                     v_.last - v_.first));
       } else {
         boundary(Geom2dAdaptor_Curve(new Geom2d_Line(gp_Pnt2d(u_.last, v_.last), gp_Dir2d(-1.0, 0.0)), 0.0,
-                                     u_.last - u_.first),
-                 total);
+                                     u_.last - u_.first));
       }
     } else {
       TopLoc_Location location;
@@ -425,7 +482,8 @@ public:
         occ::handle<Geom2d_Curve> curve = BRep_Tool::CurveOnSurface(edge, geometry, location, first, last);
         if (curve.IsNull()) {
           // As OCCT: a face with an edge off its surface measures nothing.
-          return FaceProps(at_, Sums());
+          queries_.clear();
+          return total;
         }
         if (orientation == TopAbs_REVERSED) {
           const double start = first;
@@ -433,33 +491,112 @@ public:
           last = curve->ReversedParameter(start);
           curve = curve->Reversed();
         }
-        boundary(Geom2dAdaptor_Curve(curve, first, last), total);
+        boundary(Geom2dAdaptor_Curve(curve, first, last));
         pieces.push_back(
             {curve->Value(first), curve->Value(last), TopExp::FirstVertex(edge, true), TopExp::LastVertex(edge, true)});
       }
-      close_gaps(pieces, total);
+      close_gaps(pieces);
     }
-    if (integral_ == Integral::Volume) {
-      // The divergence theorem: the volume r.N / 3, its moments r r.N / 4
-      // and r r r.N / 5.
-      Sums volume;
-      volume.add(total, 1.0);
-      volume.m /= 3.0;
-      volume.x /= 4.0;
-      volume.y /= 4.0;
-      volume.z /= 4.0;
-      volume.xx /= 5.0;
-      volume.yy /= 5.0;
-      volume.zz /= 5.0;
-      volume.xy /= 5.0;
-      volume.xz /= 5.0;
-      volume.yz /= 5.0;
-      return FaceProps(at_, volume);
-    }
-    return FaceProps(at_, total);
+    settle(total);
+    return total;
+  }
+
+  IntegralCost cost() const {
+    IntegralCost cost;
+    cost.surface = static_cast<int>(surface_.GetType());
+    cost.across_pieces = (along_u_ ? u_ : v_).cuts.size() + 1;
+    cost.along_pieces = (along_u_ ? v_ : u_).cuts.size() + 1;
+    cost.curves = curves_;
+    cost.boundary_points = points_;
+    cost.evaluations = evaluations_;
+    return cost;
   }
 
 private:
+  // A point of the boundary integral: the integral across the face from
+  // its first inner parameter to `to`, at `other` of the outer one, times
+  // `weight`.
+  struct Query {
+    double to = 0.0;
+    double other = 0.0;
+    double weight = 0.0;
+  };
+
+  // The points of the boundary integral, a chunk at a time: each one's
+  // integral across the face as `across` took it, piece by piece from the
+  // face's first inner parameter with the same points in the same order
+  // (so each sum is the same to the last bit), but each piece for all the
+  // points of the chunk at once, ordered by their outer parameter. A
+  // B-spline surface (and a swept one's curve) keeps the polynomial of the
+  // span it last evaluated and builds it anew in another span: point after
+  // point across the face, every piece was a new span (mitcad#4882: a
+  // 225-face body's integrals took over 30 s); piece by piece, the points
+  // in one span of the outer parameter share it. The sums are then added
+  // in the boundary's order, as before.
+  void settle(Pair& total) {
+    const Direction& inner = along_u_ ? u_ : v_;
+    const Rule& rule = gauss_rule(inner.points);
+    const std::vector<double>& cuts = inner.cuts;
+    constexpr std::size_t kChunk = 4096;
+    std::vector<Pair> sums;
+    std::vector<std::size_t> full; // the whole pieces before `to`
+    std::vector<std::size_t> order;
+    const auto key = [](double other) { return std::isnan(other) ? std::numeric_limits<double>::infinity() : other; };
+    for (std::size_t start = 0; start < queries_.size(); start += kChunk) {
+      const std::size_t count = std::min(kChunk, queries_.size() - start);
+      const Query* chunk = queries_.data() + start;
+      sums.assign(count, Pair());
+      full.assign(count, 0);
+      order.resize(count);
+      std::size_t most = 0;
+      for (std::size_t k = 0; k < count; ++k) {
+        order[k] = k;
+        if (inner.first < chunk[k].to) {
+          // (The cuts are sorted: those before `to` come first.)
+          full[k] = static_cast<std::size_t>(std::lower_bound(cuts.begin(), cuts.end(), chunk[k].to) - cuts.begin());
+          most = std::max(most, full[k]);
+        }
+      }
+      std::stable_sort(order.begin(), order.end(),
+                       [&](std::size_t a, std::size_t b) { return key(chunk[a].other) < key(chunk[b].other); });
+      for (std::size_t piece = 0; piece < most; ++piece) {
+        const double from = piece == 0 ? inner.first : cuts[piece - 1];
+        const double end = cuts[piece];
+        const double middle = 0.5 * (from + end);
+        const double half = 0.5 * (end - from);
+        for (const std::size_t k : order) {
+          if (full[k] > piece) {
+            across_piece(rule, middle, half, chunk[k].other, sums[k]);
+          }
+        }
+      }
+      // The last piece of each, up to its `to`.
+      for (const std::size_t k : order) {
+        if (inner.first < chunk[k].to) {
+          const double from = full[k] == 0 ? inner.first : cuts[full[k] - 1];
+          across_piece(rule, 0.5 * (from + chunk[k].to), 0.5 * (chunk[k].to - from), chunk[k].other, sums[k]);
+        }
+      }
+      for (std::size_t k = 0; k < count; ++k) {
+        total.add(sums[k], chunk[k].weight);
+      }
+    }
+    queries_.clear();
+  }
+
+  // One piece of an integral across the face: the inner parameter from
+  // middle - half to middle + half, at `other` of the outer one.
+  void across_piece(const Rule& rule, double middle, double half, double other, Pair& sums) const {
+    for (std::size_t i = 0; i < rule.points.size(); ++i) {
+      const double s = middle + half * rule.points[i];
+      if (along_u_) {
+        add_point(s, other, rule.weights[i] * half, sums);
+      } else {
+        add_point(other, s, rule.weights[i] * half, sums);
+      }
+    }
+  }
+
   // A face on a trimmed surface may run past the trim where its basis
   // surface goes on (a fillet's corner extends a cone stored trimmed at its
   // rim, OCCT port patch 0490, mitcad#236): the face's bounds then clip its
@@ -502,21 +639,7 @@ private:
     }
   }
 
-  // Adds the integrand at the surface point (u, v), times `weight`.
-  void add_point(double u, double v, double weight, Sums& sums) const {
-    gp_Pnt point;
-    gp_Vec du;
-    gp_Vec dv;
-    surface_.D1(u, v, point, du, dv);
-    gp_Vec normal = du.Crossed(dv);
-    if (reversed_) {
-      normal.Reverse();
-    }
-    const double x = point.X() - at_.X();
-    const double y = point.Y() - at_.Y();
-    const double z = point.Z() - at_.Z();
-    const double d = weight * (integral_ == Integral::Surface ? normal.Magnitude()
-                                                              : x * normal.X() + y * normal.Y() + z * normal.Z());
+  static void accumulate(Sums& sums, double x, double y, double z, double d) {
     sums.m += d;
     sums.x += x * d;
     sums.y += y * d;
@@ -529,29 +652,26 @@ private:
     sums.yz += y * z * d;
   }
 
-  // The integral across the face from its first inner parameter to `to`,
-  // at `other` of the outer one.
-  Sums across(double to, double other) const {
-    const Direction& inner = along_u_ ? u_ : v_;
-    Sums sums;
-    const Rule& rule = gauss_rule(inner.points);
-    double from = inner.first;
-    auto cut = inner.cuts.begin();
-    while (from < to) {
-      const double end = cut != inner.cuts.end() && *cut < to ? *cut++ : to;
-      const double middle = 0.5 * (from + end);
-      const double half = 0.5 * (end - from);
-      for (std::size_t i = 0; i < rule.points.size(); ++i) {
-        const double s = middle + half * rule.points[i];
-        if (along_u_) {
-          add_point(s, other, rule.weights[i] * half, sums);
-        } else {
-          add_point(other, s, rule.weights[i] * half, sums);
-        }
-      }
-      from = end;
+  // Adds the integrands wanted at the surface point (u, v), times `weight`.
+  void add_point(double u, double v, double weight, Pair& sums) const {
+    ++evaluations_;
+    gp_Pnt point;
+    gp_Vec du;
+    gp_Vec dv;
+    surface_.D1(u, v, point, du, dv);
+    gp_Vec normal = du.Crossed(dv);
+    if (reversed_) {
+      normal.Reverse();
     }
-    return sums;
+    const double x = point.X() - at_.X();
+    const double y = point.Y() - at_.Y();
+    const double z = point.Z() - at_.Z();
+    if (want_volume_) {
+      accumulate(sums.volume, x, y, z, weight * (x * normal.X() + y * normal.Y() + z * normal.Z()));
+    }
+    if (want_surface_) {
+      accumulate(sums.surface, x, y, z, weight * normal.Magnitude());
+    }
   }
 
   // Where the curve's coordinate (x or y) crosses `value` between ta and tb,
@@ -599,8 +719,10 @@ private:
     }
   }
 
-  // The boundary integral along one curve of the face's domain.
-  void boundary(const Geom2dAdaptor_Curve& curve, Sums& total) const {
+  // The boundary integral along one curve of the face's domain: its points
+  // (queries_), each integrated across the face by settle().
+  void boundary(const Geom2dAdaptor_Curve& curve) {
+    ++curves_;
     const GeomAbs_CurveType type = curve.GetType();
     if (type == GeomAbs_Line) {
       // A line along the inner parameter adds nothing.
@@ -660,7 +782,8 @@ private:
             // Within the face's bounds, as OCCT clamps them.
             const double u = std::min(std::max(point.X(), u_.first), u_.last);
             const double v = std::min(std::max(point.Y(), v_.first), v_.last);
-            total.add(along_u_ ? across(u, v) : across(v, u), weight);
+            queries_.push_back(along_u_ ? Query{u, v, weight} : Query{v, u, weight});
+            ++points_;
           }
         }
       }
@@ -685,7 +808,7 @@ private:
   // Each curve's end is joined to the start of a curve beginning at the same
   // vertex (the nearest, where several do) by a straight segment, where the
   // two lie apart on the surface; on a closed loop the segments add nothing.
-  void close_gaps(const std::vector<Piece>& pieces, Sums& total) const {
+  void close_gaps(const std::vector<Piece>& pieces) {
     std::vector<bool> taken(pieces.size(), false);
     for (const Piece& piece : pieces) {
       if (piece.to.IsNull()) {
@@ -713,7 +836,7 @@ private:
       if (surface_.Value(a.X(), a.Y()).Distance(surface_.Value(b.X(), b.Y())) <= Precision::Confusion()) {
         continue;
       }
-      boundary(Geom2dAdaptor_Curve(new Geom2d_Line(a, gp_Dir2d(b.XY() - a.XY())), 0.0, a.Distance(b)), total);
+      boundary(Geom2dAdaptor_Curve(new Geom2d_Line(a, gp_Dir2d(b.XY() - a.XY())), 0.0, a.Distance(b)));
     }
   }
 
@@ -721,20 +844,46 @@ private:
   BRepAdaptor_Surface surface_;
   bool reversed_;
   gp_Pnt at_;
-  Integral integral_;
+  bool want_volume_;
+  bool want_surface_;
   Direction u_;
   Direction v_;
   bool along_u_ = true;
+  std::vector<Query> queries_;
+  std::size_t curves_ = 0;
+  std::size_t points_ = 0;
+  mutable std::size_t evaluations_ = 0;
 };
 
 } // namespace
 
-std::optional<GProp_GProps> integrate_face(const TopoDS_Face& face, const gp_Pnt& at, Integral integral) {
-  FaceIntegrator integrator(face, at, integral);
+std::optional<GProp_GProps> integrate_face(const TopoDS_Face& face, const gp_Pnt& at, Integral integral,
+                                           IntegralCost* cost) {
+  FaceIntegrator integrator(face, at, integral == Integral::Volume, integral == Integral::Surface);
   if (!integrator.finite()) {
     return std::nullopt;
   }
-  return integrator.run();
+  const Pair total = integrator.run();
+  if (cost != nullptr) {
+    *cost = integrator.cost();
+  }
+  if (integral == Integral::Volume) {
+    return FaceProps(at, volume_of(total.volume));
+  }
+  return FaceProps(at, total.surface);
+}
+
+std::optional<FaceIntegrals> integrate_face_both(const TopoDS_Face& face, const gp_Pnt& at, IntegralCost* cost) {
+  FaceIntegrator integrator(face, at, true, true);
+  if (!integrator.finite()) {
+    return std::nullopt;
+  }
+  const Pair total = integrator.run();
+  if (cost != nullptr) {
+    *cost = integrator.cost();
+  }
+  const Sums volume = volume_of(total.volume);
+  return FaceIntegrals{FaceProps(at, volume), FaceProps(at, total.surface), FaceProps(at, negated(volume))};
 }
 
 } // namespace mitcad::analysis::detail

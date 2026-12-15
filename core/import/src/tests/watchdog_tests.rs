@@ -2,6 +2,8 @@
 //! The import's time and memory guards: tries that give way, stops, memory pressure and kernel calls that do not return.
 
 use super::*;
+// (A slow extrusion that fails, mitcad#4880.)
+use super::support::slow_profile_import_failing;
 
 /// The block's import (sketch, new body, join) on a thread of its own, its
 /// first extrusion's kernel call running `hook`: the report and how many
@@ -569,6 +571,7 @@ fn a_slow_definition_gives_way_to_the_next_ones() {
         assert_eq!(def["profiles"][0]["region"], LARGE, "{}", report.text());
         assert_eq!(def["flip"], true, "{}", report.text());
         assert_eq!(slow, 1, "{}", report.text());
+        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the slow extrusion's 30 s.
         assert!(elapsed < 10.0, "{elapsed} s");
     }
 }
@@ -632,6 +635,7 @@ fn an_item_out_of_time_names_the_definition_its_time_went_to() {
             report.text()
         );
         assert!(slow >= 1, "{}", report.text());
+        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): below the slow extrusion's 30 s.
         assert!(elapsed < 10.0, "{elapsed} s");
     }
 }
@@ -755,4 +759,58 @@ fn a_sizing_offset_slowed_by_the_load_beside_it_is_not_cut_short() {
         "{}",
         report.text()
     );
+}
+
+#[test]
+fn a_definition_that_gave_way_and_failed_leaves_the_item_s_note_as_alone() {
+    wall_clock();
+    // No definition gives the file's state (an extrusion by 20 mm). The one
+    // of both rectangles along the sketch's normal fails after a while: in
+    // 0.3 s (alone) within its share of the item's 4 s, or in 2 s (beside a
+    // load), when it gives way at its share, the others are tried, and it
+    // fails in the second round within the item's time. The item comes in
+    // the same either way, with the same note, which does not say the time
+    // went to it (mitcad#4880: a rounding that fails in 13 s alone gave way
+    // at its share beside a check's load, and its error replaced the note
+    // that the result of the definition ranked after it is not in the
+    // file's history).
+    let slow = |seconds: f64| SlowExtrusions {
+        regions: &[LARGE, SMALL],
+        along: true,
+        against: false,
+        seconds,
+        deaf: false,
+    };
+    for known in [true, false] {
+        let (alone, _, calls_alone, _) =
+            slow_profile_import_failing(known, (SMALL, 20.0, false), slow(0.3), 4.0, true);
+        let (loaded, _, calls_loaded, elapsed) =
+            slow_profile_import_failing(known, (SMALL, 20.0, false), slow(2.0), 4.0, true);
+        assert_eq!(
+            alone.items[1].outcome,
+            Outcome::Fallback,
+            "{}",
+            alone.text()
+        );
+        assert!(calls_alone >= 1, "{}", alone.text());
+        // Given way at its share, and evaluated again in the second round.
+        assert!(calls_loaded >= 2, "{}", loaded.text());
+        assert_eq!(
+            loaded.items[1].outcome,
+            alone.items[1].outcome,
+            "{}",
+            loaded.text()
+        );
+        let note = loaded.items[1].note.clone().unwrap_or_default();
+        assert_eq!(
+            note,
+            alone.items[1].note.clone().unwrap_or_default(),
+            "alone:\n{}\nloaded:\n{}",
+            alone.text(),
+            loaded.text()
+        );
+        assert!(!note.contains("cut short"), "{}", loaded.text());
+        // Not times MITCAD_TEST_TIME_SCALE (mitcad#2683): within the item's 4 s.
+        assert!(elapsed < 10.0, "{elapsed} s");
+    }
 }

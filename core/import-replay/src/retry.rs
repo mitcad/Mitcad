@@ -329,10 +329,14 @@ impl<K: ImportKernel> Importer<'_, K> {
             .collect();
         let mut used = vec![false; current.len()];
         let mut pairs = Vec::new();
-        for (j, (_, sig)) in target.iter().enumerate() {
-            if let Some(i) = (0..current.len())
-                .find(|&i| !used[i] && current[i].2 == components[j] && current[i].1.same(sig))
-            {
+        for (j, (body, sig)) in target.iter().enumerate() {
+            // (Or the body as an earlier fallback brought it in, with its
+            // faces narrower than the tolerance taken out, mitcad#4822.)
+            if let Some(i) = (0..current.len()).find(|&i| {
+                !used[i]
+                    && current[i].2 == components[j]
+                    && (current[i].1.same(sig) || self.same_as_cleaned(body, &current[i].1))
+            }) {
                 used[i] = true;
                 pairs.push(Pair {
                     target: j,

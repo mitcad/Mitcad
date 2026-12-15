@@ -141,8 +141,7 @@ const BASE: &[(u16, &str, &str)] = &[
         "highest_node_id:d attributes_groups:p attribute_chains:p surface:p curve:p point:p key:p \
          res_size:f res_linear:f ref_instance:p next:p previous:p state:u owner:p body_type:u \
          nom_geom_state:u shell:p boundary_surface:p boundary_curve:p boundary_point:p region:p \
-         edge:p vertex:p index_map_offset:d index_map:p node_id_index_map:p \
-         schema_embedding_map:p",
+         edge:p vertex:p",
     ),
     (
         13,
@@ -465,20 +464,36 @@ pub fn base() -> &'static HashMap<u16, NodeSchema> {
     })
 }
 
-/// A node type's schema in a file without an embedded schema, written by
-/// the modeller version given: the base schema, except that version 13
-/// (the last that does not embed its schema) writes a BODY without the
-/// fields later versions appended to it, from `index_map_offset` on (its
-/// index maps and schema embedding map; mitcad#2929).
-pub fn base_of_version(node_type: u16, version: Option<u32>) -> Option<NodeSchema> {
-    let mut s = base().get(&node_type)?.clone();
-    if node_type == node::BODY
-        && version.is_some_and(|v| v < 1_400_000)
-        && let Some(k) = s.fields.iter().position(|f| f.name == "index_map_offset")
-    {
-        s.fields.truncate(k);
-    }
-    Some(s)
+/// The fields later modeller versions append to the base schema's BODY
+/// (`name`, type letter, pointer class), in their order: the index maps
+/// and the schema embedding map. They are not the base's: a file of
+/// version 24 to 35 appends them with its schema differences (`A` after
+/// the last base field is used), version 13 writes its BODY without them,
+/// and a file whose BODY equals the base's (the byte 255 at its first
+/// BODY) neither (mitcad#2929, mitcad#4887). The test writer appends them
+/// as the newer files do.
+pub const BODY_APPENDED: &[(&str, &str, i16)] = &[
+    ("index_map_offset", "d", 0),
+    ("index_map", "p", 1),
+    ("node_id_index_map", "p", 1),
+    ("schema_embedding_map", "p", 1),
+];
+
+/// Whether modeller version `version` (as the header gives it, 2501213 for
+/// 25.01.213) is one whose transmits have been checked to read: version 13
+/// (its body streams) and versions 24 to 35 (the corpus's partitions). The
+/// format is the same for the others from version 14 on (each embeds its
+/// schema against the base), but no transmit of them has been seen; an
+/// import names such a version when its data does not read.
+pub fn version_checked(version: u32) -> bool {
+    let major = major_version(version);
+    major == 13 || (24..=35).contains(&major)
+}
+
+/// The major modeller version of a header's version number (25 for
+/// 2501213).
+pub fn major_version(version: u32) -> u32 {
+    version / 100_000
 }
 
 /// Node types written with user fields when a file has them (the types
@@ -587,6 +602,14 @@ mod tests {
         }
         let transform = &b[&node::TRANSFORM];
         assert_eq!(transform.fields[4].n_elts, 9);
+        // The base BODY ends at its vertex list: the index maps and the
+        // schema embedding map are appended by the files that have them.
+        let body = &b[&node::BODY];
+        assert_eq!(body.fields.len(), 23);
+        assert_eq!(body.fields.last().map(|f| f.name.as_str()), Some("vertex"));
+        for (name, _, _) in BODY_APPENDED {
+            assert_eq!(body.position(name), None, "{name}");
+        }
         // No type repeats a field name (lookups go by name).
         for s in b.values() {
             let mut names: Vec<&str> = s.fields.iter().map(|f| f.name.as_str()).collect();

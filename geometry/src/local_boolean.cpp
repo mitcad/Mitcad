@@ -1194,7 +1194,11 @@ bool set_leave_out_clear_faces(bool on) { return g_leave_out_clear.exchange(on);
 void require_valid_near(const TopoDS_Shape& result, const TopoDS_Shape& changed, const char* operation) {
   // The changed faces themselves.
   require_valid(changed, operation);
-  // Every edge of them has one face on each side in the result.
+  require_closed_near(result, changed, operation);
+}
+
+void require_closed_near(const TopoDS_Shape& result, const TopoDS_Shape& changed, const char* operation) {
+  // Every edge of the changed faces has one face on each side in the result.
   ShapeMap edges;
   TopExp::MapShapes(changed, TopAbs_EDGE, edges);
   std::vector<int> forward(static_cast<std::size_t>(edges.Extent()), 0);

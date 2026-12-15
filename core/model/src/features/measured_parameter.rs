@@ -1,0 +1,655 @@
+// SPDX-License-Identifier: MIT
+//! Measured Parameter (mitcad#4708, GitHub #1590; `commands.md`,
+//! "Measured Parameter"): one value of what Measure measures, kept at its
+//! place in the timeline in the feature's own read-only parameter (kind
+//! reference), which the features after it use by name. The picks are as
+//! Measure takes them: faces, edges, vertices, bodies, construction
+//! geometry and the origin's planes, axes and point, also of occurrences
+//! (each placed in the feature's component through the placements at this
+//! point of the timeline). One value of the picks: the Length of an edge,
+//! the Total length of several, the Area of a face (a body's surface area),
+//! the Total area of several faces, the Volume of a body, the Diameter or
+//! Radius of a round edge or face; between a pick and a second one their
+//! Distance (two parallel planes: across them; else the closest), their
+//! Minimum distance or their Angle.
+//!
+//! A pick that is gone, or a value its picks do not give, fails the
+//! feature, and the parameter keeps its last value (as a bound length's,
+//! `bound_length.rs`, which this follows).
+
+use serde::{Deserialize, Serialize};
+
+use super::bound_length::path_placement;
+use super::geom_ref::{GeomRef, Want};
+use super::joint::OccurrencePath;
+use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
+use crate::analysis::{Measurement, Selection};
+use crate::datum::{
+    CurveGeometry, Datum, DatumAxis, DatumPlane, DatumPoint, SurfaceGeometry, Vec3,
+};
+use crate::expr::{Dims, ParamKind, Unit};
+use crate::ids::FeatureUid;
+use crate::kernel::Kernel;
+use crate::parameters::{ParamId, Parameters};
+use crate::topo::TopoName;
+use crate::transform::Transform;
+
+/// The size of the shape a plane, axis or point is measured on, as the
+/// `measure` query's (millimetres).
+const DATUM_EXTENT: f64 = 1e5;
+
+/// Directions closer than this (sine of their angle) are parallel.
+const PARALLEL: f64 = 1e-9;
+
+/// One pick: geometry, and the occurrence path from the feature's
+/// component to the component it is of (empty: the feature's own).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeasuredPick {
+    #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
+    pub occurrence: OccurrencePath,
+    pub geometry: GeomRef,
+}
+
+/// Which value of Measure's result the parameter keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MeasuredValue {
+    /// One edge's length.
+    Length,
+    /// The lengths of the picked edges added together.
+    TotalLength,
+    /// One face's area, or a body's surface area.
+    Area,
+    /// The areas of the picked faces added together.
+    TotalArea,
+    /// One body's volume.
+    Volume,
+    /// A round edge's or face's diameter.
+    Diameter,
+    /// A round edge's or face's radius.
+    Radius,
+    /// Between the pick and the second one: across two parallel planes,
+    /// else the closest distance.
+    Distance,
+    /// Between the pick and the second one: the closest distance.
+    MinimumDistance,
+    /// Between the pick and the second one: the angle of their planes,
+    /// lines or axes.
+    Angle,
+}
+
+impl MeasuredValue {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Length => "length",
+            Self::TotalLength => "total_length",
+            Self::Area => "area",
+            Self::TotalArea => "total_area",
+            Self::Volume => "volume",
+            Self::Diameter => "diameter",
+            Self::Radius => "radius",
+            Self::Distance => "distance",
+            Self::MinimumDistance => "minimum_distance",
+            Self::Angle => "angle",
+        }
+    }
+
+    /// What it is: a length, an area, a volume or an angle.
+    pub fn dims(self) -> Dims {
+        match self {
+            Self::Area | Self::TotalArea => Dims::AREA,
+            Self::Volume => Dims::VOLUME,
+            Self::Angle => Dims::ANGLE,
+            _ => Dims::LENGTH,
+        }
+    }
+
+    /// Whether it is measured between the picks and a second pick.
+    pub fn between(self) -> bool {
+        matches!(self, Self::Distance | Self::MinimumDistance | Self::Angle)
+    }
+
+    /// Whether several picks are added together.
+    pub fn totals(self) -> bool {
+        matches!(self, Self::TotalLength | Self::TotalArea)
+    }
+
+    /// Its name without an article, for messages ("the face has no length").
+    fn noun(self) -> &'static str {
+        match self {
+            Self::Length => "length",
+            Self::TotalLength => "total length",
+            Self::Area => "area",
+            Self::TotalArea => "total area",
+            Self::Volume => "volume",
+            Self::Diameter => "diameter",
+            Self::Radius => "radius",
+            Self::Distance => "distance",
+            Self::MinimumDistance => "minimum distance",
+            Self::Angle => "angle",
+        }
+    }
+
+    /// Its words, for messages.
+    fn words(self) -> &'static str {
+        match self {
+            Self::Length => "a length",
+            Self::TotalLength => "a total length",
+            Self::Area => "an area",
+            Self::TotalArea => "a total area",
+            Self::Volume => "a volume",
+            Self::Diameter => "a diameter",
+            Self::Radius => "a radius",
+            Self::Distance => "a distance",
+            Self::MinimumDistance => "a minimum distance",
+            Self::Angle => "an angle",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeasuredParameterDef<P = ParamId> {
+    /// The feature's own reference parameter, set to the value measured.
+    pub parameter: P,
+    pub value: MeasuredValue,
+    /// Measure's Selection 1: one pick, or several edges or faces for a
+    /// total.
+    pub picks: Vec<MeasuredPick>,
+    /// Measure's Selection 2, for a distance or an angle.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub second: Vec<MeasuredPick>,
+}
+
+impl<P> MeasuredParameterDef<P> {
+    pub const TYPE: &'static str = "measured_parameter";
+    pub const BASE_NAME: &'static str = "MeasuredParameter";
+
+    pub fn map_params<Q, E>(
+        &self,
+        f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
+    ) -> Result<MeasuredParameterDef<Q>, E> {
+        Ok(MeasuredParameterDef {
+            parameter: f("parameter", &self.parameter)?,
+            value: self.value,
+            picks: self.picks.clone(),
+            second: self.second.clone(),
+        })
+    }
+
+    /// Every pick, the second ones after the first.
+    pub fn all_picks(&self) -> impl Iterator<Item = &MeasuredPick> {
+        self.picks.iter().chain(&self.second)
+    }
+
+    /// Every pick, to follow occurrences and geometry that change.
+    pub fn all_picks_mut(&mut self) -> impl Iterator<Item = &mut MeasuredPick> {
+        self.picks.iter_mut().chain(&mut self.second)
+    }
+}
+
+/// The unit the parameter of `value` shows: the document's length unit
+/// (and its powers for an area and a volume), its angle unit for an angle.
+pub(crate) fn value_unit(value: MeasuredValue, params: &Parameters) -> Unit {
+    let context = params.context();
+    Unit::in_defaults(
+        value.dims(),
+        context.default_length_unit,
+        context.default_angle_unit,
+    )
+    .unwrap_or(Unit::MM)
+}
+
+/// A measured parameter's parameter is its own reference, as a bound
+/// length's: the value a new one is given (`total_length1 = 389.1 mm`)
+/// makes a dimension of the feature, which becomes the reference. A value
+/// of another kind than before (an area instead of a length) takes the
+/// unit of its kind; the recompute then sets its value.
+pub(crate) fn settle_parameter(
+    params: &mut Parameters,
+    def: &MeasuredParameterDef,
+    owner: FeatureUid,
+) -> Result<(), String> {
+    let id = def.parameter;
+    if params.owner(id) != Some(owner) {
+        return Err(format!(
+            "parameter: a measured parameter sets a parameter of its own; give a new name and \
+             its first value (“name = value”), not “{}”",
+            params.name(id)
+        ));
+    }
+    let unit = value_unit(def.value, params);
+    let current = params.get(id).map(|p| p.unit());
+    if current.is_some_and(|u| u.dims() != unit.dims()) {
+        params.set_kind(id, ParamKind::Model);
+        params
+            .update(id, &crate::expr::value_to_expression(0.0, unit), unit)
+            .map_err(|e| format!("parameter: {e}"))?;
+    }
+    params.set_kind(id, ParamKind::Reference);
+    Ok(())
+}
+
+impl FeatureInfo for MeasuredParameterDef {
+    fn references(&self) -> References {
+        let mut references = References::default();
+        for pick in self.all_picks() {
+            pick.geometry.add_to(&mut references);
+        }
+        references
+    }
+
+    fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        if self.picks.is_empty() {
+            return Err("picks: pick what to measure".to_owned());
+        }
+        let several = self.picks.len() > 1;
+        if self.value.between() {
+            if several || self.second.len() != 1 {
+                return Err(format!(
+                    "{} is measured between one pick and one second pick",
+                    self.value.words()
+                ));
+            }
+        } else {
+            if !self.second.is_empty() {
+                return Err(format!(
+                    "{} is measured on the picks alone, without a second pick",
+                    self.value.words()
+                ));
+            }
+            if several && !self.value.totals() {
+                return Err(format!(
+                    "{} is measured on one pick; several are added together as a total length \
+                     or a total area",
+                    self.value.words()
+                ));
+            }
+        }
+        let picks: Vec<&MeasuredPick> = self.all_picks().collect();
+        for (i, pick) in picks.iter().enumerate() {
+            if picks[..i].contains(pick) {
+                return Err(pick
+                    .geometry
+                    .error(|what| format!("{what} is picked twice")));
+            }
+            check_pick(ctx, &pick.geometry)?;
+        }
+        Ok(())
+    }
+}
+
+/// What a pick may be: what Measure measures in the design.
+fn check_pick(ctx: &CheckContext<'_>, geometry: &GeomRef) -> Result<(), String> {
+    match geometry {
+        GeomRef::Face { .. } => geometry.check(ctx, Want::Face),
+        GeomRef::Edge { .. } => geometry.check(ctx, Want::EdgeOrFace),
+        GeomRef::Vertex { .. } => geometry.check(ctx, Want::Point),
+        GeomRef::Body(_) => geometry.check(ctx, Want::Tool),
+        GeomRef::Origin(_) => Ok(()),
+        GeomRef::Datum(uid) => {
+            let entry = ctx.feature(*uid)?;
+            if super::construction::datum_kind(&entry.def).is_some() {
+                Ok(())
+            } else {
+                Err(format!(
+                    "{} ({uid}) is not construction geometry",
+                    entry.name
+                ))
+            }
+        }
+        _ => Err(geometry.error(|what| {
+            format!(
+                "{what} cannot be measured here: pick a face, an edge, a vertex, a body, or a \
+                 plane, an axis or a point"
+            )
+        })),
+    }
+}
+
+/// A pick's plane, line or point in the feature's coordinates: for the
+/// distance across two parallel planes and for angles.
+#[derive(Debug, Clone, Copy)]
+enum Element {
+    Plane { origin: Vec3, normal: Vec3 },
+    Line { direction: Vec3 },
+    Point,
+}
+
+/// A pick resolved: the shape it is measured on, its name there, and what
+/// places that shape in the feature's coordinates.
+struct Picked<S> {
+    shape: S,
+    name: Option<TopoName>,
+    placement: Transform,
+    element: Option<Element>,
+}
+
+impl<S> Picked<S> {
+    fn selection(&self) -> Selection<'_, S> {
+        Selection {
+            shape: &self.shape,
+            name: self.name.as_ref(),
+        }
+    }
+}
+
+/// A datum moved by `t`.
+fn placed_datum(datum: Datum, t: &Transform) -> Datum {
+    match datum {
+        Datum::Plane(p) => Datum::Plane(DatumPlane {
+            origin: t.apply_point(p.origin),
+            x_axis: t.apply_vector(p.x_axis),
+            y_axis: t.apply_vector(p.y_axis),
+        }),
+        Datum::Axis(a) => Datum::Axis(DatumAxis {
+            origin: t.apply_point(a.origin),
+            direction: t.apply_vector(a.direction),
+        }),
+        Datum::Point(p) => Datum::Point(DatumPoint {
+            point: t.apply_point(p.point),
+        }),
+    }
+}
+
+/// That a pick is gone: the person reads its words, agents its name and
+/// why, its place painted.
+fn gone(geometry: &GeomRef, why: &str) -> String {
+    let error =
+        crate::notice::FeatureError::new(format!("{} to measure is gone", geometry.words()))
+            .with_detail(format!("{geometry} to measure is gone: {why}"));
+    match geometry.place() {
+        Some(place) => error.at(place),
+        None => error,
+    }
+    .text()
+}
+
+/// Resolves a pick at this point of the timeline.
+fn pick<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    pick: &MeasuredPick,
+) -> Result<Picked<K::Shape>, String> {
+    let kernel = ctx.kernel;
+    let geometry = &pick.geometry;
+    let (at, placement) = path_placement(ctx, &pick.occurrence)?;
+    let datum = |datum: Datum| -> Result<Picked<K::Shape>, String> {
+        let datum = placed_datum(datum, &placement);
+        let shape = kernel
+            .datum_shape(&datum, DATUM_EXTENT)
+            .map_err(|e| format!("{geometry}: {e}"))?;
+        let element = match datum {
+            Datum::Plane(p) => Element::Plane {
+                origin: p.origin,
+                normal: p.normal(),
+            },
+            Datum::Axis(a) => Element::Line {
+                direction: a.direction,
+            },
+            Datum::Point(_) => Element::Point,
+        };
+        Ok(Picked {
+            shape,
+            name: None,
+            placement: Transform::IDENTITY,
+            element: Some(element),
+        })
+    };
+    match geometry {
+        GeomRef::Origin(origin) => datum(origin.datum()),
+        GeomRef::Datum(uid) => {
+            let found = ctx.datum(*uid).map_err(|e| gone(geometry, &e))?;
+            datum(found)
+        }
+        GeomRef::Face { body, face } => {
+            let shape = ctx.body_in(at, *body).map_err(|e| gone(geometry, &e))?;
+            // A face a sketch change renamed is found by its likeness, as
+            // the other features find theirs (`renamed.rs`).
+            let face = match super::renamed::find_face(kernel, &shape, face) {
+                Ok(Some(found)) => found,
+                Ok(None) => face.clone(),
+                Err(lost) => {
+                    return Err(lost.message(|| gone(geometry, "no face is like it")));
+                }
+            };
+            let element = match kernel.face_geometry(&shape, &face) {
+                Ok(SurfaceGeometry::Plane { origin, normal }) => Some(Element::Plane {
+                    origin: placement.apply_point(origin),
+                    normal: placement.apply_vector(normal),
+                }),
+                Ok(SurfaceGeometry::Cylinder { axis, .. } | SurfaceGeometry::Cone { axis, .. }) => {
+                    Some(Element::Line {
+                        direction: placement.apply_vector(axis),
+                    })
+                }
+                _ => None,
+            };
+            Ok(Picked {
+                shape,
+                name: Some(TopoName::Face(face)),
+                placement,
+                element,
+            })
+        }
+        GeomRef::Edge { body, edge } => {
+            let shape = ctx.body_in(at, *body).map_err(|e| gone(geometry, &e))?;
+            let edge = match super::renamed::find_edge(kernel, &shape, edge) {
+                Ok(Some(found)) => found,
+                Ok(None) => edge.clone(),
+                Err(lost) => {
+                    return Err(lost.message(|| gone(geometry, "no edge is like it")));
+                }
+            };
+            let element = match kernel.edge_geometry(&shape, &edge) {
+                Ok(CurveGeometry::Line { start, end }) => Some(Element::Line {
+                    direction: placement.apply_vector(mitcad_vec3::sub(end, start)),
+                }),
+                Ok(CurveGeometry::Circle { normal, .. }) => Some(Element::Line {
+                    direction: placement.apply_vector(normal),
+                }),
+                _ => None,
+            };
+            Ok(Picked {
+                shape,
+                name: Some(TopoName::Edge(edge)),
+                placement,
+                element,
+            })
+        }
+        GeomRef::Vertex { body, vertex } => {
+            let shape = ctx.body_in(at, *body).map_err(|e| gone(geometry, &e))?;
+            Ok(Picked {
+                shape,
+                name: Some(TopoName::Vertex(vertex.clone())),
+                placement,
+                element: Some(Element::Point),
+            })
+        }
+        GeomRef::Body(body) => {
+            let shape = ctx.body_in(at, *body).map_err(|e| gone(geometry, &e))?;
+            Ok(Picked {
+                shape,
+                name: None,
+                placement,
+                element: None,
+            })
+        }
+        other => Err(other.error(|what| {
+            format!(
+                "{what} cannot be measured here: pick a face, an edge, a vertex, a body, or a \
+                 plane, an axis or a point"
+            )
+        })),
+    }
+}
+
+/// One pick measured alone, as the `measure` query measures it: on its
+/// body's own shape when a rigid motion places it (sizes stay), else on a
+/// placed copy.
+fn measure_alone<K: Kernel>(
+    kernel: &K,
+    picked: &Picked<K::Shape>,
+    geometry: &GeomRef,
+) -> Result<Measurement, String> {
+    let failed = |e: crate::kernel::KernelError| {
+        geometry.error(|what| format!("{what} could not be measured ({e})"))
+    };
+    if picked.placement.is_rigid() {
+        return kernel.measure(&picked.selection()).map_err(failed);
+    }
+    let placed = kernel
+        .transform_shape(&picked.shape, &picked.placement, None)
+        .map_err(failed)?;
+    kernel
+        .measure(&Selection {
+            shape: &placed,
+            name: picked.name.as_ref(),
+        })
+        .map_err(failed)
+}
+
+/// The angle of two directions as Measure gives it: of two planes their
+/// normals' (0 to π); of two lines, or a line and a plane, the acute one.
+fn angle_between(a: Element, b: Element) -> Option<f64> {
+    use mitcad_vec3::{dot, unit};
+    let acute = |u: Vec3, v: Vec3| {
+        let (u, v) = (unit(u)?, unit(v)?);
+        Some(dot(u, v).abs().clamp(0.0, 1.0).acos())
+    };
+    match (a, b) {
+        (Element::Plane { normal: n, .. }, Element::Plane { normal: m, .. }) => {
+            let (n, m) = (unit(n)?, unit(m)?);
+            Some(dot(n, m).clamp(-1.0, 1.0).acos())
+        }
+        (Element::Line { direction: u }, Element::Line { direction: v }) => acute(u, v),
+        (Element::Line { direction }, Element::Plane { normal, .. })
+        | (Element::Plane { normal, .. }, Element::Line { direction }) => {
+            Some(std::f64::consts::FRAC_PI_2 - acute(direction, normal)?)
+        }
+        _ => None,
+    }
+}
+
+/// The distance across two parallel planes; None for anything else.
+fn plane_offset(a: Element, b: Element) -> Option<f64> {
+    use mitcad_vec3::{cross, dot, norm, sub, unit};
+    let (
+        Element::Plane {
+            origin: pa,
+            normal: na,
+        },
+        Element::Plane {
+            origin: pb,
+            normal: nb,
+        },
+    ) = (a, b)
+    else {
+        return None;
+    };
+    let (na, nb) = (unit(na)?, unit(nb)?);
+    (norm(cross(na, nb)) <= PARALLEL).then(|| dot(sub(pb, pa), na).abs())
+}
+
+impl MeasuredParameterDef {
+    /// The value its picks give at this point of the timeline.
+    fn measure<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<f64, String> {
+        let kernel = ctx.kernel;
+        let mut picked = Vec::with_capacity(self.picks.len());
+        for p in &self.picks {
+            picked.push(pick(ctx, p)?);
+        }
+        let not_given = |geometry: &GeomRef| {
+            geometry.error(|what| format!("{what} has no {}", self.value.noun()))
+        };
+        if self.value.between() {
+            let second = self
+                .second
+                .first()
+                .ok_or("a distance or an angle needs a second pick")?;
+            let other = pick(ctx, second)?;
+            let first = &picked[0];
+            // In one frame: their bodies' own shapes when one rigid motion
+            // places both, else each placed in the feature's coordinates.
+            let failed = |e: crate::kernel::KernelError| {
+                format!("the picks could not be measured against each other ({e})")
+            };
+            let same_frame = first.placement == other.placement && first.placement.is_rigid();
+            let separation = if same_frame {
+                kernel.measure_between(&first.selection(), &other.selection())
+            } else {
+                let place = |p: &Picked<K::Shape>| {
+                    if p.placement.is_identity() {
+                        Ok(p.shape.clone())
+                    } else {
+                        kernel.transform_shape(&p.shape, &p.placement, None)
+                    }
+                };
+                let a = place(first).map_err(failed)?;
+                let b = place(&other).map_err(failed)?;
+                kernel.measure_between(
+                    &Selection {
+                        shape: &a,
+                        name: first.name.as_ref(),
+                    },
+                    &Selection {
+                        shape: &b,
+                        name: other.name.as_ref(),
+                    },
+                )
+            };
+            let separation = separation.map_err(failed)?;
+            let elements = first.element.zip(other.element);
+            return match self.value {
+                MeasuredValue::MinimumDistance => Ok(separation.distance),
+                MeasuredValue::Distance => Ok(elements
+                    .and_then(|(a, b)| plane_offset(a, b))
+                    .unwrap_or(separation.distance)),
+                _ => separation
+                    .angle
+                    .or_else(|| elements.and_then(|(a, b)| angle_between(a, b)))
+                    .ok_or_else(|| {
+                        "the picks have no angle between them: pick planes, flat faces, \
+                         straight edges or axes"
+                            .to_owned()
+                    }),
+            };
+        }
+        let mut total = 0.0;
+        for (p, found) in self.picks.iter().zip(&picked) {
+            let measured = measure_alone(kernel, found, &p.geometry)?;
+            let value = match self.value {
+                MeasuredValue::Length | MeasuredValue::TotalLength => {
+                    // A face's length is no edge's: its boundary's is not
+                    // what a total of edges adds.
+                    if !matches!(p.geometry, GeomRef::Edge { .. }) {
+                        return Err(not_given(&p.geometry));
+                    }
+                    measured.length
+                }
+                MeasuredValue::Area | MeasuredValue::TotalArea => measured.area,
+                MeasuredValue::Volume => measured.volume,
+                MeasuredValue::Diameter => measured.circle.map(|c| 2.0 * c.radius),
+                MeasuredValue::Radius => measured.circle.map(|c| c.radius),
+                MeasuredValue::Distance | MeasuredValue::MinimumDistance | MeasuredValue::Angle => {
+                    None
+                }
+            };
+            match value {
+                Some(value) if value.is_finite() => total += value,
+                _ => return Err(not_given(&p.geometry)),
+            }
+        }
+        Ok(total)
+    }
+}
+
+impl<K: Kernel> Evaluate<K> for MeasuredParameterDef {
+    fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        let value = self.measure(ctx)?;
+        Ok(FeatureOutput {
+            measured: vec![(self.parameter, value)],
+            ..FeatureOutput::default()
+        })
+    }
+}

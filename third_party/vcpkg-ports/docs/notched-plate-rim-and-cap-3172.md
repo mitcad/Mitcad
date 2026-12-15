@@ -707,6 +707,24 @@ rim's full round of 0.1 ending round the notch) or mitcad#4044 (the
 carried end's corner below 0.1); an item failing otherwise gets a ticket
 of its own.
 
+Since mitcad#4043, mitcad#4044, mitcad#4066 and mitcad#4171 are on dev,
+the rerun of the five items is part of the check itself (mitcad#4077): each
+item is a cli test of its own (the Tests list below), its commands those of
+the stress corpus' item, so a check that runs the cli tests runs them
+with the mitcad-cli it builds. Their first run, in bundle-dev-903's check:
+S0535, S5996 and S7772 one body each with the volume of the plate's
+dressup less the notch, S8631 one body. S7922 (the outline alone chamfered
+0.4 across, 0.2 down, the notch 2e-5 from the seam) is still refused: the
+chamfer's section function has no tangent on a face
+(BlendFunc_Corde::TangentOnS). The same chamfer at 1e-4 builds, and so does
+the rounding at 2e-5; geometry.port.3739's whole top loop chamfered at
+2e-5 is valid in OCCT alone, but the outline alone chamfered there is in
+no port test. Neither mitcad#4043 nor mitcad#4044 covers it (4044's
+carried end corner is for roundings), so it is mitcad#4923's, and its
+cli test is a known failure until then. The proof
+`python3 -I tools/occt-port-proof.py 3739` is still the orchestrator's
+run.
+
 ## Tests
 
 - geometry.port.3172 (geometry/tests/port/p3172-notched-plate-rim-and-cap.cpp,
@@ -739,6 +757,16 @@ of its own.
   0.2 down with the notch 2e-5 and 1e-4 from the closing point: one valid
   solid each, and in boxes about the notch above its floor the plate's
   dressup less the notch (at the 1e-4 place) to 1e-5.
+- cli.notched_plate_closing_point_rounded_2e5, _rounded_1e4,
+  _chamfered_1e4, _chamfered_2e5 and _hollow_rim_rounded
+  (tools/cli/ctests/notched-plate-closing-point-stress-items.cmake,
+  mitcad#4077): the five stress items S0535, S5996, S7772, S7922 and S8631
+  with MitCad's own commands, one test each. S0535, S5996 and S7772: one
+  body each, the same volume as the plate's dressup (its whole top loop)
+  less the notch at the 1e-4 place (relative 1e-7 for the roundings, 6e-8
+  for the chamfer, as cli.notched_plate_top_loop_dressups). S8631: one
+  body. S7922: a known failure (mitcad#4923), the chamfer's refusal
+  expected, so the test fails once it builds.
 
 ## 4044: the carried end's corner on the notch's wall
 

@@ -371,7 +371,9 @@ pub fn containment<P>(def: &FeatureDef<P>) -> Option<Setting> {
         | FeatureDef::ConstraintSet(_)
         | FeatureDef::PatternAtPoints(_)
         | FeatureDef::BoundLength(_)
-        | FeatureDef::EdgeFrame(_) => None,
+        | FeatureDef::EdgeFrame(_)
+        // A Measured Parameter measures, also in an assembly (mitcad#4708).
+        | FeatureDef::MeasuredParameter(_) => None,
         // An assembly's datums and its patterns of components (mitcad#3657),
         // the base feature of a design linked with its components.
         def if is_datum(def) || repeats_occurrences(def) => None,

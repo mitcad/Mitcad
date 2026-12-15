@@ -33,7 +33,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 # computer's preference says (mitcad#2988).
 export MITCAD_CLOUD_AVAILABLE=1
 
-MODIFY="Press Pull | Fillet | Chamfer | Router Edge | Shell | Draft"
+MODIFY="Press Pull | Fillet | Chamfer | Router Edge | Shell | Knurl | Draft"
 MODIFY="$MODIFY | - | Offset Face | Move Face | Replace Face | Fill Cavity | Split Face | Delete Face"
 MODIFY="$MODIFY | - | Combine | Split Body | Panelize | Scale | Convert Mesh"
 MODIFY="$MODIFY | Mesh > [Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface"
@@ -139,7 +139,7 @@ check_buttons() {
 check_layout() {
   local layout=$1
   echo "=== $layout"
-  check_buttons "$layout" SOLID/MODIFY "solid.press_pull, solid.fillet, solid.chamfer, solid.shell"
+  check_buttons "$layout" SOLID/MODIFY "solid.press_pull, solid.fillet, solid.chamfer, solid.shell, solid.knurl"
   check_buttons "$layout" SOLID/CONSTRUCT "construct.offset_plane, construct.plane_angle, construct.midplane"
   check_buttons "$layout" SOLID/INSPECT "inspect.measure, inspect.section"
   check_buttons "$layout" SOLID/INSERT "insert.library_component"

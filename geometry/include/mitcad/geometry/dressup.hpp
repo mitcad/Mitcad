@@ -123,7 +123,14 @@ struct FilletSet {
   std::string reference_face;
   bool flip = false;
   // Curvature continuous (G2) cross-sections, shaped by the tangency
-  // weight (0.1 to 2; 1 is the default shape).
+  // weight (0.1 to 2; 1 is the default shape). Without `curvature` a
+  // weight other than 1 on a constant or chord length set (mitcad#4862)
+  // makes its cross-section the conic through the rolling ball's contact
+  // points, tangent to both faces, whose middle weight is the weight times
+  // the circular arc's (fuller towards the edge's corner above 1), built
+  // as asymmetric and G2 sets are; an asymmetric set and a full round take
+  // no weight, and on a tangent set a weight of 0 or less is not given
+  // (the rolling ball).
   bool curvature = false;
   double weight = 1.0;
   // Curvature continuous: cross-sections of two quartic spans instead of

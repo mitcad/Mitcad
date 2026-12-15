@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# Sketch Dimension from a slot's middle and its rounded ends' tips
+# (mitcad#4587) on the reported design (its Sketch2, fully constrained): a
+# vertical slot between the end arc centres (-17, -18) and (-17, -24), 6
+# wide, its dashed centre line's middle at (-17, -21), its tips at
+# (-17, -15) and (-17, -27), in a rectangle from (-25, -32) to (25, 0).
+#   1. The centre line's middle and the rectangle's corner (-25, -32): a
+#      driven horizontal distance of 8.00.
+#   2. Midpoint from the right-click menu at the upper tip (beside Center,
+#      Tangent Near and Tangent Far), a click at the lower tip: a driven
+#      distance of 12.00, the slot's full span.
+#   3. The model has both with the midpoint ids.
+# Run by tools/ui-sketch-midpoint-dimensions-test.sh when the private test
+# files have the design.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch2 at '
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F7 \(Sketch2\)' 30
+key F6
+wait-idle
+
+# 1. The centre line's middle to the corner, driven.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$' 10
+sketch-click -17 -21
+wait-log '^Sketch Dimension prompt: pick another point or curve[.]' 10
+sketch-click -25 -32
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click -21 -8 right
+wait-log '^Context menu: ' 10
+popup 'Driven'
+wait-log '^Sketch Dimension preview: horizontal_distance [(]8[.]00[)]$' 10
+sketch-click -21 -8
+wait-log '^Added driven dimension k[0-9]+ horizontal_distance = 8[.]00$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F7"}' dimensions.type=horizontal_distance.a '^c19:mid$'
+
+# 2. Tip to tip: the slot's full span, driven.
+mark
+sketch-click -17 -15 right
+wait-log '^Context menu: Midpoint [|] Center [|] Tangent Near [|] Tangent Far [|] ' 10
+popup 'Midpoint'
+wait-log '^Sketch Dimension: c12 by its midpoint$' 10
+sketch-click -17 -27
+wait-log '^Sketch Dimension prompt: click where the value goes' 10
+sketch-click -5 -21 right
+wait-log '^Context menu: ' 10
+popup 'Driven'
+wait-log '^Sketch Dimension preview: distance [(]12[.]00[)]$' 10
+sketch-click -5 -21
+wait-log '^Added driven dimension k[0-9]+ distance = 12[.]00$' 20
+wait-idle
+
+# 3. The model's dimensions name the midpoints.
+expect-model-text '{"query": "sketch", "uid": "F7"}' dimensions.type=distance.a '^c12:mid$'
+expect-model-text '{"query": "sketch", "uid": "F7"}' dimensions.type=distance.b '^c10:mid$'
+screenshot '${MITCAD_TEST_WORK}/sketch-midpoint-dimensions-reported.png'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$' 10
+expect-never 'TestDriver: FAIL'

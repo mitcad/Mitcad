@@ -21,6 +21,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPoint>
+#include <QRect>
 #include <QAbstractButton>
 #include <QPalette>
 #include <QPushButton>
@@ -511,7 +512,8 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   // row: the settings take no taller a section for it, so that the Create
   // buttons below stay in sight in a 1024x768 window (mitcad#1705,
   // mitcad#2035). Off, the sketch's x and y lines are left out; the origin
-  // stays drawn. It holds for the rest of the session in every window.
+  // stays drawn. It holds in every window and is saved for the next start
+  // (mitcad#4630).
   m_axes = check(tr("Show axes"), QStringLiteral("paletteAxes"),
                  tr("Draw the sketch's X and Y axes; hidden axes still snap and show under the pointer"));
   {
@@ -854,6 +856,58 @@ QWidget* SketchPalette::takeFinish() {
   return m_finishButtons;
 }
 
+namespace {
+
+// Logs the room between Finish Sketch and Cancel Sketch as they are laid
+// out (mitcad#4622), for the UI tests: "Sketch footer palette gap 12"
+// (the box's prefix), again when it changes (another width, a scaled
+// font). Measured from the buttons' own geometries, whichever comes first
+// in the platform's order.
+class FinishGapLog : public QObject {
+public:
+  FinishGapLog(QDialogButtonBox* box, QToolButton* finish, QToolButton* cancel, QString prefix)
+      : QObject(box), m_finish(finish), m_cancel(cancel), m_prefix(std::move(prefix)) {
+    m_finish->installEventFilter(this);
+    m_cancel->installEventFilter(this);
+  }
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    switch (event->type()) {
+    case QEvent::Move:
+    case QEvent::Resize:
+    case QEvent::Show:
+      TestSync::singleShot(0, this, [this] { log(); });
+      break;
+    default:
+      break;
+    }
+    return QObject::eventFilter(watched, event);
+  }
+
+private:
+  void log() {
+    if (!m_finish->isVisible() || !m_cancel->isVisible()) {
+      return;
+    }
+    const QRect finish = m_finish->geometry();
+    const QRect cancel = m_cancel->geometry();
+    const int gap = finish.left() < cancel.left() ? cancel.left() - finish.right() - 1
+                                                 : finish.left() - cancel.right() - 1;
+    if (gap != m_logged) {
+      m_logged = gap;
+      qDebug().noquote() << QStringLiteral("Sketch footer %1 gap %2").arg(m_prefix).arg(gap);
+    }
+  }
+
+  QToolButton* m_finish;
+  QToolButton* m_cancel;
+  QString m_prefix;
+  int m_logged = -1;
+};
+
+} // namespace
+
 QDialogButtonBox* finishButtons(CommandRegistry& registry, const QString& prefix, QToolButton*& finish,
                                 QToolButton*& cancel) {
   finish = nullptr;
@@ -885,6 +939,15 @@ QDialogButtonBox* finishButtons(CommandRegistry& registry, const QString& prefix
     cancel = button(cancelAction, false);
     cancel->setObjectName(prefix + QStringLiteral("Cancel"));
     box->addButton(cancel, QDialogButtonBox::RejectRole);
+    // Kept apart (mitcad#4622, docs/ui-conventions.md "Spacing"): the
+    // footer's one row, its roles and the platform's order as before, with
+    // 12 px between the two instead of the row spacing, so that a click
+    // meant for Finish Sketch does not land on Cancel Sketch. The box's
+    // own layout keeps the spacing as it lays the buttons out again.
+    if (QLayout* row = box->layout()) {
+      row->setSpacing(uiRoomSize(kKeptApartGap));
+    }
+    new FinishGapLog(box, finish, cancel, prefix);
   }
   return box;
 }

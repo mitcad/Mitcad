@@ -207,9 +207,13 @@ pub fn summary(facts: &RunFacts, cap: Option<usize>) -> String {
 
 /// The UI runs `tools/check-all.sh` hands over (`--record-ui FILE`): a line
 /// per run in the order they ended, `name<TAB>exit status<TAB>seconds<TAB>
-/// other UI entries beside it at most`; 0 passed, 124 and 137 (timeout's)
-/// timed out, 77 skipped, others failed. Empty lines and lines starting
-/// with `#` are left out.
+/// other UI entries beside it at most[<TAB>host[<TAB>CPU seconds]]`; 0
+/// passed, 124 and 137 (timeout's) timed out, 77 skipped, others failed.
+/// The host (`local` or a node's address) is for the check history and not
+/// read here. The CPU time (user and system of the test's processes,
+/// mitcad#4803; empty or missing: not measured, 0) gives the cores the UI
+/// entry books (`queue::ui_cores`). Empty lines and lines starting with
+/// `#` are left out.
 pub fn parse_ui_runs(text: &str, when: u64) -> Result<Vec<(String, Run)>, String> {
     let mut runs = Vec::new();
     for line in text.lines() {
@@ -218,15 +222,29 @@ pub fn parse_ui_runs(text: &str, when: u64) -> Result<Vec<(String, Run)>, String
             continue;
         }
         let fields: Vec<&str> = line.split('\t').collect();
-        let [name, status, seconds, beside] = fields[..] else {
-            return Err(format!(
-                "not a UI run (name, status, seconds, beside): {line}"
-            ));
+        let (name, status, seconds, beside, cpu) = match fields[..] {
+            [name, status, seconds, beside] | [name, status, seconds, beside, _] => {
+                (name, status, seconds, beside, "")
+            }
+            [name, status, seconds, beside, _, cpu] => (name, status, seconds, beside, cpu),
+            _ => {
+                return Err(format!(
+                    "not a UI run (name, status, seconds, beside[, host[, cpu]]): {line}"
+                ));
+            }
         };
         let bad = || format!("not a UI run: {line}");
         let status: i32 = status.trim().parse().map_err(|_| bad())?;
         let wall: f64 = seconds.trim().parse().map_err(|_| bad())?;
         let beside: u32 = beside.trim().parse().map_err(|_| bad())?;
+        let cpu: f64 = match cpu.trim() {
+            "" => 0.0,
+            text => text
+                .parse::<f64>()
+                .ok()
+                .filter(|c| c.is_finite() && *c >= 0.0)
+                .ok_or_else(bad)?,
+        };
         let result = match status {
             0 => ResultKind::Passed,
             77 => ResultKind::Skipped,
@@ -237,7 +255,7 @@ pub fn parse_ui_runs(text: &str, when: u64) -> Result<Vec<(String, Run)>, String
             when,
             result,
             wall,
-            cpu: 0.0,
+            cpu,
             peak: 0,
             load: 0.0,
             limit: None,
@@ -563,8 +581,8 @@ mod tests {
                     ui-pick\t1\t40.5\t11\n\
                     \n\
                     ui-render\t124\t300\t9\r\n\
-                    ui-pick\t0\t38\t0\n\
-                    ui-skip\t77\t1\t2\n";
+                    ui-pick\t0\t38\t0\tlocal\n\
+                    ui-skip\t77\t1\t2\t10.77.0.106\n";
         let runs = parse_ui_runs(text, 7).unwrap();
         let kinds: Vec<(&str, ResultKind, Option<u32>)> = runs
             .iter()
@@ -583,5 +601,12 @@ mod tests {
         assert_eq!(run_facts(&runs).contended, 1);
         assert!(parse_ui_runs("ui-pick\t0\t1\n", 0).is_err());
         assert!(parse_ui_runs("ui-pick\tok\t1\t0\n", 0).is_err());
+        assert!(parse_ui_runs("ui-pick\t0\t1\t0\tlocal\tmore\n", 0).is_err());
+        // The CPU time of the run (mitcad#4803); empty: not measured.
+        let cpu =
+            parse_ui_runs("ui-a\t0\t40\t2\tlocal\t81.5\nui-b\t0\t9\t0\tlocal\t\n", 0).unwrap();
+        assert_eq!((cpu[0].1.cpu, cpu[1].1.cpu), (81.5, 0.0));
+        assert_eq!(runs[0].1.cpu, 0.0);
+        assert!(parse_ui_runs("ui-pick\t0\t1\t0\tlocal\t-1\n", 0).is_err());
     }
 }

@@ -1000,6 +1000,10 @@ impl<K: Kernel> Document<K> {
                     MoveSpec::PointToPosition { .. },
                     Some(MotionBasis::PointToPosition { point }),
                 ) => vec![GeomRef::FixedPoint(point)],
+                // A free move's picked pivot point (mitcad#4926).
+                (MoveSpec::FreeValues { .. }, Some(MotionBasis::FreePivot { pivot })) => {
+                    vec![GeomRef::FixedPoint(pivot)]
+                }
                 _ => Vec::new(),
             };
             let picked: Vec<GeomRef> = original

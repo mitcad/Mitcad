@@ -39,8 +39,10 @@
 //!   list's Description and Part number (set `Identity`).
 
 use std::collections::BTreeMap;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
+use std::time::Instant;
 
 use serde_json::{Value, json};
 
@@ -341,12 +343,14 @@ pub(crate) fn board_design<K: Kernel>(
     options: &BoardLink,
     reach: ModelReach<'_>,
 ) -> Result<BoardDesign, String> {
+    let mut steps = BoardSteps::new();
     // The texts' variables the board's project file gives (mitcad#3141).
     let (project, project_unread) = match project_variables(file) {
         Ok(vars) => (vars, false),
         Err(()) => (Vec::new(), true),
     };
     let board = mitcad_pcb::parse_board_with(text, &project)?;
+    steps.ended("file_read");
     let dir = file.parent().unwrap_or(Path::new("."));
     let (areas, open) = mitcad_pcb::outline_areas(&board);
     if areas.is_empty() {
@@ -426,6 +430,7 @@ pub(crate) fn board_design<K: Kernel>(
             root,
         )?;
     }
+    steps.ended("outline_and_holes");
     // Copper and silkscreen, on the board's faces, with the holes in them
     // and their texts (mitcad#2847). Each layer is built on its own: one
     // that cannot be built is left out with a line saying which and why,
@@ -452,6 +457,7 @@ pub(crate) fn board_design<K: Kernel>(
                 b.messages.push(layer.left_out(&why));
                 layers_left_out.push(layer.key());
             }
+            steps.ended(layer.key());
         }
     }
     if options.silkscreen {
@@ -476,6 +482,7 @@ pub(crate) fn board_design<K: Kernel>(
                 b.messages.push(layer.left_out(&why));
                 layers_left_out.push(layer.key());
             }
+            steps.ended(layer.key());
         }
         // The artwork drawn on each side's solder mask (logos, texts), which
         // are openings in the mask: on the copper, under the silkscreen's
@@ -496,6 +503,7 @@ pub(crate) fn board_design<K: Kernel>(
                 b.messages.push(layer.left_out(&why));
                 layers_left_out.push(layer.key());
             }
+            steps.ended(layer.key());
         }
     }
     if options.copper || options.silkscreen {
@@ -671,6 +679,7 @@ pub(crate) fn board_design<K: Kernel>(
             )),
         }
     }
+    steps.ended("components_and_models");
     Ok(BoardDesign {
         state: b.state,
         holes: holes.len(),
@@ -679,6 +688,51 @@ pub(crate) fn board_design<K: Kernel>(
         messages: b.messages,
         layers_left_out,
     })
+}
+
+/// One whole line on standard error, written at once, as the features'
+/// timing lines (`recompute.rs`, mitcad#2673): a line another thread
+/// writes at the same time stays whole. (A log: the translations' message
+/// scan passes its text by.)
+macro_rules! stderr_line {
+    ($($arg:tt)*) => {{
+        let mut text = format!($($arg)*);
+        text.push('\n');
+        let _ = std::io::stderr().lock().write_all(text.as_bytes());
+    }};
+}
+
+/// The steps of a board's insert and reading, timed with
+/// `MITCAD_LOG_TIMING` (not `0`, as the features' evaluation times,
+/// mitcad#4915): a line on standard error as each step ends (`Timing board
+/// copper_top: 1234.56 ms`; the steps `file_read`, `outline_and_holes`,
+/// each layer's key, `components_and_models`, and in Insert Board
+/// `design_built` and `placed`), so that a slow board's log says which
+/// step took its time. Nothing is timed without it. (The steps' names are
+/// keys, not words: no message to translate.)
+pub(crate) struct BoardSteps {
+    on: bool,
+    last: Instant,
+}
+
+impl BoardSteps {
+    pub(crate) fn new() -> Self {
+        Self {
+            on: std::env::var_os("MITCAD_LOG_TIMING").is_some_and(|v| v != "0" && !v.is_empty()),
+            last: Instant::now(),
+        }
+    }
+
+    /// The step `what` ended now: its line.
+    pub(crate) fn ended(&mut self, what: &str) {
+        if !self.on {
+            return;
+        }
+        let now = Instant::now();
+        let ms = now.duration_since(self.last).as_secs_f64() * 1000.0;
+        self.last = now;
+        stderr_line!("Timing board {what}: {ms:.2} ms");
+    }
 }
 
 /// A footprint's name: its reference, else its footprint's name.

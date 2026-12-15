@@ -1,0 +1,322 @@
+# SPDX-License-Identifier: MIT
+# Project's face outline and Geometry Type settings (mitcad#4700, GitHub
+# mitcad/Mitcad#1617 and #1618), on sketch-project-settings.json (a
+# 60 x 40 x 20 block; Sketch2 beside it with a line, a circle, an arc and
+# an ellipse to project; Sketch3 on XY to project them into), the settings
+# as a fresh installation has them (the wrapper sets
+# MITCAD_SKETCH_PROJECT_FACE=1, the preference's own default):
+#   1. Project in Sketch3: Project the Face's Edges into a Sketch on a Face
+#      checked, with its settings button, Geometry Type Normal; nothing in
+#      the panel clipped.
+#   2. The line picked as normal geometry; Construction chosen in the panel
+#      (saved, the sketch's Construction (X) mode left off); the circle
+#      picked as construction geometry, the line kept normal.
+#   3. Esc keeps both picks; Undo and Redo take the circle's pick back and
+#      make it again, its type kept.
+#   4. Project again starts with the saved Construction; Normal chosen
+#      (saved). Construction (X) on before Project: it starts with
+#      Construction and the arc is construction geometry. X while it runs
+#      turns its type to Normal for this run (the ellipse normal geometry)
+#      and the mode off; X again turns both back, not saved. X off again
+#      after Project.
+#   5. The panel's box cleared: saved, Preferences › Sketch shows it
+#      cleared, Geometry Type still usable; checked again in Preferences:
+#      the panel shows it checked.
+#   6. Create Sketch on the block's top face with Normal: a linked normal
+#      outline; Construction chosen in that sketch's Project; one undo
+#      takes the sketch back with its outline. Create Sketch at Face
+#      Center: a linked construction outline that bounds no profile of its
+#      own (the face's one profile stays); the panel's box cleared there;
+#      one undo. Create Sketch: no outline.
+# The settings stay as step 6 leaves them (the box cleared, Construction):
+# sketch-project-settings-restart.mitcad-ui reads them after a restart.
+# Run by tools/ui-sketch-project-settings-test.sh in the Floating and the
+# Docked layout.
+expect-ever 'View area'
+wait-idle
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F4 ' 20
+key F6
+wait-idle
+
+# 1. Project with the settings as saved.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-log '^Project starts with Geometry Type Normal \(saved\)$' 10
+wait-log '^Panel Project project_face settings button: project_face_on_create$' 10
+wait-log '^Panel Project inputs: none clipped$' 10
+wait-idle
+expect-widget-property box_project_face checked true
+expect-choice-text geometry_type '^Normal$'
+screenshot '${MITCAD_TEST_WORK}/project-settings-panel.png'
+
+# 2. A normal pick, Construction chosen, a construction pick.
+mark
+sketch-click 100 0
+wait-log '^Project Geometry: .* applied$' 30
+expect-log '^Projected 1 item\(s\): '
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F4"}' 'entities.type=line.construction' '^(false|null)$'
+mark
+qt-choice input_geometry_type 'Construction'
+wait-log '^Project: Geometry Type = Construction$' 10
+wait-log '^Project Geometry Type Construction saved$' 10
+expect-setting sketch/projectGeometryType construction
+expect-no-log '^Construction mode on$'
+wait-idle
+mark
+sketch-click 105 15
+wait-log '^Project Geometry: .* applied$' 30
+expect-log '^Projected 1 item\(s\) as construction geometry: '
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F4"}' 'entities.type=circle.construction' '^true$'
+expect-model-text '{"query":"sketch","uid":"F4"}' 'entities.type=line.construction' '^(false|null)$'
+
+# 3. Esc keeps both; Undo and Redo one pick each.
+mark
+focus-main
+key Escape
+wait-log '^Closed Project after 2$' 10
+wait-idle
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F4"}' 'entities.type=circle.type' '^null$'
+expect-model-text '{"query":"sketch","uid":"F4"}' 'entities.type=line.type' '^line$'
+command edit.redo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F4"}' 'entities.type=circle.construction' '^true$'
+expect-model-text '{"query":"sketch","uid":"F4"}' 'entities.type=line.construction' '^(false|null)$'
+focus-widget modelView
+key Escape
+wait-idle
+
+# 4. The saved type; Construction (X) before and while Project runs.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-log '^Project starts with Geometry Type Construction \(saved\)$' 10
+wait-idle
+expect-choice-text geometry_type '^Construction$'
+mark
+qt-choice input_geometry_type 'Normal'
+wait-log '^Project Geometry Type Normal saved$' 10
+expect-setting sketch/projectGeometryType normal
+mark
+focus-main
+key Escape
+wait-log '^Command Project cancelled' 10
+wait-idle
+mark
+focus-main
+key x
+wait-log '^Construction mode on$' 10
+wait-idle
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-log '^Project starts with Geometry Type Construction \(Construction \(X\) on\)$' 10
+wait-idle
+expect-choice-text geometry_type '^Construction$'
+mark
+sketch-click 100 35
+wait-log '^Project Geometry: .* applied$' 30
+expect-log '^Projected 1 item\(s\) as construction geometry: '
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F4"}' 'entities.type=arc.construction' '^true$'
+mark
+focus-main
+key x
+wait-log '^Construction mode off$' 10
+wait-log '^Project: Geometry Type = Normal$' 10
+wait-log '^Project Geometry Type Normal by Construction \(X\), this run only$' 10
+wait-idle
+expect-choice-text geometry_type '^Normal$'
+expect-setting sketch/projectGeometryType normal
+mark
+sketch-click 100 48
+wait-log '^Project Geometry: .* applied$' 30
+expect-log '^Projected 1 item\(s\): '
+wait-idle
+expect-model-text '{"query":"sketch","uid":"F4"}' 'entities.type=ellipse.construction' '^(false|null)$'
+expect-model-text '{"query":"sketch","uid":"F4"}' 'entities.type=arc.construction' '^true$'
+mark
+focus-main
+key x
+wait-log '^Construction mode on$' 10
+wait-log '^Project Geometry Type Construction by Construction \(X\), this run only$' 10
+wait-idle
+expect-choice-text geometry_type '^Construction$'
+expect-setting sketch/projectGeometryType normal
+mark
+focus-main
+key Escape
+wait-log '^Closed Project after 2$' 10
+wait-idle
+mark
+focus-main
+key x
+wait-log '^Construction mode off$' 10
+expect-no-log '^Project Geometry Type '
+wait-idle
+
+# 5. The box in the panel and in Preferences, in step.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-log '^Project starts with Geometry Type Normal \(saved\)$' 10
+wait-idle
+mark
+click-logged '^Panel Project input project_face at '
+wait-log '^Project: Project the Face.s Edges into a Sketch on a Face = off$' 10
+wait-log '^Project: project the face.s edges into a sketch on a face off \(saved\)$' 10
+expect-setting sketch/projectFaceOnCreate false
+wait-idle
+expect-widget-property box_project_face checked false
+expect-widget-property input_geometry_type enabled true
+mark
+focus-main
+key Escape
+wait-log '^Command Project cancelled' 10
+wait-idle
+mark
+command tools.preferences.sketch
+focus-dialog '^Preferences$'
+expect-widget-property projectFaceOnCreate checked false
+button '^Project the face.s edges into a sketch on a face$' projectFaceOnCreate
+expect-widget-property projectFaceOnCreate checked true
+button '^OK$'
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-log '^Preferences: project the face.s edges into a sketch on a face on$'
+expect-setting sketch/projectFaceOnCreate true
+wait-idle
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+expect-widget-property box_project_face checked true
+mark
+focus-main
+key Escape
+wait-log '^Command Project cancelled' 10
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 6. New sketches on the block's top face.
+command view.fit
+wait-idle
+capture-undo-depth start
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane'
+wait-log '^Pick face F2[.]b0/F2:end[(]'
+mark
+click-logged '^Pick face F2[.]b0/F2:end[(]'
+wait-log '^Sketch started on '
+wait-log '^Sketch Sketch4 starts with the face.s outline: c[0-9]+, c[0-9]+, c[0-9]+, c[0-9]+.*p[0-9]+$' 20
+wait-log '^Sketch Sketch4: 1 linked projection\(s\)'
+expect-no-log 'as construction geometry'
+wait-idle
+expect-undo-depth ${start} 1
+capture-model-text outlined '{"query":"timeline"}' 'features.name=Sketch4.uid'
+expect-model-text '{"query":"sketch","uid":"${outlined}"}' 'entities.type=line.construction' '^(false|null)$'
+expect-model-text '{"query":"sketch","uid":"${outlined}"}' 'projections.0.automatic' '^true$'
+# The new sketch's own regions (the view also shows the older sketches'):
+# the face's outline bounds one.
+expect-model-text '{"query":"profiles","sketch":"${outlined}"}' '0.sketch' '^${outlined}$'
+expect-model-text '{"query":"profiles","sketch":"${outlined}"}' '1' '^null$'
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+mark
+qt-choice input_geometry_type 'Construction'
+wait-log '^Project Geometry Type Construction saved$' 10
+mark
+focus-main
+key Escape
+wait-log '^Command Project cancelled' 10
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Undo: Add Sketch4$'
+wait-idle
+expect-undo-depth ${start} 0
+
+mark
+idle-pick-places
+wait-log '^Pick face F2[.]b0/F2:end[(]' 20
+click-pick 'face F2[.]b0/F2:end[(]'
+wait-log '^Selected: 1 face ' 10
+mark
+click-pick 'face F2[.]b0/F2:end[(]' right
+wait-log '^Context menu: .*Create Sketch at Face Center' 10
+popup 'Create Sketch at Face Center'
+wait-log '^Create Sketch origin face_center$' 20
+wait-log '^Sketch started on ' 20
+wait-log '^Sketch Sketch4 starts with the face.s outline: c[0-9]+, c[0-9]+, c[0-9]+, c[0-9]+.* as construction geometry$' 20
+wait-log '^Sketch Sketch4: 1 linked projection\(s\)'
+wait-idle
+expect-undo-depth ${start} 1
+capture-model-text guided '{"query":"timeline"}' 'features.name=Sketch4.uid'
+expect-model-text '{"query":"sketch","uid":"${guided}"}' 'entities.type=line.construction' '^true$'
+expect-model-text '{"query":"sketch","uid":"${guided}"}' 'entities.type=point.construction' '^(false|null)$'
+expect-model-text '{"query":"sketch","uid":"${guided}"}' 'projections.0.automatic' '^true$'
+# The construction outline bounds no region of its own: the face's edges
+# bound the same one region as with the normal outline.
+expect-model-text '{"query":"profiles","sketch":"${guided}"}' '0.sketch' '^${guided}$'
+expect-model-text '{"query":"profiles","sketch":"${guided}"}' '1' '^null$'
+screenshot '${MITCAD_TEST_WORK}/project-settings-construction-outline.png'
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-log '^Project starts with Geometry Type Construction \(saved\)$' 10
+wait-idle
+mark
+click-logged '^Panel Project input project_face at '
+wait-log '^Project: project the face.s edges into a sketch on a face off \(saved\)$' 10
+mark
+focus-main
+key Escape
+wait-log '^Command Project cancelled' 10
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Undo: Add Sketch4$'
+wait-idle
+expect-undo-depth ${start} 0
+
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane'
+wait-log '^Pick face F2[.]b0/F2:end[(]'
+mark
+click-logged '^Pick face F2[.]b0/F2:end[(]'
+wait-log '^Sketch started on '
+wait-log '^Sketch Sketch4: 0 linked projection\(s\)'
+expect-no-log 'starts with the face.s outline'
+wait-idle
+expect-undo-depth ${start} 1
+capture-model-text plain '{"query":"timeline"}' 'features.name=Sketch4.uid'
+expect-model-text '{"query":"sketch","uid":"${plain}"}' 'projections' '^(\[\]|null)$'
+expect-model-text '{"query":"profiles","sketch":"${plain}"}' '1' '^null$'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-setting sketch/projectFaceOnCreate false
+expect-setting sketch/projectGeometryType construction
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

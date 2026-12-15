@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/sketch/SketchItemList.cpp app/sketch/SketchItemList.hpp
 # check-all sources: app/sketch/SketchController.cpp app/sketch/SketchController.hpp app/sketch/SketchReveal.cpp
-# check-all sources: app/sketch/SketchModel.cpp app/sketch/DrawTools.cpp app/MainWindow.cpp
+# check-all sources: app/sketch/SketchModel.cpp app/sketch/DrawTools.cpp app/MainWindow.cpp app/MainWindowSketchCancel.cpp
 # check-all sources: app/commands/EqualSpacingCommands.cpp
 # check-all sources: app/framework/TestDriver.cpp tools/cli
 # check-all sources: core/sketch/src/order.rs core/sketch/src/steps.rs core/model-api/src/sketch.rs
@@ -27,7 +27,9 @@
 # an Equal Spacing step opens Edit Equal Spacing on a double-click and
 # offers it on a right-click (mitcad#2099);
 # Finish Sketch brings the
-# timeline back. The steps are tools/ui-scripts/sketch-item-list.mitcad-ui,
+# timeline back; Sketch2 edited again keeps a cell per tool of its edit,
+# and a line's cell comes back with Redo after Cancel Sketch (mitcad#4790).
+# The steps are tools/ui-scripts/sketch-item-list.mitcad-ui,
 # run in the Docked layout and in the Floating one, where the hover list
 # is over the message band's card and its low rows take the pointer
 # (mitcad#1763). In both the list's icons are in the middle of the bar it
@@ -119,6 +121,7 @@ for chrome in docked floating; do
   ui_expect_log 'menu: Edit Equal Spacing' "$chrome: an Equal Spacing step's menu"
   ui_expect_log 'double-clicked: nothing' "$chrome: the original's step opens nothing"
   ui_expect_log 'Timeline back in its place' "$chrome: the timeline back after the sketch"
+  ui_expect_log 'Redo: Edit Sketch2' "$chrome: Cancel Sketch's edit back with Redo, its steps kept (mitcad#4790)"
   ui_expect_log 'TestDriver: done' "$chrome: the steps listed, hovered, selected, deleted and edited"
   check_bar $chrome "${limit[$chrome]}"
   check_view $chrome

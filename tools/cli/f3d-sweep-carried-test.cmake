@@ -81,8 +81,12 @@ endif()
 
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
+# Without the surface comparison of the final bodies (--no-compare,
+# mitcad#4857): the test checks the items named above, which are verified
+# against the file's history states as they are replayed; the deviations of
+# the final bodies, up to a minute of sampling, are not looked at here.
 execute_process(
-  COMMAND "${CLI}" import-f3d "${design}" --save "${WORK}/design.mitcad" --report "${WORK}/report.json"
+  COMMAND "${CLI}" import-f3d "${design}" --no-compare --save "${WORK}/design.mitcad" --report "${WORK}/report.json"
   RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
 if(NOT rc EQUAL 0)
   message(FATAL_ERROR "f3d sweep carried: the import of ${design_id} failed (${rc}):\n${out}\n${err}")

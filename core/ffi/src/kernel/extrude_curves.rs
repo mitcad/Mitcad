@@ -67,7 +67,7 @@ pub fn extrude_curves(
         &curves,
         &counts,
         &keys,
-        bodies.list(),
+        &bodies.list(),
     )
     .map_err(failed)
 }

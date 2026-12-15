@@ -57,6 +57,9 @@
 #include "framework/MessageLog.hpp"
 #include "framework/ModelWorker.hpp"
 #include "framework/NoticePlaces.hpp"
+#include "framework/SelectionCardFields.hpp"
+#include "framework/SelectionCardReads.hpp"
+#include "framework/SelectionTotals.hpp"
 #include "framework/SurroundingReveals.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad_bridge/lib.h"
@@ -111,6 +114,7 @@ bool checkLayoutCoverage(const CommandRegistry& registry);
 
 class AutosaveManager;
 class AutoselectPanel;
+class BusyMark; // framework/BusyMark.hpp: the selection card's (mitcad#4944)
 class LibraryTextures; // mitcad#4092
 class BrowserController;
 class FilamentChangeDialog;
@@ -225,6 +229,7 @@ class DrawingsPanel;
 struct SelectionSubject;
 } // namespace drawings
 class VersionWatermark;
+class HeldKeyWatch; // mitcad#4711
 
 // The model is driven with JSON commands and queries (see
 // core/model-api/src/commands.md); geometry comes as Shape handles.
@@ -566,8 +571,15 @@ public:
   void updateLibrariesAtStart();
 
   // A job computes the model on the worker thread (P7); the document is
-  // the worker's until it is done. (CommandHost and DocumentHost.)
-  bool modelBusy() const override { return m_documentSession->busy(); }
+  // the worker's until it is done. (CommandHost and DocumentHost.) The
+  // selection card's reads (mitcad#4944) are not counted: they give way to
+  // any use of the document (DocumentSession::readsGiveWay), so a command,
+  // a menu or a key right after a pick is not refused. Code that touches
+  // the document itself checks DocumentSession::busy and gives way.
+  bool modelBusy() const override { return m_documentSession->holdsModel(); }
+  // No job holds the document now: the selection card's reads, which
+  // modelBusy does not count, have given way.
+  bool documentFreeNow() const;
   void whenIdle(QObject* context, std::function<void()> call) override;
   bool lastCancelled() const override { return m_lastCancelled; }
   bool asynchronousPreviews() const override { return true; }
@@ -586,6 +598,8 @@ public:
 
   // CommandHost
   QJsonValue query(const QJsonObject& query) const override;
+  // Measure over a command set aside (MainWindowOverCommand.cpp).
+  bool commandSetAside() const override { return !m_overSession.isNull(); }
   // As query(), but a query the model refuses (a body, sketch or feature
   // that is no longer there, a stale uid) answers {"error": {"message"}}
   // with the model's words instead of throwing rust::Error (mitcad#4144):
@@ -628,6 +642,7 @@ public:
   double pixelSize(const gp_Pnt& point) const override; // mitcad#417
   Qt::KeyboardModifiers pointerModifiers() const override; // mitcad#1713
   std::optional<gp_Dir> towardViewer(const gp_Pnt& point) const override; // mitcad#525
+  std::optional<double> editClickDistance(const gp_Pnt& point) const override; // mitcad#4637
   QStringList bodyUids() const override;
   std::vector<BodyDisplay> modelBodies() const override;
   void showSection(const QJsonValue& plane) override;
@@ -749,6 +764,9 @@ public:
   // Convert to 2D Sketch from the Browser (mitcad#1550): the 3D sketch
   // opened, then turned back into 2D.
   void convertSketchTo2d(const QString& sketch) override;
+  // A sketch command from the Browser's and the Timeline's menus
+  // (mitcad#4799): the sketch opened, then the command started in it.
+  void startSketchCommand(const QString& sketch, const QString& id) override;
   void editAnalysis(const QString& name) override;
   void animateJoint(const QString& uid, const QString& occurrence) override;
   void animatePanelMotion(const PanelMotion& motion) override; // mitcad#1790
@@ -1123,6 +1141,10 @@ private:
   // A Model action marked inSketch (Edit Parameters, mitcad#2951) while a
   // 2D sketch is open: it runs with the sketch left open.
   bool runsInOpenSketch(const CommandDef& def) const;
+  // A Model feature marked finishesSketch (Intersection Curve, mitcad#4713)
+  // while a 2D sketch is open: available there, its start finishes the
+  // sketch first.
+  bool finishesOpenSketch(const CommandDef& def) const;
   void updateActions();
   void trigger(const QString& id) override;
   // The sketch tool on (SketchController::toolChanged) shows checked on the
@@ -1145,9 +1167,23 @@ private:
   void cancel();
   // Enter repeats the last command (mitcad#1620): whether it is available
   // now (its action enabled), and the OK action's (Enter's) state for the
-  // mode, the last command and the focus.
+  // mode, the last command and the focus. Only in the 3D view: not in a
+  // sketch, nor in an open drawing (mitcad#4632).
   bool repeatableCommand() const;
   void updateConfirmEnabled();
+  // The command Repeat starts now (mitcad#4632): the last command of the
+  // environment shown, while it is available. In an open drawing its last
+  // drawing tool, while no drawing tool is on; in a sketch the sketch's
+  // (repeatableSketchCommand), while no 2D tool runs and no value editor
+  // is open; in the 3D view the model's, with no panel open. Null when
+  // there is none.
+  const CommandDef* repeatTarget() const;
+  // Repeat's action follows a tool started or ended in a sketch or a
+  // drawing, which updateActions does not hear of.
+  void updateRepeatEnabled();
+  // A start that trigger takes: the last command of its environment
+  // (repeatEnvironmentOf), the 3D view's or the open drawing's.
+  void rememberRepeatStart(const CommandDef& def);
   // Middle click accepts (mitcad#4136, OcctViewer::setMiddleClickAccepts):
   // whether a still middle click in the view is OK now (a command panel
   // open, a 2D sketch tool or value editor, a 3D sketch tool), and that OK:
@@ -1159,7 +1195,7 @@ private:
   // key that did it (`Repeat Extrude (Enter)`; none from the command
   // search or MCP), with `repeat <id>` among the error report's recent
   // actions (mitcad#1620, the command Repeat's key mitcad#2052).
-  void repeatLastCommand(const QString& key);
+  void repeatLastCommand(const QString& id, const QString& key);
   // Repeat (Enter, the view's context menu): starts command `id` again, its
   // panel from the settings of its last OK, the selections empty
   // (mitcad#1686).
@@ -1423,6 +1459,47 @@ private:
   // sketch in words and what it measures, from the sketch query (asked once
   // per sketch and selection, m_idleMeasurements).
   QString sketchItemBlock(const SelectionItem& item);
+  // The selection card's values (mitcad#4624), each asked once per
+  // selection and change of the design (m_idleMeasurements, as the
+  // card's measurements): the `sketch` query's answer for sketch `uid`
+  // (empty for another feature or when it could not be asked); what a
+  // profile or sketch curve measures (sketchItemCard's `measured`); a
+  // face's, edge's or body's `measure` answer at its occurrence and in
+  // the shown explode (none when it could not be measured); and the bodies
+  // that a body or component pick places, from the `properties` query: a
+  // body at the placement it was picked through, a component's bodies in
+  // the occurrence it was picked through, each with the material in effect
+  // there (none when they could not be read).
+  // Read off the UI thread (mitcad#4944, m_cardReads): a value not read yet
+  // is asked once the card is built and given as none for now, with
+  // `pending` (when given) set true; the card is built again when it comes.
+  QJsonObject idleSketchAnswer(const QString& uid, bool* pending = nullptr);
+  QJsonObject sketchItemMeasured(const SelectionItem& item, bool* pending = nullptr);
+  std::optional<QJsonObject> idleMeasureAnswer(const SelectionItem& item, bool* pending = nullptr);
+  std::optional<QVector<QPair<QString, PlacedBodyValues>>> idlePlacedBodies(const SelectionItem& item,
+                                                                            bool* pending = nullptr);
+  // The answer text of the card's read `request` kept under `key` (empty:
+  // the model refused it), or none while it is still to come: then the read
+  // is wanted and its batch started once the card is built
+  // (startCardReads, on the model's worker).
+  std::optional<QString> cardRead(const QString& key, const QJsonObject& request);
+  void scheduleCardReads();
+  void startCardReads();
+  // A new selection or a changed design: the card's answers go, a batch
+  // still reading for the old one is asked to stop.
+  void clearCardReads();
+  // A measurement block's lines still to come (mitcad#4944): `count` lines'
+  // room, the first saying Measuring… once the busy mark shows.
+  // `say` false: the room alone (the block says Measuring… already).
+  QString pendingCardLines(int count, bool say = true) const;
+  // A mass in kg as the design shows masses (the properties answers' units
+  // and decimals, kept from the last one read).
+  QString idleMassText(double kilograms) const;
+  // The selection card's totals of every eligible pick (mitcad#4624,
+  // SelectionTotals): rich-text lines, none with totals hidden or fewer
+  // than two compatible picks.
+  // `pending` set true while a value is still to come (one line's room).
+  QStringList idleTotalLines(bool* pending = nullptr);
   // The selection card's Create row (mitcad#619, MainWindowSelectionCreate.cpp):
   // the CREATE commands that fit the selection, Extrude first; none on the
   // Make tab, where the Make section takes its place (mitcad#1178).
@@ -1630,6 +1707,28 @@ private:
   // The undo label of `uid`'s creation when it is the last undo step, else
   // empty (m_sketchCreation).
   QString sketchCreationStep(const QString& uid) const;
+  // The Redo button of Cancel Sketch's message (mitcad#4622,
+  // MainWindowSketchCancel.cpp): offered while the canceled edit, the step
+  // `label` names, is the design's next Redo, told by the revision Redo
+  // brings back (the `document` query's `redo_revision`), not by its label
+  // alone. The design (m_mcpDocumentId) and that revision are checked again
+  // when it is pressed; once they no longer match (another edit, an undo
+  // further back, Redo from elsewhere, another design) the message and its
+  // button go (followCanceledSketchRedo, from refreshScene).
+  struct CanceledSketchRedo {
+    QString design;      // m_mcpDocumentId when the sketch was canceled
+    qint64 revision = -1; // the revision Redo brings back; -1: none offered
+    QString label;       // the step's label (Edit Sketch1, Add Sketch2)
+    QString text;        // the message with the button
+    QString tooltip;     // its button's, which tells the Docked status bar's button is this one
+  };
+  CanceledSketchRedo m_canceledSketchRedo;
+  // Shows `message` with Redo when the step `label` is the next Redo; false
+  // (nothing shown) otherwise.
+  bool offerCanceledSketchRedo(const QString& message, const QString& label);
+  bool canceledSketchRedoAvailable(const CanceledSketchRedo& offered) const;
+  void redoCanceledSketch();
+  void followCanceledSketchRedo();
   void leaveSketchMode();
   // Esc in a sketch with nothing else to cancel, while the preference
   // "Esc leaves an unchanged sketch" is on (mitcad#1623): a sketch
@@ -1672,8 +1771,10 @@ private:
   QString editingSketchName() const;
   bool editingSketchEmpty() const;
   // A sketch's points and curves for the view, of either kind (the
-  // `sketch` or `sketch3d` query).
-  std::vector<SketchEntityDisplay> sketchDisplay(const QString& uid) const;
+  // `sketch` or `sketch3d` query). A 2D sketch's with a `cache` keep the
+  // shapes of the entities that did not change since it was filled
+  // (mitcad#4813).
+  std::vector<SketchEntityDisplay> sketchDisplay(const QString& uid, SketchShapeCache* cache = nullptr) const;
   // Why a command is not available while a 3D sketch is edited; empty when
   // it is (Finish Sketch, the view's and the window's commands).
   QString sketch3dRefusal(const CommandDef& def) const;
@@ -1688,6 +1789,10 @@ private:
   // Dimension on an edited 3D sketch's selection (mitcad#1526); false for
   // another command or outside a 3D sketch.
   bool runSketch3dEdit(const QString& id);
+  // The 3D panel the SKETCH tab's Mirror, Rectangular Pattern or Circular
+  // Pattern opens in an edited 3D sketch (mitcad#4707); none for another
+  // command or outside a 3D sketch.
+  const CommandDef* sketch3dPatternCommand(const QString& id) const;
   // The SKETCH tab's Copy, Cut and Paste in an edited 3D sketch
   // (mitcad#1661, Sketch3dController's); false for another command.
   bool runSketch3dClipboard(const QString& id);
@@ -1748,6 +1853,15 @@ private:
   void flexSessionPreviewShown();
   QString m_editClickUid;     // the feature the last click's item was made by
   quint64 m_editClickNumber = 0;
+  // editFeature(uid) opened by the double-click (featureDoubleClicked): the
+  // click's place and the view as it was then are kept for the session it
+  // starts (editClickDistance, mitcad#4637: Fillet's and Chamfer's handles
+  // on the set's edge nearest the click), and for no other session.
+  void editFeatureAtClick(const QString& uid);
+  struct EditClick;
+  std::shared_ptr<const EditClick> m_editClick;
+  QPointer<CommandSession> m_editClickSession;
+  bool m_editClickStarting = false; // while editFeature starts the session
   flex::FlexEditController* m_flexEdit = nullptr;
 
   // Let It Hang (mitcad#1713, MainWindowGravity.cpp,
@@ -2992,6 +3106,11 @@ private:
   // file's (mitcad#379): asked which to keep parametric, and the import run
   // again with them (`options`: those it ran with).
   void offerDeviations(const QString& path, const QJsonObject& result, QJsonObject options);
+  // An import opened as the document (mitcad#4670): the file it came from
+  // and whether its answer `result` had errors (report::importHadErrors),
+  // for Send Feedback's imported file. Logs "Imported from a .<suffix>
+  // file, errors <yes|no>".
+  void noteImportedFrom(const QString& path, const QJsonObject& result);
   // File › Export; with `sketch` (a sketch's context-menu Export DXF…,
   // mitcad#1963) the dialog starts on that sketch's DXF, named after it.
   void exportFile(const QString& sketch = QString());
@@ -3009,6 +3128,8 @@ private:
   drawings::DrawingWorkspace* drawingWorkspace();
   QString drawingTitle() const;
   bool drawingOpen() const;
+  // A drawing tool is on in the open drawing (Repeat waits, mitcad#4632).
+  bool drawingToolOn() const;
   // The 3D mouse while a drawing is open (mitcad#3132, GitHub
   // mitcad/Mitcad#981; drawings/MainWindowDrawings.cpp): its rates pan and
   // zoom the drawing's sheet and the 3D view under it keeps still; with no
@@ -3428,6 +3549,12 @@ private:
   QString m_deviationsPath;
   QHash<qint64, bool> m_deviationsDeclined;
   qint64 m_deviationsRerunFrom = -1;
+  // The file the open design was imported from, and whether that import
+  // had errors (mitcad#4670): Send Feedback offers it. Set once an import
+  // opened as the document is installed, kept through its saves in this
+  // window, cleared when another design is installed.
+  QString m_importedFrom;
+  bool m_importedFromErrors = false;
   OcctViewer* m_viewer = nullptr;
   CommandRegistry* m_registry = nullptr;
   Ribbon* m_ribbon = nullptr;
@@ -3548,11 +3675,22 @@ private:
   void cancelCommands();
   QLabel* m_idleInfo = nullptr;
   QHash<QString, QString> m_idleMeasurements;
+  // The card's reads off the UI thread (mitcad#4944), their answers kept
+  // in m_idleMeasurements; the batch's job while it runs (to stop one of an
+  // older selection), a batch's start queued, and the busy mark at the
+  // card's top right corner while a line waits (docs/ui-conventions.md
+  // "Busy without moving").
+  SelectionCardReads m_cardReads{m_idleMeasurements};
+  ModelJob* m_cardReadsJob = nullptr;
+  bool m_cardReadsQueued = false;
+  BusyMark* m_idleBusy = nullptr;
   // How long the last updateIdleView took for its highlights and its card,
   // in milliseconds (the "Selection timing:" log line, mitcad#981).
   qint64 m_idleHighlightMs = 0;
   qint64 m_idleCardMs = 0;
-  qint64 m_idleMeasureMs = 0; // of the card's time: its measure queries
+  // Of the card's time: its model reads on the UI thread (none since they
+  // run on the model's worker, mitcad#4944).
+  qint64 m_idleMeasureMs = 0;
   QWidget* m_idlePage = nullptr;
   AutoselectPanel* m_autoselect = nullptr;
   QStringList m_timelineSelection;
@@ -3818,6 +3956,7 @@ private:
   QPointer<CommandSession>& m_session = m_documentSession->state().activeCommand;
   QString& m_lastCommand = m_documentSession->state().lastCommand;
   QString& m_lastSketchCommand = m_documentSession->state().lastSketchCommand; // mitcad#2659
+  QString& m_lastDrawingCommand = m_documentSession->state().lastDrawingCommand; // mitcad#4632
   QHash<QString, PanelSettings>& m_repeatSettings = m_documentSession->state().repeatSettings;
   // The command Repeat starts now (repeatCommand): its panel starts from
   // m_repeatSettings (mitcad#1686).
@@ -3859,6 +3998,14 @@ private:
   // Its measurements of faces, edges and bodies as last logged ("Idle card
   // measurements: …", mitcad#2787).
   QString m_loggedIdleMeasurements;
+  // Its totals as last logged ("Idle card totals: …", mitcad#4624).
+  QString m_loggedIdleTotals;
+  // Preferences › Display › Selection card (mitcad#4624): the lines the
+  // card shows, followed at once (SelectionCardFieldsNotifier); and how the
+  // last properties answer writes masses (idleMassText).
+  SelectionCardFields m_cardFields;
+  bool m_idleMassImperial = false;
+  std::optional<int> m_idleMassDecimals;
   // What the sketches lie on (mitcad#4296, sketchPlaneLine), by sketch uid;
   // cleared with each refresh of the design. The idle card's lines last
   // logged ("Idle card sketch plane: …").
@@ -3880,6 +4027,13 @@ private:
   // (Inspection::hides, mitcad#4533; setOccurrencesHidden).
   QStringList m_occurrencesHidden;
   std::vector<SketchEntityDisplay> m_sketchDisplay;
+  // The shapes of the edited 2D sketch's entities as showSketches last
+  // built them, and whose sketch they are (mitcad#4813): a drag's step
+  // builds only the entities it changed. What the last showSketches built
+  // and kept, for its "Timing refresh sketch entities" line.
+  SketchShapeCache m_editedShapes;
+  QString m_editedShapesSketch;
+  QString m_sketchEntitiesBuilt;
   QString m_loggedSketches; // the sketches whose curves are shown (UI tests)
   QString m_loggedSketchPlaces; // and the occurrences of components' finished ones (mitcad#4455)
   // A sketch on a curved face's curves and their lengths on the face, as
@@ -3907,9 +4061,14 @@ private:
   QHash<const void*, gp_Pnt> m_localCenters;
   // How long the last refreshScene's parts took, in ms (mitcad#4561): the
   // bodies shown, the sketches' profiles, their entities, the datums and
-  // the browser; an open's line names them within its view time.
+  // the browser; an open's line names them within its view time. Of the
+  // bodies' part (mitcad#4664): listing them from the model (modelBodies)
+  // and the view drawing them (OcctViewer::setBodies); the rest is their
+  // middles, caps, threads and forms.
   struct RefreshTimes {
     qint64 bodies = 0;
+    qint64 bodiesListed = 0;
+    qint64 bodiesDrawn = 0;
     qint64 profiles = 0;
     qint64 sketches = 0;
     qint64 datums = 0;
@@ -5156,6 +5315,16 @@ private:
   // A construction datum's size from the datums query: its
   // `display_size`, else kDefaultDatumSize.
   static double datumDisplaySize(const QJsonObject& datum);
+  // Keep Screen Size (mitcad#4634): whether the datums query says a
+  // construction plane or axis is drawn at a size on the screen; its shape
+  // then, kOriginScreenPixels device pixels across (a square's side, a
+  // line's length) about the origin, turned as the occurrence (empty: the
+  // root) turns it, and with `anchor` where it is drawn in the design (the
+  // middle of its drawn extent, placed by the occurrence); and a display
+  // drawn so (its shape, its screenAnchor and keepScreenSize).
+  static bool keepsScreenSize(const QJsonObject& datum);
+  TopoDS_Shape screenDatumShape(const QJsonObject& datum, const QString& occurrence, gp_Pnt* anchor) const;
+  void placeScreenDatum(DatumDisplay& display, const QJsonObject& datum, const QString& occurrence) const;
   // The resize handles of the one selected construction plane or axis,
   // while no command or sketch runs and the design may be changed; hidden
   // otherwise (view/DatumHandles.hpp). They sit where it is drawn (its
@@ -5625,6 +5794,25 @@ private:
   void addWarningHistoryEntry(QMenu& menu, QStringList& entries, const QPoint& global);
   PointerNotice* m_pointerNotice = nullptr;
   MessageHistory* m_warningHistory = nullptr;
+
+  // Cycling the sketch's drawing-tool families (mitcad#4711, GitHub
+  // mitcad/Mitcad#1606, MainWindowSketchCycle.cpp,
+  // sketch/SketchToolCycle.hpp): Cycle Lines, Cycle Rectangles, Cycle
+  // Circles, Cycle Arcs, Next Sketch Tool and Previous Sketch Tool, without
+  // default keys; their actions do not repeat while a key is held.
+  void registerSketchToolCycleCommands();
+  void setUpSketchToolCycleKeys();
+  // The command of the sketch tool that runs, 2D (the checked one) or 3D;
+  // "" for none or outside a sketch.
+  QString runningSketchTool() const;
+  // The running tool changed: its family's split button shows it, Next and
+  // Previous Sketch Tool are enabled while it is a family's variant.
+  void noteRunningSketchTool();
+  // `id` a cycle command: starts the variant it gives through trigger()
+  // (or nothing) and returns true; false for another command.
+  bool runSketchToolCycle(const QString& id);
+  // A held key's repeats that Qt does not mark start nothing.
+  HeldKeyWatch* m_heldKeys = nullptr;
 };
 
 } // namespace mitcad

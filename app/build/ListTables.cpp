@@ -93,7 +93,10 @@ QString csvOf(const QVector<ListTable>& tables) {
       header << csvField(column);
     }
     lines << header.join(QLatin1Char(','));
-    for (const QStringList& row : table.rows) {
+    // Property values ungrouped where the table has them so (mitcad#4791).
+    const QVector<QStringList>& rows =
+        !table.csvRows.isEmpty() && table.csvRows.size() == table.rows.size() ? table.csvRows : table.rows;
+    for (const QStringList& row : rows) {
       QStringList cells;
       for (const QString& cell : row) {
         cells << csvField(cell);

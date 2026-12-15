@@ -113,17 +113,22 @@ rest() {
 # see_through dump x y "r g b" description: in the 10 x 10 pixels at x, y
 # the face under the highlight in the dump differs from the face without
 # it (the dump "rest") by a clear margin and lies between it and the
-# highlight's colour (r g b).
+# highlight's colour (r g b). The margin is the colour distance (all three
+# channels, at least the largest single channel's change, which it was
+# before): over a mid-grey face, which the balanced lights of mitcad#4698
+# give the front face seen from the front and above, the magenta raises
+# red and blue and lowers green by about 35 each (60 apart in all), and
+# the largest single change stayed under 40.
 see_through() {
   local before after verdict
   before=$(mean rest "$2" "$3" 10 10)
   after=$(mean "$1" "$2" "$3" 10 10)
   verdict=$(python3 -c '
-import sys
+import math, sys
 rest = [float(v) for v in sys.argv[1].split()]
 hover = [float(v) for v in sys.argv[2].split()]
 color = [float(v) for v in sys.argv[3].split()]
-margin = max(abs(h - r) for h, r in zip(hover, rest))
+margin = math.sqrt(sum((h - r) ** 2 for h, r in zip(hover, rest)))
 # How far towards the hover colour, on the channel where they differ most.
 k = max(range(3), key=lambda i: abs(color[i] - rest[i]))
 share = (hover[k] - rest[k]) / (color[k] - rest[k]) if color[k] != rest[k] else 1.0

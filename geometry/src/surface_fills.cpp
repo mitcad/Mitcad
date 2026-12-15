@@ -25,6 +25,7 @@
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepClass_FaceClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepLib.hxx>
 #include <BRepOffsetAPI_MakeFilling.hxx>
@@ -39,13 +40,16 @@
 #include <GeomAPI_ExtremaCurveCurve.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
+#include <GeomAdaptor_Curve.hxx>
 #include <GeomConvert.hxx>
+#include <GeomConvert_ApproxSurface.hxx>
 #include <GeomConvert_CompCurveToBSplineCurve.hxx>
 #include <GeomFill_Gordon.hxx>
 #include <Geom2d_Curve.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_Curve.hxx>
+#include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_TrimmedCurve.hxx>
 #include <NCollection_Array1.hxx>
@@ -54,6 +58,7 @@
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
 #include <ShapeAnalysis_Curve.hxx>
+#include <ShapeAnalysis_Surface.hxx>
 #include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -899,6 +904,47 @@ void join_chains_of_bodies(const std::vector<TopoDS_Wire>& wires) {
   }
 }
 
+// A loop of two chains or more (of sketch curves, curve features' curves
+// or edges of bodies; mitcad#4714): each chain's edges share their inner
+// corners, but two chains only meet within their end vertices' tolerances
+// (join_within_model_tolerance, join_chains_of_bodies). The filling joins
+// such ends by making the edge again with the wire's vertex, and it keeps
+// the made edge for the face only when the edge joins the wire there
+// alone: an edge that joins its own chain by a shared vertex and the
+// loop's start by nearness (the last edge of a closing chain of two edges
+// or more) is made again with the shared corner but the face is built from
+// the edge as it was, its corner a vertex of its own, and the face's wire
+// does not close ("the filled face is not valid"). So the loop's edges are
+// joined here first, in the loop's order, each edge that meets another
+// chain's end made again with that end's vertex (its curves, and an edge
+// of a body's curves on its faces, kept), so that the filling is given
+// edges that share every corner. `edges` holds each boundary's edges in
+// order; when they do not join one after another (not a loop's order) they
+// stay as they were.
+void share_corners(std::vector<std::vector<LoopEdge>>& edges) {
+  std::size_t boundaries = 0;
+  for (const std::vector<LoopEdge>& boundary : edges) {
+    if (!boundary.empty()) {
+      ++boundaries;
+    }
+  }
+  if (boundaries < 2) {
+    return;
+  }
+  BRepBuilderAPI_MakeWire joined;
+  std::vector<std::vector<LoopEdge>> shared = edges;
+  for (std::vector<LoopEdge>& boundary : shared) {
+    for (LoopEdge& edge : boundary) {
+      joined.Add(edge.edge);
+      if (!joined.IsDone()) {
+        return;
+      }
+      edge.edge = TopoDS::Edge(joined.Edge().Oriented(edge.edge.Orientation()));
+    }
+  }
+  edges = shared;
+}
+
 ShapePtr fill(const std::string& feature, const std::vector<BoundaryCurve>& loop,
               const std::vector<BoundaryCurve>& guides) {
   BRepOffsetAPI_MakeFilling filling(3, 15, 2, false, 1.0e-5, 1.0e-4, 1.0e-2, 0.1, 8, 9);
@@ -946,6 +992,7 @@ ShapePtr fill(const std::string& feature, const std::vector<BoundaryCurve>& loop
     cut_at_joins(all_wires, loop_edges);
     join_chains_of_bodies(all_wires);
   }
+  share_corners(loop_edges);
   for (std::size_t i = 0; i < loop.size(); ++i) {
     const BoundaryCurve& curve = loop[i];
     switch (curve.kind) {
@@ -1306,10 +1353,13 @@ const char* gordon_stage(GeomFill_Gordon::BuildStage stage) {
 // crossing curve (the pairs, their gaps and nearest points in the detail,
 // both curves painted), or curves that cross but no surface runs through
 // (Gordon's report in the detail, the crossings painted).
+// `parts` gets the curves as cut, the ways' first, then the crossing
+// curves' (mitcad#4571: the surface runs through them).
 occ::handle<Geom_BSplineSurface> network_surface(const std::vector<BoundaryCurve>& u,
                                                  const std::vector<BoundaryCurve>& v,
                                                  const std::vector<occ::handle<Geom_BSplineCurve>>& ways,
-                                                 const std::vector<occ::handle<Geom_BSplineCurve>>& across) {
+                                                 const std::vector<occ::handle<Geom_BSplineCurve>>& across,
+                                                 std::vector<occ::handle<Geom_BSplineCurve>>& parts) {
   const char* const every = " (every curve one way must cross every curve the other way)";
   std::vector<std::vector<double>> at_way(ways.size());
   std::vector<std::vector<double>> at_across(across.size());
@@ -1372,6 +1422,7 @@ occ::handle<Geom_BSplineSurface> network_surface(const std::vector<BoundaryCurve
       throw cannot(network_label(true, i, u[i]) + " crosses the others at one point only");
     }
     profiles(static_cast<int>(i) + 1) = part;
+    parts.push_back(part);
   }
   for (std::size_t j = 0; j < across.size(); ++j) {
     const occ::handle<Geom_BSplineCurve> part = between_crossings(across[j], at_across[j]);
@@ -1379,6 +1430,7 @@ occ::handle<Geom_BSplineSurface> network_surface(const std::vector<BoundaryCurve
       throw cannot(network_label(false, j, v[j]) + " crosses the others at one point only");
     }
     guides(static_cast<int>(j) + 1) = part;
+    parts.push_back(part);
   }
   GeomFill_Gordon gordon;
   gordon.Init(profiles, guides, kNetwork);
@@ -1398,6 +1450,571 @@ occ::handle<Geom_BSplineSurface> network_surface(const std::vector<BoundaryCurve
   return gordon.Surface();
 }
 
+// --- A network meeting faces along its outer curves (mitcad#4571)
+//
+// The surface through the curves (Gordon's, Coons', or the loft's) is
+// corrected along each outer curve that meets a face, side by side: at
+// stations along the side, the slope across it loses its part along the
+// face's normal (G1), and the bending across it is made the face's normal
+// curvature in that direction (G2). The corrections, interpolated along the
+// side, are carried across by quintic Hermite bases that are 0, with their
+// first two derivatives, at the next curve of the side's way and beyond,
+// as an exact B-spline added to the surface: the surface still runs
+// through every curve, and is as smooth as it was across the next curve.
+// A crossing curve that does not leave the face as the continuity asks
+// where it starts would be moved by the correction; that is refused in
+// words, as is a side that could not be brought to its face.
+
+// Points measured along a curve of the network after the correction.
+constexpr int kCheckSteps = 32;
+// The bending across a G2 side may differ from the face's by this share of
+// the larger curvature (or of 1 / the network's size where both are
+// flatter), as Continuity Analysis's default (mitcad#2521).
+constexpr double kBendingShare = 0.02;
+
+// " at (x, y, z)" for an error's detail (only inside placed_error(), which
+// paints the point for the person).
+std::string at_text(const gp_Pnt& p) {
+  std::ostringstream out;
+  out << " at (" << p.X() << ", " << p.Y() << ", " << p.Z() << ")";
+  return out.str();
+}
+
+// The faces an outer curve meets: a chain's faces beside its edges, or the
+// face picked for sketch curves (whose bounds the curve must lie within).
+struct MetFaces {
+  std::vector<TopoDS_Face> faces;
+  std::vector<std::string> names; // for the messages
+  bool picked = false;
+  std::vector<Chain> keep; // the working copy a chain's faces are of
+};
+
+MetFaces met_faces(const BoundaryCurve& curve) {
+  MetFaces met;
+  if (curve.kind == BoundaryCurve::Kind::Edges) {
+    met.keep.push_back(chain_of(curve.edges, true, "boundary surface"));
+    const Chain& chain = met.keep.back();
+    for (const auto& entry : chain.face_of) {
+      if (entry.second < 0) {
+        continue;
+      }
+      const TopoDS_Face& face = chain.body->face(entry.second);
+      const bool known = std::any_of(met.faces.begin(), met.faces.end(),
+                                     [&face](const TopoDS_Face& f) { return f.IsSame(face); });
+      if (!known) {
+        met.faces.push_back(face);
+        const NameList& names = chain.body->face_names(entry.second);
+        met.names.push_back(names.empty() ? std::string() : names.front());
+      }
+    }
+    return met;
+  }
+  if (curve.kind != BoundaryCurve::Kind::Curves || curve.face.empty() || curve.face_body == nullptr) {
+    throw std::invalid_argument("boundary surface: a sketch curve or a feature's curve of a network meets a face "
+                                "with its continuity: pick the face it meets");
+  }
+  const std::vector<int> found = detail::resolve_faces(*curve.face_body, {curve.face}, "face");
+  if (found.size() != 1) {
+    throw std::invalid_argument(face_error(curve.face, "boundary surface: the face a curve meets is not one face",
+                                           "boundary surface: face " + curve.face + " is not one face"));
+  }
+  met.faces.push_back(curve.face_body->face(found.front()));
+  met.names.push_back(curve.face);
+  met.picked = true;
+  return met;
+}
+
+// A face's surface at the point nearest `p`: its unit normal and its
+// derivatives (for its normal curvature), how far `p` lies from it and
+// whether that point is within the face's bounds.
+struct FaceFrame {
+  gp_Vec normal;
+  gp_Vec du, dv, duu, duv, dvv;
+  double gap = std::numeric_limits<double>::infinity();
+  bool inside = true;
+};
+
+FaceFrame frame_on(const TopoDS_Face& face, const gp_Pnt& p, bool bounded) {
+  FaceFrame frame;
+  const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  if (surface.IsNull()) {
+    return frame;
+  }
+  ShapeAnalysis_Surface analysis(surface);
+  gp_Pnt2d uv = analysis.ValueOfUV(p, Precision::Confusion());
+  // On a periodic surface the projection may land a period away from the
+  // face's own parameters: a point at the seam angle 0 a rounding below it
+  // comes back near 2 pi. Bring it into the period centred on the face, so
+  // that the classifier sees it where the face is.
+  double fu1 = 0.0, fu2 = 0.0, fv1 = 0.0, fv2 = 0.0;
+  BRepTools::UVBounds(face, fu1, fu2, fv1, fv2);
+  if (surface->IsUPeriodic()) {
+    const double half = 0.5 * surface->UPeriod();
+    const double mid = 0.5 * (fu1 + fu2);
+    uv.SetX(ElCLib::InPeriod(uv.X(), mid - half, mid + half));
+  }
+  if (surface->IsVPeriodic()) {
+    const double half = 0.5 * surface->VPeriod();
+    const double mid = 0.5 * (fv1 + fv2);
+    uv.SetY(ElCLib::InPeriod(uv.Y(), mid - half, mid + half));
+  }
+  gp_Pnt at;
+  surface->D2(uv.X(), uv.Y(), at, frame.du, frame.dv, frame.duu, frame.dvv, frame.duv);
+  const gp_Vec normal = frame.du.Crossed(frame.dv);
+  if (normal.Magnitude() < 1.0e-12) {
+    return frame; // no normal here: as far as can be
+  }
+  frame.normal = normal.Normalized();
+  frame.gap = analysis.Gap();
+  if (bounded) {
+    const BRepClass_FaceClassifier classifier(face, uv, kFaceTolerance);
+    frame.inside = classifier.State() != TopAbs_OUT;
+  }
+  return frame;
+}
+
+// The face's normal curvature along the tangent `x` times |x|^2: the part
+// along the normal of the second derivative of a curve on the face with
+// velocity `x`.
+double bending(const FaceFrame& frame, const gp_Vec& x) {
+  const double e11 = frame.du.Dot(frame.du);
+  const double e12 = frame.du.Dot(frame.dv);
+  const double e22 = frame.dv.Dot(frame.dv);
+  const double det = e11 * e22 - e12 * e12;
+  if (std::abs(det) <= 1.0e-18) {
+    return 0.0;
+  }
+  const double r1 = x.Dot(frame.du);
+  const double r2 = x.Dot(frame.dv);
+  const double a = (r1 * e22 - r2 * e12) / det;
+  const double b = (r2 * e11 - r1 * e12) / det;
+  return (frame.duu * (a * a) + frame.duv * (2.0 * a * b) + frame.dvv * (b * b)).Dot(frame.normal);
+}
+
+// An outer curve of a network that meets faces: the curve as the surface
+// runs through it, the next curve of its way (null: a point there), its
+// faces, its continuity and its label for the messages.
+struct MetSide {
+  occ::handle<Geom_BSplineCurve> curve;
+  occ::handle<Geom_BSplineCurve> next;
+  MetFaces faces;
+  Continuity continuity = Continuity::G1;
+  std::string label;
+};
+
+// The frame of the met face nearest `p` (of a chain's faces, the one the
+// point lies on). Refused in words where none runs along the curve there.
+FaceFrame met_frame(const MetSide& side, const gp_Pnt& p) {
+  FaceFrame best;
+  std::size_t which = 0;
+  for (std::size_t i = 0; i < side.faces.faces.size(); ++i) {
+    FaceFrame frame = frame_on(side.faces.faces[i], p, side.faces.picked);
+    if (frame.gap < best.gap) {
+      best = frame;
+      which = i;
+    }
+  }
+  if (!(best.gap <= kFaceTolerance) || !best.inside) {
+    const std::string name = which < side.faces.names.size() ? side.faces.names[which] : std::string();
+    const std::string off = std::isfinite(best.gap) ? mm_text(best.gap) : std::string("no normal");
+    throw std::invalid_argument(placed_error(
+        "boundary surface: the face a curve of the network meets does not run along the curve",
+        "boundary surface: face " + name + " does not run along " + side.label + ": " + off +
+            (best.inside ? " from it" : " from it, beyond the face's bounds") + at_text(p),
+        {point_place(p)}));
+  }
+  return best;
+}
+
+// A side of a surface's parameter rectangle: `fixed` 0 for u = `at` (the
+// side runs along v), 1 for v = `at`; `next` the parameter across where
+// the next curve of the side's way lies.
+struct Side {
+  int fixed = 0;
+  double at = 0.0;
+  double next = 0.0;
+};
+
+// The surface's parameter bounds.
+struct Bounds {
+  double u1 = 0.0, u2 = 0.0, v1 = 0.0, v2 = 0.0;
+};
+
+Bounds bounds_of(const occ::handle<Geom_BSplineSurface>& surface) {
+  Bounds b;
+  surface->Bounds(b.u1, b.u2, b.v1, b.v2);
+  return b;
+}
+
+// The side of the surface the curve runs along (the nearest of the four),
+// and where across it the next curve lies (the far side for a point).
+Side side_along(const occ::handle<Geom_BSplineSurface>& surface, const MetSide& met) {
+  const Bounds b = bounds_of(surface);
+  const std::array<double, 4> at{b.u1, b.u2, b.v1, b.v2};
+  const std::array<occ::handle<Geom_Curve>, 4> isos{surface->UIso(b.u1), surface->UIso(b.u2), surface->VIso(b.v1),
+                                                    surface->VIso(b.v2)};
+  const double first = met.curve->FirstParameter();
+  const double last = met.curve->LastParameter();
+  const ShapeAnalysis_Curve analysis;
+  int best = -1;
+  double least = 0.0;
+  for (int k = 0; k < 4; ++k) {
+    double sum = 0.0;
+    for (int i = 0; i <= 8; ++i) {
+      gp_Pnt on;
+      double param = 0.0;
+      sum += analysis.Project(isos[static_cast<std::size_t>(k)], met.curve->Value(first + (last - first) * i / 8),
+                              Precision::Confusion(), on, param);
+    }
+    if (best < 0 || sum < least) {
+      best = k;
+      least = sum;
+    }
+  }
+  Side side;
+  side.fixed = best < 2 ? 0 : 1;
+  side.at = at[static_cast<std::size_t>(best)];
+  // The far side across: where the correction ends with a point there.
+  side.next = at[static_cast<std::size_t>(best ^ 1)];
+  if (!met.next.IsNull()) {
+    const gp_Pnt middle = met.next->Value(0.5 * (met.next->FirstParameter() + met.next->LastParameter()));
+    ShapeAnalysis_Surface projection(surface);
+    const gp_Pnt2d uv = projection.ValueOfUV(middle, Precision::Confusion());
+    side.next = side.fixed == 0 ? uv.X() : uv.Y();
+  }
+  const double span = side.fixed == 0 ? b.u2 - b.u1 : b.v2 - b.v1;
+  // The opposite outer curve (two curves this way) is the far side.
+  const double far = at[static_cast<std::size_t>(best ^ 1)];
+  if (std::abs(side.next - far) <= 1.0e-6 * span) {
+    side.next = far;
+  }
+  if (!(std::abs(side.next - side.at) > 1.0e-6 * span)) {
+    throw std::runtime_error("boundary surface: the next curve of an outer curve that meets a face lies on it");
+  }
+  return side;
+}
+
+// The B-spline coefficients across a side (the side at `at`, the next curve
+// at `next`, the surface from `lo` to `hi` across) of the bases that carry
+// the corrections: `g1` with slope 1 at the side, `g2` with second
+// derivative 1 there, both 0 at it and 0 with their first two derivatives
+// at `next` and beyond. They are the quintic Hermite bases h1 and h2 over
+// the span (Bezier coefficients (0, 1/5, 2/5, 0, 0, 0) and (0, 0, 1/20, 0,
+// 0, 0)), scaled to it; the knot at `next` is triple, so the bases are C2
+// there and nothing beyond.
+struct Across {
+  std::vector<double> knots;
+  std::vector<int> mults;
+  std::vector<double> g1;
+  std::vector<double> g2;
+};
+
+Across across_side(const Side& side, double lo, double hi) {
+  const double tau = side.next - side.at;
+  const bool from_lo = tau > 0.0;
+  const std::array<double, 3> c1{0.0, 0.2 * tau, 0.4 * tau};
+  const std::array<double, 3> c2{0.0, 0.0, 0.05 * tau * tau};
+  const double far = from_lo ? hi : lo;
+  const bool whole = side.next == far; // side_along() snaps it there
+  Across across;
+  // The zeros beyond the side's three coefficients: three of the Bezier
+  // span, six more with the triple knot at `next`.
+  const std::size_t zeros = whole ? 3 : 6;
+  if (whole) {
+    across.knots = {lo, hi};
+    across.mults = {6, 6};
+  } else {
+    across.knots = {lo, side.next, hi};
+    across.mults = {6, 3, 6};
+  }
+  const auto fill = [&](const std::array<double, 3>& c, std::vector<double>& g) {
+    if (from_lo) {
+      g = {c[0], c[1], c[2]};
+      g.insert(g.end(), zeros, 0.0);
+    } else {
+      g.assign(zeros, 0.0);
+      g.insert(g.end(), {c[2], c[1], c[0]});
+    }
+  };
+  fill(c1, across.g1);
+  fill(c2, across.g2);
+  return across;
+}
+
+NCollection_Array1<double> real_array(const std::vector<double>& values) {
+  NCollection_Array1<double> array(1, static_cast<int>(values.size()));
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    array(static_cast<int>(i) + 1) = values[i];
+  }
+  return array;
+}
+
+NCollection_Array1<int> int_array(const std::vector<int>& values) {
+  NCollection_Array1<int> array(1, static_cast<int>(values.size()));
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    array(static_cast<int>(i) + 1) = values[i];
+  }
+  return array;
+}
+
+// The sum of two polynomial B-spline surfaces over the same parameter
+// rectangle: each raised to the higher degrees and given the other's
+// knots, then their poles added.
+occ::handle<Geom_BSplineSurface> added(const occ::handle<Geom_BSplineSurface>& base,
+                                       const occ::handle<Geom_BSplineSurface>& extra) {
+  occ::handle<Geom_BSplineSurface> a = occ::down_cast<Geom_BSplineSurface>(base->Copy());
+  occ::handle<Geom_BSplineSurface> b = occ::down_cast<Geom_BSplineSurface>(extra->Copy());
+  const int udegree = std::max(a->UDegree(), b->UDegree());
+  const int vdegree = std::max(a->VDegree(), b->VDegree());
+  a->IncreaseDegree(udegree, vdegree);
+  b->IncreaseDegree(udegree, vdegree);
+  const double tolerance = Precision::PConfusion();
+  a->InsertUKnots(b->UKnots(), b->UMultiplicities(), tolerance, false);
+  a->InsertVKnots(b->VKnots(), b->VMultiplicities(), tolerance, false);
+  b->InsertUKnots(a->UKnots(), a->UMultiplicities(), tolerance, false);
+  b->InsertVKnots(a->VKnots(), a->VMultiplicities(), tolerance, false);
+  if (a->NbUPoles() != b->NbUPoles() || a->NbVPoles() != b->NbVPoles()) {
+    throw std::runtime_error("boundary surface: the correction toward a face does not match the surface's knots");
+  }
+  NCollection_Array2<gp_Pnt> poles(1, a->NbUPoles(), 1, a->NbVPoles());
+  for (int i = 1; i <= a->NbUPoles(); ++i) {
+    for (int j = 1; j <= a->NbVPoles(); ++j) {
+      poles(i, j) = gp_Pnt(a->Pole(i, j).XYZ() + b->Pole(i, j).XYZ());
+    }
+  }
+  return new Geom_BSplineSurface(poles, a->UKnots(), a->VKnots(), a->UMultiplicities(), a->VMultiplicities(),
+                                 udegree, vdegree);
+}
+
+// The surface as a polynomial, open B-spline (a rational one approximated
+// within a hundredth of the network's tolerance), so that corrections can
+// be added to its poles.
+occ::handle<Geom_BSplineSurface> polynomial(const occ::handle<Geom_BSplineSurface>& surface) {
+  occ::handle<Geom_BSplineSurface> s = occ::down_cast<Geom_BSplineSurface>(surface->Copy());
+  if (s->IsUPeriodic()) {
+    s->SetUNotPeriodic();
+  }
+  if (s->IsVPeriodic()) {
+    s->SetVNotPeriodic();
+  }
+  if (!s->IsURational() && !s->IsVRational()) {
+    return s;
+  }
+  const GeomConvert_ApproxSurface approx(s, 1.0e-2 * kNetwork, GeomAbs_C2, GeomAbs_C2, 11, 11, 400, 1);
+  if (!approx.HasResult()) {
+    throw std::runtime_error("boundary surface: the surface could not be made polynomial to meet a face");
+  }
+  return approx.Surface();
+}
+
+// The surface corrected along one side so that it meets its faces with the
+// side's continuity (see above).
+occ::handle<Geom_BSplineSurface> meet_side(const occ::handle<Geom_BSplineSurface>& surface, const MetSide& met) {
+  const Side side = side_along(surface, met);
+  const Bounds b = bounds_of(surface);
+  const double a0 = side.fixed == 0 ? b.v1 : b.u1;
+  const double a1 = side.fixed == 0 ? b.v2 : b.u2;
+  const double lo = side.fixed == 0 ? b.u1 : b.v1;
+  const double hi = side.fixed == 0 ? b.u2 : b.v2;
+  const int n = station_count(GCPnts_AbscissaPoint::Length(GeomAdaptor_Curve(met.curve)));
+  // The corrections are interpolated as points apart along a base row,
+  // whose poles are taken off again (the fit is linear; a row of equal
+  // vectors, a side already tangent, is no row of points).
+  std::vector<std::vector<gp_Pnt>> rows(3);
+  std::vector<double> params;
+  for (int k = 0; k <= n; ++k) {
+    const double a = k == n ? a1 : a0 + (a1 - a0) * k / n;
+    const double u = side.fixed == 0 ? side.at : a;
+    const double v = side.fixed == 0 ? a : side.at;
+    gp_Pnt p;
+    gp_Vec su, sv, suu, svv, suv;
+    surface->D2(u, v, p, su, sv, suu, svv, suv);
+    const gp_Vec slope = side.fixed == 0 ? su : sv;
+    const gp_Vec bend = side.fixed == 0 ? suu : svv;
+    const FaceFrame frame = met_frame(met, p);
+    // G1: the slope across into the face's tangent plane.
+    const gp_Vec e = frame.normal * -slope.Dot(frame.normal);
+    gp_Vec f(0.0, 0.0, 0.0);
+    if (met.continuity == Continuity::G2) {
+      // G2: the bending across along the normal as the face's.
+      f = frame.normal * (bending(frame, slope + e) - bend.Dot(frame.normal));
+    }
+    const gp_Pnt base(static_cast<double>(k), 0.0, 0.0);
+    rows[0].push_back(base);
+    rows[1].push_back(base.Translated(e));
+    rows[2].push_back(base.Translated(f));
+    params.push_back(a);
+  }
+  const std::vector<occ::handle<Geom_BSplineCurve>> along = interpolate_rows(rows, params, false);
+  const occ::handle<Geom_BSplineCurve>& base = along[0];
+  const occ::handle<Geom_BSplineCurve>& e = along[1];
+  const occ::handle<Geom_BSplineCurve>& f = along[2];
+  if (e->NbPoles() != base->NbPoles() || f->NbPoles() != base->NbPoles()) {
+    throw std::runtime_error("boundary surface: the corrections along a side do not match");
+  }
+  const Across across = across_side(side, lo, hi);
+  const int na = static_cast<int>(across.g1.size());
+  const int ns = e->NbPoles();
+  const auto pole = [&](int i_across, int i_along) {
+    const std::size_t k = static_cast<std::size_t>(i_across - 1);
+    const gp_XYZ b = base->Pole(i_along).XYZ();
+    return gp_Pnt((e->Pole(i_along).XYZ() - b) * across.g1[k] + (f->Pole(i_along).XYZ() - b) * across.g2[k]);
+  };
+  occ::handle<Geom_BSplineSurface> correction;
+  if (side.fixed == 0) {
+    NCollection_Array2<gp_Pnt> poles(1, na, 1, ns);
+    for (int i = 1; i <= na; ++i) {
+      for (int j = 1; j <= ns; ++j) {
+        poles(i, j) = pole(i, j);
+      }
+    }
+    correction = new Geom_BSplineSurface(poles, real_array(across.knots), e->Knots(), int_array(across.mults),
+                                         e->Multiplicities(), 5, e->Degree());
+  } else {
+    NCollection_Array2<gp_Pnt> poles(1, ns, 1, na);
+    for (int i = 1; i <= ns; ++i) {
+      for (int j = 1; j <= na; ++j) {
+        poles(i, j) = pole(j, i);
+      }
+    }
+    correction = new Geom_BSplineSurface(poles, e->Knots(), real_array(across.knots), e->Multiplicities(),
+                                         int_array(across.mults), e->Degree(), 5);
+  }
+  return added(surface, correction);
+}
+
+// Refused in words where the corrected surface no longer runs through a
+// curve of the network (a crossing curve that does not leave a met face as
+// the continuity asks where it starts), the farthest point painted.
+void check_runs_through(const occ::handle<Geom_BSplineSurface>& surface,
+                        const std::vector<occ::handle<Geom_BSplineCurve>>& curves,
+                        const std::vector<std::string>& labels) {
+  ShapeAnalysis_Surface projection(surface);
+  for (std::size_t c = 0; c < curves.size(); ++c) {
+    const occ::handle<Geom_BSplineCurve>& curve = curves[c];
+    double worst = 0.0;
+    gp_Pnt where;
+    for (int i = 0; i <= kCheckSteps; ++i) {
+      const gp_Pnt p =
+          curve->Value(curve->FirstParameter() + (curve->LastParameter() - curve->FirstParameter()) * i / kCheckSteps);
+      projection.ValueOfUV(p, Precision::Confusion());
+      if (projection.Gap() > worst) {
+        worst = projection.Gap();
+        where = p;
+      }
+    }
+    if (worst > kNetwork) {
+      throw std::invalid_argument(placed_error(
+          "boundary surface: a curve of the network does not leave a face that an outer curve meets as its "
+          "continuity asks (tangent for G1, also curved as the face for G2), so the surface cannot run through "
+          "it and meet the face",
+          "boundary surface: meeting the faces would move the surface " + mm_text(worst) + " off " + labels[c] +
+              at_text(where),
+          {point_place(where)}));
+    }
+  }
+}
+
+// Refused in words where a corrected side is left off its faces: more than
+// kTangentTolerance off the face's tangent plane, or (G2) bent otherwise
+// than the face by more than kBendingShare. `size` the network's size.
+void check_met(const occ::handle<Geom_BSplineSurface>& surface, const MetSide& met, double size) {
+  const Side side = side_along(surface, met);
+  const Bounds b = bounds_of(surface);
+  const double a0 = side.fixed == 0 ? b.v1 : b.u1;
+  const double a1 = side.fixed == 0 ? b.v2 : b.u2;
+  const int n = 2 * station_count(GCPnts_AbscissaPoint::Length(GeomAdaptor_Curve(met.curve)));
+  for (int k = 0; k <= n; ++k) {
+    const double a = a0 + (a1 - a0) * k / n;
+    const double u = side.fixed == 0 ? side.at : a;
+    const double v = side.fixed == 0 ? a : side.at;
+    gp_Pnt p;
+    gp_Vec su, sv, suu, svv, suv;
+    surface->D2(u, v, p, su, sv, suu, svv, suv);
+    const gp_Vec normal = su.Crossed(sv);
+    if (normal.Magnitude() < 1.0e-12) {
+      continue; // a collapsed corner has no normal to compare
+    }
+    const FaceFrame frame = met_frame(met, p);
+    const double angle = normal.Normalized().Crossed(frame.normal).Magnitude();
+    std::string off;
+    if (angle > kTangentTolerance) {
+      off = "its normal is " + std::to_string(std::asin(std::min(1.0, angle))) + " rad off the face's";
+    } else if (met.continuity == Continuity::G2) {
+      const gp_Vec slope = side.fixed == 0 ? su : sv;
+      const gp_Vec bend = side.fixed == 0 ? suu : svv;
+      const double speed2 = slope.SquareMagnitude();
+      if (speed2 > 1.0e-18) {
+        const double own = bend.Dot(frame.normal) / speed2;
+        const double face = bending(frame, slope) / speed2;
+        const double larger = std::max({std::abs(own), std::abs(face), 1.0 / std::max(size, 1.0e-9)});
+        if (std::abs(own - face) > kBendingShare * larger) {
+          off = "its curvature across is " + std::to_string(own) + " /mm, the face's " + std::to_string(face) +
+                " /mm";
+        }
+      }
+    }
+    if (!off.empty()) {
+      throw std::invalid_argument(placed_error(
+          "boundary surface: the surface could not be made to meet a face as the continuity of its curve asks",
+          "boundary surface: along " + met.label + " " + off + at_text(p), {point_place(p)}));
+    }
+  }
+}
+
+// The outer curves among `curves` (the first and the last of a way) that
+// meet a face; an inner one with a continuity is refused.
+void add_met(std::vector<MetSide>& met, const std::vector<BoundaryCurve>& curves,
+             const std::vector<occ::handle<Geom_BSplineCurve>>& splines, bool one_way) {
+  for (std::size_t i = 0; i < curves.size(); ++i) {
+    const BoundaryCurve& curve = curves[i];
+    if (curve.continuity == Continuity::G0) {
+      continue;
+    }
+    const bool first = i == 0;
+    const bool last = i + 1 == curves.size();
+    if (!first && !last) {
+      throw std::invalid_argument("boundary surface: an inner curve of a network has no continuity: the surface "
+                                  "runs through it on both sides");
+    }
+    if (curve.kind == BoundaryCurve::Kind::Point) {
+      throw std::invalid_argument("boundary surface: a point of a network has no continuity");
+    }
+    MetSide side;
+    side.curve = splines[i];
+    side.next = splines[first ? 1 : i - 1];
+    side.faces = met_faces(curve);
+    side.continuity = curve.continuity;
+    side.label = network_label(one_way, i, curve);
+    met.push_back(std::move(side));
+  }
+}
+
+// The network's surface meeting the faces of its outer curves (`met`),
+// side by side, then checked: every curve of `through` still on it, every
+// side on its faces as asked.
+occ::handle<Geom_BSplineSurface> meeting_faces(const occ::handle<Geom_BSplineSurface>& surface,
+                                               const std::vector<MetSide>& met,
+                                               const std::vector<occ::handle<Geom_BSplineCurve>>& through,
+                                               const std::vector<std::string>& labels) {
+  occ::handle<Geom_BSplineSurface> result = polynomial(surface);
+  for (const MetSide& side : met) {
+    result = meet_side(result, side);
+  }
+  check_runs_through(result, through, labels);
+  Bnd_Box box;
+  for (const occ::handle<Geom_BSplineCurve>& curve : through) {
+    for (int i = 0; i <= 8; ++i) {
+      box.Add(curve->Value(curve->FirstParameter() + (curve->LastParameter() - curve->FirstParameter()) * i / 8));
+    }
+  }
+  const double size = box.IsVoid() ? 1.0 : std::sqrt(box.SquareExtent());
+  for (const MetSide& side : met) {
+    check_met(result, side, size);
+  }
+  return result;
+}
+
 ShapePtr network(const std::string& feature, const std::vector<BoundaryCurve>& u,
                  const std::vector<BoundaryCurve>& v) {
   if (u.size() < 2) {
@@ -1407,9 +2024,16 @@ ShapePtr network(const std::string& feature, const std::vector<BoundaryCurve>& u
     throw std::invalid_argument("boundary surface: the crossing curves must be two or more");
   }
   std::vector<Chain> keep;
+  // An outer curve that meets a face (mitcad#4571).
+  const auto meets = [](const BoundaryCurve& curve) { return curve.continuity != Continuity::G0; };
+  const bool meeting = std::any_of(u.begin(), u.end(), meets) || std::any_of(v.begin(), v.end(), meets);
   if (v.empty()) {
     BRepOffsetAPI_ThruSections loft(false, false, 1.0e-6);
     loft.CheckCompatibility(false);
+    // Each curve as lofted (null for a point), for the faces it meets.
+    std::vector<occ::handle<Geom_BSplineCurve>> sections;
+    std::vector<occ::handle<Geom_BSplineCurve>> lofted;
+    std::vector<std::string> labels;
     for (std::size_t i = 0; i < u.size(); ++i) {
       const BoundaryCurve& curve = u[i];
       if (curve.kind == BoundaryCurve::Kind::Point) {
@@ -1417,9 +2041,14 @@ ShapePtr network(const std::string& feature, const std::vector<BoundaryCurve>& u
           throw std::invalid_argument("boundary surface: only the first or the last curve can be a point");
         }
         loft.AddVertex(BRepBuilderAPI_MakeVertex(curve.point).Vertex());
+        sections.emplace_back();
         continue;
       }
-      const TopoDS_Edge edge = BRepBuilderAPI_MakeEdge(curve_of(boundary_wire(curve, keep))).Edge();
+      const occ::handle<Geom_BSplineCurve> section = curve_of(boundary_wire(curve, keep));
+      sections.push_back(section);
+      lofted.push_back(section);
+      labels.push_back(network_label(true, i, curve));
+      const TopoDS_Edge edge = BRepBuilderAPI_MakeEdge(section).Edge();
       loft.AddWire(BRepBuilderAPI_MakeWire(edge).Wire());
     }
     detail::build(loft);
@@ -1435,7 +2064,18 @@ ShapePtr network(const std::string& feature, const std::vector<BoundaryCurve>& u
     if (faces.More()) {
       throw std::runtime_error("boundary surface: the loft made more than one face");
     }
-    return one_face(feature, "boundary", face);
+    if (!meeting) {
+      return one_face(feature, "boundary", face);
+    }
+    // The loft's surface over the face's bounds, met to the faces.
+    std::vector<MetSide> met;
+    add_met(met, u, sections, true);
+    // A B-spline of its own (the face's surface is not changed).
+    double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
+    BRepTools::UVBounds(face, u1, u2, v1, v2);
+    const occ::handle<Geom_BSplineSurface> surface = GeomConvert::SurfaceToBSplineSurface(
+        new Geom_RectangularTrimmedSurface(BRep_Tool::Surface(face), u1, u2, v1, v2));
+    return one_face(feature, "boundary", face_of(meeting_faces(surface, met, lofted, labels)));
   }
   std::vector<occ::handle<Geom_BSplineCurve>> ways;
   std::vector<occ::handle<Geom_BSplineCurve>> across;
@@ -1451,7 +2091,27 @@ ShapePtr network(const std::string& feature, const std::vector<BoundaryCurve>& u
     }
     across.push_back(curve_of(boundary_wire(curve, keep)));
   }
-  return one_face(feature, "boundary", face_of(network_surface(u, v, ways, across)));
+  std::vector<occ::handle<Geom_BSplineCurve>> parts;
+  const occ::handle<Geom_BSplineSurface> surface = network_surface(u, v, ways, across, parts);
+  if (!meeting) {
+    return one_face(feature, "boundary", face_of(surface));
+  }
+  // The curves as the surface runs through them: the ways' first.
+  const std::vector<occ::handle<Geom_BSplineCurve>> way_parts(parts.begin(),
+                                                              parts.begin() + static_cast<std::ptrdiff_t>(u.size()));
+  const std::vector<occ::handle<Geom_BSplineCurve>> across_parts(parts.begin() + static_cast<std::ptrdiff_t>(u.size()),
+                                                                 parts.end());
+  std::vector<MetSide> met;
+  add_met(met, u, way_parts, true);
+  add_met(met, v, across_parts, false);
+  std::vector<std::string> labels;
+  for (std::size_t i = 0; i < u.size(); ++i) {
+    labels.push_back(network_label(true, i, u[i]));
+  }
+  for (std::size_t j = 0; j < v.size(); ++j) {
+    labels.push_back(network_label(false, j, v[j]));
+  }
+  return one_face(feature, "boundary", face_of(meeting_faces(surface, met, parts, labels)));
 }
 
 // --- Match Surface and Fair Surface

@@ -64,3 +64,10 @@ mod blend_curve_feature_ends_4332_tests;
 // Curve on Face's preview reports where its held ends lie, for the panel's
 // markers of the first and the last point (mitcad#4413).
 mod curve_on_face_held_ends_4413_tests;
+// Curve on Face across several faces meeting at edges, one curve
+// (mitcad#4640).
+mod curve_on_faces_4640_tests;
+// A Curve on Face over several faces carried through Copy, Move to
+// Component, Save as Component, Reparent, Replace Component and Reorient
+// Design (mitcad#4725).
+mod curve_on_faces_carried_4725_tests;

@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: MIT
+# Move/Copy's Free Move keeps a parameter in its distances (mitcad#4583;
+# GitHub mitcad/Mitcad#1601), the input script of
+# tools/ui-move-free-parameter-test.sh, on the design
+# tools/ui-scripts/move-free-parameter.json makes: a 50 mm user parameter
+# dist and Body1 (F2.b0), 20 x 20 x 20 from the origin, its middle
+# (10, 10, 10).
+#   1. A new Free Move of Body1 with X Distance dist moves it 50 mm; the
+#      feature keeps dist.
+#   2. dist set to 100 mm moves Body1 100 mm from where it was.
+#   3. The timeline edit shows dist in X Distance; an expression typed
+#      there (dist / 2 + 10 mm) moves it 60 mm; undo and redo take that
+#      edit back and forth.
+#   4. Undone again, the edit left with OK and nothing changed keeps dist;
+#      saved (the wrapper checks the saved design with
+#      move-free-parameter-check.json).
+wait-idle
+key F6
+wait-idle
+# The Browser folded by Collapse All, then the root's Bodies folder
+# opened for Body1's row, as in move-handles.mitcad-ui.
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Body1 at ' 30
+wait-idle
+
+# --- 1. A new Free Move with the parameter in X Distance.
+mark
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Move/Copy'
+wait-log '^Command Move/Copy started$'
+wait-log '^Move/Copy Objects: 1 body'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+type-in '^Panel Move/Copy input tx at ' 'dist'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+expect-input-text tx '^dist$'
+mark
+key Return
+wait-log '^Added Move/Copy as F3$'
+wait-idle
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.transform.type' '^free_values$'
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.transform.x' '^dist$'
+capture-model-number cx '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.center_of_mass.0'
+expect-near ${cx} 60 0 0.000001
+
+# --- 2. The parameter changed: the body moves again.
+model-command '{"cmd":"set_parameter","name":"dist","expression":"100 mm"}'
+wait-idle
+capture-model-number cx '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.center_of_mass.0'
+expect-near ${cx} 110 0 0.000001
+
+# --- 3. The edit shows the parameter; an expression typed there.
+mark
+dblclick-logged '^Timeline Move1 at '
+wait-log '^Editing F3 with Move/Copy$'
+wait-idle
+expect-input-text tx '^dist$'
+mark
+type-in '^Panel Move/Copy input tx at ' 'dist / 2 + 10 mm'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+key Return
+wait-log '^Edited F3$'
+wait-idle
+capture-model-number cx '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.center_of_mass.0'
+expect-near ${cx} 70 0 0.000001
+command edit.undo
+wait-idle
+capture-model-number cx '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.center_of_mass.0'
+expect-near ${cx} 110 0 0.000001
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.transform.x' '^dist$'
+command edit.redo
+wait-idle
+capture-model-number cx '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.center_of_mass.0'
+expect-near ${cx} 70 0 0.000001
+command edit.undo
+wait-idle
+
+# --- 4. The edit again: dist, and OK without changes keeps it.
+mark
+dblclick-logged '^Timeline Move1 at '
+wait-log '^Editing F3 with Move/Copy$'
+wait-idle
+expect-input-text tx '^dist$'
+mark
+key Return
+wait-log '^Edited F3$'
+wait-idle
+expect-model-text '{"query":"feature","uid":"F3"}' 'def.transform.x' '^dist$'
+capture-model-number cx '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.center_of_mass.0'
+expect-near ${cx} 110 0 0.000001
+
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

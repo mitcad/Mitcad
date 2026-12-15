@@ -318,6 +318,8 @@ CommandDef kerfCutsCommand(const CommandContext& context) {
   def.keywords = {QStringLiteral("kerf"), QStringLiteral("bend"), QStringLiteral("wood"), QStringLiteral("cnc"),
                   QStringLiteral("router"), QStringLiteral("saw"), QStringLiteral("curve")};
   def.featureType = QStringLiteral("kerf_cuts");
+  // The kerfs only cut (mitcad#4891): their tool is drawn as a cut's.
+  def.cutPreview = true;
   def.inputs = {
       selectionInput(kFace, QObject::tr("Face"), SelectKind::Face, 1, 1)
           .withoutMeshes()

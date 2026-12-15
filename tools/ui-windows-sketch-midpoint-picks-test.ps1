@@ -8,7 +8,9 @@
 # tools/ui-sketch-midpoint-picks-test.sh runs it on Linux: Coincident takes
 # a line's and an arc's midpoint, Horizontal/Vertical a line's; the model
 # has the midpoint ids and no new point; the line and its end point are
-# picked as before; Undo takes the last one back.
+# picked as before; Undo takes the last one back. Coincident's second pick
+# at a line's middle is its midpoint and Midpoint joins two lines' or a
+# line's and an arc's midpoints (mitcad#4629).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-sketch-midpoint-picks-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(
@@ -40,6 +42,10 @@ Ui-ExpectLog 'Coincident pick c3 refused: it is picked already' 'away from its m
 Ui-ExpectLog 'Coincident pick p1 refused: it is picked already' 'at its end the end point is picked'
 Ui-ExpectLog ' on c18'"Horizontal/Vertical takes a line picked at its middle as the line (mitcad#3403)"
 Ui-ExpectLog 'on p13, c12:mid' "Horizontal/Vertical takes a line's midpoint after a point"
+Ui-ExpectLog 'on p19, c24:mid' "Coincident takes a line's midpoint after an end point (mitcad#4629)"
+Ui-ExpectLog 'on c27:mid, c30:mid' "Coincident joins two lines' midpoints (mitcad#4629)"
+Ui-ExpectLog 'on c34, c37' "Midpoint joins two lines' midpoints (mitcad#4629)"
+Ui-ExpectLog 'on c40, c7' "Midpoint joins a line's and an arc's midpoints (mitcad#4629)"
 Ui-ExpectLog 'TestDriver: done' 'the midpoint picks, the model checks and the undo ran'
 Ui-StopApp
 Write-Host 'PASS: sketch midpoint picks'

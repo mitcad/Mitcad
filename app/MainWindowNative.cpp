@@ -734,9 +734,11 @@ void MainWindow::createNativeWindow() {
   connect(m_documentSession, &DocumentSession::jobStarted, this,
           [this](const QString& label, const QString& stage) {
     // Send to Slicer's bed plan runs in the background, its panel saying
-    // Planning… (mitcad#1121): no progress dialog either.
+    // Planning… (mitcad#1121): no progress dialog either; nor the selection
+    // card's reads, which its busy mark shows (mitcad#4944).
     if (!m_documentSession->asynchronousJob() || label == QStringLiteral("preview") ||
-        label == QStringLiteral("bed plan") || (label == QStringLiteral("inspection") && m_session)) {
+        label == QStringLiteral("bed plan") || label == QStringLiteral("selection card") ||
+        (label == QStringLiteral("inspection") && m_session)) {
       return;
     }
     const quint64 generation = ++m_nativeJobGeneration;

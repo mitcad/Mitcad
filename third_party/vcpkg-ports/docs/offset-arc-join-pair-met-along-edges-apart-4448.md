@@ -65,3 +65,33 @@ mm3 instead of 1.517e9). The intersection join already handles such a pair
 - MitCad: `geometry.shell_rounded_half_torus` (the Rounded closed shell of
   the half torus with the ball, rebuilt with MitCad's primitives and
   booleans: one valid solid with the exact cavity).
+
+## The stress items after 4448 (mitcad#4487)
+
+mitcad#4369's 63 stress items whose sharp shell failed at an unmet edge
+(43) or corner (20), each run with its shell made Rounded, through the
+stored releases' mitcad-cli: 0.87.0 without this patch, 0.89.0 with it
+(and with the arc-join and shell changes merged between them). An item
+counts when the shell gives the expected number of closed, valid solids.
+
+| Items | Rounded builds, 0.87.0 | Rounded builds, 0.89.0 |
+| --- | --- | --- |
+| unmet edge | 33 / 43 | 43 / 43 |
+| unmet corner | 5 / 20 | 13 / 20 |
+| of them half a torus (cut flat, a ball or boss joined) | 1 / 18 | 18 / 18 |
+
+- Every half-torus item builds Rounded in 0.89.0; in 0.87.0 they failed
+  as an inside wall running through the body's faces, as no solid, as
+  several solids or as offset faces that do not close up.
+- The seven corner items left: six fail in both releases (a variable
+  rounding's item gives an invalid face; three patterns along a path, of a
+  ball, a cylinder and a spline body, cannot be joined into the inside of
+  the wall; a flat item after a pattern and a cylinder before a rounding
+  have offsets that do not close up). One, a boss tangent to a spline side within
+  tolerance with a ball on the top, built in 0.87.0 and 0.88.0 (which holds
+  this patch) and gives an invalid face in 0.89.0: mitcad#4918.
+- In 0.89.0 the sharp shell itself builds 55 of the 63 items (all 43 edge
+  items, 12 of the 20 corner items), so its refusal no longer offers
+  Rounded on them: the count of refusals offering Rounded (mitcad#4320's
+  measure, 13 / 43 and 4 / 20 on dev 904ffb05b2) no longer measures
+  Rounded, and the table runs Rounded directly.

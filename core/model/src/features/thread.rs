@@ -568,6 +568,13 @@ pub struct ThreadDef<P = ParamId> {
     /// start without extra clearance only.
     #[serde(default, skip_serializing_if = "is_false")]
     pub rounded: bool,
+    /// A modelled thread's faces whole (mitcad#4833): each flank, root and
+    /// crest one face over all the turns, as the bodies stored in files
+    /// keep threads (the `.f3d` import sets it); each joined face holds
+    /// its pieces' names. A face a turn without (later booleans near the
+    /// thread are faster on those). Ignored on a cosmetic thread.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub whole_faces: bool,
 }
 
 /// A modelled straight thread's fade (mitcad#3136): past the asked ends of
@@ -761,6 +768,7 @@ impl<P> ThreadDef<P> {
                 .map(|undercut| undercut.map_params("undercut.", &mut *f))
                 .transpose()?,
             rounded: self.rounded,
+            whole_faces: self.whole_faces,
         })
     }
 
@@ -1846,6 +1854,8 @@ impl ThreadDef {
                     Some(ratio) if self.rounded && self.modeled => ratio * data.pitch,
                     _ => 0.0,
                 },
+                // Its faces whole (mitcad#4833).
+                whole_faces: self.whole_faces && self.modeled,
             };
             if !self.modeled
                 && spec.taper.is_none()

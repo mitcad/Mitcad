@@ -49,6 +49,10 @@ named_enum! {
             /// The project's folder, when the design is in one.
             #[serde(default)]
             project: Option<String>,
+            /// A number's or quantity's own decimals, 0 to 6, or null to
+            /// take them away (mitcad#4791); left out: kept.
+            #[serde(default, deserialize_with = "present")]
+            decimals: Option<Value>,
         },
         "remove_property" => RemoveProperty {
             owner: String,
@@ -128,6 +132,22 @@ fn text_or_null(value: Value, field: &str) -> Result<Option<String>, ApiError> {
     }
 }
 
+/// `set_property`'s `decimals` (mitcad#4791): a number 0 to 255 (the
+/// model checks the range), or null for none.
+fn own_decimals(value: Value) -> Result<Option<u8>, ApiError> {
+    match value {
+        Value::Null => Ok(None),
+        Value::Number(n) => n
+            .as_u64()
+            .and_then(|n| u8::try_from(n).ok())
+            .map(Some)
+            .ok_or_else(|| ApiError(format!("a property is shown with 0 to 6 decimals, not {n}"))),
+        other => Err(ApiError(format!(
+            "decimals must be a number of decimals or null, not {other}"
+        ))),
+    }
+}
+
 /// The document's methods of this module used across the model, as an
 /// extension trait (mitcad#777): the api can then live in a crate above
 /// the model.
@@ -177,9 +197,11 @@ impl<K: Kernel> PropertiesCrateOps<K> for Document<K> {
                 source,
                 library,
                 project,
+                decimals,
             } => {
                 let owner = self.property_owner_ref(&owner)?;
                 let source = source.unwrap_or(Source::User);
+                let decimals = decimals.map(own_decimals).transpose()?;
                 let property = match library.as_deref() {
                     Some(library) => {
                         // A library's printer or process chosen: copied in
@@ -224,6 +246,7 @@ impl<K: Kernel> PropertiesCrateOps<K> for Document<K> {
                                 Some(&json!(copy)),
                                 unit.as_deref(),
                                 source,
+                                decimals,
                             )
                         })?
                     }
@@ -235,11 +258,16 @@ impl<K: Kernel> PropertiesCrateOps<K> for Document<K> {
                         value.as_ref(),
                         unit.as_deref(),
                         source,
+                        decimals,
                     )?,
                 };
                 let mut out = json!({"owner": owner, "set": set, "key": property.key,
                        "type": property.ty, "value": property.value.to_json(),
                        "edited": property.edited()});
+                // Its own decimals (mitcad#4791).
+                if let Some(decimals) = property.decimals {
+                    out["decimals"] = json!(decimals);
+                }
                 // A value that refers to others (mitcad#4504): what it shows,
                 // and what it names that is not there.
                 if let Some((text, missing, warning)) =

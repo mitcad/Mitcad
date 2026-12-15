@@ -7,6 +7,9 @@
 // picture's scale. A transparent background is worked out from two renders,
 // one over black and one over white: where they differ is the background,
 // and how much tells each pixel's coverage (its edges stay smooth).
+// A rendered view's image is in the picture only when the picture has its
+// camera and the view's aspect; otherwise the bodies are drawn as under no
+// image (mitcad#4886: it was stretched over every turntable frame).
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -156,6 +159,17 @@ QImage OcctViewer::snapshot(const QSize& size, bool transparent, bool withMeasur
       layers.push_back(layer.data());
     }
   }
+  // A rendered view's image only where it is of the picture's camera and
+  // aspect (mitcad#4886): else the bodies are drawn, never the image
+  // stretched over the picture.
+  QString renderedWhy;
+  const bool renderedOut = takeOutRenderedImage(size, renderedWhy);
+  if (renderedOut) {
+    qDebug().noquote() << QStringLiteral("Snapshot %1 x %2: the rendered image left out (%3)")
+                              .arg(size.width())
+                              .arg(size.height())
+                              .arg(renderedWhy);
+  }
   QImage image;
   try {
     if (transparent) {
@@ -177,6 +191,9 @@ QImage OcctViewer::snapshot(const QSize& size, bool transparent, bool withMeasur
   }
   if (cube) {
     m_context->Display(m_orientationCube, 0, 0, false);
+  }
+  if (renderedOut) {
+    putBackRenderedImage();
   }
   for (ViewPaintLayer* layer : layers) {
     layer->putBackPicture();

@@ -1,0 +1,8 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. Extrude's Start Object: the extrusion starts at a picked face, plane or point away from the profile's plane. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M2 21.5 L5 18.5 H22 L19 21.5 Z" fill="#dbe7f7"/>
+  <rect x="2.5" y="11" width="19" height="3" fill="#7aa6dc"/>
+  <rect x="8" y="2.5" width="6.5" height="8.5" fill="#9cc0ec"/>
+  <path d="M6 11 H16.5" stroke="#e07b1a" stroke-width="1.8"/>
+</svg>

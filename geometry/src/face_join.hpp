@@ -47,7 +47,9 @@ ShapePtr split_joined_pieces(const Shape& result, const Shape& body, const std::
                              const std::string& feature, const std::string& role, double reach);
 
 // Whether two surfaces are one: the same, or copies of one (a cylinder of
-// the same frame and radius, a B-spline of the same poles and knots).
+// the same frame and radius, a B-spline of the same poles and knots), or
+// pieces of one B-spline surface that is not rational (a rounded thread's
+// arcs, rational, stay apart: mitcad#4833).
 bool same_surface(const occ::handle<Geom_Surface>& a, const occ::handle<Geom_Surface>& b);
 
 // How far apart two faces' surfaces may lie and still be one surface
@@ -72,7 +74,20 @@ inline constexpr double kOneSurfaceAngle = 1.0e-9;
 // group whose joined faces would not be valid stay apart, each such group
 // named in an info of the result (its reason); a group that would make a
 // face winding round its axis more than once (a thread's turns) stays
-// apart. A group with a face closed round its surface that OCCT's merge
+// apart; but pieces on one cylinder among which a face winds round the
+// axis and that together tile a band round it (a coil cut's groove bottom
+// cut into whole turns by a later bore's seam, the bore's wall between
+// them) are made one face closed round the axis anew from their outer
+// edges, where it has their area and the body stays valid (mitcad#4611);
+// such pieces that tile a patch of the cylinder, none of their outer loops
+// going round the axis (a coil's side running into a later cut's wall over
+// part of a turn), are made one face without a seam the same way, but a
+// modelled thread's turns stay apart (mitcad#4692).
+// Faces on surfaces of revolution about one axis whose points lie on each
+// other's surface with its meridian made the whole curve it was trimmed
+// from are joined the same way, the first piece put on that surface first
+// (mitcad#4831: a mirror's copy of a swept arc beside the arc's own sweep).
+// A group with a face closed round its surface that OCCT's merge
 // leaves apart from the group's open pieces (a pin's ring whose seam runs
 // on along the edge of the strip of its cylinder below it) is joined with
 // every closed face cut in two first, the merge then joining the open
@@ -83,7 +98,13 @@ inline constexpr double kOneSurfaceAngle = 1.0e-9;
 // between them, two other faces meet that do not lie on one surface: the
 // rounding's contact passes from one face of the body onto another there,
 // where the geometry kernel and the bodies the files store start a new
-// face of the rounding (mitcad#4542). Only pieces of one rounding feature
+// face of the rounding (mitcad#4542). Not where the edge between them runs
+// along the rounding (a line along a cylinder's axis, a circle round a
+// torus's axis): the two quarter cylinders of a full round, meeting along
+// the middle line of the strip it used up, are joined into the half
+// cylinder the files have also where that line ends between two faces
+// (mitcad#4762; the halves of an arm's full round by two chains, one face
+// per piece, mitcad#4702). Only pieces of one rounding feature
 // (the same feature before `:fillet(` on both faces) stay apart; roundings
 // of two features that continue one another on one surface are joined.
 ShapePtr join_same_surfaces(const ShapePtr& body);

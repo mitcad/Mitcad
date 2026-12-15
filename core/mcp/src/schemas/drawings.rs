@@ -288,7 +288,7 @@ fn camera() -> Value {
 fn subject() -> Value {
     json!({
         "type": "object",
-        "description": "What a base view shows: {\"type\": \"design\"} (the bodies shown now), {\"type\": \"occurrence\", \"occurrence\": \"O1/O4\"} or {\"type\": \"bodies\", \"bodies\": [{\"body\": \"F2.b0\", \"occurrence\": \"O1\"}]} or a sheet-metal body's Flat Pattern {\"type\": \"flat_pattern\", \"body\": \"F3.b0\", \"occurrence\": \"O1\", \"bend_notes\": false} (its developed blank seen square on with its bend lines; occurrence and bend_notes optional)",
+        "description": "What a base view shows: {\"type\": \"design\"} (the bodies shown now), {\"type\": \"occurrence\", \"occurrence\": \"O1/O4\"} or {\"type\": \"bodies\", \"bodies\": [{\"body\": \"F2.b0\", \"occurrence\": \"O1\"}]} or a sheet-metal body's Flat Pattern {\"type\": \"flat_pattern\", \"body\": \"F3.b0\", \"occurrence\": \"O1\", \"bend_notes\": false, \"flipped\": true} (its developed blank seen square on with its bend lines; occurrence, bend_notes and flipped optional; flipped shows the other side of the body's Seen From)",
         "properties": {"type": {"type": "string", "enum": ["design", "occurrence", "bodies", "flat_pattern"]}},
         "required": ["type"]
     })
@@ -447,7 +447,12 @@ fn drawings(name: &str) -> Option<Value> {
                 "grid": nullable("Its grid's step, paper mm, 0.1 to 100; null: 5", "number"),
                 "snap_grid": json!({"type": "boolean", "description": "Snap to Grid: views placed or dragged snap their place to the sheet's grid, annotations on a view to their view's grid (drawing_snap tells where)"}),
                 "label_height": nullable("View Label Height: the letters' height of every view's label (SECTION A-A, DETAIL B) and of its section lines' and detail circles' letters, paper mm, 1.8 to 20; null: 5", "number"),
-                "extension_gap": nullable("Extension Line Gap: how far every extension line of its dimensions, edge extensions and datum labels stands off what it starts from (past the tip of a center mark's arm it runs along), paper mm, 0 to 10; null: 1", "number")
+                "extension_gap": nullable("Extension Line Gap: how far every extension line of its dimensions, edge extensions and datum labels stands off what it starts from (past the tip of a center mark's arm it runs along), paper mm, 0 to 10; null: 1", "number"),
+                "paper_units": nullable("Paper Units: the length unit (mm, cm, m, in, ft, um, mil) the application shows and takes its Drawing settings' paper lengths in on every sheet; they stay stored in paper mm and nothing drawn, printed or exported changes; null: the shown sheet's Units", "string"),
+                "line_widths": json!({"type": "string", "enum": ["iso_128", "asme_y14_2", "custom"], "description": "Line Widths: the widths of every narrow, wide and extra wide line of the drawing (views, annotations, sheet, print and every export): iso_128 0.18/0.35/0.7 mm (the default), asme_y14_2 0.3/0.6/1.2 mm, custom its thin_width, thick_width and extra_thick_width; hatching and the frame keep theirs; Standard does not change it"}),
+                "thin_width": nullable("Custom Line Widths' Thin Line Width, paper mm, 0.05 to 2; null: 0.18", "number"),
+                "thick_width": nullable("Custom Line Widths' Thick Line Width, paper mm, 0.05 to 2; null: 0.35", "number"),
+                "extra_thick_width": nullable("Custom Line Widths' Extra Thick Line Width, paper mm, 0.05 to 2; null: 0.7", "number")
             },
             "required": ["drawing"],
             "examples": [{"cmd": "edit_drawing", "drawing": "D1", "name": "Bracket", "decimals": 1}, {"cmd": "edit_drawing", "drawing": "D1", "standard": "asme"}]
@@ -532,7 +537,9 @@ fn drawings(name: &str) -> Option<Value> {
                 "explode": text("A base view's explode view by name: its subject at the explode's places with thin phantom trail lines; assembled when left out"),
                 "frame": frame(),
                 "camera": camera(),
-                "on_grid": json!({"type": "boolean", "description": "Its place snapped to the drawing's grid while the drawing's Snap to Grid is on (an aligned view's along its parent only); as worked out when left out"})
+                "on_grid": json!({"type": "boolean", "description": "Its place snapped to the drawing's grid while the drawing's Snap to Grid is on (an aligned view's along its parent only); as worked out when left out"}),
+                "inherit_breaks": json!({"type": "boolean", "description": "Inherit Break: a projected view beside, above or below its parent takes the parent's breaks across the axis both share (on when left out for such a view; true for another view is refused)"}),
+                "thread_symbols": json!({"type": "boolean", "description": "Thread Symbols: its threads drawn by the drawing convention, or as their edges show them; off for an isometric or shaded view, on for others when left out"})
             },
             "required": ["drawing", "type"],
             "examples": [
@@ -555,8 +562,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "label": text("Its label; \"\" for the default"),
                 "label_offset": p2("Where its label goes from under the middle of its box, sheet mm; [0, 0] puts it back"),
                 "label_move": p2("Its label moved by this on the sheet (a drag)"),
-                "letter_move": json!({"type": "object", "properties": {"end": {"type": "integer", "enum": [0, 1]}, "by": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}}, "required": ["end", "by"], "description": "A section's letter on its parent's cutting line moved on the sheet by `by` (mm): end 0 the one at the line's start, 1 at its end; the other letter stays"}),
-                "letter_reset": json!({"type": "integer", "enum": [0, 1], "description": "A section's letter put back behind its arrow: 0 the one at the line's start, 1 at its end"}),
+                "letter_move": json!({"type": "object", "properties": {"end": {"type": "integer", "enum": [0, 1]}, "by": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}}, "required": ["end", "by"], "description": "A section's letter on its parent's cutting line moved on the sheet by `by` (mm): end 0 the one at the line's start, 1 at its end; the other letter stays; a detail's one letter beside its circle is end 0"}),
+                "letter_reset": json!({"type": "integer", "enum": [0, 1], "description": "A section's letter put back behind its arrow: 0 the one at the line's start, 1 at its end; a detail's letter 0, back beside its circle"}),
                 "direction": direction(),
                 "subject": subject(),
                 "side": choice(SIDES, "A projected view's side of its parent"),
@@ -582,10 +589,14 @@ fn drawings(name: &str) -> Option<Value> {
                 "rotation": number("How far it is turned on the sheet, degrees counter-clockwise"),
                 "explode": text("A base view's explode view by name; \"\" shows the design assembled"),
                 "bend_notes": json!({"type": "boolean", "description": "A Flat Pattern view's bend notes (direction, angle and inside radius beside each bend line) on or off"}),
+                "flipped": json!({"type": "boolean", "description": "A Flat Pattern view's Flip: its blank seen from the other side of the body's Seen From (bend directions, notes and bend tables follow), or false to follow the body's Seen From again"}),
                 "hidden": json!({"type": "boolean", "description": "Hidden on the sheet (kept with its annotations and links, not drawn, exported or printed), or shown again"}),
                 "warn_out_of_date": json!({"type": "boolean", "description": "Warn When View Is Out of Date, of a base view placed with the whole component (others are refused): false keeps it off the sheet's marks and warnings; the drawing query still reports it"}),
                 "frame": frame(),
-                "camera": camera()
+                "camera": camera(),
+                "inherit_breaks": json!({"type": "boolean", "description": "Inherit Break of a projected view in line with its parent: on, its own breaks across the shared axis give way to the parent's; off, the parent's bands it took stay as its own"}),
+                "edit_break": json!({"type": "object", "properties": {"index": {"type": "integer", "minimum": 0}, "from": {"type": "number"}, "to": {"type": "number"}, "gap": {"type": "number", "minimum": 0}}, "required": ["index"], "additionalProperties": false, "description": "One of its own breaks (by its index in breaks) edited in place: from and to in view mm along its direction (model mm from the component's origin), gap in paper mm; what is left out stays; an overlapping band is refused"}),
+                "thread_symbols": json!({"type": "boolean", "description": "Thread Symbols: its threads drawn by the drawing convention (on) or as their edges show them (off); the view's own, kept through style and orientation changes"})
             },
             "required": ["drawing", "view"],
             "examples": [

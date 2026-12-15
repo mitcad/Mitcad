@@ -1,0 +1,190 @@
+# SPDX-License-Identifier: MIT
+# A mount copied with an array from the UI (mitcad#4606), on build-mount.json
+# with the profile library the runner makes (as build-mount.mitcad-ui): the
+# 500 long upright standing at the origin, its x+ side at x = 10, and the
+# bracket (C2) with its mount setup.
+#   1. Mount Component with Count 3: the preview places the copies 100
+#      apart (from End A at 100: 200 and 300), Spacing 120 moves them (220
+#      and 340); Mount mounts all three, each copy its own mount and
+#      timeline cell.
+#   2. The pointer on a copy's cell: its list tells the set (a copy of 3
+#      of Bracket, 120 apart).
+#   3. A click on the copy's cell edits the set (its first mount's settings
+#      with Count 3): Count 4 adds one more at 460, one set of four; Count
+#      1 takes the copies away.
+#   4. Rectangular Pattern with Components, the mount's timeline cell
+#      picked as what is patterned, along Z, 3 copies 150 apart: the
+#      preview shows the copies, OK mounts them (Build's repeat along the
+#      profile), three mount cells.
+#   5. Rectangular Pattern along X: the copy lands on no side of a
+#      profile; the panel says so in words, OK stays off, nothing changes.
+# Run by tools/ui-windows-build-mount-array-test.ps1 and its macOS twin.
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.right
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Mount Component with Count and Spacing.
+mark
+command build.mount
+wait-log '^Command Mount Component started' 30
+wait-idle
+mark
+click-view-point 4,80,250
+wait-log '^Mount Component: .* has its mount setup' 30
+wait-idle
+button '.*' input_hole_drill
+wait-idle
+mark
+click-view-point 10,1.5,150
+wait-log '^Inspect Mount Component: mount Bracket on .*: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+qt-choice input_from 'End A'
+wait-idle
+mark
+type-in '^Panel Mount Component input offset at ' '100'
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+mark
+type-in '^Panel Mount Component input count at ' '3'
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M5, drill M5, drill M5, drill M5; copies at 200, 300$' 30
+wait-idle
+mark
+type-in '^Panel Mount Component input spacing at ' '120'
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: .*; copies at 220, 340$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Component: .* mounted, 4 hole[(]s[)], 0 hardware' 60
+wait-log '^Mount Component: repeated, 3 mount[(]s[)] in the set of C2$' 60
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^3$'
+wait-log '^Timeline mounts: Bracket [(]14 features[)](?:, Bracket [(][0-9]+[)] [(][0-9]+ features[)]){2}$' 30
+
+# 2. The copy's list tells its set.
+timeline-leave
+wait-idle
+sleep 600
+mark
+hover-logged '^Timeline mount Bracket [(][0-9]+[)] at '
+wait-log '^Mount list set for Mount Bracket [(][0-9]+[)]: Set: copy [23] of 3 of Bracket, 120( mm)? apart$' 30
+timeline-leave
+wait-idle
+
+# 3. The copy's cell edits the set: Count 4, then 1.
+sleep 600
+mark
+click-logged '^Timeline mount Bracket [(][0-9]+[)] at '
+wait-log '^Mount Component: C[0-9]+ is a copy of the repeated set of C2: editing the set$' 30
+wait-log '^Editing F[0-9]+ with Mount Component$' 30
+wait-idle
+mark
+type-in '^Panel Mount Component input count at ' '4'
+wait-log '^Inspect Mount Component: mount Bracket on .*; copies at 220, 340, 460$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Component: the set of C2 edited, 4 mount[(]s[)]$' 60
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^4$'
+wait-log '^Timeline mounts: Bracket [(]14 features[)](?:, Bracket [(][0-9]+[)] [(][0-9]+ features[)]){3}$' 30
+timeline-leave
+wait-idle
+sleep 600
+mark
+click-logged '^Timeline mount Bracket at '
+wait-log '^Mount Component: the set of C2, 4 mount[(]s[)], repeated along its profile$' 30
+wait-idle
+mark
+type-in '^Panel Mount Component input count at ' '1'
+wait-log '^Inspect Mount Component: mount Bracket on .* from a 100: drill M5, drill M5, drill M5, drill M5$' 30
+wait-idle
+mark
+key Return
+wait-log '^Mount Component: the set of C2 edited, 1 mount[(]s[)]$' 60
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+wait-log '^Timeline mounts: Bracket [(]14 features[)]$' 30
+
+# 4. Rectangular Pattern of the mount, picked by its timeline cell.
+timeline-leave
+wait-idle
+mark
+command solid.rectangular_pattern
+wait-log '^Command Rectangular Pattern started' 30
+wait-idle
+qt-choice input_object_type 'Components'
+wait-log '^Rectangular Pattern: Pattern Type = Components$'
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input components at '
+sleep 600
+click-logged '^Timeline mount Bracket at '
+wait-log '^Timeline mount Bracket clicked: picked for the command$' 30
+wait-log '^Timeline mount cell picked as its component ' 30
+wait-log '^Rectangular Pattern Objects: 1 component' 30
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input direction1 at '
+# The Origin folder opened: its rows have places to click (also X's below).
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/Z at ' 30
+wait-idle
+click-logged '^Browser Root/Origin/Z at '
+wait-log '^Rectangular Pattern Direction 1: 1 axis' 30
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input quantity1 at ' '3'
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input distance1 at ' '150 mm'
+wait-log '^Rectangular Pattern: C2 mounted by Build where the pattern puts it$' 60
+wait-log '^Preview Rectangular Pattern: [1-9][0-9]* new bodies shown as a preview$' 60
+wait-idle 60
+expect-widget-property commandOk enabled true
+expect-model-text '{"query": "build_mounts"}' 'count' '^1$'
+mark
+click-logged '^Panel Rectangular Pattern OK at '
+wait-log '^Done Rectangular Pattern$' 60
+wait-idle 60
+expect-model-text '{"query": "build_mounts"}' 'count' '^3$'
+wait-log '^Timeline mounts: Bracket [(]14 features[)](?:, Bracket [(][0-9]+[)] [(][0-9]+ features[)]){2}$' 30
+
+# 5. A copy that lands on no side: refused in words, nothing changed.
+timeline-leave
+wait-idle
+mark
+command solid.rectangular_pattern
+wait-log '^Command Rectangular Pattern started' 30
+wait-idle
+qt-choice input_object_type 'Components'
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input components at '
+sleep 600
+click-logged '^Timeline mount Bracket at '
+wait-log '^Rectangular Pattern Objects: 1 component' 30
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input direction1 at '
+click-logged '^Browser Root/Origin/X at '
+wait-log '^Rectangular Pattern Direction 1: 1 axis' 30
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input quantity1 at ' '2'
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input distance1 at ' '100 mm'
+wait-log '^Preview Rectangular Pattern: failed: .*copy 1 of Bracket lands on no side of a profile' 60
+wait-idle 60
+expect-widget-property commandOk enabled false
+mark
+key Escape
+wait-log '^Command Rectangular Pattern cancelled$' 30
+wait-idle 30
+expect-model-text '{"query": "build_mounts"}' 'count' '^3$'
+expect-never 'TestDriver: FAIL'

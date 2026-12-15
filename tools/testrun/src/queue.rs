@@ -28,7 +28,13 @@
 //! fewest of them is held for it (it takes nothing else, of any check) and
 //! the entry waits; only a client without a node to use starts it on the
 //! machine of the runs, with no other UI entry there (mitcad#2965,
-//! `Entry::lonely`).
+//! `Entry::lonely`). A check's heavy step (its corpus run, `step_node`)
+//! is an entry only a node runs: a node is held for it until one has its
+//! claim free, and its claim stays out of that node's budget while it runs
+//! (mitcad#4759, `Entry::node_only`). A run's tests that wait for nodes
+//! (`--node-only`) are node-only entries too, but one that no node could
+//! take, not even once the entries there have ended, starts on the machine
+//! of the runs at once (mitcad#4852, `Entry::here_if_no_node`).
 //! The queue tells each UI entry how many UI entries run beside it on its
 //! host over all the checks, which its room's update counts.
 //!
@@ -60,6 +66,17 @@ use crate::schedule::{self, Candidate, Limits, Now, Running};
 /// The format of the requests and answers; a client of another format
 /// gets an error and schedules its own run.
 pub const FORMAT: u32 = 1;
+/// The kind of entry only a node runs (`Entry::node_only`, mitcad#4759), as
+/// the service names it among the kinds it keeps (`KINDS`).
+pub const NODE_ONLY: &str = "node_only";
+/// The entry kinds the service keeps beyond the plain ones, named in each
+/// of its answers (`Reply::kinds`, mitcad#4759): an older service reads an
+/// entry's field it does not know as nothing, so a client that needs a kind
+/// uses only a service that names it. bundle-dev-866 and the checks after
+/// it asked a service built before mitcad#4054 for the corpus step's node:
+/// it gave nodes with 7.3, 4.6 and 0 GiB available for claims of 4.4 to
+/// 6.8 GiB, and held nothing on them while the step ran.
+pub const KINDS: [&str; 1] = [NODE_ONLY];
 /// The variable naming the queue's socket when `--queue-socket` is not
 /// given.
 pub const SOCKET_VARIABLE: &str = "MITCAD_TEST_QUEUE";
@@ -120,11 +137,12 @@ pub const WARM_UP: Duration = Duration::from_secs(10);
 
 /// The sources of the placement rules: the queue's decision and the run's
 /// own rules it applies (`rules_id`).
-const RULE_SOURCES: [&str; 4] = [
+const RULE_SOURCES: [&str; 5] = [
     include_str!("queue.rs"),
     include_str!("schedule.rs"),
     include_str!("cluster.rs"),
     include_str!("concurrency.rs"),
+    include_str!("processor.rs"),
 ];
 
 /// The build of the placement rules (mitcad#4054): the first 12 hex digits
@@ -209,6 +227,26 @@ pub struct Entry {
     /// others; mitcad#2886). A UI entry with a room below the cap may go
     /// to a node since mitcad#2953 (`Entry::node_candidate`).
     pub here: bool,
+    /// Only a node: a check's heavy step (`step_node`, its corpus run,
+    /// mitcad#4759), which the client runs on the node it is given, never
+    /// on the machine of the runs (`World::place_client`). A node is held for
+    /// it as for a long entry until one takes it (`World::hold_for_long`),
+    /// and while it runs its whole claim (`memory`, less its `current`
+    /// where the client tells one) stays out of that node's budget for the
+    /// other entries (`World::node_host`): the step's own runner takes its
+    /// tests' memory there over its run, long after a reading would show it.
+    pub node_only: bool,
+    /// A node-only entry of a run's tests (`--node-only`, mitcad#4852) that
+    /// starts on the machine of the runs at once when no node could take it
+    /// (`World::strand`): none whose budget holds its claim, not even once
+    /// the queue's entries there have ended, whichever node is held for
+    /// another entry. bundle-dev-884 to -888's corpus steps waited their
+    /// whole node-only time for f3d.corpus_designs.1, planned at 8.3 GiB
+    /// where the nodes' budgets were 5.5 GiB at most, and then ran it here: its
+    /// 352 s ended each step. A step (`step_node`), which runs only on a
+    /// node and bounds its own wait, leaves it false. An older service reads
+    /// it as false: the entry waits as before.
+    pub here_if_no_node: bool,
     /// A running entry's host (`LOCAL`, or a node as the client names it)
     /// and its working set now, where the client knows it.
     pub host: Option<String>,
@@ -297,13 +335,18 @@ impl Entry {
         }
     }
 
-    /// `movable` under the client's rules (mitcad#3963): a long entry
-    /// waits for a node while the machine of the runs is above the CPU
-    /// gate by the client's reading of it (`cluster::for_a_node`).
-    pub fn movable_under(&self, rules: &Rules) -> Movable {
+    /// `movable` under the client's rules and its nodes (`hosts`, `caps`:
+    /// those it may use at the decision): a long entry waits for a node
+    /// while the machine of the runs is above the CPU gate by the client's
+    /// reading of it (mitcad#3963) or one of those nodes will take it
+    /// (`cluster::for_a_node`, mitcad#4067).
+    pub fn movable_under(&self, rules: &Rules, hosts: &[Option<Host>], caps: &[u64]) -> Movable {
+        let movable = self.movable();
+        let node_will_take = self.wall >= schedule::LONG_WALL
+            && cluster::will_take_any(&self.node_candidate(), &movable, hosts, caps);
         Movable {
-            for_a_node: cluster::for_a_node(self.wall, rules.load, rules.cpu_gate),
-            ..self.movable()
+            for_a_node: cluster::for_a_node(self.wall, rules.load, rules.cpu_gate, node_will_take),
+            ..movable
         }
     }
 
@@ -448,6 +491,9 @@ pub struct Reply {
     /// built before mitcad#4054.
     pub rules: String,
     pub program: String,
+    /// The entry kinds the service keeps beyond the plain ones (`KINDS`);
+    /// empty from a service built before mitcad#4759.
+    pub kinds: Vec<String>,
 }
 
 /// A cluster node as the service sees it: its agent's last reading (None
@@ -495,6 +541,9 @@ struct World<'a> {
     /// The nodes held for long entries that no node takes now (mitcad#4038,
     /// `hold_for_long`): (the client, its entry, the node).
     drains: Vec<(usize, usize, usize)>,
+    /// The node-only entries no node could take (mitcad#4852, `strand`):
+    /// (the client, its entry). They may start on the machine of the runs.
+    stranded: Vec<(usize, usize)>,
 }
 
 /// Which ready entries of all the clients start now, and where: the
@@ -519,6 +568,7 @@ pub fn decide(asks: &[Ask], nodes: &[NodeView]) -> Vec<Placed> {
         held: 0,
         reserved: Vec::new(),
         drains: Vec::new(),
+        stranded: Vec::new(),
     };
     for (c, ask) in asks.iter().enumerate() {
         for e in &ask.running {
@@ -528,6 +578,7 @@ pub fn decide(asks: &[Ask], nodes: &[NodeView]) -> Vec<Placed> {
     }
     world.reserve(&order);
     world.hold_for_long(&order);
+    world.strand(&order);
     let mut placed = Vec::new();
     for c in order {
         world.place_client(c, &mut placed);
@@ -765,10 +816,15 @@ impl<'a> World<'a> {
             }
             let none = vec![false; ask.ready.len()];
             let lane_waiting = self.lane_waiting(c, &none);
+            // A node-only entry (a check's heavy step, mitcad#4759) is held
+            // for whatever its wall: no other host runs it.
             let mut long: Vec<usize> = (0..ask.ready.len())
                 .filter(|&k| {
                     let e = &ask.ready[k];
-                    e.wall >= schedule::LONG_WALL && !e.rerun && !e.lonely() && !e.sensitive
+                    (e.wall >= schedule::LONG_WALL || e.node_only)
+                        && !e.rerun
+                        && !e.lonely()
+                        && !e.sensitive
                 })
                 .collect();
             long.sort_by(|&a, &b| ask.ready[b].rank.total_cmp(&ask.ready[a].rank));
@@ -784,7 +840,7 @@ impl<'a> World<'a> {
                     .filter_map(|(n, host)| host.as_ref().map(|host| (n, host)))
                     .collect();
                 let candidate = e.node_candidate();
-                let movable = e.movable_under(&ask.rules);
+                let movable = e.movable_under(&ask.rules, &hosts, &caps);
                 let now = open
                     .iter()
                     .find(|&&(n, host)| cluster::takes(&candidate, &movable, host, caps[n]))
@@ -796,6 +852,83 @@ impl<'a> World<'a> {
                 }
             }
         }
+    }
+
+    /// The run's node-only entries that no node could take (mitcad#4852,
+    /// `Entry::here_if_no_node`): no node is held for one (`hold_for_long`)
+    /// and none could hold it (`could_take`). They start on the machine of
+    /// the runs at once (`place_client`, `here`) rather than waiting out the
+    /// run's node-only time for a node that never has the room.
+    fn strand(&mut self, order: &[usize]) {
+        let asks: &'a [Ask] = self.asks;
+        for &c in order {
+            for (k, e) in asks[c].ready.iter().enumerate() {
+                if e.node_only
+                    && e.here_if_no_node
+                    && !self
+                        .drains
+                        .iter()
+                        .any(|&(owner, j, _)| owner == c && j == k)
+                    && !self.could_take(c, e)
+                {
+                    self.stranded.push((c, k));
+                }
+            }
+        }
+    }
+
+    /// Whether a node the client may use could take the entry (mitcad#4852):
+    /// its prediction fits the node (`cluster::may_leave`) and its budget
+    /// (`budget_on`: its available memory less the reserve, with the queue's
+    /// entries running there counted back) holds it, so that it takes it
+    /// once those entries have ended. Whatever holds the node now (a UI
+    /// entry's, a long entry's, a timing-sensitive entry): those pass.
+    fn could_take(&self, c: usize, e: &Entry) -> bool {
+        let rules = &self.asks[c].rules;
+        let movable = e.movable();
+        (0..self.nodes.len()).any(|n| {
+            self.uses(c, n).is_some()
+                && self.nodes[n].reading.is_some_and(|reading| {
+                    let cap = cluster::node_cap(reading.total, rules.node_reserve);
+                    let running = self.running_on(c, Place::Node(n));
+                    cluster::may_leave(&movable, cap)
+                        && self
+                            .budget_on(c, n, running.memory)
+                            .is_some_and(|budget| budget >= e.memory)
+                })
+        })
+    }
+
+    /// A node's memory budget for the client now (`cluster::node_budget`),
+    /// with `running_memory` the predictions of the entries running there;
+    /// None without a reading. The entries placed there since shortly
+    /// before the reading are not in its available memory yet; nor is what
+    /// a node-only step there may still grow into, over its whole run
+    /// (mitcad#4759, `Entry::node_only`).
+    fn budget_on(&self, c: usize, n: usize, running_memory: u64) -> Option<u64> {
+        let node = &self.nodes[n];
+        let reading = node.reading?;
+        let fresh = (node.age + cluster::AGENT_LAG).as_secs_f64();
+        let unseen: u64 = self
+            .running
+            .iter()
+            .filter(|(_, _, at)| *at == Place::Node(n))
+            .map(|(_, e, _)| {
+                if e.node_only {
+                    e.pending()
+                } else if e.ago.is_some_and(|ago| ago < fresh) {
+                    e.memory
+                } else {
+                    0
+                }
+            })
+            .sum();
+        Some(cluster::node_budget(
+            &reading,
+            self.asks[c].rules.node_reserve,
+            running_memory,
+            unseen,
+        ))
     }
 
     /// Whether `SENSITIVE_NODES` nodes hold a timing-sensitive entry now,
@@ -880,22 +1013,13 @@ impl<'a> World<'a> {
             return None;
         }
         keep_apart(&mut running);
-        // The entries placed there since shortly before the reading are not
-        // in its available memory yet.
-        let fresh = (node.age + cluster::AGENT_LAG).as_secs_f64();
-        let unseen: u64 = self
-            .running
-            .iter()
-            .filter(|(_, e, at)| *at == Place::Node(n) && e.ago.is_some_and(|ago| ago < fresh))
-            .map(|(_, e, _)| e.memory)
-            .sum();
-        let budget = cluster::node_budget(&reading, rules.node_reserve, running.memory, unseen);
+        let budget = self.budget_on(c, n, running.memory)?;
         let now = Now {
-            load: reading.load,
+            load: reading.cpu_share(),
             available: Some(reading.available),
             lane_waiting,
         };
-        let limits = cluster::node_limits(&rules.limits(budget, 1), budget, reading.threads);
+        let limits = cluster::node_limits(&rules.limits(budget, 1), budget, &reading);
         let cap = cluster::node_cap(reading.total, rules.node_reserve);
         Some((
             Host {
@@ -948,7 +1072,7 @@ impl<'a> World<'a> {
             .collect();
         let movable: Vec<Movable> = ready
             .iter()
-            .map(|&k| ask.ready[k].movable_under(&ask.rules))
+            .map(|&k| ask.ready[k].movable_under(&ask.rules, hosts, caps))
             .collect();
         calmest(&candidates, &movable, hosts, caps)
             .or_else(|| cluster::place(&candidates, &movable, hosts, caps))
@@ -974,7 +1098,7 @@ impl<'a> World<'a> {
         for (k, n) in drained {
             let e = &ask.ready[k];
             let candidate = e.node_candidate();
-            let movable = e.movable_under(&ask.rules);
+            let movable = e.movable_under(&ask.rules, hosts, caps);
             if let Some((host, cap)) = self.node_host(c, n, lane_waiting, false, true)
                 && cluster::takes(&candidate, &movable, &host, cap)
             {
@@ -1019,13 +1143,15 @@ impl<'a> World<'a> {
     /// memory, the entries only this machine can run first, the pick); and
     /// the memory of its claimant when that waits for memory. Its own
     /// tests at once are its `max_parallel`, the other clients' entries
-    /// there besides.
+    /// there besides. `usable` and `caps`: the nodes the client may use
+    /// (`place_client`), for what waits for a node (`cluster::here_first`).
     fn here(
         &self,
         c: usize,
         ready: &[usize],
         lane_waiting: bool,
         nodes_first: bool,
+        usable: &[Option<Host>],
         caps: &[u64],
     ) -> (Option<usize>, Option<u64>) {
         let ask = &self.asks[c];
@@ -1067,8 +1193,11 @@ impl<'a> World<'a> {
                 .iter()
                 .map(|&k| {
                     let e = &ask.ready[ready[k]];
-                    let mut m = e.movable_under(rules);
+                    let mut m = e.movable_under(rules, usable, caps);
                     m.fixture |= full && e.sensitive;
+                    // A node-only entry no node could take (mitcad#4852)
+                    // waits for none here either.
+                    m.for_a_node &= !self.stranded.contains(&(c, ready[k]));
                     m
                 })
                 .collect();
@@ -1171,23 +1300,35 @@ impl<'a> World<'a> {
                 .collect();
             // The nodes it may use, those held for its long entries among
             // them, so that what such a node could take still waits for a
-            // node rather than starting here (`cluster::here_first`).
-            let mut usable: Vec<u64> = hosts
+            // node rather than starting here (`cluster::here_first`), and a
+            // long entry one of them will take waits for it (mitcad#4067).
+            let (mut usable, mut usable_caps): (Vec<Option<Host>>, Vec<u64>) = hosts
                 .iter()
                 .zip(&caps)
                 .filter(|(host, _)| host.is_some())
-                .map(|(_, &cap)| cap)
-                .collect();
-            usable.extend(drained.iter().filter_map(|&(_, n)| {
-                self.node_host(c, n, lane_waiting, false, true)
-                    .map(|(_, cap)| cap)
-            }));
+                .map(|(host, &cap)| (host.clone(), cap))
+                .unzip();
+            for &(_, n) in &drained {
+                if let Some((host, cap)) = self.node_host(c, n, lane_waiting, false, true) {
+                    usable.push(Some(host));
+                    usable_caps.push(cap);
+                }
+            }
             let nodes_first = !ask.rules.local_first && !usable.is_empty();
             if nodes_first && let Some((k, n)) = self.on_node(c, &to_nodes, &hosts, &caps) {
                 self.grant(c, k, Place::Node(n), &mut granted, placed);
                 continue;
             }
-            let (here, waiting) = self.here(c, &ready, lane_waiting, nodes_first, &usable);
+            // A node-only entry (mitcad#4759) never starts on the machine of
+            // the runs: it waits for a node; but a run's test no node could
+            // take starts here at once (mitcad#4852, `strand`).
+            let local: Vec<usize> = ready
+                .iter()
+                .copied()
+                .filter(|&k| !ask.ready[k].node_only || self.stranded.contains(&(c, k)))
+                .collect();
+            let (here, waiting) =
+                self.here(c, &local, lane_waiting, nodes_first, &usable, &usable_caps);
             claim = waiting;
             if let Some(k) = here {
                 self.grant(c, k, Place::Local, &mut granted, placed);
@@ -1248,6 +1389,7 @@ impl Service {
             format: FORMAT,
             rules: rules_id(),
             program: self.program.clone(),
+            kinds: KINDS.iter().map(|kind| (*kind).to_owned()).collect(),
             ..Reply::default()
         };
         match request {
@@ -1461,6 +1603,7 @@ impl Service {
                     "ip": n.ip,
                     "entries": entries,
                     "threads": n.reading.map(|r| r.threads),
+                    "cores": n.reading.map(|r| r.cores),
                     "available": n.reading.map(|r| r.available),
                     "load": n.reading.map(|r| r.load),
                 })
@@ -1711,6 +1854,7 @@ pub struct Link {
     pub client: String,
     pid: u32,
     rules: String,
+    kinds: Vec<String>,
 }
 
 impl Link {
@@ -1728,7 +1872,14 @@ impl Link {
             client: client.to_owned(),
             pid: o.queue_pid.unwrap_or_else(std::process::id),
             rules: reply.rules,
+            kinds: reply.kinds,
         })
+    }
+
+    /// Whether the queue keeps entries of `kind` (one of `KINDS`, as its
+    /// answer to the ping named them; mitcad#4759).
+    pub fn keeps(&self, kind: &str) -> bool {
+        self.kinds.iter().any(|k| k == kind)
     }
 
     /// The run's line on its placement; a second one when the queue
@@ -1797,6 +1948,25 @@ fn ui_entry(name: &str, wall: f64, room: Option<usize>, rerun: bool) -> Entry {
         rerun,
         ..Entry::default()
     }
+}
+
+/// The cores a check script's UI entry books (mitcad#4803): the p90 of its
+/// runs' CPU time over wall time in the profiles (`ui-NAME`, which
+/// `--record-ui` keeps from the script's UI runs), `UI_CORES` while none of
+/// its runs has a CPU time (a run recorded before the script measured it
+/// says 0). So a UI entry that keeps several cores busy books them on its
+/// host (`schedule::books_cpu`) instead of one.
+pub fn ui_cores(profiles: &crate::profile::Profiles, name: &str) -> f64 {
+    let Some(test) = profiles.tests.get(&format!("ui-{name}")) else {
+        return UI_CORES;
+    };
+    let busy: Vec<f64> = test
+        .runs
+        .iter()
+        .filter(|r| r.result.measured() && r.cpu > 0.0 && r.wall > 0.0)
+        .map(|r| r.cpu / r.wall)
+        .collect();
+    crate::profile::p90(&busy).map_or(UI_CORES, |cores| cores.max(0.05))
 }
 
 /// The check script's UI entries (`--queue-ui FILE`), a line each,
@@ -1896,13 +2066,24 @@ pub fn ui_command(o: &Options) -> u8 {
         let parsed = fs::read_to_string(file)
             .map_err(|e| format!("cannot read {}: {e}", file.display()))
             .and_then(|text| parse_ui(&text));
-        let (ready, running) = match parsed {
+        let (mut ready, mut running) = match parsed {
             Ok(entries) => entries,
             Err(e) => {
                 eprintln!("mitcad-testrun: {e}");
                 return 2;
             }
         };
+        // Each entry books its measured cores (mitcad#4803); profiles that
+        // do not read leave the default.
+        let profiles = o
+            .profiles
+            .clone()
+            .or_else(crate::profile::default_path)
+            .and_then(|path| crate::profile::load(&path).ok())
+            .unwrap_or_default();
+        for entry in ready.iter_mut().chain(running.iter_mut()) {
+            entry.cores = ui_cores(&profiles, &entry.name);
+        }
         Request::from(Ask {
             format: FORMAT,
             check,
@@ -1958,11 +2139,23 @@ impl Agents {
             .unwrap_or_default();
         self.nodes
             .retain(|(node, _)| listed.iter().any(|n| n.ip == node.ip));
+        // Each node's processor read once over ssh (mitcad#4938: the service
+        // runs no probe), counted with the cluster folder's shares, read
+        // again with the list.
+        let shares = self
+            .dir
+            .as_deref()
+            .map(crate::processor::read_shares)
+            .unwrap_or_default();
         for node in listed {
             if !self.nodes.iter().any(|(n, _)| n.ip == node.ip) {
                 let agent = cluster::Agent::start(node.ip.clone());
+                agent.read_processor(node.ip.clone());
                 self.nodes.push((node, agent));
             }
+        }
+        for (_, agent) in &self.nodes {
+            agent.set_shares(shares);
         }
     }
 
@@ -1970,7 +2163,11 @@ impl Agents {
         self.nodes
             .iter()
             .map(|(node, agent)| {
-                let (reading, age) = match agent.reading() {
+                // While its processor is being read (at most
+                // `cluster::PROCESSOR_WAIT`) a node tells no reading, so
+                // that it takes nothing booked by its threads meanwhile.
+                let told = agent.reading().filter(|_| !agent.processor_pending(now));
+                let (reading, age) = match told {
                     Some((at, reading)) => {
                         let age = now.saturating_duration_since(at);
                         ((age < cluster::SILENT).then_some(reading), age)
@@ -2222,6 +2419,7 @@ mod tests {
                 available: available * GIB,
                 threads,
                 load: 0.0,
+                cores: threads as f64,
             }),
             age: Duration::ZERO,
         }
@@ -2978,9 +3176,20 @@ mod tests {
             vec![("short".to_owned(), LOCAL.to_owned())],
             "{placed:?}"
         );
-        // Calm, it starts here as before, ahead of the shorter one.
+        // Calm, it still waits for node-a, which will take it once a test
+        // there ends (mitcad#4067: calm at the compile gate, the check's
+        // longest entry started here and ran 1307 s against 498 s on a node).
         check.rules.load = 0.3;
         let placed = decide(std::slice::from_ref(&check), &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("short".to_owned(), LOCAL.to_owned())],
+            "{placed:?}"
+        );
+        // Calm, with no node whose memory ever holds it (node-a's budget is
+        // 1 GiB), it starts here as before, ahead of the shorter one.
+        let small = vec![node("node-a", 3, 20)];
+        let placed = decide(std::slice::from_ref(&check), &small);
         assert_eq!(
             names(&placed, 0),
             vec![
@@ -3086,6 +3295,7 @@ mod tests {
             held: 0,
             reserved: Vec::new(),
             drains: Vec::new(),
+            stranded: Vec::new(),
         };
         world.hold_for_long(&[0]);
         assert!(world.drains.is_empty());
@@ -3146,6 +3356,42 @@ mod tests {
     }
 
     #[test]
+    fn a_ui_entry_books_its_measured_cores() {
+        // mitcad#4803: the p90 of the runs' CPU over wall time; runs without
+        // a CPU time (recorded before the script measured it) do not count,
+        // and an entry without such runs books one core.
+        use crate::profile::{Profiles, ResultKind, Run, TestProfile};
+        let run = |wall: f64, cpu: f64| Run {
+            when: 0,
+            result: ResultKind::Passed,
+            wall,
+            cpu,
+            peak: 0,
+            load: 0.0,
+            limit: None,
+            beside: Some(0),
+        };
+        let mut profiles = Profiles::default();
+        profiles.tests.insert(
+            "ui-rvt-import".to_owned(),
+            TestProfile {
+                runs: vec![run(500.0, 0.0), run(460.0, 920.0), run(480.0, 960.0)],
+                ..TestProfile::default()
+            },
+        );
+        profiles.tests.insert(
+            "ui-pick".to_owned(),
+            TestProfile {
+                runs: vec![run(40.0, 0.0)],
+                ..TestProfile::default()
+            },
+        );
+        assert!((ui_cores(&profiles, "rvt-import") - 2.0).abs() < 1e-9);
+        assert_eq!(ui_cores(&profiles, "pick"), UI_CORES);
+        assert_eq!(ui_cores(&profiles, "unknown"), UI_CORES);
+    }
+
+    #[test]
     fn the_state_names_each_check_its_entries_and_hosts() {
         let nodes = vec![node("node-a", 14, 20)];
         let mut service = Service::default();
@@ -3198,6 +3444,16 @@ mod tests {
         // A service built before names none: its answer still parses.
         let old: Reply = serde_json::from_str(r#"{"format":1,"start":[],"note":"x"}"#).unwrap();
         assert!(old.rules.is_empty() && old.program.is_empty());
+        // mitcad#4759: each answer names the entry kinds the service keeps;
+        // one built before names none (the step then leaves it).
+        assert_eq!(reply.kinds, vec![NODE_ONLY.to_owned()]);
+        let ping = service.handle(Request::Ping, &[], Instant::now(), &|_| true);
+        assert!(
+            ping.kinds.iter().any(|k| k == NODE_ONLY),
+            "{:?}",
+            ping.kinds
+        );
+        assert!(old.kinds.is_empty());
     }
 
     #[test]
@@ -3297,12 +3553,19 @@ mod tests {
         // The same program: nothing to do.
         assert_eq!(install(&runner, &target), Ok(false));
         // An older one is replaced, by a new file (the running service
-        // keeps its own), and no partial file is left beside it.
-        fs::write(&target, b"old build").unwrap();
+        // keeps its own), and no partial file is left beside it. The older
+        // one has another size: on Windows a copy keeps the runner's write
+        // time, which can fall in the same clock tick as the older one's,
+        // and there is no inode, so size is what tells them apart there.
+        fs::write(&target, b"an older build").unwrap();
         let before = Stamp::of(&target).unwrap();
         assert_eq!(install(&runner, &target), Ok(true));
         assert_eq!(fs::read(&target).unwrap(), b"new build");
-        assert!(before.replaced_by(Stamp::of(&target).as_ref()));
+        let after = Stamp::of(&target);
+        assert!(before.replaced_by(after.as_ref()));
+        // Where the service runs (unix), the program is a new file.
+        #[cfg(unix)]
+        assert_ne!(after.map(|s| s.file), Some(before.file));
         let mut names: Vec<String> = fs::read_dir(&dir)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -3340,5 +3603,236 @@ mod tests {
         ] {
             assert!(start.replaced_by(Some(&now)), "{now:?}");
         }
+    }
+
+    #[test]
+    fn a_node_is_held_for_a_checks_step_and_its_claim_kept_while_it_runs() {
+        // mitcad#4759: the check's corpus step asked for a node with 10 GiB
+        // available after the queue had filled every node with the check's
+        // tests (8.4 GiB left on each, bundle-dev-862), found none and ran
+        // on the machine of the check. As a node-only entry of the queue
+        // (`step_node::entry`) a node is held for it until it has the room.
+        let step = crate::step_node::entry("corpus", 8 * GIB);
+        let mut corpus = ask("bundle-1", 100, "corpus-step", vec![step.clone()]);
+        // Its client's rules leave no room here; but even a client with
+        // room here never gets the step here.
+        corpus.rules = rules();
+        let mut ctest = ask(
+            "bundle-1",
+            100,
+            "ctest",
+            vec![entry("short.1", 1, 30.0), entry("short.2", 1, 30.0)],
+        );
+        nothing_here(&mut ctest);
+        let on = |host: &str, count: usize| -> Vec<Entry> {
+            (0..count)
+                .map(|i| Entry {
+                    host: Some(host.to_owned()),
+                    ..entry(&format!("{host}.run.{i}"), 1, 60.0)
+                })
+                .collect()
+        };
+        ctest.running.extend(on("node-a", 4));
+        ctest.running.extend(on("node-b", 4));
+        // Each node's budget is 4 GiB running + 8 GiB available - 2 GiB
+        // reserve = 10 GiB: neither takes the step's 8 GiB beside its 4.
+        let nodes = vec![node("node-a", 8, 20), node("node-b", 8, 20)];
+        let placed = decide(&[corpus.clone(), ctest.clone()], &nodes);
+        assert!(names(&placed, 0).is_empty(), "{placed:?}");
+        // node-a is held for it: the check's other entries go to node-b only.
+        assert_eq!(
+            names(&placed, 1),
+            vec![
+                ("short.1".to_owned(), "node-b".to_owned()),
+                ("short.2".to_owned(), "node-b".to_owned())
+            ],
+            "{placed:?}"
+        );
+        // Two of node-a's tests have ended: it takes the step.
+        ctest
+            .running
+            .retain(|e| e.name != "node-a.run.0" && e.name != "node-a.run.1");
+        let nodes = vec![node("node-a", 10, 20), node("node-b", 8, 20)];
+        let placed = decide(&[corpus.clone(), ctest.clone()], &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("corpus".to_owned(), "node-a".to_owned())],
+            "{placed:?}"
+        );
+        // It runs there, its runner has not taken its memory yet (the
+        // reading shows 10 GiB available still): the node's budget for the
+        // other entries keeps the whole claim out, 2 + 8 running + 10 - 2
+        // reserve - 8 pending = 10 GiB, all of it taken.
+        corpus.ready.clear();
+        corpus.running.push(Entry {
+            host: Some("node-a".to_owned()),
+            ..step.clone()
+        });
+        let asks = [corpus.clone(), ctest.clone()];
+        let budget = |asks: &[Ask], nodes: &[NodeView]| {
+            let mut world = World {
+                asks,
+                nodes,
+                running: Vec::new(),
+                held: 0,
+                reserved: Vec::new(),
+                drains: Vec::new(),
+                stranded: Vec::new(),
+            };
+            for (c, a) in asks.iter().enumerate() {
+                for e in &a.running {
+                    let place = world.place_of(e.host.as_deref());
+                    let mut e = e.clone();
+                    e.ago = Some(f64::MAX);
+                    world.running.push((c, e, place));
+                }
+            }
+            let (host, _) = world.node_host(1, 0, false, false, false).unwrap();
+            (host.limits.budget, host.running.memory)
+        };
+        assert_eq!(budget(&asks[..], &nodes[..]), (10 * GIB, 10 * GIB));
+        let placed = decide(&asks, &nodes);
+        assert!(
+            placed.iter().all(|p| p.host == "node-b"),
+            "nothing beside the step's claim on node-a: {placed:?}"
+        );
+        // Once it tells that it has grown into its claim (and the reading
+        // shows it), only the rest of the node is free for others.
+        corpus.running[0].current = Some(8 * GIB);
+        let grown = [node("node-a", 4, 20), node("node-b", 8, 20)];
+        let asks = [corpus, ctest];
+        assert_eq!(budget(&asks[..], &grown[..]), (12 * GIB, 10 * GIB));
+    }
+
+    #[test]
+    fn a_checks_step_never_starts_on_the_machine_of_the_runs() {
+        // No node may take it (none listed for its client): it waits, though
+        // this machine has the room; a plain entry of that size starts here.
+        let mut step = ask(
+            "bundle-1",
+            100,
+            "corpus-step",
+            vec![crate::step_node::entry("corpus", 8 * GIB)],
+        );
+        step.hosts.clear();
+        assert!(decide(&[step.clone()], &[node("node-a", 14, 20)]).is_empty());
+        step.ready = vec![entry("corpus", 8, 300.0)];
+        let placed = decide(&[step], &[node("node-a", 14, 20)]);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("corpus".to_owned(), LOCAL.to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_runs_node_only_tests_spread_over_the_nodes_and_never_start_here() {
+        // mitcad#4802: the corpus step's runner places each of its tests
+        // through the queue as a node-only entry (`--node-only`), instead
+        // of the whole step on one node: two that do not fit one node
+        // beside each other go to two nodes, none to the machine of the
+        // runs, though its rules leave room here.
+        let only = |name: &str, memory: u64, wall: f64| Entry {
+            node_only: true,
+            ..entry(name, memory, wall)
+        };
+        let corpus = ask(
+            "bundle-1",
+            100,
+            "corpus",
+            vec![
+                only("f3d.corpus_designs.1", 8, 600.0),
+                only("iam.corpus", 6, 330.0),
+                only("solidcraft.corpus", 2, 10.0),
+            ],
+        );
+        // Each node's budget: 14 GiB available less the 2 GiB reserve.
+        let nodes = vec![node("node-a", 14, 20), node("node-b", 14, 20)];
+        let placed = names(&decide(std::slice::from_ref(&corpus), &nodes), 0);
+        assert_eq!(placed.len(), 3, "{placed:?}");
+        assert!(placed.iter().all(|(_, host)| host != LOCAL), "{placed:?}");
+        let host_of = |name: &str| {
+            placed
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, host)| host.clone())
+        };
+        assert_ne!(
+            host_of("f3d.corpus_designs.1"),
+            host_of("iam.corpus"),
+            "{placed:?}"
+        );
+        // Without a node none starts: they wait (the runner's --node-only
+        // seconds end the wait, `runner::node_only_now`).
+        assert!(decide(&[corpus], &[]).is_empty());
+    }
+
+    #[test]
+    fn a_runs_node_only_test_no_node_could_take_starts_here_at_once() {
+        // mitcad#4852: bundle-dev-884 to -888 waited the whole node-only
+        // time for f3d.corpus_designs.1, whose claim no node's budget held
+        // (the nodes' available memory less their reserve), and then ran it
+        // here, the step's last test. Now it starts here at once, while the
+        // run's test a node takes goes there.
+        let only = |name: &str, memory: u64, wall: f64| Entry {
+            node_only: true,
+            here_if_no_node: true,
+            ..entry(name, memory, wall)
+        };
+        let corpus = ask(
+            "bundle-1",
+            100,
+            "corpus",
+            vec![
+                only("f3d.corpus_designs.1", 8, 300.0),
+                only("iam.corpus", 2, 300.0),
+            ],
+        );
+        // Each node's budget: 7 GiB available less the 2 GiB reserve.
+        let nodes = vec![node("node-a", 7, 20), node("node-b", 7, 20)];
+        let placed = names(&decide(std::slice::from_ref(&corpus), &nodes), 0);
+        assert!(
+            placed.contains(&("f3d.corpus_designs.1".to_owned(), LOCAL.to_owned())),
+            "{placed:?}"
+        );
+        assert!(
+            placed
+                .iter()
+                .any(|(name, host)| name == "iam.corpus" && host != LOCAL),
+            "{placed:?}"
+        );
+        // Without any node it starts here too.
+        let alone = ask(
+            "bundle-1",
+            100,
+            "corpus",
+            vec![only("f3d.corpus_designs.1", 8, 300.0)],
+        );
+        assert_eq!(
+            names(&decide(std::slice::from_ref(&alone), &[]), 0),
+            vec![("f3d.corpus_designs.1".to_owned(), LOCAL.to_owned())]
+        );
+        // A node whose budget holds it once the entries running there have
+        // ended (4 GiB of another check's beside 7 GiB available) is held
+        // for it: it waits for that node, not here.
+        let mut other = ask("bundle-0", 50, "ctest", Vec::new());
+        other.running.push(Entry {
+            host: Some("node-a".to_owned()),
+            ..entry("other.busy", 4, 600.0)
+        });
+        let placed = decide(&[other, alone], &nodes);
+        assert!(names(&placed, 1).is_empty(), "{placed:?}");
+        // A step's node-only entry (`step_node`) never starts here: it
+        // bounds its own wait for a node.
+        let step = ask(
+            "bundle-1",
+            100,
+            "corpus-step",
+            vec![Entry {
+                node_only: true,
+                ..entry("corpus", 8, 240.0)
+            }],
+        );
+        assert!(decide(std::slice::from_ref(&step), &nodes).is_empty());
+        assert!(decide(&[step], &[]).is_empty());
     }
 }

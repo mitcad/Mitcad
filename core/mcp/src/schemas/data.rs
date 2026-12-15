@@ -244,11 +244,13 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "unit": text("A quantity's unit a number or bare text is in; a number's label"),
                 "source": choice(&["user", "rvt", "ifc", "ipt", "f3d", "library", "3mf"], "Where the value came from; default user (never computed)"),
                 "library": choice(&["base", "user", "project"], "The profile of Print Printer or Print Process as a library's item: copied in, or the design's copy reused"),
-                "project": text("The project's folder, when the design is in one")
+                "project": text("The project's folder, when the design is in one"),
+                "decimals": {"type": ["integer", "null"], "minimum": 0, "maximum": 6, "description": "A number's or quantity's own decimals, over the design's wherever its value is shown; null clears them, left out keeps them. Given alone, only the decimals change"}
             },
             "required": ["owner", "set", "key"],
             "examples": [{"cmd": "set_property", "owner": "C0", "set": "Identity", "key": "Mark", "value": "W-12"},
-                         {"cmd": "set_property", "owner": "C0", "set": "Identity", "key": "Width", "value": "1.2 m", "type": "length"}]
+                         {"cmd": "set_property", "owner": "C0", "set": "Identity", "key": "Width", "value": "1.2 m", "type": "length"},
+                         {"cmd": "set_property", "owner": "C0", "set": "Identity", "key": "Width", "decimals": 1}]
         }),
         "remove_property" => json!({
             "description": "Removes a stored property; an occurrence's component value shows again.",

@@ -14,9 +14,19 @@
 # - 1dc60c2a, the drawer, with its parts' history: turned 270 about X, then
 #   that turned design again by 90 and by 270 about Z.
 #
-# Prints a line per turn; skipped without the files.
+# Prints a line per import and turn with its seconds; skipped without the
+# files.
 #
-# cmake -DCLI=<mitcad-cli> -DWORK=<folder> -P reorient-corpus.cmake
+# In parts (mitcad#4802): the ctests iam.corpus_reorient.<part>
+# (tools/cli/CMakeLists.txt) each run one design's import and some of its
+# turns, with DESIGN (c71542a1 or 1dc60c2a), for c71542a1 KIND (history or
+# bodies) and TURNS (a comma-separated list of the turns above: x90 ... z270,
+# xz, yz), in a WORK folder of their own; LIMIT (seconds, the part's ctest
+# TIMEOUT) is named in its first line, so that a part stopped by it names
+# what it ran. Without DESIGN all of it runs, as one test did before.
+#
+# cmake -DCLI=<mitcad-cli> -DWORK=<folder> [-DDESIGN=<id> [-DKIND=<kind>]
+#       [-DTURNS=<turn>,...] [-DLIMIT=<seconds>]] -P reorient-corpus.cmake
 
 foreach(var CLI WORK)
   if(NOT DEFINED ${var})
@@ -66,8 +76,54 @@ function(find_assembly id out)
   set(${out} "${found}" PARENT_SCOPE)
 endfunction()
 
-find_assembly(c71542a1 bench)
-find_assembly(1dc60c2a drawer)
+set(turns)
+foreach(axis x y z)
+  foreach(degrees 90 180 270)
+    list(APPEND turns "${axis}${degrees}")
+  endforeach()
+endforeach()
+list(APPEND turns xz yz)
+
+# What runs: all of it, or the part DESIGN, KIND and TURNS name.
+set(want_bench TRUE)
+set(want_drawer TRUE)
+set(kinds history bodies)
+set(bench_turns ${turns})
+if(DEFINED DESIGN)
+  if(DESIGN STREQUAL "c71542a1")
+    set(want_drawer FALSE)
+    if(NOT KIND MATCHES "^(history|bodies)$")
+      message(FATAL_ERROR "reorient-corpus.cmake: KIND must be history or bodies, not '${KIND}'")
+    endif()
+    set(kinds ${KIND})
+    string(REPLACE "," ";" bench_turns "${TURNS}")
+    foreach(t IN LISTS bench_turns)
+      list(FIND turns "${t}" known)
+      if(known LESS 0)
+        message(FATAL_ERROR "reorient-corpus.cmake: '${t}' is not a turn (${turns})")
+      endif()
+    endforeach()
+    set(what "c71542a1 ${KIND}: turns ${TURNS}")
+  elseif(DESIGN STREQUAL "1dc60c2a")
+    set(want_bench FALSE)
+    set(what "1dc60c2a history: x270, then z90 and z270")
+  else()
+    message(FATAL_ERROR "reorient-corpus.cmake: DESIGN must be c71542a1 or 1dc60c2a, not '${DESIGN}'")
+  endif()
+  if(DEFINED LIMIT)
+    string(APPEND what "; time limit ${LIMIT} s")
+  endif()
+  message("reorient corpus part ${what}")
+endif()
+
+set(bench "")
+set(drawer "")
+if(want_bench)
+  find_assembly(c71542a1 bench)
+endif()
+if(want_drawer)
+  find_assembly(1dc60c2a drawer)
+endif()
 if(NOT bench AND NOT drawer)
   message("reorient corpus: skipped (set MITCAD_IAM_CORPUS or MITCAD_IPT_CORPUS to the test files' folders)")
   return()
@@ -77,17 +133,21 @@ file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
 set(failures 0)
 
-# Imports an assembly into <WORK>/<name>.mitcad.
+# Imports an assembly into <WORK>/<name>.mitcad and prints its seconds.
 function(import file name)
+  string(TIMESTAMP started "%s" UTC)
   execute_process(COMMAND "${CLI}" import-iam "${file}" ${ARGN} --save "${WORK}/${name}.mitcad"
     RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(NOT EXISTS "${WORK}/${name}.mitcad")
     message(FATAL_ERROR "${name}: the import failed (${status}): ${err}")
   endif()
+  string(TIMESTAMP ended "%s" UTC)
+  math(EXPR seconds "${ended} - ${started}")
+  message("import ${name} (${seconds} s)")
 endfunction()
 
 # Runs one turn on a design (optionally saving the turned one) and prints
-# its line.
+# its line with its seconds.
 function(turn design label step)
   set(script "${WORK}/turn-${label}.json")
   file(WRITE "${script}" "[${step}]\n")
@@ -95,25 +155,20 @@ function(turn design label step)
   if(ARGN)
     set(save --save "${ARGN}")
   endif()
+  string(TIMESTAMP started "%s" UTC)
   execute_process(COMMAND "${CLI}" run "${script}" --open "${design}" ${save}
     RESULT_VARIABLE status OUTPUT_VARIABLE out ERROR_VARIABLE err)
+  string(TIMESTAMP ended "%s" UTC)
+  math(EXPR seconds "${ended} - ${started}")
   if(status EQUAL 0)
-    message("ok     ${label}")
+    message("ok     ${label} (${seconds} s)")
   else()
     string(STRIP "${err}" err)
-    message("FAILED ${label}: ${err}")
+    message("FAILED ${label} (${seconds} s): ${err}")
     math(EXPR count "${failures} + 1")
     set(failures ${count} PARENT_SCOPE)
   endif()
 endfunction()
-
-set(turns)
-foreach(axis x y z)
-  foreach(degrees 90 180 270)
-    list(APPEND turns "${axis}${degrees}")
-  endforeach()
-endforeach()
-list(APPEND turns xz yz)
 
 function(step_of turn out)
   if(turn MATCHES "^([xyz])([0-9]+)$")
@@ -124,15 +179,18 @@ function(step_of turn out)
 endfunction()
 
 if(bench)
-  import("${bench}" bench-history --history)
-  import("${bench}" bench-bodies)
-  foreach(kind history bodies)
-    foreach(t IN LISTS turns)
+  foreach(kind IN LISTS kinds)
+    if(kind STREQUAL "history")
+      import("${bench}" bench-history --history)
+    else()
+      import("${bench}" bench-bodies)
+    endif()
+    foreach(t IN LISTS bench_turns)
       step_of(${t} step)
       turn("${WORK}/bench-${kind}.mitcad" "c71542a1 ${kind} ${t}" "${step}")
     endforeach()
   endforeach()
-else()
+elseif(want_bench)
   message("skip   c71542a1: not under MITCAD_IAM_CORPUS or MITCAD_IPT_CORPUS")
 endif()
 
@@ -144,7 +202,7 @@ if(drawer)
     step_of(${t} step)
     turn("${WORK}/drawer-x270.mitcad" "1dc60c2a history x270 then ${t}" "${step}")
   endforeach()
-else()
+elseif(want_drawer)
   message("skip   1dc60c2a: not under MITCAD_IAM_CORPUS or MITCAD_IPT_CORPUS")
 endif()
 
