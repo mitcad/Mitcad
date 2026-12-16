@@ -29,7 +29,7 @@ Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 
 function Invoke-Cli([string[]]$Arguments) {
-  $output = Ui-Run $Cli @Arguments
+  $output = & $Cli @Arguments 2>&1
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli $($Arguments -join ' '): $($output -join ' / ')" }
 }
 

@@ -48,7 +48,7 @@ $server = Join-Path $work 'server\team.git'
 $elsewhere = Join-Path $work 'elsewhere\team'
 
 function Invoke-Cli([string[]]$Arguments) {
-  $output = Ui-Run $Cli @Arguments
+  $output = & $Cli @Arguments 2>&1
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli $($Arguments -join ' '): $($output -join ' / ')" }
 }
 

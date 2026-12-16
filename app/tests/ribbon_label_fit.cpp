@@ -19,11 +19,6 @@
 // elided past two and a half icons of the Floating layout's 30 px, the
 // narrower of the two layouts (the Docked layout's icons are 32 px). The
 // sheet-metal Bead and the Rib have names of their own in every language.
-// On Windows the labels are measured in Windows' interface font, Segoe UI,
-// read from the system's font folder: Qt's offscreen platform there lists
-// only the fonts of Qt's own lib/fonts folder, none, so the labels were
-// measured in whatever font another test had added (the drawings'
-// lettering).
 #include "UnitTests.hpp"
 #include "framework/CommandLayout.hpp"
 #include "framework/RibbonLabels.hpp"
@@ -41,7 +36,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFont>
-#include <QFontDatabase>
 #include <QFontMetrics>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -176,9 +170,7 @@ const CommandText kCommandTexts[] = {
     {"view.body_cycle_others_see_through", {"mitcad::MainWindow", "Others See-Through"}, {}},
     {"inspect.zebra", {"QObject", "Zebra"}, {}},
     {"inspect.curvature_map", {"QObject", "Curvature Map"}, {}},
-    // Its short label of kEdgeNameLabels (RibbonLabels.cpp), which the
-    // scan lists only for a command whose name it finds.
-    {"inspect.isocurve_analysis", {"RibbonLabel", "Isocurve Analysis"}, {}},
+    {"inspect.isocurve_analysis", {"QObject", "Isocurve Analysis"}, {}},
     {"inspect.environment_map", {"QObject", "Environment Map"}, {}},
     {"drawing.export_pdf", {"mitcad::MainWindow", "PDF…"}, {}},
     {"drawing.export_svg", {"mitcad::MainWindow", "SVG…"}, {}},
@@ -241,24 +233,11 @@ const Text kOwnButtons[] = {
     {"mitcad::RenderWorkspace", "Check"},  {"mitcad::RenderWorkspace", "Render All"},
 };
 
-// Windows' interface font (Segoe UI, as the toolbar's labels are drawn
-// there: "labels Segoe UI 0.85 Regular" in the Docked toolbar's log line),
-// added from the system's font folder for the test's run; empty elsewhere,
-// where the offscreen platform has the system's fonts.
-QString interfaceFamily;
-
 // The labels' font: the interface font at 9 pt (Linux's and Windows'
 // size; Qt's offscreen platform of the tests says 12 pt), 0.85 of it at
-// the default Icon and Text sizes (ribbonLabelFont in Ribbon.cpp). Windows'
-// font is measured at its design advances, as Linux's, not hinted to whole
-// pixels at a whole pixel size (FreeType's default on Windows, narrower
-// than the toolbar draws it).
+// the default Icon and Text sizes (ribbonLabelFont in Ribbon.cpp).
 QFont labelFont() {
   QFont font = QApplication::font();
-  if (!interfaceFamily.isEmpty()) {
-    font = QFont(interfaceFamily);
-    font.setHintingPreference(QFont::PreferNoHinting);
-  }
   font.setPointSizeF(9.0 * mitcad::ribbonLabelFontScale(100, 100));
   return font;
 }
@@ -500,18 +479,6 @@ void languageTests(const QString& code, const std::vector<Label>& all, const QSt
 int ribbonLabelFitTests() {
 #ifdef MITCAD_TEST_TRANSLATIONS_DIR
   failures = 0;
-  interfaceFamily.clear();
-#ifdef Q_OS_WIN
-  const QString windows = QDir::fromNativeSeparators(qEnvironmentVariable("SystemRoot", QStringLiteral("C:/Windows")));
-  const QString segoe = QDir(windows).filePath(QStringLiteral("Fonts/segoeui.ttf"));
-  const int segoeId = QFontDatabase::addApplicationFont(segoe);
-  const QStringList segoeFamilies = segoeId >= 0 ? QFontDatabase::applicationFontFamilies(segoeId) : QStringList();
-  check(!segoeFamilies.isEmpty(), QStringLiteral("Windows' interface font loads from %1").arg(segoe));
-  if (segoeFamilies.isEmpty()) {
-    return failures;
-  }
-  interfaceFamily = segoeFamilies.first();
-#endif
   const std::vector<Label> all = labels();
   QStringList english;
   for (const Label& label : all) {
@@ -549,12 +516,6 @@ int ribbonLabelFitTests() {
     languageTests(code, all, english);
     QCoreApplication::removeTranslator(&translator);
   }
-#ifdef Q_OS_WIN
-  // The later tests see the platform's fonts as before.
-  check(QFontDatabase::removeApplicationFont(segoeId),
-        QStringLiteral("Windows' interface font is removed again"));
-  interfaceFamily.clear();
-#endif
   return failures;
 #else
   std::fprintf(stderr, "ribbon_label_fit.cpp: note: the build has no catalogues; nothing to check\n");

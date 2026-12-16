@@ -423,52 +423,6 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"solid.projected_curve", QT_TRANSLATE_NOOP("RibbonLabel", "Projected Curve")},
 };
 
-// Names at the edge of the room in English: whole under an icon in one
-// interface font, elided in a wider one (Windows' Segoe UI against Linux's
-// Noto Sans). Their translations that are longer have a short label of
-// their own, in the context RibbonLabel, whose English is the name (as
-// the names whole in English above). Not in shortLabelIds(): the table's
-// English labels are whole under the icon in every font, these are not;
-// tools/command-labels lists them as the commands' own short labels, and
-// ribbon_label_fit measures them, as it does a name, in the languages
-// where the English one is whole.
-const std::pair<const char*, const char*> kEdgeNameLabels[] = {
-    {"assemble.capture_position", QT_TRANSLATE_NOOP("RibbonLabel", "Capture Position")},
-    {"assembly.reorient_design", QT_TRANSLATE_NOOP("RibbonLabel", "Reorient Design")},
-    {"construct.plane_along_path", QT_TRANSLATE_NOOP("RibbonLabel", "Plane Along Path")},
-    {"construct.point_along_path", QT_TRANSLATE_NOOP("RibbonLabel", "Point Along Path")},
-    {"file.open_read_only", QT_TRANSLATE_NOOP("RibbonLabel", "Open Read-Only")},
-    {"file.recover", QT_TRANSLATE_NOOP("RibbonLabel", "Recover Designs")},
-    {"file.remote_browser", QT_TRANSLATE_NOOP("RibbonLabel", "Open in Browser")},
-    {"help.open_log_folder", QT_TRANSLATE_NOOP("RibbonLabel", "Open Log Folder")},
-    {"insert.extract_contours", QT_TRANSLATE_NOOP("RibbonLabel", "Extract Contours")},
-    {"insert.image_reference", QT_TRANSLATE_NOOP("RibbonLabel", "Image Reference")},
-    {"inspect.check_geometry", QT_TRANSLATE_NOOP("RibbonLabel", "Check Geometry")},
-    {"inspect.curvature_comb", QT_TRANSLATE_NOOP("RibbonLabel", "Curvature Comb")},
-    {"inspect.isocurve_analysis", QT_TRANSLATE_NOOP("RibbonLabel", "Isocurve Analysis")},
-    {"inspect.min_radius", QT_TRANSLATE_NOOP("RibbonLabel", "Minimum Radius")},
-    {"inspect.symmetry_check", QT_TRANSLATE_NOOP("RibbonLabel", "Symmetry Check")},
-    {"make.cam_nest_pdf", QT_TRANSLATE_NOOP("RibbonLabel", "Export Nest PDF")},
-    {"sheet.corner_chamfer", QT_TRANSLATE_NOOP("RibbonLabel", "Corner Chamfer")},
-    {"sketch.arc_center", QT_TRANSLATE_NOOP("RibbonLabel", "Center Point Arc")},
-    {"sketch.circle_2tangent", QT_TRANSLATE_NOOP("RibbonLabel", "2-Tangent Circle")},
-    {"sketch.circle_3tangent", QT_TRANSLATE_NOOP("RibbonLabel", "3-Tangent Circle")},
-    {"sketch.convert_to_curve", QT_TRANSLATE_NOOP("RibbonLabel", "Convert to Curve")},
-    {"sketch.cycle_rectangles", QT_TRANSLATE_NOOP("RibbonLabel", "Cycle Rectangles")},
-    {"sketch.next_tool", QT_TRANSLATE_NOOP("RibbonLabel", "Next Sketch Tool")},
-    {"sketch.profile_boundary", QT_TRANSLATE_NOOP("RibbonLabel", "Profile Boundary")},
-    {"sketch.rectangle_center", QT_TRANSLATE_NOOP("RibbonLabel", "Center Rectangle")},
-    {"sketch.slot_center", QT_TRANSLATE_NOOP("RibbonLabel", "Center Point Slot")},
-    {"solid.pattern_at_points", QT_TRANSLATE_NOOP("RibbonLabel", "Pattern at Points")},
-    {"surface.reference_edges", QT_TRANSLATE_NOOP("RibbonLabel", "Reference Edges")},
-    {"tools.cam_machine_library", QT_TRANSLATE_NOOP("RibbonLabel", "Machine Library")},
-    {"view.export_snapshot", QT_TRANSLATE_NOOP("RibbonLabel", "Export Snapshot")},
-    {"view.export_turntable", QT_TRANSLATE_NOOP("RibbonLabel", "Export Turntable")},
-    {"view.message_history", QT_TRANSLATE_NOOP("RibbonLabel", "Message History")},
-    {"view.turn_down", QT_TRANSLATE_NOOP("RibbonLabel", "Turn View Down")},
-    {"window.previous_design", QT_TRANSLATE_NOOP("RibbonLabel", "Previous Design")},
-};
-
 // The short labels whose English word means another thing on another
 // button, each in a context of its own so that a language can tell them
 // apart (mitcad#4598): Drawing's Finish is a surface finish, Sketch's
@@ -495,11 +449,6 @@ QString defaultShortLabel(const QString& id) {
   for (const OwnContextLabel& entry : kOwnContextLabels) {
     if (wanted == entry.command) {
       return QCoreApplication::translate(entry.context, entry.label);
-    }
-  }
-  for (const auto& [command, label] : kEdgeNameLabels) {
-    if (wanted == command) {
-      return QCoreApplication::translate("RibbonLabel", label);
     }
   }
   return QString();

@@ -347,19 +347,9 @@ def scan(folders, excludes, ids):
     """{id: ((context, source, disambiguation) of the name, of the short
     label or None)}."""
     sources = []
-    edge_labels = {}
     for path in files(folders, excludes):
         if os.path.basename(path) == "RibbonLabels.cpp":
-            # The table of short labels, which the test reads itself; its
-            # names at the edge of the room (kEdgeNameLabels) are the
-            # commands' own short labels.
-            with open(path, encoding="utf-8", errors="replace") as f:
-                code = f.read()
-            block = re.search(r"kEdgeNameLabels\[\]\s*=\s*\{(.*?)\n\};", code, re.S)
-            for entry in re.finditer(r'\{"([^"]+)",\s*QT_TRANSLATE_NOOP\("([^"]+)",\s*"((?:[^"\\]|\\.)*)"\)\}',
-                                     block.group(1) if block else ""):
-                edge_labels[entry.group(1)] = (entry.group(2), unquote('"' + entry.group(3) + '"'), "")
-            continue
+            continue  # the table of short labels, which the test reads itself
         with open(path, encoding="utf-8", errors="replace") as f:
             sources.append(Source(path, f.read()))
     # The constants of every file, for one used in another.
@@ -448,8 +438,6 @@ def scan(folders, excludes, ids):
             if len(texts) == len(commands):
                 for command, text in zip(commands, texts):
                     found(command, weight, text, names)
-    for command, text in edge_labels.items():
-        found(command, 3, text, shorts)
     result = {}
     for command in ids:
         if command in names:

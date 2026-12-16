@@ -55,7 +55,7 @@ Set-Content -Encoding ascii $modelJson @'
     "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}}
 ]
 '@
-$output = Ui-Run $cli run $modelJson --save $design
+$output = & $cli run $modelJson --save $design 2>&1
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 # Wait-Enabled "place": until the last "<place> at x,y" line is not

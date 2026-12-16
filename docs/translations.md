@@ -62,14 +62,6 @@ Users choose the language in Preferences › General › Language ([user guide](
   to the test's own list (`kCommandTexts`), else the test fails naming it.
   A new command whose translated name is too long somewhere gets a short
   label in the table `kShortLabels`, whose English text is its name.
-  Whether the English label is whole depends on the platform's interface
-  font: the test measures Linux's (Noto Sans on the Linux gate), macOS's,
-  and on Windows Segoe UI, which it reads from the system's font folder
-  (Qt's offscreen platform there has no fonts of its own). A name whole
-  in English only in the narrower font, such as Turn View Down or Check
-  Geometry in Segoe UI, gets its short label in the table
-  `kEdgeNameLabels` instead: there the English label need not be whole
-  in every font, and the scan lists it as the command's own short label.
   In Japanese and Chinese each character takes about 10 px there, so a
   label has at most seven; a Korean syllable takes about 9 px.
 - **Catalogues.** Each language has a Qt Linguist file

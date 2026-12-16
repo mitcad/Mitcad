@@ -73,7 +73,7 @@ Set-Content -Encoding ascii $modelJson @'
     "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}}
 ]
 '@
-$output = Ui-Run $cli run $modelJson --save $design
+$output = & $cli run $modelJson --save $design 2>&1
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli: $($output -join ' / ')" }
 
 function Wait-Enabled([string]$Place) {
@@ -322,7 +322,7 @@ Set-Content -Encoding ascii $holesJson @'
     "kind": {"type": "counterbore", "diameter": 11, "depth": 6.8}}}
 ]
 '@
-$output = Ui-Run $cli run $holesJson --save $holes
+$output = & $cli run $holesJson --save $holes 2>&1
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli (the plate): $($output -join ' / ')" }
 $cbore = [char]0x2334 # counterbore
 $depth = [char]0x21A7 # depth
@@ -439,7 +439,7 @@ Set-Content -Encoding ascii $brokenJson @'
   {"cmd": "delete_feature", "uid": "F2"}
 ]
 '@
-$output = Ui-Run $cli run $brokenJson --save $broken
+$output = & $cli run $brokenJson --save $broken 2>&1
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli (the broken annotation): $($output -join ' / ')" }
 Ui-StartApp 'annotations-broken' @('--open', $broken)
 Ui-ExpectLog 'Annotations: Gone broken: a pick is not there' 'Gone is broken'

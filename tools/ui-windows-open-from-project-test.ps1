@@ -56,7 +56,7 @@ $shopLogged = $shop -replace '\\', '/'
 $teamLogged = $team -replace '\\', '/'
 
 function Invoke-Cli([string[]]$Arguments) {
-  $output = Ui-Run $cli @Arguments
+  $output = & $cli @Arguments 2>&1
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli $($Arguments -join ' '): $($output -join ' / ')" }
 }
 

@@ -31,16 +31,6 @@
 wait-idle
 command view.fit
 wait-idle
-# Zoomed in about the middle by two notches (about 1.3 times): Docked on
-# the Windows VM's 1024 x 768 screen the fitted view is 460 x 483 px,
-# about 2.5 px a mm, and the middles of F2's top, the cut face F3:side3
-# and the box's sides lay within an edge's pick distance, so no place of
-# them was logged (0.91.0-rc3). Everything picked stays in the view. The
-# wheel's glide (or, with reduced motion, its one step) ends well within
-# the pause.
-wheel 50 50 2
-wait-idle
-sleep 500
 
 # 1. Vertices: A and B, then C and D by Ctrl + click.
 mark

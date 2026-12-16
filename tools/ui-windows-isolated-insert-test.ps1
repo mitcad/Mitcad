@@ -27,10 +27,10 @@ $design = Join-Path $work 'fairlead.mitcad'
 $partScript = Join-Path $work 'part.json'
 $part = Get-Content -Raw (Join-Path $PSScriptRoot 'ui-scripts/isolated-insert-part.json')
 Set-Content -Encoding ascii $partScript ($part.Replace('@STEP@', ($step -replace '\\', '/')))
-$output = Ui-Run $Cli run $partScript
+$output = & $Cli run $partScript 2>&1
 $status = $LASTEXITCODE
 if ($status -eq 0) {
-  $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/hidden-parent-insert.json') --save $design
+  $output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/hidden-parent-insert.json') --save $design 2>&1
   $status = $LASTEXITCODE
 }
 if ($status -ne 0) { Ui-Fail "mitcad-cli: the files were not made: $($output -join ' / ')" }

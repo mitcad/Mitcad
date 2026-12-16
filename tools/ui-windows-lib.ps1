@@ -39,24 +39,6 @@ $ErrorActionPreference = 'Stop'
 # string ("wall 3600 ${Times} 2400 mm").
 $Times = [string][char]0x00D7
 
-# Ui-Run program arguments...: runs a program (the tests run mitcad-cli so)
-# and gives its output with its standard error merged in, as plain text
-# lines; $LASTEXITCODE is the program's. With $ErrorActionPreference Stop,
-# Windows PowerShell 5.1 turns every standard error line of a redirected
-# program (2>&1, *>, 2>$null) into a NativeCommandError that ends the
-# script: a warning the command line tool printed on a successful save
-# ("the design is saved without a preview", mitcad#5009) stopped the tests
-# that save a design without bodies before the app started, and left
-# those whose app was running to their timeout (0.91.0-rc3). Here the
-# lines are kept as text; the exit code decides, as on Linux.
-function Ui-Run {
-  $program, $rest = $args
-  $ErrorActionPreference = 'Continue'
-  & $program @rest 2>&1 | ForEach-Object {
-    if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ }
-  }
-}
-
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;

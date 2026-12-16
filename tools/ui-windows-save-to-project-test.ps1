@@ -60,7 +60,7 @@ $gear = Join-Path $loose 'gear.mitcad'
 $nut = Join-Path $loose 'nut.mitcad'
 
 function Invoke-Cli([string[]]$Arguments) {
-  $output = Ui-Run $cli @Arguments
+  $output = & $cli @Arguments 2>&1
   if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli $($Arguments -join ' '): $($output -join ' / ')" }
 }
 

@@ -20,7 +20,7 @@ Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $work | Out-Null
 
 $design = Join-Path $work 'shaft.mitcad'
-$output = Ui-Run $Cli 'run' (Join-Path $PSScriptRoot 'ui-scripts/build-gear-drive.json') '--save' $design
+$output = & $Cli 'run' (Join-Path $PSScriptRoot 'ui-scripts/build-gear-drive.json') '--save' $design 2>&1
 if ($LASTEXITCODE -ne 0) { Ui-Fail "mitcad-cli the shaft: $($output -join ' / ')" }
 
 $env:MITCAD_TEST_WORK = $work

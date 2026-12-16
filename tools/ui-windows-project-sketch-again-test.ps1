@@ -24,7 +24,7 @@ foreach ($chrome in @('floating', 'docked')) {
   $work = Join-Path $script:UiOut "files-$chrome"
   New-Item -ItemType Directory -Force $work | Out-Null
   $design = Join-Path $work 'project-sketch-again.mitcad'
-  $output = Ui-Run $Cli run (Join-Path $PSScriptRoot 'ui-scripts/project-sketch-again.json') --save $design
+  $output = & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/project-sketch-again.json') --save $design 2>&1
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) {
     Ui-Fail "mitcad-cli: the design was not made ($chrome): $($output -join ' / ')"
   }
