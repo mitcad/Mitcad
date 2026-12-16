@@ -48,13 +48,19 @@ library names one of its own functions: in the build (ctest
 on the reporter's design under `MITCAD_MITCAD_REPORTED`, skipped without
 it), in the build and, with `--packaged`, with the AppImage's mitcad-cli.
 
-On arm64 macOS, Clang can fuse a product and a sum into one rounded
-multiply-add. The rounding changes the geometry in `geometry.port.1210`
-and `geometry.port.4657`. Patch 4933 disables contraction in the OCCT
-fillet, offset and kernel toolkits, the common geometry data toolkits
-and the surface-intersection packages of TKGeomAlgo. In TKMath only
-`BSplCLib::BoorScheme` disables contraction. The other TKGeomAlgo
-packages and spline routines keep the compiler defaults.
+On arm64 (macOS, and Linux with GCC), the compiler fuses a product and
+a sum into one multiply-add, rounded once, where the x86-64 builds (no
+`-march`, MSVC's `/fp:precise`) round twice. The geometry's tolerance
+checks were found on x86-64, and the fused rounding changed the results
+of `geometry.port.1210` and `geometry.port.4657` in 0.90.0. The port
+builds the whole of OCCT with `-ffp-contract=off` on arm64 outside
+Windows, and the top-level `CMakeLists.txt` builds MitCad's own C and C++
+the same way, since OCCT's inline headers are compiled into it. Turning
+contraction off in some OCCT toolkits only (0.90.0's patch 4933) mixed
+the two roundings within one computation; with it, other geometry tests
+failed on macOS alone (0.91.0's `geometry.suite.fillet_results`,
+`geometry.port.2384`, `geometry.port.3172` and
+`geometry.fillet_weighted_rolled_past`).
 
 On macOS, dyld's two-level namespace still coalesces weak definitions
 across images. A Mach-O check of the shipped app and CLI found OCCT dylibs

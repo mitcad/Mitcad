@@ -39,7 +39,7 @@ Users choose the language in Preferences › General › Language ([user guide](
 - **Room under an icon.** A label under a toolbar icon is elided past two
   and a half icons (`ribbonLabelWidthLimit`: 75 px at the Floating
   layout's 30 px icons and Icon size 100 %, in the labels' font, 0.85 of
-  the interface font). A translation that does not fit there gets a
+  the interface font; 93 px on macOS, whose system font is wider). A translation that does not fit there gets a
   shorter word that keeps the glossary's term, such as its head noun or
   a common abbreviation; where only the short label is too long and the
   command's name says what it does in more words, the command gets a short

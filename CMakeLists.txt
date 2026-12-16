@@ -385,6 +385,17 @@ if(APPLE)
   # and are listed more than once on purpose; Apple's linker warns about it.
   add_link_options(LINKER:-no_warn_duplicate_libraries)
 endif()
+# The same floating-point arithmetic as on x86-64 (0.91.0 macOS gate): Clang
+# on macOS and GCC on arm64 fuse a * b + c into one multiply-add, rounded
+# once, where the CPU has the instruction; the x86-64 builds have none (no
+# -march) and MSVC's /fp:precise does not fuse. The geometry's decisions
+# (tolerances, which way a walk or a check goes) were found on x86-64, and
+# OCCT's inline headers are compiled into MitCad's own code, so MitCad's C
+# and C++ are built without contraction there, as OCCT is
+# (third_party/vcpkg-ports/opencascade/portfile.cmake).
+if(NOT MSVC AND (APPLE OR CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$"))
+  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:-ffp-contract=off>)
+endif()
 
 # Warning flags for Mitcad's own C++ code.
 add_library(mitcad_warnings INTERFACE)

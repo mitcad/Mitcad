@@ -4,6 +4,7 @@
 #include <QChar>
 #include <QCoreApplication>
 #include <QSettings>
+#include <QtGlobal>
 
 #include <utility>
 
@@ -588,6 +589,12 @@ double ribbonLabelFontScale(int iconPercent, int textPercent) {
   return 0.85 * iconPercent / textPercent;
 }
 
-int ribbonLabelWidthLimit(int iconPixels) { return iconPixels * 5 / 2; }
+int ribbonLabelWidthLimit(int iconPixels) {
+#ifdef Q_OS_MACOS
+  return iconPixels * 31 / 10; // the system font's width
+#else
+  return iconPixels * 5 / 2;
+#endif
+}
 
 } // namespace mitcad

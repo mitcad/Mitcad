@@ -184,8 +184,9 @@ void arrangeOperationSections(
   sorted.reserve(inputs.size());
   bool first = true;
   OpSection current = OpSection::Header;
-  for (const auto& [section, index] : keyed) {
-    InputDef input = std::move(inputs[index]);
+  for (const auto& entry : keyed) {
+    const OpSection section = entry.first;
+    InputDef input = std::move(inputs[entry.second]);
     if (section != OpSection::Header && (first || section != current) && !input.besidePrevious) {
       input.heading = operationSectionHeading(section);
       input.headingFolded = [section, drill](const CommandState& state) {

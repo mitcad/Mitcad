@@ -15502,14 +15502,3 @@ changed (670 the same, 37 failing in both, 47 skipped).
 Test: `geometry.taper_vanishing_arc` exercises the taper where the boundary
 scan exceeds the range of its integer grid indices. The tangent branch
 keeps the existing intersection roots when the grid cannot be represented.
-
-## 4933
-
-Test: On arm64 macOS, `geometry.port.1210` checks the slot-mouth fillet and
-`geometry.port.4657` checks the rounded offsets of curved and spline caps.
-`geometry.drawing`, `geometry.fillet_crest_corners`,
-`geometry.flex_route` and `geometry.port.1810` cover regressions observed
-when contraction was disabled in all toolkits. `geometry.port.4372` and
-`geometry.pipe_folds` check spline-extrusion thickness and the separation
-of faces in the folded pipe. The macOS change limits TKGeomAlgo flags to
-the face-intersection packages and TKMath flags to BoorScheme.

@@ -3309,7 +3309,8 @@ mitcad#1975: every button whose name has more than ten letters, Offset
 Plane: Offset, 2-Point Rectangle: Rectangle, Edit Parameters…:
 Parameters, Close Drawing: Close, Edit Materials…: Materials, Design
 Properties…: Properties, Export Bend Table…: Bend Table; no two alike on one tab), else its name without the mnemonic and a
-trailing ellipsis. One line, elided past two and a half icons
+trailing ellipsis. One line, elided past two and a half icons (a little over three on macOS, whose
+system font is wider: mitcad#5196)
 (`ribbonLabelWidthLimit`), in the captions' 0.85 of the ribbon's font at
 Icon size rather than Text size (`ribbonLabelFontScale`), so that a label
 grows with its icon. Docked draws them with Qt's

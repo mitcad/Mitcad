@@ -366,7 +366,6 @@ void scrollRouteTests() {
   using mitcad::TouchpadScrollEvidence;
   const TouchpadScrollEvidence twoFingers{false, false, true};
   const TouchpadScrollEvidence wheel{};
-  const TouchpadScrollEvidence phase{true, false, false};
   // The reported case: a Custom table whose Shift + Two-finger scroll row
   // is set to Orbit, and Shift + a two-finger scroll on the touchpad.
   mitcad::NavigationSettings custom;
@@ -418,6 +417,7 @@ void scrollRouteTests() {
   CHECK(mitcad::navigationScrollRoute(NavigationScheme::MiddlePan, false, false, twoFingers) ==
         ScrollRoute::WheelZoom);
 #else
+  const TouchpadScrollEvidence phase{true, false, false};
   CHECK(mitcad::navigationScrollNeedsEvidence(NavigationScheme::MiddlePan, false, false));
   CHECK(mitcad::navigationScrollRoute(NavigationScheme::MiddlePan, false, false, twoFingers) ==
         ScrollRoute::DefaultPan);

@@ -570,7 +570,6 @@ vcpkg_from_github(
         4421-chfi3d-rounding-rolled-on-a-rim-over-a-strip-ending-in-points.patch
         4993-chfi3d-onsame-crossing-with-a-prolonged-edge-stored-trimmed.patch
         4932-intstart-keep-roots-when-tangent-scan-overflows.patch
-        4933-macos-scope-floating-point-contraction.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg
@@ -609,10 +608,16 @@ if(VCPKG_TARGET_IS_LINUX)
     # functions it defines (../README.md).
     string(APPEND VCPKG_LINKER_FLAGS " -Wl,-Bsymbolic-functions")
 endif()
-# Keep the separate arithmetic needed by the arm64 macOS geometry regressions
-# in the relevant toolkits and spline evaluators.
-if(VCPKG_TARGET_IS_OSX AND VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64")
-    list(APPEND MITCAD_OPTIONS -DMITCAD_OCCT_MACOS_TARGETED_FP=ON)
+# MitCad (0.91.0 macOS gate): on arm64 the whole of OCCT is built without
+# floating-point contraction, as MitCad's own C and C++ code is (the top-level
+# CMakeLists.txt), so that a * b + c is rounded twice there as on x86-64,
+# never fused into one multiply-add (../README.md). Clang fuses such
+# expressions by default where the CPU has the instruction (GCC too); the
+# x86-64 builds have none and MSVC's /fp:precise does not fuse. Turning it
+# off in some toolkits only mixed the two roundings in one computation.
+if(VCPKG_TARGET_ARCHITECTURE STREQUAL "arm64" AND NOT VCPKG_TARGET_IS_WINDOWS)
+    string(APPEND VCPKG_C_FLAGS " -ffp-contract=off")
+    string(APPEND VCPKG_CXX_FLAGS " -ffp-contract=off")
 endif()
 
 # We turn off BUILD_MODULE_Draw as it requires TCL 8.6 and TK 8.6 specifically which conflicts with vcpkg only having TCL 9.0 
